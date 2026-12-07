@@ -52,6 +52,16 @@ final class SubmitToKsefRaceTest extends TestCase
                 return SubmitToKsefRaceTest::orderId();
             }
 
+            public function forDisplay(InvoiceId $id): ?Invoice
+            {
+                return null;
+            }
+
+            public function forCustomerOrder(string $customerId, string $orderId): array
+            {
+                return [];
+            }
+
             public function save(Invoice $invoice): void
             {
                 $this->stored = array_map(static fn (Invoice $stored): Invoice => $stored->id()->equals($invoice->id()) ? clone $invoice : $stored, $this->stored);

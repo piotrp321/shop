@@ -1795,6 +1795,165 @@
                 ]
             }
         },
+        "/api/v1/me/orders/{orderId}/invoices": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Invoices of an order of the customer",
+                "description": "The invoices and corrections of an order of the customer of the token, oldest first. An order without documents, an order of another customer or of a guest, an unknown order and an id that is no UUID all give an empty list.",
+                "operationId": "listCustomerOrderInvoices",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Id of the order.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The documents. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CustomerInvoice"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/invoices/{invoiceId}/pdf": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The PDF of a document of the customer",
+                "description": "The PDF of an invoice or a correction of an order of the customer of the token, as an attachment named after its number (FV-2026-12-000001.pdf). Rate limited per account.",
+                "operationId": "getCustomerInvoicePdf",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment; filename=<number>.pdf",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document of the customer: unknown, an id that is no UUID, a document of another customer or of a guest (problem details, one text for every case).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many downloads of the customer (by the account): the rate limit of the PDFs. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt.",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
         "/api/v1/me/orders": {
             "get": {
                 "tags": [
@@ -4149,6 +4308,59 @@
                     "cancelled",
                     "returned"
                 ]
+            },
+            "CustomerInvoice": {
+                "description": "An invoice or a correction of an order of the customer (docs/features/invoicing/spec.md, F13). Amounts in grosze.",
+                "required": [
+                    "invoiceId",
+                    "kind",
+                    "number",
+                    "issuedAt",
+                    "totalGross",
+                    "currency",
+                    "correctedInvoiceId"
+                ],
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "invoice",
+                            "correction"
+                        ]
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "FV/2026/12/000001"
+                    },
+                    "issuedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-02T09:00:00+00:00"
+                    },
+                    "totalGross": {
+                        "description": "The gross of the document; negative for a correction of a return.",
+                        "type": "integer",
+                        "example": 12300
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "correctedInvoiceId": {
+                        "description": "The invoice a correction corrects; null for an invoice.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
             },
             "CustomerOrderList": {
                 "description": "A page of the order history of the customer.",

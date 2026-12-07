@@ -793,6 +793,37 @@ nelmio_api_doc:
                             type: string
                             description: '`new` (waits for the payment; right after the placement), `paid`, `shipped`, `delivered`, `cancelled` (unpaid in time, or by staff), `returned`.'
                             enum: [new, paid, shipped, delivered, cancelled, returned]
+                        CustomerInvoice:
+                            type: object
+                            description: An invoice or a correction of an order of the customer (docs/features/invoicing/spec.md, F13). Amounts in grosze.
+                            required: [invoiceId, kind, number, issuedAt, totalGross, currency, correctedInvoiceId]
+                            properties:
+                                invoiceId:
+                                    type: string
+                                    format: uuid
+                                kind:
+                                    type: string
+                                    enum: [invoice, correction]
+                                number:
+                                    type: string
+                                    example: FV/2026/12/000001
+                                issuedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                    example: '2026-12-02T09:00:00+00:00'
+                                totalGross:
+                                    type: integer
+                                    description: The gross of the document; negative for a correction of a return.
+                                    example: 12300
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                correctedInvoiceId:
+                                    type: string
+                                    format: uuid
+                                    nullable: true
+                                    description: The invoice a correction corrects; null for an invoice.
                         CustomerOrderList:
                             type: object
                             description: A page of the order history of the customer.

@@ -6,7 +6,7 @@ import { navigateTo } from "@/checkout/navigate";
 import { OrderDetailPage } from "./OrderDetailPage";
 import { detail, ORDER_ID } from "./test-support";
 
-vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn(), loadOrderInvoices: vi.fn(async () => ({ status: "ok", data: [] })) }));
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
 
 const FAILED = "Nie udało się wczytać zamówień. Spróbuj ponownie.";

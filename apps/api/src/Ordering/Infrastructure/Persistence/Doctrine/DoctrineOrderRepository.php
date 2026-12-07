@@ -122,7 +122,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
 
     /**
      * Writes what changes after placement: the status with its moments, the payment, the cancellation, the refund and
-     * the new entries of the history (the emails are recorded outside the order, in OrderNotifications). The version
+     * the new entries of the history (the emails are recorded outside the order, in ordering_order_notification). The version
      * the order was read at must still be stored: the UPDATE checks it (and raises it), so of two concurrent saves
      * (e.g. paying and cancelling) only one succeeds.
      */

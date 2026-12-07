@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { navigateTo } from "@/checkout/navigate";
 import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_LABELS } from "./order-format";
+import { OrderInvoices } from "./OrderInvoices";
 import { OrderPaymentNote } from "./OrderPaymentNote";
 import { SignedOut } from "./SignedOut";
 
@@ -91,6 +92,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
       ) : null}
       {order ? <OrderContent order={order} /> : null}
+      {order ? <OrderInvoices orderId={order.orderId} returnTo={here} /> : null}
       {state.kind !== "loading" && state.kind !== "signed_out" ? (
         <Button asChild variant="link" className="self-start px-0 underline">
           <Link href={HISTORY_PATH}>Wróć do zamówień</Link>

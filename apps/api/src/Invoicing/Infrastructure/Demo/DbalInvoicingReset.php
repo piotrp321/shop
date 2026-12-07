@@ -18,6 +18,6 @@ final readonly class DbalInvoicingReset implements InvoicingReset
 
     public function reset(): void
     {
-        $this->connection->executeStatement('TRUNCATE invoicing_invoice');
+        $this->connection->executeStatement('TRUNCATE invoicing_invoice_notification, invoicing_invoice');
     }
 }

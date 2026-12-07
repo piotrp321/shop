@@ -79,6 +79,42 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
         return \is_string($orderId) ? $orderId : null;
     }
 
+    public function forDisplay(InvoiceId $id): ?Invoice
+    {
+        // Refreshed: a document loaded earlier in this unit of work shows the stored state.
+        $record = $this->entityManager->createQueryBuilder()
+            ->select('invoice')
+            ->from(InvoiceRecord::class, 'invoice')
+            ->where('invoice.id = :id')
+            ->setParameter('id', $id->toString())
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+        \assert(null === $record || $record instanceof InvoiceRecord);
+
+        return null === $record ? null : self::toDomain($record);
+    }
+
+    public function forCustomerOrder(string $customerId, string $orderId): array
+    {
+        // Refreshed, as forDisplay; invoicing_invoice_customer_order_idx.
+        /** @var list<InvoiceRecord> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('invoice')
+            ->from(InvoiceRecord::class, 'invoice')
+            ->where('invoice.customerId = :customerId')
+            ->andWhere('invoice.orderId = :orderId')
+            ->setParameter('customerId', $customerId)
+            ->setParameter('orderId', $orderId)
+            ->orderBy('invoice.issuedAt', 'ASC')
+            ->addOrderBy('invoice.id', 'ASC')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return array_map(self::toDomain(...), $records);
+    }
+
     public function save(Invoice $invoice): void
     {
         $record = $this->entityManager->find(InvoiceRecord::class, $invoice->id()->toString()) ?? throw new \LogicException('Only a stored document is saved.');

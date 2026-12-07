@@ -30,6 +30,7 @@ final class RateLimit
     public const string GUEST_CART_CREATE = 'guest_cart_create';
     public const string GUEST_CART_WRITE = 'guest_cart_write';
     public const string DISCOUNT_PREVIEW = 'discount_preview';
+    public const string INVOICE_DOWNLOAD = 'invoice_download';
 
     /** `guest:<address>` (ClientIp). */
     public const string BY_GUEST = 'guest';
