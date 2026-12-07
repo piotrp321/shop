@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\EventHandler;
 
+use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\Port\OrderConfirmationMailer;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Domain\Order;
-use App\Ordering\Domain\OrderPlaced;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**

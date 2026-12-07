@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\CustomerSummaries;
@@ -173,7 +174,7 @@ final readonly class PlaceOrderHandler
         $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
-        $this->events->publish(...$order->releaseEvents());
+        $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
         $this->expiry->schedule($order->id(), $order->expiryDueAt());
         $customerId = $owner->customerId();
         if (null !== $customerId) {

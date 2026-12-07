@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Ordering\Application;
 
+use App\Ordering\Application\Event\OrderPlaced;
+use App\Ordering\Application\Event\OrderReturned;
+use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\EventHandler\NotificationSender;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
@@ -15,9 +18,6 @@ use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderPaid;
-use App\Ordering\Domain\OrderPlaced;
-use App\Ordering\Domain\OrderReturned;
-use App\Ordering\Domain\OrderShipped;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\StaffActor;
 use App\Tests\Unit\Ordering\FixedOrderingClock;

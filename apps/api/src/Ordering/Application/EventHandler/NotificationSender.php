@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\EventHandler;
 
+use App\Ordering\Application\Event\OrderPlaced;
+use App\Ordering\Application\Event\OrderReturned;
+use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\Port\OrderNotifications;
@@ -12,10 +15,7 @@ use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderPaid;
-use App\Ordering\Domain\OrderPlaced;
 use App\Ordering\Domain\OrderRepository;
-use App\Ordering\Domain\OrderReturned;
-use App\Ordering\Domain\OrderShipped;
 use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
