@@ -460,6 +460,8 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `trackingNumber` | `POST /admin/orders/{orderId}/status-changes`, `PUT /admin/orders/{orderId}/tracking-number` | format z własnym przycinaniem (`order-management`) |
 | `trackingUrlTemplate` | `POST /admin/delivery-methods`, `PUT /admin/delivery-methods/{id}` | format z własnym przycinaniem (`delivery`) |
 | `discountCode` (treść zamówienia) | `POST /orders`, `POST /me/orders` | tekst pusty to złożenie bez kodu, a zły kod jest odrzuceniem kodu, nie błędem wejścia |
+| `type` (typ eksportu) | `POST /admin/exports` | zamknięta lista wartości z rejestru typów eksportu (`csv-transfer`) |
+| `filters.*` (filtry eksportu) | `POST /admin/exports` | parametry listy siatki, sprawdzane regułami tej listy (`csv-transfer`, P1) |
 | `.*` (cała treść webhooka dostawcy płatności) | `POST /payments/webhooks/{provider}` | treść w formacie dostawcy, weryfikowana jego podpisem przed odczytem; adapter czyta z niej tylko identyfikatory, status albo typ, kod waluty, kwotę i czas, każde ściśle typowane, i żaden tekst wpisywany przez ludzi (`payment`) |
 
 Poza strażnikiem pól tekstowych są też parametry zapytań inne niż `q` (`path`, `option`, `chunk`, `after`,

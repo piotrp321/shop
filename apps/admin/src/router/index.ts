@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
 import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canExportAny } from "@/csv/csvExport";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
 import AuthCallbackView from "@/views/AuthCallbackView.vue";
@@ -14,6 +15,7 @@ import DeliveryMethodFormView from "@/views/DeliveryMethodFormView.vue";
 import DeliveryMethodsView from "@/views/DeliveryMethodsView.vue";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 import DiscountCodesView from "@/views/DiscountCodesView.vue";
+import ExportsView from "@/views/ExportsView.vue";
 import InventoryView from "@/views/InventoryView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrdersView from "@/views/OrdersView.vue";
@@ -135,6 +137,20 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
                 await auth.load();
               }
               return auth.staff === null || canViewSystem(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+          },
+          {
+            path: "exports",
+            name: "exports",
+            component: ExportsView,
+            // The staff who may export some grid; the others land on the dashboard with a message. When /me cannot be read
+            // the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canExportAny(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
           },
           {

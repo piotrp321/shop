@@ -234,7 +234,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(0, $code);
         $calls = $this->calls();
-        self::assertSame('seed-demo --generator', $calls[2]);
+        self::assertSame('seed-demo --generator --force-reset', $calls[2]);
         self::assertContains('storefront:cache:purge-all', $calls);
         self::assertNotContains('demo-data:verify', $this->names());
     }
