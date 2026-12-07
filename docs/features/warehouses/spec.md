@@ -75,11 +75,12 @@ Poza zakresem (dopiero osobna potrzeba):
 
 **D3. Gdzie jest rezerwacja i kiedy wybierany jest magazyn**
 - *Rekomendacja (wariant B):* rezerwacja zostaje per wariant, jak dziś. Magazyny trzymają tylko stan fizyczny.
-  Magazyn wybiera zatwierdzenie (wysyłka): sztuki schodzą z magazynów w kolejności `(priority, code)`, z podziałem.
+  Magazyny wybiera wysyłka: plan pobrania dzieli sztuki między magazyny w kolejności `(priority, code)`, z podziałem
+  (R5), a zatwierdzenie zdejmuje je dokładnie według planu (R6).
   - Niezmiennik: `0 ≤ reserved ≤ Σ physical`, `physical` magazynu `≥ 0`.
   - Rezerwacja udaje się dokładnie wtedy, gdy sklep pokazuje dostępność.
   - Korekta w dowolnym magazynie jest możliwa, dopóki suma nie spada poniżej zarezerwowanych.
-  - Port Ordering, rezerwacja, jej tabela i przejścia pozostają bez zmian.
+  - Rezerwacja, jej tabela i przejścia pozostają bez zmian; port Ordering zmienia tylko zatwierdzenie (plan, R6).
   - Rezerwacja i zwolnienie nie czytają wierszy magazynów: te same zapytania co dziś (S8).
   - Pracownik widzi plan pobrania w szczegółach zamówienia przed wysyłką (R5) i wysyła z nim zamówienie; zatwierdzenie
     zdejmuje sztuki według tego planu (R6).
@@ -168,7 +169,7 @@ Poza zakresem (dopiero osobna potrzeba):
 | `receive(warehouseId, quantity, receiptKey, note, origin)` | Jak dziś, w jednym magazynie. | |
 | `correct(warehouseId, counted, reason, note, origin): bool` | Ustawia `physical` magazynu na `counted`. | Nowa suma poniżej `reserved`: `CorrectionBelowReserved` (409, „Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (N szt.).”). |
 | `reserve`, `release` | Bez zmian, na poziomie wariantu. Ruch bez magazynu. | |
-| `commit(quantity, key)` | `reserved −= quantity`. Sztuki schodzą z kolejnych magazynów wczytanej listy: `min(physical magazynu, pozostało)` (reguła `WarehouseAllocation`, jedna dla zatwierdzenia i planu pobrania R5). | Zawsze się udaje, bo `reserved ≤ Σ physical`. |
+| `commit(quantity, key, plan)` | `reserved −= quantity`. Sztuki schodzą z magazynów dokładnie według planu (`list<WarehouseStock>`, R6), który panel dostał z planu pobrania R5 (reguła `WarehouseAllocation`). | Plan, którego suma nie równa się `quantity` albo który bierze z magazynu więcej, niż on ma: `PickingPlanChanged` (409, R6). |
 
 - **Ruchy historii:** każda zmiana fizyczna w magazynie dopisuje jeden `StockMovement` z `warehouseId`, więc
   zatwierdzenie podzielone na dwa magazyny daje dwa ruchy. `reservation` i `release` mają `warehouseId = null`.
@@ -206,7 +207,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| R1 | Zatwierdzenie zdejmuje sztuki z magazynów w kolejności `(priority, code)`, z podziałem. Przykład: A (prio 1) = 2, B (prio 2) = 5, zatwierdzenie 4 daje A = 0, B = 3. | test domeny |
+| R1 | Plan pobrania (R5) dzieli sztuki między magazyny w kolejności `(priority, code)`, z podziałem. Przykład: A (prio 1) = 2, B (prio 2) = 5, plan 4 sztuk to A = 2, B = 2, a wysyłka z nim daje A = 0, B = 3. | test reguły `WarehouseAllocation` |
 | R2 | Rezerwacja, zwolnienie, idempotencja rezerwacji i `InsufficientStock` działają jak dziś (dostępne = suma). | istniejące testy rezerwacji |
 | R3 | Kolejność blokad bez zmian: wiersze sum rosnąco po `variant_id`. Wiersze magazynów zmienia tylko transakcja, która trzyma blokadę wariantu, więc nie ma nowej blokady ani zakleszczeń. | C2, C8 |
 | R5 | `GET /api/v1/admin/reservations/{reservationKey}/picking-plan` zwraca dla aktywnej rezerwacji (klucz rezerwacji zamówienia to jego id) plan pobrania: przy każdej linii `{variantId, quantity, warehouses: [{warehouseId, code, name, quantity}]}`, policzony regułą R1 (`WarehouseAllocation`) z bieżących stanów magazynów, bez blokady. Rezerwacja zwolniona, zatwierdzona albo nieznana: 404. Dostęp: każdy pracownik z rolą personelu. Plan nie odejmuje rezerwacji innych zamówień, więc dwa zamówienia mogą dostać ten sam magazyn; wysyłka sprawdza plan pod blokadą (R6). Faktyczny podział zapisuje historia wariantu (S6). | `PickingPlanEndpointTest`, test reguły |

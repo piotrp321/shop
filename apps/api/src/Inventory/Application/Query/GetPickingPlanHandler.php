@@ -23,7 +23,8 @@ final readonly class GetPickingPlanHandler
     }
 
     /**
-     * Split by the rule of the commit (WarehouseAllocation) from the stocks as they are now, without a lock: a preview.
+     * Split by the warehouse rule (WarehouseAllocation) from the stocks as they are now, without a lock; the shipment
+     * sends this plan back and the commit takes exactly it under the lock (R6).
      * The reservation and the stocks are read apart, so a line whose warehouses hold less (the reservation was
      * committed meanwhile) takes what they hold.
      *
