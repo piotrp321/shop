@@ -10,7 +10,7 @@ use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Domain\CartContentChanged;
 use App\Ordering\Domain\InsufficientStockForOrder;
-use App\Ordering\Domain\OrderPlaced;
+use App\Ordering\Application\Event\OrderPlaced;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use Doctrine\DBAL\Connection;

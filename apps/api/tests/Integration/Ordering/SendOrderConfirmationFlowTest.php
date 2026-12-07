@@ -12,7 +12,7 @@ use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Domain\OrderId;
-use App\Ordering\Domain\OrderPlaced;
+use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderConfirmationMailer;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderNotifications;
 use App\Ordering\Infrastructure\SystemClock;

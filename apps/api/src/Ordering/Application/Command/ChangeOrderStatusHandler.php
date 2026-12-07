@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\DiscountCodeRedemptions;
 use App\Ordering\Application\Port\StockReservations;
@@ -83,7 +84,7 @@ final readonly class ChangeOrderStatusHandler
         if ($unpaidCancellation) {
             $this->unpaidClaims->remove($order->id());
         }
-        $events = $order->releaseEvents();
+        $events = IntegrationEvents::translate($order->releaseEvents());
         if ([] !== $events) {
             $this->events->publish(...$events);
         }

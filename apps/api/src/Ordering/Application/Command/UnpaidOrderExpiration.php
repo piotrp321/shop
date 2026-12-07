@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\DiscountCodeRedemptions;
 use App\Ordering\Application\Port\StockReservations;
@@ -75,7 +76,7 @@ final readonly class UnpaidOrderExpiration
                 $this->redemptions->release($order->id());
                 $this->orders->save($order);
                 $this->unpaidClaims->remove($order->id());
-                $this->events->publish(...$order->releaseEvents());
+                $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
 
                 return true;
             case ExpiryResult::TooEarly:

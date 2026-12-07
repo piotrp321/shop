@@ -21,7 +21,7 @@ use App\Ordering\Domain\InsufficientStockForOrder;
 use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderDiscountKind;
-use App\Ordering\Domain\OrderPlaced;
+use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Domain\OrderTotalChanged;
 use App\Ordering\Domain\PromotionCopy;
 use App\Ordering\Domain\TooManyUnpaidOrders;

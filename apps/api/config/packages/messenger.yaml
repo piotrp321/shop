@@ -180,11 +180,11 @@ framework:
         routing:
             App\Shared\Domain\Event\DomainEvent: events
             # The events with an email (EventSubscriberTransportTest keeps this list equal to the email subscribers).
-            App\Ordering\Domain\OrderPlaced: notifications
+            App\Ordering\Application\Event\OrderPlaced: notifications
             App\Ordering\Domain\OrderPaid: notifications
-            App\Ordering\Domain\OrderShipped: notifications
+            App\Ordering\Application\Event\OrderShipped: notifications
             App\Ordering\Domain\OrderCancelled: notifications
-            App\Ordering\Domain\OrderReturned: notifications
+            App\Ordering\Application\Event\OrderReturned: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
             App\PaymentSimulator\DeliverSimulatedWebhook: payment_simulator
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions

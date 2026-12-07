@@ -8,7 +8,7 @@ use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\Port\OrderStatusMailer;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Domain\Order;
-use App\Ordering\Domain\OrderShipped;
+use App\Ordering\Application\Event\OrderShipped;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
