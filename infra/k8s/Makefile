@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts staff-token generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -133,6 +133,15 @@ otp-reset:
 # the group panel-test-accounts: exit 3, nothing changed. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 test-accounts:
 	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
+# A panel session of the test account test-admin for the tools run from the host against the cluster (load/writes.sh with
+# API_URL, requests while profiling): make -C infra/k8s staff-token TOKEN_FILE=<file outside the repository>. Writes the session
+# (kc_login.py --json) with mode 0600; the password comes from the Secret shop-secrets by name, never on a command line or the
+# output. It needs the accounts enabled (test-accounts ON=1), so on the server it belongs to the window of a measurement and its
+# consent; ON=0 at the end of the window ends the session. Exit 1 when the login fails (nothing written), 2 for wrong arguments.
+# KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+staff-token:
+	TOKEN_FILE="$(TOKEN_FILE)" sh scripts/staff-token.sh
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in

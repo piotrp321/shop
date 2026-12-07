@@ -171,10 +171,12 @@ kont nie zakłada ani nie zmienia.
   osobno, więc równoległe przebiegi mają osobne sesje.
 - Lokalnie i w CI: konta testowe stosu. W klastrze (`measure`, `load` na k3d): Job loguje się sam w kroku z obrazem
   Pythona, hasło z `secretKeyRef`, token przekazany k6 przez wolumen `emptyDir`; `ADMIN_REFRESH_TOKEN` znika.
-  Logowanie idzie adresem publicznym Keycloaka (`KC_HOSTNAME`, ciasteczka `Secure`) przez Traefik z nagłówkiem
-  `Host`, jak klasa `Browser` w `infra/k8s/smoke/checks.py`; do potwierdzenia na k3d. Z hosta wobec serwera
-  (`writes.sh`, profilowanie): cel `infra/k8s` czyta hasło z Secretu klastra (`KUBE_DIR`) do zmiennej procesu i nie
-  wypisuje go; ręczne kopiowanie tokenu z przeglądarki znika z `load/README.md`.
+  Strony Keycloaka wskazują jego adres publiczny (`KC_HOSTNAME`, ciasteczka `Secure`), więc logowanie w podzie wysyła
+  każde żądanie do tego adresu na `http://keycloak:8080` z nagłówkiem `Host` adresu publicznego (`--keycloak-via`; adresy
+  z Deploymentu `api`), bez przejścia przez Traefik i Cloudflare; do potwierdzenia na k3d. Z hosta wobec serwera
+  (`writes.sh`, profilowanie): `make -C infra/k8s staff-token TOKEN_FILE=<plik poza repo>` czyta hasło z Secretu klastra
+  (`KUBE_DIR`) do zmiennej procesu, nie wypisuje go i zapisuje sesję z prawami 0600; ręczne kopiowanie tokenu
+  z przeglądarki znika z `load/README.md`.
 - E2E: `loginStaff` loguje konta testowe samym hasłem przez stronę Keycloaka (bez oczekiwania na okno TOTP).
 
 ### Testy mechanizmu TOTP i zarządzania
