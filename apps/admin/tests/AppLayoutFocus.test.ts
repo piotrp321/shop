@@ -38,6 +38,7 @@ const routes = [
       { path: "discount-codes", name: "discount-codes", component: page("Kody") },
       { path: "delivery", name: "delivery", component: page("Dostawa") },
       { path: "payment-refunds", name: "payment-refunds", component: page("Zwroty płatności") },
+      { path: "exports", name: "exports", component: page("Eksporty") },
       { path: "staff", name: "staff", component: page("Pracownicy") },
       { path: "settings/login", name: "login-settings", component: page("Ustawienia logowania") },
       // A screen whose H1 has no tabindex of its own.

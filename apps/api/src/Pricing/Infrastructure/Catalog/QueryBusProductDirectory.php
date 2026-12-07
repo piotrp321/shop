@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Pricing\Infrastructure\Catalog;
 
+use App\Catalog\Application\Query\BackofficeCategoryView;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\BackofficeProductPage;
+use App\Catalog\Application\Query\GetBackofficeCategory;
 use App\Catalog\Application\Query\InvalidProductCursor;
 use App\Catalog\Application\Query\ListProductVariants;
+use App\Catalog\Application\Query\ProductSnapshotPage;
 use App\Catalog\Application\Query\ProductVariantList;
+use App\Catalog\Application\Query\ReadProductSnapshot;
+use App\Catalog\Application\Query\ReleaseProductSnapshot;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Catalog\Application\Query\VariantOption;
+use App\Pricing\Application\Port\CatalogSnapshots;
 use App\Pricing\Application\Port\CategoryNotFound;
 use App\Pricing\Application\Port\DescribedProduct;
 use App\Pricing\Application\Port\DirectoryPage;
@@ -19,6 +25,7 @@ use App\Pricing\Application\Port\DirectoryVariant;
 use App\Pricing\Application\Port\InvalidPriceListCursor;
 use App\Pricing\Application\Port\ProductDirectory;
 use App\Pricing\Application\Port\ProductTaxClass;
+use App\Pricing\Application\Port\SnapshotPage;
 use App\Pricing\Domain\Price\ProductId;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Tax\TaxClass;
@@ -30,9 +37,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Finds products through Catalog's search query and their variants and tax class through ListProductVariants (drafts
  * included), on the query bus. Catalog's tax class codes become Pricing's TaxClass, its not-found and cursor errors Pricing's own
- * exceptions. Other errors (an out-of-range term or page size, too many products) pass on.
+ * exceptions. Other errors (an out-of-range term or page size, too many products) pass on. The snapshots of the export go
+ * through Catalog's ReadProductSnapshot and ReleaseProductSnapshot, the products of a page through ListProductVariants.
  */
-final class QueryBusProductDirectory implements ProductDirectory
+final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapshots
 {
     use HandleTrait;
 
@@ -80,8 +88,52 @@ final class QueryBusProductDirectory implements ProductDirectory
     {
         $list = $this->variantLists([$productId])[0] ?? null;
 
-        return null === $list ? null : new DescribedProduct(
-            new DirectoryProduct($productId, $list->productName, TaxClass::fromString($list->taxClass)),
+        return null === $list ? null : self::described($list);
+    }
+
+    public function read(?string $term, ?string $categoryId, ?array $cursor, int $limit): SnapshotPage
+    {
+        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, null, false, $cursor, $limit));
+        \assert($page instanceof ProductSnapshotPage);
+
+        $described = [];
+        foreach (array_chunk($page->productIds, ListProductVariants::MAX_PRODUCTS) as $ids) {
+            foreach ($this->variantLists(array_map(ProductId::fromString(...), $ids)) as $list) {
+                $described[$list->productId] = self::described($list);
+            }
+        }
+        // A product deleted after the snapshot was opened is left out.
+        $products = [];
+        foreach ($page->productIds as $id) {
+            if (isset($described[$id])) {
+                $products[] = $described[$id];
+            }
+        }
+
+        return new SnapshotPage($products, $page->cursor, $page->ended);
+    }
+
+    public function release(array $cursor): void
+    {
+        $this->handle(new ReleaseProductSnapshot($cursor));
+    }
+
+    public function categoryName(string $categoryId): string
+    {
+        try {
+            $category = $this->handle(new GetBackofficeCategory($categoryId));
+        } catch (NotFound) {
+            throw new CategoryNotFound();
+        }
+        \assert($category instanceof BackofficeCategoryView);
+
+        return $category->name;
+    }
+
+    private static function described(ProductVariantList $list): DescribedProduct
+    {
+        return new DescribedProduct(
+            new DirectoryProduct(ProductId::fromString($list->productId), $list->productName, TaxClass::fromString($list->taxClass)),
             array_map(
                 static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
                 $list->variants,

@@ -23,6 +23,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: product-images
 - name: IMGPROXY_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "img") | quote }}
+# Presigned export downloads: the browser reaches Garage S3 through the `files` host.
+- name: GARAGE_S3_PUBLIC_URL
+  value: {{ include "shop.url" (dict "root" . "sub" "files") | quote }}
 - name: RABBITMQ_HOST
   value: rabbitmq
 - name: RABBITMQ_USER

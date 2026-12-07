@@ -36,8 +36,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
 Dane demo:
 - `make seed` (główny `Makefile`) uruchamia `bin/seed-demo`: seedy `*:seed-demo` wszystkich modułów, potem
   `catalog:reindex`, `storefront:cache:purge-all` i `app:backfill --force`. Błąd dowolnego kroku przerywa skrypt
-  z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` dodaje go tylko przy
-  `APP_ENV=prod`). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
+  z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` przekazuje go seedom, gdy sam go
+  dostanie; nie dodaje go sam). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
   Kolejność i zawartość seedów: `bin/seed-demo` i specyfikacje modułów.
 - Testy E2E nie realizują ani nie zmieniają kodów rabatowych demo (`fixtures/discount-codes.yaml`), tworzą własne przez
   API panelu; lista kodów demo nie może być pusta (`admin-design.spec.ts` otwiera formularz pierwszego kodu z listy).
@@ -154,6 +154,12 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   (:widziane)`, rozliczenie paczki `UPDATE` przebiegu i warunkowy `UPDATE` wiersza paczki zarejestrowanego przez producenta w jednej transakcji, a wiadomość
   finalizacji idzie w tej transakcji, więc współbieżne handlery nie przełączą aliasu dwa razy ani nie nadpiszą statusu
   końcowego (`docs/features/async-indexing/spec.md`; przebieg przebudowy: skill `search`).
+- Backoffice, zadania eksportu CSV (`backoffice_export`, `backoffice_transfer_audit`, `DbalExportJobs`): zapis i odczyt
+  przez DBAL bez rekordów. Partia (`ExportBatch` na `indexing.bus`, bez transakcji, bo czyta stronami Elasticsearch
+  i wysyła części do Garage) zajmuje zadanie krótką transakcją z `SELECT … FOR UPDATE` i lease (`claim_token`,
+  `claimed_until`), a każdy dalszy zapis to `UPDATE … WHERE claim_token = :token`, więc kopia partii po wygaśnięciu
+  lease niczego nie nadpisze; limit aktywnych zadań pracownika szereguje blokada doradcza transakcji
+  (`docs/features/csv-transfer/spec.md`, E7).
 - Ordering, sprzedaż godzinowa (`ordering_sales_hour`) i klienci panelu (`ordering_customer`): zapis i odczyt przez DBAL
   (rekordy tylko definiują schemat). Dopisanie przyrostowe to jeden `INSERT … ON CONFLICT … DO UPDATE` w transakcji
   `MarkOrderPaid` albo `PlaceOrder`, więc wycofana transakcja wycofuje też licznik. Godzinę i kubełek liczą wyłącznie

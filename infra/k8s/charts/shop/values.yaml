@@ -131,6 +131,12 @@ cartPurge:
   schedule: "0 * * * *"
   timeZone: Europe/Warsaw
 
+# The CronJob transfers-purge: every night it removes the CSV transfers a year after their creation, and the uploads and
+# files no job holds (bin/console backoffice:transfers:purge).
+transfersPurge:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Warsaw
+
 # The CronJob sitemap-generate: every hour it writes the files of the sitemap to the bucket `sitemaps` of Garage and purges Varnish
 # (bin/console catalog:sitemap:generate), so the sitemap is at most an hour old.
 sitemapGenerate:

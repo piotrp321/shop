@@ -221,9 +221,6 @@ final class OrderingTextRows
 
         yield TextRow::phrase('GET /api/v1/admin/orders', $staff, 'searchedOrder', 'Wierzbięta', $orders, $orders,
             phrase: '{orderName}', record: '{orderId}', items: 'items', id: 'orderId', count: 'total.value');
-        // A CSV file: the items are its rows and the record is the id of the order of a row (TextContractTest).
-        yield TextRow::phrase('GET /api/v1/admin/orders/export', $staff, 'searchedOrder', 'Wierzbięta', $orders, $orders,
-            phrase: '{orderName}', record: '{orderId}', items: 'rows', id: 'id_zamowienia', count: null);
         yield TextRow::phrase('GET /api/v1/admin/customers', $staff, 'searchedCustomer', 'Szczęsna', $customers, $customers,
             phrase: '{customerName}', record: '{customerId}', items: 'items', id: 'customerId', count: 'total.value');
     }

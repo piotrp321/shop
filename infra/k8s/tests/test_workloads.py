@@ -233,6 +233,7 @@ class WorkloadsTest(unittest.TestCase):
         self.assertEqual("http://localhost", env["STORE_URL"])
         self.assertEqual("http://admin.localhost", env["ADMIN_URL"])
         self.assertEqual("http://img.localhost", env["IMGPROXY_PUBLIC_URL"])
+        self.assertEqual("http://files.localhost", env["GARAGE_S3_PUBLIC_URL"])
         self.assertEqual("http://auth.localhost", env["KEYCLOAK_PUBLIC_URL"])
         self.assertEqual("http://api.localhost", env["PAYMENT_SIMULATOR_PUBLIC_URL"])
         self.assertEqual("http://keycloak:8080", env["KEYCLOAK_INTERNAL_URL"])

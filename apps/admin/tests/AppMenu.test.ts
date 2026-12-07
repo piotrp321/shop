@@ -40,6 +40,7 @@ function createTestRouter() {
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/warehouses", name: "warehouses", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       {
         path: "/staff",
         children: [
@@ -122,6 +123,7 @@ const ADMIN_LINKS = [
   ["Dostawa", "/delivery"],
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
+  ["Eksporty", "/exports"],
   ["Stan systemu", "/system"],
   ["Pracownicy", "/staff"],
   ["Ustawienia logowania", "/settings/login"],
@@ -147,13 +149,22 @@ describe("AppMenu: structure and roles", () => {
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia"]);
   });
 
-  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, and has no System section", async (role) => {
+  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
     const { wrapper: menu } = await mountMenu("/", [role]);
 
     for (const label of ["Stan systemu", "Pracownicy", "Ustawienia logowania"]) {
       expect(menu.text()).not.toContain(label);
     }
-    expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("System");
+    expect(links(menu)).toContainEqual(["Eksporty", "/exports"]);
+  });
+
+  it("offers Eksporty to nobody while the staff member is unknown or has no role, and then has no System section", async () => {
+    for (const roles of [null, []] as (Role[] | null)[]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Eksporty");
+      expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("System");
+      menu.unmount();
+    }
   });
 
   it("offers Stan systemu to admin even among other roles, and to nobody while the staff member is unknown", async () => {
@@ -287,6 +298,7 @@ describe("AppMenu: the current item", () => {
     ["/delivery/new", "Dostawa"],
     ["/delivery/0192f0c4", "Dostawa"],
     ["/system", "Stan systemu"],
+    ["/exports", "Eksporty"],
     ["/staff", "Pracownicy"],
     ["/staff/6f1d0b8e", "Pracownicy"],
     ["/settings/login", "Ustawienia logowania"],

@@ -256,8 +256,8 @@ class RunTest(Script):
     def test_seed_runs_the_seed_and_not_the_generator(self):
         code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_STEPS="Seeded:0")
         self.assertEqual(0, code, out)
-        self.assertEqual(["seed-demo "], self.started())
-        self.assertIn("bin/seed-demo ended with 0", self.reason(0, out))
+        self.assertEqual(["seed-demo --force-reset"], self.started())
+        self.assertIn("bin/seed-demo --force-reset ended with 0", self.reason(0, out))
 
     def test_accounts_runs_the_command_of_the_accounts_only_and_keeps_the_floor_of_the_profile(self):
         code, out, _ = self.run_script(DEMO_DATA_CONFIRM="accounts")
@@ -378,7 +378,7 @@ class SeedFloorTest(Script):
                 (self.base / "df.log").write_text("")
                 code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF=reading)
                 self.assertEqual(0, code, out)
-                self.assertEqual(["seed-demo "], self.started())
+                self.assertEqual(["seed-demo --force-reset"], self.started())
                 self.assertIn("the floor is none (the seed)", out)
                 self.reason(0, out)
 

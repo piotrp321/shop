@@ -65,7 +65,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(11, len(ingresses))
+        self.assertEqual(12, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -90,7 +90,7 @@ class IngressTest(unittest.TestCase):
             self.assertFalse(headers.get("stsIncludeSubdomains", False), case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(11, len(ingresses), case)
+            self.assertEqual(12, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -145,6 +145,15 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([("/sitemaps/", "Prefix", "varnish", 80)], paths_of(files), case)
             for ingress in (index, files):
                 self.assertNotIn(BUFFERING, middlewares_of(ingress), case)
+
+    def test_the_host_files_is_the_s3_api_of_garage(self):
+        """S1 of docs/features/csv-transfer/spec.md: the whole host goes to the S3 API (3900), never to the admin or web port."""
+        for case in ("prod", "ci"):
+            hosts = ingress_by_host(case)
+            domain = next(host for host in hosts if host.startswith("api."))[len("api."):]
+            ingress, _ = hosts[f"files.{domain}"]
+            self.assertEqual("files", name(ingress), case)
+            self.assertEqual([("/", "Prefix", "garage", 3900)], paths_of(ingress), case)
 
     def test_only_the_routes_that_answer_json_are_buffered(self):
         """E4: the middleware buffers the response too, so no page, RSC response, panel, Keycloak and image goes through it."""
