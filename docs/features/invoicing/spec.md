@@ -311,7 +311,8 @@ Kolejne ustawienia dopisują kolumny i pola formularza. Sekrety i konfiguracja i
 mechanizmach.
 
 Pola:
-- sprzedawca: nazwa, NIP (D12), ulica, kod `NN-NNN`, miasto (kraj PL);
+- sprzedawca: nazwa, NIP (D12; spacje i myślniki między cyframi są pomijane, zapisywane jest 10 cyfr), ulica, kod
+  `NN-NNN`, miasto (kraj PL);
 - fakturowanie i KSeF: „Wysyłaj dokumenty do KSeF (atrapa)” i „Symuluj odrzucenia KSeF”.
 
 Wiersz zakłada migracja z fikcyjnym sprzedawcą i poprawną sumą kontrolną NIP, z KSeF włączonym i bez symulacji
