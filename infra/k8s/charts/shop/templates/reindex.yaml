@@ -40,8 +40,8 @@ spec:
           enableServiceLinks: false
           automountServiceAccountToken: false
           serviceAccountName: shop-indexing-scale
-          # The preStop of indexing-scale-back is one kubectl scale.
-          terminationGracePeriodSeconds: 30
+          # The grace period is shared: the container reindex stops first, then the preStop of indexing-scale-back runs one kubectl scale.
+          terminationGracePeriodSeconds: 60
           volumes:
             {{- include "shop.kubeApiAccessVolume" . | nindent 12 }}
           initContainers:

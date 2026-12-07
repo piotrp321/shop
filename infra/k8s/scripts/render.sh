@@ -49,7 +49,8 @@ render() {
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
   # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.
-  # The four replicas of worker-indexing of the criterion of the rebuild: the node still fits them (tests/test_workloads.py, tests/test_indexing.py).
+  # worker-indexing at maxReplicas of prod (9, the replicas a Job of make reindex sets): the node still fits them in every scenario
+  # (tests/test_workloads.py, tests/test_indexing.py).
   render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=9
   render prod-demo-data-medium prod --set image.tag=$rev1 $digests --set demoData.profile=medium
 }
