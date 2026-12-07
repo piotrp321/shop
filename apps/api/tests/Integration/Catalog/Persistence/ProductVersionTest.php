@@ -316,6 +316,7 @@ final class ProductVersionTest extends KernelTestCase
         $reversed = array_reverse($product->images()->toList());
         $reordered = Product::reconstitute(
             $product->id(),
+            $product->code(),
             $product->name(),
             $product->slug(),
             $product->shortDescription(),

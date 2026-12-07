@@ -437,6 +437,7 @@ final class EditProductHandlerTest extends TestCase
     {
         return Product::create(
             ProductId::fromString($id),
+            null,
             ProductName::of('Buty biegowe'),
             new Slug($slug),
             ShortDescription::of(''),
