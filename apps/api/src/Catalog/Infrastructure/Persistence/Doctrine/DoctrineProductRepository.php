@@ -127,12 +127,35 @@ final readonly class DoctrineProductRepository implements ProductRepository
         }
     }
 
+    /**
+     * A product the backfill has not reached yet has no code in its row and reads as the code of its id (CSV-TRANSFER,
+     * K3), which the unique index cannot see: a new product given that code would share it, and the backfill would then
+     * fail on the index. The id of that product never changes, so a read before the insert decides.
+     */
+    private function refuseTheCodeOfTheIdOfAProductWithoutOne(Product $product): void
+    {
+        $code = $product->code();
+        if (!$code->hasTheFormOfAnId() || $code->value() === ProductCode::ofId($product->id())->value()) {
+            return;
+        }
+        $taken = $this->entityManager->getConnection()->fetchOne(
+            'SELECT 1 FROM catalog_product WHERE code IS NULL AND id = CAST(:code AS uuid)',
+            ['code' => $code->value()],
+        );
+        if (false !== $taken) {
+            throw new ProductCodeAlreadyTaken();
+        }
+    }
+
     private function write(Product $product, ?int $expectedVersion, ?string $actorId, \DateTimeImmutable $at): void
     {
         $id = $product->id()->toString();
         $existing = $this->entityManager->find(ProductRecord::class, $id);
         if (null !== $existing && null !== $expectedVersion && $existing->version !== $expectedVersion) {
             throw new ProductModifiedConcurrently();
+        }
+        if (null === $existing) {
+            $this->refuseTheCodeOfTheIdOfAProductWithoutOne($product);
         }
         $this->lockSkus($product, $existing);
         $record = $existing ?? new ProductRecord($id);

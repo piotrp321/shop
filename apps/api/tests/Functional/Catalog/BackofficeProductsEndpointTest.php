@@ -395,6 +395,23 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame($fallback, $body['degraded']);
     }
 
+    #[DataProvider('sources')]
+    public function testTheTermFindsAProductTheBackfillHasNotReachedByTheCodeOfItsId(bool $fallback): void
+    {
+        $view = $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($connection instanceof Connection);
+        $connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$view['id']]);
+        if ($fallback) {
+            ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+        }
+
+        $body = $this->api('GET', '/api/v1/admin/products?q='.strtolower(\is_string($view['code']) ? $view['code'] : ''));
+
+        self::assertSame(['Bidon 1'], array_column(self::list($body['items']), 'name'));
+        self::assertSame([$view['code']], array_column(self::list($body['items']), 'code'));
+    }
+
     public function testTheListFiltersByCategoryGivenInUpperCase(): void
     {
         $other = CategoryFactory::createOne();

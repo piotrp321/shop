@@ -43,6 +43,15 @@ final readonly class ProductCode
         return new self($value);
     }
 
+    /**
+     * Whether the code has the form of the code of an id (32 hexadecimal digits), so it may be the code a stored product
+     * without one reads as until the backfill reaches it (CSV-TRANSFER, K3).
+     */
+    public function hasTheFormOfAnId(): bool
+    {
+        return 1 === preg_match('/^[0-9A-F]{32}$/D', $this->value);
+    }
+
     public function value(): string
     {
         return $this->value;

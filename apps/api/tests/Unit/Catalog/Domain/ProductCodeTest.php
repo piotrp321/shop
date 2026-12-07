@@ -51,5 +51,14 @@ final class ProductCodeTest extends TestCase
 
         self::assertSame('0A1B2C3D4E5F40718293A4B5C6D7E8F9', $code->value());
         self::assertSame($code->value(), ProductCode::optional($code->value())?->value(), 'the code of an id follows the rule');
+        self::assertTrue($code->hasTheFormOfAnId());
+    }
+
+    public function testOnlyThirtyTwoHexadecimalDigitsHaveTheFormOfAnId(): void
+    {
+        self::assertFalse(ProductCode::optional('0A1B2C3D4E5F40718293A4B5C6D7E8F')?->hasTheFormOfAnId(), '31 digits');
+        self::assertFalse(ProductCode::optional('0A1B2C3D4E5F40718293A4B5C6D7E8F9A')?->hasTheFormOfAnId(), '33 digits');
+        self::assertFalse(ProductCode::optional('0A1B2C3D4E5F40718293A4B5C6D7E8G9')?->hasTheFormOfAnId(), 'a G');
+        self::assertFalse(ProductCode::optional('0A1B2C3D-4E5F-4071-8293-A4B5C6D7E8F9')?->hasTheFormOfAnId(), 'dashes');
     }
 }

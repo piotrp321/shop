@@ -291,6 +291,16 @@ final class WriteProductEndpointsTest extends WebTestCase
         $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
     }
 
+    public function testTheCodeOfTheIdOfAProductTheBackfillHasNotReachedIsTaken(): void
+    {
+        $stored = $this->createProduct();
+        $this->connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$stored['id']]);
+
+        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inne-buty', 'code' => strtolower(self::string($stored['code']))]));
+
+        $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
+    }
+
     public function testATakenSlugIsAConflictOfItsOwnType(): void
     {
         $this->createProduct();
