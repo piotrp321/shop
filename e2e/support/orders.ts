@@ -7,6 +7,13 @@ const PROVIDERS = {
   "Szybki przelew (demo)": "demo-transfer",
 } as const;
 
+export interface PlaceOrderOptions {
+  /** How many units of the first variant to order (default 1). */
+  units?: number;
+  /** Runs on the checkout page after the address and the delivery are filled, before the provider is chosen. */
+  beforePlacing?: (page: Page) => Promise<void>;
+}
+
 export interface PlacedOrder {
   number: string;
   /** The gross total with the delivery as the checkout showed it, e.g. "218,99 zł". */
@@ -17,13 +24,20 @@ export interface PlacedOrder {
  * From a logged-in customer's page: empties the cart, orders one unit of `product` with the standard delivery and the
  * given provider, pays at the simulator and waits for the confirmation page to say the payment is accepted (the webhook
  * reaches the store through the worker). Returns the number and the total of the order the test has just made.
+ * `options.units` orders more than one unit; `options.beforePlacing` fills more of the checkout form (e.g. the details
+ * for the invoice) once the address and the delivery are chosen.
  */
-export async function placeAndPayOrder(page: Page, product: string, provider: keyof typeof PROVIDERS): Promise<PlacedOrder> {
+export async function placeAndPayOrder(
+  page: Page,
+  product: string,
+  provider: keyof typeof PROVIDERS,
+  options: PlaceOrderOptions = {},
+): Promise<PlacedOrder> {
   await emptyCart(page);
   await page.goto("/");
   const tile = tileNamed(page, product);
   await expect(tile).toBeVisible();
-  await addVariantOf(page, tile, 1);
+  await addVariantOf(page, tile, options.units ?? 1);
 
   await page.goto("/cart");
   await page.getByRole("link", { name: "Przejdź do kasy" }).click();
@@ -31,6 +45,7 @@ export async function placeAndPayOrder(page: Page, product: string, provider: ke
   await expect(page.getByLabel("Imię i nazwisko")).not.toHaveValue("");
   await fillAddress(page);
   await chooseDelivery(page);
+  await options.beforePlacing?.(page);
   const total = (await page.getByTestId("checkout-total").innerText()).trim();
   await chooseProvider(page, provider);
   await page.getByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" }).click();
