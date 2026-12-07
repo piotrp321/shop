@@ -1570,11 +1570,18 @@ describe("OrderDetailView", () => {
       expect(invoiceReads()).toBe(0);
     });
 
-    it("says that the order has no documents yet", async () => {
+    it("says that the order has no documents yet, with a refresh that shows the invoice issued after the shipment", async () => {
       serve(order({ status: "new" }));
       wrapper = await mountView();
 
-      expect(wrapper.get("[data-testid=order-invoices-empty]").text()).toBe("Zamówienie nie ma jeszcze dokumentów.");
+      expect(wrapper.get("[data-testid=order-invoices-empty]").text()).toContain("Zamówienie nie ma jeszcze dokumentów.");
+
+      invoicesAnswer = async () => ({ data: { items: [invoiceDocument()] }, response: { status: 200 } });
+      await wrapper.get("[data-testid=order-invoices-refresh]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.findAll("[data-testid=order-invoice]")).toHaveLength(1);
+      expect(invoiceReads()).toBe(2);
     });
 
     it("shows the error with a retry that reads the documents again", async () => {

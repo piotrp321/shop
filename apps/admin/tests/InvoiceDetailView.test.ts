@@ -357,6 +357,25 @@ describe("InvoiceDetailView", () => {
       await flushPromises();
     }
 
+    it("keeps the card of the document the view moved to when the answer of the correction comes late", async () => {
+      await openCorrection();
+      const request = pending();
+      mocks.post.mockReturnValue(request.promise);
+      inBody("[data-testid=buyer-correction-submit]")!.click();
+      await flushPromises();
+      const other = card({ invoiceId: "i9", number: "FV/2026/12/000009" });
+      mocks.get.mockImplementation(async (_path: string, options: { params: { path: { invoiceId: string } } }) =>
+        options.params.path.invoiceId === "i9" ? { data: structuredClone(other), response: { status: 200 } } : { data: card(), response: { status: 200 } },
+      );
+      await wrapper!.router.push("/invoices/i9");
+      await flushPromises();
+
+      request.resolve({ data: card({ version: 4 }), response: { status: 201 } });
+      await flushPromises();
+
+      expect(wrapper!.get("h1").text()).toBe("Faktura VAT FV/2026/12/000009");
+    });
+
     it("opens filled with the buyer of the document, focused on the name, the NIP only for a company", async () => {
       await openCorrection();
 

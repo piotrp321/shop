@@ -497,7 +497,8 @@ tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy
   pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
 - karta zamówienia ma sekcję „Faktury” (tylko `admin` i `support`) z dokumentami zamówienia, czytanymi ponownie przy
-  każdej nowej wersji zamówienia (zwrot wystawia korektę).
+  każdej nowej wersji zamówienia (zwrot wystawia korektę). Fakturę wystawia worker chwilę po wysyłce, więc stan pusty
+  ma przycisk „Odśwież”.
 
 ### Dane
 

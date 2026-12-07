@@ -200,12 +200,14 @@ export function useInvoiceDetail(invoiceId: MaybeRefOrGetter<string>) {
 
   /** Corrects the buyer of the invoice at the version shown; the card of the answer, with the new documents, replaces it. */
   async function correctBuyer(body: CorrectBuyerBody): Promise<CorrectionResult> {
+    // The card of the answer is adopted only after `exclusive` checked that the view still shows this document.
+    let answered: Invoice | null = null;
     const result = await exclusive(async (current): Promise<CorrectionResult> => {
       const verdict = await settleWrite(
         getApiClient().POST("/api/v1/admin/invoices/{invoiceId}/buyer-correction", { params: { path: { invoiceId: current.invoiceId } }, body: { version: current.version, ...body } }),
       );
       if (verdict.kind === "success") {
-        adopt(verdict.data);
+        answered = verdict.data;
         return { status: "saved" };
       }
       if (verdict.kind === "unknown") {
@@ -227,6 +229,9 @@ export function useInvoiceDetail(invoiceId: MaybeRefOrGetter<string>) {
     }
     if (result === "ignored") {
       return { status: "ignored" };
+    }
+    if (answered !== null) {
+      adopt(answered);
     }
     if (result.status === "conflict") {
       await load();

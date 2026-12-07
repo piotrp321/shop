@@ -51,13 +51,24 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         </Button>
       </AlertDescription>
     </Alert>
-    <p
+    <!-- The invoice is issued by a worker a moment after the shipment, so the empty state can be read again. -->
+    <div
       v-else-if="invoices !== null && invoices.length === 0"
       data-testid="order-invoices-empty"
-      class="text-sm text-muted-foreground"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground"
     >
-      Zamówienie nie ma jeszcze dokumentów.
-    </p>
+      <span>Zamówienie nie ma jeszcze dokumentów.</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="order-invoices-refresh"
+        :aria-disabled="loading"
+        @click="loading || retry()"
+      >
+        Odśwież
+      </Button>
+    </div>
     <ul
       v-else-if="invoices !== null"
       class="flex flex-col divide-y divide-separator"
