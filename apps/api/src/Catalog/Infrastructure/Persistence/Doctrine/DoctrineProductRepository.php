@@ -11,6 +11,8 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
+use App\Catalog\Domain\Product\ProductCode;
+use App\Catalog\Domain\Product\ProductCodeAlreadyTaken;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductImage;
@@ -68,6 +70,9 @@ final readonly class DoctrineProductRepository implements ProductRepository
             if (str_contains($e->getMessage(), ProductRecord::SLUG_CONSTRAINT)) {
                 throw new SlugAlreadyTaken();
             }
+            if (str_contains($e->getMessage(), ProductRecord::CODE_CONSTRAINT)) {
+                throw new ProductCodeAlreadyTaken();
+            }
             if (str_contains($e->getMessage(), ProductVariantRecord::SKU_CONSTRAINT)) {
                 throw new SkuAlreadyTaken();
             }
@@ -122,6 +127,26 @@ final readonly class DoctrineProductRepository implements ProductRepository
         }
     }
 
+    /**
+     * A product the backfill has not reached yet has no code in its row and reads as the code of its id (CSV-TRANSFER,
+     * K3), which the unique index cannot see: a new product given that code would share it, and the backfill would then
+     * fail on the index. The id of that product never changes, so a read before the insert decides.
+     */
+    private function refuseTheCodeOfTheIdOfAProductWithoutOne(Product $product): void
+    {
+        $code = $product->code();
+        if (!$code->hasTheFormOfAnId() || $code->value() === ProductCode::ofId($product->id())->value()) {
+            return;
+        }
+        $taken = $this->entityManager->getConnection()->fetchOne(
+            'SELECT 1 FROM catalog_product WHERE code IS NULL AND id = CAST(:code AS uuid)',
+            ['code' => $code->value()],
+        );
+        if (false !== $taken) {
+            throw new ProductCodeAlreadyTaken();
+        }
+    }
+
     private function write(Product $product, ?int $expectedVersion, ?string $actorId, \DateTimeImmutable $at): void
     {
         $id = $product->id()->toString();
@@ -129,9 +154,13 @@ final readonly class DoctrineProductRepository implements ProductRepository
         if (null !== $existing && null !== $expectedVersion && $existing->version !== $expectedVersion) {
             throw new ProductModifiedConcurrently();
         }
+        if (null === $existing) {
+            $this->refuseTheCodeOfTheIdOfAProductWithoutOne($product);
+        }
         $this->lockSkus($product, $existing);
         $record = $existing ?? new ProductRecord($id);
         $record->slug = $product->slug()->value();
+        $record->code = $product->code()->value();
         $record->name = $product->name()->value();
         $record->shortDescription = $product->shortDescription()->value();
         $record->brand = $product->brand()->value();
@@ -353,6 +382,7 @@ final readonly class DoctrineProductRepository implements ProductRepository
 
         return Product::reconstitute(
             ProductId::fromString($record->id),
+            null === $record->code ? ProductCode::ofId(ProductId::fromString($record->id)) : ProductCode::stored($record->code),
             ProductName::stored($record->name),
             new Slug($record->slug),
             ShortDescription::stored($record->shortDescription),

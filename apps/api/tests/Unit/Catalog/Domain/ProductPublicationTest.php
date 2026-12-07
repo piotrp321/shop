@@ -151,6 +151,7 @@ final class ProductPublicationTest extends TestCase
     {
         return Product::create(
             ProductId::fromString(StoredProducts::PRODUCT_ID),
+            null,
             ProductName::of('Buty biegowe'),
             new Slug(StoredProducts::SLUG),
             ShortDescription::of(''),
