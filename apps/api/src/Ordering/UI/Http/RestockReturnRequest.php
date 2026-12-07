@@ -19,7 +19,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * at the first wrong place: the list, an element or its field. Which variants belong to the order and how many pieces
  * it has is for the domain (422 without a field). The staff member is never part of the body, it comes from the token.
  */
-#[OA\Schema(description: 'The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.', required: ['version', 'note', 'lines'])]
+#[OA\Schema(description: 'The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.', required: ['version', 'warehouseId', 'note', 'lines'])]
 final readonly class RestockReturnRequest
 {
     private const string LINES = 'Lista pozycji musi być listą najwyżej 50 pozycji.';
@@ -35,6 +35,13 @@ final readonly class RestockReturnRequest
             new Assert\Positive(message: 'Wersja zamówienia musi być liczbą całkowitą od 1.'),
         ])]
         public mixed $version,
+        #[OA\Property(type: 'string', description: 'The warehouse the pieces come back into (UUID).', format: 'uuid', example: '0193a000-0000-7000-8000-000000000001')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: 'Wybierz magazyn.'),
+            new Assert\Type('string', message: 'Wybierz magazyn.'),
+            new Assert\Regex(pattern: '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di', message: 'Wybierz magazyn.'),
+        ])]
+        public mixed $warehouseId,
         #[OA\Property(type: 'string', description: 'One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.', maxLength: StaffNote::MAX_LENGTH, nullable: true, example: 'Jedna para zniszczona')]
         #[Assert\Sequentially([
             new Assert\Type('string', message: 'Notatka musi być tekstem.'),

@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Inventory\Application\Demo;
 
 use App\Inventory\Application\Command\CreateEmptyStock;
+use App\Inventory\Application\Command\CreateWarehouse;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Port\CatalogVariant;
 use App\Inventory\Application\Port\VariantsForInventory;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Gives every Catalog variant, matched by its key, its demo stock through the `command.bus` (injected by the parameter
- * name): a receipt with the source `seed` and the key `seed:<variantId>` for a stock above 0, an empty stock record
- * for 0. Variants are read in batches, so the catalog is never held in memory.
+ * Creates the warehouses of the list, then gives every Catalog variant, matched by its key, its demo stock through the
+ * `command.bus` (injected by the parameter name): a receipt with the source `seed` into each warehouse with units,
+ * keyed `seed:<variantId>` in the main warehouse and `seed:<variantId>:<CODE>` in another, or an empty stock record
+ * when no warehouse has any. Variants are read in batches, so the catalog is never held in memory.
  */
 final readonly class DemoStockSeeder
 {
@@ -41,7 +44,8 @@ final readonly class DemoStockSeeder
     }
 
     /**
-     * Each stock is set in its own transaction. The variants must have no stock yet (see InventoryReset).
+     * Each warehouse and each stock is set in its own transaction. The variants must have no stock yet and only the
+     * main warehouse may exist (see InventoryReset).
      *
      * @return int the number of stocks set
      *
@@ -49,16 +53,25 @@ final readonly class DemoStockSeeder
      */
     public function seed(DemoStockList $stock): int
     {
+        $codes = [];
+        foreach ($stock->warehouses() as $warehouse) {
+            $this->commandBus->dispatch(new CreateWarehouse($warehouse->id, $warehouse->code, $warehouse->name, $warehouse->priority));
+            $codes[strtolower($warehouse->id)] = strtoupper($warehouse->code);
+        }
+
         $count = 0;
         foreach ($this->allVariants() as $variant) {
-            $quantity = $stock->quantityFor($variant->key)
+            $units = $stock->unitsFor($variant->key)
                 ?? throw new \RuntimeException(\sprintf('No demo stock pattern matches the variant "%s".', $variant->key));
             $variantId = $variant->id->toString();
-            $this->commandBus->dispatch(
-                $quantity > 0
-                    ? ReceiveStock::bySeed($variantId, $quantity, 'seed:'.$variantId)
-                    : new CreateEmptyStock($variantId),
-            );
+            $units = array_filter($units, static fn (int $count): bool => $count > 0);
+            if ([] === $units) {
+                $this->commandBus->dispatch(new CreateEmptyStock($variantId));
+            }
+            foreach ($units as $warehouseId => $quantity) {
+                $key = Warehouse::MAIN_ID === $warehouseId ? 'seed:'.$variantId : \sprintf('seed:%s:%s', $variantId, $codes[$warehouseId]);
+                $this->commandBus->dispatch(ReceiveStock::bySeed($variantId, $warehouseId, $quantity, $key));
+            }
             ++$count;
         }
 

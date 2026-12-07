@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Inventory;
 use App\Inventory\Domain\Stock\ReceiptKey;
 use App\Inventory\Domain\Stock\StockItemRepository;
 use App\Inventory\Domain\Stock\StockMovement;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Inventory\StockFixture;
@@ -38,7 +39,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertStringContainsString('application/json', (string) $this->client->getResponse()->headers->get('Content-Type'));
         self::assertSame(
-            ['variantId' => $variantId, 'physical' => 12, 'reserved' => 0, 'available' => 12, 'level' => 'in_stock', 'version' => 1],
+            ['variantId' => $variantId, 'physical' => 12, 'reserved' => 0, 'available' => 12, 'level' => 'in_stock', 'version' => 1, 'warehouse' => ['warehouseId' => Warehouse::MAIN_ID, 'physical' => 12]],
             array_diff_key($stock, ['updatedAt' => 1]),
         );
         self::assertUtcTimestamp($stock);
@@ -102,8 +103,8 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
         $this->connection->executeStatement(
-            "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at) VALUES (?, ?, 'receipt', 12, 0, 17, 0, ?, ?, 'staff', ?, 'admin', now())",
-            [Uuid::v7()->toRfc4122(), $variantId, "\u{A0}Dostawa\u{200B}", self::KEY, TestTokenFactory::STAFF_ID],
+            "INSERT INTO inventory_stock_movement (id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at) VALUES (?, ?, ?, 'receipt', 12, 0, 17, 0, ?, ?, 'staff', ?, 'admin', now())",
+            [Uuid::v7()->toRfc4122(), $variantId, Warehouse::MAIN_ID, "\u{A0}Dostawa\u{200B}", self::KEY, TestTokenFactory::STAFF_ID],
         );
 
         foreach ([["\u{A0}Dostawa\u{200B}"], ['Dostawa']] as [$note]) {
@@ -176,6 +177,11 @@ final class ReceiveStockEndpointTest extends WebTestCase
                 return $this->inner->lockMany($ids);
             }
 
+            public function lockManyWithWarehouses(array $ids): array
+            {
+                return $this->inner->lockManyWithWarehouses($ids);
+            }
+
             public function lockOrCreate(\App\Inventory\Domain\Stock\VariantId $id): \App\Inventory\Domain\Stock\StockItem
             {
                 return $this->inner->lockOrCreate($id);
@@ -230,7 +236,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
 
-        $this->post($this->path($variantId), '{"quantity": 5, "note": null}', TestTokenFactory::staff(['admin']), $headers);
+        $this->post($this->path($variantId), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5, "note": null}', TestTokenFactory::staff(['admin']), $headers);
 
         self::assertSame(['Idempotency-Key'], $this->violationPaths(400));
         self::assertNull($this->storedStock($variantId));
@@ -278,7 +284,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
 
     public function testAuthorizationIsCheckedBeforeTheBodyTheKeyAndTheVariant(): void
     {
-        $this->post($this->path(self::UNKNOWN_VARIANT), '{"quantity": "garbage"', TestTokenFactory::staff(['support']));
+        $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": "garbage"', TestTokenFactory::staff(['support']));
 
         $this->assertProblem(403);
     }
@@ -287,7 +293,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
 
-        $this->post($this->path($variantId), '{"quantity": 5, "note": null}', null, ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
+        $this->post($this->path($variantId), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5, "note": null}', null, ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
 
         $this->assertUnauthorized();
         self::assertNull($this->storedStock($variantId));
@@ -375,7 +381,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
         $this->receive($variantId, ['quantity' => 2, 'note' => null]);
 
         $problem = $this->assertProblem(422);
-        self::assertSame('Stan fizyczny nie może przekroczyć 1 000 000 szt.', $problem['detail']);
+        self::assertSame('Stan fizyczny we wszystkich magazynach nie może przekroczyć 1 000 000 szt.', $problem['detail']);
         self::assertSame(['physical' => 999_999, 'reserved' => 0, 'version' => 3], $this->storedStock($variantId));
     }
 
@@ -406,25 +412,26 @@ final class ReceiveStockEndpointTest extends WebTestCase
      */
     public static function rejectedBodies(): iterable
     {
-        yield 'zero' => ['{"quantity": 0, "note": null}', ['quantity']];
-        yield 'negative' => ['{"quantity": -1, "note": null}', ['quantity']];
-        yield 'over 100 000' => ['{"quantity": 100001, "note": null}', ['quantity']];
-        yield 'beyond the int range' => ['{"quantity": 99999999999999999999, "note": null}', ['quantity']];
-        yield 'a fraction' => ['{"quantity": 1.5, "note": null}', ['quantity']];
-        yield 'a whole number as a float' => ['{"quantity": 5.0, "note": null}', ['quantity']];
-        yield 'a number in a string' => ['{"quantity": "5", "note": null}', ['quantity']];
-        yield 'a boolean' => ['{"quantity": true, "note": null}', ['quantity']];
-        yield 'null quantity' => ['{"quantity": null, "note": null}', ['quantity']];
-        yield 'an array' => ['{"quantity": [5], "note": null}', ['quantity']];
-        yield 'no quantity' => ['{"note": null}', ['quantity']];
-        yield 'no note' => ['{"quantity": 5}', ['note']];
-        yield 'a note that is a number' => ['{"quantity": 5, "note": 12}', ['note']];
-        yield 'a note that is an object' => ['{"quantity": 5, "note": {"text": "a"}}', ['note']];
-        yield 'a note over 500 characters' => ['{"quantity": 5, "note": "'.str_repeat('n', 501).'"}', ['note']];
-        yield 'an empty object' => ['{}', ['quantity', 'note']];
-        yield 'an empty body' => ['', ['quantity', 'note']];
-        yield 'a list' => ['[5, null]', ['quantity', 'note']];
-        yield 'a bare number' => ['5', ['quantity', 'note']];
+        yield 'zero' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 0, "note": null}', ['quantity']];
+        yield 'negative' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": -1, "note": null}', ['quantity']];
+        yield 'over 100 000' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 100001, "note": null}', ['quantity']];
+        yield 'beyond the int range' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 99999999999999999999, "note": null}', ['quantity']];
+        yield 'a fraction' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 1.5, "note": null}', ['quantity']];
+        yield 'a whole number as a float' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5.0, "note": null}', ['quantity']];
+        yield 'a number in a string' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": "5", "note": null}', ['quantity']];
+        yield 'a boolean' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": true, "note": null}', ['quantity']];
+        yield 'null quantity' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": null, "note": null}', ['quantity']];
+        yield 'an array' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": [5], "note": null}', ['quantity']];
+        yield 'no quantity' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "note": null}', ['quantity']];
+        yield 'no note' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5}', ['note']];
+        yield 'a note that is a number' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5, "note": 12}', ['note']];
+        yield 'a note that is an object' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5, "note": {"text": "a"}}', ['note']];
+        yield 'a note over 500 characters' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5, "note": "'.str_repeat('n', 501).'"}', ['note']];
+        yield 'an empty object' => ['{}', ['warehouseId', 'quantity', 'note']];
+        yield 'an empty body' => ['', ['warehouseId', 'quantity', 'note']];
+        yield 'a list' => ['[5, null]', ['warehouseId', 'quantity', 'note']];
+        yield 'a bare number' => ['5', ['warehouseId', 'quantity', 'note']];
+        yield 'an unknown warehouse' => ['{"warehouseId": "0193a000-0000-7000-8000-0000000000ff", "quantity": 5, "note": null}', ['warehouseId']];
     }
 
     /**
@@ -446,7 +453,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['quantity', 'note']);
+        return self::omittedKeys(['warehouseId', 'quantity', 'note']);
     }
 
     /**
@@ -457,7 +464,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
 
-        $problem = $this->post($this->path($variantId), json_encode(self::bodyWithout(['quantity' => 5, 'note' => null], $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
+        $problem = $this->post($this->path($variantId), json_encode(self::bodyWithout(['warehouseId' => Warehouse::MAIN_ID, 'quantity' => 5, 'note' => null], $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
 
         self::assertSame(422, $problem['status'] ?? null);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -551,7 +558,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
 
-        $this->post($this->path($variantId), '{"quantity": 5,', TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
+        $this->post($this->path($variantId), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": 5,', TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => self::KEY]);
 
         $this->assertProblem(400);
         self::assertNull($this->storedStock($variantId));
@@ -581,6 +588,6 @@ final class ReceiveStockEndpointTest extends WebTestCase
      */
     private function receive(string $variantId, array $body, ?string $token = null, string $key = self::KEY): array
     {
-        return $this->post($this->path($variantId), json_encode($body, \JSON_THROW_ON_ERROR), $token ?? TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => $key]);
+        return $this->post($this->path($variantId), json_encode(['warehouseId' => Warehouse::MAIN_ID] + $body, \JSON_THROW_ON_ERROR), $token ?? TestTokenFactory::staff(['admin']), ['HTTP_IDEMPOTENCY_KEY' => $key]);
     }
 }

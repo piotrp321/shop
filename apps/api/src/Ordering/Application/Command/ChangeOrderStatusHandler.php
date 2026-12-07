@@ -22,7 +22,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Changes the status of an order for a staff member in the transaction of command.bus: the lock of the order, its
- * version, the transition of the domain, the reservation (a shipment commits it, a cancellation releases it; Inventory,
+ * version, the transition of the domain, the reservation (a shipment commits it by its picking plan, a cancellation releases it; Inventory,
  * nested, before the save, so its flush has nothing of Ordering), the order with its history entry and its event in
  * the outbox, together or not at all. Locks are taken in one order (the order, then Inventory), like the expiry, so
  * concurrent changes with the same version run one after another and the later one is a version conflict, never a
@@ -63,7 +63,7 @@ final readonly class ChangeOrderStatusHandler
         switch ($command->transition) {
             case StaffTransition::Ship:
                 $order->ship($staff, $command->note, TrackingNumber::optional($command->trackingNumber), $now);
-                $this->reservations->commit($order->id());
+                $this->reservations->commit($order->id(), $command->picking);
                 break;
             case StaffTransition::Deliver:
                 $order->deliver($staff, $command->note, $now);

@@ -17,10 +17,17 @@ use Symfony\Component\Validator\Constraints as Assert;
  * messages of the ranges are shown to a staff member at the field, so they are in Polish. The actor is never part of
  * the body, it comes from the token.
  */
-#[OA\Schema(description: 'Delivered units of a product variant.', required: ['quantity', 'note'])]
+#[OA\Schema(description: 'Delivered units of a product variant.', required: ['warehouseId', 'quantity', 'note'])]
 final readonly class ReceiveStockRequest
 {
     public function __construct(
+        #[OA\Property(type: 'string', description: 'The warehouse the units come into (UUID).', format: 'uuid', example: '0193a000-0000-7000-8000-000000000001')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: 'Wybierz magazyn.'),
+            new Assert\Type('string', message: 'Wybierz magazyn.'),
+            new Assert\Regex(pattern: '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di', message: 'Wybierz magazyn.'),
+        ])]
+        public mixed $warehouseId,
         #[OA\Property(type: 'integer', description: 'Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.', minimum: 1, maximum: StockItem::MAX_RECEIPT, example: 24)]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Ilość jest wymagana.'),

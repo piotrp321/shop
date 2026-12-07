@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,7 +26,7 @@ final class StockHistoryEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
         $this->entry($variantId, '2026-10-01 10:00:00+00:00', 20, ['source' => 'seed', 'reference' => 'seed:'.$variantId, 'physical_after' => 20]);
-        $this->entry($variantId, '2026-10-03 12:30:00+02:00', -3, ['type' => 'correction', 'reason' => 'damage', 'note' => 'Zalane', 'physical_after' => 17, 'source' => 'staff', 'actor_id' => 'sub-123', 'actor_name' => 'Anna Admin']);
+        $this->entry($variantId, '2026-10-03 12:30:00+02:00', -3, ['type' => 'correction', 'reason' => 'damage', 'note' => 'Zalane', 'physical_after' => 17, 'source' => 'staff', 'actor_id' => 'sub-123', 'actor_name' => 'Anna Admin', 'warehouse_id' => Warehouse::MAIN_ID]);
         $this->entry($variantId, '2026-10-02 10:00:00+00:00', 0, ['type' => 'reservation', 'reserved_delta' => 4, 'physical_after' => 20, 'reserved_after' => 4, 'reference' => 'order-1', 'source' => 'system']);
         $this->entry($this->variant(), '2026-10-04 10:00:00+00:00', 99);
 
@@ -37,14 +38,15 @@ final class StockHistoryEndpointTest extends WebTestCase
         $items = $this->items($body);
         self::assertSame(
             [
-                ['occurredAt' => '2026-10-03T10:30:00+00:00', 'type' => 'correction', 'physicalDelta' => -3, 'reservedDelta' => 0, 'physicalAfter' => 17, 'reservedAfter' => 0, 'reason' => 'damage', 'note' => 'Zalane', 'reference' => null, 'source' => 'staff', 'actorName' => 'Anna Admin'],
-                ['occurredAt' => '2026-10-02T10:00:00+00:00', 'type' => 'reservation', 'physicalDelta' => 0, 'reservedDelta' => 4, 'physicalAfter' => 20, 'reservedAfter' => 4, 'reason' => null, 'note' => null, 'reference' => 'order-1', 'source' => 'system', 'actorName' => null],
-                ['occurredAt' => '2026-10-01T10:00:00+00:00', 'type' => 'receipt', 'physicalDelta' => 20, 'reservedDelta' => 0, 'physicalAfter' => 20, 'reservedAfter' => 0, 'reason' => null, 'note' => null, 'reference' => 'seed:'.$variantId, 'source' => 'seed', 'actorName' => null],
+                ['occurredAt' => '2026-10-03T10:30:00+00:00', 'type' => 'correction', 'physicalDelta' => -3, 'reservedDelta' => 0, 'physicalAfter' => 17, 'reservedAfter' => 0, 'reason' => 'damage', 'note' => 'Zalane', 'reference' => null, 'source' => 'staff', 'actorName' => 'Anna Admin', 'warehouse' => ['warehouseId' => Warehouse::MAIN_ID, 'code' => 'GLOWNY', 'name' => 'Magazyn główny']],
+                ['occurredAt' => '2026-10-02T10:00:00+00:00', 'type' => 'reservation', 'physicalDelta' => 0, 'reservedDelta' => 4, 'physicalAfter' => 20, 'reservedAfter' => 4, 'reason' => null, 'note' => null, 'reference' => 'order-1', 'source' => 'system', 'actorName' => null, 'warehouse' => null],
+                ['occurredAt' => '2026-10-01T10:00:00+00:00', 'type' => 'receipt', 'physicalDelta' => 20, 'reservedDelta' => 0, 'physicalAfter' => 20, 'reservedAfter' => 0, 'reason' => null, 'note' => null, 'reference' => 'seed:'.$variantId, 'source' => 'seed', 'actorName' => null, 'warehouse' => null],
             ],
             $items,
         );
         $this->assertKeysMatchSchema($body, 'StockHistoryResponse');
         $this->assertKeysMatchSchema($items[0], 'StockHistoryItemResponse');
+        $this->assertKeysMatchSchema($items[0]['warehouse'], 'WarehouseRefResponse');
         self::assertStringNotContainsString('sub-123', (string) $this->client->getResponse()->getContent());
         $this->assertPrivateAndNotStored();
     }
@@ -241,11 +243,11 @@ final class StockHistoryEndpointTest extends WebTestCase
     {
         $columns += [
             'type' => 'receipt', 'reserved_delta' => 0, 'physical_after' => $physicalDelta, 'reserved_after' => 0,
-            'reason' => null, 'note' => null, 'reference' => null, 'source' => 'seed', 'actor_id' => null, 'actor_name' => null,
+            'reason' => null, 'note' => null, 'reference' => null, 'source' => 'seed', 'actor_id' => null, 'actor_name' => null, 'warehouse_id' => null,
         ];
         $this->connection->executeStatement(
-            'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at) '
-            .'VALUES (:id, :variant_id, :type, :physical_delta, :reserved_delta, :physical_after, :reserved_after, :reason, :note, :reference, :source, :actor_id, :actor_name, :occurred_at)',
+            'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at) '
+            .'VALUES (:id, :variant_id, :type, :physical_delta, :reserved_delta, :physical_after, :reserved_after, :reason, :note, :reference, :source, :actor_id, :actor_name, :warehouse_id, :occurred_at)',
             ['id' => (string) Uuid::v7(), 'variant_id' => $variantId, 'physical_delta' => $physicalDelta, 'occurred_at' => $occurredAt] + $columns,
         );
     }

@@ -42,6 +42,7 @@ function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     reference: null,
     source: "staff",
     actorName: "Anna Admin",
+    warehouse: null,
     ...overrides,
   };
 }
@@ -150,9 +151,10 @@ describe("InventoryView: stock history", () => {
             note: "Zalane w magazynie",
             source: "staff",
             actorName: "Jan Kowalski",
+            warehouse: { warehouseId: "w-2", code: "POZNAN", name: "Magazyn Poznań" },
           }),
           entry({ occurredAt: "2026-11-02T09:00:00+00:00", type: "reservation", physicalDelta: 0, reservedDelta: 4, physicalAfter: 20, reservedAfter: 4, reference: "order-1", source: "system", actorName: null }),
-          entry({ occurredAt: "2026-11-01T09:00:00+00:00", type: "receipt", physicalDelta: 20, physicalAfter: 20, reference: "seed:p", source: "seed", actorName: null }),
+          entry({ occurredAt: "2026-11-01T09:00:00+00:00", type: "receipt", physicalDelta: 20, physicalAfter: 20, reference: "seed:p", source: "seed", actorName: null, warehouse: { warehouseId: "w-1", code: "GLOWNY", name: "Magazyn główny" } }),
         ],
         next: null,
       },
@@ -169,6 +171,8 @@ describe("InventoryView: stock history", () => {
     expect(cells("history-reason")).toEqual(["Uszkodzenie", "—", "—"]);
     expect(cells("history-source")).toEqual(["Pracownik", "System", "Dane demo"]);
     expect(cells("history-actor")).toEqual(["Jan Kowalski", "—", "—"]);
+    // A reservation has no warehouse (null): a dash.
+    expect(cells("history-warehouse")).toEqual(["POZNAN", "—", "GLOWNY"]);
     expect(cells("history-physical-delta")).toEqual(["−3", "0", "+20"]);
     expect(cells("history-reserved-delta")).toEqual(["0", "+4", "0"]);
     expect(cells("history-physical-after")).toEqual(["17", "20", "20"]);
@@ -272,7 +276,7 @@ describe("InventoryView: stock history", () => {
     expect(page().get("[data-testid=history-dialog]").text()).toContain("B");
     expect(page().findAll("[data-testid=history-row]")).toHaveLength(1);
   });
-  it("is a dialog titled „Historia stanu” in the wide width, with the 11 columns in a named region that the keyboard reaches", async () => {
+  it("is a dialog titled „Historia stanu” in the wide width, with the 12 columns in a named region that the keyboard reaches", async () => {
     serve({ "": { items: [entry()], next: null } });
     wrapper = await mountView();
 
@@ -288,6 +292,7 @@ describe("InventoryView: stock history", () => {
     expect(dialog.findAll("thead th").map((head) => head.text())).toEqual([
       "Data",
       "Rodzaj",
+      "Magazyn",
       "Zmiana fizycznego",
       "Stan fizyczny po zmianie",
       "Zmiana zarezerwowanego",
@@ -312,9 +317,10 @@ describe("InventoryView: stock history", () => {
     await openHistory();
 
     const heads = page().findAll("[role=dialog] thead th");
-    expect(heads.map((head) => head.classes().includes("hidden"))).toEqual([false, false, false, false, true, true, true, true, true, true, true]);
+    expect(heads.map((head) => head.classes().includes("hidden"))).toEqual([false, false, true, false, false, true, true, true, true, true, true, true]);
     const row = page().get("[data-testid=history-row]");
     expect(row.findAll("[data-testid^=line-]").map((line) => line.text().replace(/\s+/g, " "))).toEqual([
+      "Magazyn: —",
       "Zmiana zarezerwowanego: 0",
       "Stan zarezerwowanego po zmianie: 4",
       "Powód: Uszkodzenie",

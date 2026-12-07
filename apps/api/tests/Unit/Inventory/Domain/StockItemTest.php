@@ -12,6 +12,7 @@ use App\Inventory\Domain\Stock\StockMovement;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\StockShortage;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -123,7 +124,8 @@ final class StockItemTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $item->{$operation}($quantity, ReservationKey::fromString('order-1'));
+        // An empty plan for a commit; the other operations take none.
+        $item->{$operation}($quantity, ReservationKey::fromString('order-1'), []);
     }
 
     /**
@@ -160,7 +162,7 @@ final class StockItemTest extends TestCase
     {
         $item = $this->item(physical: 10, reserved: 5, version: 7);
 
-        $item->commit(5, ReservationKey::fromString('order-1'));
+        $item->commit(5, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(5));
 
         self::assertSame(5, $item->physical());
         self::assertSame(0, $item->reserved());
@@ -181,7 +183,8 @@ final class StockItemTest extends TestCase
         $item = $this->item(physical: 10, reserved: 2, version: 3);
 
         try {
-            $item->{$operation}(3, ReservationKey::fromString('order-1'));
+            // A plan of the reserved quantity; a release takes none.
+            $item->{$operation}(3, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(3));
             self::fail('Expected StockInvariantViolation.');
         } catch (StockInvariantViolation) {
         }
@@ -206,7 +209,7 @@ final class StockItemTest extends TestCase
         $item = $this->item(physical: 10, reserved: 0, version: 1);
 
         $item->reserve(4, ReservationKey::fromString('order-1'));
-        $item->commit(4, ReservationKey::fromString('order-1'));
+        $item->commit(4, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(4));
 
         self::assertSame(2, $item->version());
         $movements = $item->releaseMovements();
@@ -219,7 +222,7 @@ final class StockItemTest extends TestCase
 
     private function item(int $physical, int $reserved, int $version = 1): StockItem
     {
-        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, $version, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'));
+        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, $version, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'), TestWarehouses::allInMain($physical));
     }
 
     private function onlyMovement(StockItem $item): StockMovement

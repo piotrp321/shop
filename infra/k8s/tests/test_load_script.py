@@ -822,7 +822,8 @@ class LoadScript(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 update = self.update_calls()
                 self.assertEqual(1, len(update))
-                self.assertIn("UPDATE inventory_stock_item SET physical = physical + 100000, version = version + 1, updated_at = now() WHERE physical > 0", update[0])
+                self.assertIn("UPDATE inventory_stock_item s SET physical = s.physical + 100000, version = s.version + 1, updated_at = now() WHERE s.physical > 0", update[0])
+                self.assertIn("UPDATE inventory_warehouse_stock w SET physical = w.physical + 100000", update[0])
                 self.assertNotIn("catalog_product_variant", update[0])
                 for word in ("create job", "create -f -", "curlimages/curl", "demoData."):
                     self.assertEqual([], [call for call in self.calls() if word in call], word)

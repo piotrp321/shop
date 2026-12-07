@@ -12,6 +12,7 @@ const ALLOWED = {
   manageDelivery: ["admin"],
   changePrices: ["admin"],
   changeStock: ["admin", "warehouse"],
+  manageWarehouses: ["admin", "warehouse"],
   viewOrders: ["admin", "support", "warehouse"],
   completeRefunds: ["admin", "support"],
   exportOrders: ["admin", "support"],
@@ -31,6 +32,8 @@ export const canManageDiscountCodes = (staff: StaffMe | null): boolean => allows
 export const canManageDelivery = (staff: StaffMe | null): boolean => allows(staff, "manageDelivery");
 export const canChangePrices = (staff: StaffMe | null): boolean => allows(staff, "changePrices");
 export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, "changeStock");
+/** „Dodaj magazyn” and „Edytuj” of the warehouses (docs/features/warehouses/spec.md, P1); every staff member reads the list. */
+export const canManageWarehouses = (staff: StaffMe | null): boolean => allows(staff, "manageWarehouses");
 export const canViewOrders = (staff: StaffMe | null): boolean => allows(staff, "viewOrders");
 /** The menu item „Zwroty do wykonania” is theirs. */
 export const canCompleteRefunds = (staff: StaffMe | null): boolean => allows(staff, "completeRefunds");
