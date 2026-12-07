@@ -12,9 +12,9 @@ import type { WithOptionalTotal } from "./listPage";
 type CodeList = WithOptionalTotal<components["schemas"]["DiscountCodeListResponse"]>;
 type Code = components["schemas"]["DiscountCodeResponse"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 function item(text: string, overrides: Partial<Code> = {}): Code {
   return {
@@ -53,6 +53,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/discount-
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/discount-codes", name: "discount-codes", component: empty },
       { path: "/discount-codes/new", name: "discount-code-new", component: empty },
       { path: "/discount-codes/:id", name: "discount-code", component: empty },
@@ -69,6 +70,8 @@ describe("DiscountCodesView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
   });
 
   afterEach(() => {
@@ -468,5 +471,25 @@ describe("DiscountCodesView", () => {
         expect(wrapper.get("[data-testid=code-link]").attributes("href")).toBe("/discount-codes/id-A");
       },
     );
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"], ["marketing"]] as const)("starts for the %s an export with the status and the search of the list, without the paging", async (role) => {
+      serve({ "": { items: [item("A")], next: null } });
+      wrapper = await mountView([role], "/discount-codes?status=active&q=LATO&perPage=10");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "discount_codes", filters: { status: "active", q: "LATO" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+    });
+
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+      serve({ "": { items: [item("A")], next: null } });
+      wrapper = await mountView(roles);
+
+      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    });
   });
 });

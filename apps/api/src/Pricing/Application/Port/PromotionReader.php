@@ -9,7 +9,7 @@ use App\Pricing\Domain\Promotion\PromotionStatus;
 use App\Shared\Domain\BoundedCount;
 
 /**
- * The promotions for the list of the panel, newest start first.
+ * The promotions for the list of the panel, newest start first, and for its export.
  */
 interface PromotionReader
 {
@@ -27,4 +27,14 @@ interface PromotionReader
      * @param PromotionStatus|null $status only the promotions in this status at now
      */
     public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount;
+
+    /**
+     * The promotions of the export of the list: by id, created at or before the start of the job, in the status at it.
+     *
+     * @param PromotionStatus|null $status  only the promotions in this status at the start
+     * @param string|null          $afterId the id of the last promotion of the previous page
+     *
+     * @return list<ListedPromotion> ordered by id, after $afterId; at most $limit
+     */
+    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array;
 }

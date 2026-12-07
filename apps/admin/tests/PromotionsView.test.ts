@@ -11,9 +11,9 @@ import type { WithOptionalTotal } from "./listPage";
 type PromotionList = WithOptionalTotal<components["schemas"]["PromotionListResponse"]>;
 type PromotionListItem = components["schemas"]["PromotionListItemResponse"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 function item(name: string, overrides: Partial<PromotionListItem> = {}): PromotionListItem {
   return {
@@ -48,6 +48,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/promotion
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/promotions", name: "promotions", component: empty },
       { path: "/promotions/new", name: "promotion-new", component: empty },
       { path: "/promotions/:id", name: "promotion", component: empty },
@@ -64,6 +65,8 @@ describe("PromotionsView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
   });
 
   afterEach(() => {
@@ -370,5 +373,25 @@ describe("PromotionsView", () => {
         expect(wrapper.get("[data-testid=promotion-link]").attributes("href")).toBe("/promotions/id-A");
       },
     );
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"], ["marketing"]] as const)("starts for the %s an export with the status of the list, without the paging", async (role) => {
+      serve({ "": { items: [item("A")], next: null } });
+      wrapper = await mountView([role], "/promotions?status=active&perPage=10");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "promotions", filters: { status: "active" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+    });
+
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+      serve({ "": { items: [item("A")], next: null } });
+      wrapper = await mountView(roles);
+
+      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    });
   });
 });

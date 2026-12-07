@@ -10,4 +10,5 @@ namespace App\Pricing\UI\Http\DiscountCode;
 final class DiscountCodeAttributes
 {
     public const string MANAGE_DISCOUNT_CODES = 'MANAGE_DISCOUNT_CODES';
+    public const string EXPORT_DISCOUNT_CODES = 'EXPORT_DISCOUNT_CODES';
 }

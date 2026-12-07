@@ -53,7 +53,15 @@ final readonly class ListDiscountCodesHandler
             $total = null === $after ? new BoundedCount(\count($codes), false) : null;
         }
 
-        return new DiscountCodeList(array_map(static fn (ListedDiscountCode $code): DiscountCodeView => new DiscountCodeView(
+        return new DiscountCodeList(array_map(static fn (ListedDiscountCode $code): DiscountCodeView => self::item($code, $now), $codes), $next, $total);
+    }
+
+    /**
+     * The code as an item of the list, with its status at the moment.
+     */
+    public static function item(ListedDiscountCode $code, \DateTimeImmutable $now): DiscountCodeView
+    {
+        return new DiscountCodeView(
             $code->id,
             $code->code,
             $code->kind,
@@ -66,7 +74,7 @@ final readonly class ListDiscountCodesHandler
             $code->enabled,
             DiscountCodeStatus::of($code->enabled, ValidityPeriod::of($code->startsAt, $code->endsAt), $now),
             $code->version,
-        ), $codes), $next, $total);
+        );
     }
 
     /**
@@ -75,7 +83,7 @@ final readonly class ListDiscountCodesHandler
      *
      * @return string|false the prefix in the form of a stored code, false when no code can start with it
      */
-    private static function prefix(string $q): string|false
+    public static function prefix(string $q): string|false
     {
         if (!mb_check_encoding($q, 'UTF-8')) {
             return false;

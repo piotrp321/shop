@@ -48,7 +48,7 @@ final readonly class ListBackofficeCustomersHandler
         return new BackofficeCustomerList(array_map(self::item(...), $customers), $next, $total);
     }
 
-    private static function item(ListedCustomer $customer): BackofficeCustomerListItem
+    public static function item(ListedCustomer $customer): BackofficeCustomerListItem
     {
         return new BackofficeCustomerListItem($customer->customerId, $customer->email, $customer->fullName, $customer->orderCount, $customer->paidGross, Currency::PLN->value, $customer->lastOrderAt);
     }

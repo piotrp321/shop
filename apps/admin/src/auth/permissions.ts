@@ -19,6 +19,11 @@ const ALLOWED = {
   exportPrices: ["admin", "marketing", "support", "warehouse"],
   exportStock: ["admin", "marketing", "support", "warehouse"],
   exportOrders: ["admin", "support"],
+  exportCustomers: ["admin", "support"],
+  exportPaymentRefunds: ["admin", "support"],
+  exportPromotions: ["admin", "marketing"],
+  exportDiscountCodes: ["admin", "marketing"],
+  exportDeliveryMethods: ["admin"],
   viewAllExports: ["admin"],
   viewCustomers: ["admin", "support"],
   viewSystem: ["admin"],
@@ -47,6 +52,11 @@ export const canExportPrices = (staff: StaffMe | null): boolean => allows(staff,
 export const canExportStock = (staff: StaffMe | null): boolean => allows(staff, "exportStock");
 /** The orders hold personal data: admin and support only. */
 export const canExportOrders = (staff: StaffMe | null): boolean => allows(staff, "exportOrders");
+export const canExportCustomers = (staff: StaffMe | null): boolean => allows(staff, "exportCustomers");
+export const canExportPaymentRefunds = (staff: StaffMe | null): boolean => allows(staff, "exportPaymentRefunds");
+export const canExportPromotions = (staff: StaffMe | null): boolean => allows(staff, "exportPromotions");
+export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "exportDiscountCodes");
+export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");
 /** The filter „Autor” of „Eksporty”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");
 /** The menu item, the route and the link „Karta klienta”. */
