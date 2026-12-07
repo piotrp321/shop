@@ -270,7 +270,7 @@ describe("WarehousesView: edit a warehouse", () => {
     expect(document.activeElement).toBe(rows()[0]!.get("[data-testid=action-edit]").element);
   });
 
-  it("says a changed version (409) in the window, keeps the draft, reloads and saves again with the new version", async () => {
+  it("says a changed version (409) in the window, keeps the draft, reloads, and never saves the draft over the newer warehouse", async () => {
     mocks.put.mockImplementationOnce(async () => problem(409, { status: 409, detail: "Magazyn został w międzyczasie zmieniony. Odśwież go i spróbuj ponownie." }));
     wrapper = await mountView();
     await click(rows()[0]!.get("[data-testid=action-edit]").element);
@@ -284,8 +284,9 @@ describe("WarehousesView: edit a warehouse", () => {
     expect(field("warehouse-name-input").value).toBe("Mój szkic");
     expect(cells()[0]![1]).toBe("Zmieniony");
 
-    mocks.put.mockImplementation(async () => ({ data: { ...MAIN, name: "Mój szkic", version: 8 }, response: { status: 200 } }));
+    // The draft was made on the version the window opened with: saving it again is refused again instead of silently
+    // replacing the change of the other staff member (the window has to be opened anew on the reloaded warehouse).
     await submit();
-    expect(mocks.put).toHaveBeenLastCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Mój szkic", priority: 1, version: 7 } });
+    expect(mocks.put).toHaveBeenLastCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Mój szkic", priority: 1, version: 3 } });
   });
 });

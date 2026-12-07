@@ -63,7 +63,7 @@ function onSaved(message: string) {
 
 function submit(draft: { code: string; name: string; priority: number }) {
   const current = editing.value;
-  return current === null ? screen.create(draft) : screen.revise(current.warehouseId, { name: draft.name, priority: draft.priority });
+  return current === null ? screen.create(draft) : screen.revise(current.warehouseId, current.version, { name: draft.name, priority: draft.priority });
 }
 </script>
 

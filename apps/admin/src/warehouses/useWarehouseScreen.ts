@@ -81,15 +81,14 @@ export function useWarehouseScreen() {
     );
   }
 
-  /** Changes a warehouse on the version the list has now (after a 409 the list is reloaded, so a second save is on the new one). */
-  async function revise(id: string, input: WarehouseInput): Promise<WarehouseOutcome> {
-    const current = list.items.value.find((warehouse) => warehouse.warehouseId === id);
-    if (current === undefined) {
-      await list.load();
-      return { status: "problem", problem: { kind: "message", message: "Magazyn nie istnieje." } };
-    }
+  /**
+   * Changes a warehouse on the version the window was opened with: after a 409 the list is reloaded, but the draft stays
+   * on the old version, so saving it again is refused again instead of replacing the newer change (the window has to be
+   * opened anew).
+   */
+  function revise(id: string, version: number, input: WarehouseInput): Promise<WarehouseOutcome> {
     return write(
-      () => getApiClient().PUT("/api/v1/admin/warehouses/{id}", { params: { path: { id } }, body: { name: input.name, priority: input.priority, version: current.version } }),
+      () => getApiClient().PUT("/api/v1/admin/warehouses/{id}", { params: { path: { id } }, body: { name: input.name, priority: input.priority, version } }),
       (warehouse) => `Zapisano magazyn: ${warehouseLabel(warehouse)}`,
     );
   }
