@@ -48,6 +48,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Delivery/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Delivery\Infrastructure\Persistence\Doctrine\Record'
+            Configuration:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Configuration/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Configuration\Infrastructure\Persistence\Doctrine\Record'
             # Shared: the completed steps of app:backfill (app_backfill).
             Shared:
                 type: attribute

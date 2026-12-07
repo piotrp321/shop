@@ -149,6 +149,22 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\Delivery\\UI\\#'
+    - name: Configuration_Domain
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Domain\\#'
+    - name: Configuration_Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Application\\#'
+    - name: Configuration_Infrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Infrastructure\\#'
+    - name: Configuration_UI
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\UI\\#'
     # A fake external system, not a domain of the shop (flat module, one layer): see the ruleset.
     - name: PaymentSimulator
       collectors:
@@ -498,6 +514,33 @@ deptrac:
       - Shared_Domain
       - Shared_Infrastructure
       # The panel's controllers read their body with RequiredKeysBody (Shared_UI), see CLAUDE.md.
+      - Shared_UI
+      - Vendor
+    # Configuration (docs/features/invoicing/spec.md, "Configuration") depends on no other context, like Delivery. Invoicing
+    # reads the settings through its Application layer (GetShopSettings on query.bus); ConfigurationVoter decides on the
+    # staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
+    Configuration_Domain:
+      - Native
+      - Shared_Domain
+    Configuration_Application:
+      - Native
+      - Configuration_Domain
+      - Shared_Domain
+      - Vendor
+    Configuration_Infrastructure:
+      - Native
+      - Configuration_Application
+      - Configuration_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Vendor
+      - Backoffice_Application
+    Configuration_UI:
+      - Native
+      - Configuration_Application
+      - Configuration_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
       - Shared_UI
       - Vendor
     # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the
