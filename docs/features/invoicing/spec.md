@@ -216,16 +216,22 @@ Odrzucone:
 **D9. KSeF 2.0: XML FA(3), oficjalny schemat, lokalna atrapa.** Moduł generuje XML FA(3) z kopii dokumentu przez
 `XMLWriter` (`ext-xmlwriter`). Każdy XML przed wysłaniem przechodzi walidację oficjalnym schematem XSD FA(3)
 (`DOMDocument::schemaValidate`, `ext-dom`). Schemat i schematy importowane MF są zapisane w repo, a importy
-wskazują pliki lokalne, więc walidacja nie korzysta z sieci.
+wskazują pliki lokalne, więc walidacja nie korzysta z sieci (`apps/api/src/Invoicing/Infrastructure/Ksef/Schema`,
+`FA3.xsd` z importami `StrukturyDanych`, `ElementarneTypyDanych` i `KodyKrajow` w wersji 10-0E). XML, który nie
+przechodzi walidacji, nie jest wysyłany: wiadomość trafia od razu do `failed`.
 
-Atrapa klienta KSeF działa za portem `KsefGateway`:
-- przyjmuje dokument i zwraca numer referencyjny;
-- pierwsze sprawdzenie statusu zwraca „w przetwarzaniu”, następne rozstrzyga:
-  - przyjęcie z numerem KSeF (35 znaków: NIP sprzedawcy, data, 12 znaków szesnastkowych, CRC-8) i danymi UPO;
-  - albo odrzucenie z kodem i opisem, gdy w „Ustawieniach sklepu” jest włączona symulacja odrzuceń.
+Atrapa klienta KSeF (`FakeKsefGateway`) działa za portem `KsefGateway` i nie trzyma stanu:
+- przyjmuje dokument i zwraca numer referencyjny `RRRRMMDDggmmss-NIP-12 znaków szesnastkowych` (czas wysłania w UTC);
+- status liczy z czasu w numerze referencyjnym: przez 2 s „w przetwarzaniu”, potem rozstrzyga:
+  - przyjęcie z numerem KSeF (35 znaków: NIP sprzedawcy, dzień przyjęcia w Europe/Warsaw, 12 znaków szesnastkowych,
+    CRC-8 o wielomianie 0x07) i czasem przyjęcia (wysłanie + 2 s);
+  - albo odrzucenie z kodem 450 i opisem, gdy w „Ustawieniach sklepu” jest włączona symulacja odrzuceń (ustawienie
+    z chwili sprawdzenia).
 
-Wysyłka i sprawdzanie statusu idą przez istniejący Messenger: transport `scheduled`, opóźnienie `DelayStamp`,
-istniejące ponowienia i kolejka `failed`.
+Wysyłka i sprawdzanie statusu idą przez istniejący Messenger: transport `scheduled`, sprawdzenie z opóźnieniem 3 s
+(`DelayStamp`), istniejące ponowienia i kolejka `failed`. Wywołanie atrapy jest w transakcji handlera pod blokadą
+zamówienia; przy prawdziwym KSeF wycofana transakcja po wysłaniu zostawi dokument w `queued`, a ponowienie wyśle go
+drugi raz (KSeF odrzuca duplikat numeru faktury, co wymaga obsługi przy przejściu na prawdziwą bramkę).
 
 Biblioteki sprawdzone `composer require --dry-run` na PHP 8.5.13 (wszystkie się instalują):
 
@@ -417,11 +423,21 @@ Wewnątrz transakcji nie ma PDF, e-maila ani KSeF. Nowe klucze trafiają do list
 | `accepted` | numer KSeF i czas przyjęcia | końcowy |
 | `rejected` | kod i opis | ponowienie w panelu → `queued` |
 
-Wiadomości są idempotentne ze stanu: wiadomość niezgodna ze stanem dokumentu nic nie robi. Błąd atrapy daje ponowienia
-transportu, a potem kolejkę `failed`.
+Wysyłkę zaczyna subskrybent `SubmitToKsefOnIssue` na `events`: każde `InvoiceIssued` (faktura i korekta, z każdej
+ścieżki wystawienia) daje `SubmitToKsef`, a handler działa tylko w stanie `queued`. Ponowienie w panelu to komenda
+`RetryKsefSubmission` (`rejected` → `queued`, czyści numer referencyjny i błąd, wysyła `SubmitToKsef`; inny stan daje
+409). Przyjęcie faktury w tej samej transakcji przenosi czekające na nią korekty do `queued` i wysyła ich
+`SubmitToKsef`. Każda zmiana stanu podnosi wersję dokumentu. Handlery blokują zamówienie (`InvoiceLocks::lockOrder`)
+i czytają dokumenty od nowa (`ofOrder`), więc dwie kopie wiadomości dla jednego dokumentu idą po kolei, a druga widzi
+stan po pierwszej.
+
+Wiadomości są idempotentne ze stanu: wiadomość niezgodna ze stanem dokumentu albo dla nieznanego dokumentu nic nie
+robi. Błąd atrapy daje ponowienia transportu, a potem kolejkę `failed`.
 
 Pliki:
-- XML FA(3) i UPO (symulowane, oznaczone jako demo) powstają na żądanie z kopii i stanu KSeF;
+- XML FA(3) (`KsefXml`) i UPO (`KsefUpo`, symulowane, oznaczone jako demo) powstają na żądanie z kopii i stanu KSeF;
+  UPO ma tylko dokument `accepted` (inny stan daje 409) i niesie numer referencyjny, numer KSeF, czas przyjęcia
+  i skrót SHA-256 XML dokumentu;
 - XML korekty odwołuje się do numeru KSeF faktury korygowanej (`DaneFaKorygowanej`, `NrKSeF`).
 
 ### Dane
@@ -481,7 +497,7 @@ to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml
 | F15 | Panel, karta dokumentu: kopia, dokumenty powiązane, status KSeF z numerem albo błędem. Akcje: PDF, XML, UPO (tylko `accepted`), ponowna wysyłka e-maila (limit, brak adresu daje 422), ponowienie KSeF (tylko `rejected`, inny stan daje 409), korekta danych nabywcy. Karta zamówienia ma sekcję „Faktury”. | `AdminInvoiceEndpointTest`, testy widoków |
 | F16 | Uprawnienia: faktury tylko `admin` i `support`, `warehouse` i `marketing` dostają 403. Ścieżki panelu są tylko w `openapi-admin.json`, sklepu tylko w `openapi.json`. | `InvoiceVoterTest`, testy kontraktu OpenAPI |
 | F17 | XML FA(3) każdego rodzaju dokumentu przechodzi walidację oficjalnym XSD z repo, bez sieci. Rodzaje: faktura firmy, faktura osoby z `BrakID`, korekta zwrotu całkowitego, korekta częściowa, korekta danych, korekta do zera. Kwoty `P_13_x`, `P_14_x` i `P_15` równają się podsumowaniu. Stopka ma oznaczenie demo. | `Fa3XmlTest` |
-| F18 | Atrapa KSeF: przejścia stanów z tabeli KSeF. Numer KSeF ma 35 znaków i poprawne CRC-8. Symulacja odrzuceń z ustawień daje `rejected` z kodem. Ponowienie z panelu daje nowe przetwarzanie. Korekta czeka na przyjęcie faktury korygowanej. Wiadomość niezgodna ze stanem nic nie robi. Wyłączony KSeF daje `off`. | `KsefSubmissionTest`, `FakeKsefGatewayTest`, test na kernelu `test_messaging` |
+| F18 | Atrapa KSeF: przejścia stanów z tabeli KSeF. Numer KSeF ma 35 znaków i poprawne CRC-8. Symulacja odrzuceń z ustawień daje `rejected` z kodem. Ponowienie z panelu daje nowe przetwarzanie. Korekta czeka na przyjęcie faktury korygowanej. Wiadomość niezgodna ze stanem nic nie robi. Wyłączony KSeF daje `off`. | `InvoiceKsefTest`, `KsefNumberTest`, `KsefSubmissionTest`, `FakeKsefGatewayTest`, `KsefConcurrencyTest`, `SubmitToKsefOnIssueFlowTest` (kernel `test_messaging`) |
 | F19 | Retencja (D10): `invoicing:anonymize-expired` w CronJobie `order-expiry` usuwa dane nabywcy (kopia `buyer`, `buyer_nip`, `buyer_email`) z dokumentów zamówień `demo = false` złożonych ponad 30 dni temu. Działa partiami, po indeksie częściowym. Dokumenty demo zostają. Ponowne uruchomienie nic nie zmienia. Kody wyjścia są jak w `ordering:anonymize-expired`. Anonimizacja zamówień obejmuje `BillingDetails`. | `DbalInvoicePersonalDataTest`, testy polecenia, `DbalOrderPersonalDataTest`, `infra/k8s/tests/test_jobs.py` |
 | F20 | Generator i seed tworzą dokumenty według D14, z ciągłą numeracją. Reset usuwa dokumenty. Brak luk i duplikatów sprawdza zapytanie po generatorze. | testy generatora, `test_demo_data_lib.py` |
 | F21 | Zdarzenia integracyjne Ordering zastępują domenowe na granicy: e-maile zamówień działają jak przed zmianą. | istniejące testy e-maili, `EventSubscriberTransportTest` |
