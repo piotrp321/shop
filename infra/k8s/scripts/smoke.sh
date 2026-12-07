@@ -23,7 +23,9 @@
 #   SMOKE_TIMEOUT=900              seconds to wait for the cluster to settle after each install or upgrade
 #
 # Phases: install and checks (also a Job from the CronJob rate-limit-check, which must succeed on the Redis of the cluster; the store and
-# the panel in a browser, and create-admin); the failures of the messages (the CronJobs order-expiry and queue-check suspended; RabbitMQ scaled to zero: an
+# the panel in a browser, and create-admin; the TOTP of the panel: the switch of the API and the role totp-exempt after a rerun of
+# keycloak-config, the migration from browser-otp, totp-exempt in the default roles, make test-accounts and make otp-reset, with
+# the sessions of test-admin that each must end); the failures of the messages (the CronJobs order-expiry and queue-check suspended; RabbitMQ scaled to zero: an
 # order past its deadline with its ready message is cancelled by worker-commands within two minutes, and after the broker is back every
 # workload is ready; a message in `failed`: a Job from the CronJob queue-check fails, a Job from order-expiry cancels the order, and after
 # the message is removed a Job from queue-check succeeds); then upgrade with a new revision (initialize
@@ -170,10 +172,11 @@ kc() { kubectl -n "$namespace" "$@"; }
 # Runs the checks of smoke/checks.py inside the cluster (python in the pod smoke-tools).
 checks() {
   kc exec -i smoke-tools -- env "KC_ADMIN_PASSWORD=$kc_password" "STORE_CLIENT_SECRET=$store_secret" \
-    "SMOKE_CUSTOMER_PASSWORD=$customer_password" python -I - "$@" < "$here/../smoke/checks.py"
+    "SMOKE_CUSTOMER_PASSWORD=$customer_password" "STAFF_PASSWORD=$panel_password" python -I - "$@" < "$here/../smoke/checks.py"
 }
 read_secrets() {
   kc_password="$(kc get secret shop-secrets -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d)"
+  panel_password="$(kc get secret shop-secrets -o jsonpath='{.data.PANEL_TEST_PASSWORD}' | base64 -d)"
   store_secret="$(kc get secret shop-secrets -o jsonpath='{.data.STORE_CLIENT_SECRET}' | base64 -d)"
 }
 
@@ -983,6 +986,78 @@ YAML
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+# The TOTP of the panel and its test accounts (docs/features/admin-totp/spec.md)
+# ---------------------------------------------------------------------------------------------------------------
+# rerun_keycloak_config <complete|failed>: make rerun of the job keycloak-config of the revision, which must end so.
+rerun_keycloak_config() {
+  name="$(job_name keycloak-config)"
+  KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" sh "$here/rerun.sh" "$name" >/dev/null
+  if [ "$1" = complete ]; then
+    kc wait --for=condition=complete "job/$name" --timeout=300s >/dev/null || { job_log "$name" >&2; return 1; }
+  else
+    kc wait --for=condition=failed "job/$name" --timeout=300s >/dev/null || { echo "smoke: keycloak-config did not fail" >&2; job_log "$name" >&2; return 1; }
+  fi
+}
+# A make target of the test accounts or of the TOTP reset on this cluster.
+cluster_target() {
+  KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" sh "$here/$1" "$2"
+}
+
+# The switch of the panel survives the job; T5; the migration from browser-otp; make test-accounts and make otp-reset. Every
+# session test-admin had ends where the spec says so, and the API, whose own token every logout-all of the realm ends too,
+# answers after each.
+check_panel_totp() {
+  kc exec -i smoke-tools -- sh -c 'cat > /tmp/kc_login.py' < "$here/../../../e2e/support/kc_login.py"
+  checks staff-login first
+  checks totp-state REQUIRED first
+
+  echo "smoke: without the role totp-exempt nobody is exempt; the switch off through the API; both kept by a rerun of keycloak-config"
+  checks exempt-role delete
+  checks staff-not-logged-in setup
+  checks totp-set false first
+  checks refresh first works
+  rerun_keycloak_config complete
+  checks staff-login off
+  checks totp-state DISABLED off
+  checks totp-set true off
+  checks refresh off fails
+  checks refresh first fails
+  checks staff-login on
+  checks totp-state REQUIRED on
+
+  echo "smoke: the migration from browser-otp pins browser-totp and ends every session"
+  checks legacy-flow
+  rerun_keycloak_config complete
+  job_log "$(job_name keycloak-config)" | grep -q 'pinned (TOTP REQUIRED), every session ended' || { echo "smoke: the migration did not end the sessions" >&2; return 1; }
+  checks refresh on fails
+  checks staff-login migrated
+  checks totp-state REQUIRED migrated
+
+  echo "smoke: totp-exempt in the default roles stops keycloak-config"
+  checks exempt-role default-add
+  rerun_keycloak_config failed
+  job_log "$(job_name keycloak-config)" | grep -q 'contains totp-exempt: only an account may have it' || { echo "smoke: keycloak-config failed for another reason" >&2; return 1; }
+  checks exempt-role default-remove
+  rerun_keycloak_config complete
+
+  echo "smoke: make test-accounts ON=0 disables the test accounts and ends their sessions; ON=1 enables them"
+  checks staff-login before-off
+  cluster_target test-accounts.sh 0 >/dev/null
+  checks staff-not-logged-in refused
+  checks refresh before-off fails
+  cluster_target test-accounts.sh 1 >/dev/null
+  checks staff-login enabled
+
+  echo "smoke: make otp-reset without tak changes nothing; with it it ends the sessions of the account"
+  if echo nie | cluster_target otp-reset.sh test-admin >/dev/null 2>&1; then echo "smoke: otp-reset went on without tak" >&2; return 1; fi
+  checks refresh enabled works
+  echo tak | cluster_target otp-reset.sh test-admin >/dev/null
+  checks refresh enabled fails
+  checks staff-login after-reset
+  checks totp-state REQUIRED after-reset
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 # The demo data generator through make generate and make open (docs/features/demo-scale/spec.md)
 # ---------------------------------------------------------------------------------------------------------------
 # job_states: one line per Job of the namespace, its name and the types of its conditions that are True.
@@ -1252,6 +1327,9 @@ else
 
   log "create-admin"
   check_create_admin
+
+  log "the TOTP of the panel and its test accounts"
+  check_panel_totp
 
   log "messages: RabbitMQ stopped, a message in failed"
   check_messaging_failures
