@@ -38,8 +38,8 @@ spec:
           end
           return hs
         # The health of a claim. Argo CD takes a Pending claim for a resource that is still progressing and waits for it in its
-        # wave; a claim on local-path (WaitForFirstConsumer) stays Pending until its first pod, so a claim that only a CronJob
-        # uses (backup-work of the shop) would hold back the sync for good. Pending is healthy only with the annotation the
+        # wave; a claim on local-path (WaitForFirstConsumer) stays Pending until its first pod, so a claim of a workload that may
+        # have no pod (api-profiler-profiles of the shop, at zero replicas) would hold back the sync for good. Pending is healthy only with the annotation the
         # chart puts on such a claim; any other Pending claim is still progressing, a Lost one is degraded.
         resource.customizations.health.PersistentVolumeClaim: |
           hs = {}

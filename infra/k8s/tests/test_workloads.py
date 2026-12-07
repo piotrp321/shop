@@ -93,8 +93,7 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_images_are_those_of_compose(self):
         """The images we do not build: name:tag as in compose, pinned by the digest of the image (never by the tag alone)."""
-        # prod-backup: the tools of the backup are rendered only with it, and prod has it off until it is configured.
-        used = {image for workload in of_kind("prod-backup", "Deployment", "StatefulSet", "Job", "CronJob") for image in images(workload)}
+        used = {image for workload in of_kind("prod", "Deployment", "StatefulSet", "Job", "CronJob") for image in images(workload)}
         own = {image for image in used if image.startswith("ghcr.io/piotrp321/shop/")}
         third_party = used - own
         for image in third_party:
@@ -103,9 +102,6 @@ class WorkloadsTest(unittest.TestCase):
         for image in compose_images() - {"curlimages/curl:8.18.0"}:
             self.assertIn(image, tags)
         self.assertIn("alpine:3.22", tags)
-        # The images of the tools of the backup have no counterpart in compose (the backup is a function of the server).
-        self.assertIn("restic/restic:0.19.1", tags)
-        self.assertIn("rclone/rclone:1.75.2", tags)
         # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
@@ -366,7 +362,7 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertCaught(big_init, "store 36.00 GiB")
 
     def test_a_native_sidecar_counts_with_the_containers(self):
-        """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
+        """An init container with restartPolicy Always runs on next to the containers: Kubernetes adds it to their
         sum, so a sidecar of 10Gi next to a container of 10Gi is a pod of 20Gi."""
         def change(copy):
             store = budget.find(copy, "Deployment", "store")
@@ -417,15 +413,7 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertTrue(any(v.startswith("scenario reindex") for v in new), new)
         self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.00 GiB" in v], new)
 
-    def test_the_cronjobs_that_run_at_once_follow_their_schedules(self):
-        """backup (03:00, two hours) and backup-verify (05:00) follow each other: one counts, not both; at the minute 0 the checks overlap."""
-        monitoring = monitoring_budget()
-        plan = budget.Plan(docs("prod-backup"), monitoring)
-        for cron in plan.crons:
-            cron["minutes"] = budget.cron_minutes(cron["doc"])
-        by_label = {c["label"]: c["minutes"] for c in plan.crons}
-        self.assertFalse(by_label["backup"] & by_label["backup-verify"])
-        self.assertTrue(by_label["backup"] & by_label["queue-check"])
+    def test_the_starts_of_a_schedule(self):
         self.assertEqual({0, 5, 10}, set(budget.cron_starts("*/5 0 * * *")[:3]))
         self.assertEqual([0, 120], budget.cron_starts("0 0,2 * * *"))
 

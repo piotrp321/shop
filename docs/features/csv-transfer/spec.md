@@ -1,0 +1,303 @@
+# CSV-TRANSFER: asynchroniczny eksport i import CSV w panelu
+
+Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
+Wymagania właściciela z 2026-12-07 zastępują wcześniejsze ustalenia CSV. Dotyczy to synchronicznego eksportu
+z limitem 10 000 wierszy (`docs/features/product-csv/spec.md`, E1–E7, i `docs/features/admin-tools/spec.md`, X1–X5)
+oraz propozycji importu D1–D5 z 2026-12-06.
+
+Do czasu wdrożenia ta specyfikacja opisuje stan docelowy. Po wdrożeniu zastępuje część eksportową tamtych
+specyfikacji: `product-csv/spec.md` zostaje usunięta, a `admin-tools/spec.md` zachowuje tylko notatki.
+
+Zakres:
+- `apps/api` (Shared, Backoffice i porty modułów z gridami);
+- `apps/admin`;
+- `infra` (compose, chart, Garage, host `files.<domena>`);
+- Catalog (`product_code`, `ImportProduct`);
+- `e2e`, `load`.
+
+Plan prac: `plan.md`.
+
+## Cel
+
+**Eksport.**
+- Pracownik eksportuje do CSV każdy biznesowy grid panelu.
+- Eksport bierze filtry i wyszukiwanie grida i obejmuje wszystkie pasujące rekordy, także przy milionach wierszy.
+- Plik powstaje w tle. Pracownik pobiera go z zakładki „Eksporty”.
+
+**Import.**
+- Pracownik wczytuje CSV produktów (zakładanie i zmiana), cen albo stanów.
+- Najpierw widzi wynik walidacji i podsumowanie, potem zatwierdza.
+- Import wykonuje się w tle. Błędne wiersze nie zatrzymują pozostałych, a raport błędów można pobrać.
+
+**Poza zakresem:**
+- cofanie wykonanego importu;
+- kreator mapowania kolumn;
+- XLSX;
+- eksporty i importy cykliczne;
+- import z adresu URL;
+- import zdjęć;
+- usuwanie produktów i wariantów importem;
+- import innych danych niż produkty, ceny i stany.
+
+## Stan obecny (sprawdzony w kodzie)
+
+- **Eksport synchroniczny.** `CsvDownload::of` (`Shared/UI/Http/Csv`) buduje cały plik w żądaniu, do 10 000 wierszy
+  (`LIMIT`).
+  - Używają go: `ExportProductsController`, `ExportPricesController`, `ExportStockController`
+    i `ExportOrdersController`.
+  - Panel wywołuje eksport przyciskiem `CsvExportButton`.
+  - Format pliku (UTF-8 z BOM, `;`, CRLF, ochrona przed formułami) jest w `CsvFormat`, a strumieniowy odczyt z numerami
+    wierszy w `CsvFile`. Obie klasy zostają jako jeden mechanizm formatu (reguły F1–F4 niżej).
+- **Transport `jobs`.** Ma go tylko łańcuch reindeksacji kategorii (`ReindexCategoryBatch`, partie po 500 produktów,
+  zdarzenie rzadkie).
+  - Konsumuje go `worker-commands` w jednym procesie, razem z `payment_simulator`, `scheduled` i `promotions`.
+    Proces ma jedną replikę, bez parametru replik w chartcie.
+  - `docs/features/async-indexing/spec.md` celowo nie dał minutowej finalizacji przebudowy na `jobs`, bo wstrzymałaby
+    webhooki, wygaszanie zamówień i granice promocji. Z tego samego powodu długie partie CSV nie mogą dzielić procesu
+    z tymi kolejkami (decyzja W).
+- **Garage.**
+  - API używa `app.s3_client` (AsyncAws) i Flysystem (`product_images.storage`, `sitemap.storage`).
+  - Buckety zakłada `garage-init`, w compose przez `infra/garage/init.sh`, w chartcie przez `files/garage-init.sh`
+    (warianty `-test`).
+  - Nie ma pobierania obiektów przez API, adresów podpisanych ani retencji obiektów. Obraz to `dxflrs/garage:v2.4.0`.
+- **Uprawnienia.**
+  - Role `admin`, `support`, `warehouse` i `marketing` pochodzą z realmu `backoffice` i nie mają grup.
+  - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
+    `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
+  - `EXPORT_ORDERS` to `admin` i `support`. Eksport cen i stanów nie ma dziś osobnego atrybutu.
+- **Komendy do ponownego użycia.**
+  - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
+    `ProductChanged` także bez zmiany danych.
+  - `SetVariantPrice::byStaff` (Pricing): ta sama cena brutto nic nie zmienia.
+  - `CorrectStock::byStaff` z powodem `inventory_count` (Inventory): ten sam stan nic nie zmienia.
+  - `CreateProduct` odmawia w czasie przebudowy indeksu (`SearchIndexRebuildRunning`).
+- **Katalog.**
+  - SKU wariantu jest opcjonalne, unikalne w całym katalogu, zapisane wielkimi literami (`Sku`, do 40 znaków).
+  - Produkt ma najwyżej 2 osie i 100 wariantów. Slug produktu jest unikalny.
+  - Slug kategorii jest unikalny wśród rodzeństwa, więc kategorię jednoznacznie wskazuje ścieżka slugów
+    (`CategorySlugPath`).
+  - Klasa podatkowa to kod `TaxClassCode`, a status to `draft` albo `published`. Cena brutto to co najmniej 1 grosz.
+- **Gridy panelu.** Wszystkie listy stronicują kursorem z `id` jako ostatnim kluczem.
+  - Produkty, ceny i stany czytają Elasticsearch z `search_after`, z awaryjną ścieżką w bazie.
+  - Pozostałe listy czytają PostgreSQL.
+  - PIT (`point_in_time`) nie jest dziś nigdzie używany.
+
+## Wymagania: wspólny format pliku
+
+Reguły F1–F4 z `docs/features/product-csv/spec.md` zostają bez zmian i obowiązują każdy eksport, import, szablon
+i raport błędów:
+- F1: UTF-8 z BOM, `;`, CRLF, cudzysłowy;
+- F2: ochrona przed formułami i jej zdjęcie przy odczycie;
+- F3: kolumny po nazwie;
+- F4: numer wiersza jak w arkuszu.
+
+Na czas realizacji przenoszą się do tej specyfikacji. Klasy `CsvFormat` i `CsvFile` są jedynym kodem zapisu i odczytu
+CSV.
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| F5 | F3 zmienia się dla importu: nieznana kolumna w nagłówku to błąd pliku z nazwą kolumny. Wyjątkiem są kolumny opisowe szablonu danego typu (lista w W8), które import pomija. Dzięki temu plik z eksportu wraca bez zmian, a literówka w nazwie kolumny nie znika po cichu. | `CsvFileTest`, testy nagłówków importu |
+| F6 | Zapis i odczyt idą strumieniem: zapis pliku w Garage częściami (multipart upload), odczyt zakresami bajtów (`Range`) od zapisanego przesunięcia. Pamięć procesu zależy od partii, nie od pliku. | test partii z plikiem większym niż limit pamięci workera |
+
+## Wymagania: eksport
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| E1 | Każdy grid z tabeli „Gridy i kolumny” ma „Eksportuj CSV”. `POST /api/v1/admin/exports` z `{type, filters}` przyjmuje filtry i wyszukiwanie grida z jego regułami i komunikatami (zły filtr to 400 albo 422 przed założeniem zadania, nieznana kategoria 404). Odpowiedź 202 zwraca zadanie. Nowy grid bez definicji eksportu nie przechodzi testu kompletności (lista tras list panelu wobec rejestru definicji). | `CreateExportEndpointTest`, `InputContractTest`, `ExportDefinitionsCompletenessTest` |
+| E2 | Plik obejmuje wszystkie rekordy pasujące do filtrów, bez limitu wierszy. Limity techniczne (rozmiar partii, czas zapytania partii, miejsce na pliki) wynikają z pomiaru (sekcja „Pomiar”). | test integracyjny eksportu większego niż jedna partia, pomiar |
+| E3 | Kolumny każdego grida są jawną definicją w kodzie modułu (nagłówek, kolejność, format wartości) i są opisane w tej specyfikacji. Eksport nie zależy od tego, które kolumny widać na ekranie. | `Export*DefinitionTest` |
+| E4 | **Spójność, PostgreSQL.** Partie czyta keyset po stabilnym, niezmiennym kluczu: sort grida, jeśli jego klucze są niezmienne (np. `placed_at, id` zamówień), w przeciwnym razie `id`. Każda partia ma granicę czasu `created_at <= started_at`, gdzie `started_at` to `now()` bazy przy pierwszej partii. Rekord utworzony po rozpoczęciu nie trafia do pliku. Zmiana istniejącego rekordu może się pojawić, jeśli partia czyta go później. Nie ma długiej transakcji, blokady tabeli ani kopii danych. | `Export*SourceTest` (rekord dodany między partiami nie trafia do pliku, zmieniony trafia raz) |
+| E5 | **Spójność, Elasticsearch** (produkty, ceny, stany). Point in Time otwarty przy pierwszej partii, `search_after` po kluczach sortu z dołączonym `_shard_doc`, `keep_alive` przedłużany każdą partią, PIT zamykany na końcu, przy anulowaniu i przy błędzie. Wygasły PIT albo indeks usunięty przebudową (`deletePrevious`) kończy zadanie jako nieudane z komunikatem „Eksport przerwany: migawka indeksu wygasła albo indeks został przebudowany. Uruchom eksport ponownie.”. Ceny i stany wariantów z migawki czyta partia z bazy (mogą być nowsze niż migawka). Niedostępny indeks: ponowienia transportu, potem „nieudany” (bez ścieżki awaryjnej w bazie). | `ElasticsearchExportSourceTest` na indeksie testowym |
+| E6 | Kolejność wierszy: kolejność klucza z E4 i E5. Sort po zmiennym polu nie jest gwarantowany, co właściciel zaakceptował. | test źródeł |
+| E7 | **Partia eksportu z lease** (wzór `DbalOrderNotifications`, bez blokady na czas pracy): (1) krótka transakcja blokuje wiersz zadania, sprawdza status i `next_batch`, a gdy lease innej kopii jeszcze trwa albo partia jest nieaktualna, kończy bez skutku; inaczej zapisuje `claim_token` i `claimed_until` = teraz + 240 s (mniej niż `redeliver_timeout` 300 s) i zatwierdza; (2) poza transakcją czyta rekordy do rozmiaru części (pomiar, co najmniej 5 MiB poza ostatnią) i wysyła część multipart pod numerem partii; (3) krótka transakcja zapisuje ETag, kursor, liczbę wierszy i `next_batch + 1` tylko przy zgodnym `claim_token` i wysyła następną partię. Część 1 zawsze zawiera BOM i nagłówek, więc eksport bez trafień daje plik z samym nagłówkiem. Ostatnia partia (mniej rekordów niż rozmiar części) kończy upload (`CompleteMultipartUpload`) i ustawia „zakończony”. Anulowanie i usunięcie czekają najwyżej na krótką transakcję (1) albo (3), nie na partię. | `ExportBatchConcurrencyTest` (dwie kopie partii, kopia po wygaśnięciu lease, anulowanie w trakcie partii), `ExportBatchHandlerTest` |
+| E8 | Zadanie eksportu ma pola: typ, autor (id i nazwa z tokena), utworzono, rozpoczęto, zakończono, filtry (zapisane i pokazywane po polsku), status, liczbę wierszy, rozmiar pliku, komunikat błędu i wygaśnięcie (utworzono + 1 rok). Postęp to liczba zapisanych wierszy. Liczba wszystkich pasujących rekordów nie jest liczona, bo `COUNT` przy 10 mln jest kosztowny, a liczniki list liczą najwyżej do 10 000. | `ExportJsonTest` |
+| E9 | Statusy: oczekujący, w trakcie, zakończony, nieudany, anulowany. Anulować można zadanie oczekujące i w trakcie (`POST …/exports/{id}/cancel`, autor albo administrator). Następna partia widzi status, przerywa multipart upload (`AbortMultipartUpload`) i zamyka PIT. Wiadomość, która wyczerpała ponowienia, ustawia „nieudany” z polskim komunikatem (listener `WorkerMessageFailedEvent` bez ponowienia), przerywa upload i zamyka PIT. „Ponów” zakłada nowe zadanie z tymi samymi filtrami. | `ExportLifecycleTest`, test z wymuszonym błędem partii |
+| E10 | **Pobranie adresem podpisanym** (decyzja D5, wymagania S1–S6): `POST /api/v1/admin/exports/{id}/download` (autor albo administrator, z uprawnieniem eksportu tego typu sprawdzanym w chwili żądania) zapisuje wpis audytu i zwraca adres GET obiektu w buckecie `exports` ważny 60 s, z `response-content-disposition` (nazwa `produkty-2026-12-07-1530.csv`, czas polski) i `response-cache-control: no-store`. Plik nie przechodzi przez PHP. | `DownloadExportEndpointTest`, `AdminRouteAccessTest` |
+
+### Gridy i kolumny
+
+Kolumny istniejących eksportów zostają, z wyjątkiem produktów. Eksport produktów ma format importu produktów (I5), więc
+plik z eksportu, poprawiony w arkuszu, wraca importem.
+
+| Grid (`type`) | Źródło i klucz partii | Kolumny |
+|---|---|---|
+| Produkty (`products`) | ES, PIT, `id` | jak I5 (z `kod_produktu` i `slug`), wiersz na wariant |
+| Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu | `sku;produkt;wariant;cena_brutto;id_wariantu` |
+| Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
+| Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`) | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
+| Klienci (`customers`) | PG, `id` klienta, granica czasu `first_order_at` (tabela nie ma `created_at`) | kolumny listy klientów i `id_klienta` |
+| Zwroty płatności (`payment_refunds`) | PG, `created_at, id` | kolumny listy zwrotów i `id_zwrotu` |
+| Promocje (`promotions`) | PG, `id` | kolumny listy promocji i `id_promocji` |
+| Kody rabatowe (`discount_codes`) | PG, `id` | kolumny listy kodów i `id_kodu` |
+| Metody dostawy (`delivery_methods`) | PG, `id` | kolumny listy metod i `id_metody` |
+| Magazyny (`warehouses`, po #684) | PG, `id` | `kod;nazwa;priorytet;id_magazynu` |
+
+Dokładne nagłówki gridów z opisem „kolumny listy” dopisuje do tej tabeli PR, który dodaje ich eksport (plan, etap 3).
+Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
+
+## Wymagania: import
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| I1 | **Wysyłanie z przeglądarki prosto do Garage** (decyzja D7, wymagania S1–S6):<br>1. `POST /api/v1/admin/imports` z `{type, fileName, size}` (`products`, `prices`, `stock`) sprawdza uprawnienie, limit rozmiaru i liczbę zadań, zakłada zadanie „oczekujący”, inicjuje multipart upload w buckecie `imports` i zwraca rozmiar części i ich liczbę.<br>2. `POST …/imports/{id}/parts` z numerami części i ich SHA-256 (base64) zwraca adresy `PUT` ważne 60 s, podpisane z nagłówkiem `x-amz-checksum-sha256`, więc Garage odrzuca część o innej treści. Panel wysyła kilka części równolegle (liczba z pomiaru), pokazuje postęp i ponawia część, której wysłanie zawiodło albo której adres wygasł, prosząc o nowy adres.<br>3. `POST …/imports/{id}/complete` z listą `{numer, ETag, SHA-256}` kończy upload (`CompleteMultipartUpload`), porównuje rozmiar obiektu z zadeklarowanym i synchronicznie czyta pierwsze bajty (`Range`): kodowanie, separator i nagłówek (brak wymaganej kolumny, nieznana kolumna (F5), powtórzona, kolumna zależna bez pary). Błąd to 422 z polskim komunikatem, a plik jest usuwany. Bez błędu startuje walidacja.<br>Anulowanie w trakcie wysyłania (`POST …/cancel`) przerywa upload (`AbortMultipartUpload`). Zadanie bez `complete` przez 24 h dostaje „anulowany”, a jego upload sprząta purge (R2). Rozmiar części, równoległość i limit pliku wynikają z pomiaru (część najwyżej 100 MB przez limit żądania Cloudflare). | `CreateImportEndpointTest`, `ImportUploadTest`, `ImportForm.test.ts`, `InputContractTest`, E2E |
+| I2 | Statusy: oczekujący, walidacja, oczekujący na zatwierdzenie, w trakcie, zakończony, zakończony z błędami, nieudany, anulowany. Walidacja i wykonanie to dwa przebiegi łańcucha partii na `jobs`, każdy czyta plik z Garage zakresami od zapisanego przesunięcia bajtów i numeru wiersza (F6). | `ImportLifecycleTest` |
+| I3 | Walidacja sprawdza każdy wiersz tymi samymi regułami co komendy (value objecty domeny i odczyty: istnienie SKU, kodu produktu, kategorii, magazynu, klasy podatkowej) i zapisuje błędy (wiersz, kolumna, przyczyna po polsku). Podsumowanie przed zatwierdzeniem zawiera:<br>- liczbę wszystkich, poprawnych i błędnych wierszy;<br>- dla produktów: nowe, zmienione, bez zmian;<br>- dla cen i stanów: zmienione, bez zmian. | `ImportValidationTest` |
+| I4 | Zatwierdza autor albo administrator, obaj z uprawnieniem importu tego typu (`POST …/imports/{id}/approve`). Zadanie niezatwierdzone przez 7 dni dostaje status „anulowany”. Wykonanie sprawdza każdy wiersz ponownie (dane mogły się zmienić od walidacji). Błąd wiersza trafia do raportu i nie zatrzymuje innych. Koniec to „zakończony” albo „zakończony z błędami”. Plik z samymi błędnymi wierszami można zatwierdzić i nic nie zmieni (podsumowanie to pokazuje). | `ImportApprovalTest`, `AdminRouteAccessTest` |
+| I5 | **Format produktów: wiersz na wariant**, wzorem Shopify (research niżej).<br>Pola produktu powtarzają się w każdym wierszu wariantu. Wiersze jednego produktu idą kolejno, a różnica pola produktu między nimi to błąd wszystkich wierszy produktu.<br>Kolumny:<br>- `kod_produktu`: `product_code`, klucz produktu, wymagany (K1–K4);<br>- `slug`: opcjonalny, tylko adres w sklepie (pusty przy nowym produkcie: z nazwy, jak w formularzu);<br>- `nazwa`, `marka`, `krotki_opis`, `opis`;<br>- `status`: `szkic` albo `opublikowany`;<br>- `klasa_podatkowa`: kod `TaxClassCode`;<br>- `kategoria_glowna`: ścieżka slugów, np. `odziez/koszulki`;<br>- `kategorie_dodatkowe`: ścieżki rozdzielone `\|`;<br>- `parametr_N_nazwa` i `parametr_N_wartosc`, N = 1…30;<br>- `os_1`, `wartosc_1`, `os_2`, `wartosc_2`;<br>- `sku`: wymagane, klucz wariantu;<br>- `ean`.<br><br>Kolumny opisowe eksportu pomijane przy imporcie: `id_produktu`, `id_wariantu`. Zmiana sluga istniejącego produktu idzie regułami `EditProduct` (np. `SlugLocked`). | `ProductImportRowTest`, test powrotu eksport → import bez zmian |
+| I6 | **Tożsamość produktów:** istniejący `kod_produktu` zmienia ten produkt, nieznany zakłada nowy z tym kodem; wariant to SKU (porównanie po normalizacji `Sku`): SKU tego produktu zmienia wariant, nieznane SKU dodaje wariant, SKU innego produktu to błąd wiersza; wariantów nieobecnych w pliku import nie rusza. Zmiana osi istniejącego produktu albo wariantu bez SKU nie jest możliwa (błąd z podpowiedzią formularza). **Jedna komenda na produkt** (decyzja D6): nowa komenda Catalog `ImportProduct` w jednej transakcji zakłada albo zmienia produkt razem ze statusem (reguły `publish()`, w tym wymóg zdjęcia przy `opublikowany`), przyjmuje identyfikatory produktu i nowych wariantów od wołającego (UUIDv5 z id importu, kodu produktu i SKU) i nie sprawdza w storage zdjęć, których nie zmienia. Reguły są w agregacie `Product` (`create`, `edit`, `publish`, `unpublish`), a handlery `CreateProduct`, `EditProduct` i `ImportProduct` dzielą budowanie wejścia (`ProductInput`) i sprawdzenia kategorii i SKU: bez kopii logiki domeny. Błąd dowolnego wiersza produktu to błąd wszystkich jego wierszy i produkt zostaje bez zmian; wynik to najwyżej jedno zdarzenie zmiany na produkt. | `ImportProductHandlerTest`, `ProductImportApplierTest` |
+| I7 | **Ceny.** Kolumny `sku;cena_brutto`. Kolumny opisowe `produkt`, `wariant`, `id_wariantu` są pomijane. `SetVariantPrice::byStaff` z wersją odczytaną tuż przed zapisem i autorem importu (historia zmian ceny). Ostatni zapis wygrywa. Cena w aktywnej promocji (`PriceLockedByPromotion`) to błąd wiersza. | `PriceImportApplierTest` |
+| I8 | **Stany (po #684).** Kolumny `sku;magazyn;stan_fizyczny`, gdzie `magazyn` to kod magazynu. Kolumny opisowe `produkt`, `wariant`, `id_wariantu` są pomijane. `CorrectStock::byStaff` z powodem `inventory_count`, magazynem i notatką „Import CSV <id>”. Stan poniżej zarezerwowanych (`CorrectionBelowReserved`) to błąd wiersza. | `StockImportApplierTest` |
+| I9 | **Import częściowy.**<br>- Brak kolumny: pole zostaje bez zmian.<br>- Komórka z wartością: aktualizacja.<br>- Pusta komórka czyści pole opcjonalne (`marka`, `krotki_opis`, `opis`, `ean`, `kategorie_dodatkowe`).<br>- Pusta komórka pola wymaganego (`produkt`, `sku`, `nazwa`, `status`, `klasa_podatkowa`, `kategoria_glowna`, `cena_brutto`, `magazyn`, `stan_fizyczny`) to błąd. Przy nowym produkcie brak kolumny wymaganej do założenia to błąd wiersza.<br>- Parametry są grupą: jeśli plik ma kolumny `parametr_*`, lista parametrów produktu to niepuste pary z pliku w kolejności N (puste pary pomija). Bez tych kolumn lista zostaje.<br>- Kolumna zależna bez pary (`wartosc_1` bez `os_1`, `parametr_3_nazwa` bez `parametr_3_wartosc`) to błąd pliku (I1).<br>- `0` jest wartością, nie pustym polem: stan 0 jest poprawny, a cena 0 to błąd zakresu ceny.<br>- Spacje na brzegach i reguły tekstów są jak w API (T1–T3). | `PartialImportTest` (tabela przypadków) |
+| I10 | **Bez zbędnych zapisów.** Import porównuje stan docelowy z bieżącym i nie wysyła komendy, gdy nic się nie zmienia: brak zapisu, zdarzenia i reindeksacji. Komenda dostaje wersję odczytaną tuż przed zapisem; konflikt wersji jest ponawiany raz po ponownym odczycie, potem jest błędem wiersza. | `ProductImportApplierTest` (plik bez zmian nie zmienia wersji ani nie publikuje zdarzeń) |
+| I11 | **Partia wykonania.** Najpierw odczyt zadania: partia nieaktualna albo zadanie anulowane kończy bez skutku. Potem dla każdej jednostki (produkt, czyli kolejne wiersze jednego kodu produktu; wiersz ceny; wiersz stanu) jedna transakcja: blokada wiersza zadania, sprawdzenie statusu i `row_number`, komenda modułu zagnieżdżonym dispatchem (wzór `PlaceOrder`), przesunięcie `byte_offset`, `row_number` i liczników. Błąd domeny wycofuje tę transakcję, a druga zapisuje błąd jednostki i przesunięcie. Postęp i skutek są więc zapisane razem: ponowienie i stara kopia wiadomości zaczynają od pierwszej niezastosowanej jednostki, bez drugiego wpisu historii ceny ani ruchu stanu, także gdy dane zmieniły się w międzyczasie. Anulowanie zatrzymuje partię przed następną jednostką. Blokada wiersza zadania trwa jedną jednostkę (kolejność blokad: zadanie, potem dane modułu; inne zapisy nie blokują zadania). Gdy trwa przebudowa indeksu (`SearchIndexRebuildRunning`) albo kolejki zdarzeń przekraczają budżet (W3), partia odsyła się z opóźnieniem 60 s bez postępu. | `ImportBatchConcurrencyTest` (stara kopia, anulowanie w trakcie), `ImportRetryTest` |
+| I12 | **Duplikaty w pliku.** Ten sam `kod_produktu` w niekolejnych wierszach i to samo SKU (albo SKU i magazyn) w dwóch wierszach to błąd obu wystąpień. Sprawdza go tabela kluczy importu (`backoffice_import_key`, klucz główny `(import_id, key)`, `INSERT … ON CONFLICT DO NOTHING` partiami), usuwana po zakończeniu importu. To indeks unikalności, nie kopia danych. | `ImportDuplicateKeysTest` |
+| I13 | **Raport błędów:** `wiersz;kolumna;przyczyna`, po wierszu na błąd, w kolejności wierszy. Zapisują się błędy walidacji i wykonania. Powstaje w Garage po zakończeniu przebiegu z tabeli błędów (`backoffice_import_error`), która potem jest czyszczona. Pobranie: `POST …/imports/{id}/errors/download` jak E10. | `ImportErrorReportTest` |
+| I14 | **Szablony:** `GET /api/v1/admin/imports/templates/{type}` zwraca plik z nagłówkiem i jednym przykładowym wierszem (produkty: dwa warianty jednego produktu z dwiema parami parametrów). Szablony są w kodzie, wspólnym formatem. | `ImportTemplateTest` (szablon przechodzi walidację nagłówka) |
+| I15 | **Anulowanie:** zadanie przed zakończeniem (`POST …/imports/{id}/cancel`, autor albo administrator) przerywa się na następnej partii. Zastosowane wiersze zostają, a podsumowanie podaje ich liczbę. | `ImportLifecycleTest` |
+
+## Wymagania: panel
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| P1 | „Eksportuj CSV” na gridzie (z uprawnieniem eksportu tego typu) zakłada zadanie z bieżącymi filtrami i wyszukiwaniem z adresu listy. Komunikat „Eksport dodany do kolejki” w `aria-live` zawiera link do zakładki „Eksporty”. Przycisk ma `aria-disabled` na czas żądania. | `CsvExportButton.test.ts`, widoki gridów |
+| P2 | Zakładka „Eksporty” to grid wzorcem list panelu (kursor, stany loading, empty i error, 375 px). Kolumny: typ, autor, data, filtry, status, postęp (wiersze), liczba rekordów, akcje: pobierz, anuluj, ponów, usuń. Zadania w toku odświeżają się co kilka sekund, aż wszystkie widoczne będą zakończone. Pracownik widzi własne zadania, a administrator wszystkie (filtr „Autor”). | `ExportsView.test.ts`, `e2e/tests/csv-transfer.spec.ts` |
+| P3 | Zakładka „Importy”: grid jak P2 (typ, autor, data, status, postęp, wszystkie, poprawne i błędne wiersze, akcje: zatwierdź, anuluj, raport błędów, usuń) oraz „Nowy import”: wybór typu, pobranie szablonu, wybór pliku, błędy nagłówka przy polu pliku (fokus na błędzie). Widok zadania pokazuje podsumowanie walidacji przed zatwierdzeniem (`ConfirmDialog`). | `ImportsView.test.ts`, `ImportForm.test.ts`, E2E |
+| P4 | Menu „Eksporty” i „Importy” widzą pracownicy z co najmniej jednym uprawnieniem eksportu albo importu. Akcje są ukryte bez uprawnienia, a API i tak sprawdza je samo (U1). | `permissions.test.ts`, `AdminRouteAccessTest` |
+
+## Wymagania: uprawnienia
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| U1 | Nowe atrybuty voterów w modułach gridów: `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS` (istnieje), `EXPORT_CUSTOMERS`, `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_DELIVERY_METHODS`, `EXPORT_WAREHOUSES`, `IMPORT_PRODUCTS`, `IMPORT_PRICES`, `IMPORT_STOCK`. Panel dostaje te same reguły w `permissions.ts` (jedna kopia, jak dziś). | testy voterów, `AdminRouteAccessTest` |
+| U2 | Przypisanie do ról, czyli „grup pracowników” (realm nie ma grup). Eksport mają role, które widzą grid:<br>- produkty, ceny, stany, magazyny: każda rola;<br>- zamówienia, klienci, zwroty płatności: `admin`, `support` (dane osobowe, jak dziś `EXPORT_ORDERS`);<br>- promocje, kody rabatowe: `admin`, `marketing`;<br>- metody dostawy: `admin`.<br><br>Import mają role, które zmieniają te dane:<br>- produkty: `admin`, `marketing` (`MANAGE_PRODUCTS`);<br>- ceny: `admin` (`CHANGE_PRICE`);<br>- stany: `admin`, `warehouse` (`MANAGE_STOCK`). | testy voterów |
+| U3 | Każdy endpoint zadań (lista, szczegóły, plik, raport, anulowanie, zatwierdzenie, usunięcie) sprawdza uprawnienie typu zadania w chwili żądania oraz własność (autor albo `admin`). Pracownik, który stracił rolę, nie pobierze swojego starego eksportu. Lista zadań zwraca tylko typy, do których pracownik ma uprawnienie. Obce i nieznane zadanie to 404 (bez ujawniania istnienia). | `TransferAccessTest` |
+
+## Wymagania: dostęp przeglądarki do Garage (D5, D7)
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| S1 | **Host plików:** S3 API Garage (port 3900) jest dostępne z przeglądarki pod `files.<domena>` (ingress Traefika z listą adresów Cloudflare jak inne hosty, certyfikat `*.<domena>`, rekord DNS z proxy Cloudflare zakłada użytkownik według runbooka). Lokalnie i w CI port S3 jest wystawiony na hosta (`GARAGE_S3_PUBLIC_URL` w `.env` worktree). API podpisuje adresy dla tego publicznego adresu osobnym klientem (`app.s3_public_presigner`, AsyncAws `S3Client::presign`), a z Garage rozmawia nadal adresem wewnętrznym. Port administracyjny Garage nie jest wystawiony. | test chartu, `make -C infra/k8s check`, E2E |
+| S2 | **Tylko podpisane żądania:** buckety są prywatne, bez website i bez publicznego odczytu. Adres podpisany jest ważny 60 s i obejmuje jeden obiekt i jedną operację (GET obiektu albo PUT jednej części jednego uploadu). Rozpoczęte pobieranie trwa po wygaśnięciu adresu, a nowe żądanie (także `Range`) z wygasłym adresem dostaje 403. Panel wtedy prosi API o nowy adres. | eksperyment (założenie 3), `PresignedAccessTest` na Garage |
+| S3 | **CORS bucketów:** tylko origin panelu (`ADMIN_ORIGIN`), metody `GET` i `PUT`, nagłówki `content-type`, `x-amz-checksum-sha256` i `range`, ujawniony `ETag`. Inne originy nie dostają nagłówków CORS. | eksperyment, E2E |
+| S4 | **Bez cache:** odpowiedzi GET mają `Cache-Control: no-store` (parametr podpisu), a reguła Cloudflare omija cache dla `files.<domena>` (krok runbooka). Odpowiedź z innym podpisem nie trafia do pamięci podręcznej. | eksperyment na serwerze w etapie 3 (za zgodą), test nagłówka |
+| S5 | **Audyt:** każde wydanie adresu pobrania (eksport, raport błędów, plik źródłowy importu) zapisuje wpis `backoffice_transfer_audit` (zadanie, rodzaj pliku, pracownik, chwila, adres IP klienta z `CF-Connecting-IP`), widoczny w szczegółach zadania dla administratora i usuwany razem z zadaniem (R2). Inicjacja, zakończenie i anulowanie uploadu też mają wpis. | `TransferAuditTest` |
+| S6 | **Integralność uploadu:** SHA-256 każdej części liczy przeglądarka (WebCrypto) i podpis wymusza go nagłówkiem `x-amz-checksum-sha256`. `complete` porównuje listę części i rozmiar obiektu z zadeklarowanym. Gdy Garage v2.4.0 nie sprawdza `x-amz-checksum-sha256` (eksperyment 3), integralność daje ETag części, czyli MD5 liczony w przeglądarce przez istniejącą zależność albo bez niej, a decyzję zapisuje etap 2. | eksperyment 3, `ImportUploadTest` |
+
+## Wymagania: kod produktu (D2)
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| K1 | Produkt ma `product_code`, czyli unikalny, niezmienny klucz biznesowy (value object `ProductCode`, reguła jak `Sku`: tekst T1–T3, wielkie litery ASCII, 1–40 znaków `A-Z 0-9 - _ . /`, zaczyna się od litery albo cyfry, unikalny w katalogu; indeks unikalny decyduje przy wyścigu). Slug zostaje tylko adresem w sklepie. Dziś produkt nie ma takiego klucza: „Kod produktu” na karcie to SKU wariantu (`product-data/spec.md`, D7), które identyfikuje wariant, a nie produkt. | `ProductCodeTest`, `CreateProductEndpointTest` |
+| K2 | `POST /api/v1/admin/products` i formularz przyjmują opcjonalny `code`. Pusty daje kod z identyfikatora produktu (32 znaki szesnastkowe UUID, wielkimi literami). Kod zajęty to 409 z polskim komunikatem przy polu. `EditProduct` nie zmienia kodu (formularz pokazuje go tylko do odczytu). | testy endpointów, `ProductForm.test.ts` |
+| K3 | Istniejące produkty dostają kod z identyfikatora krokiem `app:backfill` partiami (skill `persistence`: kolumna, indeks unikalny `CONCURRENTLY`, potem `NOT NULL` przez `CHECK … NOT VALID` i `VALIDATE`). Generator danych demo nadaje kody czytelne (`P` + numer). | test backfill, testy generatora |
+| K4 | Kod jest w odpowiedzi szczegółów produktu panelu, w liście produktów panelu (kolumna i wyszukiwanie dokładne po kodzie) i w eksporcie produktów (`kod_produktu`). Sklep go nie pokazuje. | testy listy i eksportu |
+
+## Wymagania: przechowywanie i retencja
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| R1 | Dwa prywatne buckety w istniejącym Garage: `exports` (gotowe eksporty) i `imports` (pliki źródłowe i raporty błędów), z wariantami `-test`. Zakłada je `garage-init` w compose i w chartcie razem z regułą CORS (S3). Klucz obiektu to id zadania, bez nazw z danych. | `make check` (test workloadów), test integracyjny na Garage |
+| R2 | Zadanie i jego pliki wygasają po roku od utworzenia (decyzja właściciela 2026-12-07, także dla plików z danymi osobowymi). Codzienny CronJob (`backoffice:transfers:purge`, wzorem `cart-purge-expired`) usuwa partiami wygasłe zadania i ich obiekty (najpierw obiekt, potem wiersz). Ten sam przebieg przerywa niekompletne uploady multipart, których `upload_id` nie należy do zadania oczekującego ani w toku (`ListMultipartUploads` w obu bucketach), i usuwa obiekty bez zadania. | `PurgeTransfersCommandTest` |
+| R3 | Ręczne usunięcie (`DELETE …/exports/{id}`, `…/imports/{id}`, autor albo administrator) usuwa plik i wpis. Zadanie w toku najpierw trzeba anulować (409). | `DeleteTransferEndpointTest` |
+| R4 | Dane osobowe:<br>- Pliki eksportów zamówień, klientów i zwrotów leżą w prywatnym buckecie i wychodzą tylko przez API z U3.<br>- Logi, Sentry i komunikaty błędów nie zawierają treści wierszy ani filtrów z frazą wyszukiwania (filtry są w bazie, nie w logach).<br>- Retencja zamówień (`docs/features/privacy/spec.md`, P1: anonimizacja po 30 dniach) nie obejmuje plików eksportu: plik z rekordem sprzed anonimizacji zostaje do wygaśnięcia albo ręcznego usunięcia. Właściciel przyjął to świadomie; `privacy/spec.md` dostaje to zdanie w etapie 3 planu. | przegląd `security`, test logów partii |
+| R5 | Miejsce: suma rozmiarów plików eksportów ma limit z pomiaru i z dysku serwera (decyzja D4). Nowy eksport przy przekroczonym limicie to 409 z komunikatem o usunięciu starych plików. | `CreateExportEndpointTest` |
+
+## Wymagania: wykonanie, równoległość i workery
+
+| # | Wymaganie | Sprawdza |
+|---|---|---|
+| W1 | `worker-commands` dzieli się na trzy workery, każdy z własnym parametrem replik, zasobami w chartcie i wpisem w compose (ten sam obraz i transporty, bez nowego transportu):<br>- `worker-payments`: `payment_simulator`;<br>- `worker-scheduled`: `scheduled promotions` (oba to wiadomości opóźnione do chwili z harmonogramu, a osobna kolejka `promotions` istnieje tylko dlatego, że seed czyści `scheduled`);<br>- `worker-jobs`: `jobs`, 2 repliki w `prod`, po jednej lokalnie i w CI.<br><br>Test workloadów (każdy transport poza `failed` ma jednego konsumenta, compose równy chartowi) zmienia przypiętą kolejność. Budżet węzła (`budget.py`) obejmuje nowe workery. | `infra/k8s/tests/test_workloads.py`, `make -C infra/k8s check` |
+| W2 | Równoległość: zadanie to jeden łańcuch, więc zajmuje najwyżej jeden proces `worker-jobs` naraz. Wiadomości kolejnych partii różnych zadań przeplatają się w kolejce, więc duże zadanie nie blokuje małego. Pracownik ma najwyżej 3 zadania eksportu i 2 importu w statusie oczekujący, walidacja albo w trakcie (kolejne: 429 z polskim komunikatem). Partia ma `statement_timeout` zapytania i rozmiar z pomiaru, daleko poniżej `redeliver_timeout` 300 s. | `CreateExportEndpointTest`, pomiar |
+| W3 | **Budżet wpływu na sklep.** Zdarzenia importu idą zwykłą drogą (outbox, `events`; `ProductChanged` bez wsadu: indeks, PURGE Varnisha, rewalidacja sklepu). Partia importu przed każdą jednostką sprawdza głębokość kolejek `outbox` i `events` (odczyt jak `MessagingStatistics`) i przy przekroczeniu progu odsyła się z opóźnieniem (I11). Próg i budżet opóźnienia świeżości sklepu (czas od zmiany w panelu do sklepu w czasie importu) ustala pomiar 6. | `ImportBackpressureTest`, pomiar |
+| W4 | Pamięć: proces workera mieści się w `--memory-limit=192M` przy partii z pomiaru (bufor części eksportu w `php://temp`, odczyt zakresu pliku). | pomiar, test partii z F6 |
+
+## Model danych (moduł Backoffice)
+
+Zadania należą do Backoffice, który już jest modułem przekrojowym panelu (pulpit). Moduły gridów dostarczają przez
+port w `Shared_Infrastructure` (`ExportSource`, `ImportApplier`, tam gdzie `DocumentIndexer`) to, co znają: definicję
+kolumn, odczyt partii, walidację i zastosowanie jednostki. Handlery partii są w `Backoffice_Infrastructure`
+(`Backoffice_Application` nie widzi `Shared_Infrastructure`). Backoffice nie zna tabel modułów (Deptrac bez nowych
+wyjątków).
+
+Wyjątki od persystencji przez rekordy ORM (`apps/api/CLAUDE.md`, lista wyjątków, dopisywane w etapach 3 i 5): blokada
+wiersza zadania (`SELECT … FOR UPDATE`, jak przebiegi reindeksacji kategorii) z warunkowym zapisem lease oraz
+`INSERT … ON CONFLICT DO NOTHING` w tabeli kluczy importu.
+
+- `backoffice_export`: zadanie eksportu z polami z E8. Do tego `cursor` (jsonb), `next_batch`, `claim_token`,
+  `claimed_until`, `upload_id`, `parts` (jsonb: numer → ETag), `pit_id` i `started_at` z bazy. Indeks `(staff_id, created_at desc, id)` obsługuje zakładkę,
+  `(expires_at)` purge.
+- `backoffice_import`: zadanie importu z polami z I2–I3. Do tego `phase` (walidacja albo wykonanie), `byte_offset`,
+  `row_number`, `next_batch`, liczniki i podsumowanie (jsonb).
+- `backoffice_import_key`: tylko na czas importu (I12).
+- `backoffice_import_error`: `(import_id, row, column, reason)`, tylko do zapisu raportu (I13).
+- `backoffice_transfer_audit`: wpisy S5.
+
+Wiadomości `ExportBatch {exportId, batch}` i `ImportBatch {importId, phase, batch}` mają routing na `jobs`, wpisy
+w `MessageVersionCompatibilityTest` i fixtury serializacji. Wzorzec łańcucha jest ten sam co przy reindeksacji
+kategorii (skill `messaging`). Nowe jest tylko to, że plik części powstaje w Garage.
+
+## Decyzje właściciela (przyjęte 2026-12-07)
+
+- **D1. Workery:** trzy workery zamiast `worker-commands`: płatności (`payment_simulator`), harmonogram (`scheduled`
+  i `promotions`) i `jobs` (2 repliki w `prod`). Osobny worker `promotions` odrzucony: kilka wiadomości na promocję.
+- **D2. Format produktów:** wiersz na wariant. Produkt identyfikuje `product_code` (K1–K4: nowy unikalny, niezmienny
+  klucz biznesowy, bo produkt dziś takiego nie ma), wariant SKU. Slug tylko do adresu i SEO. Kategorie jako ścieżki
+  slugów, parametry w parach kolumn (kodowanie wielu par w jednej komórce ma znane błędy z ucieczką separatora).
+  Wariant bez SKU nie jest zmieniany importem.
+- **D3. Tabele robocze importu:** klucze (duplikaty) i błędy (raport).
+- **D4. Limit łącznego miejsca na eksporty** z pomiaru rozmiaru pełnego eksportu i z wolnego dysku serwera.
+- **D5. Pobieranie adresem podpisanym prosto z Garage** (E10, S1–S6): prywatne buckety, uprawnienia przy wydaniu
+  adresu, ważność 60 s, audyt, bez cache. Odrzucone: strumień przez PHP (wątek API na czas pobierania).
+- **D6. Komenda `ImportProduct`** w Catalog na produkt, bez kopii logiki domeny (I6).
+- **D7. Wysyłanie z przeglądarki prosto do Garage** przez S3 multipart i adresy podpisane (I1, S1–S6). API:
+  autoryzacja, limity, inicjacja, podpisy, zakończenie. Odrzucone: części przez API (limit treści Caddy, wątki API).
+
+## Założenia do sprawdzenia (pomiar i eksperyment przed implementacją etapu 2)
+
+Skill `perf`, lokalnie, profil `medium` generatora (1 mln produktów i zamówień). Wyniki dla `server` i `full` to
+ekstrapolacja. Pomiar idzie po sprawdzeniu `docker ps` i uzgodnieniu okna z innymi sesjami. Przebieg spod obciążenia
+jest porównawczy.
+
+1. **Rozmiar partii i części dla każdego źródła.** Czas partii p95, pamięć workera i wiersze na sekundę. Daje rozmiar
+   partii, `statement_timeout` partii i czas pełnego eksportu. Przypadek trudny: zamówienia z wyszukiwaniem fragmentu,
+   bo każda partia przeszukuje wszystkie trafienia.
+2. **PIT w Elasticsearch.** Koszt utrzymania PIT (segmenty, dysk) przez czas pełnego eksportu i `keep_alive` przy
+   kolejce kilku zadań.
+3. **Garage v2.4.0.** Multipart upload z częściami wysyłanymi przez różne procesy, ponowne wysłanie części pod tym
+   samym numerem, sprawdzanie `x-amz-checksum-sha256`, `ListMultipartUploads`, `AbortMultipartUpload`, `PutBucketCors`
+   i odczyt `Range`. Eksperyment na samym Garage przed kodem.
+4. **Adresy podpisane** (S1–S6) na Garage v2.4.0 i przez Traefika: `presign` AsyncAws dla GET z `response-*`
+   i dla `UploadPart` z `x-amz-checksum-sha256`; `Range` na podpisanym GET; wygaśnięcie adresu w trakcie pobierania
+   i przy wznowieniu; CORS bucketu (preflight, `ETag` w `Expose-Headers`); limit treści i czas żądania części przez
+   Traefika (lokalnie k3d) i Cloudflare (100 MB, na serwerze tylko za zgodą).
+5. **Import.** Rozmiar części i równoległość wysyłania z przeglądarki, przepustowość walidacji i wykonania (jednostki
+   na sekundę). Daje rozmiar części, limit pliku i wierszy importu.
+6. **Wpływ importu na sklep** (W3): zaległość `outbox` i `events` oraz opóźnienie świeżości sklepu przy imporcie cen,
+   stanów i produktów; daje próg hamowania.
+7. **Garage bez części:** zachowanie `CompleteMultipartUpload` (E7 nie wysyła pustego uploadu, część 1 ma nagłówek).
+
+## Pomiar
+
+Wyniki trafią tutaj przed ustaleniem limitów (etap 2 planu).
+
+## Research formatów (2026-12-07)
+
+| Platforma | Model wiersza | Klucz | Kategorie | Atrybuty | Puste i brak kolumny |
+|---|---|---|---|---|---|
+| Shopify | wiersz na wariant, `Handle` łączy | Handle | ścieżka taksonomii | metafieldy w kolumnach | brak kolumny: bez zmian; pusta: czyści |
+| WooCommerce | rodzic i wiersze `variation` z `Parent` | ID albo SKU | `A, A > B` w jednej komórce | `Attribute N name/value(s)` | reguły per kolumna |
+| Magento 2 | `configurable` i `simple` łączone kolumną `configurable_variations` | SKU | ścieżki rozdzielone `\|` | `additional_attributes` `kod=wartość,…` (znane błędy z przecinkiem) | pusta czyści; stała `_EMPTY_VALUE_`; „Check Data” przed importem, historia z plikiem błędów |
+| PrestaShop | osobne pliki produktów i kombinacji | ID albo referencja | ID | `nazwa:wartość:pozycja` w jednej komórce | brak opisu |
+
+Źródła:
+- help.shopify.com/en/manual/products/import-export/using-csv;
+- github.com/woocommerce/woocommerce/wiki/Product-CSV-Import-Schema;
+- experienceleague.adobe.com/en/docs/commerce-admin/systems/data-transfer/import/data-import;
+- docs.prestashop-project.org (v8, Import).
+
+Wnioski dla tej specyfikacji:
+- klucze biznesowe;
+- powtarzalne kolumny zamiast kodowania wielu par w jednej komórce;
+- rozróżnienie „brak kolumny” i „pusta komórka” jak w Shopify;
+- walidacja przed zatwierdzeniem i plik błędów jak w Magento;
+- bez trybów „zastąp” i „usuń”.

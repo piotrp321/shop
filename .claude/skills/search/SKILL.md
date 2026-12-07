@@ -137,7 +137,7 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
   `redeliver_timeout`) nie przełączą aliasu dwa razy. `activate` oczekuje poprzedniego indeksu i po nim zawsze czyta
   alias.
 - Narzędzia: `catalog:reindex:abort [--force]` (tylko `producing`/`running`), `catalog:reindex:resume` (zgubiona
-  wiadomość finalizacji), `catalog:reindex:abort --restored` (po odtworzeniu bazy). Martwy przebieg to brak
+  wiadomość finalizacji). Martwy przebieg to brak
   `heartbeat_at` dłużej niż `app.search.rebuild_stall_seconds`.
 - Rozmiar paczki `SEARCH_INDEX_BATCH_SIZE` (domyślnie 500, `1..5000`) obowiązuje oba tryby; jedna wiadomość to jeden
   bulk.

@@ -39,7 +39,7 @@ label_replace(
   "cronjob", "{{ .cronjob }}", "", ""
 )
 {{- end }}
-{{- /* The last success of the CronJob is older than `.threshold` (seconds, an expression such as 26 * 3600), or its metric has not been there
+{{- /* The last success of the CronJob is older than `.threshold` (seconds, an expression such as 30 * 60), or its metric has not been there
 for 30 minutes. Like the other
 comparisons below it takes the maximum over the series of one object: two series that differ only in a label such as instance (a new
 pod of kube-state-metrics next to the old one) would otherwise be a many-to-many match or an alert twice. */}}
@@ -64,42 +64,6 @@ metadata:
     {{- include "shop.wave" "1" | nindent 4 }}
 spec:
   groups:
-    {{- if .Values.backup.enabled }}
-    - name: shop-backup
-      rules:
-        - alert: BackupFailed
-          expr: |-
-            {{- include "shop.alerts.cronjobFailed" (dict "ns" $ns "cronjob" "backup") | nindent 12 }}
-          labels:
-            severity: critical
-          annotations:
-            summary: "Kopia zapasowa nie powiodła się"
-            description: "Job z CronJoba backup zakończył się błędem i po nim nie ma udanej kopii. Sprawdź log Joba (make -C infra/k8s status) i ponów kopię według runbooka (Eksploatacja)."
-        - alert: BackupMissing
-          expr: |-
-            {{- include "shop.alerts.cronjobMissing" (dict "ns" $ns "cronjob" "backup" "threshold" "26 * 3600") | nindent 12 }}
-          labels:
-            severity: critical
-          annotations:
-            summary: "Brak świeżej kopii zapasowej"
-            description: "Ostatnia udana kopia jest starsza niż 26 godzin albo brak jej metryki od 30 minut (serwer albo Alloy nie działa). Przed pierwszą kopią alert jest oczekiwany. Runbook: Eksploatacja."
-        - alert: BackupVerifyFailed
-          expr: |-
-            {{- include "shop.alerts.cronjobFailed" (dict "ns" $ns "cronjob" "backup-verify") | nindent 12 }}
-          labels:
-            severity: critical
-          annotations:
-            summary: "Weryfikacja kopii zapasowej nie powiodła się"
-            description: "Job z CronJoba backup-verify zakończył się błędem i po nim nie ma udanej weryfikacji: repozytorium kopii może być uszkodzone albo dump nie odtwarza się. Sprawdź log Joba (make -C infra/k8s status) i ponów weryfikację według runbooka (Eksploatacja)."
-        - alert: BackupVerifyMissing
-          expr: |-
-            {{- include "shop.alerts.cronjobMissing" (dict "ns" $ns "cronjob" "backup-verify" "threshold" "26 * 3600") | nindent 12 }}
-          labels:
-            severity: critical
-          annotations:
-            summary: "Brak świeżej weryfikacji kopii zapasowej"
-            description: "Ostatnia udana weryfikacja jest starsza niż 26 godzin albo brak jej metryki od 30 minut (serwer albo Alloy nie działa). Runbook: Eksploatacja."
-    {{- end }}
     - name: shop-rate-limits
       rules:
         # The limiters of the routes fail open when their Redis is unusable (docs/features/hardening/spec.md, D7), which the probes do not
@@ -114,7 +78,7 @@ spec:
             severity: warning
           annotations:
             summary: "Limity żądań są wyłączone: Redis limiterów nie przyjmuje zapisu"
-            description: "Od 17 minut nie ma udanego sprawdzenia Redisa limiterów (CronJob rate-limit-check) albo brak jego metryki od 30 minut: limity tras przepuszczają ruch bez ograniczeń. Sprawdź log Joba (make -C infra/k8s status) oraz stan Redisa i jego wolumenu. Przy restore alert wycisz razem z WorkloadNotReady. Runbook: Eksploatacja."
+            description: "Od 17 minut nie ma udanego sprawdzenia Redisa limiterów (CronJob rate-limit-check) albo brak jego metryki od 30 minut: limity tras przepuszczają ruch bez ograniczeń. Sprawdź log Joba (make -C infra/k8s status) oraz stan Redisa i jego wolumenu. Runbook: Eksploatacja."
     - name: shop-messaging
       rules:
         # A Job of queue-check that failed (a message in the transport `failed`, or a queue that has stood for ten minutes) and no success after
@@ -137,7 +101,7 @@ spec:
             summary: "Wygaszanie zamówień po terminie nie powiodło się"
             description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (make -C infra/k8s status), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
         # No success of order-expiry (every 5 minutes) for 30 minutes (six periods), or its metric gone for 30 minutes: the CronJob is suspended
-        # (an interrupted restore, by hand), gone, or its Jobs do not start; the failures of its Jobs are OrderExpiryFailed.
+        # (by hand), gone, or its Jobs do not start; the failures of its Jobs are OrderExpiryFailed.
         - alert: OrderExpiryMissing
           expr: |-
             {{- include "shop.alerts.cronjobMissing" (dict "ns" $ns "cronjob" "order-expiry" "threshold" "30 * 60") | nindent 12 }}
@@ -145,7 +109,7 @@ spec:
             severity: critical
           annotations:
             summary: "Brak udanego wygaszania zamówień po terminie"
-            description: "Ostatni udany przebieg CronJoba order-expiry jest starszy niż 30 minut albo brak jego metryki od 30 minut (CronJob wstrzymany po przerwanym restore, usunięty, serwer albo Alloy nie działa). Sprawdź make -C infra/k8s status i pole suspend CronJoba. Runbook: Eksploatacja."
+            description: "Ostatni udany przebieg CronJoba order-expiry jest starszy niż 30 minut albo brak jego metryki od 30 minut (CronJob wstrzymany ręcznie, usunięty, serwer albo Alloy nie działa). Sprawdź make -C infra/k8s status i pole suspend CronJoba. Runbook: Eksploatacja."
     - name: shop-cluster
       rules:
         # A used file system of the node: more than 85% (less than 15% available) for 10 minutes; the temporary and virtual file
@@ -160,7 +124,7 @@ spec:
             severity: warning
           annotations:
             summary: "Dysk węzła jest zajęty w ponad 85%"
-            description: "System plików węzła jest zajęty w ponad 85% od 10 minut. Zwolnij miejsce albo powiększ dysk, zanim baza i kopie przestaną się zapisywać."
+            description: "System plików węzła jest zajęty w ponad 85% od 10 minut. Zwolnij miejsce albo powiększ dysk, zanim baza przestanie się zapisywać."
         # kube-state-metrics sends kube_node_info whenever it works: without it neither the server, k3s nor Alloy delivers.
         - alert: ClusterSilent
           expr: absent(kube_node_info)
@@ -173,7 +137,7 @@ spec:
         # Fewer available (Deployment) or ready (StatefulSet) replicas than wanted, or a workload that the chart renders is gone.
         # The maximum over the series of one object on both sides: a second series of it (another instance of kube-state-metrics) must
         # not break the match, and a replica that one of them reports as available is available.
-        # A workload scaled to zero (restore) wants none, so it is not reported; the absence counts only while the cluster reports
+        # A workload scaled to zero wants none, so it is not reported; the absence counts only while the cluster reports
         # (kube_node_info), so that the silence of the whole cluster is only ClusterSilent.
         - alert: WorkloadNotReady
           expr: |-
@@ -211,7 +175,7 @@ spec:
             severity: critical
           annotations:
             summary: "Workload sklepu jest niegotowy albo go brakuje"
-            description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status. Przy świadomym restore i pracach wycisz alert (runbook)."
+            description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status. Przy świadomych pracach wycisz alert (runbook)."
         # The replicas of worker-indexing are set on the cluster (make indexing-scale; Argo CD ignores them), so a deploy that lowers
         # workers.indexing.maxReplicas or the budget leaves them above the new maximum. kube-state-metrics does not export the annotation
         # shop/max-replicas, so the rule takes the maximum from the same values as the annotation (the same render).

@@ -1,5 +1,7 @@
 # PRODUCT-CSV: eksport CSV produktów, cen i stanów
 
+Eksport opisany tu zostanie zastąpiony asynchronicznym eksportem i importem z `docs/features/csv-transfer/spec.md` (w realizacji).
+
 Issue: #772 (PRODUCT-DATA, etap 2; etap 1: `docs/features/product-data/spec.md`).
 Zakres: `apps/api` (Shared, Catalog, Pricing, Inventory), `apps/admin`, `e2e`, ta specyfikacja. Import plików CSV
 (ceny, stany, teksty produktów) jest drugim etapem #772 i nie jest jeszcze częścią panelu.

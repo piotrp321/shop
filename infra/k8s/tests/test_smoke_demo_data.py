@@ -352,7 +352,7 @@ class Phase(unittest.TestCase):
             "CURL_IMAGE=curlimages/curl:test",
             "PYTHON_IMAGE=python:test",
             "traffic_pid=''",
-            'products_at_backup="${STUB_SEED_COUNT-40}"',
+            'seed_products="${STUB_SEED_COUNT-40}"',
             # The tools of tools.sh: docker run in place of a container of the repository, python3 in place of py, the numbers of
             # the profile small for yq.
             'tools_run() { docker run "$@"; }',

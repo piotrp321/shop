@@ -4,12 +4,10 @@ Pierwsze wdrożenie sklepu i panelu poza komputerem dewelopera: jeden serwer, je
 GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z informacją o symulowanych płatnościach,
 `noindex`, panel z logowaniem Keycloaka (Cloudflare Access opcjonalny, domyślnie wyłączony), rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
-architektury. Nocne kopie zapasowe, ich weryfikacja i odtwarzanie (`make -C infra/k8s restore`) są częścią chartu (sekcja
-„Kopie zapasowe”); logi i metryki klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`,
-`docs/features/deploy-ops/spec.md`, O5 i O7); alerty (nieudana albo brakująca kopia i weryfikacja, zajęty dysk węzła, brak
-sygnału z klastra, niegotowy workload) to `PrometheusRule` w chartcie, synchronizowany do Grafana Cloud
-(`docs/features/deploy-ops/spec.md`, O6). Prawdziwe dane i publiczny start wymagają jeszcze ćwiczenia odtworzenia z
-runbooka na serwerze (zgoda użytkownika).
+architektury. Klaster nie robi kopii zapasowych: dane demo odtwarza generator (sekcja „Dane i ich utrata”); logi i metryki
+klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`, `docs/features/deploy-ops/spec.md`,
+O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workload, nieudane i brakujące CronJoby) to
+`PrometheusRule` w chartcie, synchronizowany do Grafana Cloud (`docs/features/deploy-ops/spec.md`, O6).
 
 Issues: #175
 Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, `.github/scripts`, `.gitignore`, `apps/api/Dockerfile`, `apps/api/docker`, `apps/api/.dockerignore`, `apps/api/bin`, `apps/store/Dockerfile`, `apps/store/.dockerignore`, `apps/store/next.config.ts`, `apps/store/app/layout.tsx`, `apps/store/app/api/site`, `apps/store/src/api/client.ts`, `apps/store/src/components`, `apps/store/src/account`, `apps/admin/Dockerfile`, `apps/admin/.dockerignore`, `apps/admin/docker`, `apps/admin/index.html`, `apps/admin/public`, `apps/admin/src/auth`, `apps/admin/src/api/client.ts`, `apps/admin/src/config`, `Makefile`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/vision.md`, `docs/adr`, `tools/rulesets`
@@ -37,8 +35,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 
 ## Poza zakresem
 
-- Alerty z treści logów i automatyczne wyciszanie alertów. Tu nocna kopia (restic), jej weryfikacja, odtwarzanie, logi,
-  metryki i alerty w Grafana Cloud (Alloy, `PrometheusRule`) i włączenie backupu VPS-a od OVH (runbook).
+- Alerty z treści logów i automatyczne wyciszanie alertów. Tu logi, metryki i alerty w Grafana Cloud (Alloy,
+  `PrometheusRule`) i włączenie backupu VPS-a od OVH (runbook).
 - Osobne środowiska demo i produkcji, wiele węzłów, autoskalowanie, Rancher, własny Prometheus i Loki.
 - Publiczny panel z kontami demo i nocny reset danych: poza celem (`docs/vision.md`, „Poza zakresem”).
 - Sentry (SDK w api, store i admin) oraz trace'y i Sentry Performance – #180.
@@ -193,7 +191,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   migracja); sesje są w bazie i przetrwają restart. Wdrożenie, które Keycloaka nie zmienia, go nie restartuje (etykiety
   poda nie zawierają rewizji). Nowy pod, który nie staje się gotowy, nie zostawia starego: logowanie nie działa do
   naprawy, a wdrożenie zatrzymuje się na Jobie `keycloak-config`, który czeka na gotowego Keycloaka. Powrotu do starszej
-  wersji na zmigrowanej bazie nie ma: baza `keycloak` wraca z kopii (`restore`) albo powstaje od nowa (`keycloak-config`
+  wersji na zmigrowanej bazie nie ma: baza `keycloak` powstaje od nowa (`keycloak-config`
   zakłada realmy, `create-admin` konta personelu).
 - Keycloak w trybie `start`, za proxy (`KC_PROXY_HEADERS=xforwarded`, `KC_HTTP_ENABLED=true`),
   `KC_HOSTNAME=https://auth.<domena>`, `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`, bez `--import-realm` (D9).
@@ -221,7 +219,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
-  (przy instalacji usługa może jeszcze startować), a `backup-verify` nie łączy się z usługami klastra. Joby pomiaru
+  (przy instalacji usługa może jeszcze startować). Joby pomiaru
   (`make measure`), które działają przy zamkniętym sklepie (reguła `shop-closed` obejmuje wszystkie pody), mają ten sam
   initContainer z tego samego pliku `files/scripts/network-ready.sh`; Job W13 bierze initContainery CronJoba `queue-check`.
 - Middleware Traefika: `ipAllowList` (D6) na wszystkich ingressach; `X-Robots-Tag: noindex` na wszystkich hostach,
@@ -298,8 +296,8 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
    `syncPolicy` aplikacji `shop`), a potem `shop`; po revercie automatyczną synchronizację włącza się z powrotem, najpierw
    `root`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`); cofnięcie wersji
    po zmianie niezgodnej to starszy snapshot
-   `deploy-images` i odtworzenie kopii z czasu tej wersji (`make -C infra/k8s restore`, zgoda użytkownika; kopii nowszej
-   niż wdrożony kod odtworzenie odmawia) albo pełne ponowne wczytanie danych (`generate PROFILE=seed`, zgoda użytkownika).
+   `deploy-images` i ponowne wczytanie danych (`make -C infra/k8s generate`, `PROFILE=seed` albo profil wdrożonych
+   wartości, zgoda użytkownika).
 
 Zasady dla zmian w repo (dokumentacja w `apps/api/CLAUDE.md` i `CLAUDE.md`): zmiana schematu albo wiadomości
 Messengera niezgodna z poprzednią wersją jest dopuszczalna na etapie demo i ma opisany sposób przejścia przy
@@ -318,8 +316,7 @@ w chartcie w tym samym PR.
   - są produkty, ceny i stany – sukces bez zmian, niezależnie od zamówień;
   - każdy inny stan jest mieszany – błąd z liczbami i bez zmian, np. pusty katalog z zamówieniami albo cenami (reset
     seeda by je skasował) albo produkty bez cen lub stanów (przerwana inicjalizacja, wymaga decyzji człowieka).
-- Wyłączany wartością `initialize.enabled: false`. Odtworzenie kopii go nie potrzebuje: na nowym klastrze `initialize`
-  wczytuje dane demo, a `make -C infra/k8s restore` zastępuje je danymi snapshotu.
+- Wyłączany wartością `initialize.enabled: false`. Na nowym klastrze `initialize` wczytuje dane demo.
 - Inicjalizacja przerwana w połowie: kolejne uruchomienie kończy się błędem stanu mieszanego; runbook opisuje ponowne
   wymuszone wczytanie (`make -C infra/k8s generate PROFILE=seed`), które kasuje dane i wymaga zgody użytkownika.
 
@@ -362,62 +359,17 @@ w chartcie w tym samym PR.
 - Testy komponentów (z flagą, bez niej, błąd odczytu); smoke test sprawdza pasek i brak linku na `/` i `/cart`
   w przeglądarce, w obrazie zbudowanym bez flag.
 
-## Kopie zapasowe
+## Dane i ich utrata
 
-Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `docs/adr/backups-observability.md`.
+Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „Wymagania niefunkcjonalne”.
 
-- CronJob `backup` (wartości `backup.*`, `enabled: true` w `prod` i `ci`) robi codziennie o 03:00 (`Europe/Warsaw`) jedną
-  kopię: `pg_dump` baz `shop` i `keycloak` (format custom, `--no-owner --no-privileges`, użytkownik `postgres`), lustro
-  bucketu `product-images` z Garage (`rclone sync`, klucz S3 sklepu) i `manifest.json` (rewizja, czas, identyfikator
-  klastra, wersje migracji Doctrine z bazy `shop`, liczba i rozmiar obiektów). Całość trafia jako jeden snapshot (tag
-  `nightly`, host równy identyfikatorowi klastra) do zaszyfrowanego repozytorium restic w S3 (Cloudflare R2 w `prod`);
-  repozytorium zakłada się samo przy pierwszej kopii, a `restic forget --keep-within 7d --prune` po kopii `nightly` przycina tylko
-  snapshoty tego klastra (nowy serwer po awarii nie usuwa kopii starego).
-- Pod ma kontenery po kolei na PVC `backup-work` (`storage.backupWork`, 25 Gi: lustro obiektów i cache restic): `cluster-id`
-  (UID przestrzeni `kube-system`; jedyny z tokenem API, ClusterRole z samym `get` na `namespaces/kube-system`, bez
-  sekretu), `dump`, `objects` i `backup` (restic; jedyny z sekretem `shop-backup`, bez tokenu). Błąd dowolnego kroku
-  przed `restic backup` kończy Job i nie zostawia snapshotu. `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 3600`,
-  `backoffLimit: 1`, `activeDeadlineSeconds: 7200`.
-- Repozytorium i region to wartości (`backup.repository`, `backup.s3Region`); `backup.enabled` bez repozytorium albo
-  `backup.secretName` kończy render błędem. Sekret `shop-backup` (`RESTIC_PASSWORD`, `BACKUP_S3_ACCESS_KEY_ID`,
-  `BACKUP_S3_SECRET_ACCESS_KEY`) tworzy w `prod` jednorazowo `make -C infra/k8s seal-secrets WHAT=backup`; w profilu `ci`
-  chart renderuje go z `backup.secretValues`. Hasło restic użytkownik trzyma też poza serwerem: bez niego kopie są nie do
-  odczytania, także po utracie klucza Sealed Secrets.
-- CronJob `backup-verify` (`backup.verifySchedule`, codziennie o 05:00 `Europe/Warsaw`; te same limity czasu i historii co
-  `backup`; konto usługi i rola kopii) czyta repozytorium w S3 i nie ma dostępu do produkcyjnej bazy. Sprawdza: wiek
-  najnowszego snapshotu `nightly` tego klastra (poniżej 26 h), `restic check` z odczytem podzbioru danych
-  (`--read-data-subset=n/7`, n to dzień tygodnia; `backup.verifyReadData: all`, profil `ci`, odczytuje wszystko),
-  odtworzenie obu dumpów (`restic dump` strumieniowo do `pg_restore` w tymczasowym Postgresie poda na `emptyDir`; niepusta
-  tabela migracji `shop`, realmy `shop` i `backoffice` w `keycloak`) i zgodność liczby obiektów snapshotu (`restic ls`)
-  z `manifest.json`. Każdy niespełniony warunek, także błąd narzędzia, kończy Job błędem z opisem w logu. Pod: `cluster-id`
-  (jak w kopii), `postgres` (natywny sidecar, tylko pętla zwrotna, bez sekretów) i `verify` (jedyny z sekretem
-  `shop-backup`, bez tokenu; `restic` z obrazu `restic/restic` zamontowanego jako wolumen obrazu, razem z jego certyfikatami CA w `SSL_CERT_FILE`:
-  obraz `postgres` ich nie ma, a repozytorium w `prod` jest po HTTPS). Dane tymczasowego Postgresa leżą na `emptyDir` z limitem
-  równym `storage.postgres`: pod, którego odtworzone bazy go przerosną, jest wyrzucany, a nie zapełnia dysku węzła. Brak weryfikacji albo jej
-  błąd to alerty `BackupVerifyMissing` i `BackupVerifyFailed` (`docs/features/deploy-ops/spec.md`, O6).
-- Odtworzenie: `make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip]` (zgoda użytkownika) tworzy Joby z wstrzymanego
-  CronJoba `restore` (`suspend: true`, `activeDeadlineSeconds: 10800`, `backoffLimit: 0`; obrazy i sekrety wdrożonej
-  rewizji, bez tokenu API, sekret `shop-backup` tylko w kontenerze restic) i z Jobów wersji. Odmawia bez zmian: bez
-  `SNAPSHOT` (identyfikator, nigdy `latest`), przy aktywnym Jobie w przestrzeni `shop` (poza Jobami CronJobów `rate-limit-check`, `queue-check` i `order-expiry`, na które
-  czeka przed skalowaniem), trwającej synchronizacji `shop` w
-  Argo CD i snapshocie z migracją spoza klas migracji obrazu `api` (Job w trybie `check`, przed pytaniem). Po słowie `tak`:
-  kopia `pre-restore` (Job z CronJoba `backup` z `BACKUP_TAG=pre-restore`; jej błąd kończy odtworzenie bez zmian, chyba że
-  `PRE_RESTORE=skip`, który ją pomija), przy Argo CD wyłączenie automatycznej synchronizacji `root`, potem `shop`,
-  wstrzymanie CronJobów `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check` i `order-expiry`, `api`, `worker`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store` i `keycloak` do zera, Job w trybie
-  `restore` (`restic restore` na `backup-work`, `DROP`/`CREATE` i `pg_restore` obu baz z właścicielami jak w
-  `10-create-databases.sh`, `rclone sync` z usuwaniem do `product-images`, `FLUSHALL` Redisa, opróżnienie kolejek
-  RabbitMQ), ponowienie `migrate`, `keycloak` i `keycloak-config`, Job w trybie `reindex` (`catalog:reindex`), powrót
-  replik i CronJobów, `purge-caches` i włączenie synchronizacji `root`. Skrypt czeka na każdy Job najwyżej jego
-  `activeDeadlineSeconds`; błąd po pierwszej zmianie zostawia aplikacje wyłączone i wypisuje krok oraz snapshot
-  `pre-restore` (runbook opisuje dokończenie). `make -C infra/k8s backups` wypisuje snapshoty (identyfikator, czas, host,
-  tagi, rewizja) Jobem w trybie `list`, tylko do odczytu. Ten sam cel odtwarza dane na nowym serwerze po `bootstrap` z
-  kopią klucza Sealed Secrets (snapshoty starego serwera mają inny host).
-- Obrazy `restic/restic` i `rclone/rclone` są w `images.*` z tagiem i digestem (bez odpowiednika w compose, który się nie
-  zmienia). Smoke test uruchamia kopię i jej weryfikację na osobnej instancji S3 (przestrzeń `smoke-backup`), sprawdza snapshot,
-  a potem odtwarza go na pustym klastrze (przestrzeń `shop` usunięta z wolumenami, chart zainstalowany od nowa) i sprawdza
-  odmowę snapshotu nowszego niż kod.
+- Klaster nie robi kopii danych. Dane demo nie mają wartości biznesowej, a po utracie serwera albo dysku odtwarza je
+  generator (`make -C infra/k8s generate`, zgoda użytkownika) po `bootstrap` i wdrożeniu. Zamówienia złożone po
+  generowaniu i zmiany z panelu giną.
+- Obraz `rclone/rclone` jest w `images.rclone` z tagiem i digestem; służy do wczytania puli zdjęć demo
+  (`apps/api/bin/upload-demo-photos`).
 - Automatyczny backup VPS-a od OVH (runbook: włączenie przez użytkownika) byłby dodatkową kopią całego serwera; repo nie zna
-  jego stanu, więc nic w chartcie ani w zabezpieczeniach generowania danych na nim nie polega. Alerty kopii (`BackupFailed`, `BackupMissing`) są w Grafana Cloud (`docs/features/deploy-ops/spec.md`, O6).
+  jego stanu, więc nic w chartcie ani w zabezpieczeniach generowania danych na nim nie polega.
 
 ## Sekrety
 
@@ -431,7 +383,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 - `infra/k8s/scripts/seal-secrets.sh` (`make -C infra/k8s seal-secrets`, w kontenerze z `kubeseal` przypiętym wersją i
   digestem) szyfruje certyfikatem z repo (`environments/prod/sealed-secrets.pem`). Klucze z listy `init-env.sh` (czytanej z
   pliku) dopisuje tylko brakujące, z losową wartością; istniejących nie zmienia. Wartości zewnętrzne (login i klucz Brevo,
-  certyfikat i klucz Origin CA, hasło restic i klucz S3 kopii, token Grafana Cloud) czyta interaktywnie z terminala (bez echa), nie z argumentów ani zmiennych, i nie
+  certyfikat i klucz Origin CA, token Grafana Cloud) czyta interaktywnie z terminala (bez echa), nie z argumentów ani zmiennych, i nie
   wypisuje ich; tworzy je raz (gdy plik istnieje, niczego nie pyta); krok runbooka „użytkownik”. Brak certyfikatu, pusta
   wartość, zły format albo nieudany `kubeseal` kończą skrypt błędem bez zapisu (pliki powstają dopiero, gdy wszystko się
   udało), a plik w innym formacie niż zapisuje skrypt nie jest ruszany.
@@ -455,8 +407,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
     Kontroler nie rotuje klucza (`keyrenewperiod: "0"`), więc certyfikat w repo i kopia klucza zostają aktualne.
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
-    `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod CronJoba, np. `backup-work`), inny `Pending` w toku.
-  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`,
+    `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
+  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
     trzyma się w katalogach udostępnionych Dockerowi.
@@ -556,7 +508,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 | Push do `deploy` albo `deploy-images` spoza workflowu, force push, usunięcie | odrzucone przez ruleset |
 | Certyfikat kontrolera Sealed Secrets inny niż w repo (bootstrap bez kopii klucza) | `bootstrap` kończy się błędem, niczego nie nadpisuje; kopia klucza albo nowy certyfikat i ponowne zaszyfrowanie (runbook) |
 | Restart serwera | k3s i usługi wstają same; dane na PVC zostają |
-| Utrata klucza Sealed Secrets | nowy certyfikat w repo, nowe sekrety skryptem (runbook); wymaga ponownego wczytania danych albo odtworzenia z kopii (`make restore`; realm `master` z kopii ma stare hasło administratora Keycloaka, więc odtworzenie staje na `keycloak-config`: runbook) |
+| Utrata klucza Sealed Secrets | nowy certyfikat w repo, nowe sekrety skryptem (runbook); wymaga ponownego wczytania danych (`generate`) |
 
 ## Kryteria akceptacji
 
@@ -598,11 +550,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   checkout gościa bez limitów pozwala blokować stany fikcyjnymi zamówieniami; rate limiting jest w osobnym
   zgłoszeniu.
 - **Klucz Sealed Secrets** jest jedyną rzeczą, której nie da się odtworzyć z repo; trzyma go użytkownik.
-- **Odtworzenie ćwiczone przed serwerem tylko w smoke teście.** Nocna kopia do R2 jest codziennie weryfikowana
-  (alerty na jej wynik i brak), a smoke test odtwarza ją na pustym klastrze, ale bez Argo CD: wyłączanie synchronizacji
-  sprawdzają testy na atrapie `kubectl`, a serwer dopiero ćwiczenie odtworzenia z runbooka (zgoda użytkownika). Backup VPS-a
-  od OVH jest dodatkiem, którego stanu repo nie zna (włącza go użytkownik). Prawdziwe dane i publiczny start dopiero po ćwiczeniu odtworzenia z runbooka na serwerze (zgoda użytkownika). Klucz R2 w klastrze pozwala usunąć kopie (token tylko do jednego
-  bucketu; kopie niezmienne poza zakresem demo).
+- **Brak kopii zapasowych.** Utrata serwera albo dysku kasuje dane; odtwarza je generator (zgoda użytkownika). Backup
+  VPS-a od OVH jest dodatkiem, którego stanu repo nie zna (włącza go użytkownik). Prawdziwe dane wymagałyby kopii
+  zapasowych, których ta specyfikacja nie obejmuje.
 - **AppArmor containerd na Ubuntu 26.04.** k3s v1.36 oficjalnie wspiera Ubuntu 26.04 (matryca SUSE), ale przy nakładaniu
   profili (profile stacking) profil `cri-containerd.apparmor.d` blokuje sygnały między
   procesami uruchomionymi przez exec (containerd/containerd#12886, otwarte). Dotyczy exec probe usług
