@@ -15,3 +15,17 @@ export const staff = {
   warehouse: { username: "warehouse", password: staffPassword, totpSecret: "demo-totp-warehouse1" },
   marketing: { username: "marketing", password: staffPassword, totpSecret: "demo-totp-marketing1" },
 } as const;
+
+// Panel accounts with the role totp-exempt in the group panel-test-accounts (the tools log in with the password only), and the
+// accounts of the TOTP tests: totp-setup has no OTP credential (its login goes to the setup of the authenticator), totp-target is
+// the account whose exemption and reset the panel tests change.
+export const testAccountPassword = "Konto-Testowe-1";
+
+export const testStaff = {
+  admin: { username: "test-admin", password: testAccountPassword },
+  support: { username: "test-support", password: testAccountPassword },
+  warehouse: { username: "test-warehouse", password: testAccountPassword },
+  marketing: { username: "test-marketing", password: testAccountPassword },
+  totpSetup: { username: "totp-setup", password: testAccountPassword },
+  totpTarget: { username: "totp-target", password: testAccountPassword },
+} as const;
