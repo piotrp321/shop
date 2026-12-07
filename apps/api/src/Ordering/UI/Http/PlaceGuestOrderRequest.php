@@ -46,10 +46,10 @@ final readonly class PlaceGuestOrderRequest
     public const string PHONE_PATTERN = '/^[ -]*(?:\+[ -]*4[ -]*8)?(?:[ -]*[0-9]){9}[ -]*$/D';
     public const string POSTAL_CODE_PATTERN = '/^[0-9]{2}-[0-9]{3}$/D';
 
-    /** The description of `expectedLines`, the same in both order requests. */
     /** The description of `billingDetails`, the same in both order requests. */
     public const string BILLING_DETAILS_DESCRIPTION = 'Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.';
 
+    /** The description of `expectedLines`, the same in both order requests. */
     public const string EXPECTED_LINES_DESCRIPTION = 'The lines of the summary the customer saw in the checkout: `variantId` and `quantity` of every line of the cart, in any order. Only compared with the lines of the cart, which the order is placed from: other lines or quantities are a 409 `cart-changed`, also at the same total. Required: a request without it (a checkout from before the list) is a 422 asking to refresh the page. 1 to 50 lines, each variant once (without letter case), 1 to 99 units.';
 
     public function __construct(
