@@ -135,8 +135,8 @@ test("the history is a scrolling region with a name that the keyboard reaches", 
         focused = await region.evaluate((element) => element === document.activeElement);
       }
       expect(focused, `Tab reaches the region of the history at ${size.width} px`).toBe(true);
-      // 11 columns from 1024 px, the four of the highest priority below it.
-      await expect(dialog!.getByRole("columnheader")).toHaveCount(size.width >= 1024 ? 11 : 4);
+      // 12 columns from 1024 px (with the warehouse of each movement), the four of the highest priority below it.
+      await expect(dialog!.getByRole("columnheader")).toHaveCount(size.width >= 1024 ? 12 : 4);
     });
   }
 });
