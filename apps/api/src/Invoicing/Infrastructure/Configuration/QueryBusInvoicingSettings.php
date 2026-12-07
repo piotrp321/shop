@@ -35,4 +35,12 @@ final class QueryBusInvoicingSettings implements InvoicingSettings
             $settings->ksefEnabled,
         );
     }
+
+    public function simulatesKsefRejections(): bool
+    {
+        /** @var ShopSettingsView $settings */
+        $settings = $this->handle(new GetShopSettings());
+
+        return $settings->ksefSimulateRejections;
+    }
 }

@@ -10,4 +10,9 @@ namespace App\Invoicing\Application\Port;
 interface InvoicingSettings
 {
     public function forIssue(): IssueSettings;
+
+    /**
+     * Whether the local KSeF rejects every document (docs/features/invoicing/spec.md, D9), to show the rejections.
+     */
+    public function simulatesKsefRejections(): bool;
 }

@@ -12,7 +12,10 @@ use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\InvoiceLine;
 use App\Invoicing\Domain\InvoiceNumber;
 use App\Invoicing\Domain\InvoiceRepository;
+use App\Invoicing\Domain\KsefNumber;
+use App\Invoicing\Domain\KsefRejection;
 use App\Invoicing\Domain\KsefStatus;
+use App\Invoicing\Domain\KsefSubmission;
 use App\Invoicing\Domain\OrderReference;
 use App\Invoicing\Domain\RateSummary;
 use App\Invoicing\Domain\Seller;
@@ -81,6 +84,11 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
         $record = $this->entityManager->find(InvoiceRecord::class, $invoice->id()->toString()) ?? throw new \LogicException('Only a stored document is saved.');
         $record->version = $invoice->version();
         $record->ksefStatus = $invoice->ksefStatus()->value;
+        $ksef = $invoice->ksef();
+        $record->ksefReference = $ksef?->reference;
+        $record->ksefNumber = $ksef?->number?->toString();
+        $record->ksefAcceptedAt = $ksef?->acceptedAt;
+        $record->ksefError = $ksef?->rejection?->toString();
         $this->entityManager->flush();
     }
 
@@ -141,6 +149,12 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
             $record->correctionReason,
             KsefStatus::from($record->ksefStatus),
             $record->version,
+            null === $record->ksefReference ? null : KsefSubmission::stored(
+                $record->ksefReference,
+                null === $record->ksefNumber ? null : KsefNumber::stored($record->ksefNumber),
+                $record->ksefAcceptedAt,
+                null === $record->ksefError ? null : KsefRejection::stored($record->ksefError),
+            ),
         );
     }
 }
