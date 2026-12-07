@@ -744,6 +744,46 @@ function statusName(status: string | undefined): string {
           </address>
         </FormSection>
 
+        <FormSection title="Dane do faktury">
+          <div data-testid="billing">
+            <dl
+              v-if="order.billingDetails"
+              class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+            >
+              <dt class="text-muted-foreground">
+                {{ order.billingDetails.type === "company" ? "Firma" : "Osoba prywatna" }}
+              </dt>
+              <dd class="break-words">
+                {{ order.billingDetails.name }}
+              </dd>
+              <template v-if="order.billingDetails.nip">
+                <dt class="text-muted-foreground">
+                  NIP
+                </dt>
+                <dd class="font-mono">
+                  {{ order.billingDetails.nip }}
+                </dd>
+              </template>
+              <dt class="text-muted-foreground">
+                Adres
+              </dt>
+              <dd>
+                <address class="not-italic">
+                  {{ order.billingDetails.street }}<br>
+                  {{ order.billingDetails.postalCode }} {{ order.billingDetails.city }}<br>
+                  {{ order.billingDetails.country }}
+                </address>
+              </dd>
+            </dl>
+            <p
+              v-else
+              class="text-sm text-muted-foreground"
+            >
+              Dane kupującego z kontaktu i adresu dostawy.
+            </p>
+          </div>
+        </FormSection>
+
         <FormSection
           v-if="order.shipment"
           title="Przesyłka"

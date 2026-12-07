@@ -85,12 +85,85 @@ final class OrderingTextRows
                 stored: TextRow::column(\sprintf(self::ORDER, 'postal_code'), $id), headers: $headers);
         }
 
+        yield from self::billingDetails($operations, $headers, $id);
+
         yield TextRow::format(self::GUEST, null, 'guestCheckout', 'email', $operations[self::GUEST][2],
             empty: 'Adres e-mail jest wymagany.',
             forbidden: self::EMAIL,
             wrongType: self::EMAIL,
             cases: self::emailCases(),
             stored: TextRow::column(\sprintf(self::ORDER, 'email'), $id), headers: $headers);
+    }
+
+    /**
+     * The texts of other details for the invoice (docs/features/invoicing/spec.md, F1, F2), read from the JSON of the
+     * order.
+     *
+     * @param array<string, array{InputCase::CUSTOMER|null, string, array<string, mixed>}> $operations
+     * @param array<string, string>                                                        $headers
+     * @param array<string, string>                                                        $id
+     *
+     * @return iterable<TextRow>
+     */
+    private static function billingDetails(array $operations, array $headers, array $id): iterable
+    {
+        $billing = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
+        $stored = static fn (string $key): \Closure => TextRow::column(\sprintf(self::ORDER, "billing_details->>'$key'"), $id);
+        $nip = 'NIP musi mieć 10 cyfr.';
+
+        foreach ($operations as $operation => [$token, $fixture, $body]) {
+            $body = [...$body, 'billingDetails' => $billing];
+            yield TextRow::required($operation, $token, $fixture, 'billingDetails.name', 'Firma Żółw', $body,
+                empty: 'Nazwa albo imię i nazwisko są wymagane.',
+                forbidden: 'Nazwa albo imię i nazwisko zawierają niedozwolone znaki.',
+                wrongType: 'Nazwa albo imię i nazwisko są wymagane.',
+                stored: $stored('name'), headers: $headers);
+            yield TextRow::required($operation, $token, $fixture, 'billingDetails.street', 'ul. Długa 1', $body,
+                empty: 'Ulica i numer są wymagane.',
+                forbidden: 'Ulica i numer zawierają niedozwolone znaki.',
+                wrongType: 'Ulica i numer są wymagane.',
+                stored: $stored('street'), headers: $headers);
+            yield TextRow::required($operation, $token, $fixture, 'billingDetails.city', 'Kraków', $body,
+                empty: 'Miejscowość jest wymagana.',
+                forbidden: 'Miejscowość zawiera niedozwolone znaki.',
+                wrongType: 'Miejscowość jest wymagana.',
+                stored: $stored('city'), headers: $headers);
+            yield TextRow::format($operation, $token, $fixture, 'billingDetails.postalCode', $body,
+                empty: 'Kod pocztowy jest wymagany.',
+                forbidden: self::POSTAL_CODE,
+                wrongType: self::POSTAL_CODE,
+                cases: self::postalCodeCases(),
+                stored: $stored('postalCode'), headers: $headers);
+            yield TextRow::format($operation, $token, $fixture, 'billingDetails.nip', $body,
+                empty: 'NIP jest wymagany dla firmy.',
+                forbidden: $nip,
+                wrongType: $nip,
+                cases: self::nipCases(),
+                stored: $stored('nip'), headers: $headers);
+        }
+    }
+
+    /**
+     * The NIP of a company: ten digits with the checksum, spaces and hyphens between them removed, the edges trimmed
+     * by T2.
+     *
+     * @return list<array{string, string, int, string}>
+     */
+    private static function nipCases(): array
+    {
+        return [
+            ['5260250274', '5260250274', 201, '5260250274'],
+            ['with hyphens', '526-025-02-74', 201, '5260250274'],
+            ['with ASCII spaces', ' 526 025 02 74 ', 201, '5260250274'],
+            ['between U+00A0', "\u{A0}5260250274\u{A0}", 201, '5260250274'],
+            ['between U+200B', "\u{200B}5260250274\u{200B}", 201, '5260250274'],
+            ['wrong checksum', '5260250275', 422, 'NIP ma niepoprawną sumę kontrolną.'],
+            ['zeros', '0000000000', 422, 'NIP ma niepoprawną sumę kontrolną.'],
+            ['nine digits', '526025027', 422, 'NIP musi mieć 10 cyfr.'],
+            ['PL prefix', 'PL5260250274', 422, 'NIP musi mieć 10 cyfr.'],
+            ['U+00A0 inside', "526\u{A0}0250274", 422, 'NIP musi mieć 10 cyfr.'],
+            ['full-width digit', "\u{FF15}260250274", 422, 'NIP musi mieć 10 cyfr.'],
+        ];
     }
 
     /**

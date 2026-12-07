@@ -102,6 +102,20 @@ trait OrderEndpointTestTrait
         self::assertNull($this->response()->headers->get('Location'), 'an order cannot be read after it is placed');
     }
 
+    /**
+     * The details for the invoice stored with an order, decoded (JSONB keeps its own order of the keys), or null.
+     */
+    private function storedBillingDetails(mixed $orderId): mixed
+    {
+        $stored = $this->connection->fetchOne('SELECT billing_details FROM ordering_order WHERE id = ?', [$orderId]);
+        if (null === $stored) {
+            return null;
+        }
+        self::assertIsString($stored);
+
+        return json_decode($stored, true, flags: \JSON_THROW_ON_ERROR);
+    }
+
     private function orders(): int
     {
         return OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_order');

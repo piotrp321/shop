@@ -1425,6 +1425,42 @@ export interface components {
              * @example WITAJ10
              */
             discountCode: string | null;
+            /**
+             * @description Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.
+             * @default null
+             */
+            billingDetails: {
+                /**
+                 * @description A company (with a NIP) or a person (without one).
+                 * @enum {string}
+                 */
+                type: "company" | "person";
+                /**
+                 * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+                 * @example Firma Żółw sp. z o.o.
+                 */
+                name: string;
+                /**
+                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @example 526-025-02-74
+                 */
+                nip?: string | null;
+                /**
+                 * @description Street and number, by the rules of the shipping address.
+                 * @example ul. Długa 5/3
+                 */
+                street: string;
+                /**
+                 * @description Polish postal code NN-NNN, by the rules of the shipping address.
+                 * @example 00-950
+                 */
+                postalCode: string;
+                /**
+                 * @description City in Poland, by the rules of the shipping address.
+                 * @example Warszawa
+                 */
+                city: string;
+            } | null;
         };
         CustomerOrderListQuery: {
             /** @default null */
@@ -1496,6 +1532,42 @@ export interface components {
              * @example WITAJ10
              */
             discountCode: string | null;
+            /**
+             * @description Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.
+             * @default null
+             */
+            billingDetails: {
+                /**
+                 * @description A company (with a NIP) or a person (without one).
+                 * @enum {string}
+                 */
+                type: "company" | "person";
+                /**
+                 * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+                 * @example Firma Żółw sp. z o.o.
+                 */
+                name: string;
+                /**
+                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @example 526-025-02-74
+                 */
+                nip?: string | null;
+                /**
+                 * @description Street and number, by the rules of the shipping address.
+                 * @example ul. Długa 5/3
+                 */
+                street: string;
+                /**
+                 * @description Polish postal code NN-NNN, by the rules of the shipping address.
+                 * @example 00-950
+                 */
+                postalCode: string;
+                /**
+                 * @description City in Poland, by the rules of the shipping address.
+                 * @example Warszawa
+                 */
+                city: string;
+            } | null;
         };
         /** @description The provider the customer chose. */
         StartPaymentRequest: {

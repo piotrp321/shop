@@ -9,7 +9,8 @@ namespace App\Ordering\Domain;
  * (`guest:<cartId>` or `customer:<sub>`), the contact, the address and the expected gross total, as normalised by
  * their value objects (trimmed, the phone as +48 and 9 digits), the discount code (normalised) when there is one, and
  * `delivery:<id>` of the delivery method (in lower case) when there is one; the prefix keeps the id apart from a code;
- * then `lines:` with the canonical form of the expected lines when there are some (ExpectedLines::canonical()).
+ * then `lines:` with the canonical form of the expected lines when there are some (ExpectedLines::canonical()), then
+ * `billing:` with the billing details as normalised (BillingDetails) when the request has them.
  * The cart is part of it, so the same key and data from another cart is another request. A field is added only when
  * the request has it, so the fields of a request without them are exactly those of the time before (apps/api/CLAUDE.md,
  * "Transakcje między contextami").
@@ -23,11 +24,12 @@ final readonly class RequestFingerprint
     }
 
     /**
-     * @param string|null        $discountCode     trimmed, in upper case; null for none
-     * @param string|null        $deliveryMethodId a UUID in lower case; null for none
-     * @param ExpectedLines|null $expectedLines    the lines the checkout showed; null for none
+     * @param string|null         $discountCode     trimmed, in upper case; null for none
+     * @param string|null         $deliveryMethodId a UUID in lower case; null for none
+     * @param ExpectedLines|null  $expectedLines    the lines the checkout showed; null for none
+     * @param BillingDetails|null $billingDetails   other details for the invoice; null for none
      */
-    public static function of(string $cartReference, Contact $contact, ShippingAddress $address, int $expectedTotalGross, ?string $discountCode = null, ?string $deliveryMethodId = null, ?ExpectedLines $expectedLines = null): self
+    public static function of(string $cartReference, Contact $contact, ShippingAddress $address, int $expectedTotalGross, ?string $discountCode = null, ?string $deliveryMethodId = null, ?ExpectedLines $expectedLines = null, ?BillingDetails $billingDetails = null): self
     {
         $fields = [
             $cartReference,
@@ -48,6 +50,9 @@ final readonly class RequestFingerprint
         }
         if (null !== $expectedLines) {
             $fields[] = 'lines:'.$expectedLines->canonical();
+        }
+        if (null !== $billingDetails) {
+            $fields[] = 'billing:'.json_encode([$billingDetails->type(), $billingDetails->name(), $billingDetails->nip(), $billingDetails->street(), $billingDetails->postalCode(), $billingDetails->city()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
         }
         $normalised = json_encode($fields, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
 

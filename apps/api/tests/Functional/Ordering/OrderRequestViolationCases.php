@@ -39,6 +39,9 @@ trait OrderRequestViolationCases
     private const string DELIVERY_INVALID = 'Nieprawidłowy sposób dostawy. Odśwież stronę i wybierz go ponownie.';
     private const string LINES_REQUIRED = 'Kasa została zaktualizowana. Odśwież stronę.';
     private const string LINES_INVALID = 'Nieprawidłowa lista pozycji zamówienia. Odśwież stronę.';
+    private const string BILLING_OBJECT = 'Dane do faktury muszą być obiektem.';
+    /** Valid billing details of a company (docs/features/invoicing/spec.md, F1, F2). */
+    private const array BILLING = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
     /** A variant id of the right format; the cases are refused before any cart is read. */
     private const string LINE_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-00000000a001';
 
@@ -135,11 +138,42 @@ trait OrderRequestViolationCases
         yield 'deliveryMethodId with a NUL' => [['deliveryMethodId' => "0192f0c4-7c1a-7c4e-9a6e-00000000de10\0"], [['deliveryMethodId', self::DELIVERY_INVALID]]];
         yield 'deliveryMethodId with U+2028' => [['deliveryMethodId' => "0192f0c4-7c1a-7c4e-9a6e-00000000de10\u{2028}"], [['deliveryMethodId', self::DELIVERY_INVALID]]];
         yield 'deliveryMethodId of 37 characters' => [['deliveryMethodId' => '0192f0c4-7c1a-7c4e-9a6e-00000000de100'], [['deliveryMethodId', self::DELIVERY_INVALID]]];
+        yield from self::invalidBillingDetails();
         yield from self::invalidExpectedLines();
         yield 'several fields wrong' => [
             ['fullName' => '', 'phone' => '123', 'expectedTotalGross' => '1', 'discountCode' => str_repeat('A', 65)],
             [['fullName', self::NAME_REQUIRED], ['phone', self::PHONE_INVALID], ['expectedTotalGross', self::TOTAL_INTEGER], ['discountCode', self::CODE_TOO_LONG]],
         ];
+    }
+
+    /**
+     * Other details for the invoice (docs/features/invoicing/spec.md, F1–F3): an optional object whose fields are
+     * named by their path in it; the NIP is checked once the type is known.
+     *
+     * @return iterable<string, array{array<string, mixed>, list<array{string, string}>}>
+     */
+    private static function invalidBillingDetails(): iterable
+    {
+        yield 'billingDetails a string' => [['billingDetails' => 'Firma'], [['billingDetails', self::BILLING_OBJECT]]];
+        yield 'billingDetails a number' => [['billingDetails' => 5], [['billingDetails', self::BILLING_OBJECT]]];
+        yield 'billingDetails a list' => [['billingDetails' => array_values(self::BILLING)], [['billingDetails', self::BILLING_OBJECT]]];
+        yield 'billingDetails of another type' => [['billingDetails' => ['type' => 'firm'] + self::BILLING], [['billingDetails.type', 'Wybierz firmę albo osobę prywatną.']]];
+        yield 'billingDetails of a company without a NIP' => [['billingDetails' => ['nip' => null] + self::BILLING], [['billingDetails.nip', 'NIP jest wymagany dla firmy.']]];
+        yield 'billingDetails of a company with no NIP key' => [['billingDetails' => array_diff_key(self::BILLING, ['nip' => true])], [['billingDetails.nip', 'NIP jest wymagany dla firmy.']]];
+        yield 'billingDetails with a NIP of a wrong checksum' => [['billingDetails' => ['nip' => '5260250275'] + self::BILLING], [['billingDetails.nip', 'NIP ma niepoprawną sumę kontrolną.']]];
+        yield 'billingDetails with a NIP of nine digits' => [['billingDetails' => ['nip' => '526025027'] + self::BILLING], [['billingDetails.nip', 'NIP musi mieć 10 cyfr.']]];
+        yield 'billingDetails with a NIP a number' => [['billingDetails' => ['nip' => 5260250274] + self::BILLING], [['billingDetails.nip', 'NIP musi mieć 10 cyfr.']]];
+        yield 'billingDetails of a person with a NIP' => [['billingDetails' => ['type' => 'person'] + self::BILLING], [['billingDetails.nip', 'Osoba prywatna nie podaje NIP.']]];
+        yield 'billingDetails with a name of 201 characters' => [['billingDetails' => ['name' => str_repeat('ż', 201)] + self::BILLING], [['billingDetails.name', 'Nazwa albo imię i nazwisko mogą mieć najwyżej 200 znaków.']]];
+        yield 'billingDetails with a name a number' => [['billingDetails' => ['name' => 5] + self::BILLING], [['billingDetails.name', 'Nazwa albo imię i nazwisko są wymagane.']]];
+        yield 'billingDetails with a postal code a number' => [['billingDetails' => ['postalCode' => 950] + self::BILLING], [['billingDetails.postalCode', self::POSTAL_CODE_INVALID]]];
+        yield 'billingDetails with every field missing' => [['billingDetails' => ['nip' => null]], [
+            ['billingDetails.type', 'Wybierz firmę albo osobę prywatną.'],
+            ['billingDetails.name', 'Nazwa albo imię i nazwisko są wymagane.'],
+            ['billingDetails.street', self::STREET_REQUIRED],
+            ['billingDetails.postalCode', self::POSTAL_CODE_REQUIRED],
+            ['billingDetails.city', self::CITY_REQUIRED],
+        ]];
     }
 
     /**

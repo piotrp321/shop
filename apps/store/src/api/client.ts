@@ -320,10 +320,25 @@ export type PlaceOrderInput = {
   /** The discount code the customer applied in the checkout, as typed; the API judges it. Absent without a code. */
   discountCode?: string;
   /**
+   * Other details for the invoice than the contact and the address, as typed; the API judges them. Absent when the
+   * customer did not ask for other ones, so the request is the one of the time before them.
+   */
+  billingDetails?: BillingDetailsInput;
+  /**
    * The buyer the checkout shows: `"guest"` with the e-mail field, else `buyer` of the session read that gave the address
    * of the account shown. The BFF compares it with the session of the order and never passes it to the API.
    */
   buyer: string;
+};
+
+export type BillingDetailsInput = {
+  type: "company" | "person";
+  name: string;
+  /** Only a company has one. */
+  nip?: string;
+  street: string;
+  postalCode: string;
+  city: string;
 };
 
 export type OrderViolation = NonNullable<components["schemas"]["Problem"]["violations"]>[number];

@@ -19,6 +19,7 @@ use App\Ordering\Application\Port\UnpaidOrderExpiry;
 use App\Ordering\Application\UnpaidOrderLimit;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\CartContentChanged;
 use App\Ordering\Domain\CartEmpty;
 use App\Ordering\Domain\CartNotOrderable;
@@ -33,6 +34,7 @@ use App\Ordering\Domain\GuestOrderTooLarge;
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\IdempotencyKeyReused;
 use App\Ordering\Domain\InsufficientStockForOrder;
+use App\Ordering\Domain\InvalidBillingDetails;
 use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderDelivery;
@@ -97,6 +99,7 @@ final readonly class PlaceOrderHandler
 
     /**
      * @throws InvalidOrderInput
+     * @throws InvalidBillingDetails
      * @throws NotFound                  the guest cart is not available (from Cart)
      * @throws IdempotencyKeyReused
      * @throws CartEmpty
@@ -117,8 +120,9 @@ final readonly class PlaceOrderHandler
         $code = DiscountCodeText::normalised($command->discountCode);
         $deliveryMethodId = self::deliveryMethodId($command->deliveryMethodId);
         $expectedLines = ExpectedLines::of($command->expectedLines);
+        $billing = null === $command->billingDetails ? null : BillingDetails::of(...$command->billingDetails);
         $owner = $command->cart->owner();
-        $fingerprint = RequestFingerprint::of($command->cart->normalised(), $contact, $address, $command->expectedTotalGross, $code, $deliveryMethodId, $expectedLines);
+        $fingerprint = RequestFingerprint::of($command->cart->normalised(), $contact, $address, $command->expectedTotalGross, $code, $deliveryMethodId, $expectedLines, $billing);
 
         $earlier = $this->orders->findByIdempotencyKey($key);
         if (null !== $earlier && $earlier->isReplayOf($fingerprint)) {
@@ -166,7 +170,7 @@ final readonly class PlaceOrderHandler
         $this->cart->clearAfterOrder($command->cart);
         $this->reservations->reserve($id, $cartLines);
 
-        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now());
+        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
         $this->events->publish(...$order->releaseEvents());

@@ -222,6 +222,15 @@ class OrderRecord
     #[ORM\Column(type: Types::JSONB, nullable: true)]
     public ?array $restockLines = null;
 
+    /**
+     * Other details for the invoice given at the placement (docs/features/invoicing/spec.md, D2), none without them;
+     * the retention of personal data clears them.
+     *
+     * @var array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $billingDetails = null;
+
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]
     public int $version = 1;

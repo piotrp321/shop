@@ -87,6 +87,29 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         self::assertNull($order['delivery']);
     }
 
+    /**
+     * Other details for the invoice (docs/features/invoicing/spec.md, F1): the stored details with the country, and
+     * null for an order whose invoice goes to the buyer.
+     */
+    public function testAnOrderWithBillingDetailsHasThemAndOneWithoutHasNone(): void
+    {
+        $withBilling = OrderingFixture::order($this->connection);
+        $without = OrderingFixture::order($this->connection);
+        $billing = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
+        $this->connection->executeStatement('UPDATE ordering_order SET billing_details = ? WHERE id = ?', [json_encode($billing, \JSON_THROW_ON_ERROR), $withBilling]);
+
+        $order = $this->getJson($this->path($withBilling), self::staff(['support']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertMatchesSchema('BackofficeOrder', $order);
+        self::assertSame($billing + ['country' => 'PL'], $order['billingDetails']);
+
+        $order = $this->getJson($this->path($without), self::staff(['support']));
+        self::assertMatchesSchema('BackofficeOrder', $order);
+        self::assertArrayHasKey('billingDetails', $order);
+        self::assertNull($order['billingDetails']);
+    }
+
     public function testAnIdInUpperCaseIsTheSameOrder(): void
     {
         [$orderId] = $this->paidOrder();

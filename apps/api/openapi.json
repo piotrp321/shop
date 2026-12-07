@@ -4659,6 +4659,58 @@
                         "nullable": true,
                         "default": null,
                         "maxLength": 64
+                    },
+                    "billingDetails": {
+                        "description": "Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.",
+                        "required": [
+                            "type",
+                            "name",
+                            "street",
+                            "postalCode",
+                            "city"
+                        ],
+                        "properties": {
+                            "type": {
+                                "description": "A company (with a NIP) or a person (without one).",
+                                "type": "string",
+                                "enum": [
+                                    "company",
+                                    "person"
+                                ]
+                            },
+                            "name": {
+                                "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                                "type": "string",
+                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "maxLength": 200
+                            },
+                            "nip": {
+                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "type": "string",
+                                "example": "526-025-02-74",
+                                "nullable": true
+                            },
+                            "street": {
+                                "description": "Street and number, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "ul. D\u0142uga 5/3",
+                                "maxLength": 100
+                            },
+                            "postalCode": {
+                                "description": "Polish postal code NN-NNN, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "00-950"
+                            },
+                            "city": {
+                                "description": "City in Poland, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "Warszawa",
+                                "maxLength": 60
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -4780,6 +4832,58 @@
                         "nullable": true,
                         "default": null,
                         "maxLength": 64
+                    },
+                    "billingDetails": {
+                        "description": "Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.",
+                        "required": [
+                            "type",
+                            "name",
+                            "street",
+                            "postalCode",
+                            "city"
+                        ],
+                        "properties": {
+                            "type": {
+                                "description": "A company (with a NIP) or a person (without one).",
+                                "type": "string",
+                                "enum": [
+                                    "company",
+                                    "person"
+                                ]
+                            },
+                            "name": {
+                                "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                                "type": "string",
+                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "maxLength": 200
+                            },
+                            "nip": {
+                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "type": "string",
+                                "example": "526-025-02-74",
+                                "nullable": true
+                            },
+                            "street": {
+                                "description": "Street and number, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "ul. D\u0142uga 5/3",
+                                "maxLength": 100
+                            },
+                            "postalCode": {
+                                "description": "Polish postal code NN-NNN, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "00-950"
+                            },
+                            "city": {
+                                "description": "City in Poland, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "Warszawa",
+                                "maxLength": 60
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"

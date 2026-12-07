@@ -296,8 +296,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `CF-Connecting-IP` od Cloudflare). Wartość idzie bez zmian: API bierze ją tylko jako jeden poprawny adres IP
   (`docs/features/hardening/spec.md`, D2).
 - Do API trafiają tylko pola kontraktu (`pickFields` w `src/checkout/api.ts`: gość `email`, `fullName`, `phone`,
-  `street`, `postalCode`, `city`, `expectedTotalGross`, `deliveryMethodId`, `expectedLines`, `discountCode`, klient bez
-  `email`), z wartościami, jakie przysłała przeglądarka: sprawdza je API. `cartId` pochodzi wyłącznie z ciasteczka;
+  `street`, `postalCode`, `city`, `expectedTotalGross`, `deliveryMethodId`, `expectedLines`, `discountCode`,
+  `billingDetails`, klient bez `email`), z wartościami, jakie przysłała przeglądarka: sprawdza je API. `cartId` pochodzi wyłącznie z ciasteczka;
   ceny i inne pola przeglądarki są pomijane. Pozycje i ilości (`expectedLines`, linie podsumowania pokazanego w kasie)
   API tylko porównuje z koszykiem; zamówienie powstaje z koszyka (`docs/features/checkout/spec.md`, P2a).
 - Pole `buyer` (kupujący pokazany w kasie: `"guest"` z `src/checkout/buyer.ts` przy polu e-mail albo znacznik z

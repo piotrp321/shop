@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\CancellationReason;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\Currency;
@@ -101,6 +102,22 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertSame(['owner_type' => 'customer', 'total_net' => 63_626, 'total_vat' => 14_174, 'total_gross' => 77_800, 'currency' => 'PLN', 'country' => 'PL', 'request_fingerprint' => $order->requestFingerprint()->toString()], $row);
         $line = $this->connection->fetchAssociative('SELECT position, quantity, unit_net, unit_vat, unit_gross, vat_rate_bp, tax_class, line_net, line_vat, line_gross FROM ordering_order_line WHERE order_id = ? ORDER BY position LIMIT 1', [$order->id()->toString()]);
         self::assertSame(['position' => 0, 'quantity' => 2, 'unit_net' => 30_000, 'unit_vat' => 6_900, 'unit_gross' => 36_900, 'vat_rate_bp' => 2300, 'tax_class' => 'standard', 'line_net' => 60_000, 'line_vat' => 13_800, 'line_gross' => 73_800], $line);
+    }
+
+    public function testBillingDetailsAreStoredAndReadBackAndAnOrderWithoutThemHasNone(): void
+    {
+        $with = $this->order('key-billing', billing: BillingDetails::of('company', 'Firma Żółw', '5260250274', 'Polna 2', '31-000', 'Kraków'));
+        $without = $this->order('key-no-billing');
+        $this->orders->add($with);
+        $this->orders->add($without);
+        $this->entityManager->clear();
+
+        $billing = $this->orders->get($with->id())->billingDetails();
+
+        self::assertNotNull($billing);
+        self::assertSame(['company', 'Firma Żółw', '5260250274', 'Polna 2', '31-000', 'Kraków'], [$billing->type(), $billing->name(), $billing->nip(), $billing->street(), $billing->postalCode(), $billing->city()]);
+        self::assertNull($this->orders->get($without->id())->billingDetails());
+        self::assertNull($this->connection->fetchOne('SELECT billing_details FROM ordering_order WHERE id = ?', [$without->id()->toString()]), 'SQL NULL, not JSON null');
     }
 
     public function testAnAnonymizedOrderIsReadBackWithAnEmptyPostalCodeNotThePaddingOfTheColumn(): void
@@ -659,7 +676,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $this->orders->save($order);
     }
 
-    private function order(string $key, ?OrderOwner $owner = null, ?OrderDelivery $delivery = null): Order
+    private function order(string $key, ?OrderOwner $owner = null, ?OrderDelivery $delivery = null, ?BillingDetails $billing = null): Order
     {
         $contact = Contact::of(EmailAddress::fromString('jan@example.com'), 'Jan Kowalski', '600 100 200');
         $address = ShippingAddress::inPoland('Długa 1', '00-950', 'Warszawa');
@@ -683,6 +700,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
             IdempotencyKey::fromString($key),
             RequestFingerprint::of('guest:'.$key, $contact, $address, 77_800),
             new \DateTimeImmutable('@'.time()),
+            $billing,
         );
     }
 
