@@ -21,7 +21,7 @@ import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
-import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";
+import { type OrderChange, type PiecesOfLine, type ReturnQuote, useOrderDetail } from "@/orders/useOrderDetail";
 import { useOrderPayments } from "@/orders/useOrderPayments";
 import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
@@ -44,6 +44,7 @@ const {
   canRestockReturn,
   retry,
   changeStatus,
+  quoteReturn,
   completeRefund,
   changeTrackingNumber,
   restockReturn,
@@ -159,9 +160,19 @@ const noteError = ref<string | null>(null);
 // The tracking number of a shipment, the one field the window of „Oznacz jako wysłane” has besides the note.
 const trackingNumber = ref("");
 const trackingNumberError = ref<string | null>(null);
-// The pieces fit for sale of each line of a returned order, in the order of the lines, as the staff member typed them.
-const restockQuantities = ref<(string | number)[]>([]);
-const restockErrors = ref<(string | null)[]>([]);
+// The pieces of each line, in the order of the lines, as the staff member typed them: the returned ones for a return,
+// the ones fit for sale for a restock.
+const pieces = ref<(string | number)[]>([]);
+const pieceErrors = ref<(string | null)[]>([]);
+// The refund of the pieces typed, as the API counts it (F8 of docs/features/invoicing/spec.md): the panel counts no money.
+const quote = ref<{ state: "idle" | "loading" } | { state: "quoted"; amount: number; currency: string } | { state: "error"; message: string }>({
+  state: "idle",
+});
+// Counts the questions about the refund: only the answer to the newest one is shown.
+let quoteRequest = 0;
+let quoteTimer: ReturnType<typeof setTimeout> | undefined;
+const QUOTE_DELAY_MS = 300;
+const DELIVERY_NOTE = "Koszt dostawy wraca tylko przy zwrocie wszystkich sztuk.";
 const dialogMessage = ref<string | null>(null);
 // After a conflict the order is reloaded and the page, not the dialog, says what happened.
 const conflict = ref<string | null>(null);
@@ -223,6 +234,10 @@ const destructive = computed(() => pending.value?.kind === "status" && (pending.
 const required = computed(() => pending.value?.kind === "status" && noteRequired(pending.value.transition));
 const shipping = computed(() => pending.value?.kind === "status" && pending.value.transition === "ship");
 const restocking = computed(() => pending.value?.kind === "restock");
+const returning = computed(() => pending.value?.kind === "status" && pending.value.transition === "return");
+// The window asks for the pieces of each line: the returned ones (a return) or the ones fit for sale (a restock).
+const askingPieces = computed(() => restocking.value || returning.value);
+const pieceIdPrefix = computed(() => (restocking.value ? "restock" : "return"));
 // A staff cancel of a new order does not wait for a late payment as the expiry does: a payment in progress or paid, or
 // payments not known, is a refund to make afterwards, which the staff member sees before deciding.
 const cancelPaymentWarning = computed(
@@ -250,6 +265,8 @@ watch(
 function closeDialog(): void {
   session++;
   dialogOpen.value = false;
+  clearTimeout(quoteTimer);
+  quoteRequest++;
 }
 
 // The staff member closes the window (Escape, a click outside, „Wróć”, „Zamknij”): not while its change is on the way.
@@ -275,21 +292,76 @@ function open(next: Pending, trigger: EventTarget | null): void {
   trackingNumber.value = "";
   trackingNumberError.value = null;
   const lines = order.value?.lines ?? [];
-  // 0 for every line, so that the staff member types what they checked.
-  restockQuantities.value = lines.map(() => "0");
-  restockErrors.value = lines.map(() => null);
+  const isReturn = next.kind === "status" && next.transition === "return";
+  // A return starts from every piece (the usual return of the whole order); a restock from 0 for every line, so that
+  // the staff member types what they checked.
+  pieces.value = lines.map((line) => (isReturn ? String(line.quantity) : "0"));
+  pieceErrors.value = lines.map(() => null);
   dialogMessage.value = null;
+  quote.value = { state: "idle" };
   dialogOpen.value = true;
+  if (isReturn) {
+    void askQuote();
+  }
 }
 
 function restockField(index: number): HTMLElement | null {
-  return document.getElementById(`restock-quantity-${index}`);
+  return document.getElementById(`${pieceIdPrefix.value}-quantity-${index}`);
 }
 
-// The window opens on its first field, however it was opened: the pieces of the first line for a restock, else the note.
+// The staff member changed the pieces of a return: the refund is asked again once they stop typing.
+function onPiecesInput(): void {
+  if (!returning.value) {
+    return;
+  }
+  clearTimeout(quoteTimer);
+  quoteRequest++;
+  quote.value = { state: "loading" };
+  quoteTimer = setTimeout(() => void askQuote(), QUOTE_DELAY_MS);
+}
+
+async function askQuote(): Promise<void> {
+  const request = ++quoteRequest;
+  pieceErrors.value = pieceErrors.value.map(() => null);
+  const lines = piecesOfLines();
+  if (lines === null) {
+    quote.value = { state: "error", message: "Popraw liczby sztuk, a policzymy kwotę zwrotu." };
+    return;
+  }
+  quote.value = { state: "loading" };
+  const answer: ReturnQuote = await quoteReturn(lines);
+  if (request !== quoteRequest) {
+    return;
+  }
+  switch (answer.status) {
+    case "quoted":
+      quote.value = { state: "quoted", amount: answer.amount, currency: answer.currency };
+      break;
+    case "invalid":
+      applyPieceErrors(answer.fields);
+      quote.value = { state: "error", message: answer.message ?? "Popraw liczby sztuk, a policzymy kwotę zwrotu." };
+      break;
+    case "failed":
+      quote.value = { state: "error", message: answer.message };
+      break;
+  }
+}
+
+// A 422 of the API at `lines[i].quantity` or `lines[i].variantId` is the error of the field of the i-th line: the
+// window sends every line, in the order of the lines.
+function applyPieceErrors(fields: Partial<Record<string, string>>): void {
+  for (const [path, message] of Object.entries(fields)) {
+    const index = /^lines\[(\d+)\]\./.exec(path)?.[1];
+    if (index !== undefined && Number(index) < pieceErrors.value.length) {
+      pieceErrors.value[Number(index)] = message ?? null;
+    }
+  }
+}
+
+// The window opens on its first field, however it was opened: the pieces of the first line for a restock and a return, else the note.
 function focusNote(event: Event): void {
   event.preventDefault();
-  if (restocking.value && restockQuantities.value.length > 0) {
+  if (askingPieces.value && pieces.value.length > 0) {
     restockField(0)?.focus();
   } else {
     elementOf(noteInput.value)?.focus();
@@ -323,7 +395,7 @@ function focusDoneTarget(): void {
 
 async function focusProblem(): Promise<void> {
   await nextTick();
-  const firstQuantity = restockErrors.value.findIndex((message) => message !== null);
+  const firstQuantity = pieceErrors.value.findIndex((message) => message !== null);
   if (firstQuantity >= 0) {
     restockField(firstQuantity)?.focus();
   } else if (noteError.value !== null) {
@@ -342,9 +414,10 @@ async function submit(): Promise<void> {
   }
   noteError.value = null;
   trackingNumberError.value = null;
-  restockErrors.value = restockErrors.value.map(() => null);
+  pieceErrors.value = pieceErrors.value.map(() => null);
   dialogMessage.value = null;
-  const lines = current.kind === "restock" ? restockLines() : [];
+  clearTimeout(quoteTimer);
+  const lines = askingPieces.value ? piecesOfLines() : [];
   if (lines === null) {
     void focusProblem();
     return;
@@ -359,10 +432,10 @@ async function submit(): Promise<void> {
   applyResult(result, current);
 }
 
-function send(current: Pending, lines: { variantId: string; quantity: number }[]): Promise<OrderChange> {
+function send(current: Pending, lines: PiecesOfLine[]): Promise<OrderChange> {
   switch (current.kind) {
     case "status":
-      return changeStatus(current.transition, note.value, trackingNumber.value);
+      return changeStatus(current.transition, note.value, trackingNumber.value, current.transition === "return" ? lines : null);
     case "restock":
       return restockReturn(lines, note.value);
     default:
@@ -370,16 +443,23 @@ function send(current: Pending, lines: { variantId: string; quantity: number }[]
   }
 }
 
-// The pieces of each line as whole numbers from 0 to the quantity of the line, or null with the errors at the fields.
-// Only the form of the number is checked here; whether the order may take the restock is the API's.
-function restockLines(): { variantId: string; quantity: number }[] | null {
+// The most pieces of a line the window takes: the returned ones for a restock (the whole line for a return of the whole
+// order), the ordered ones for a return.
+function maxPieces(line: { quantity: number; returnedQuantity: number | null }): number {
+  return restocking.value ? (line.returnedQuantity ?? line.quantity) : line.quantity;
+}
+
+// The pieces of each line as whole numbers from 0 to the most the line takes, or null with the errors at the fields.
+// Only the form of the number is checked here; whether the order may take the return or the restock is the API's.
+function piecesOfLines(): PiecesOfLine[] | null {
   const lines = order.value?.lines ?? [];
   let valid = true;
   const sent = lines.map((line, index) => {
-    const typed = String(restockQuantities.value[index] ?? "").trim();
+    const typed = String(pieces.value[index] ?? "").trim();
     const quantity = /^\d+$/.test(typed) ? Number(typed) : Number.NaN;
-    if (!(quantity <= line.quantity)) {
-      restockErrors.value[index] = `Wpisz liczbę sztuk od 0 do ${line.quantity}.`;
+    const most = maxPieces(line);
+    if (!(quantity <= most)) {
+      pieceErrors.value[index] = `Wpisz liczbę sztuk od 0 do ${most}.`;
       valid = false;
     }
     return { variantId: line.variantId, quantity };
@@ -393,8 +473,14 @@ function successMessage(sent: Pending): string {
       return "Zwrot oznaczony jako wykonany.";
     case "restock":
       return "Towar przyjęty na stan.";
-    default:
-      return `Status zamówienia zmieniony: ${statusName(order.value?.status)}.`;
+    default: {
+      const changed = `Status zamówienia zmieniony: ${statusName(order.value?.status)}.`;
+      const refund = order.value?.refund;
+      // The refund of a return is the one the API answered with, whatever the window showed before.
+      return sent.kind === "status" && sent.transition === "return" && refund
+        ? `${changed} Kwota zwrotu: ${formatMoney(refund.amount, refund.currency)}.`
+        : changed;
+    }
   }
 }
 
@@ -415,6 +501,7 @@ function applyResult(result: OrderChange, sent: Pending): void {
     case "invalid":
       noteError.value = result.fields.note ?? null;
       trackingNumberError.value = result.fields.trackingNumber ?? null;
+      applyPieceErrors(result.fields);
       dialogMessage.value = result.message;
       void focusProblem();
       break;
@@ -979,6 +1066,13 @@ function statusName(status: string | undefined): string {
                       {{ formatMoney(line.promotion.regularUnitGross, order.totals.currency) }}
                     </div>
                     <div
+                      v-if="line.returnedQuantity !== null"
+                      data-testid="line-returned"
+                      class="text-xs text-muted-foreground"
+                    >
+                      Zwrócono: {{ line.returnedQuantity }} z {{ line.quantity }}
+                    </div>
+                    <div
                       v-if="line.restockedQuantity !== null"
                       data-testid="line-restocked"
                       class="text-xs text-muted-foreground"
@@ -1313,11 +1407,15 @@ function statusName(status: string | undefined): string {
           <AlertDescription>{{ CANCEL_PAYMENT_WARNING }}</AlertDescription>
         </Alert>
         <fieldset
-          v-if="restocking"
+          v-if="askingPieces"
           class="flex min-w-0 flex-col gap-3"
         >
           <legend class="mb-1 text-sm">
-            Wpisz, ile sztuk każdej pozycji nadaje się do sprzedaży: te sztuki wrócą na stan.
+            {{
+              restocking
+                ? "Wpisz, ile sztuk każdej pozycji nadaje się do sprzedaży: te sztuki wrócą na stan."
+                : "Wpisz, ile sztuk każdej pozycji wróciło."
+            }}
           </legend>
           <div
             v-for="(line, index) in order?.lines ?? []"
@@ -1325,45 +1423,76 @@ function statusName(status: string | undefined): string {
             class="flex flex-col gap-1.5"
           >
             <Label
-              :for="`restock-quantity-${index}`"
-              data-testid="restock-label"
+              :for="`${pieceIdPrefix}-quantity-${index}`"
+              :data-testid="`${pieceIdPrefix}-label`"
               class="break-words"
             >
               {{ line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName }}
             </Label>
             <Input
-              :id="`restock-quantity-${index}`"
-              v-model="restockQuantities[index]"
-              data-testid="restock-quantity"
+              :id="`${pieceIdPrefix}-quantity-${index}`"
+              v-model="pieces[index]"
+              :data-testid="`${pieceIdPrefix}-quantity`"
               type="number"
               inputmode="numeric"
               min="0"
-              :max="line.quantity"
+              :max="maxPieces(line)"
               step="1"
               class="w-28"
               :readonly="statusSending"
               autocomplete="off"
-              :aria-invalid="restockErrors[index] ? 'true' : undefined"
-              :aria-describedby="restockErrors[index] ? `restock-quantity-${index}-hint restock-quantity-${index}-error` : `restock-quantity-${index}-hint`"
+              :aria-invalid="pieceErrors[index] ? 'true' : undefined"
+              :aria-describedby="
+                pieceErrors[index] ? `${pieceIdPrefix}-quantity-${index}-hint ${pieceIdPrefix}-quantity-${index}-error` : `${pieceIdPrefix}-quantity-${index}-hint`
+              "
+              @input="onPiecesInput()"
               @keydown.enter.prevent="submit()"
             />
             <p
-              :id="`restock-quantity-${index}-hint`"
-              data-testid="restock-hint"
+              :id="`${pieceIdPrefix}-quantity-${index}-hint`"
+              :data-testid="`${pieceIdPrefix}-hint`"
               class="text-sm text-muted-foreground"
             >
-              z {{ line.quantity }} szt.
+              {{ restocking && line.returnedQuantity !== null ? `z ${line.returnedQuantity} zwróconych szt.` : `z ${line.quantity} szt.` }}
             </p>
             <p
-              v-if="restockErrors[index]"
-              :id="`restock-quantity-${index}-error`"
+              v-if="pieceErrors[index]"
+              :id="`${pieceIdPrefix}-quantity-${index}-error`"
               data-form-error
               class="text-sm text-status-danger"
             >
-              {{ restockErrors[index] }}
+              {{ pieceErrors[index] }}
             </p>
           </div>
         </fieldset>
+        <div
+          v-if="returning"
+          class="flex flex-col gap-1"
+        >
+          <p
+            data-testid="return-quote"
+            class="text-sm"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <template v-if="quote.state === 'quoted'">
+              Kwota zwrotu: <span class="font-semibold">{{ formatMoney(quote.amount, quote.currency) }}</span>
+            </template>
+            <template v-else-if="quote.state === 'error'">
+              <span class="text-status-danger">{{ quote.message }}</span>
+            </template>
+            <template v-else>
+              Liczymy kwotę zwrotu…
+            </template>
+          </p>
+          <p
+            v-if="order?.delivery"
+            data-testid="return-delivery-note"
+            class="text-sm text-muted-foreground"
+          >
+            {{ DELIVERY_NOTE }}
+          </p>
+        </div>
         <div class="flex flex-col gap-1.5">
           <Label for="change-note">
             {{ required ? "Notatka (wymagana)" : "Notatka (opcjonalnie)" }}

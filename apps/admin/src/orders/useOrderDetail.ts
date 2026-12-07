@@ -7,8 +7,23 @@ import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
 export type BackofficeOrder = components["schemas"]["BackofficeOrder"];
 
-/** The fields of the windows of a change that a 422 of the API can point at: the note and the tracking number. */
-export type ChangeField = "note" | "trackingNumber";
+/** A field of one line of the list of pieces of a return or a restock, by its place in the list sent. */
+export type LineField = `lines[${number}].quantity` | `lines[${number}].variantId`;
+
+/** The fields of the windows of a change that a 422 of the API can point at: the note, the tracking number and the pieces of a line. */
+export type ChangeField = "note" | "trackingNumber" | LineField;
+
+/** The pieces of one line of the order that a return or a restock sends. */
+export interface PiecesOfLine {
+  variantId: string;
+  quantity: number;
+}
+
+/** What the API answered about the refund a return of the given pieces would make; the amount is the API's, never the panel's. */
+export type ReturnQuote =
+  | { status: "quoted"; amount: number; currency: string }
+  | { status: "invalid"; fields: Partial<Record<ChangeField, string>>; message: string | null }
+  | { status: "failed"; message: string };
 
 /** How a change of the status, the completion of the refund, the change of the tracking number or the restock ended; the messages are for the staff member. */
 export type OrderChange =
@@ -62,17 +77,25 @@ const RESTOCK_TEXTS: ChangeTexts = {
   rejected: "API odrzuciło przyjęcie towaru na stan (HTTP 422).",
   failed: "Nie udało się przyjąć towaru na stan",
 };
+const QUOTE_REJECTED = "API odrzuciło liczby sztuk zwrotu (HTTP 422).";
 const TRACKING_TEXTS: ChangeTexts = {
   rejected: "API odrzuciło zmianę numeru przesyłki (HTTP 422).",
   failed: "Nie udało się zapisać numeru przesyłki",
 };
 
+const LINE_FIELD = /^lines\[\d+\]\.(quantity|variantId)$/;
+
+function isChangeField(path: string): boolean {
+  return path === "note" || path === "trackingNumber" || LINE_FIELD.test(path);
+}
+
 /**
- * A 422 of the API: a violation of `note` goes to the note field, one of `trackingNumber` to the field of the number; a
- * violation of any other path and the `detail` of a 422 without violations are the dialog's message.
+ * A 422 of the API: a violation of `note` goes to the note field, one of `trackingNumber` to the field of the number,
+ * one of `lines[i].quantity` or `lines[i].variantId` to the field of the i-th line sent; a violation of any other path
+ * (also `lines` as a whole) and the `detail` of a 422 without violations are the dialog's message.
  */
-function invalidChange(body: unknown, rejected: string): OrderChange {
-  const { fields, message } = splitViolations(body, (path) => path === "note" || path === "trackingNumber", rejected);
+function invalidChange(body: unknown, rejected: string): { status: "invalid"; fields: Partial<Record<ChangeField, string>>; message: string | null } {
+  const { fields, message } = splitViolations(body, isChangeField, rejected);
   return { status: "invalid", fields: fieldMessages(fields), message };
 }
 
@@ -90,7 +113,8 @@ function blankToNull(note: string | null): string | null {
  *
  * `changeStatus`, `completeRefund`, `changeTrackingNumber` and `restockReturn` send the `version` of the order that is shown and put the
  * order the API answers with in its place. A shipment may carry the tracking number the staff member typed; the other
- * transitions send none. A 409 (the order changed, the status does not allow the change, no refund to do) reloads the
+ * transitions send none. A return carries the returned pieces of each line (null: the whole order); its refund is the
+ * API's, which `quoteReturn` asks for beforehand without changing anything. A 409 (the order changed, the status does not allow the change, no refund to do) reloads the
  * order, so the next attempt is based on its current state, and reports the conflict. A note is required to cancel and
  * to register a return, which the dialog checks before it sends; the API checks it again. Only one change is sent at
  * a time. The format of the tracking number is the API's to judge (a 422 at the field).
@@ -207,7 +231,12 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     }
   }
 
-  function changeStatus(transition: OrderTransition, note: string | null, trackingNumber: string | null = null): Promise<OrderChange> {
+  function changeStatus(
+    transition: OrderTransition,
+    note: string | null,
+    trackingNumber: string | null = null,
+    lines: PiecesOfLine[] | null = null,
+  ): Promise<OrderChange> {
     const current = order.value;
     if (current !== null && !current.allowedTransitions.includes(transition)) {
       return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
@@ -219,10 +248,51 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     return change(STATUS_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/status-changes", {
         params: { path: { orderId: shown.orderId } },
-        // Only a shipment takes a number; whatever the window sends for another transition is dropped here.
-        body: { transition, version: shown.version, note: sent, trackingNumber: transition === "ship" ? blankToNull(trackingNumber) : null },
+        // Only a shipment takes a number and only a return takes pieces; whatever the window sends for another transition is dropped here.
+        body: {
+          transition,
+          version: shown.version,
+          note: sent,
+          trackingNumber: transition === "ship" ? blankToNull(trackingNumber) : null,
+          lines: transition === "return" ? lines : null,
+        },
       }),
     );
+  }
+
+  /**
+   * The refund a return of the given pieces of the order that is shown would make, counted by the API as the return
+   * counts it. It changes nothing, so it does not take the lock of the writes; the caller drops an answer that is no
+   * longer for the pieces typed.
+   */
+  async function quoteReturn(lines: PiecesOfLine[]): Promise<ReturnQuote> {
+    const current = order.value;
+    if (current === null) {
+      return { status: "failed", message: NOT_FOUND_MESSAGE };
+    }
+    try {
+      const result = await getApiClient().POST("/api/v1/admin/orders/{orderId}/return-quote", {
+        params: { path: { orderId: current.orderId } },
+        body: { lines },
+      });
+      if (result.data) {
+        return { status: "quoted", amount: result.data.amount, currency: result.data.currency };
+      }
+      switch (result.response.status) {
+        case 422:
+          return invalidChange(result.error, QUOTE_REJECTED);
+        case 409:
+          return { status: "failed", message: problemDetail(result.error) ?? CONFLICT_MESSAGE };
+        case 403:
+          return { status: "failed", message: CHANGE_FORBIDDEN_MESSAGE };
+        case 404:
+          return { status: "failed", message: NOT_FOUND_MESSAGE };
+        default:
+          return { status: "failed", message: `Nie udało się policzyć kwoty zwrotu (HTTP ${result.response.status}).` };
+      }
+    } catch {
+      return { status: "failed", message: "Nie udało się policzyć kwoty zwrotu. Sprawdź połączenie z API." };
+    }
   }
 
   /** Adds, replaces or (blank) removes the tracking number of the shipped or delivered order that is shown. */
@@ -253,7 +323,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
   }
 
   /** Puts the pieces fit for sale of the lines of the returned order that is shown back on the stock. */
-  function restockReturn(lines: { variantId: string; quantity: number }[], note: string | null): Promise<OrderChange> {
+  function restockReturn(lines: PiecesOfLine[], note: string | null): Promise<OrderChange> {
     if (order.value !== null && !order.value.canRestockReturn) {
       return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
     }
@@ -353,6 +423,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     canRestockReturn,
     retry: load,
     changeStatus,
+    quoteReturn,
     completeRefund,
     changeTrackingNumber,
     restockReturn,
