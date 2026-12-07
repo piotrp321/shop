@@ -472,6 +472,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices and corrections
+         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.
+         */
+        get: operations["listBackofficeInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The card of a document
+         * @description The copy of a document as issued (seller, buyer, lines, sums by rate), what it corrects, its state in KSeF, the documents of its order and the actions its state allows. Administrators and support only.
+         */
+        get: operations["getBackofficeInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The PDF of a document
+         * @description The PDF of a document as an attachment named after its number (FV-2026-12-000001.pdf). Administrators and support only.
+         */
+        get: operations["getBackofficeInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The XML FA(3) of a document
+         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-2026-12-000001.xml). Administrators and support only.
+         */
+        get: operations["getBackofficeInvoiceXml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/upo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The UPO of a document accepted in KSeF
+         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-2026-12-000001.xml). A document in another state of KSeF is a 409. Administrators and support only.
+         */
+        get: operations["getBackofficeInvoiceUpo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a document to its buyer again
+         * @description Sends the email of the document with its PDF to the address of its buyer again, at once. Limited per document, whoever sends it. A document whose personal data the retention removed has no address: a 422. Administrators and support only.
+         */
+        post: operations["resendBackofficeInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/ksef-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a rejected document to KSeF again
+         * @description Queues a document that KSeF rejected for KSeF again (state `queued`); a document in another state is a 409. Administrators and support only.
+         */
+        post: operations["retryBackofficeInvoiceKsef"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/buyer-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct the buyer of the current invoice of an order
+         * @description Corrects the buyer of the invoice by the rules of the documents of an order (docs/features/invoicing/spec.md): the same NIP (or a person) gives a correction of the data, another NIP a correction to zero and a new invoice. Only the current invoice of its order, at the `version` the staff member saw. Administrators and support only.
+         */
+        post: operations["correctBackofficeInvoiceBuyer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices of an order
+         * @description The invoices and corrections of an order, oldest first; an order without documents and an unknown one give an empty list. Administrators and support only.
+         */
+        get: operations["listBackofficeOrderInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{orderId}/notes": {
         parameters: {
             query?: never;
@@ -1572,6 +1752,223 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /**
+         * @description `invoice` (a VAT invoice) or `correction`.
+         * @enum {string}
+         */
+        BackofficeInvoiceKind: "invoice" | "correction";
+        /**
+         * @description What a correction corrects: `return` (returned pieces), `buyer` (the data of the buyer), `zero` (the whole invoice to zero, before a new invoice for another NIP); null for an invoice.
+         * @enum {string|null}
+         */
+        BackofficeInvoiceCorrectionKind: "return" | "buyer" | "zero" | null;
+        /**
+         * @description The state of the document in KSeF: `off` (not sent), `queued`, `waiting` (KSeF unavailable, retried), `pending` (sent, no answer yet), `accepted`, `rejected`.
+         * @enum {string}
+         */
+        BackofficeKsefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected";
+        /** @description A page of the invoice list. */
+        BackofficeInvoiceList: {
+            items: components["schemas"]["BackofficeInvoiceListItem"][];
+            /** @description Opaque cursor of the next page (send it as `after` with the same filters and sort), null on the last page. */
+            nextCursor: string | null;
+            /** @description How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
+            total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        /** @description A document in the list. Amounts in grosze. */
+        BackofficeInvoiceListItem: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/2026/12/000001 */
+            number: string;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             * @example 2026-12-02T09:00:00+00:00
+             */
+            issuedAt: string;
+            /**
+             * @description The gross of the document; negative for a correction of a return or to zero.
+             * @example 12300
+             */
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * @description Empty when the retention removed the personal data of the buyer.
+             * @example Anna Nowak
+             */
+            buyerName: string;
+            /**
+             * @description The NIP of a company buyer; null for a person.
+             * @example 5260250274
+             */
+            buyerNip: string | null;
+            personalDataRemoved: boolean;
+            ksefStatus: components["schemas"]["BackofficeKsefStatus"];
+        };
+        /** @description The seller as the document shows it. */
+        BackofficeInvoiceSeller: {
+            name: string;
+            /** @example 1234563218 */
+            nip: string;
+            street: string;
+            /** @example 00-001 */
+            postalCode: string;
+            city: string;
+            /** @example PL */
+            country: string;
+        };
+        /** @description The buyer as the document shows it. */
+        BackofficeInvoiceBuyer: {
+            /**
+             * @description `company`, `person`, or `removed` (the retention removed the personal data; the other fields are empty).
+             * @enum {string}
+             */
+            type: "company" | "person" | "removed";
+            name: string;
+            /** @description The NIP of a company; null otherwise. */
+            nip: string | null;
+            street: string;
+            /** @example 00-001 */
+            postalCode: string;
+            city: string;
+            /** @example PL */
+            country: string;
+        };
+        /** @description A document of an order. Amounts in grosze. */
+        BackofficeInvoiceDocument: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/2026/12/000001 */
+            number: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            issuedAt: string;
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            ksefStatus: components["schemas"]["BackofficeKsefStatus"];
+            /**
+             * Format: uuid
+             * @description The invoice a correction corrects; null for an invoice.
+             */
+            correctedInvoiceId: string | null;
+        };
+        /** @description The documents of an order, oldest first. */
+        BackofficeOrderInvoices: {
+            items: components["schemas"]["BackofficeInvoiceDocument"][];
+        };
+        /** @description The address the email of the document went to. */
+        BackofficeInvoiceEmail: {
+            /** @example anna.nowak@example.com */
+            email: string;
+        };
+        /** @description The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points. */
+        BackofficeInvoice: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/2026/12/000001 */
+            number: string;
+            /**
+             * @description Send it as `version` of the correction of the buyer.
+             * @example 1
+             */
+            version: number;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            issuedAt: string;
+            /**
+             * Format: date
+             * @description The day of the sale (Europe/Warsaw).
+             * @example 2026-12-02
+             */
+            saleDate: string;
+            /**
+             * Format: date-time
+             * @description When the order was paid (RFC 3339, UTC); null for a document without the payment.
+             */
+            paidAt: string | null;
+            seller: components["schemas"]["BackofficeInvoiceSeller"];
+            buyer: components["schemas"]["BackofficeInvoiceBuyer"];
+            /** @description Where the document is sent; null when the retention removed it. */
+            buyerEmail: string | null;
+            personalDataRemoved: boolean;
+            lines: {
+                name: string;
+                quantity: number;
+                unitGross: number;
+                /** @example 2300 */
+                rateBp: number;
+                discount: number;
+                gross: number;
+            }[];
+            /** @description The sums by VAT rate. */
+            rates: {
+                rateBp: number;
+                gross: number;
+                net: number;
+                vat: number;
+            }[];
+            totalGross: number;
+            totalNet: number;
+            totalVat: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /** @description The invoice a correction corrects; null for an invoice. */
+            corrected: {
+                /** Format: uuid */
+                invoiceId: string;
+                number: string;
+            } | null;
+            /** @description The reason a correction gives; null for an invoice. */
+            correctionReason: string | null;
+            ksef: {
+                status: components["schemas"]["BackofficeKsefStatus"];
+                /** @description The reference number of the sending; null before it. */
+                reference: string | null;
+                /** @description The KSeF number of an accepted document. */
+                number: string | null;
+                /** Format: date-time */
+                acceptedAt: string | null;
+                /** @description Why KSeF rejected the document; null otherwise. */
+                error: {
+                    code: number;
+                    description: string;
+                } | null;
+            };
+            /** @description The documents of the order, this one among them, oldest first. */
+            related: components["schemas"]["BackofficeInvoiceDocument"][];
+            /** @description What the state of the document allows, computed by the API. */
+            actions: {
+                /** @description Accepted in KSeF. */
+                downloadUpo: boolean;
+                /** @description Rejected in KSeF. */
+                retryKsef: boolean;
+                /** @description The document has the address of its buyer. */
+                resendEmail: boolean;
+                /** @description The current invoice of its order, with the personal data of its buyer. */
+                correctBuyer: boolean;
+            };
+        };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
             /**
@@ -2107,6 +2504,77 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        InvoiceListQuery: {
+            /** @default null */
+            q: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            kind: "invoice" | "correction" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            ksefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected" | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            issuedFrom: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            issuedTo: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
+        /** @description The corrected buyer of the current invoice of an order. */
+        CorrectBuyerRequest: {
+            /**
+             * @description The `version` of the invoice the correction is based on.
+             * @example 1
+             */
+            version: number;
+            /**
+             * @description A company (with a NIP) or a person (without one).
+             * @enum {string}
+             */
+            type: "company" | "person";
+            /**
+             * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string;
+            /**
+             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.
+             * @example 526-025-02-74
+             */
+            nip: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters once trimmed by the rule of texts.
+             * @example ul. Długa 5/3
+             */
+            street: string;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @example 00-950
+             */
+            postalCode: string;
+            /**
+             * @description City in Poland, 1 to 60 characters once trimmed by the rule of texts.
+             * @example Warszawa
+             */
+            city: string;
         };
         /** @description An internal note on an order, seen only by staff. */
         AddOrderNoteRequest: {
@@ -5811,6 +6279,626 @@ export interface operations {
             };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBackofficeInvoices: {
+        parameters: {
+            query?: {
+                /** @description The number of a document (FV/2026/12/000001), of an order (R-100001) or a NIP (10 digits). */
+                q?: string;
+                /** @description Invoices or corrections only. */
+                kind?: "invoice" | "correction";
+                /** @description The state in KSeF. */
+                ksefStatus?: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected";
+                /** @description The first day of the issue (Europe/Warsaw). */
+                issuedFrom?: string;
+                /** @description The last day of the issue (Europe/Warsaw), not before `issuedFrom`. */
+                issuedTo?: string;
+                /** @description By the moment of the issue or by the gross; `-` for descending. */
+                sort?: "-issuedAt" | "issuedAt" | "-total" | "total";
+                /** @description The `nextCursor` of the previous page of the same sort. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoiceList"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor, also a cursor of another sort or the sort by the total with a filter outside a search (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.pdf */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoiceXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The XML. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.xml */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoiceUpo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The UPO. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=UPO-<number>.xml */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not accepted in KSeF (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resendBackofficeInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The email went to the address of the buyer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoiceEmail"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document has no address of its buyer (problem details). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document was sent again too many times: the rate limit per document. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail transport did not take the email, or the keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retryBackofficeInvoiceKsef: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not rejected in KSeF (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correctBackofficeInvoiceBuyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the invoice (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectBuyerRequest"];
+            };
+        };
+        responses: {
+            /** @description The invoice with the new documents of its order among `related`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not the current invoice of its order, or it changed since the `version` sent (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBackofficeOrderInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the order (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The documents. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrderInvoices"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

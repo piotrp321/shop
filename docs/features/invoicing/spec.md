@@ -454,6 +454,52 @@ Pliki:
   i skrót SHA-256 XML dokumentu;
 - XML korekty odwołuje się do numeru KSeF faktury korygowanej (`DaneFaKorygowanej`, `NrKSeF`).
 
+**Panel** (`/api/v1/admin`, tylko `openapi-admin.json`; voter `InvoiceVoter`, atrybut `MANAGE_INVOICES`: `admin`
+i `support`, inne role 403):
+
+| Trasa | Działanie |
+|---|---|
+| `GET /invoices` | lista dokumentów (F14), niżej |
+| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`) |
+| `GET /invoices/{invoiceId}/pdf`, `/xml`, `/upo` | pliki z `Cache-Control: private, no-store` i `Content-Disposition: attachment` z numerem dokumentu; UPO tylko `accepted`, inny stan 409 |
+| `POST /invoices/{invoiceId}/email` | ponowna wysyłka e-maila z PDF na adres z dokumentu, poza znacznikiem wysyłki zdarzenia; 200 z adresem; bez adresu (dane usunięte, generator) 422; limit `invoice_resend` 3 na godzinę na dokument (klucz ścieżki), ponad limit 429 z `Retry-After` |
+| `POST /invoices/{invoiceId}/ksef-retry` | `RetryKsefSubmission`; tylko `rejected`, inny stan 409; zwraca kartę |
+| `POST /invoices/{invoiceId}/buyer-correction` | `CorrectInvoiceBuyer` z treścią jak `billingDetails` kasy i `version` karty (wszystkie klucze wymagane); reguły dokumentów zamówienia; zwraca kartę dokumentu, na którym zadziałano |
+| `GET /orders/{orderId}/invoices` | dokumenty zamówienia do sekcji „Faktury” karty zamówienia |
+
+Nieznany dokument i identyfikator, który nie jest UUID, to 404.
+
+Lista (`ListBackofficeInvoices`, odczyt DBAL bez portu):
+- `q` to zamknięty format, nigdy fragment: pełny numer dokumentu (`FV/…`, `KOR/…`, dowolna wielkość liter), numer
+  zamówienia (`R-…`, zamieniany na id zamówienia zapytaniem Ordering) albo NIP (10 cyfr, spacje i myślniki między nimi
+  pominięte). Brzegi przycina reguła tekstu (T1, potem T2); inny tekst to 400 z polskim komunikatem przy `q`;
+- filtry `kind` (`invoice`, `correction`), `ksefStatus`, `issuedFrom` i `issuedTo` (dni Europe/Warsaw, oba końce
+  włącznie; odwrócony zakres to 400);
+- `sort`: `-issuedAt` (domyślny), `issuedAt`, `-total`, `total`; id rozstrzyga remisy w kierunku sortu. Sort po kwocie
+  łączy się z filtrami tylko przy wyszukiwaniu (wynik wyszukiwania to kilka wierszy), inaczej 400 przy `sort`;
+- kursor keyset niesie klucz sortu (kursor innego sortu to 400 przy `after`), `perPage` 1–100 (domyślnie 25),
+  licznik `BoundedCount` tylko na pierwszej stronie.
+
+**Ekrany panelu** (`apps/admin/src/invoices`, menu Zamówienia › Faktury, trasy `/invoices` i `/invoices/:invoiceId`
+tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy):
+- lista według standardu listy: wyszukiwanie po Enter, filtry typu i stanu KSeF działają od razu po wyborze,
+  zakres dni wystawienia z tym samym polem i komunikatem odwróconego zakresu co lista zamówień; sort po kwocie jest
+  niedostępny (z powodem przy „Sortuj”) przy filtrze bez wyszukiwania, a wybranie filtru przy takim sorcie wraca do
+  „Najnowsze”; 400 wyszukiwania pokazuje komunikat API;
+- karta: kopia dokumentu (strony, pozycje, podsumowanie stawek, sumy, dokument korygowany i przyczyna), stan KSeF
+  z numerem, numerem referencyjnym albo błędem, pozostałe dokumenty zamówienia z linkami do ich kart i przyciski tylko z `actions`
+  (PDF i XML zawsze). Odmowę pliku (409 UPO) karta mówi przy przyciskach (`aria-live`);
+- ponowna wysyłka e-maila i ponowienie KSeF pytają `ConfirmDialog`, który zostaje otwarty z odmową API; brak
+  odpowiedzi, błąd sieci i 5xx to „nieznany wynik”, po którym ponowienie KSeF nie czyta karty. Udane ponowienie
+  i 409 czytają kartę ponownie;
+- korekta danych nabywcy to okno z polami danych do faktury, wypełnione nabywcą dokumentu (NIP tylko dla firmy).
+  Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
+  pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
+  a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
+- karta zamówienia ma sekcję „Faktury” (tylko `admin` i `support`) z dokumentami zamówienia, czytanymi ponownie przy
+  każdej nowej wersji zamówienia (zwrot wystawia korektę). Fakturę wystawia worker chwilę po wysyłce, więc stan pusty
+  ma przycisk „Odśwież”.
+
 ### Dane
 
 `invoicing_invoice`:
@@ -482,10 +528,12 @@ złożone przed usunięciem i obsłużone po nim nie przywraca danych. `GET` bez
 Indeksy na `invoicing_invoice`:
 - unikalne `(series, sequence)` i `number` (jedna faktura bieżąca zamówienia nie ma klucza unikalnego, bo korekta do
   zera daje nową fakturę; pilnuje jej blokada zamówienia);
-- `(order_id)`, przez który idzie też filtr numeru zamówienia (panel zamienia numer na id zapytaniem Ordering);
-- `(customer_id, order_id)`;
-- listy panelu `(issued_at, id)` i `(total_gross, id)`;
-- NIP częściowy `WHERE buyer_nip IS NOT NULL`;
+- `(order_id)`, przez który idą dokumenty zamówienia (także konta klienta) i wyszukiwanie numeru zamówienia (panel
+  zamienia numer na id zapytaniem Ordering);
+- listy panelu `(issued_at, id)` i `(total_gross, id)`, filtr typu `(kind, issued_at, id)` i stanu KSeF
+  `(ksef_status, issued_at, id)` (filtr obu czyta indeks stanu albo typu, a dni zawężają zakres indeksu);
+- NIP częściowy `(buyer_nip, issued_at, id) WHERE buyer_nip IS NOT NULL`; wyszukiwanie czyta indeks swojego terminu
+  (numer dokumentu: unikalny `number`) i sortuje swoje kilka wierszy;
 - retencja częściowy `(order_placed_at, id) WHERE NOT demo AND NOT personal_data_removed`.
 
 Kwoty są w groszach, stawka w punktach bazowych.

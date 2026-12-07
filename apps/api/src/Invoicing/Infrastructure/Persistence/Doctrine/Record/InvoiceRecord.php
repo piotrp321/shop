@@ -18,10 +18,11 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'invoicing_invoice_series_sequence_key', columns: ['series', 'sequence'])]
 #[ORM\UniqueConstraint(name: 'invoicing_invoice_number_key', columns: ['number'])]
 #[ORM\Index(name: 'invoicing_invoice_order_idx', columns: ['order_id'])]
-#[ORM\Index(name: 'invoicing_invoice_customer_order_idx', columns: ['customer_id', 'order_id'])]
 #[ORM\Index(name: 'invoicing_invoice_issued_at_id_idx', columns: ['issued_at', 'id'])]
 #[ORM\Index(name: 'invoicing_invoice_total_gross_id_idx', columns: ['total_gross', 'id'])]
-#[ORM\Index(name: 'invoicing_invoice_buyer_nip_idx', columns: ['buyer_nip'], options: ['where' => '(buyer_nip IS NOT NULL)'])]
+#[ORM\Index(name: 'invoicing_invoice_buyer_nip_issued_at_id_idx', columns: ['buyer_nip', 'issued_at', 'id'], options: ['where' => '(buyer_nip IS NOT NULL)'])]
+#[ORM\Index(name: 'invoicing_invoice_kind_issued_at_id_idx', columns: ['kind', 'issued_at', 'id'])]
+#[ORM\Index(name: 'invoicing_invoice_ksef_status_issued_at_id_idx', columns: ['ksef_status', 'issued_at', 'id'])]
 #[ORM\Index(name: 'invoicing_invoice_retention_idx', columns: ['order_placed_at', 'id'], options: ['where' => '((NOT demo) AND (NOT personal_data_removed))'])]
 class InvoiceRecord
 {

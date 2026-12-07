@@ -6,6 +6,7 @@ namespace App\Invoicing\UI\Http;
 
 use App\Invoicing\Domain\BillingProfile;
 use App\Invoicing\UI\Http\Validation\BillingDetailsBody;
+use App\Invoicing\UI\Http\Validation\BillingDetailsFields;
 use OpenApi\Attributes as OA;
 
 /**
@@ -14,7 +15,7 @@ use OpenApi\Attributes as OA;
  */
 #[OA\Schema(description: 'Billing details to remember: a company with a NIP or a person without one, in Poland.', required: ['type', 'name', 'street', 'postalCode', 'city'])]
 #[BillingDetailsBody]
-final readonly class BillingDetailsRequest
+final readonly class BillingDetailsRequest implements BillingDetailsFields
 {
     public function __construct(
         #[OA\Property(type: 'string', enum: [BillingProfile::COMPANY, BillingProfile::PERSON], description: 'A company (with a NIP) or a person (without one).')]

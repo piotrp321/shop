@@ -28,8 +28,8 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  *
  * With RateLimit::QUERY_ROUTE_DEFAULT, only a request whose query has that parameter with a non-empty value counts.
  *
- * The key (RateLimit::KEY_ROUTE_DEFAULT): `guest:<address>`, `customer:<sub>` or `<provider>:<address>`, with the
- * address of ClientIp; the prefixes keep the spaces of guests and customers apart. A customer route without a user
+ * The key (RateLimit::KEY_ROUTE_DEFAULT): `guest:<address>`, `customer:<sub>`, `<provider>:<address>` or
+ * `path:<path>`, with the address of ClientIp; the prefixes keep the spaces of guests and customers apart. A customer route without a user
  * (the firewall refuses it first) counts by the guest address.
  */
 final readonly class RateLimitSubscriber implements EventSubscriberInterface
@@ -96,6 +96,9 @@ final readonly class RateLimitSubscriber implements EventSubscriberInterface
         }
         if (RateLimit::BY_PROVIDER === $kind) {
             return $request->attributes->getString('provider').':'.$this->clientIp->of($request);
+        }
+        if (RateLimit::BY_PATH === $kind) {
+            return 'path:'.strtolower($request->getPathInfo());
         }
 
         return 'guest:'.$this->clientIp->of($request);

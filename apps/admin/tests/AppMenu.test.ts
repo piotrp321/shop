@@ -49,6 +49,13 @@ function createTestRouter() {
       },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       {
+        path: "/invoices",
+        children: [
+          { path: "", name: "invoices", component: empty },
+          { path: ":invoiceId", name: "invoice", component: empty },
+        ],
+      },
+      {
         path: "/customers",
         children: [
           { path: "", name: "customers", component: empty },
@@ -109,6 +116,7 @@ const ADMIN_LINKS = [
   ["Lista zamówień", "/orders"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
   ["Zwroty płatności", "/payment-refunds"],
+  ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
   ["Dostawa", "/delivery"],
   ["Promocje", "/promotions"],
@@ -180,7 +188,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the products, the new product and no orders for marketing", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
-    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
 
@@ -193,7 +201,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the list of the orders but neither the refunds to do nor the new product for warehouse", async () => {
     const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
 
-    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
   });
 
   it("links the refunds to do for a member with the role among others", async () => {
@@ -212,6 +220,19 @@ describe("AppMenu: structure and roles", () => {
     for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
       const { wrapper: menu } = await mountMenu("/", roles);
       expect(menu.text()).not.toContain("Klienci");
+      menu.unmount();
+    }
+  });
+
+  it("links the invoices for admin and support, also among other roles, and for no other role", async () => {
+    for (const roles of [["admin"], ["support"], ["warehouse", "support"]] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(links(menu)).toContainEqual(["Faktury", "/invoices"]);
+      menu.unmount();
+    }
+    for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Faktury");
       menu.unmount();
     }
   });
@@ -277,6 +298,9 @@ describe("AppMenu: the current item", () => {
     ["/orders?refund=overdue", "Zwroty do wykonania"],
     ["/payment-refunds", "Zwroty płatności"],
     ["/payment-refunds?state=completed", "Zwroty płatności"],
+    ["/invoices", "Faktury"],
+    ["/invoices?kind=correction", "Faktury"],
+    ["/invoices/i-1", "Faktury"],
     ["/customers", "Klienci"],
     ["/customers?sort=name", "Klienci"],
     ["/customers/c-1", "Klienci"],

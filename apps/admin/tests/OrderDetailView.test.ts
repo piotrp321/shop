@@ -80,6 +80,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
       { path: "/orders/:orderId", name: "order-detail", component: OrderDetailView },
       { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
+      { path: "/invoices/:invoiceId", name: "invoice", component: empty },
     ],
   });
   await router.push(`/orders/${orderId}`);
@@ -100,12 +101,15 @@ const PAYMENTS = "/api/v1/admin/orders/{orderId}/payments";
 const RETURN_RESTOCK = "/api/v1/admin/orders/{orderId}/return-restock";
 
 // What the payments of the order answer; each test starts with none and may change it before the order loads.
+const INVOICES = "/api/v1/admin/orders/{orderId}/invoices";
+
 let paymentsAnswer: () => Promise<unknown> = async () => ({ data: { items: [] }, response: { status: 200 } });
+let invoicesAnswer: () => Promise<unknown> = async () => ({ data: { items: [] }, response: { status: 200 } });
 
 /** The answer of the order; the payments of the order answer `paymentsAnswer`. */
 function serve(data: BackofficeOrder | number) {
   const answer = typeof data === "number" ? { data: undefined, response: { status: data } } : { data, response: { status: 200 } };
-  mocks.get.mockImplementation(async (path: string) => (path === PAYMENTS ? paymentsAnswer() : answer));
+  mocks.get.mockImplementation(async (path: string) => (path === PAYMENTS ? paymentsAnswer() : path === INVOICES ? invoicesAnswer() : answer));
 }
 
 function servePayments(answer: OrderPayment[] | number | "pending") {
@@ -220,13 +224,13 @@ describe("OrderDetailView", () => {
     expect(main.querySelector("h2")?.textContent).toBe("Pozycje");
   });
 
-  it("has the cards Akcje, Klient, Adres dostawy, Dane do faktury and Płatność in the side column and Pozycje, Historia and Płatności in the main one", async () => {
+  it("has the cards Akcje, Klient, Adres dostawy, Dane do faktury and Płatność in the side column and Pozycje, Historia, Płatności and Faktury in the main one", async () => {
     serve(order());
     wrapper = await mountView();
 
     const names = (id: string) => wrapper!.get(`[data-testid=${id}]`).findAll("h2").map((element) => element.text());
     expect(names("order-side")).toEqual(["Akcje", "Klient", "Adres dostawy", "Dane do faktury", "Płatność"]);
-    expect(names("order-main")).toEqual(["Pozycje", "Historia", "Płatności"]);
+    expect(names("order-main")).toEqual(["Pozycje", "Historia", "Płatności", "Faktury"]);
   });
 
   it("shows the contact with a mailto link and a link to the other orders of the customer", async () => {
@@ -1522,6 +1526,76 @@ describe("OrderDetailView", () => {
       await flushPromises();
 
       expect(paymentReads()).toBe(2);
+    });
+  });
+
+  describe("the card Faktury", () => {
+    type OrderInvoice = components["schemas"]["BackofficeInvoiceDocument"];
+    const invoiceDocument = (overrides: Partial<OrderInvoice> = {}): OrderInvoice => ({
+      invoiceId: "i-1",
+      kind: "invoice",
+      correctionKind: null,
+      number: "FV/2026/12/000001",
+      issuedAt: "2026-12-02T10:15:00+00:00",
+      totalGross: 39998,
+      currency: "PLN",
+      ksefStatus: "accepted",
+      correctedInvoiceId: null,
+      ...overrides,
+    });
+    const invoiceReads = () => mocks.get.mock.calls.filter(([path]) => path === INVOICES).length;
+
+    afterEach(() => {
+      invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
+    });
+
+    it.each([["admin"], ["support"]] as StaffMe["roles"][])("lists the documents of the order for %s, each leading to its card", async (role) => {
+      invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/2026/12/000001", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
+      serve(order());
+      wrapper = await mountView("o-1", [role]);
+
+      expect(mocks.get).toHaveBeenCalledWith(INVOICES, { params: { path: { orderId: "o-1" } } });
+      const rows = wrapper.findAll("[data-testid=order-invoice]");
+      expect(rows.map((row) => row.get("[data-testid=order-invoice-link]").text())).toEqual(["FV/2026/12/000001", "KOR/2026/12/000001"]);
+      expect(rows[1]!.get("[data-testid=order-invoice-link]").attributes("href")).toBe("/invoices/i-2");
+      expect(rows[1]!.text()).toContain("Korekta – zwrot");
+      expect(rows[1]!.text()).toContain("KSeF: W kolejce");
+    });
+
+    it.each([["warehouse"], ["marketing"]] as StaffMe["roles"][])("is not there for %s, and the documents are not read", async (role) => {
+      serve(order());
+      wrapper = await mountView("o-1", [role]);
+
+      expect(wrapper.find("[data-testid=order-invoices]").exists()).toBe(false);
+      expect(invoiceReads()).toBe(0);
+    });
+
+    it("says that the order has no documents yet, with a refresh that shows the invoice issued after the shipment", async () => {
+      serve(order({ status: "new" }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=order-invoices-empty]").text()).toContain("Zamówienie nie ma jeszcze dokumentów.");
+
+      invoicesAnswer = async () => ({ data: { items: [invoiceDocument()] }, response: { status: 200 } });
+      await wrapper.get("[data-testid=order-invoices-refresh]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.findAll("[data-testid=order-invoice]")).toHaveLength(1);
+      expect(invoiceReads()).toBe(2);
+    });
+
+    it("shows the error with a retry that reads the documents again", async () => {
+      invoicesAnswer = async () => ({ data: undefined, response: { status: 500 } });
+      serve(order());
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=order-invoices-error]").text()).toContain("Nie udało się pobrać faktur (HTTP 500).");
+
+      invoicesAnswer = async () => ({ data: { items: [invoiceDocument()] }, response: { status: 200 } });
+      await wrapper.get("[data-testid=order-invoices-retry]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.findAll("[data-testid=order-invoice]")).toHaveLength(1);
+      expect(invoiceReads()).toBe(2);
     });
   });
 

@@ -54,12 +54,12 @@ final class SubmitToKsefRaceTest extends TestCase
 
             public function forDisplay(InvoiceId $id): ?Invoice
             {
-                return null;
+                throw new \LogicException('Not read here.');
             }
 
-            public function forCustomerOrder(string $customerId, string $orderId): array
+            public function forOrder(string $orderId): array
             {
-                return [];
+                throw new \LogicException('Not read here.');
             }
 
             public function save(Invoice $invoice): void

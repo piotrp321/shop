@@ -90,7 +90,7 @@ final class SendInvoiceTest extends TestCase
                     return $this->invoice?->id()->equals($id) ? $this->invoice : null;
                 }
 
-                public function forCustomerOrder(string $customerId, string $orderId): array
+                public function forOrder(string $orderId): array
                 {
                     return [];
                 }

@@ -1,7 +1,7 @@
 import { Activity, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canManageShopSettings, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import type { StaffMe } from "@/stores/auth";
 
 type Staff = StaffMe | null;
@@ -103,6 +103,7 @@ export const MENU: MenuSection[] = [
             matches: named("payment-refunds"),
             visible: canCompleteRefunds,
           },
+          { kind: "leaf", id: "invoices", label: "Faktury", to: { name: "invoices" }, matches: named("invoices", "invoice"), visible: canManageInvoices },
         ],
       },
       { kind: "leaf", id: "customers", label: "Klienci", to: { name: "customers" }, icon: Users, matches: named("customers", "customer"), visible: canViewCustomers },

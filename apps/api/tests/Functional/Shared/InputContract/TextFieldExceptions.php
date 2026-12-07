@@ -39,6 +39,7 @@ final class TextFieldExceptions
             ['field' => 'trackingNumber', 'operations' => ['POST /api/v1/admin/orders/{orderId}/status-changes', 'PUT /api/v1/admin/orders/{orderId}/tracking-number'], 'reason' => 'a format with its own trimming (docs/features/order-management/spec.md)'],
             ['field' => 'trackingUrlTemplate', 'operations' => $deliveryMethods, 'reason' => 'a format with its own trimming (docs/features/delivery/spec.md)'],
             ['field' => 'discountCode', 'operations' => ['POST /api/v1/orders', 'POST /api/v1/me/orders'], 'reason' => 'a text empty by T3 places the order without a code and a wrong code is the rejection of the code, not an error of the input'],
+            ['field' => 'query q', 'operations' => ['GET /api/v1/admin/invoices'], 'reason' => 'a closed format, never a fragment: the whole number of a document, of an order or a NIP; T1 on the value as it came, then T2, then the format (docs/features/invoicing/spec.md, F14)'],
             ['field' => '.*', 'operations' => ['POST /api/v1/payments/webhooks/{provider}'], 'reason' => 'the body of a payment provider, in the format of the provider and verified by its signature before it is read: the adapter takes only identifiers, a status or a type, a currency code, an amount and a time from it, each strictly typed, and no text typed by people (docs/features/payment/spec.md)'],
         ];
     }

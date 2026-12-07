@@ -12,5 +12,8 @@ use App\Invoicing\Application\InvoiceDocument;
  */
 interface InvoiceMailer
 {
+    /**
+     * @throws InvoiceMailFailed the mail transport did not take the email
+     */
     public function send(InvoiceDocument $document, string $email, string $pdf): void;
 }

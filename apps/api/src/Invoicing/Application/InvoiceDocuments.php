@@ -36,7 +36,20 @@ final readonly class InvoiceDocuments
      */
     public function ofCustomerOrder(string $customerId, string $orderId): array
     {
-        return $this->invoices->forCustomerOrder($customerId, $orderId);
+        $documents = $this->invoices->forOrder($orderId);
+
+        // Every document of an order carries the customer of the order.
+        return [] !== $documents && $documents[0]->order()->customerId === $customerId ? $documents : [];
+    }
+
+    /**
+     * The documents of an order, oldest first, for the panel.
+     *
+     * @return list<Invoice>
+     */
+    public function ofOrder(string $orderId): array
+    {
+        return $this->invoices->forOrder($orderId);
     }
 
     /**
