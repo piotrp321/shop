@@ -58,7 +58,8 @@ Plan prac: `plan.md`.
   - Role `admin`, `support`, `warehouse` i `marketing` pochodzą z realmu `backoffice` i nie mają grup.
   - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
-  - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK` i `EXPORT_ORDERS` (U1, U2).
+  - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS`, `EXPORT_CUSTOMERS`,
+    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES` i `EXPORT_DELIVERY_METHODS` (U1, U2).
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -119,17 +120,16 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu | `sku;produkt;wariant;cena_brutto;id_wariantu` |
 | Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu, bez granicy czasu (rekordy stanów nie mają chwili utworzenia) | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
 | Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`); z filtrem zwrotów `refund_due_at, id` (termin się nie zmienia); granica czasu `placed_at` ≤ start zadania, „po terminie” względem startu | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
-| Klienci (`customers`) | PG, `id` klienta, granica czasu `first_order_at` (tabela nie ma `created_at`) | kolumny listy klientów i `id_klienta` |
-| Zwroty płatności (`payment_refunds`) | PG, `created_at, id` | kolumny listy zwrotów i `id_zwrotu` |
-| Promocje (`promotions`) | PG, `id` | kolumny listy promocji i `id_promocji` |
-| Kody rabatowe (`discount_codes`) | PG, `id` | kolumny listy kodów i `id_kodu` |
-| Metody dostawy (`delivery_methods`) | PG, `id` | kolumny listy metod i `id_metody` |
+| Klienci (`customers`) | PG, `id` klienta (każdy sort listy zmienia nowe zamówienie), granica czasu `first_order_at` (tabela nie ma `created_at`); filtr: wyszukiwanie listy | `email;klient;zamowienia;wartosc_oplaconych;waluta;ostatnie_zamowienie;id_klienta` |
+| Zwroty płatności (`payment_refunds`) | PG, klucz sortu listy stanu: do wykonania `refund_required_at, id`, wykonane `refund_completed_at, id` malejąco (obie chwile ustawiane raz); granica czasu `refund_required_at` (zwrot nie ma osobnego wiersza ani `created_at`) | `zamowienie;dostawca;kwota;waluta;powod;do_zwrotu_od;wykonany;id_zwrotu` (`id_zwrotu` to id płatności) |
+| Promocje (`promotions`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `nazwa;obnizka_procent;poczatek;koniec;status;warianty;id_promocji` |
+| Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
+| Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |
 | Magazyny (`warehouses`, po #684) | PG, `id` | `kod;nazwa;priorytet;id_magazynu` |
 
 Sort grida produktów, cen i stanów jest przyjmowany i nie zmienia kolejności (klucz `id`). Brak ceny albo stanu wariantu
 to puste komórki.
 
-Dokładne nagłówki gridów z opisem „kolumny listy” dopisuje do tej tabeli PR, który dodaje ich eksport (plan, etap 3).
 Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 
 ## Wymagania: import
