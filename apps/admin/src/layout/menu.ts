@@ -1,7 +1,7 @@
-import { Activity, LayoutDashboard, Package, Percent, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
+import { Activity, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import type { StaffMe } from "@/stores/auth";
 
 type Staff = StaffMe | null;
@@ -144,7 +144,11 @@ export const MENU: MenuSection[] = [
   {
     id: "system",
     title: "System",
-    entries: [{ kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem }],
+    entries: [
+      { kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem },
+      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: canManageStaffSecurity },
+      { kind: "leaf", id: "login-settings", label: "Ustawienia logowania", to: { name: "login-settings" }, icon: Settings, matches: named("login-settings"), visible: canManageStaffSecurity },
+    ],
   },
 ];
 

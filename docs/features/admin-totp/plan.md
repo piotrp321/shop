@@ -56,7 +56,7 @@ bez osobnej zgody właściciela.
 
 ## PR 4 – panel (T8, T9 w UI)
 
-- „Pracownicy” (lista, karta, sekcja „Logowanie dwuetapowe”), „Ustawienia” (przełącznik), uprawnienia
+- „Pracownicy” (lista, karta, sekcja „Logowanie dwuetapowe”), „Ustawienia logowania” (przełącznik), uprawnienia
   w `permissions.ts` i trasach, testy widoków (skill `admin-patterns`).
 - E2E zarządzania i przełącznika globalnego (szeregowo albo w smoke, `spec.md`).
 - Weryfikacja na działającym stosie (skille `qa` i `ui`), pomiar budżetu listy na liczbie kont z profilu worf.pl.

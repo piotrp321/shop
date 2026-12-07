@@ -34,6 +34,8 @@ async function mountLayout(path = "/", attach = false) {
           { path: "payment-refunds", name: "payment-refunds", component: { template: "<div />" } },
           { path: "customers", name: "customers", component: { template: "<div />" } },
           { path: "delivery", name: "delivery", component: { template: "<div />" } },
+          { path: "staff", name: "staff", component: { template: "<div />" } },
+          { path: "settings/login", name: "login-settings", component: { template: "<div />" } },
         ],
       },
     ],

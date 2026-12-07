@@ -16,10 +16,10 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 
 | # | Wymaganie | Sprawdzenie |
 |---|---|---|
-| T1 | Globalny obowiązek TOTP ma dwa stany: wymagany (domyślny w nowym realmie) i wyłączony; zmienia go administrator w „Ustawieniach” panelu; stan jest w Keycloaku (wymaganie wykonania OTP przepływu `browser-totp`) i ani Job `keycloak-config`, ani wdrożenie, ani restart go nie zmieniają | test API (adapter na atrapie HTTP), smoke na k3d (zmiana przez API, ponowny Job, stan bez zmian), E2E |
+| T1 | Globalny obowiązek TOTP ma dwa stany: wymagany (domyślny w nowym realmie) i wyłączony; zmienia go administrator w „Ustawieniach logowania” panelu; stan jest w Keycloaku (wymaganie wykonania OTP przepływu `browser-totp`) i ani Job `keycloak-config`, ani wdrożenie, ani restart go nie zmieniają | test API (adapter na atrapie HTTP), smoke na k3d (zmiana przez API, ponowny Job, stan bez zmian), testy panelu |
 | T2 | Przy wymaganym TOTP konto bez wyjątku podaje kod; konto bez TOTP i bez wyjątku (także nowo założone) musi je skonfigurować przy logowaniu | E2E `staff-totp`, smoke |
 | T3 | Konto z wyjątkiem loguje się samym hasłem przy wymaganym TOTP, także gdy ma poświadczenie TOTP; poświadczenie zostaje | E2E `staff-totp`, smoke |
-| T4 | Przy wyłączonym TOTP żadne konto nie podaje kodu (W1); poświadczenia zostają; ponowne włączenie przywraca kod kontom, które go mają, i konfigurację pozostałym | smoke, E2E ustawień |
+| T4 | Przy wyłączonym TOTP żadne konto nie podaje kodu (W1); poświadczenia zostają; ponowne włączenie przywraca kod kontom, które go mają, i konfigurację pozostałym | smoke, testy panelu (Vitest) |
 | T5 | Brak roli `totp-exempt` w realmie nie zwalnia nikogo (fail-closed); wyjątek ma tylko konto, któremu rolę nadano bezpośrednio: Job kończy się błędem, gdy `totp-exempt` jest w roli złożonej, w rolach domyślnych albo w grupie, albo gdy któryś Conditional OTP Form realmu ma inną konfigurację niż `totp-unless-exempt`; API nadaje rolę wyłącznie bezpośrednio | `test_keycloak_config.py`, smoke (usunięta rola, rola w `default-roles-backoffice`) |
 | T6 | Włączenie globalnego TOTP kończy wszystkie sesje realmu `backoffice` (także sesję administratora, który je włączył), a awaria w trakcie zostawia stan „wyłączony” albo tylko sesje z ostatnich sekund, więc ponowienie z panelu jest możliwe i bezpieczne; odebranie wyjątku i reset TOTP kończą sesje tego konta; wyłączenie kont testowych kończy ich sesje; pierwsza migracja ze słabszej polityki też kończy wszystkie sesje, odpornie na ponowienie Joba. Zakończenie sesji blokuje odnowienie tokenu; wydany token dostępu działa do swojego wygaśnięcia (W5) | testy API, `test_keycloak_config.py` (atrapa `kcadm` odrzucająca pierwszy `logout-all`), smoke (odnowienie tokenu po zmianie się nie udaje) |
 | T7 | Reset TOTP usuwa poświadczenia OTP konta w każdym stanie globalnym i nie zmienia wyjątku; nadanie i odebranie wyjątku nie zmienia poświadczeń; nadanie zdejmuje z konta zapisaną akcję `CONFIGURE_TOTP` | testy API, smoke |
@@ -124,7 +124,7 @@ kont nie zakłada ani nie zmienia.
   „Logowanie dwuetapowe”: stan TOTP, wyjątek, akcje „Zwolnij z TOTP”, „Przywróć obowiązek TOTP”, „Resetuj TOTP”,
   każda z `ConfirmDialog` opisującym skutek (np. wylogowanie pracownika; przy własnym koncie: wylogowanie bieżącej
   sesji).
-- „Ustawienia” (tylko `admin`), sekcja „Logowanie pracowników”: przełącznik „Wymagaj TOTP od wszystkich pracowników”
+- „Ustawienia logowania” (`/settings/login`, tylko `admin`), sekcja „Logowanie pracowników”: przełącznik „Wymagaj TOTP od wszystkich pracowników”
   z potwierdzeniem; włączenie ostrzega, że wyloguje wszystkich, także bieżącą sesję, i po sukcesie prowadzi do
   logowania; błąd zostawia przełącznik w stanie z odpowiedzi API z istniejącym komunikatem i ponowieniem.
 - Wzorce `admin-patterns` (listy, `ConfirmDialog`, fokus po akcji, blokada formularza do odpowiedzi).
@@ -182,10 +182,12 @@ kont nie zakłada ani nie zmienia.
 - E2E `staff-totp` (stos compose): konto demo z TOTP dostaje formularz OTP, zły kod jest odrzucony, dobry otwiera
   panel; `test-support` wchodzi bez formularza; konto `totp-setup` (bez TOTP i wyjątku) trafia na konfigurację, której
   test nie kończy.
-- E2E zarządzania: `admin` (z TOTP) nadaje i odbiera wyjątek kontu `totp-target` z pliku realmu i resetuje jego TOTP;
-  stan końcowy jest równy początkowemu, więc przebieg jest powtarzalny. Przełącznik globalny wylogowuje wszystkich,
-  więc jego E2E biegnie szeregowo, po pozostałych testach (projekt Playwright z zależnością), albo tylko w smoke
-  na k3d: rozstrzygnięcie w PR panelu według konfiguracji `e2e/`.
+- E2E zarządzania (`admin-staff-totp`): `totp-target` z pliku realmu sam konfiguruje TOTP przy logowaniu, `admin`
+  (z TOTP) widzi to na jego karcie, nadaje i odbiera mu wyjątek (odebranie kończy sesję `totp-target`: przeładowanie
+  pokazuje logowanie) i resetuje jego TOTP (kolejne logowanie wymaga konfiguracji). Stan początkowy (bez TOTP i wyjątku)
+  test ustawia przez API, więc przebieg przerwany w połowie nie psuje następnego.
+- Przełącznik globalny nie ma E2E: wylogowuje wszystkie sesje realmu, także sesje innych testów. Sprawdzają go testy
+  widoku „Ustawienia logowania” (Vitest), testy funkcjonalne API i smoke na k3d.
 - Smoke na k3d: migracja z `browser-otp`, drugi przebieg Joba bez zmian stanu, stan globalny zmieniony przez API
   przeżywa ponowny Job, T5, konta testowe, `otp-reset`, odnowienie po `logout-all`.
 
