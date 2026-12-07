@@ -81,7 +81,7 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
+            ['demo-data:stock '.$common, 'demo-data:invoices '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
             \array_slice($calls, 9),
             'The script does not verify the data.',
         );
@@ -252,8 +252,8 @@ final class GenerateDemoScriptTest extends TestCase
     public static function failingSteps(): iterable
     {
         // The steps of the main line; the photos and the read models (background steps) have tests of their own.
-        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
-        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
+        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.

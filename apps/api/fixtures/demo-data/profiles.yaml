@@ -9,7 +9,8 @@
 # verified by a run with the current generator: the peak of the run of medium without the content fields of the products
 # (the peak of the VM against the reading before the start, 20.52 GB; docs/reports/demo-load-medium-2026-11-19.md; server
 # and full extrapolated from it) plus the estimated growth from the brand, description, parameters, SKU and EAN of the
-# products, rounded up to a whole GB (docs/features/demo-data/spec.md, "Rozmiar i czas pól treści produktów").
+# products, plus the documents of the orders (invoicing_invoice with its indexes and the WAL of its step, measured on
+# medium), rounded up to a whole GB (docs/features/demo-data/spec.md, "Rozmiar i czas pól treści produktów").
 namespace: "8d3b6f1e-5a27-4c90-b1e4-7f02a96c35d8"
 partSize: 500
 profiles:
@@ -24,16 +25,18 @@ profiles:
     customers: 100000
     products: 1000000
     orders: 1000000
-    diskPeakGb: 23
+    diskPeakGb: 26
   server:
     staff: 500
     customers: 1000000
     products: 10000000
     orders: 10000000
-    diskPeakGb: 131
+    diskPeakGb: 153
+  # full passes the last invoice number of a series (999999, docs/features/invoicing/spec.md, D4) in the months of its
+  # peak: the documents step refuses before writing, so the profile needs a decision on the number format before use.
   full:
     staff: 500
     customers: 1000000
     products: 10000000
     orders: 50000000
-    diskPeakGb: 268
+    diskPeakGb: 347

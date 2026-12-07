@@ -38,8 +38,7 @@ final readonly class StockLoader
     public const int WINDOW_DAYS = 90;
     /** Of every 100 variants without orders in the window, this many have no stock. */
     public const int EMPTY_PERCENT = 8;
-    /** An order of the generator (alias `o`): its number index, the number less the first number, is from 0 to below the orders of the profile. */
-    private const string GENERATED = '(CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' >= 0 AND CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders)';
+    private const string GENERATED = Sql::GENERATED_ORDER;
 
     public function __construct(
         private Connection $connection,
@@ -86,7 +85,7 @@ final readonly class StockLoader
                 'CREATE TEMP TABLE demo_stock_event AS
                  SELECT x.*, sum(x.physical_delta) OVER w AS physical_running, sum(x.reserved_delta) OVER w AS reserved_running
                  FROM (
-                     SELECT e.*, '.self::uuidV7('e.occurred_at', 'k.h')." AS id
+                     SELECT e.*, '.Sql::uuidV7('e.occurred_at', 'k.h')." AS id
                      FROM (
                          SELECT variant_id, placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, quantity AS reserved_delta, reference FROM demo_stock_line
                          UNION ALL
@@ -118,7 +117,7 @@ final readonly class StockLoader
             // The opening receipt: the stock at the end and what the window committed.
             $openings = (int) $this->connection->executeStatement(
                 'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
-                 SELECT '.self::uuidV7('CAST(:start AS timestamptz)', 'k.h').", variant_id, 'receipt',
+                 SELECT '.Sql::uuidV7('CAST(:start AS timestamptz)', 'k.h').", variant_id, 'receipt',
                         greatest(peak, drawn) + committed, 0, greatest(peak, drawn) + committed, 0, NULL, NULL, 'opening:' || variant_id::text, 'seed', NULL, NULL, CAST(:start AS timestamptz)
                  FROM demo_stock_variant
                  CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':receipt:opening:' || variant_id::text) AS h) k
@@ -159,17 +158,5 @@ final readonly class StockLoader
             "SELECT setval('ordering_order_number_seq', greatest((SELECT last_value FROM ordering_order_number_seq), CAST(? AS bigint)), true)",
             [OrderNumber::FIRST + $context->profile->orders],
         ));
-    }
-
-    /**
-     * A UUID v7 in SQL: the milliseconds of the moment and 74 bits of the 32 hexadecimal digits of the hash.
-     */
-    private static function uuidV7(string $moment, string $hash): string
-    {
-        return \sprintf(
-            "CAST(lpad(to_hex(CAST(floor(extract(epoch FROM %1\$s) * 1000) AS bigint)), 12, '0') || '7' || substr(%2\$s, 1, 3) || substr('89ab', get_byte(decode(substr(%2\$s, 4, 2), 'hex'), 0) %% 4 + 1, 1) || substr(%2\$s, 6, 3) || substr(%2\$s, 9, 12) AS uuid)",
-            $moment,
-            $hash,
-        );
     }
 }

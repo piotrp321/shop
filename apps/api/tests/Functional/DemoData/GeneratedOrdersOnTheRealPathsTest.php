@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\DemoData;
 
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The generated orders and stock on the real paths of the shop (profile small): the order list of the panel with its
  * filters, the detail with the history and the payment, shipping and cancelling a generated paid order through the API
  * of the panel, the order history of a generated customer (a token whose sub is the generated account) with the payment
- * of an order, and the price and stock history of a variant. The anchor is the start of today (the API reads the real
+ * of an order, the invoice of a generated order shipped by staff after the documents of the generator, and the price
+ * and stock history of a variant. The anchor is the start of today (the API reads the real
  * clock); the steps run in the process of the test and its transaction.
  */
 final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
@@ -29,7 +32,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM ordering_order')), 'shop_test has orders that are not the ones of this test.');
 
         $anchor = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
-        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers'] as $step) {
+        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:order-numbers'] as $step) {
             $this->succeeds($step, ['--anchor' => $anchor->format(\DATE_ATOM)]);
         }
         $this->analyze();
@@ -68,6 +71,14 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         $shipped = $this->post('/api/v1/admin/orders/'.$this->text($paid[0]['id']).'/status-changes', ['transition' => 'ship', 'version' => $this->int($paid[0]['version']), 'note' => 'Kurier', 'trackingNumber' => null, 'lines' => null], TestTokenFactory::staff(['warehouse']));
         self::assertSame('shipped', $shipped['status']);
         self::assertSame('committed', $this->connection()->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$this->text($paid[0]['id'])]));
+        // Invoicing issues the invoice of the shipment (on the queue in the shop) after the generated ones of this month (none
+        // on its first hours, before the anchor).
+        $series = 'FV/'.new \DateTimeImmutable('now', new \DateTimeZone('Europe/Warsaw'))->format('Y/m');
+        $last = $this->int($this->connection()->fetchOne('SELECT coalesce(max(sequence), 0) FROM invoicing_invoice WHERE series = ?', [$series]));
+        $bus = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+        $bus->dispatch(new IssueInvoiceForOrder($this->text($paid[0]['id'])));
+        self::assertSame($series.'/'.str_pad((string) ($last + 1), 6, '0', \STR_PAD_LEFT), $this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE order_id = ? AND kind = 'VAT'", [$this->text($paid[0]['id'])]));
 
         $reservedBefore = $this->reservedOf($this->text($paid[1]['id']));
         $cancelled = $this->post('/api/v1/admin/orders/'.$this->text($paid[1]['id']).'/status-changes', ['transition' => 'cancel', 'version' => $this->int($paid[1]['version']), 'note' => 'Klient zrezygnował', 'trackingNumber' => null, 'lines' => null], TestTokenFactory::staff(['support']));

@@ -42,6 +42,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         'inventory_reservation' => 't.reservation_key',
         'inventory_reservation_line' => 't.reservation_key, t.variant_id',
         'inventory_stock_movement' => 't.id',
+        'invoicing_invoice' => 't.id',
     ];
     /** The random columns, left out of the checksum: the guest tokens and the idempotency keys. */
     private const array RANDOM_COLUMNS = [
@@ -69,7 +70,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testTheCatalogPriceOrderAndStockRowsAreTheSameWithOneThreeAndFourProcesses(): void
+    public function testTheCatalogPriceOrderStockAndInvoiceRowsAreTheSameWithOneThreeAndFourProcesses(): void
     {
         $sums = [];
         foreach ([1, 3, 4] as $processes) {
@@ -108,6 +109,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         }
         $this->await($running, $processes, 'orders');
         $this->runConsole(['demo-data:stock']);
+        $this->runConsole(['demo-data:invoices']);
         $this->runConsole(['demo-data:order-numbers']);
     }
 
@@ -150,7 +152,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
     private function empty(): void
     {
         $this->control->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code,
-            ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item');
+            ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
     }
 
     /**

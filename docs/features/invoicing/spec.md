@@ -307,7 +307,12 @@ Reset danych demo czyści tabele faktur:
 - `DbalInvoicingReset` (polecenie `invoicing:seed-demo` w `bin/seed-demo`, po zamówieniach);
 - lista tabel resetu w `infra/k8s/scripts/demo-data-lib.sh`.
 
-Seed lokalny ma kilka faktur, korektę całkowitą, częściową i korektę danych nabywcy.
+Seed lokalny (`make seed`) nie ma zamówień, więc nie ma też dokumentów. Lokalne dokumenty daje `make seed-scale
+PROFILE=small`; korekty częściowe i korekty danych nabywcy powstają w panelu i mają testy funkcjonalne.
+
+Seria, która przekroczyłaby 999999 (D4), kończy krok generatora błędem przed zapisem. Profil `full` (50 mln zamówień)
+przekracza ją w miesiącach szczytu, więc przed jego użyciem potrzebna jest decyzja o formacie numeru; serwer demo
+używa profilu `server`, który się mieści.
 
 ## Architektura
 
@@ -538,9 +543,10 @@ Indeksy na `invoicing_invoice`:
 
 Kwoty są w groszach, stawka w punktach bazowych.
 
-Szacunek dysku: około 1,2 KB na dokument z indeksami. Przy profilu `server` (10 mln zamówień, około 9 mln faktur
-i 0,4 mln korekt) to około 11 GB, a `diskPeakGb` rośnie ze 131 do około 145. Dysk worf.pl ma 193 GB. Przy `full`
-to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml`.
+Dysk: 1 455 B na dokument z indeksami (pomiar `medium` 2026-12-07: 977 681 dokumentów, 1,42 GB, i 1,92 GB WAL kroku).
+Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt) to około 14,2 GB tabeli i do 8 GB WAL
+(`max_wal_size`), więc `diskPeakGb` `server` rośnie ze 131 do 153 GB; dysk worf.pl ma 193 GB. Przy `full` tabela to około
+71 GB. Rachunek: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól treści produktów”.
 
 ## Wymagania
 

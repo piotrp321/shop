@@ -69,6 +69,33 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The lines of an order less its discount and with its delivery are not its total: '.$number);
     }
 
+    public function testItListsAShippedOrderWithoutItsInvoice(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY number LIMIT 1'));
+        $this->connection()->executeStatement('UPDATE invoicing_invoice SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE order_number = ?', [$number]);
+
+        $this->assertViolation('A shipped order of the generator has no single invoice of its total (orders): '.$number);
+    }
+
+    public function testItListsAReturnedOrderWithoutItsCorrection(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order WHERE returned_at IS NOT NULL ORDER BY number DESC LIMIT 1'));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET correction_kind = 'zero' WHERE order_number = ? AND kind = 'KOR'", [$number]);
+
+        $this->assertViolation('A returned order of the generator has no correction of its return (orders): '.$number);
+    }
+
+    public function testItListsASeriesWithAGap(): void
+    {
+        $this->allSteps();
+        $series = $this->text($this->connection()->fetchOne("SELECT series FROM invoicing_invoice WHERE kind = 'VAT' GROUP BY series HAVING count(*) > 3 ORDER BY series LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET sequence = sequence + 1, number = series || '/' || lpad((sequence + 1)::text, 6, '0') WHERE series = ? AND sequence = (SELECT max(sequence) FROM invoicing_invoice WHERE series = ?)", [$series, $series]);
+
+        $this->assertViolation('A series of documents has a gap, a repeated number or a number not of its series and sequence (series): '.$series);
+    }
+
     public function testAnOrderWithItsDeliveryInItsTotalsPasses(): void
     {
         $this->allSteps();
