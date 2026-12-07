@@ -1,7 +1,7 @@
 # WAREHOUSES: wiele magazynów w Inventory
 
-Issue: #684. Punkt 5 „Zakresu po MVP” w `docs/vision.md`. Obecny model stanów: `docs/features/inventory/spec.md`.
-Ta specyfikacja opisuje tylko to, co się zmienia. Po wdrożeniu zostaje scalona z `inventory/spec.md`.
+Issue: #684. Punkt 5 „Zakresu po MVP” w `docs/vision.md`. Sumy stanu, rezerwacja, historia i ich odczyty:
+`docs/features/inventory/spec.md`; ten dokument opisuje magazyny, stan w każdym z nich, plan pobrania i wysyłkę.
 
 Decyzje D1–D7 przyjął właściciel 2026-12-06 (D3: wariant B), z uwagami: rezerwacja i zwolnienie bez dodatkowych
 zapytań, jasne miejsce, w którym pracownik widzi magazyny wysyłki, przesunięcia poza zakresem, prostsza i bezpieczna
@@ -32,7 +32,7 @@ Poza zakresem (dopiero osobna potrzeba):
 - usuwanie i wyłączanie magazynu;
 - import CSV stanów (drugi etap #772: dostanie kolumnę magazynu, gdy powstanie).
 
-## Stan obecny (sprawdzony w kodzie)
+## Kontekst w kodzie
 
 - **Agregat.** `StockItem` jest per wariant (`inventory_stock_item`, PK `variant_id`), z polami `physical`, `reserved`
   i `version`. Blokada wiersza `lockMany`, rosnąco po `variant_id`, szereguje przyjęcie, korektę, rezerwację,
@@ -46,13 +46,14 @@ Poza zakresem (dopiero osobna potrzeba):
   - `StockLevelChanged` (unieważnienie cache i indeksu).
 - **Kto pisze stan z pominięciem agregatu:**
   - generator danych demo (`DemoData/Orders/StockLoader`, sprawdza go `OrdersVerifier`);
-  - pomiar (`infra/k8s/scripts/load.sh`, `UPDATE` stanu);
+  - pomiar (`infra/k8s/scripts/load.sh`, `UPDATE` sumy i wiersza magazynu, X4);
   - fikstury testów: `tests/Integration/Inventory/StockFixture.php` (używa jej ok. 40 plików, także testy Ordering
     i Cart) i `UPDATE inventory_stock_item` w testach Cart i `WriteProductEndpointsTest`.
 - **Rezerwacja.** `inventory_reservation_line` ma PK `(reservation_key, variant_id)`, bez magazynu. Port Ordering
-  (`ReserveStock`, `ReleaseReservation`, `CommitReservation`) przekazuje tylko wariant i ilość. Przejścia rezerwacji
+  (`ReserveStock`, `ReleaseReservation`) przekazuje tylko wariant i ilość, `CommitReservation` także plan pobrania
+  (R6). Przejścia rezerwacji
   blokują najpierw wiersz rezerwacji, potem stany (`ReservationTransitionHandler`).
-- **Przyjęcie zwrotu na stan (#1212).** Działa przez `ReceiveStock::byStaff` z kluczem `return:<orderId>:<variantId>`
+- **Przyjęcie zwrotu na stan (#1212).** Działa przez `ReceiveStock::byStaff` z magazynem (Z1) i kluczem `return:<orderId>:<variantId>`
   (`CommandBusReturnedStock`; `docs/features/order-management/spec.md`, P4).
 - **Przyjęcie przez API panelu** wołają też `load/shop.js`, `load/writes.js` i `e2e/tests/product-data.spec.ts`.
 
