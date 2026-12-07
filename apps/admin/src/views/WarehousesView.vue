@@ -113,7 +113,7 @@ function submit(draft: { code: string; name: string; priority: number }) {
         <template #cell-name="{ row }">
           <span
             data-testid="warehouse-name"
-            class="break-words"
+            class="wrap-anywhere"
           >{{ row.name }}</span>
         </template>
         <template #cell-priority="{ row }">

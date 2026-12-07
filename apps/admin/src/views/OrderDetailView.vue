@@ -1143,6 +1143,7 @@ function statusName(status: string | undefined): string {
                   v-for="part in line.warehouses"
                   :key="part.warehouseId"
                   data-testid="picking-plan-warehouse"
+                  class="wrap-anywhere"
                 >
                   {{ part.code }} — {{ part.name }}: <span class="tabular-nums">{{ part.quantity }} szt.</span>
                 </li>
