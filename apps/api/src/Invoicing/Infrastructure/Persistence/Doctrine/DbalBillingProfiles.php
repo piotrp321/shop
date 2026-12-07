@@ -11,9 +11,9 @@ use Doctrine\DBAL\Types\Types;
 
 /**
  * invoicing_billing_profile through DBAL (BillingProfileRecord only defines the schema): each write is one
- * `INSERT … ON CONFLICT … DO UPDATE … WHERE updated_at <= :at`, so concurrent writes of one customer wait for each
- * other's row instead of failing on its key, and a write older than the row changes nothing. A removal is the row
- * without its details.
+ * `INSERT … ON CONFLICT … DO UPDATE … WHERE updated_at <= :at` (`<` for an order, so the account wins a tie of the
+ * same second), so concurrent writes of one customer wait for each other's row instead of failing on its key, and a
+ * write older than the row changes nothing. A removal is the row without its details.
  */
 final readonly class DbalBillingProfiles implements BillingProfileRepository
 {
@@ -37,22 +37,30 @@ final readonly class DbalBillingProfiles implements BillingProfileRepository
 
     public function remember(string $customerId, BillingProfile $profile, \DateTimeImmutable $at): void
     {
-        $this->write($customerId, $profile, $at);
+        $this->write($customerId, $profile, $at, '<=');
+    }
+
+    public function rememberOrder(string $customerId, BillingProfile $profile, \DateTimeImmutable $placedAt): void
+    {
+        $this->write($customerId, $profile, $placedAt, '<');
     }
 
     public function forget(string $customerId, \DateTimeImmutable $at): void
     {
-        $this->write($customerId, null, $at);
+        $this->write($customerId, null, $at, '<=');
     }
 
-    private function write(string $customerId, ?BillingProfile $profile, \DateTimeImmutable $at): void
+    /**
+     * @param '<'|'<=' $older how the moment of the row compares to the write that replaces it
+     */
+    private function write(string $customerId, ?BillingProfile $profile, \DateTimeImmutable $at, string $older): void
     {
         $this->connection->executeStatement(
             'INSERT INTO invoicing_billing_profile AS p (customer_id, type, name, nip, street, postal_code, city, updated_at)
              VALUES (:customer, :type, :name, :nip, :street, :postal_code, :city, :at)
              ON CONFLICT (customer_id) DO UPDATE SET type = EXCLUDED.type, name = EXCLUDED.name, nip = EXCLUDED.nip, street = EXCLUDED.street,
                  postal_code = EXCLUDED.postal_code, city = EXCLUDED.city, updated_at = EXCLUDED.updated_at
-             WHERE p.updated_at <= EXCLUDED.updated_at',
+             WHERE p.updated_at '.$older.' EXCLUDED.updated_at',
             [
                 'customer' => $customerId,
                 'type' => $profile?->type,

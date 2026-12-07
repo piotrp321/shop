@@ -368,7 +368,7 @@ w `deptrac.yaml` zmieniają się w tym samym PR.
 |---|---|---|
 | `OrderShipped` → `IssueInvoiceForOrder` | handler na kopii zdarzenia w `notifications`, więc zaległość `events` nie opóźnia dokumentu | idempotencja ze stanu |
 | `OrderReturned` → `CorrectInvoiceForReturn` | jw. | jw. |
-| `OrderPlaced` → `RememberBillingDetails` | handler na `events`; czyta zamówienie przez `GetOrderForInvoice` i zapisuje jego inne dane do faktury (klient z kontem, dane nieusunięte) jako zapamiętane dane | zapis z czasem złożenia zamówienia wygrywa tylko z wierszem nie nowszym, więc ostatnie zamówienie wygrywa w dowolnej kolejności zdarzeń, ponowienie zapisuje to samo, a spóźnione zamówienie nie cofa zmiany ani usunięcia z konta |
+| `OrderPlaced` → `RememberBillingDetails` | handler na `events`; czyta zamówienie przez `GetOrderForInvoice` i zapisuje jego inne dane do faktury (klient z kontem, dane nieusunięte) jako zapamiętane dane | zapis z czasem złożenia zamówienia wygrywa tylko z wierszem nie nowszym, więc ostatnie zamówienie wygrywa w dowolnej kolejności zdarzeń, ponowienie niczego nie zmienia, a spóźnione zamówienie nie cofa zmiany ani usunięcia z konta |
 | korekta danych nabywcy | polecenie panelu `CorrectInvoiceBuyer` | jw., blokada zamówienia |
 | zapis dokumentu | jedna transakcja `command.bus`: blokada zamówienia, odczyt `GetOrderForInvoice` i ustawień, blokady serii, numer, zapis, `InvoiceIssued` w outboxie | dokument i zdarzenie razem albo wcale |
 | `InvoiceIssued` → e-mail z PDF | `notifications`, raz (znacznik z dzierżawą, wspólny mechanizm z Ordering) | ponowienie nie wysyła drugi raz |
@@ -445,7 +445,8 @@ Pliki:
 - typ, nazwa, NIP, ulica, kod pocztowy, miejscowość (kraj zawsze PL);
 - `updated_at`: czas złożenia zamówienia albo zmiany w koncie.
 
-Każdy zapis to jeden `INSERT … ON CONFLICT … DO UPDATE … WHERE updated_at <= nowy`. Usunięcie w koncie zostawia
+Każdy zapis to jeden `INSERT … ON CONFLICT … DO UPDATE … WHERE updated_at <= nowy` (dla zamówienia `<`, bo czasy
+mają pełne sekundy i przy remisie wygrywa konto). Usunięcie w koncie zostawia
 wiersz z samym `customer_id` i `updated_at` (wszystkie dane `NULL`), więc nic osobowego nie zostaje, a zamówienie
 złożone przed usunięciem i obsłużone po nim nie przywraca danych. `GET` bez danych (także po usunięciu) to 404.
 

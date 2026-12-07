@@ -63,6 +63,20 @@ final class RememberBillingDetailsTest extends KernelTestCase
         self::assertSame([null, null, null, null, null, null], array_values(array_diff_key($this->rows()[0], ['customer_id' => true, 'updated_at' => true])), 'nothing personal is left after the removal');
     }
 
+    public function testTheAccountWinsAnOrderPlacedInTheSameSecond(): void
+    {
+        // Both moments are whole seconds: a removal right after the placement has the same one.
+        $orderId = $this->order(self::COMPANY, '2026-12-01 10:00:00+00');
+        $this->profiles()->forget(self::CUSTOMER, new \DateTimeImmutable('2026-12-01 10:00:00+00'));
+
+        $this->placed($orderId);
+        self::assertNull($this->profiles()->find(self::CUSTOMER));
+
+        $this->profiles()->remember(self::CUSTOMER, BillingProfile::of('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:00+00'));
+        $this->placed($orderId);
+        self::assertSame('Ewa Konto', $this->profiles()->find(self::CUSTOMER)?->name);
+    }
+
     public function testAGuestAnOrderWithoutOtherDetailsAnOrderWithRemovedDataAndAnUnknownOneRememberNothing(): void
     {
         $this->profiles()->remember(self::CUSTOMER, BillingProfile::of('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-11-01 10:00:00+00'));
