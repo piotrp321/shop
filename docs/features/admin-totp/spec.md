@@ -173,7 +173,7 @@ kont nie zakłada ani nie zmienia.
   Pythona, hasło z `secretKeyRef`, token przekazany k6 przez wolumen `emptyDir`; `ADMIN_REFRESH_TOKEN` znika.
   Strony Keycloaka wskazują jego adres publiczny (`KC_HOSTNAME`, ciasteczka `Secure`), więc logowanie w podzie wysyła
   każde żądanie do tego adresu na `http://keycloak:8080` z nagłówkiem `Host` adresu publicznego (`--keycloak-via`; adresy
-  z Deploymentu `api`), bez przejścia przez Traefik i Cloudflare; do potwierdzenia na k3d. Z hosta wobec serwera
+  z Deploymentu `api`), bez przejścia przez Traefik i Cloudflare (smoke na k3d loguje się tak z poda `smoke-tools`). Z hosta wobec serwera
   (`writes.sh`, profilowanie): `make -C infra/k8s staff-token TOKEN_FILE=<plik poza repo>` czyta hasło z Secretu klastra
   (`KUBE_DIR`) do zmiennej procesu, nie wypisuje go i zapisuje sesję z prawami 0600; ręczne kopiowanie tokenu
   z przeglądarki znika z `load/README.md`.
