@@ -1267,6 +1267,38 @@ describe("OrderDetailView", () => {
       expect(text("conflict")).toBe("Plan kompletacji się zmienił. Wczytaliśmy aktualny plan – sprawdź go i wyślij ponownie.");
       expect(planReads()).toBeGreaterThan(readsBefore);
     });
+
+    it("blocks the shipment with the old plan while the plan is read again after the conflict", async () => {
+      serve(order());
+      wrapper = await mountView();
+      mocks.post.mockResolvedValue({
+        data: undefined,
+        error: { type: "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed", status: 409, detail: "Plan kompletacji się zmienił. Odśwież zamówienie." },
+        response: { status: 409 },
+      });
+      servePlan("pending");
+
+      await wrapper.get("[data-testid=action-ship]").trigger("click");
+      await flushPromises();
+      await page().get("[data-testid=change-dialog] [data-testid=change-submit]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeDefined();
+    });
+
+    it("„Spróbuj ponownie” leaves the focus on the heading of the plan, not on the body", async () => {
+      servePlan(503);
+      serve(order());
+      wrapper = await mountView();
+      servePlan(PLAN_LINES);
+
+      const retry = wrapper.get("[data-testid=picking-plan-retry]");
+      (retry.element as HTMLElement).focus();
+      await retry.trigger("click");
+      await flushPromises();
+
+      expect(document.activeElement?.textContent?.trim()).toBe("Kompletacja");
+    });
   });
 
   describe("a save in flight", () => {
@@ -1726,6 +1758,25 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).not.toHaveBeenCalled();
       expect(dialog("restock-warehouse-error").text()).toBe("Wybierz magazyn, na który wraca towar.");
+      expect(document.activeElement).toBe(page().get("[data-testid=change-dialog] #restock-warehouse").element);
+    });
+
+    it("„Spróbuj ponownie” of the warehouses moves the focus to the field „Magazyn”, not to the body", async () => {
+      serve(returned());
+      const served = mocks.get.getMockImplementation()!;
+      let failing = true;
+      mocks.get.mockImplementation(async (path: string, ...rest: unknown[]) =>
+        path === WAREHOUSES && failing ? { data: undefined, response: { status: 503 } } : served(path, ...rest),
+      );
+      wrapper = await mountView();
+      await openRestock();
+      failing = false;
+
+      const retry = page().get("[data-testid=change-dialog] [data-testid=restock-warehouses-error] button");
+      (retry.element as HTMLElement).focus();
+      await retry.trigger("click");
+      await flushPromises();
+
       expect(document.activeElement).toBe(page().get("[data-testid=change-dialog] #restock-warehouse").element);
     });
 

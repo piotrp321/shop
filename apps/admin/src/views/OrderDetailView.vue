@@ -76,7 +76,8 @@ const {
   () => order.value?.status === "paid",
   () => order.value?.version ?? null,
 );
-const planBlocksShipment = computed(() => picking.value === null);
+// While the plan is read again (after a conflict, a new version or „Spróbuj ponownie”) the old one is not sent.
+const planBlocksShipment = computed(() => picking.value === null || planLoading.value);
 function lineName(variantId: string): string {
   const line = order.value?.lines.find((candidate) => candidate.variantId === variantId);
   if (line === undefined) {
@@ -107,6 +108,7 @@ watch(
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
 const historyCard = ref<InstanceType<typeof FormSection> | null>(null);
+const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
 // The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
@@ -314,6 +316,20 @@ function open(next: Pending, trigger: EventTarget | null): void {
   if (next.kind === "restock") {
     void loadRestockWarehouses();
   }
+}
+
+// „Spróbuj ponownie” of the plan and of the warehouses: the button goes while the list is read, so the focus goes back
+// to it when the read failed again, else to the heading of the plan or to the field „Magazyn” (never to the body).
+async function retryPlan(): Promise<void> {
+  await reloadPlan();
+  await nextTick();
+  focusAfterAction(document.getElementById("picking-plan-retry"), planCard.value?.heading ?? null);
+}
+
+async function retryRestockWarehouses(): Promise<void> {
+  await loadRestockWarehouses();
+  await nextTick();
+  focusAfterAction(document.getElementById("restock-warehouses-retry"), document.getElementById("restock-warehouse"));
 }
 
 async function loadRestockWarehouses(): Promise<void> {
@@ -1075,6 +1091,7 @@ function statusName(status: string | undefined): string {
 
         <FormSection
           v-if="order.status === 'paid'"
+          ref="planCard"
           title="Kompletacja"
           data-testid="picking-plan"
         >
@@ -1094,11 +1111,12 @@ function statusName(status: string | undefined): string {
             <AlertDescription class="flex flex-wrap items-center gap-2">
               {{ planError }}
               <Button
+                id="picking-plan-retry"
                 type="button"
                 variant="outline"
                 size="sm"
                 data-testid="picking-plan-retry"
-                @click="reloadPlan()"
+                @click="retryPlan()"
               >
                 Spróbuj ponownie
               </Button>
@@ -1416,10 +1434,11 @@ function statusName(status: string | undefined): string {
             >
               {{ warehouses.error.value }}
               <Button
+                id="restock-warehouses-retry"
                 type="button"
                 variant="outline"
                 size="sm"
-                @click="loadRestockWarehouses()"
+                @click="retryRestockWarehouses()"
               >
                 Spróbuj ponownie
               </Button>
