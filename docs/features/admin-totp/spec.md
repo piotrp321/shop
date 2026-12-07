@@ -111,7 +111,8 @@ kont nie zakłada ani nie zmienia.
   stan „wyłączony”, błąd ostatniego tylko sesje z tych sekund; żądanie włączenia przy stanie włączonym wykonuje te
   same kroki, więc ponowienie po błędzie jest zwykłym ponownym wysłaniem. Wyłączenie: `DISABLED`. Odczyt stanu
   sprawdza, że przypięty jest bieżący alias przepływu (`browser-totp`) o oczekiwanym kształcie; inaczej API zgłasza stan nieznany
-  (problem 503 z opisem), a panel pokazuje błąd zamiast przełącznika.
+  (problem 503 typu `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`, bez `detail`; różnica jest
+  w logu), a panel pokazuje błąd zamiast przełącznika.
 - Uprawnienia (T9, W4): rola `admin`, bez dodatkowych warunków.
 - Log operacji (T10) przez istniejący logger API.
 

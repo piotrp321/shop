@@ -36,6 +36,7 @@ final class StaffSecurityOperationsTest extends TestCase
     protected function setUp(): void
     {
         $this->directory = new InMemoryStaffDirectory();
+        $this->directory->reset();
         $this->directory->add(new StaffAccount(self::TARGET, 'jan', 'Jan', 'Nowak', 'jan@example.com', true, ['support'], true, false, false));
         $this->logger = new SpyLogger();
     }

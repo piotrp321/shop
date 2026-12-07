@@ -15,51 +15,68 @@ use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
  * The staff accounts and the login policy of the realm backoffice in memory: the ports of the staff module in the
  * tests (config/services.yaml, when@test), which never reach the Keycloak of the stack. Records every call in order
  * (the operation and its account) and fails a chosen one with the outage of Keycloak, so a test can check the order
- * of the steps and what a failure in the middle leaves.
+ * of the steps and what a failure in the middle leaves. The state is the process's, not the instance's: a functional
+ * test sends requests to rebooted kernels, each with its own instance, so a test calls reset() first.
  */
 final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
 {
     /** @var array<string, StaffAccount> */
-    private array $accounts = [];
-    private bool $totpRequired = true;
+    private static array $accounts = [];
+    private static bool $required = true;
     /** @var list<string> */
-    public array $calls = [];
-    private ?string $failing = null;
-    private int $failingFrom = 1;
+    private static array $recorded = [];
+    private static ?string $failing = null;
+    private static int $failingFrom = 1;
+    private static ?\Throwable $failure = null;
     /** @var array<string, int> */
-    private array $counts = [];
+    private static array $counts = [];
+
+    /** @var list<string> the calls in order, e.g. `requireTotp true`, `endSessionsOf <id>` */
+    public array $calls {
+        get => self::$recorded;
+        set {
+            self::$recorded = $value;
+        }
+    }
 
     public function add(StaffAccount $account): void
     {
-        $this->accounts[$account->id] = $account;
+        self::$accounts[$account->id] = $account;
     }
 
     /**
      * The calls named so (e.g. `endAllSessions`, `requireTotp`, `*` for any), from the given one on, fail like an
-     * unreachable Keycloak.
+     * unreachable Keycloak, or with the given failure.
      */
-    public function failOn(?string $call, int $from = 1): void
+    public function failOn(?string $call, int $from = 1, ?\Throwable $failure = null): void
     {
-        $this->failing = $call;
-        $this->failingFrom = $from;
-        $this->counts = [];
+        self::$failing = $call;
+        self::$failingFrom = $from;
+        self::$failure = $failure;
+        self::$counts = [];
     }
 
     public function reset(): void
     {
-        $this->accounts = [];
-        $this->totpRequired = true;
-        $this->calls = [];
-        $this->failing = null;
-        $this->counts = [];
+        self::$accounts = [];
+        self::$required = true;
+        self::$recorded = [];
+        self::$failing = null;
+        self::$failingFrom = 1;
+        self::$failure = null;
+        self::$counts = [];
     }
 
     public function page(?string $search, int $first, int $max): StaffAccountPage
     {
         $this->call('page');
         $matching = array_values(array_filter(
-            $this->accounts,
-            static fn (StaffAccount $account): bool => null === $search || str_contains($account->username, mb_strtolower($search)),
+            self::$accounts,
+            // As Keycloak: a part of the login, the names or the e-mail, without regard to case.
+            static fn (StaffAccount $account): bool => null === $search || [] !== array_filter(
+                [$account->username, $account->firstName, $account->lastName, $account->email],
+                static fn (?string $text): bool => null !== $text && str_contains(mb_strtolower($text), mb_strtolower($search)),
+            ),
         ));
         usort($matching, static fn (StaffAccount $a, StaffAccount $b): int => $a->username <=> $b->username);
 
@@ -70,7 +87,7 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
     {
         $this->call('find');
 
-        return $this->accounts[$id] ?? throw new StaffAccountNotFound();
+        return self::$accounts[$id] ?? throw new StaffAccountNotFound();
     }
 
     public function grantTotpExemption(string $id): void
@@ -94,20 +111,20 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
     public function endSessionsOf(string $id): void
     {
         $this->call('endSessionsOf', $id);
-        isset($this->accounts[$id]) || throw new StaffAccountNotFound();
+        isset(self::$accounts[$id]) || throw new StaffAccountNotFound();
     }
 
     public function totpRequired(): bool
     {
         $this->call('totpRequired');
 
-        return $this->totpRequired;
+        return self::$required;
     }
 
     public function requireTotp(bool $required): void
     {
         $this->call('requireTotp', $required ? 'true' : 'false');
-        $this->totpRequired = $required;
+        self::$required = $required;
     }
 
     public function endAllSessions(): void
@@ -117,17 +134,17 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
 
     private function call(string $name, ?string $argument = null): void
     {
-        $this->calls[] = null === $argument ? $name : $name.' '.$argument;
-        $count = $this->counts[$name] = ($this->counts[$name] ?? 0) + 1;
-        if (($name === $this->failing || '*' === $this->failing) && $count >= $this->failingFrom) {
-            throw new StaffDirectoryUnavailable('Keycloak of the test does not answer.');
+        self::$recorded[] = null === $argument ? $name : $name.' '.$argument;
+        $count = self::$counts[$name] = (self::$counts[$name] ?? 0) + 1;
+        if ((self::$failing === $name || '*' === self::$failing) && $count >= self::$failingFrom) {
+            throw self::$failure ?? new StaffDirectoryUnavailable('Keycloak of the test does not answer.');
         }
     }
 
     private function change(string $id, ?bool $totpExempt = null, ?bool $totpConfigured = null): void
     {
-        $account = $this->accounts[$id] ?? throw new StaffAccountNotFound();
-        $this->accounts[$id] = new StaffAccount(
+        $account = self::$accounts[$id] ?? throw new StaffAccountNotFound();
+        self::$accounts[$id] = new StaffAccount(
             $account->id,
             $account->username,
             $account->firstName,
