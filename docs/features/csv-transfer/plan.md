@@ -6,7 +6,7 @@ Po zakończeniu funkcji plan zostaje usunięty.
 
 | Etap | Zakres | Zależy od | Stan |
 |---|---|---|---|
-| 1 | **Workery (W1, D1).** Podział `worker-commands` na `worker-payments`, `worker-scheduled` i `worker-jobs` w compose i chartcie (repliki, zasoby, sondy, budżet węzła), testy workloadów, `async-reliability/spec.md`. | — | do zrobienia |
+| 1 | **Workery (W1, D1).** Podział `worker-commands` na `worker-payments`, `worker-scheduled` i `worker-jobs` w compose i chartcie (repliki, zasoby, sondy, budżet węzła), testy workloadów, `async-reliability/spec.md`. | — | zrobione |
 | 2 | **Eksperymenty i pomiar** (założenia 1–4 i 7; 5 i 6 idą w etapie 5): Garage multipart, sumy kontrolne, CORS i `Range`, adresy podpisane przez Traefika (k3d), PIT. Wyniki w sekcji „Pomiar” specyfikacji. | — | zrobione |
 | 3 | **Eksport asynchroniczny.**<br>- Host `files.<domena>` (S1, ingress, compose, runbook: rekord DNS i reguła cache robi użytkownik), buckety z CORS, adresy podpisane i audyt (S2–S5).<br>- Tabele i łańcuch eksportu, endpointy zadań, uprawnienia U1–U3 i purge R2–R3.<br>- Zakładka „Eksporty”.<br>- Przeniesienie czterech istniejących eksportów (produkty w formacie I5, ceny, stany, zamówienia) na zadania i usunięcie `CsvDownload` oraz synchronicznych tras.<br>- E2E na stosie. | 1, 2 | do zrobienia |
 | 4 | **Eksport pozostałych gridów:** klienci, zwroty płatności, promocje, kody rabatowe, metody dostawy (kolumny dopisane do tabeli w specyfikacji) i test kompletności E1. | 3 | do zrobienia |

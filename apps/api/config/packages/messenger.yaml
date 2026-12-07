@@ -153,7 +153,7 @@ framework:
                     multiplier: 3
             # The finalization of a run (FinalizeSearchRebuild), written in the transaction that moves the run to
             # `finalizing`, on the same connection: it exists exactly when the move was committed. Consumed by
-            # worker-indexing before `indexing`, never by worker-commands, whose commands a finalization of minutes
+            # worker-indexing before `indexing`, never by the workers of the commands, which a finalization of minutes
             # would hold up. redeliver_timeout is above the longest stage (the refresh and count of verify, the deletion
             # of an index of millions of documents); every stage is idempotent, so a second delivery is harmless.
             indexing_finalize:
