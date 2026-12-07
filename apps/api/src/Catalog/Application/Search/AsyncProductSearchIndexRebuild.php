@@ -105,28 +105,6 @@ final readonly class AsyncProductSearchIndexRebuild
     }
 
     /**
-     * After a restore of the database from a backup (no worker runs, the queues were purged): the run the backup holds
-     * is aborted at whatever stage it was, its messages left in the database do nothing any more (a batch and the
-     * finalization act only on a run that is not final), and its new index is deleted unless the alias points to it.
-     *
-     * @return AbortOutcome|null null when no run is active
-     */
-    public function abortAfterRestore(): ?AbortOutcome
-    {
-        $run = $this->runs->active(self::DOCUMENT_TYPE);
-        if (null === $run) {
-            return null;
-        }
-        $failure = 'Aborted after a restore of the database from a backup.';
-        if (!$this->runs->move($run->id, SearchRebuildStatus::active(), SearchRebuildStatus::Aborted, $this->clock->now(), $failure)) {
-            return AbortOutcome::refused(\sprintf('The run %s ended meanwhile; nothing was aborted.', $run->id));
-        }
-        $report = $this->switch->discard($run->targetIndex, RebuildReport::failed($failure));
-
-        return AbortOutcome::aborted($run->id, $run->targetIndex, $report->warnings);
-    }
-
-    /**
      * Sends the finalization of the active run again from its saved stage, when the run is in its finalization (its
      * message lost, e.g. removed from failed).
      *

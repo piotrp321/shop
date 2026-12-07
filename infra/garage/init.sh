@@ -37,8 +37,7 @@ for bucket in $BUCKETS; do
     g bucket create "$bucket"
   fi
   g bucket allow --read --write --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID"
-  # The sitemaps are public: Varnish reads them through the web endpoint (port 3902). Only when the bucket is
-  # in the list: the backup Garage of the smoke test reuses this script with BUCKETS="restic".
+  # The sitemaps are public: Varnish reads them through the web endpoint (port 3902).
   case "$bucket" in sitemaps) g bucket website --allow "$bucket" ;; esac
 done
 

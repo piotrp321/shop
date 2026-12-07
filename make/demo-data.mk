@@ -55,7 +55,7 @@ seed-scale:
 
 # Reconciles the generated staff and customer accounts in Keycloak with PROFILE (demo-data:accounts; the separate operation,
 # `seed-scale` does not run it): run it when the account set changes (another profile, seed or version of the generator, a new or
-# restored Keycloak). It logs in to the Keycloak of the stack as its administrator (the api container has KC_BOOTSTRAP_ADMIN_PASSWORD
+# reset Keycloak). It logs in to the Keycloak of the stack as its administrator (the api container has KC_BOOTSTRAP_ADMIN_PASSWORD
 # from .env.local) and changes only the accounts of the group demo-data-generated in the realms shop and backoffice (`make seed`
 # leaves them).
 seed-accounts:

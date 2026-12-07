@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate accounts open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -19,17 +19,13 @@ check:
 # branch, runs for main cancelled, steps of deploy.yml without pipefail,
 # the two deploy branches pushed without --atomic, no check of the render before the push, a short digest accepted by
 # the images values generator, a workflow that deletes package versions, the certificate of Sealed Secrets ignored by git,
-# deploy.yml missing, a backup repository without its password, the backup CronJob without concurrencyPolicy Forbid, the
-# backup script that takes any access error for a missing repository, the verification of the
-# backups that takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
-# reaches the production Postgres, seal-secrets that asks for the backup password again, restore
-# going on without tak, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
+# deploy.yml missing, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
 # Secrets, with the RBAC of the chart of the operator, a Role of the operator that changes RBAC objects, the operator watching the whole
 # cluster, the Alloy resource making its own RBAC, with the cluster events not masked like the logs of the pods, collecting the logs of Mailpit, a chart of the monitoring
 # without a digest in monitoring-render.sh or with another one, stages that Alloy rejects, without the admission policy on the access to the
 # host or the binding of the policy on the tokens, a policy that only warns or fails open, the policies in the wave of the workloads,
 # node-exporter known by its labels, the operator with DaemonSets or changing the Deployment of kube-state-metrics, Alloy with the proxy
-# of the nodes, the token of Alloy given to a group of service accounts, BackupMissing and RateLimitsOff without the absent for a metric that is gone, NodeDiskFull
+# of the nodes, the token of Alloy given to a group of service accounts, RateLimitsOff without the absent for a metric that is gone, NodeDiskFull
 # firing at exactly 85 percent, an alert rule that PromQL cannot parse, a demo-data CronJob that is not suspended (also only in prod),
 # its script without the check of DEMO_DATA_CONFIRM, without the space guard or stopping only the generator and not its process group,
 # a load CronJob that is not suspended, a reindex CronJob that is not suspended, make reindex going on without tak, a transport of
@@ -43,12 +39,7 @@ selftest:
 
 # The smoke test on an empty k3d cluster with the production images built here (a few minutes; the first run pulls
 # the images of the services). The images of each revision are checked in the node after the import and imported again
-# when missing (scripts/import-images.sh). After create-admin it makes a backup: a Garage of its own in the namespace smoke-backup holds the
-# restic repository, a Job from the CronJob backup runs, and the snapshot nightly (both dumps, the objects, the manifest) is
-# checked; the time of that phase is printed. Then the restore on an empty cluster: the namespace shop is deleted with its volumes,
-# the chart installed again and make restore brings the snapshot back (checked: the administrator, the customer, the numbers of
-# products and orders, an image, the search, the snapshot pre-restore), and refuses a snapshot newer than the code; the later
-# phases run on the restored cluster. The last phase runs scripts/generate.sh PROFILE=small (make generate with tak; it neither closes
+# when missing (scripts/import-images.sh). The last phase runs scripts/generate.sh PROFILE=small (make generate with tak; it neither closes
 # nor opens the shop; no photo pool, no Argo CD) under traffic through the ingress that must all get 200, checks the Job demo-data-run,
 # the numbers (of the seed and of the profile) and that the rule shop-closed is absent, then runs make close and make open on their
 # own (the shop must answer closed after the first and open after the second). Between the upgrades it runs make reindex (without tak no Job; with it the
@@ -131,16 +122,6 @@ create-admin:
 otp-remove:
 	sh scripts/otp-remove.sh "$(LOGIN)"
 
-# Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
-# SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD
-# is synchronizing shop, or the snapshot has a migration that the deployed code does not know; says what it will do and asks for
-# the word tak; makes a backup pre-restore first (its failure stops it without changes; PRE_RESTORE=skip makes none), stops
-# Argo CD (root, then shop), the CronJobs and api, the workers, store and keycloak, restores the data, runs migrate, keycloak-config,
-# the reindex and purge-caches again and brings everything back. A failure leaves the applications off and says at which step
-# and which pre-restore snapshot (infra/k8s/README.md). KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-restore:
-	SNAPSHOT="$(SNAPSHOT)" PRE_RESTORE="$(PRE_RESTORE)" sh scripts/restore.sh
-
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
 # the conversation that names the operation, the host and the profile. Checks without changes (the CronJob demo-data is suspended, no active
@@ -213,17 +194,11 @@ profiler-forward:
 reindex:
 	sh scripts/reindex.sh
 
-# The snapshots of the repository of the backups (identifier, time, host, tags, revision), the oldest first; only reads:
-# make -C infra/k8s backups. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-backups:
-	sh scripts/backups.sh
-
 # Encrypts the secrets of the environment with the certificate of the controller (environments/prod/sealed-secrets.pem) into
-# environments/prod/secrets: make -C infra/k8s seal-secrets [WHAT="shop brevo tls backup grafana"]. shop: the missing keys
-# of infra/scripts/init-env.sh with random values, existing ones are never changed. brevo, tls, backup (the password of the
-# restic repository and the S3 key of its bucket: RESTIC_PASSWORD, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY) and
+# environments/prod/secrets: make -C infra/k8s seal-secrets [WHAT="shop brevo tls grafana"]. shop: the missing keys
+# of infra/scripts/init-env.sh with random values, existing ones are never changed. brevo, tls and
 # grafana (the access policy token of Grafana Cloud for Alloy: GRAFANA_CLOUD_TOKEN, the Secret grafana-cloud): asked for in the
-# terminal without echo, once (the restic password twice: different values are an error). An error writes nothing. Needs
+# terminal without echo, once. An error writes nothing. Needs
 # only Docker.
 seal-secrets:
 	sh scripts/seal-secrets.sh $(WHAT)

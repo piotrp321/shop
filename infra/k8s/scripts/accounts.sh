@@ -1,7 +1,7 @@
 #!/bin/sh
 # Reconciles the generated accounts in Keycloak with the profile of the CronJob demo-data (demo-data:accounts), a Job of its own:
 # make -C infra/k8s accounts PROFILE=<profile> KUBE_DIR=<directory>. make generate leaves Keycloak untouched, so this is the only way the
-# accounts get there; run it when the account set changes (another profile, seed or version of the generator, a new or restored Keycloak).
+# accounts get there; run it when the account set changes (another profile, seed or version of the generator, a new Keycloak).
 # It changes only the accounts of the group demo-data-generated of the realms shop and backoffice (no data of the shop), so it asks only
 # the question of consent: the word tak. It runs only after the consent of the user in the conversation that names the operation, the host
 # and the profile. The run: docs/features/demo-data/spec.md, "Konta w Keycloak".
@@ -96,7 +96,7 @@ active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namesp
 kc delete job "$job" --cascade=foreground --wait=true --ignore-not-found > /dev/null || refuse "the Job $job of the run before could not be deleted"
 cronjob_job demo-data "$job" "DEMO_DATA_CONFIRM=accounts" || refuse "the Job $job could not be created from the CronJob demo-data"
 echo "accounts: the Job $job runs (its log and the metrics go to Grafana Cloud); this target only waits"
-if ! RESTORE_POLL_SECONDS="$poll" wait_job "$job"; then
+if ! JOB_POLL_SECONDS="$poll" wait_job "$job"; then
   reason="$(kc get pods -l "batch.kubernetes.io/job-name=$job" -o 'jsonpath={.items[*].status.containerStatuses[*].state.terminated.message}' 2>/dev/null)" || reason=""
   printf 'accounts: FAILED: the Job %s did not complete: %s\n' "$job" "${reason:-no reason in the termination log of its pod (the log is in Grafana Cloud)}" >&2
   echo "accounts: the accounts may be reconciled in part; run it again (it does the same whatever the previous run did)" >&2

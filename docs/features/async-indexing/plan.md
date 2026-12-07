@@ -139,13 +139,12 @@ specyfikacji:
     {
       "id": "PERF-6-3",
       "title": "Wersja dokumentu z sekwencji Postgresa (D10)",
-      "scope": "Spec: „Wersja dokumentu (D10)”, kryterium 3. Migracja: sekwencja catalog_search_document_version z CACHE 1 i startem = czas bazy w µs + 1 h. ProductIndexing::version przez port z adapterem DBAL (nextval na połączeniu Catalog) przed odczytem w reindex, stronie przebudowy synchronicznej, paczce i oknie przełączenia; usunięcie wersji z zegara procesu. Runbook: krok „zgoda użytkownika” jednorazowego zatrzymania wszystkich procesów piszących do indeksu (worker, worker-commands, worker-indexing, bez Jobów reindex, generate, open i restore) na czas wdrożenia z migracją, w istniejących celach infra/k8s; strategia wdrożeń bez zmian. Runbook infra/k8s/README.md, „Cofnięcie wersji”: cofnięcie przez tę zmianę tylko z odtworzeniem kopii albo reinitialize.",
+      "scope": "Spec: „Wersja dokumentu (D10)”, kryterium 3. Migracja: sekwencja catalog_search_document_version z CACHE 1 i startem = czas bazy w µs + 1 h. ProductIndexing::version przez port z adapterem DBAL (nextval na połączeniu Catalog) przed odczytem w reindex, stronie przebudowy synchronicznej, paczce i oknie przełączenia; usunięcie wersji z zegara procesu. Runbook: krok „zgoda użytkownika” jednorazowego zatrzymania wszystkich procesów piszących do indeksu (worker, worker-commands, worker-indexing, bez Jobów reindex, generate i open) na czas wdrożenia z migracją, w istniejących celach infra/k8s; strategia wdrożeń bez zmian. Runbook infra/k8s/README.md, „Cofnięcie wersji”: cofnięcie przez tę zmianę tylko z odtworzeniem kopii albo reinitialize.",
       "acceptance_criteria": [
         "TDD: testy przed implementacją nie przechodzą, po niej przechodzą (komendy i wyniki obu uruchomień)",
         "Przeplot dwóch procesów (wstrzymany odczyt starszej wersji, zatwierdzona zmiana, nowszy odczyt): w indeksie zostaje dokument z nowszego odczytu, starszy dostaje 409 (prawdziwy ES i Postgres)",
         "Odczyt wykonany później niż pobranie wyższej wersji przez inny proces: po własnym odświeżeniu zmiany dokument ją zawiera (prawdziwy ES i Postgres)",
         "Wersja jest pobierana przed odczytem we wszystkich czterech ścieżkach (test kolejności wywołań) i poza transakcją bazy (isTransactionActive fałsz)",
-        "Odtworzenie kopii z niższą wartością sekwencji i przebudowa: zmiana po odtworzeniu trafia do indeksu",
         "Test schematu: sekwencja ma CACHE 1; start migracji jest większy niż wersja z zegara sprzed migracji; runbook ma krok jednorazowego zatrzymania zapisów do indeksu, a chart nie zmienia strategii wdrożeń",
         "make check, testy API i make -C infra/k8s check przechodzą"
       ],

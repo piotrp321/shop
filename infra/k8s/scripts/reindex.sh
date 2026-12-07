@@ -26,7 +26,7 @@
 # Usage: reindex.sh (make -C infra/k8s reindex), the answer on the standard input.
 # Environment: KUBE_DIR (required: the directory with the kubeconfig `config` of the cluster; no default, so that no index is rebuilt
 # in whatever cluster ~/.kube points at), KUBE_NETWORK (the Docker network kubectl runs on, default host), KUBE_NAMESPACE (default
-# shop), RESTORE_POLL_SECONDS (the time between two readings of the Job, 5).
+# shop), JOB_POLL_SECONDS (the time between two readings of the Job, 5).
 # Exit codes: 0 rebuilt; 1 refused, not confirmed or failed; 2 no KUBE_DIR.
 set -eu
 
