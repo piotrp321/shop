@@ -42,15 +42,15 @@ final readonly class ExportBatchHandler
         if (null === $claim) {
             return;
         }
-        $source = $this->types->source($claim->type);
         if ($claim->cancelled) {
-            $this->cleanUp($id, $source, $claim->uploadId, $claim->cursor);
+            $this->cleanUp($id, $this->types->source($claim->type), $claim->uploadId, $claim->cursor);
 
             return;
         }
 
+        // Every failure after the claim gives the lease back, or the retries would find it held and drop the batch.
         try {
-            $this->run($id, $message->batch, $claim, $source);
+            $this->run($id, $message->batch, $claim, $this->types->source($claim->type));
         } catch (\Throwable $exception) {
             $this->jobs->release($id, $claim->token);
 

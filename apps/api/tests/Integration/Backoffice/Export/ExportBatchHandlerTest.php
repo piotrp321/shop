@@ -192,6 +192,20 @@ final class ExportBatchHandlerTest extends KernelTestCase
         self::assertNotNull($this->jobs()->claim($id, 1, 240), 'The retry claims the batch at once.');
     }
 
+    public function testAJobOfATypeWithoutASourceGivesTheLeaseBackSoThatTheLastAttemptEndsIt(): void
+    {
+        $id = $this->create(['count' => '9']);
+        $this->connection()->executeStatement("UPDATE backoffice_export SET type = 'gone' WHERE id = ?", [$id]);
+
+        try {
+            $this->handleNext();
+            self::fail('A type without a source fails the batch.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertNull($this->row($id)['claimed_until'], 'The retry and the last attempt reach the job instead of being dropped under the lease.');
+    }
+
     public function testTheLastFailureEndsTheJobWithThePolishMessageAndCleansUp(): void
     {
         $id = $this->create(['count' => '9', 'loseSnapshotAfter' => '1']);
