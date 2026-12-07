@@ -9,6 +9,14 @@ Ta wersja Next.js ma zmiany łamiące: API, konwencje i struktura plików mogą 
 Przed pisaniem kodu przeczytaj odpowiedni przewodnik w `node_modules/next/dist/docs/` (w kontenerze `store`,
 `make -C apps/store shell`) i zwracaj uwagę na ostrzeżenia o wycofywanych funkcjach.
 `next dev` nie generuje `AGENTS.md`, bo `next.config.ts` ma `agentRules: false`. Nie usuwaj tej opcji.
+`next dev` nie zapisuje cache Turbopacka na dysku (`experimental.turbopackFileSystemCacheForDev: false`). `.next` leży
+w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomiony na cache zapisanym dla innych źródeł
+(nowy stos po zmianie gałęzi) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
+tej opcji.
+Poprawki zależności leżą w `patches/` (patch-package, `postinstall` w `npm ci`; npm nie ma własnego mechanizmu). Łatka
+jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej usunięcia, gdy poprawka weszła upstream.
+`next+16.5.0.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
+i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Cache stron (decyzja)
 
@@ -24,14 +32,6 @@ Bez wyraźnej zgody właściciela nie wprowadzaj:
 
 Nie zaczynaj też bez tej zgody benchmarku ani researchu takich wariantów. Istniejące `cache-handler.mjs`
 i `next+16.5.0.patch` znikają z wdrożeniem B.
-`next dev` nie zapisuje cache Turbopacka na dysku (`experimental.turbopackFileSystemCacheForDev: false`). `.next` leży
-w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomiony na cache zapisanym dla innych źródeł
-(nowy stos po zmianie gałęzi) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
-tej opcji.
-Poprawki zależności leżą w `patches/` (patch-package, `postinstall` w `npm ci`; npm nie ma własnego mechanizmu). Łatka
-jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej usunięcia, gdy poprawka weszła upstream.
-`next+16.5.0.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
-i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Nagłówki bezpieczeństwa
 

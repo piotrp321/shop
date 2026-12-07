@@ -3,7 +3,9 @@
 Specyfikacja docelowego cache stron katalogu sklepu, wybranego po benchmarku wariantów A–E (decyzja i uzasadnienie:
 `docs/adr/storefront-framework.md`). Nie jest jeszcze wdrożona: do wdrożenia sklep działa na ISR w Redisie cache
 (`docs/features/product-page/spec.md`, „Cache ISR”). Kod pomiarowy B: gałąź `perf/frontend-cache-c` (PR #1252),
-z przełącznikiem `STORE_ISR_CACHE=off`, który wdrożenie zastępuje usunięciem ISR.
+z przełącznikiem `STORE_ISR_CACHE=off`, który wdrożenie zastępuje usunięciem ISR. Nazwy, których nie ma jeszcze
+w `develop` (`x-store-xkey`, `PurgeStorefrontTags`, `STOREFRONT_SECOND_PURGE_DELAY_MS`, `src/catalog/cached-render.ts`,
+zbiór oczekujących tagów kategorii), pochodzą z tej gałęzi.
 
 ## Układ
 
@@ -50,8 +52,9 @@ z przełącznikiem `STORE_ISR_CACHE=off`, który wdrożenie zastępuje usunięci
 
 ## Do usunięcia przy wdrożeniu
 
-- `apps/store/cache-handler.mjs`, jego testy (`cache-handler*.test.ts`, `isr-cache.test.ts`)
-  i `scripts/check-isr-memory-cache.mjs` z celem `check-isr-memory-cache` i jobem `store-checks`;
+- `apps/store/cache-handler.mjs`, jego testy (`apps/store/tests/cache-handler*.test.ts`,
+  `apps/store/tests/isr-cache.test.ts`) i `apps/store/scripts/check-isr-memory-cache.mjs` z celem
+  `check-isr-memory-cache` i jobem `store-checks`;
 - usługa `redis-cache` w compose i chartcie (`templates/redis-cache.yaml`, NetworkPolicy, test charta);
 - łatka `patches/next+16.5.0.patch`;
 - trasa `POST /api/revalidate`, `STORE_REVALIDATE_SECRET` i rewalidacja w `HttpStorefrontCache` (zostaje PURGE

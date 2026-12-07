@@ -28,6 +28,9 @@ Raporty:
 - powtórki A, B, C: [przebiegi 2 i 3](../reports/frontend-cache-benchmark-abc-repeat-2026-12-07.md),
   [porównanie z trzech przebiegów](../reports/frontend-cache-recommendation-abc-repeat-2026-12-07.md).
 
+Raporty i ich surowe wyniki (`docs/reports/frontend-cache-*`) zostają w repozytorium jako źródło tej decyzji i się
+ich nie zmienia.
+
 ## Decyzja
 
 - **Next.js App Router** zostaje frameworkiem sklepu, na bieżącej wspieranej wersji minor Next 16 (poprawki
@@ -60,8 +63,9 @@ Raporty:
 
 Wyniki są porównawcze: jeden host i dane lokalne.
 - Przebieg 1 szedł przy stałym zasilaniu.
-- Przebiegi 2 i 3 A, B i C częściowo szły na baterii po awarii zasilania. Dlatego rozstrzygają porównania wariantów
-  w obrębie jednego przebiegu, a nie wartości bezwzględne.
+- W przebiegu 2 B i C szły na baterii podczas awarii zasilania, A zmierzono po powrocie prądu. Przebieg 3 szedł na
+  zasilaczu przy rozładowanej baterii. Dlatego rozstrzygają porównania wariantów w obrębie jednego przebiegu,
+  a nie wartości bezwzględne.
 
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
@@ -73,6 +77,13 @@ Wyniki są porównawcze: jeden host i dane lokalne.
 | warstwy cache stron | 1 | 1 | 2 | 2 | 1 |
 
 \* pierwszy przebieg po rozgrzewce przy 10 it/s; przy 25 it/s D daje 39% błędów.
+
+**Framework:**
+- Next.js i App Router to najpopularniejszy framework i główny kierunek rozwoju Next: nowe funkcje, poprawki wydajności
+  i najdłuższe wsparcie. Inne frameworki (React Router 8, Astro, Nuxt, SvelteKit, TanStack Start) wymagałyby
+  przepisania warstwy stron bez zmierzonego zysku na naszych stronach.
+- Pages Router jest tańszy w renderze (−30% CPU na listingu), ale nie dostaje nowych funkcji, a zysk to kilka procent
+  kosztu strony bez cache.
 
 **Dlaczego B:**
 - We wszystkich trzech przebiegach B ma o 10–30% mniej CPU sklepu na odsłonę i niższe p95 i p99 HTML i RSC niż A.
@@ -95,8 +106,11 @@ Wyniki są porównawcze: jeden host i dane lokalne.
     trafia w 3–14%, a każda replika rozgrzewa własną kopię;
   - RSC listingów nie trafia do cache;
   - `revalidateTag` zostawia w procesie każdy rewalidowany tag (ok. 205 MiB na milion tagów, bez zwalniania);
-  - wspólny handler `cacheHandlers`, który mógłby to zmienić, nie ma stabilnej utrzymywanej implementacji, a własny
-    adapter jest wykluczony.
+  - wspólny handler `cacheHandlers`, który mógłby to zmienić, nie ma stabilnej utrzymywanej implementacji (stan
+    z grudnia 2026, przegląd przed benchmarkiem): `@fortedigital/nextjs-cache-handler` go nie obsługuje, przykład
+    Next `examples/cache-handler-redis` to adapter do skopiowania czytający wszystkie tagi przy każdym żądaniu,
+    `@trieb.work/nextjs-turbo-redis-cache` ma obsługę eksperymentalną, a `@mrjasonroy/cache-components-cache-handler`
+    ma jednego opiekuna i otwarty błąd po `revalidateTag`. Własny adapter jest wykluczony.
 - **HTML w Cloudflare** (rozważany wcześniej): Cloudflare Free czyści po tagu najwyżej 5 razy na minutę, co nie mieści
   W16 przy masowej zmianie cen.
 
