@@ -1,0 +1,40 @@
+page views/s (read + rsc) 22.54
+  elasticsearch     1.90 cores    84.3 ms/it   mem avg    3067 MiB max    3171 MiB
+  store             1.12 cores    49.6 ms/it   mem avg     573 MiB max     602 MiB
+  store(all)        1.12 cores    49.6 ms/it   mem avg     573 MiB max     602 MiB
+  api               0.75 cores    33.1 ms/it   mem avg     384 MiB max     396 MiB
+  rabbitmq          0.56 cores    24.9 ms/it   mem avg     148 MiB max     218 MiB
+  postgres          0.38 cores    16.7 ms/it   mem avg    1260 MiB max    1283 MiB
+  worker-indexing   0.16 cores     7.1 ms/it   mem avg    1449 MiB max    1455 MiB
+  varnish           0.07 cores     3.3 ms/it   mem avg     150 MiB max     162 MiB
+  worker-relay      0.07 cores     3.2 ms/it   mem avg     167 MiB max     183 MiB
+  worker-commands   0.05 cores     2.1 ms/it   mem avg     125 MiB max     126 MiB
+  redis             0.04 cores     1.9 ms/it   mem avg      13 MiB max      14 MiB
+  worker            0.04 cores     1.6 ms/it   mem avg     142 MiB max     151 MiB
+  redis-cache       0.03 cores     1.4 ms/it   mem avg     238 MiB max     272 MiB
+  proc store    rss first   481 last   642 max   660 MiB  heap used first    61 last   276 max   324  heap total last   398  external last   75 MiB
+  varnish: req 16513 hit 8130 miss 8333 hitpass 0 hitmiss 0 pass 0 hit/(hit+miss) 49.4%  objects 7743 bytes 21 MiB backend_req 8444
+  redis-cache: hits 4138 misses 5335 ratio 43.7% evicted 1202 used 224 MiB
+  varnish api    n   16459  miss/miss  50.6%  hit/hit  49.4%
+  varnish html   n      54  miss/synth  92.6%  hit/hit   7.4%
+  queue max depth: scheduled_due 5, failed 8383, scheduled 3803, promotions 3, outbox 8
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario read_steady  14385     47.95    49.6     592.2    991.8    0%       103    0      28.2%
+  read                  2702      9.01     180.5    762.6    1092.4   0%       0      0      20.7%
+  rsc                   4059      13.53    183.1    787.5    1229.5   0%       0      0      20.2%
+  cart                  2220      7.4      51       183.5    285.5    0%       103    0      99.2%
+  home                  746       2.49     37.6     142.6    849.7    0%       0      0      97.5%
+  category              1345      4.48     272.9    926.9    1401.9   0%       0      0      11.4%
+  category_filtered     198       0.66     360.4    1014.8   1387.9   0%       0      0      0%
+  product               2621      8.74     150.9    575.3    850.1    0%       0      0      10.7%
+  search                1500      5        227      783      1136     0%       0      0      14.6%
+  search_filtered       351       1.17     397.3    1091.7   1670.9   0%       0      0      0%
+  cart_add              740       2.47     84.9     221.5    303.6    0%       103    0      -
+  cart_read             740       2.47     44.1     151.8    232.5    0%       0      0      -
+  cart_page             740       2.47     26.5     120.1    209.4    0%       0      0      99.2%
+  page_site             2702      9.01     8.2      37.3     58.1     0%       0      0      -
+  page_cart_summary     2702      9.01     14.2     65.6     100.3    0%       0      0      -
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario checkout     3681      12.27    67.8     195.3    281.2    0%       180    0      -
+  verdict: a measurement at the rate
+  k6 exit 0

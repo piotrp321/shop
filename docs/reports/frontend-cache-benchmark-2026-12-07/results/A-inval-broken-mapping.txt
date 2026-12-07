@@ -1,0 +1,45 @@
+# A/inval-broken-mapping
+page views/s (read + rsc) 22.42
+  elasticsearch     2.47 cores   110.4 ms/it   mem avg    8413 MiB max    8715 MiB
+  api               1.56 cores    69.7 ms/it   mem avg     476 MiB max     495 MiB
+  store             1.04 cores    46.3 ms/it   mem avg    1747 MiB max    1819 MiB
+  rabbitmq          0.58 cores    25.7 ms/it   mem avg     205 MiB max     319 MiB
+  postgres          0.47 cores    21.1 ms/it   mem avg   10232 MiB max   10235 MiB
+  worker-indexing   0.16 cores     7.1 ms/it   mem avg    1495 MiB max    1503 MiB
+  worker           -0.04 cores    -1.8 ms/it   mem avg     126 MiB max     189 MiB
+  worker-relay      0.09 cores     4.0 ms/it   mem avg     122 MiB max     154 MiB
+  redis             0.04 cores     1.7 ms/it   mem avg      14 MiB max      15 MiB
+  varnish           0.04 cores     1.7 ms/it   mem avg     235 MiB max     236 MiB
+  redis-cache       0.03 cores     1.4 ms/it   mem avg     270 MiB max     275 MiB
+  worker-commands   0.01 cores     0.7 ms/it   mem avg     154 MiB max     156 MiB
+  varnish: req 16657 hit 14384 miss 2194 hitpass 0 hitmiss 0 pass 0 hit/(hit+miss) 86.8%  purges 0 obj purged 0 objects 10537 bytes 73 MiB backend_req 2322
+  redis-cache: hits 3244 misses 4694 ratio 40.9% evicted 1746 used 221 MiB
+  queue max depth: failed 877, promotions 3, scheduled 5523, scheduled_due 0, outbox 20
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario read_steady  14304     47.68    65.3     3764.6   5109.4   0%       137    0      18.6%
+  read                  2687      8.96     243.1    4140.2   5077.5   0%       0      0      14.2%
+  rsc                   4038      13.46    240.9    4340.6   5452.6   0%       0      0      14.2%
+  cart                  2205      7.35     67       1590.8   3046.1   0%       137    0      59%
+  home                  742       2.47     40.6     3142.5   4337.6   0%       0      0      60.4%
+  category              1339      4.46     310.1    4881.2   6073.5   0%       0      0      8.6%
+  category_filtered     198       0.66     583      5029.8   6434.3   0%       0      0      0%
+  product               2605      8.68     151      3600.8   4477.2   0%       0      0      10.2%
+  search                1492      4.97     350.9    4387.8   5368.7   0%       0      0      8.4%
+  search_filtered       349       1.16     459.9    4470.5   5593.8   0%       0      0      0%
+  cart_add              735       2.45     98.9     1007.3   1325.9   0%       137    0      -
+  cart_read             735       2.45     51.1     742.4    954.3    0%       0      0      -
+  cart_page             735       2.45     32.9     2465.8   3337.3   0%       0      0      59%
+  page_site             2687      8.96     11.3     105      230.7    0%       0      0      -
+  page_cart_summary     2687      8.96     19.2     2844.5   5561.4   0%       0      0      -
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario checkout     3629      12.1     44.6     310.5    864.3    0%       193    0      -
+  verdict: NOT a measurement at the rate: the generator dropped 41 iterations of the read scenario
+  k6 exit 99
+## writes
+verdict: NO MEASUREMENT: 4 catch-up writes (sent later than the stall tolerance after their time, in a series): the rate was not kept; 7 changes not seen within the freshness timeout: the percentiles of the freshness leave them out; 26 variants mismatch the index
+sample 40 variants; changes made 7207 (3574 prices, 3633 receipts, 40.04/s), sent 7207, refused 0, unanswered 0, dropped 0, late 0
+rate: planned 40/s, sent 40.00/s on average; writes in the 180 windows of 1 s: min 40, p5 40, p50 40, p95 40, max 40, 0 below and 0 above the band 36-44; catch-up writes (later than the stall tolerance of 100 ms) 4, at most 4 in a window
+freshness (NOT a result of W16: changes not seen within the timeout are left out):
+freshness of the price: 0 samples, p50 null ms, p95 null ms, p99 null ms, max null ms, timeouts 3
+freshness of the availability: 0 samples, p50 null ms, p95 null ms, max null ms, timeouts 4
+consistency: 26 mismatches (22 price, 4 availability), 0 variants checked against several states, consistent after null s, run errors 0

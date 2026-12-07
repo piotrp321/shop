@@ -1,0 +1,12 @@
+0 tags: rss 1098 MiB heap used 208 total 390 MiB
+100000 tags (2 s): rss 1104 MiB heap used 260 total 395 MiB
+200000 tags (4 s): rss 1110 MiB heap used 311 total 440 MiB
+300000 tags (5 s): rss 1126 MiB heap used 410 total 502 MiB
+400000 tags (7 s): rss 1126 MiB heap used 452 total 553 MiB
+500000 tags (9 s): rss 1168 MiB heap used 494 total 604 MiB
+600000 tags (10 s): rss 1246 MiB heap used 565 total 683 MiB
+700000 tags (12 s): rss 1297 MiB heap used 607 total 734 MiB
+800000 tags (14 s): rss 1345 MiB heap used 690 total 779 MiB
+900000 tags (15 s): rss 1396 MiB heap used 725 total 831 MiB
+1000000 tags (17 s): rss 1379 MiB heap used 416 total 815 MiB
+15 s after: rss 1379 MiB heap used 417 total 815 MiB
