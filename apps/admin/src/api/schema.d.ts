@@ -300,6 +300,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/shop-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The business settings of the shop
+         * @description Administrators only.
+         */
+        get: operations["getShopSettings"];
+        /**
+         * Change the business settings of the shop
+         * @description Sends every setting as it should be, based on the `version` seen. Administrators only. The next invoice copies the seller as saved, without a deployment; documents already issued keep their copy.
+         */
+        put: operations["reviseShopSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/delivery-methods": {
         parameters: {
             query?: never;
@@ -1817,6 +1841,49 @@ export interface components {
              */
             version: number | null;
         };
+        /** @description The business settings of the shop as they should be. */
+        ReviseShopSettingsRequest: {
+            /**
+             * @description 1 to 200 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Sklep Demo sp. z o.o.
+             */
+            sellerName: string;
+            /**
+             * @description Ten digits with a valid checksum; spaces and hyphens are removed.
+             * @example 123-456-32-18
+             */
+            sellerNip: string;
+            /**
+             * @description The street with its number: 1 to 100 characters once trimmed, by the rule of texts.
+             * @example ul. Prosta 1
+             */
+            sellerStreet: string;
+            /**
+             * @description NN-NNN once trimmed.
+             * @example 00-001
+             */
+            sellerPostalCode: string;
+            /**
+             * @description 1 to 60 characters once trimmed, by the rule of texts.
+             * @example Warszawa
+             */
+            sellerCity: string;
+            /**
+             * @description New documents are sent to the KSeF fake.
+             * @example true
+             */
+            ksefEnabled: boolean;
+            /**
+             * @description The KSeF fake refuses the documents sent to it.
+             * @example false
+             */
+            ksefSimulateRejections: boolean;
+            /**
+             * @description The `version` of the settings the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -2765,6 +2832,42 @@ export interface components {
              */
             key: string;
             preview: components["schemas"]["ImagePreviewResponse"];
+        };
+        /** @description The business settings of the shop: the seller of the invoices and the KSeF fake. */
+        ShopSettingsResponse: {
+            /** @example Sklep Demo sp. z o.o. */
+            sellerName: string;
+            /**
+             * @description Ten digits.
+             * @example 1234563218
+             */
+            sellerNip: string;
+            /** @example ul. Prosta 1 */
+            sellerStreet: string;
+            /** @example 00-001 */
+            sellerPostalCode: string;
+            /** @example Warszawa */
+            sellerCity: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            sellerCountry: string;
+            /**
+             * @description New documents are sent to the KSeF fake.
+             * @example true
+             */
+            ksefEnabled: boolean;
+            /**
+             * @description The KSeF fake refuses the documents sent to it.
+             * @example false
+             */
+            ksefSimulateRejections: boolean;
+            /**
+             * @description Version of the settings, for the optimistic locking of changes.
+             * @example 1
+             */
+            version: number;
         };
         /** @description A delivery method of the panel. Amounts in grosze. */
         DeliveryMethodResponse: {
@@ -4783,6 +4886,140 @@ export interface operations {
                 };
             };
             /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was stored; the upload can be repeated. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getShopSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseShopSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseShopSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopSettingsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The settings changed since the given version (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;

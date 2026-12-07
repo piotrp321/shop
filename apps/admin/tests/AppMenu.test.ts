@@ -39,6 +39,7 @@ function createTestRouter() {
       },
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/settings", name: "shop-settings", component: empty },
       {
         path: "/orders",
         children: [
@@ -113,9 +114,10 @@ const ADMIN_LINKS = [
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
   ["Stan systemu", "/system"],
+  ["Ustawienia sklepu", "/settings"],
 ];
-// What only the administrators see: the system status and the delivery methods.
-const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => label !== "Stan systemu" && label !== "Dostawa");
+// What only the administrators see: the system status, the settings of the shop and the delivery methods.
+const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => label !== "Stan systemu" && label !== "Ustawienia sklepu" && label !== "Dostawa");
 // What only admin and marketing see: the promotions and the discount codes.
 const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
 
@@ -159,6 +161,18 @@ describe("AppMenu: structure and roles", () => {
     for (const roles of [["marketing"], ["support"], ["warehouse"], ["support", "warehouse"], [], null] as (Role[] | null)[]) {
       const { wrapper: menu } = await mountMenu("/", roles);
       expect(menu.text()).not.toContain("Dostawa");
+      menu.unmount();
+    }
+  });
+
+  it("links Ustawienia sklepu for admin only, marks it current on its page, and hides it while the staff member is unknown", async () => {
+    const { wrapper: admin } = await mountMenu("/settings", ["support", "admin"]);
+    expect(links(admin)).toContainEqual(["Ustawienia sklepu", "/settings"]);
+    expect(current(admin)).toEqual(["Ustawienia sklepu|page"]);
+    admin.unmount();
+    for (const roles of [["marketing"], ["support"], ["warehouse"], [], null] as (Role[] | null)[]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Ustawienia sklepu");
       menu.unmount();
     }
   });

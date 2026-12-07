@@ -11,6 +11,7 @@ const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
   canManagePromotions: ["admin", "marketing"],
   canManageDiscountCodes: ["admin", "marketing"],
   canManageDelivery: ["admin"],
+  canManageShopSettings: ["admin"],
   canChangePrices: ["admin"],
   canChangeStock: ["admin", "warehouse"],
   canViewOrders: ["admin", "support", "warehouse"],

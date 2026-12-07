@@ -36,6 +36,7 @@ const routes = [
       { path: "inventory", name: "inventory", component: page("Stany") },
       { path: "discount-codes", name: "discount-codes", component: page("Kody") },
       { path: "delivery", name: "delivery", component: page("Dostawa") },
+      { path: "settings", name: "shop-settings", component: page("Ustawienia sklepu") },
       { path: "payment-refunds", name: "payment-refunds", component: page("Zwroty płatności") },
       // A screen whose H1 has no tabindex of its own.
       { path: "orders", name: "orders", component: { template: "<div><h1>Zamówienia</h1></div>" } },

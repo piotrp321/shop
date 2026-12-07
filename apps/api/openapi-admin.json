@@ -1789,6 +1789,168 @@
                 ]
             }
         },
+        "/api/v1/admin/shop-settings": {
+            "get": {
+                "tags": [
+                    "Configuration"
+                ],
+                "summary": "The business settings of the shop",
+                "description": "Administrators only.",
+                "operationId": "getShopSettings",
+                "responses": {
+                    "200": {
+                        "description": "The settings.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Configuration"
+                ],
+                "summary": "Change the business settings of the shop",
+                "description": "Sends every setting as it should be, based on the `version` seen. Administrators only. The next invoice copies the seller as saved, without a deployment; documents already issued keep their copy.",
+                "operationId": "reviseShopSettings",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviseShopSettingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The settings as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShopSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The settings changed since the given version (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/delivery-methods": {
             "get": {
                 "tags": [
@@ -7931,6 +8093,67 @@
                 },
                 "type": "object"
             },
+            "ReviseShopSettingsRequest": {
+                "description": "The business settings of the shop as they should be.",
+                "required": [
+                    "sellerName",
+                    "sellerNip",
+                    "sellerStreet",
+                    "sellerPostalCode",
+                    "sellerCity",
+                    "ksefEnabled",
+                    "ksefSimulateRejections",
+                    "version"
+                ],
+                "properties": {
+                    "sellerName": {
+                        "description": "1 to 200 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Sklep Demo sp. z o.o.",
+                        "maxLength": 200
+                    },
+                    "sellerNip": {
+                        "description": "Ten digits with a valid checksum; spaces and hyphens are removed.",
+                        "type": "string",
+                        "example": "123-456-32-18"
+                    },
+                    "sellerStreet": {
+                        "description": "The street with its number: 1 to 100 characters once trimmed, by the rule of texts.",
+                        "type": "string",
+                        "example": "ul. Prosta 1",
+                        "maxLength": 100
+                    },
+                    "sellerPostalCode": {
+                        "description": "NN-NNN once trimmed.",
+                        "type": "string",
+                        "example": "00-001"
+                    },
+                    "sellerCity": {
+                        "description": "1 to 60 characters once trimmed, by the rule of texts.",
+                        "type": "string",
+                        "example": "Warszawa",
+                        "maxLength": 60
+                    },
+                    "ksefEnabled": {
+                        "description": "New documents are sent to the KSeF fake.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "ksefSimulateRejections": {
+                        "description": "The KSeF fake refuses the documents sent to it.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "version": {
+                        "description": "The `version` of the settings the change is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "type": "object"
+            },
             "CreateDeliveryMethodRequest": {
                 "description": "A new delivery method.",
                 "required": [
@@ -9929,6 +10152,64 @@
                 },
                 "type": "object"
             },
+            "ShopSettingsResponse": {
+                "description": "The business settings of the shop: the seller of the invoices and the KSeF fake.",
+                "required": [
+                    "sellerName",
+                    "sellerNip",
+                    "sellerStreet",
+                    "sellerPostalCode",
+                    "sellerCity",
+                    "sellerCountry",
+                    "ksefEnabled",
+                    "ksefSimulateRejections",
+                    "version"
+                ],
+                "properties": {
+                    "sellerName": {
+                        "type": "string",
+                        "example": "Sklep Demo sp. z o.o."
+                    },
+                    "sellerNip": {
+                        "description": "Ten digits.",
+                        "type": "string",
+                        "example": "1234563218"
+                    },
+                    "sellerStreet": {
+                        "type": "string",
+                        "example": "ul. Prosta 1"
+                    },
+                    "sellerPostalCode": {
+                        "type": "string",
+                        "example": "00-001"
+                    },
+                    "sellerCity": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "sellerCountry": {
+                        "description": "Always PL.",
+                        "type": "string",
+                        "example": "PL"
+                    },
+                    "ksefEnabled": {
+                        "description": "New documents are sent to the KSeF fake.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "ksefSimulateRejections": {
+                        "description": "The KSeF fake refuses the documents sent to it.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "version": {
+                        "description": "Version of the settings, for the optimistic locking of changes.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
             "DeliveryMethodResponse": {
                 "description": "A delivery method of the panel. Amounts in grosze.",
                 "required": [
@@ -11278,6 +11559,10 @@
         {
             "name": "Catalog",
             "description": "Catalog"
+        },
+        {
+            "name": "Configuration",
+            "description": "Configuration"
         },
         {
             "name": "Delivery",
