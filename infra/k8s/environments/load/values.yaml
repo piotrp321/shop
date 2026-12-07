@@ -66,9 +66,9 @@ resources:
   workerRelay: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   worker: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 640Mi } }
   workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
-  # The commands in Postgres, split from one worker (docs/features/csv-transfer/spec.md, W1). The one worker of the commands took 5m of CPU
-  # and 23 MiB on the server (docs/reports/perf-soak-worf-2026-12-05/top.log); the CPU is a weight, the memory
-  # requests are that with a margin; the memory of worker-jobs for the exports and imports is measured with them (csv-transfer, plan).
+  # The workers of the commands in Postgres (docs/features/csv-transfer/spec.md, W1): their transports together took 5m of CPU and 23 MiB
+  # in one process on the server (docs/reports/perf-soak-worf-2026-12-05/top.log); the CPU is a weight, the memory requests are that
+  # with a margin; the memory of worker-jobs for the exports and imports is measured with them (csv-transfer, plan).
   workerPayments: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
   workerScheduled: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
   workerJobs: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 384Mi } }

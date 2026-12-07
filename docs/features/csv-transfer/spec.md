@@ -50,8 +50,8 @@ Plan prac: `plan.md`.
     wierszy w `CsvFile`. Obie klasy zostają jako jeden mechanizm formatu (reguły F1–F4 niżej).
 - **Transport `jobs`.** Ma go tylko łańcuch reindeksacji kategorii (`ReindexCategoryBatch`, partie po 500 produktów,
   zdarzenie rzadkie).
-  - Konsumuje go `worker-commands` w jednym procesie, razem z `payment_simulator`, `scheduled` i `promotions`.
-    Proces ma jedną replikę, bez parametru replik w chartcie.
+  - Konsumuje go `worker-jobs` (W1: osobny Deployment, prod 2 repliki, lokalnie 1), osobno od `worker-payments`
+    (`payment_simulator`) i `worker-scheduled` (`scheduled`, `promotions`).
   - `docs/features/async-indexing/spec.md` celowo nie dał minutowej finalizacji przebudowy na `jobs`, bo wstrzymałaby
     webhooki, wygaszanie zamówień i granice promocji. Z tego samego powodu długie partie CSV nie mogą dzielić procesu
     z tymi kolejkami (decyzja W).

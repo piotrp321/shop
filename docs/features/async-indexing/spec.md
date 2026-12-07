@@ -189,7 +189,13 @@ IndexDocuments {
   przebudowy zostawia repliki przebudowy: przywraca je `indexing-scale`. Decyzja właściciela z 2026-12-07: 2 repliki na co
   dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
   natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
-  wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
+  wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
+  (`make reindex` mówi przed `tak`, żeby czekać z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
+  z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej (ręczne
+  `indexing-scale`); `make reindex` po końcu Joba sprawdza, że repliki wróciły, a inaczej kończy się błędem z poleceniem
+  `indexing-scale`. Przebudowa na końcu `make generate` (`bin/generate-demo`) nie skaluje replik: biegnie na
+  `workers.indexing.replicas` (prod 2, ok. 4 h dla 10 mln przy tempie z 2026-11-29, w limicie Joba generatora 24 h);
+  szybciej, za zgodą użytkownika, po `indexing-scale` przed `generate`. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
   `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
   przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
   workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
@@ -593,7 +599,7 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
   - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
     (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
-    `workers.indexing.rebuildReplicas` 9 (`infra/k8s/environments/prod/values.yaml`).
+    `workers.indexing.rebuildReplicas` 12 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów

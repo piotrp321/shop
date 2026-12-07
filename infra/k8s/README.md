@@ -328,7 +328,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   `workers.indexing.maxReplicas`; po utracie węzła w trakcie przebudowy tym samym celem przywraca się `workers.indexing.replicas`)
   i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
-  z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Wdrożenie zgodne (ta sama definicja
+  z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Nie wdrażaj
+  w trakcie przebudowy przy `rebuildReplicas` równym `maxReplicas` (prod): budżet węzła nie mieści wtedy Jobów i dodatkowych podów
+  wersji. Koniec Joba ustawia repliki na `workers.indexing.replicas` z chwili wdrożenia chartu, także gdy zmieniono je w trakcie
+  (`indexing-scale`), a cel po końcu Joba sprawdza, że wróciły; inaczej kończy się błędem z poleceniem `indexing-scale`. Wdrożenie zgodne (ta sama definicja
   indeksu i wersja formatu dokumentu) w trakcie przebudowy przechodzi (`catalog:search-index:setup` Joba `migrate` nic wtedy
   nie zmienia), a przebieg trwa na nowych podach `worker-indexing`. Wdrożenie zmieniające definicję indeksu albo format
   dokumentu w trakcie przebudowy odmawia: Job `migrate` kończy się błędem („this deployment is incompatible with the
