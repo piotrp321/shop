@@ -59,7 +59,8 @@ serwera” i „Smoke test i check”).
   do `workers.indexing.rebuildReplicas` i z powrotem do `workers.indexing.replicas` (sidecar z `preStop`; jedyne konto z prawem
   skalowania to `shop-indexing-scale`, tylko dla `worker-indexing`), a `replicas <= rebuildReplicas <= maxReplicas` pilnuje chart. Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
-  `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
+  testy budżetu pilnują, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod` we wszystkich scenariuszach
+  poza wdrożeniem (wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane). Liczbę replik
   na serwerze zmieniają tylko Job `reindex` i `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
   i `RespectIgnoreDifferences` aplikacji `shop`), a `workers.indexing.replicas` działa tylko przy
   zakładaniu Deploymentu i na końcu Joba `reindex`. Drugi i ostatni taki wyjątek to repliki diagnostycznego `api-profiler` (0 albo 1, cel

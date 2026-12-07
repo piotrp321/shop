@@ -124,7 +124,7 @@ def initial_state(**changes):
         "namespace": "shop",
         "cronjob": {},
         # workers.indexing.rebuildReplicas of the deployed chart (the argument of the init container indexing-scale-up of the CronJob).
-        "rebuild_replicas": 9,
+        "rebuild_replicas": 12,
         # The ready replicas of the Deployment worker-indexing: a number, or None for a cluster without it.
         "indexing_ready": 2,
         "jobs": {
@@ -208,7 +208,7 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertIn(f"reindex: done: the alias products is on the index {NEW_INDEX}: 1 primary shard(s), 2401957 Lucene documents", result.stdout)
         self.assertIn(f"before: {OLD_INDEX}, 4 primary shard(s)", result.stdout)
         self.assertIn("catalog:reindex --async --wait", result.stdout)
-        self.assertIn("by 9 replica(s) of worker-indexing in parallel (the Job scales the Deployment from\n    2 ready replica(s) to 9", result.stdout)
+        self.assertIn("by 12 replica(s) of worker-indexing in parallel (the Job scales the Deployment from\n    2 ready replica(s) to 12", result.stdout)
         self.assertIn("[indexing-scale-up]", result.stdout)
 
     def test_the_job_is_created_only_after_the_checks_and_the_answer(self):

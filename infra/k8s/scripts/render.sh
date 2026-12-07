@@ -49,9 +49,9 @@ render() {
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
   # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.
-  # worker-indexing at maxReplicas of prod (9, the replicas a Job of make reindex sets): the node still fits them in every scenario
-  # (tests/test_workloads.py, tests/test_indexing.py).
-  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=9
+  # worker-indexing at maxReplicas of prod (12, the replicas a Job of make reindex sets): the node fits them in every scenario but a
+  # deployment (tests/test_workloads.py, tests/test_indexing.py).
+  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=12
   render prod-demo-data-medium prod --set image.tag=$rev1 $digests --set demoData.profile=medium
 }
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,

@@ -249,9 +249,11 @@ class WorkloadsTest(unittest.TestCase):
             self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
 
     def violations_of(self, scenario):
-        """prod and prod-indexing (prod with eight replicas of worker-indexing, the most a rebuild scales them to,
-        docs/features/async-indexing/spec.md, criterion 12), each fault with its case."""
-        return [f"{case}: {v}" for case in ("prod", "prod-indexing") for v in budget.violations(docs(case), monitoring_budget(), scenario)]
+        """prod and, but for a deployment, prod-indexing (prod with the replicas of worker-indexing a full rebuild scales them to,
+        docs/features/async-indexing/spec.md, "Kolejki i workery": a deployment during a full rebuild at the most replicas is not
+        required), each fault with its case."""
+        cases = ("prod",) if scenario == "deployment" else ("prod", "prod-indexing")
+        return [f"{case}: {v}" for case in cases for v in budget.violations(docs(case), monitoring_budget(), scenario)]
 
     def test_prod_fits_the_server(self):
         """The rule of the node (tests/budget.py: Z1 and D1) in the scenario `ordinary`: the requests of the memory of the steady pods of

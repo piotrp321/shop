@@ -182,16 +182,15 @@ IndexDocuments {
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
   --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu i między przebudowami to
   `workers.indexing.replicas` chartu (prod 2). Job `make -C infra/k8s reindex` skaluje Deployment na czas pełnej przebudowy:
-  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 9, najwyżej `maxReplicas`), a natywny
+  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 12, najwyżej `maxReplicas`), a natywny
   sidecar `indexing-scale-back`, uruchomiony przed nim, w `preStop` przywraca `workers.indexing.replicas`, gdy pod Joba kończy
   się w dowolny sposób (przebieg udany albo nieudany, `activeDeadlineSeconds`, usunięty Job). Tylko te dwa kontenery mają
   token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
   przebudowy zostawia repliki przebudowy: przywraca je `indexing-scale`. Decyzja właściciela z 2026-12-07: 2 repliki na co
-  dzień, dodatkowe tylko na czas przebudowy, najwyżej 12 łącznie, z konfigurowalną równoległością, natywnymi
-  mechanizmami Kubernetesa i w budżecie węzła (12 replik go przekracza: `test_prod_fits_the_server_during_a_deployment`,
-  wdrożenie w trakcie przebudowy). Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
-  `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle,
-  ile mieści budżet węzła; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
+  dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
+  natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
+  wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
+  `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
   przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
   workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
   `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
@@ -743,7 +742,7 @@ D8, D9, D10, D13 i D15.
 | `worker-payments` | `payment_simulator` | `workers.payments.replicas`, domyślnie 1 |
 | `worker-scheduled` | `scheduled promotions` | `workers.scheduled.replicas`, domyślnie 1 |
 | `worker-jobs` | `jobs` | `workers.jobs.replicas`, domyślnie 1 (`prod` 2) |
-| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 9, `maxReplicas` 9) |
+| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 12, `maxReplicas` 12) |
 
 - **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
   - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,

@@ -89,7 +89,7 @@ do_schema() {
     expect_failure "ipAllowList without ranges" "/ipAllowList" $prod --set image.tag=$rev $digests --set 'ipAllowList.sourceRange=null'
     # A Job of make reindex scales worker-indexing up to rebuildReplicas and back to replicas, never above maxReplicas (the budget).
     expect_failure "rebuildReplicas above maxReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
-      --set workers.indexing.rebuildReplicas=10
+      --set workers.indexing.maxReplicas=10
     expect_failure "replicas above rebuildReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
       --set workers.indexing.replicas=3 --set workers.indexing.rebuildReplicas=2
     expect_failure "more than 12 replicas of worker-indexing" "/workers/indexing/maxReplicas" $prod --set image.tag=$rev $digests \

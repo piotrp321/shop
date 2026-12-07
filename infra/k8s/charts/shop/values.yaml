@@ -308,9 +308,9 @@ reindex:
 # The budget of the connections (max_connections 150 in infra/postgres/postgresql.conf, superuser_reserved_connections 3 of them): the API 32 (a
 # persistent connection per thread of an HTTP request, the 32 threads of the worker and classic modes of apps/api/docker/frankenphp/php-*.caddy,
 # kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 10 (worker-relay 1,
-# worker 1, worker-notifications 4, worker-payments 1, worker-scheduled 1, worker-jobs 2), worker-indexing 9 (workers.indexing.maxReplicas of prod, during make reindex),
+# worker 1, worker-notifications 4, worker-payments 1, worker-scheduled 1, worker-jobs 2), worker-indexing 12 (workers.indexing.maxReplicas of prod, during make reindex),
 # the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the
-# superuser 3: 83 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 115 of 150, the margin of 35 is a job
+# superuser 3: 86 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 118 of 150, the margin of 32 is a job
 # that runs besides. Another
 # replica or worker adds its connections here; the sum with a rollout stays under max_connections. The processes of the connections
 # (about 2.5 MB each, 384 MB at max_connections) are in the memory of the pod below.
