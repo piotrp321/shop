@@ -45,7 +45,7 @@ TEST_TABLES = catalog_product_category, catalog_product_variant, catalog_product
 	pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code, \
 	ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, \
 	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, demo_data_verification, \
-	backoffice_transfer_audit, backoffice_export
+	backoffice_transfer_audit, backoffice_export, backoffice_import_error, backoffice_import_key, backoffice_import
 
 test: init-test warm-test-cache
 	$(foreach suite,$(PHPUNIT_SUITES),$(RUN) api bin/console dbal:run-sql --env=test 'TRUNCATE $(TEST_TABLES)' && $(RUN) api vendor/bin/phpunit $(if $(filter all,$(suite)),,--testsuite $(suite)) $(PHPUNIT_ARGS) &&) true

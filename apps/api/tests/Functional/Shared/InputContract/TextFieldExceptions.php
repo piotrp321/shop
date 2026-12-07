@@ -42,6 +42,9 @@ final class TextFieldExceptions
             ['field' => 'discountCode', 'operations' => ['POST /api/v1/orders', 'POST /api/v1/me/orders'], 'reason' => 'a text empty by T3 places the order without a code and a wrong code is the rejection of the code, not an error of the input'],
             ['field' => 'type', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => $closed.' (the registry of the export types; an unknown one is a 422 at `type`)'],
             ['field' => 'filters.*', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => 'the list query parameters of the grid, each checked by the rules and the messages of the grid\'s list (its phrase `q` by the rule of texts, docs/features/csv-transfer/spec.md, E1); an unknown name or a value that is not a text is a 422 at `filters.<name>`'],
+            ['field' => 'type', 'operations' => ['POST /api/v1/admin/imports'], 'reason' => $closed.' (the registry of the import types; an unknown one is a 422 at `type`)'],
+            ['field' => 'parts[].sha256', 'operations' => ['POST /api/v1/admin/imports/{id}/parts'], 'reason' => 'a format: 44 characters of base64 of a SHA-256, signed into the address of the part (docs/features/csv-transfer/spec.md, I1)'],
+            ['field' => 'parts[].etag', 'operations' => ['POST /api/v1/admin/imports/{id}/complete'], 'reason' => 'the ETag the storage gave the part, compared by the storage when the upload is completed: a wrong one is a 422 of the parts, no text typed by people'],
             ['field' => '.*', 'operations' => ['POST /api/v1/payments/webhooks/{provider}'], 'reason' => 'the body of a payment provider, in the format of the provider and verified by its signature before it is read: the adapter takes only identifiers, a status or a type, a currency code, an amount and a time from it, each strictly typed, and no text typed by people (docs/features/payment/spec.md)'],
         ];
     }

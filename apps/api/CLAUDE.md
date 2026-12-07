@@ -160,6 +160,12 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   `claimed_until`), a każdy dalszy zapis to `UPDATE … WHERE claim_token = :token`, więc kopia partii po wygaśnięciu
   lease niczego nie nadpisze; limit aktywnych zadań pracownika szereguje blokada doradcza transakcji
   (`docs/features/csv-transfer/spec.md`, E7).
+- Backoffice, zadania importu CSV (`backoffice_import`, `backoffice_import_key`, `backoffice_import_error`,
+  `DbalImportJobs`, rekordy tylko definiują schemat): ten sam lease co eksport. Partia wykonania blokuje wiersz zadania
+  na czas jednej jednostki (`SELECT … FOR UPDATE` i sprawdzenie `claim_token` oraz `row_number`), a przesunięcie
+  zapisuje w tej samej transakcji co skutek jednostki, więc stara kopia partii nie zastosuje jednostki drugi raz. Klucze pliku zapisuje `INSERT … ON CONFLICT DO UPDATE … RETURNING`, a błędy
+  `INSERT … ON CONFLICT DO NOTHING`, więc ponowiona partia walidacji nie liczy wiersza dwa razy
+  (`docs/features/csv-transfer/spec.md`, I11, I12).
 - Ordering, sprzedaż godzinowa (`ordering_sales_hour`) i klienci panelu (`ordering_customer`): zapis i odczyt przez DBAL
   (rekordy tylko definiują schemat). Dopisanie przyrostowe to jeden `INSERT … ON CONFLICT … DO UPDATE` w transakcji
   `MarkOrderPaid` albo `PlaceOrder`, więc wycofana transakcja wycofuje też licznik. Godzinę i kubełek liczą wyłącznie

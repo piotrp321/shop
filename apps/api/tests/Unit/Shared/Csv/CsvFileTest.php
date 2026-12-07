@@ -5,96 +5,134 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Csv;
 
 use App\Shared\Infrastructure\Csv\CsvFile;
+use App\Shared\Infrastructure\Csv\CsvHeader;
+use App\Shared\Infrastructure\Csv\CsvRecord;
 use App\Shared\Infrastructure\Csv\InvalidCsvFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CsvFileTest extends TestCase
 {
     public function testItReadsTheKnownColumnsByNameInAnyOrderSkippingBlankLinesAndNumbersRowsLikeASpreadsheet(): void
     {
-        $file = self::open("\xEF\xBB\xBFProdukt;CENA_brutto; SKU \r\nNamiot;\"129,99\";ab-1\r\n\r\nKurtka;'=1;ab-2\n", ['sku', 'cena_brutto']);
+        $records = self::records("\xEF\xBB\xBFProdukt;CENA_brutto; SKU \r\nNamiot;\"129,99\";ab-1\r\n\r\nKurtka;'=1;ab-2\n", ['sku', 'cena_brutto'], descriptive: ['produkt']);
 
         self::assertSame([
             2 => ['cena_brutto' => '129,99', 'sku' => 'ab-1'],
             4 => ['cena_brutto' => '=1', 'sku' => 'ab-2'],
-        ], iterator_to_array($file->rows()));
+        ], self::cells($records));
     }
 
     public function testAnOptionalColumnIsReadOnlyWhenTheHeaderHasIt(): void
     {
-        $with = self::open("id;opis\nx;długi\n", ['id'], ['opis', 'marka']);
-        $without = self::open("id\nx\n", ['id'], ['opis', 'marka']);
-
-        self::assertSame([2 => ['id' => 'x', 'opis' => 'długi']], iterator_to_array($with->rows()));
-        self::assertSame(['id', 'opis'], $with->columns());
-        self::assertSame([2 => ['id' => 'x']], iterator_to_array($without->rows()));
+        self::assertSame([2 => ['id' => 'x', 'opis' => 'długi']], self::cells(self::records("id;opis\nx;długi\n", ['id'], ['opis', 'marka'])));
+        self::assertSame([2 => ['id' => 'x']], self::cells(self::records("id\nx\n", ['id'], ['opis', 'marka'])));
     }
 
     public function testAQuotedCellMayHoldLineBreaksAndTheNextRowKeepsItsSpreadsheetNumber(): void
     {
-        $file = self::open("id;opis\na;\"one\ntwo\"\nb;x\n", ['id', 'opis']);
+        $records = self::records("id;opis\na;\"one\ntwo\"\nb;x\n", ['id', 'opis']);
 
-        self::assertSame([2 => ['id' => 'a', 'opis' => "one\ntwo"], 3 => ['id' => 'b', 'opis' => 'x']], iterator_to_array($file->rows()));
+        self::assertSame([2 => ['id' => 'a', 'opis' => "one\ntwo"], 3 => ['id' => 'b', 'opis' => 'x']], self::cells($records));
     }
 
-    public function testAnEmptyFileIsRefused(): void
+    public function testEveryRecordKnowsTheByteRightAfterItSoTheNextBatchReadsOnFromThere(): void
     {
-        self::assertRefused('', ['sku'], 'Plik jest pusty.');
+        $content = "sku;cena_brutto\nA;1\nB;2\nC;3\n";
+        $stream = self::stream($content);
+        $header = CsvFile::header($stream, ['sku', 'cena_brutto'], [], []);
+        $first = iterator_to_array(CsvFile::records($stream, $header, 1), false);
+
+        self::assertSame(\strlen("sku;cena_brutto\n"), $header->end);
+        self::assertSame([\strlen("sku;cena_brutto\nA;1\n"), \strlen("sku;cena_brutto\nA;1\nB;2\n"), \strlen($content)], array_map(static fn (CsvRecord $record): int => $record->end, $first));
+
+        $rest = self::stream(substr($content, $first[0]->end));
+        self::assertSame([3 => ['sku' => 'B', 'cena_brutto' => '2'], 4 => ['sku' => 'C', 'cena_brutto' => '3']], self::cells(iterator_to_array(CsvFile::records($rest, $header, 2), false)));
     }
 
-    public function testAMissingRequiredColumnIsRefusedByName(): void
+    public function testTheStoredHeaderReadsTheSameRecords(): void
     {
-        self::assertRefused("sku;nazwa\n", ['sku', 'cena_brutto'], 'W nagłówku brakuje kolumny cena_brutto.');
+        $stream = self::stream("sku;Produkt;cena_brutto\nA;Namiot;1\n");
+        $header = CsvHeader::fromArray(CsvFile::header($stream, ['sku', 'cena_brutto'], [], ['produkt'])->toArray());
+
+        self::assertSame([2 => ['sku' => 'A', 'cena_brutto' => '1']], self::cells(iterator_to_array(CsvFile::records($stream, $header, 1), false)));
     }
 
-    public function testATwiceNamedColumnIsRefused(): void
+    /**
+     * @return iterable<string, array{string, list<string>, string}>
+     */
+    public static function refusedHeaders(): iterable
     {
-        self::assertRefused("sku;SKU;cena_brutto\n", ['sku', 'cena_brutto'], 'Kolumna sku występuje w nagłówku więcej niż raz.');
+        yield 'an empty file' => ['', ['sku'], 'Plik jest pusty.'];
+        yield 'a missing required column' => ["sku;cena_netto\n", ['sku'], 'Nieznana kolumna cena_netto.'];
+        yield 'a missing required column by name' => ["sku\n", ['sku', 'cena_brutto'], 'W nagłówku brakuje kolumny cena_brutto.'];
+        yield 'a column named twice' => ["sku;SKU;cena_brutto\n", ['sku', 'cena_brutto'], 'Kolumna sku występuje w nagłówku więcej niż raz.'];
+        yield 'a column without a name' => ["sku;;cena_brutto\n", ['sku', 'cena_brutto'], 'Kolumna 2 nie ma nazwy.'];
+        yield 'another separator' => ["sku,cena_brutto\nA,1\n", ['sku', 'cena_brutto'], 'Nieznana kolumna sku,cena_brutto. Kolumny rozdziela średnik (;), a wymagane to: sku, cena_brutto.'];
+        yield 'a header that is not UTF-8' => ["sku;cena\xA3\n", ['sku'], 'Nagłówek nie jest tekstem UTF-8. Zapisz plik jako „CSV UTF-8”.'];
     }
 
-    public function testACommaSeparatedFileIsRefusedWithTheSeparatorItNeeds(): void
+    /**
+     * @param list<string> $required
+     */
+    #[DataProvider('refusedHeaders')]
+    public function testAHeaderIsRefusedWithItsReason(string $content, array $required, string $message): void
     {
-        self::assertRefused("sku,cena_brutto\nA,1\n", ['sku', 'cena_brutto'], 'W nagłówku brakuje kolumny sku. Kolumny rozdziela średnik (;).');
+        try {
+            CsvFile::header(self::stream($content), $required, [], []);
+            self::fail('The header was accepted.');
+        } catch (InvalidCsvFile $e) {
+            self::assertSame($message, $e->getMessage());
+        }
     }
 
-    public function testARowWithAnotherNumberOfCellsIsRefusedWithItsNumber(): void
+    public function testARecordThatIsNotValidCarriesItsReasonAndTheNextOneIsReadOn(): void
     {
-        $file = self::open("sku;cena_brutto\nA;1\nB;2;3\n", ['sku', 'cena_brutto']);
+        $records = self::records("sku;cena_brutto\nA;1\nB;2;3\n\xA3\xB1;1\nC\nD;4\n", ['sku', 'cena_brutto']);
 
-        self::assertRowsRefused($file, 'Wiersz 3 ma 3 kolumny, a nagłówek 2.');
+        self::assertSame([
+            2 => null,
+            3 => 'Wiersz ma 3 kolumny, a nagłówek 2.',
+            4 => 'Wiersz nie jest tekstem UTF-8. Zapisz plik jako „CSV UTF-8”.',
+            5 => 'Wiersz ma 1 kolumnę, a nagłówek 2.',
+            6 => null,
+        ], array_combine(array_map(static fn (CsvRecord $record): int => $record->number, $records), array_map(static fn (CsvRecord $record): ?string => $record->error, $records)));
+        self::assertNull($records[1]->cells);
     }
 
-    public function testTextThatIsNotUtf8IsRefused(): void
+    public function testAFileWithOnlyAHeaderHasNoRecords(): void
     {
-        $file = self::open("sku;cena_brutto\n\xA3\xB1;1\n", ['sku', 'cena_brutto']);
-
-        self::assertRowsRefused($file, 'Wiersz 2 nie jest tekstem UTF-8. Zapisz plik jako „CSV UTF-8”.');
-    }
-
-    public function testAHeaderThatIsNotUtf8IsRefused(): void
-    {
-        self::assertRefused("sku;cena\xA3\n", ['sku'], 'Nagłówek nie jest tekstem UTF-8. Zapisz plik jako „CSV UTF-8”.');
-    }
-
-    public function testMoreRowsThanTheLimitAreRefused(): void
-    {
-        $file = CsvFile::fromStream(self::stream("sku\nA\nB\nC\n"), ['sku'], [], 2);
-
-        self::assertRowsRefused($file, 'Plik ma więcej niż 2 wierszy danych.');
-    }
-
-    public function testFileWithOnlyAHeaderHasNoRows(): void
-    {
-        self::assertSame([], iterator_to_array(self::open("sku\n", ['sku'])->rows()));
+        self::assertSame([], self::records("sku\n", ['sku']));
     }
 
     /**
      * @param list<string> $required
      * @param list<string> $optional
+     * @param list<string> $descriptive
+     *
+     * @return list<CsvRecord>
      */
-    private static function open(string $content, array $required, array $optional = []): CsvFile
+    private static function records(string $content, array $required, array $optional = [], array $descriptive = []): array
     {
-        return CsvFile::fromStream(self::stream($content), $required, $optional, 1000);
+        $stream = self::stream($content);
+        $header = CsvFile::header($stream, $required, $optional, $descriptive);
+
+        return iterator_to_array(CsvFile::records($stream, $header, 1), false);
+    }
+
+    /**
+     * @param list<CsvRecord> $records
+     *
+     * @return array<int, array<string, string>|null>
+     */
+    private static function cells(array $records): array
+    {
+        $cells = [];
+        foreach ($records as $record) {
+            $cells[$record->number] = $record->cells;
+        }
+
+        return $cells;
     }
 
     /**
@@ -108,28 +146,5 @@ final class CsvFileTest extends TestCase
         rewind($handle);
 
         return $handle;
-    }
-
-    /**
-     * @param list<string> $required
-     */
-    private static function assertRefused(string $content, array $required, string $message): void
-    {
-        try {
-            self::open($content, $required);
-            self::fail('The file was accepted.');
-        } catch (InvalidCsvFile $e) {
-            self::assertSame($message, $e->getMessage());
-        }
-    }
-
-    private static function assertRowsRefused(CsvFile $file, string $message): void
-    {
-        try {
-            iterator_to_array($file->rows());
-            self::fail('The rows were accepted.');
-        } catch (InvalidCsvFile $e) {
-            self::assertSame($message, $e->getMessage());
-        }
     }
 }

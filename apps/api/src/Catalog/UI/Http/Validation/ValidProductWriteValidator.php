@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http\Validation;
 
 use App\Catalog\Domain\Category\CategoryId;
-use App\Catalog\Domain\Product\CodeText;
 use App\Catalog\Domain\Product\Ean;
 use App\Catalog\Domain\Product\ImageKey;
 use App\Catalog\Domain\Product\ProductBrand;
@@ -25,6 +24,7 @@ use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
+use App\Shared\Domain\CodeText;
 use App\Shared\Domain\Text;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;

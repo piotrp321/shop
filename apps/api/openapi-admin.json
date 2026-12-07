@@ -571,6 +571,900 @@
                 ]
             }
         },
+        "/api/v1/admin/imports": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "CSV import jobs",
+                "description": "A page of the import jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the types the staff member may import now. Page with the opaque `nextCursor` as `after`.",
+                "operationId": "listImports",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "description": "An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "all",
+                            "enum": [
+                                "mine",
+                                "all"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Start a CSV import",
+                "description": "Starts an import job, pending its file, and the upload of the file to the storage: the browser sends the parts to the addresses of `POST /imports/{id}/parts` and completes the upload with `POST /imports/{id}/complete`. A staff member has at most 2 jobs pending, validating or running; the file has a limit of size. Needs the import permission of the type.",
+                "operationId": "createImport",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateImportRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The job, pending its file.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CreateImportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not import this type (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or invalid, an unknown type (Polish `violations` at `type`, `fileName` or `size`), or a file over the limit (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The staff member has 2 imports pending, validating or running already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}/parts": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Addresses of parts of the file of a CSV import",
+                "description": "Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or an administrator.",
+                "operationId": "issueImportPartUrls",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ImportPartsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The addresses.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportPartUrlsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The file of the job was sent already, or the job ended (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The list of parts is missing or invalid (Polish `violations` at `parts`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}/complete": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Complete the upload of the file of a CSV import",
+                "description": "Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or an administrator.",
+                "operationId": "completeImport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompleteImportRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The job, validating.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The file of the job was sent already, or the job ended (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The list of parts is invalid (`violations` at `parts`), a part did not arrive (problem details; send the file again), or the file is refused (a Polish `violations` entry at `file`; the job failed).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A CSV import job",
+                "description": "The job with the summary of its validation, and for an administrator the operations on its files (the audit). Its author or an administrator, with the import permission of its type.",
+                "operationId": "getImport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Delete a CSV import job",
+                "description": "Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or an administrator.",
+                "operationId": "deleteImport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is pending, validating or running: cancel it first (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}/approve": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Approve a validated CSV import",
+                "description": "Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or an administrator, with the import permission of its type.",
+                "operationId": "approveImport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job, running.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job does not await the approval (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}/cancel": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Cancel a CSV import job",
+                "description": "Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or an administrator.",
+                "operationId": "cancelImport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job, cancelled.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job ended already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/{id}/errors/download": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A signed address of the report of errors of a CSV import",
+                "description": "Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or an administrator, with the import permission of its type.",
+                "operationId": "downloadImportErrors",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The address.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImportReportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job has no report of errors (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/imports/templates/{type}": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "The template of a CSV import",
+                "description": "A file with the header of the type and an example row, in the format of the imports. Needs the import permission of the type.",
+                "operationId": "getImportTemplate",
+                "parameters": [
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[a-z_]{1,40}"
+                        },
+                        "example": "prices"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The template, as an attachment.",
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not import this type (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such type (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/me": {
             "get": {
                 "tags": [
@@ -7797,6 +8691,105 @@
                 },
                 "type": "object"
             },
+            "CreateImportRequest": {
+                "description": "A new CSV import: the file is sent next, in parts, straight to the storage.",
+                "required": [
+                    "type",
+                    "fileName",
+                    "size"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "What the file changes: `prices`.",
+                        "type": "string",
+                        "example": "prices"
+                    },
+                    "fileName": {
+                        "description": "The name of the chosen file, shown in the list of imports.",
+                        "type": "string",
+                        "example": "ceny.csv",
+                        "maxLength": 255,
+                        "minLength": 1
+                    },
+                    "size": {
+                        "description": "The size of the file in bytes.",
+                        "type": "integer",
+                        "example": 1048576,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "type": "object"
+            },
+            "ImportPartsRequest": {
+                "description": "The parts of the file to get addresses for.",
+                "required": [
+                    "parts"
+                ],
+                "properties": {
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "number",
+                                "sha256"
+                            ],
+                            "properties": {
+                                "number": {
+                                    "description": "The number of the part, from 1.",
+                                    "type": "integer",
+                                    "maximum": 10000,
+                                    "minimum": 1
+                                },
+                                "sha256": {
+                                    "description": "SHA-256 of the content of the part, in base64.",
+                                    "type": "string",
+                                    "maxLength": 44,
+                                    "minLength": 44
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CompleteImportRequest": {
+                "description": "The parts of the file the browser sent.",
+                "required": [
+                    "parts"
+                ],
+                "properties": {
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "number",
+                                "etag"
+                            ],
+                            "properties": {
+                                "number": {
+                                    "type": "integer",
+                                    "maximum": 10000,
+                                    "minimum": 1
+                                },
+                                "etag": {
+                                    "description": "The `ETag` header of the answer to the PUT of the part.",
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "minLength": 1
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 10000,
+                        "minItems": 1
+                    }
+                },
+                "type": "object"
+            },
             "CreateCategoryRequest": {
                 "description": "A new category, placed at the end of its siblings.",
                 "required": [
@@ -9984,6 +10977,269 @@
                 "properties": {
                     "url": {
                         "description": "A GET address of the file, valid for 60 seconds; the file comes as an attachment with its name.",
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "type": "object"
+            },
+            "ImportResponse": {
+                "description": "A CSV import job. The counts of the validation are rows (all, with an error) and what the valid rows would do (changed, unchanged, created); the counts of the execution are rows applied with a change and rows with an error.",
+                "required": [
+                    "id",
+                    "type",
+                    "status",
+                    "staffName",
+                    "fileName",
+                    "size",
+                    "createdAt",
+                    "finishedAt",
+                    "error",
+                    "progress",
+                    "rows",
+                    "invalidRows",
+                    "created",
+                    "changed",
+                    "unchanged",
+                    "appliedRows",
+                    "failedRows",
+                    "hasReport",
+                    "approvedByName",
+                    "approvedAt",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "description": "What the file changes.",
+                        "type": "string",
+                        "example": "prices"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "validating",
+                            "awaiting_approval",
+                            "running",
+                            "completed",
+                            "completed_with_errors",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "staffName": {
+                        "description": "The staff member who started it.",
+                        "type": "string"
+                    },
+                    "fileName": {
+                        "description": "The name of the file sent.",
+                        "type": "string"
+                    },
+                    "size": {
+                        "description": "The size of the file in bytes.",
+                        "type": "integer"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "error": {
+                        "description": "Why the job failed or the file was refused, in Polish.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "progress": {
+                        "description": "The part of the file read by the current pass, 0 to 100.",
+                        "type": "integer",
+                        "maximum": 100,
+                        "minimum": 0
+                    },
+                    "rows": {
+                        "type": "integer"
+                    },
+                    "invalidRows": {
+                        "type": "integer"
+                    },
+                    "created": {
+                        "type": "integer"
+                    },
+                    "changed": {
+                        "type": "integer"
+                    },
+                    "unchanged": {
+                        "type": "integer"
+                    },
+                    "appliedRows": {
+                        "type": "integer"
+                    },
+                    "failedRows": {
+                        "type": "integer"
+                    },
+                    "hasReport": {
+                        "description": "Whether there is a report of errors to download.",
+                        "type": "boolean"
+                    },
+                    "approvedByName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "approvedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "expiresAt": {
+                        "description": "When the job and its files are removed (a year after the creation).",
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "ImportListResponse": {
+                "description": "A page of the CSV import jobs, the newest first.",
+                "required": [
+                    "items",
+                    "nextCursor"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportResponse"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "Opaque cursor of the next page (send it as `after`), null on the last page.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "CreateImportResponse": {
+                "description": "A new import job and how to cut its file into parts.",
+                "required": [
+                    "import",
+                    "partSize",
+                    "partCount"
+                ],
+                "properties": {
+                    "import": {
+                        "$ref": "#/components/schemas/ImportResponse"
+                    },
+                    "partSize": {
+                        "description": "The bytes of every part but the last one.",
+                        "type": "integer"
+                    },
+                    "partCount": {
+                        "description": "The number of parts, numbered from 1.",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "ImportPartUrlsResponse": {
+                "description": "Signed addresses of parts of the file.",
+                "required": [
+                    "parts"
+                ],
+                "properties": {
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "number",
+                                "url"
+                            ],
+                            "properties": {
+                                "number": {
+                                    "type": "integer"
+                                },
+                                "url": {
+                                    "description": "A PUT address of the part valid for 60 seconds; send the `x-amz-checksum-sha256` header with the sum given for it.",
+                                    "type": "string",
+                                    "format": "uri"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "ImportAuditResponse": {
+                "description": "An operation on the files of an import.",
+                "required": [
+                    "kind",
+                    "staffName",
+                    "at",
+                    "clientIp"
+                ],
+                "properties": {
+                    "kind": {
+                        "description": "The upload started, completed or cancelled, or the report of errors downloaded.",
+                        "type": "string",
+                        "enum": [
+                            "upload",
+                            "upload_completed",
+                            "upload_cancelled",
+                            "errors"
+                        ]
+                    },
+                    "staffName": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "clientIp": {
+                        "description": "The address the request came from.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ImportDetailsResponse": {
+                "description": "A CSV import job with the operations on its files.",
+                "required": [
+                    "import",
+                    "audit"
+                ],
+                "properties": {
+                    "import": {
+                        "$ref": "#/components/schemas/ImportResponse"
+                    },
+                    "audit": {
+                        "description": "The operations on the files, the oldest first; only for an administrator, `null` for everyone else.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportAuditResponse"
+                        },
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ImportReportResponse": {
+                "description": "A signed address of the report of errors of an import.",
+                "required": [
+                    "url"
+                ],
+                "properties": {
+                    "url": {
+                        "description": "A GET address of the report, valid for 60 seconds; it comes as an attachment with its name.",
                         "type": "string",
                         "format": "uri"
                     }

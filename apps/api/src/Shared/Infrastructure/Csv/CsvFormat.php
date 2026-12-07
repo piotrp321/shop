@@ -51,6 +51,21 @@ final class CsvFormat
     }
 
     /**
+     * An amount as amount() writes it, in minor units: digits, then a comma (or a dot) and one or two decimals, without
+     * a sign or a thousands separator, spaces on the ends allowed: "129,99" is 12999, "5" is 500, "0,5" is 50.
+     *
+     * @return int|null null for a text that is no such amount
+     */
+    public static function parseAmount(string $text): ?int
+    {
+        if (1 !== preg_match('/^\s*(\d{1,9})(?:[,.](\d{1,2}))?\s*$/D', $text, $match)) {
+            return null;
+        }
+
+        return (int) $match[1] * 100 + (int) str_pad($match[2] ?? '', 2, '0');
+    }
+
+    /**
      * A moment in Polish time (Europe/Warsaw), to the second: "2026-12-02 00:15:00".
      */
     public static function polishTime(\DateTimeImmutable $moment): string

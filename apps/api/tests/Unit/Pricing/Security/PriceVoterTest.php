@@ -42,6 +42,15 @@ final class PriceVoterTest extends TestCase
     }
 
     /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('staffRoles')]
+    public function testOnlyAnAdministratorMayImportPrices(array $roles, int $expected): void
+    {
+        self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), PriceVoter::IMPORT_PRICES));
+    }
+
+    /**
      * @return iterable<string, array{list<string>, int}>
      */
     public static function exportingRoles(): iterable
