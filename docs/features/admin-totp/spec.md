@@ -98,7 +98,9 @@ kont nie zakłada ani nie zmienia.
 - Port aplikacji `StaffAccounts` (lista z wyszukiwaniem i stronicowaniem, karta, nadanie i odebranie wyjątku, reset
   TOTP) i `LoginPolicy` (odczyt i zmiana globalnego obowiązku); adapter Keycloak w infrastrukturze na sesji konta
   usługi `backoffice-api`. Sesja administracyjna Keycloaka (token, odnowienie przed wygaśnięciem, błędy) istnieje raz,
-  we wspólnym kodzie, a generator danych demo korzysta z niej ze swoim źródłem tokenu (T15).
+  we wspólnym kodzie, a generator danych demo korzysta z niej ze swoim źródłem tokenu (T15). Adapter panelu na
+  odpowiedź 401 bierze nowy token i ponawia żądanie raz: `logout-all` przesuwa `notBefore` realmu, więc Keycloak
+  odrzuca token konta usługi, który trzyma każdy proces API wydany przed włączeniem obowiązku.
 - Endpointy `/api/v1/admin/staff` (lista), `/api/v1/admin/staff/{id}` (karta), `PUT` i `DELETE
   /api/v1/admin/staff/{id}/totp-exemption`, `POST /api/v1/admin/staff/{id}/totp-reset`, `GET` i `PUT
   /api/v1/admin/settings/login` (`{ "totpRequired": bool }`); OpenAPI panelu i wygenerowany klient.
@@ -227,6 +229,7 @@ kont nie zakłada ani nie zmienia.
 | Konfiguracja TOTP wymuszona przez przepływ nie zapisuje się na koncie | sprawdzone (eksperyment, kod `OTPFormAuthenticator`) |
 | Conditional OTP Form bez roli `totp-exempt` wymusza TOTP | sprawdzone (eksperyment) |
 | Zmiana przepływu nie kończy sesji; `logout-all` i wylogowanie konta kończą je i blokują odnowienie | sprawdzone (eksperyment) |
+| `logout-all` przesuwa `notBefore` realmu (sekundy), więc admin API odrzuca 401 także token konta usługi wydany wcześniej (bez `sid`) | sprawdzone (eksperyment, test integracyjny adaptera z dwiema sesjami API) |
 | `isOTPRequired` przegląda wszystkie konfiguracje authenticatorów realmu | źródło (kod 26.8.2); kontrola niezmienników w Jobie |
 | `ConditionalOtpFormAuthenticator` sprawdza rolę przez `user.hasRole` (grupy, role złożone, domyślne) | źródło (kod 26.8.2); kontrola niezmienników w Jobie |
 | `passwordHistory(5)` odrzuca ustawienie hasła równego bieżącemu | źródło (`HistoryPasswordPolicyProvider`, 26.8.2); potwierdzić na k3d |

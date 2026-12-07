@@ -233,6 +233,22 @@ final class KeycloakStaffDirectoryTest extends TestCase
         self::assertSame([400, 400], array_map($this->refresh(...), $sessions));
     }
 
+    public function testTheApiOutlivesTheEndOfAllSessions(): void
+    {
+        // logout-all moves the notBefore of the realm, which Keycloak keeps in seconds: it refuses every token issued
+        // before, also the token of the service account this process and another pod of the API hold.
+        $otherPod = new KeycloakLoginPolicy(new KeycloakRealmApi(KeycloakAdminSession::serviceAccount($this->http, KeycloakTestRealms::url(), $this->realm, 'backoffice-api', self::SECRET), $this->realm));
+        self::assertTrue($this->policy->totpRequired());
+        self::assertTrue($otherPod->totpRequired());
+        sleep(1);
+
+        $this->policy->endAllSessions();
+
+        self::assertTrue($this->policy->totpRequired());
+        self::assertTrue($otherPod->totpRequired());
+        self::assertSame(2, $this->accounts->page(null, 0, 10)->total);
+    }
+
     public function testAnotherPinnedFlowIsAnUnknownState(): void
     {
         $this->master->request('PUT', '/'.$this->realm, ['json' => ['browserFlow' => 'browser']])->getStatusCode();

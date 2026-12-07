@@ -14,7 +14,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * is sent at once and read later, so requests sent one after another run in parallel; requests sent together are read
  * together (readAll), because a response left unread throws when it is destroyed. Anything but an answer of 2xx
  * (an unreachable Keycloak, a refused token, another status, a body that is no JSON) is StaffDirectoryUnavailable with
- * the request and the status, never a credential; a 404 is what the caller makes of it.
+ * the request and the status, never a credential; a 404 is what the caller makes of it. A refused token (401) is renewed
+ * once (KeycloakAdminSession::renewed): the end of all sessions of the realm refuses the token every process holds.
  */
 final readonly class KeycloakRealmApi
 {
@@ -52,6 +53,9 @@ final readonly class KeycloakRealmApi
         $request = (\is_string($method) ? $method : '?').' '.(\is_string($url) ? (string) parse_url($url, \PHP_URL_PATH) : '?');
         try {
             $status = $response->getStatusCode();
+            if (401 === $status && null !== $renewed = $this->renewed($response)) {
+                return $this->read($renewed, $onNotFound);
+            }
             if (404 === $status && null !== $onNotFound) {
                 return $onNotFound();
             }
@@ -91,6 +95,20 @@ final readonly class KeycloakRealmApi
         }
 
         return null === $failure ? $bodies : throw $failure;
+    }
+
+    /**
+     * @throws StaffDirectoryUnavailable when no token can be taken
+     */
+    private function renewed(ResponseInterface $response): ?ResponseInterface
+    {
+        try {
+            return $this->session->renewed($response);
+        } catch (ExceptionInterface $e) {
+            throw $e;
+        } catch (\RuntimeException $e) {
+            throw new StaffDirectoryUnavailable($e->getMessage(), 0, $e);
+        }
     }
 
     /**

@@ -14,7 +14,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * (the steps of the demo data accounts), or the service account of a confidential client of a realm (the staff accounts
  * of the panel, client backoffice-api). The token is taken anew shortly before it expires (the token of master lives a
  * minute, an import of a million accounts many). The password or the secret never leaves this class, and no message
- * carries it.
+ * carries it. A request Keycloak refuses with 401 is sent once more with a new token (renewed): logout-all of a realm moves its
+ * notBefore, which refuses every token issued before, also the one this session holds and the one of every other process.
  */
 final class KeycloakAdminSession
 {
@@ -24,6 +25,8 @@ final class KeycloakAdminSession
 
     private ?string $token = null;
     private float $expiresAt = 0.0;
+    /** @var \WeakMap<ResponseInterface, array{string, string, array<string, mixed>, string}> the request of a response and its token */
+    private \WeakMap $sent;
 
     /**
      * @param array<string, string> $grant the form of the token request
@@ -36,6 +39,7 @@ final class KeycloakAdminSession
         #[\SensitiveParameter]
         private readonly array $grant,
     ) {
+        $this->sent = new \WeakMap();
     }
 
     /**
@@ -68,11 +72,45 @@ final class KeycloakAdminSession
      */
     public function request(string $method, string $path, array $options = []): ResponseInterface
     {
+        $token = $this->token();
+        $response = $this->send($method, $path, $options, $token);
+        $this->sent[$response] = [$method, $path, $options, $token];
+
+        return $response;
+    }
+
+    /**
+     * The request of the response sent again, once, when Keycloak refused its token (401): with a new token if the
+     * refused one is still the token of the session, else with the one another response already renewed. Null for any
+     * other status and for a response this method gave.
+     *
+     * @throws \RuntimeException when no token can be taken
+     */
+    public function renewed(ResponseInterface $response): ?ResponseInterface
+    {
+        $sent = $this->sent[$response] ?? null;
+        if (null === $sent || 401 !== $response->getStatusCode()) {
+            return null;
+        }
+        unset($this->sent[$response]);
+        [$method, $path, $options, $token] = $sent;
+        if ($token === $this->token) {
+            $this->token = null;
+        }
+
+        return $this->send($method, $path, $options, $this->token());
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function send(string $method, string $path, array $options, string $token): ResponseInterface
+    {
         $headers = \is_array($options['headers'] ?? null) ? $options['headers'] : [];
 
         return $this->http->request($method, rtrim($this->url, '/').'/admin/realms'.$path, [
             ...$options,
-            'headers' => [...$headers, 'Authorization' => 'Bearer '.$this->token()],
+            'headers' => [...$headers, 'Authorization' => 'Bearer '.$token],
         ]);
     }
 
