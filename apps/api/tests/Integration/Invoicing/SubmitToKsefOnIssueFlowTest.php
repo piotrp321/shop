@@ -27,10 +27,10 @@ final class SubmitToKsefOnIssueFlowTest extends MessagingKernelTestCase
         $this->consumeMany(['outbox', 'notifications'], 3);
         $invoiceId = InvoicingFixture::invoices($this->connection(), $orderId)[0]['id'];
         self::assertIsString($invoiceId);
-        self::assertSame(1, $this->rows('outbox'), 'InvoiceIssued');
+        self::assertSame(2, $this->rows('outbox'), 'InvoiceIssued for events and for notifications (the email)');
 
         $this->drainEvents(); // the copy of OrderShipped, not under test here
-        $this->consumeMany(['outbox'], 1);
+        $this->consumeMany(['outbox'], 2);
         $this->consume('events');
         self::assertSame(1, $this->rows('scheduled'), 'SubmitToKsef');
         $this->consume('scheduled');

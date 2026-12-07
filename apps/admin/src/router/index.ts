@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canManageShopSettings, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
 import AuthCallbackView from "@/views/AuthCallbackView.vue";
@@ -15,6 +15,8 @@ import DeliveryMethodsView from "@/views/DeliveryMethodsView.vue";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 import DiscountCodesView from "@/views/DiscountCodesView.vue";
 import InventoryView from "@/views/InventoryView.vue";
+import InvoiceDetailView from "@/views/InvoiceDetailView.vue";
+import InvoicesView from "@/views/InvoicesView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrdersView from "@/views/OrdersView.vue";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
@@ -162,6 +164,23 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               }
               return auth.staff === null || canCompleteRefunds(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
+          },
+          {
+            // One path for the list and the card, so the menu item of the invoices stays active on a card.
+            path: "invoices",
+            // Only admin and support open the invoices; the others land on the dashboard with a message. When /me cannot
+            // be read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManageInvoices(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+            children: [
+              { path: "", name: "invoices", component: InvoicesView },
+              { path: ":invoiceId", name: "invoice", component: InvoiceDetailView },
+            ],
           },
           {
             // One path for the list and the card, so the menu item of the customers stays active on a card.

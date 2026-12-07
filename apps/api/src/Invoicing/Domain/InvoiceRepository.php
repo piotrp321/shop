@@ -19,6 +19,19 @@ interface InvoiceRepository
     public function orderOf(InvoiceId $id): ?string;
 
     /**
+     * A document as stored, for showing it (its PDF, its email, a list), read without a lock: never the ground of a
+     * decision, which reads the documents of the order under its lock (ofOrder).
+     */
+    public function forDisplay(InvoiceId $id): ?Invoice;
+
+    /**
+     * The documents of an order, oldest first, for showing them, read without a lock.
+     *
+     * @return list<Invoice>
+     */
+    public function forOrder(string $orderId): array;
+
+    /**
      * Stores what changes on a stored document: its version (a correction of it) and, later, its state in KSeF.
      * Called under the lock of its order.
      */

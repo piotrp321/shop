@@ -129,6 +129,7 @@ export async function mountScreen(view: Component, roles: StaffMe["roles"] | nul
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
+      { path: "/invoices", name: "invoices", component: empty },
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/promotions", name: "promotions", component: empty },
       { path: "/discount-codes", name: "discount-codes", component: empty },

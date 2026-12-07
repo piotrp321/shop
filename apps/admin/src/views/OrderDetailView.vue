@@ -17,7 +17,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { focusAfterAction } from "@/lib/focus";
-import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
+import { canCompleteRefunds, canManageInvoices, canViewCustomers } from "@/auth/permissions";
+import OrderInvoices from "@/invoices/OrderInvoices.vue";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
@@ -64,6 +65,8 @@ const {
 // The refunds of payments are completed on their own screen, which only the staff who complete them open.
 const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
+// The section „Faktury”: only for the staff who may open the invoices.
+const showInvoices = computed(() => canManageInvoices(auth.staff));
 const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
 
 // The draft of an internal note is guarded like a form (docs/features/admin-tools/spec.md, N7); it belongs to one order.
@@ -1378,6 +1381,12 @@ function statusName(status: string | undefined): string {
             </li>
           </ul>
         </FormSection>
+
+        <OrderInvoices
+          v-if="showInvoices"
+          :order-id="order.orderId"
+          :version="order.version"
+        />
       </div>
     </div>
 

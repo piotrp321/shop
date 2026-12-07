@@ -95,6 +95,7 @@ final class InvoicingFixture
         if ([] === $orderIds) {
             return;
         }
+        $connection->executeStatement('DELETE FROM invoicing_invoice_notification WHERE invoice_id IN (SELECT id FROM invoicing_invoice WHERE order_id IN (?))', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM invoicing_invoice WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         OrderingFixture::deleteOrders($connection, $orderIds);
     }

@@ -281,7 +281,8 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 
 - Tabela `ordering_order_notification (order_id, kind, claimed_until NULL, sent_at NULL)`, PK `(order_id, kind)`,
   `kind`: `confirmation`, `payment_received`, `cancelled`, `shipped`, `return_received`. Port
-  `OrderNotifications` (Ordering Application), adapter DBAL (jawny wyjątek od zapisu przez rekordy ORM, jak
+  `NotificationLedger` i `OnceSender` (Shared Application, wspólne z Invoicing), adapter `DbalNotificationLedger`
+  (Shared Infrastructure, tabela i kolumna przedmiotu w `config/services.yaml`), DBAL (jawny wyjątek od zapisu przez rekordy ORM, jak
   `payment_webhook_event`: warunkowy `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING` daje atomowe zajęcie bez
   naruszenia unikalności, które zamknęłoby `EntityManager`, i nie dotyka wersji zamówienia). Rekord Doctrine tylko
   definiuje schemat.

@@ -346,7 +346,7 @@ Ceny i kwoty liczy wyłącznie serwer:
   i bez transakcji wokół SMTP:
   - odczyt zamówienia; nieznane zamówienie: `UnrecoverableMessageHandlingException` (jak `IndexProduct`), bez
     zajęcia wysyłki;
-  - zajęcie wysyłki rodzaju `confirmation` w tabeli powiadomień (port `OrderNotifications`, lease 5 min): e-mail już
+  - zajęcie wysyłki rodzaju `confirmation` w tabeli powiadomień (port `NotificationLedger` z Shared, lease 5 min): e-mail już
     wysłany: nic (odbiorca idempotentny); wysyłkę trzyma inny handler: ponowienie sekundę po końcu jego lease;
   - inaczej port `OrderConfirmationMailer::send(OrderView)`, potem znacznik wysyłki w tabeli powiadomień. Zamówienie
     i jego wersja się nie zmieniają. Szczegóły: `docs/features/order-management/spec.md`, „Znaczniki wysyłki poza

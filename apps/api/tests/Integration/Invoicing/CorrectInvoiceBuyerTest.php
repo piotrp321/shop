@@ -165,11 +165,12 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         foreach ($outbox->getSent() as $envelope) {
             $event = $envelope->getMessage();
             if ($event instanceof InvoiceIssued && $event->orderId === $orderId) {
-                $ids[] = $event->invoiceId;
+                $ids[$event->invoiceId] = $event->invoiceId;
             }
         }
 
-        return \array_slice($ids, $skip);
+        // Each event is stored once for `events` and once for `notifications`.
+        return \array_slice(array_values($ids), $skip);
     }
 
     private function bus(): MessageBusInterface

@@ -12,7 +12,6 @@ use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
@@ -152,14 +151,22 @@ final class IssueInvoiceForOrderTest extends KernelTestCase
     }
 
     /**
-     * InvoiceIssued of the order in the outbox (in memory in the test kernel).
+     * The documents InvoiceIssued of the order announced in the outbox (in memory in the test kernel); each event is
+     * stored there once for `events` and once for `notifications`.
      */
     private function issuedEvents(string $orderId): int
     {
         $outbox = self::getContainer()->get('messenger.transport.outbox');
         \assert($outbox instanceof InMemoryTransport);
+        $ids = [];
+        foreach ($outbox->getSent() as $envelope) {
+            $event = $envelope->getMessage();
+            if ($event instanceof InvoiceIssued && $event->orderId === $orderId) {
+                $ids[$event->invoiceId] = true;
+            }
+        }
 
-        return \count(array_filter($outbox->getSent(), static fn (Envelope $envelope): bool => $envelope->getMessage() instanceof InvoiceIssued && $envelope->getMessage()->orderId === $orderId));
+        return \count($ids);
     }
 
     private function connection(): Connection

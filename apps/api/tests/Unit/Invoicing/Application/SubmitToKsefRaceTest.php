@@ -52,6 +52,16 @@ final class SubmitToKsefRaceTest extends TestCase
                 return SubmitToKsefRaceTest::orderId();
             }
 
+            public function forDisplay(InvoiceId $id): ?Invoice
+            {
+                throw new \LogicException('Not read here.');
+            }
+
+            public function forOrder(string $orderId): array
+            {
+                throw new \LogicException('Not read here.');
+            }
+
             public function save(Invoice $invoice): void
             {
                 $this->stored = array_map(static fn (Invoice $stored): Invoice => $stored->id()->equals($invoice->id()) ? clone $invoice : $stored, $this->stored);

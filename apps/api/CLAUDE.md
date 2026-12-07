@@ -186,10 +186,11 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
 - Payment: obsłużone zdarzenie webhooka (`payment_webhook_event`) przez DBAL `INSERT … ON CONFLICT DO NOTHING`:
   powtórzenie nie jest naruszeniem unikalności, a wiersz wycofanej transakcji nie zostaje w identity map jako
   „już obsłużony” (`docs/features/payment/spec.md`).
-- Ordering, znaczniki wysłanych e-maili (`ordering_order_notification`, `DbalOrderNotifications`): poza agregatem
-  `Order`, więc wysłanie e-maila nie zmienia zamówienia ani jego wersji; zajęcie wysyłki to jeden warunkowy
-  `INSERT … ON CONFLICT … DO UPDATE … RETURNING` z lease (`docs/features/order-management/spec.md`, „Znaczniki wysyłki
-  poza agregatem”).
+- Ordering i Invoicing, znaczniki wysłanych e-maili (`ordering_order_notification`,
+  `invoicing_invoice_notification`; jeden adapter `DbalNotificationLedger` w Shared, usługa na moduł w
+  `config/services.yaml`): poza agregatami, więc wysłanie e-maila nie zmienia zamówienia ani dokumentu i ich wersji;
+  zajęcie wysyłki to jeden warunkowy `INSERT … ON CONFLICT … DO UPDATE … RETURNING` z lease
+  (`docs/features/order-management/spec.md`, „Znaczniki wysyłki poza agregatem”).
 - Ordering, numer zamówienia: `nextval('ordering_order_number_seq')` przez DBAL; sekwencja nie jest częścią transakcji
   (wycofane złożenie zostawia lukę). Schemat Doctrine dostaje sekwencję od listenera `OrderNumberSequenceSchema`, więc
   diff migracji jej nie usuwa.
@@ -435,7 +436,7 @@ publicznej, wejścia albo limitów.
   `MailerInterface::send()` wysłałby `SendEmailMessage` na domyślną szynę `command.bus`, a błąd SMTP nie wróciłby do
   handlera i nie uruchomił ponowień transportu `events`). Opcja `timeout` DSN SMTP (natywna w Symfony Mailer)
   ogranicza każde połączenie, odczyt i zapis gniazda, więc wysyłka kończy się dużo przed końcem lease wysyłki
-  (`SmtpTimeoutWithinTheLeaseTest`). Handler e-maila zamówienia wysyła przez `NotificationSender::sendOnce` (jeden
+  (`SmtpTimeoutWithinTheLeaseTest`). Handlery e-maili zamówienia i dokumentu wysyłają przez `OnceSender` (Shared; jeden
   e-mail na zdarzenie; `docs/features/order-management/spec.md`).
 - Logi przez Monolog w JSON. Correlation ID: `docs/features/hardening/spec.md` (D9); źródłem prawdy jest kod w `src/Shared/Infrastructure/Observability`.
 - Sentry (`docs/features/sentry/spec.md`, `config/packages/sentry.yaml`):

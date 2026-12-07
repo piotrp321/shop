@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Messaging;
 
+use App\Invoicing\Application\EventHandler\SendInvoice;
 use App\Invoicing\Infrastructure\Messaging\IssueInvoiceOnShipment;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
@@ -26,6 +27,7 @@ final class EventSubscriberTransportTest extends TestCase
 {
     private const array NOTIFICATIONS = [
         IssueInvoiceOnShipment::class,
+        SendInvoice::class,
         SendOrderCancelled::class,
         SendOrderConfirmation::class,
         SendOrderShipped::class,

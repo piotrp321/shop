@@ -60,6 +60,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   Opis: `docs/features/admin-screens/spec.md` („Zamówienia”) i `docs/features/order-management/spec.md`.
 - `src/payment-refunds/` – zwroty płatności Payment (`/payment-refunds`, menu Zamówienia › Zwroty płatności). Opis:
   `docs/features/payment/spec.md`, „Zwroty płatności w panelu”.
+- `src/invoices/` – faktury i korekty (menu Zamówienia › Faktury, sekcja „Faktury” karty zamówienia). Przyciski akcji
+  karty to wyłącznie `actions` z API. Opis: `docs/features/invoicing/spec.md`, „Ekrany panelu”.
 - `src/customers/` – klienci. Klient to konto sklepu z co najmniej jednym
   zamówieniem (docs/features/admin-features/spec.md, sekcja 5).
 - `src/promotions/` – promocje (menu „Promocje”). Czasy są wpisywane i pokazywane w `Europe/Warsaw` (pole

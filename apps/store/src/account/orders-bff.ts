@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import type { ApiClient } from "@/api/client";
 import { readSignedValue, SESSION_COOKIE } from "@/auth/cookies";
 import type { AuthDeps } from "@/auth/deps";
@@ -12,12 +12,14 @@ export type AccountDeps = Pick<AuthDeps, "config" | "sessions" | "freshAccessTok
 
 /**
  * The answer of a call: `unauthorized` ends the session, `unavailable` is the generic 503, `answer` goes to the browser
- * as it is (a `null` body is an empty one).
+ * as it is (a `null` body is an empty one), `file` is a download.
  */
 export type Outcome =
   | { kind: "ok"; body: unknown }
   | { kind: "answer"; status: number; body: unknown }
-  | { kind: "not_found" }
+  | { kind: "file"; response: NextResponse }
+  | { kind: "rate_limited"; detail?: string; retryAfter: string | null }
+  | { kind: "not_found"; detail?: string }
   | { kind: "bad_request" }
   | { kind: "unauthorized" }
   | { kind: "unavailable" };
@@ -57,8 +59,17 @@ export async function withSession(
         return json(outcome.body);
       case "answer":
         return outcome.body === null ? noStore(new Response(null, { status: outcome.status })) : json(outcome.body, outcome.status);
+      case "file":
+        return noStore(outcome.response);
+      case "rate_limited": {
+        const response = json(outcome.detail === undefined ? {} : { detail: outcome.detail }, 429);
+        if (outcome.retryAfter !== null) {
+          response.headers.set("Retry-After", outcome.retryAfter);
+        }
+        return response;
+      }
       case "not_found":
-        return json({ detail: ORDER_NOT_FOUND }, 404);
+        return json({ detail: outcome.detail ?? ORDER_NOT_FOUND }, 404);
       case "bad_request":
         return json({}, 400);
       case "unauthorized":
@@ -118,6 +129,66 @@ export function runOrderRead(request: NextRequest, deps: AccountDeps, orderId: s
     const { data, response } = await api.GET("/api/v1/me/orders/{orderId}", { params: { path: { orderId } } });
     return answerOf(response.status, data, isOrder, "an order");
   });
+}
+
+const isInvoiceList = (body: unknown) => Array.isArray(body);
+
+/**
+ * `GET /api/account/orders/{orderId}/invoices`: the invoices and corrections of an order of the signed-in customer
+ * (`GET /api/v1/me/orders/{orderId}/invoices`), oldest first. The API answers an empty list for an order that is not
+ * the customer's or has no document, so an id that is no UUID is an empty list too (the API is not asked).
+ */
+export function runOrderInvoices(request: NextRequest, deps: AccountDeps, orderId: string): Promise<Response> {
+  return withSession(request, deps, async (api) => {
+    if (!isUuid(orderId)) {
+      return { kind: "ok", body: [] };
+    }
+    const { data, response } = await api.GET("/api/v1/me/orders/{orderId}/invoices", { params: { path: { orderId } } });
+    return answerOf(response.status, data, isInvoiceList, "the invoices of an order");
+  }, "The invoices of an order cannot be read");
+}
+
+export const INVOICE_NOT_FOUND = "Nie ma takiego dokumentu.";
+
+// What the file name of the API may be: the number of the document with dashes (FV-2026-12-000001.pdf).
+const PDF_FILE_NAME = /^[A-Za-z0-9-]{1,64}\.pdf$/;
+
+/**
+ * `GET /api/account/invoices/{invoiceId}/pdf`: the PDF of a document of the signed-in customer
+ * (`GET /api/v1/me/invoices/{invoiceId}/pdf`), passed on as a download with its file name. 404 with one text for an
+ * id that is no UUID (the API is not asked) and any document the API does not give this customer; 429 with the
+ * `detail` and `Retry-After` of the rate limit of the API; 401 ends the session; 503 for the rest.
+ */
+export function runInvoicePdf(request: NextRequest, deps: AccountDeps, invoiceId: string): Promise<Response> {
+  return withSession(request, deps, async (api) => {
+    if (!isUuid(invoiceId)) {
+      return { kind: "not_found", detail: INVOICE_NOT_FOUND };
+    }
+    const { data, error, response } = await api.GET("/api/v1/me/invoices/{invoiceId}/pdf", {
+      params: { path: { invoiceId } },
+      parseAs: "arrayBuffer",
+    });
+    if (response.status === 200 && data instanceof ArrayBuffer && response.headers.get("content-type") === "application/pdf") {
+      const fileName = /filename="?([^";]+)"?/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "";
+      return {
+        kind: "file",
+        response: new NextResponse(data, {
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="${PDF_FILE_NAME.test(fileName) ? fileName : "dokument.pdf"}"`,
+          },
+        }),
+      };
+    }
+    if (response.status === 429) {
+      const detail = (error as { detail?: unknown } | undefined)?.detail;
+      return { kind: "rate_limited", detail: typeof detail === "string" ? detail : undefined, retryAfter: response.headers.get("retry-after") };
+    }
+    if (response.status === 404) {
+      return { kind: "not_found", detail: INVOICE_NOT_FOUND };
+    }
+    return answerOf(response.status === 200 ? 502 : response.status, data, () => false, "the PDF of a document");
+  }, "The PDF of a document cannot be read");
 }
 
 /** The header of the access token of an order of a guest, from the browser to this BFF as from the BFF to the API. */
