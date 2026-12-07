@@ -69,6 +69,11 @@ final class CsvFileTest extends TestCase
         yield 'a column named twice' => ["sku;SKU;cena_brutto\n", ['sku', 'cena_brutto'], 'Kolumna sku występuje w nagłówku więcej niż raz.'];
         yield 'a column without a name' => ["sku;;cena_brutto\n", ['sku', 'cena_brutto'], 'Kolumna 2 nie ma nazwy.'];
         yield 'another separator' => ["sku,cena_brutto\nA,1\n", ['sku', 'cena_brutto'], 'Nieznana kolumna sku,cena_brutto. Kolumny rozdziela średnik (;), a wymagane to: sku, cena_brutto.'];
+        yield 'a file of only the byte order mark' => ["\xEF\xBB\xBF", ['sku'], 'Plik jest pusty.'];
+        yield 'a blank first line' => ["\nsku\nA\n", ['sku'], 'Pierwszy wiersz pliku musi zawierać nazwy kolumn.'];
+        yield 'a control character at the end of a name' => ["sku\0;cena_brutto\n", ['sku', 'cena_brutto'], 'Nazwa kolumny 1 zawiera znak sterujący.'];
+        yield 'lines ended by CR alone' => ["sku;cena_brutto\rA;1\r", ['sku', 'cena_brutto'], 'Nazwa kolumny 2 zawiera znak sterujący.'];
+        yield 'a long unknown name, shortened' => ['sku;'.str_repeat('x', 61)."\n", ['sku'], 'Nieznana kolumna '.str_repeat('x', 60).'….'];
         yield 'a header that is not UTF-8' => ["sku;cena\xA3\n", ['sku'], 'Nagłówek nie jest tekstem UTF-8. Zapisz plik jako „CSV UTF-8”.'];
     }
 

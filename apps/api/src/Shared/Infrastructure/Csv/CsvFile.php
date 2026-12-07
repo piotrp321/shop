@@ -18,6 +18,7 @@ namespace App\Shared\Infrastructure\Csv;
 final class CsvFile
 {
     private const string NOT_UTF8 = 'Zapisz plik jako „CSV UTF-8”.';
+    private const int SHOWN = 60;
 
     private function __construct()
     {
@@ -42,8 +43,17 @@ final class CsvFile
         if (isset($header[0]) && str_starts_with($header[0], CsvFormat::BOM)) {
             $header[0] = substr($header[0], \strlen(CsvFormat::BOM));
         }
+        if ([''] === $header || [null] === $header) {
+            throw new InvalidCsvFile(null === self::record($handle) ? 'Plik jest pusty.' : 'Pierwszy wiersz pliku musi zawierać nazwy kolumn.');
+        }
         if (!mb_check_encoding(implode('', $header), 'UTF-8')) {
             throw new InvalidCsvFile('Nagłówek nie jest tekstem UTF-8. '.self::NOT_UTF8);
+        }
+        foreach ($header as $position => $name) {
+            // A tab around a name is trimmed like a space; any other control character (a NUL, a line ended by CR alone) is not.
+            if (1 === preg_match('/[^\P{Cc}\t]|[\x{2028}\x{2029}]/u', (string) $name)) {
+                throw new InvalidCsvFile(\sprintf('Nazwa kolumny %d zawiera znak sterujący.', $position + 1));
+            }
         }
 
         $names = array_map(static fn (?string $name): string => mb_strtolower(trim((string) $name)), $header);
@@ -51,7 +61,7 @@ final class CsvFile
         $seen = [];
         foreach ($names as $position => $name) {
             if (isset($seen[$name])) {
-                throw new InvalidCsvFile(\sprintf('Kolumna %s występuje w nagłówku więcej niż raz.', '' === $name ? 'bez nazwy' : $name));
+                throw new InvalidCsvFile(\sprintf('Kolumna %s występuje w nagłówku więcej niż raz.', '' === $name ? 'bez nazwy' : self::shown($name)));
             }
             $seen[$name] = true;
             if (\in_array($name, $required, true) || \in_array($name, $optional, true)) {
@@ -126,10 +136,18 @@ final class CsvFile
         }
         // A file of one column whose header holds a comma was most likely saved with another separator.
         if (1 === \count($header) && str_contains((string) $header[0], ',')) {
-            return \sprintf('Nieznana kolumna %s. Kolumny rozdziela średnik (;), a wymagane to: %s.', $name, implode(', ', $required));
+            return \sprintf('Nieznana kolumna %s. Kolumny rozdziela średnik (;), a wymagane to: %s.', self::shown($name), implode(', ', $required));
         }
 
-        return \sprintf('Nieznana kolumna %s.', $name);
+        return \sprintf('Nieznana kolumna %s.', self::shown($name));
+    }
+
+    /**
+     * A name of the file in a message, at most 60 characters: the message is stored with the job and listed.
+     */
+    private static function shown(string $name): string
+    {
+        return mb_strlen($name) > self::SHOWN ? mb_substr($name, 0, self::SHOWN).'…' : $name;
     }
 
     /**
