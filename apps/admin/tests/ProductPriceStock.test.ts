@@ -20,6 +20,7 @@ const STOCK = "/api/v1/admin/stock";
 const PRICE_OF = "/api/v1/admin/variants/{variantId}/price";
 const PRICE_HISTORY = "/api/v1/admin/variants/{variantId}/price-history";
 const TAX_CLASSES = "/api/v1/admin/tax-classes";
+const MAIN = "0193a000-0000-7000-8000-000000000001";
 const RECEIPTS = "/api/v1/admin/variants/{variantId}/stock/receipts";
 
 function product(overrides: Partial<ProductEditView> = {}): ProductEditView {
@@ -92,6 +93,9 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
   mocks.get.mockImplementation(async (path: string) => {
     if (path === "/api/v1/admin/categories") {
       return { data: [], response: { status: 200 } };
+    }
+    if (path === "/api/v1/admin/warehouses") {
+      return { data: { items: [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 }] }, response: { status: 200 } };
     }
     if (path === "/api/v1/admin/tax-classes") {
       return { data: taxClasses, response: { status: 200 } };
@@ -277,10 +281,10 @@ describe("the card „Ceny i stany” of the product form", () => {
       byTestid("receive-submit")!.click();
       await flushPromises();
 
-      expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, expect.objectContaining({ params: { path: { variantId: "v-1" }, header: { "Idempotency-Key": expect.any(String) } }, body: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: null } }));
+      expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, expect.objectContaining({ params: { path: { variantId: "v-1" }, header: { "Idempotency-Key": expect.any(String) } }, body: { warehouseId: MAIN, quantity: 5, note: null } }));
       expect(text(rowsOf()[0]!, "physical")).toBe("15");
       expect(text(rowsOf()[0]!, "available")).toBe("11");
-      expect(successToast).toHaveBeenCalledWith("Przyjęto 5 szt.: Buty biegowe / czarne");
+      expect(successToast).toHaveBeenCalledWith("Przyjęto 5 szt. do magazynu GLOWNY: Buty biegowe / czarne");
     });
 
     it("reads the card again after a price conflict and says so in the window", async () => {

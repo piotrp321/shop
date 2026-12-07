@@ -10,6 +10,7 @@ use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -306,7 +307,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     private function returnedOrder(): array
     {
         [$orderId, $variant] = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Paczka wróciła', 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
 

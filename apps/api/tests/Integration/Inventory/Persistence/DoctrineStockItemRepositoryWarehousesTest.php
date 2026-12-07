@@ -80,7 +80,7 @@ final class DoctrineStockItemRepositoryWarehousesTest extends KernelTestCase
 
         $this->connection->transactional(function () use ($id): void {
             $item = $this->repository->lockManyWithWarehouses([VariantId::fromString($id)])[0];
-            $item->commit(3, ReservationKey::fromString('order-1'));
+            $item->commit(3, ReservationKey::fromString('order-1'), [new WarehouseStock(WarehouseId::fromString(Warehouse::MAIN_ID), 2), new WarehouseStock(WarehouseId::fromString($this->second), 1)]);
             $item->correct(WarehouseId::fromString($this->third), 4, CorrectionReason::InventoryCount, StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
             $this->repository->save($item);
         });

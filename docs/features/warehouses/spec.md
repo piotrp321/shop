@@ -7,6 +7,10 @@ Decyzje D1–D7 przyjął właściciel 2026-12-06 (D3: wariant B), z uwagami: re
 zapytań, jasne miejsce, w którym pracownik widzi magazyny wysyłki, przesunięcia poza zakresem, prostsza i bezpieczna
 migracja, pomiar narzutu na rezerwację i zatwierdzenie oraz czasu migracji na danych `server`.
 
+Plan kompletacji (2026-12-07, wariant B): wysyłka niesie plan pobrania, który widział pracownik, a zatwierdzenie
+zdejmuje sztuki dokładnie według niego albo odmawia (R6). Właściciel: bez dalszego komplikowania modelu kompletacji
+i rezerwacji.
+
 ## Cel
 
 Stan wariantu jest prowadzony w więcej niż jednym magazynie.
@@ -71,13 +75,15 @@ Poza zakresem (dopiero osobna potrzeba):
 
 **D3. Gdzie jest rezerwacja i kiedy wybierany jest magazyn**
 - *Rekomendacja (wariant B):* rezerwacja zostaje per wariant, jak dziś. Magazyny trzymają tylko stan fizyczny.
-  Magazyn wybiera zatwierdzenie (wysyłka): sztuki schodzą z magazynów w kolejności `(priority, code)`, z podziałem.
+  Magazyny wybiera wysyłka: plan pobrania dzieli sztuki między magazyny w kolejności `(priority, code)`, z podziałem
+  (R5), a zatwierdzenie zdejmuje je dokładnie według planu (R6).
   - Niezmiennik: `0 ≤ reserved ≤ Σ physical`, `physical` magazynu `≥ 0`.
   - Rezerwacja udaje się dokładnie wtedy, gdy sklep pokazuje dostępność.
   - Korekta w dowolnym magazynie jest możliwa, dopóki suma nie spada poniżej zarezerwowanych.
-  - Port Ordering, rezerwacja, jej tabela i przejścia pozostają bez zmian.
+  - Rezerwacja, jej tabela i przejścia pozostają bez zmian; port Ordering zmienia tylko zatwierdzenie (plan, R6).
   - Rezerwacja i zwolnienie nie czytają wierszy magazynów: te same zapytania co dziś (S8).
-  - Pracownik widzi plan pobrania w szczegółach zamówienia przed wysyłką (R5); wysyłka liczy go tą samą regułą.
+  - Pracownik widzi plan pobrania w szczegółach zamówienia przed wysyłką (R5) i wysyła z nim zamówienie; zatwierdzenie
+    zdejmuje sztuki według tego planu (R6).
 - *Alternatywa (wariant A, dosłownie z #684: „rezerwacja na wariant × magazyn, wybór magazynu przy rezerwacji”):*
   przydział magazynów przy rezerwacji, zachłannie według priorytetu, z podziałem linii. Koszty:
   - aktywne rezerwacje opłaconych zamówień (nie wygasają) skupiają się w magazynie o najwyższym priorytecie;
@@ -163,7 +169,7 @@ Poza zakresem (dopiero osobna potrzeba):
 | `receive(warehouseId, quantity, receiptKey, note, origin)` | Jak dziś, w jednym magazynie. | |
 | `correct(warehouseId, counted, reason, note, origin): bool` | Ustawia `physical` magazynu na `counted`. | Nowa suma poniżej `reserved`: `CorrectionBelowReserved` (409, „Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (N szt.).”). |
 | `reserve`, `release` | Bez zmian, na poziomie wariantu. Ruch bez magazynu. | |
-| `commit(quantity, key)` | `reserved −= quantity`. Sztuki schodzą z kolejnych magazynów wczytanej listy: `min(physical magazynu, pozostało)` (reguła `WarehouseAllocation`, jedna dla zatwierdzenia i planu pobrania R5). | Zawsze się udaje, bo `reserved ≤ Σ physical`. |
+| `commit(quantity, key, plan)` | `reserved −= quantity`. Sztuki schodzą z magazynów dokładnie według planu (`list<WarehouseStock>`, R6), który panel dostał z planu pobrania R5 (reguła `WarehouseAllocation`). | Plan, którego suma nie równa się `quantity` albo który bierze z magazynu więcej, niż on ma: `PickingPlanChanged` (409, R6). |
 
 - **Ruchy historii:** każda zmiana fizyczna w magazynie dopisuje jeden `StockMovement` z `warehouseId`, więc
   zatwierdzenie podzielone na dwa magazyny daje dwa ruchy. `reservation` i `release` mają `warehouseId = null`.
@@ -201,11 +207,12 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| R1 | Zatwierdzenie zdejmuje sztuki z magazynów w kolejności `(priority, code)`, z podziałem. Przykład: A (prio 1) = 2, B (prio 2) = 5, zatwierdzenie 4 daje A = 0, B = 3. | test domeny |
+| R1 | Plan pobrania (R5) dzieli sztuki między magazyny w kolejności `(priority, code)`, z podziałem. Przykład: A (prio 1) = 2, B (prio 2) = 5, plan 4 sztuk to A = 2, B = 2, a wysyłka z nim daje A = 0, B = 3. | test reguły `WarehouseAllocation` |
 | R2 | Rezerwacja, zwolnienie, idempotencja rezerwacji i `InsufficientStock` działają jak dziś (dostępne = suma). | istniejące testy rezerwacji |
 | R3 | Kolejność blokad bez zmian: wiersze sum rosnąco po `variant_id`. Wiersze magazynów zmienia tylko transakcja, która trzyma blokadę wariantu, więc nie ma nowej blokady ani zakleszczeń. | C2, C8 |
-| R5 | `GET /api/v1/admin/reservations/{reservationKey}/picking-plan` zwraca dla aktywnej rezerwacji (klucz rezerwacji zamówienia to jego id) plan pobrania: przy każdej linii `{variantId, quantity, warehouses: [{warehouseId, code, name, quantity}]}`, policzony regułą R1 (`WarehouseAllocation`) z bieżących stanów magazynów, bez blokady. Rezerwacja zwolniona, zatwierdzona albo nieznana: 404. Dostęp: każdy pracownik z rolą personelu. Plan jest podglądem: wysyłka liczy podział od nowa pod blokadą, więc korekta magazynu między podglądem a wysyłką może go zmienić; faktyczny podział zapisuje historia wariantu (S6). | `PickingPlanEndpointTest`, test reguły |
-| R4 | Kod Ordering (port, `PlaceOrder`, `ExpireUnpaidOrder`, komendy pracownika) się nie zmienia. Zmieniają się tylko fikstury stanów używane w jego testach. | testy Ordering przechodzą |
+| R5 | `GET /api/v1/admin/reservations/{reservationKey}/picking-plan` zwraca dla aktywnej rezerwacji (klucz rezerwacji zamówienia to jego id) plan pobrania: przy każdej linii `{variantId, quantity, warehouses: [{warehouseId, code, name, quantity}]}`, policzony regułą R1 (`WarehouseAllocation`) z bieżących stanów magazynów, bez blokady. Rezerwacja zwolniona, zatwierdzona albo nieznana: 404. Dostęp: każdy pracownik z rolą personelu. Plan nie odejmuje rezerwacji innych zamówień, więc dwa zamówienia mogą dostać ten sam magazyn; wysyłka sprawdza plan pod blokadą (R6). Faktyczny podział zapisuje historia wariantu (S6). | `PickingPlanEndpointTest`, test reguły |
+| R6 | Wysyłka (`POST /api/v1/admin/orders/{id}/status-changes`, `transition: ship`) ma wymagany klucz `picking`: lista `{variantId, warehouseId, quantity}` z planu R5 (dla innych przejść `null`, jak `trackingNumber`). Zatwierdzenie pod blokadą wierszy stanów zdejmuje sztuki dokładnie według planu, z ruchem historii na każdy magazyn. Plan, który nie pokrywa dokładnie linii rezerwacji (inny zestaw wariantów albo inna suma sztuk wariantu) albo bierze z magazynu więcej, niż on ma (także magazyn bez stanu wariantu albo nieznany), daje 409 „Plan kompletacji się zmienił. Odśwież zamówienie.” i niczego nie zmienia. Zły kształt listy (brak pola, zły typ, ilość poniżej 1, powtórzona para wariant i magazyn) to 422 przy `picking`. Powtórzona wysyłka już wysłanego zamówienia odpowiada jak dziś (konflikt statusu). | `ChangeOrderStatusEndpointTest`, test domeny `StockItem::commit` |
+| R4 | Kod Ordering (`PlaceOrder`, `ExpireUnpaidOrder`, port rezerwacji przy złożeniu i anulowaniu) się nie zmienia. Zmieniają się: wysyłka (R6: pole `picking`, port `StockReservations::commit` z planem), zwrot (Z1: `warehouseId`, port `ReturnedStock`) i fikstury stanów w testach. | testy Ordering przechodzą |
 
 ### Zwrot (D6)
 
@@ -229,7 +236,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 | P1 | Ekran „Magazyny” (`/warehouses`, menu Katalog obok „Stany magazynowe”): tabela z kodem, nazwą i priorytetem. „Dodaj magazyn” i „Edytuj” (okna) tylko dla `admin` i `warehouse`. Stany loading, empty i error; 375 px; standard list i okien panelu (skill `admin-patterns`). | Vitest widoku i okien, E2E |
 | P2 | Okna „Przyjęcie” i „Korekta” (lista stanów i karta „Ceny i stany” produktu, wspólne `StockDialogs`) mają wymagany combobox „Magazyn” z szukaniem po kodzie i nazwie. Przy jednym magazynie jest on wybrany od razu. Korekta pokazuje stan wybranego magazynu. Toast zawiera kod magazynu. | Vitest okien |
 | P3 | Wiersz wariantu ma akcję „Magazyny”, która otwiera okno ze stanem w każdym magazynie (S5). Historia ma kolumnę „Magazyn” („—” przy `null`). | Vitest |
-| P5 | Szczegóły zamówienia z aktywną rezerwacją (opłacone, przed wysyłką) mają sekcję „Kompletacja” z planem pobrania R5: przy każdej pozycji magazyny i liczba sztuk. Stany loading i error; pozycja bez stanu w żadnym magazynie (nie powinna wystąpić) pokazuje „brak w magazynach”. | Vitest widoku zamówienia |
+| P5 | Szczegóły zamówienia z aktywną rezerwacją (opłacone, przed wysyłką) mają sekcję „Kompletacja” z planem pobrania R5: przy każdej pozycji magazyny i liczba sztuk. Stany loading i error; pozycja bez stanu w żadnym magazynie (nie powinna wystąpić) pokazuje „brak w magazynach”. Wysyłka wysyła plan widoczny w tej sekcji (R6); bez wczytanego planu przycisk wysyłki jest zablokowany. Odmowa 409 planu pokazuje komunikat i wczytuje zamówienie i plan od nowa. | Vitest widoku zamówienia |
 | P4 | Okno przyjęcia zwrotu (#1212) ma wymagany combobox „Magazyn”, domyślnie pierwszy według priorytetu. | Vitest okna zwrotu |
 
 ### Dane demo (D7)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Inventory\Application;
 
 use App\Inventory\Application\Command\CommitReservation;
+use App\Inventory\Application\Command\PickedUnits;
 use App\Inventory\Application\Command\ReleaseReservation;
 use App\Inventory\Application\Command\ReservationLineView;
 use App\Inventory\Application\Command\ReservationNotFound;
@@ -15,18 +16,21 @@ use App\Inventory\Application\Command\ReserveStockHandler;
 use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Domain\Reservation\InvalidReservation;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
+use App\Inventory\Domain\Stock\PickingPlanChanged;
 use App\Inventory\Domain\Stock\StockMovement;
 use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\TestWarehouses;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ReservationTransitionHandlerTest extends TestCase
 {
     private const string A = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
     private const string B = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61';
+    private const string C = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a62';
 
     private InMemoryStockItemRepository $stock;
     private InMemoryReservationRepository $reservations;
@@ -84,19 +88,50 @@ final class ReservationTransitionHandlerTest extends TestCase
         self::assertSame([], $this->stock->warehouseReads);
     }
 
-    public function testCommitTakesTheUnitsFromTheWarehousesByTheirOrderAndRecordsEachPart(): void
+    public function testCommitTakesTheUnitsOfThePlanAndRecordsEachPart(): void
     {
         $this->stock->store(self::B, 4, 3, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 1), new WarehouseStock(TestWarehouses::second(), 3)]);
 
-        $this->commit('order-1');
+        $this->commit('order-1', [new PickedUnits(self::A, TestWarehouses::MAIN, 2), new PickedUnits(strtoupper(self::B), TestWarehouses::SECOND, 3)]);
 
-        self::assertEquals([new WarehouseStock(TestWarehouses::main(), 0), new WarehouseStock(TestWarehouses::second(), 1)], $this->stock->stored(self::B)?->warehouses());
+        self::assertEquals([new WarehouseStock(TestWarehouses::main(), 1), new WarehouseStock(TestWarehouses::second(), 0)], $this->stock->stored(self::B)?->warehouses());
         $ofB = array_values(array_filter($this->stock->movements, static fn (StockMovement $m): bool => self::B === $m->variantId()->toString()));
         self::assertSame(
-            [[TestWarehouses::MAIN, -1, -1, 3, 2], [TestWarehouses::SECOND, -2, -2, 1, 0]],
+            [[TestWarehouses::SECOND, -3, -3, 1, 0]],
             array_map(static fn (StockMovement $m): array => [$m->warehouseId()?->toString(), $m->physicalDelta(), $m->reservedDelta(), $m->physicalAfter(), $m->reservedAfter()], $ofB),
         );
         self::assertSame([[self::A, self::B]], $this->stock->warehouseReads);
+    }
+
+    /**
+     * R6: a plan that does not cover the lines of the reservation exactly changes nothing, the reservation stays active.
+     *
+     * @param list<array{string, int}> $picking variant and units, all from the main warehouse
+     */
+    #[DataProvider('plansNotCoveringTheLines')]
+    public function testAPlanNotCoveringTheLinesIsRefusedAndChangesNothing(array $picking): void
+    {
+        try {
+            $this->commit('order-1', array_map(static fn (array $p): PickedUnits => new PickedUnits($p[0], TestWarehouses::MAIN, $p[1]), $picking));
+            self::fail('Expected PickingPlanChanged.');
+        } catch (PickingPlanChanged) {
+        }
+
+        self::assertSame([10, 2, 2], $this->state(self::A));
+        self::assertSame([4, 3, 2], $this->state(self::B));
+        self::assertSame([], $this->stock->movements);
+        self::assertSame('active', $this->reservations->stored('order-1')?->status()->value);
+    }
+
+    /**
+     * @return iterable<string, array{list<array{string, int}>}>
+     */
+    public static function plansNotCoveringTheLines(): iterable
+    {
+        yield 'a line left out' => [[[self::A, 2]]];
+        yield 'a variant outside the reservation' => [[[self::A, 2], [self::B, 3], [self::C, 1]]];
+        yield 'fewer units of a line' => [[[self::A, 2], [self::B, 2]]];
+        yield 'no plan' => [[]];
     }
 
     public function testRepeatedReleaseSucceedsWithoutChanges(): void
@@ -186,9 +221,14 @@ final class ReservationTransitionHandlerTest extends TestCase
         return $this->transaction->run(fn (): ReservationView => $this->handler->release(new ReleaseReservation($key)));
     }
 
-    private function commit(string $key): ReservationView
+    /**
+     * @param list<PickedUnits>|null $picking null for all the reserved units from the main warehouse
+     */
+    private function commit(string $key, ?array $picking = null): ReservationView
     {
-        return $this->transaction->run(fn (): ReservationView => $this->handler->commit(new CommitReservation($key)));
+        $picking ??= [new PickedUnits(self::A, TestWarehouses::MAIN, 2), new PickedUnits(self::B, TestWarehouses::MAIN, 3)];
+
+        return $this->transaction->run(fn (): ReservationView => $this->handler->commit(new CommitReservation($key, $picking)));
     }
 
     /**

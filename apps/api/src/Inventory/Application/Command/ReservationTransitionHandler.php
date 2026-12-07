@@ -10,9 +10,12 @@ use App\Inventory\Domain\Reservation\ReservationKey;
 use App\Inventory\Domain\Reservation\ReservationLine;
 use App\Inventory\Domain\Reservation\ReservationRepository;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
+use App\Inventory\Domain\Stock\PickingPlanChanged;
 use App\Inventory\Domain\Stock\StockItem;
 use App\Inventory\Domain\Stock\StockItemRepository;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Stock\WarehouseStock;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -49,16 +52,38 @@ final readonly class ReservationTransitionHandler
      * @throws InvalidReservation       for a malformed key
      * @throws ReservationNotFound
      * @throws ReservationStateConflict when the reservation is released
+     * @throws PickingPlanChanged       the plan does not cover the lines exactly or takes more than a warehouse holds
      */
     #[AsMessageHandler(bus: 'command.bus')]
     public function commit(CommitReservation $command): ReservationView
     {
         $reservation = $this->locked($command->reservationKey);
         if ($reservation->commit()) {
-            $this->applyToStock($reservation, true, static fn (StockItem $item, int $quantity) => $item->commit($quantity, $reservation->key()));
+            $plan = self::planByVariant($command->picking);
+            $reserved = array_flip(array_map(static fn (ReservationLine $line): string => $line->variantId()->toString(), $reservation->lines()));
+            if ([] !== array_diff_key($plan, $reserved)) {
+                // The plan names a variant the reservation does not hold; a line the plan leaves out is refused by its commit.
+                throw new PickingPlanChanged();
+            }
+            $this->applyToStock($reservation, true, static fn (StockItem $item, int $quantity) => $item->commit($quantity, $reservation->key(), $plan[$item->id()->toString()] ?? []));
         }
 
         return ReservationView::of($reservation);
+    }
+
+    /**
+     * @param list<PickedUnits> $picking
+     *
+     * @return array<string, list<WarehouseStock>> the units of each variant by warehouse, keyed by the variant id
+     */
+    private static function planByVariant(array $picking): array
+    {
+        $plan = [];
+        foreach ($picking as $units) {
+            $plan[VariantId::fromString($units->variantId)->toString()][] = new WarehouseStock(WarehouseId::fromString($units->warehouseId), $units->quantity);
+        }
+
+        return $plan;
     }
 
     /**

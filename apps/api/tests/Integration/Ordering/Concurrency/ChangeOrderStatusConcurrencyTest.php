@@ -19,6 +19,7 @@ use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\PickingPlans;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -183,7 +184,7 @@ final class ChangeOrderStatusConcurrencyTest extends KernelTestCase
 
     private static function change(string $orderId, StaffTransition $transition, int $version): ChangeOrderStatus
     {
-        return new ChangeOrderStatus($orderId, $transition, $version, StaffTransition::Cancel === $transition ? 'Klient zrezygnował' : null, 'kc-staff-1', 'anna');
+        return new ChangeOrderStatus($orderId, $transition, $version, StaffTransition::Cancel === $transition ? 'Klient zrezygnował' : null, 'kc-staff-1', 'anna', null, StaffTransition::Ship === $transition ? PickingPlans::of(self::getContainer(), $orderId) : []);
     }
 
     /**

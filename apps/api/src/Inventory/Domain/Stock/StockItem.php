@@ -12,7 +12,7 @@ use App\Inventory\Domain\Warehouse\WarehouseId;
  * active reservations, not to a warehouse). Available = physical − reserved is computed, never stored.
  *
  * The physical units of each warehouse are part of the stock, read only by the operations that change them: a receipt
- * and a correction (into one warehouse) and a commit (out of the warehouses in their order, WarehouseAllocation).
+ * and a correction (into one warehouse) and a commit (out of the warehouses of the picking plan of the shipment).
  * A reservation and a release change no shelf, so they run on the sums alone and read no warehouse
  * (docs/features/warehouses/spec.md, S8).
  *
@@ -212,12 +212,16 @@ final class StockItem
     }
 
     /**
-     * Takes a reserved quantity off the shelves: it leaves both physical and reserved, and the warehouses in their
-     * order (WarehouseAllocation), one movement for each warehouse it leaves.
+     * Takes a reserved quantity off the shelves exactly as the picking plan of the shipment says (docs/features/warehouses/spec.md,
+     * R6): it leaves both physical and reserved, one movement for each warehouse of the plan.
+     *
+     * @param list<WarehouseStock> $plan the units taken from each warehouse; a warehouse may appear more than once
      *
      * @throws StockInvariantViolation when less than the quantity is reserved
+     * @throws PickingPlanChanged      when the plan does not take exactly the quantity, or takes more from a warehouse
+     *                                 than it holds; nothing changes
      */
-    public function commit(int $quantity, ReservationKey $key): void
+    public function commit(int $quantity, ReservationKey $key, array $plan): void
     {
         self::requirePositive($quantity);
         $this->requireWarehouses();
@@ -225,8 +229,25 @@ final class StockItem
             throw new StockInvariantViolation('A commit cannot take more than is reserved.');
         }
 
-        foreach (WarehouseAllocation::take($quantity, array_values($this->warehouses ?? [])) as $taken) {
-            $this->record(StockMovementType::Commit, -$taken->physical, -$taken->physical, null, StockNote::none(), $key->toString(), StockChangeOrigin::system(), $taken->warehouseId);
+        $taken = [];
+        foreach ($plan as $units) {
+            if ($units->physical < 1) {
+                throw new PickingPlanChanged();
+            }
+            $id = $units->warehouseId->toString();
+            $taken[$id] = new WarehouseStock($units->warehouseId, ($taken[$id]->physical ?? 0) + $units->physical);
+        }
+        if (array_sum(array_map(static fn (WarehouseStock $units): int => $units->physical, $taken)) !== $quantity) {
+            throw new PickingPlanChanged();
+        }
+        foreach ($taken as $units) {
+            if ($units->physical > $this->physicalIn($units->warehouseId)) {
+                throw new PickingPlanChanged();
+            }
+        }
+
+        foreach ($taken as $units) {
+            $this->record(StockMovementType::Commit, -$units->physical, -$units->physical, null, StockNote::none(), $key->toString(), StockChangeOrigin::system(), $units->warehouseId);
         }
     }
 

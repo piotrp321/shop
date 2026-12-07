@@ -8,6 +8,7 @@ use App\Inventory\Domain\Reservation\ReservationKey;
 use App\Inventory\Domain\Stock\CorrectionBelowReserved;
 use App\Inventory\Domain\Stock\CorrectionReason;
 use App\Inventory\Domain\Stock\PhysicalStockLimitExceeded;
+use App\Inventory\Domain\Stock\PickingPlanChanged;
 use App\Inventory\Domain\Stock\ReceiptKey;
 use App\Inventory\Domain\Stock\StockChangeOrigin;
 use App\Inventory\Domain\Stock\StockInvariantViolation;
@@ -18,10 +19,11 @@ use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Tests\Unit\Inventory\TestWarehouses;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * docs/features/warehouses/spec.md: the units of each warehouse inside the stock of a variant (S1, S4, R1, S8).
+ * docs/features/warehouses/spec.md: the units of each warehouse inside the stock of a variant (S1, S4, R6, S8).
  */
 final class StockItemWarehousesTest extends TestCase
 {
@@ -59,14 +61,14 @@ final class StockItemWarehousesTest extends TestCase
 
         $this->expectException(\LogicException::class);
 
-        $item->commit(1, ReservationKey::fromString('order-1'));
+        $item->commit(1, ReservationKey::fromString('order-1'), $this->plan([TestWarehouses::MAIN, 1]));
     }
 
-    public function testCommitTakesFromTheWarehousesInTheirOrderOneMovementEach(): void
+    public function testCommitTakesExactlyThePlanOneMovementForEachWarehouse(): void
     {
         $item = $this->item(physical: 7, reserved: 4, warehouses: [[TestWarehouses::MAIN, 2], [TestWarehouses::SECOND, 5]]);
 
-        $item->commit(4, ReservationKey::fromString('order-1'));
+        $item->commit(4, ReservationKey::fromString('order-1'), $this->plan([TestWarehouses::MAIN, 2], [TestWarehouses::SECOND, 2]));
 
         self::assertSame(3, $item->physical());
         self::assertSame(0, $item->reserved());
@@ -87,7 +89,53 @@ final class StockItemWarehousesTest extends TestCase
 
         $this->expectException(StockInvariantViolation::class);
 
-        $item->commit(2, ReservationKey::fromString('order-1'));
+        $item->commit(2, ReservationKey::fromString('order-1'), $this->plan([TestWarehouses::MAIN, 2]));
+    }
+
+    public function testCommitFollowsThePlanNotTheOrderOfTheWarehouses(): void
+    {
+        $item = $this->item(physical: 7, reserved: 3, warehouses: [[TestWarehouses::MAIN, 2], [TestWarehouses::SECOND, 5]]);
+
+        $item->commit(3, ReservationKey::fromString('order-1'), $this->plan([TestWarehouses::SECOND, 3]));
+
+        self::assertSame(2, $item->physicalIn(TestWarehouses::main()));
+        self::assertSame(2, $item->physicalIn(TestWarehouses::second()));
+    }
+
+    /**
+     * R6: a plan that takes another number of units than the line, or more than a warehouse holds (also a warehouse
+     * the variant has no units in, or the same warehouse twice beyond its units), changes nothing.
+     *
+     * @param list<array{string, int}> $plan
+     */
+    #[DataProvider('plansThatChanged')]
+    public function testAPlanThatNoLongerFitsIsRefusedAndChangesNothing(array $plan): void
+    {
+        $item = $this->item(physical: 7, reserved: 4, warehouses: [[TestWarehouses::MAIN, 2], [TestWarehouses::SECOND, 5]]);
+
+        try {
+            $item->commit(4, ReservationKey::fromString('order-1'), $this->plan(...$plan));
+            self::fail('The plan was taken.');
+        } catch (PickingPlanChanged) {
+        }
+
+        self::assertSame(7, $item->physical());
+        self::assertSame(4, $item->reserved());
+        self::assertSame([], $item->releaseMovements());
+        self::assertSame([], $item->releaseWarehouseChanges());
+    }
+
+    /**
+     * @return iterable<string, array{list<array{string, int}>}>
+     */
+    public static function plansThatChanged(): iterable
+    {
+        yield 'fewer units than the line' => [[[TestWarehouses::SECOND, 3]]];
+        yield 'more units than the line' => [[[TestWarehouses::SECOND, 5]]];
+        yield 'no units' => [[]];
+        yield 'more than the warehouse holds' => [[[TestWarehouses::MAIN, 3], [TestWarehouses::SECOND, 1]]];
+        yield 'a warehouse without units of the variant' => [[[self::THIRD, 4]]];
+        yield 'the same warehouse twice beyond its units' => [[[TestWarehouses::MAIN, 2], [TestWarehouses::MAIN, 2]]];
     }
 
     public function testReceiptIntoANewWarehouseAddsItAfterTheOthers(): void
@@ -159,6 +207,16 @@ final class StockItemWarehousesTest extends TestCase
             new \DateTimeImmutable('2026-11-01 10:00:00+00:00'),
             array_map(static fn (array $w): WarehouseStock => new WarehouseStock(WarehouseId::fromString($w[0]), $w[1]), $warehouses),
         );
+    }
+
+    /**
+     * @param array{string, int} ...$taken
+     *
+     * @return list<WarehouseStock>
+     */
+    private function plan(array ...$taken): array
+    {
+        return array_map(static fn (array $w): WarehouseStock => new WarehouseStock(WarehouseId::fromString($w[0]), $w[1]), array_values($taken));
     }
 
     /**

@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory\Concurrency;
 use App\Inventory\Application\Command\CommitReservation;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Command\InsufficientStock;
+use App\Inventory\Application\Command\PickedUnits;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Command\ReleaseReservation;
 use App\Inventory\Application\Command\ReserveStock;
@@ -213,7 +214,9 @@ final class StockChangeConcurrencyTest extends KernelTestCase
                 $lines = 0 === $i % 2 ? [new ReserveStockLine($a, 1), new ReserveStockLine($b, 1)] : [new ReserveStockLine($b, 1), new ReserveStockLine($a, 1)];
                 self::assertSame([Outcome::SUCCESS => 1], self::kinds(ConcurrentCommands::run($this->control, [new ReserveStock($key, $lines)])));
             }
-            $commands = [new CommitReservation($keys[0]), new CommitReservation($keys[1]), new ReleaseReservation($keys[2]), new ReleaseReservation($keys[3])];
+            // Each commit takes the unit of a from the main warehouse and the unit of b from the second, as the plan shows.
+            $picking = [new PickedUnits($a, Warehouse::MAIN_ID, 1), new PickedUnits($b, $second, 1)];
+            $commands = [new CommitReservation($keys[0], $picking), new CommitReservation($keys[1], $picking), new ReleaseReservation($keys[2]), new ReleaseReservation($keys[3])];
             foreach ([[$a, $third], [$a, Warehouse::MAIN_ID], [$b, Warehouse::MAIN_ID], [$b, $second], [$a, $second], [$b, $third]] as [$variant, $warehouse]) {
                 $commands[] = ReceiveStock::byStaff($variant, $warehouse, 2, $this->receiptKey('c8'), null, 'sub-1', 'Wanda Magazyn');
             }

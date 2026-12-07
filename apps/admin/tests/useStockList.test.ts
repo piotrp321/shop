@@ -577,7 +577,7 @@ describe("useStockList", () => {
       const list = await start({ "": { items: [item("A")], next: null } });
       mocks.post.mockResolvedValue({ data: state(), response: { status: 201 } });
 
-      await list.receiveStock("var-A", { quantity: 5, note: null, key: "k" });
+      await list.receiveStock("var-A", { warehouseId: "w-2", quantity: 5, note: null, key: "k" });
 
       expect(list.rows.value[0]!.stock).toMatchObject({ physical: 15, version: 4 });
       expect(list.items.value[0]!.variants[0]!.stock).toMatchObject({ physical: 15, version: 4 });
@@ -593,7 +593,7 @@ describe("useStockList", () => {
       );
       mocks.post.mockResolvedValue({ data: state(), response: { status: 201 } });
 
-      await list.receiveStock("var-A", { quantity: 5, note: null, key: "k" });
+      await list.receiveStock("var-A", { warehouseId: "w-2", quantity: 5, note: null, key: "k" });
 
       expect(list.rows.value.map((row) => [row.variantId, row.stock?.physical, row.matchesLevel])).toEqual([["var-A", 15, false], ["var-B", 10, true]]);
       expect(list.items.value[0]!.variants[0]!.matchesLevel).toBe(false);
@@ -607,7 +607,7 @@ describe("useStockList", () => {
     it("keeps the saved stock while the list is being refreshed, and when the refresh answers with the old one", async () => {
       const list = await start({ "": { items: [item("A")], next: null } });
       mocks.post.mockResolvedValue({ data: state(), response: { status: 201 } });
-      await list.receiveStock("var-A", { quantity: 5, note: null, key: "k" });
+      await list.receiveStock("var-A", { warehouseId: "w-2", quantity: 5, note: null, key: "k" });
 
       let respond: (page: StockList) => void = () => undefined;
       mocks.get.mockImplementation(() => new Promise((resolve) => (respond = (page) => resolve({ data: page, response: { status: 200 } }))));
@@ -672,8 +672,8 @@ describe("useStockList: receipts and corrections", () => {
     mocks.post.mockResolvedValue({ data: ok ? body : undefined, error: ok ? undefined : body, response: { status } });
   }
 
-  const receipt = { quantity: 5, note: "Dostawa", key: "key-1" };
-  const correction = { physical: 15, reason: "inventory_count" as const, note: null, version: 3 };
+  const receipt = { warehouseId: "w-2", quantity: 5, note: "Dostawa", key: "key-1" };
+  const correction = { warehouseId: "w-2", physical: 15, reason: "inventory_count" as const, note: null, version: 3 };
 
   describe("receiveStock", () => {
     it("posts the quantity and note with the key as Idempotency-Key and puts the stock of the API into the row", async () => {
@@ -684,7 +684,7 @@ describe("useStockList: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, {
         params: { path: { variantId: "var-A" }, header: { "Idempotency-Key": "key-1" } },
-        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: "Dostawa" },
+        body: { warehouseId: "w-2", quantity: 5, note: "Dostawa" },
       });
       expect(result).toEqual({ status: "saved" });
       expect(list.rows.value[0]!.stock).toEqual({
@@ -751,7 +751,7 @@ describe("useStockList: receipts and corrections", () => {
 
       await list.receiveStock("var-A", { ...receipt, note: "   " });
 
-      expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: null });
+      expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: "w-2", quantity: 5, note: null });
     });
 
     it("shows the violations of a 422 at their fields", async () => {
@@ -846,7 +846,7 @@ describe("useStockList: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "var-A" } },
-        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", physical: 15, reason: "other", note: "Policzone ręcznie", version: 3 },
+        body: { warehouseId: "w-2", physical: 15, reason: "other", note: "Policzone ręcznie", version: 3 },
       });
       expect(result).toEqual({ status: "saved" });
       expect(list.rows.value[0]!.stock).toMatchObject({ physical: 15, version: 4 });
