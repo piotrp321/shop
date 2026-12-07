@@ -49,6 +49,17 @@ final class InMemoryDeliveryMethodRepository implements DeliveryMethodRepository
         return \count($this->active());
     }
 
+    public function createdUntil(\DateTimeImmutable $until, ?DeliveryMethodId $after, int $limit): array
+    {
+        $methods = array_filter(
+            $this->all(),
+            static fn (DeliveryMethod $method): bool => $method->createdAt() <= $until && (null === $after || strcmp($method->id()->toString(), $after->toString()) > 0),
+        );
+        usort($methods, static fn (DeliveryMethod $a, DeliveryMethod $b): int => strcmp($a->id()->toString(), $b->id()->toString()));
+
+        return \array_slice($methods, 0, $limit);
+    }
+
     public function save(DeliveryMethod $method): void
     {
         $id = $method->id()->toString();

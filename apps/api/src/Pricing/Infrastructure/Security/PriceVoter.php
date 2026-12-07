@@ -10,7 +10,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * Only an administrator changes prices; reading them needs any staff role. Decided on the staff roles of the
+ * Only an administrator changes prices; reading and exporting them needs any staff role. Decided on the staff roles of the
  * backoffice token, through the security contract of Backoffice.
  *
  * @extends Voter<string, null>
@@ -18,16 +18,23 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 final class PriceVoter extends Voter
 {
     public const string CHANGE_PRICE = 'CHANGE_PRICE';
+    public const string EXPORT_PRICES = 'EXPORT_PRICES';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return self::CHANGE_PRICE === $attribute;
+        return \in_array($attribute, [self::CHANGE_PRICE, self::EXPORT_PRICES], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         $user = $token->getUser();
 
-        return $user instanceof AuthenticatedStaffMember && \in_array('admin', $user->staffRoles(), true);
+        if (!$user instanceof AuthenticatedStaffMember) {
+            return false;
+        }
+
+        return self::EXPORT_PRICES === $attribute
+            ? [] !== $user->staffRoles()
+            : \in_array('admin', $user->staffRoles(), true);
     }
 }

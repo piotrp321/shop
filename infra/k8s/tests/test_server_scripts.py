@@ -221,6 +221,21 @@ class Kubeconfig(ServerScripts):
         self.assertEqual(2, result.returncode)
         self.assertEqual([], self.calls())
 
+    def test_a_directory_that_reaches_the_repository_through_dots_or_a_symlink_is_refused(self):
+        outside = pathlib.Path(self.tmp.name) / "outside"
+        outside.mkdir()
+        (outside / "link").symlink_to(self.root)
+        for kube_dir in (f"{outside}/new/../../{self.root.name}/kube", f"{self.root}/../{self.root.name}/kube",
+                         f"{outside}/link/kube", f"{outside}/link"):
+            with self.subTest(kube_dir=kube_dir):
+                result = self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=kube_dir)
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertEqual([], self.calls())
+
+    def test_a_directory_outside_the_repository_with_dots_is_accepted(self):
+        result = self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=f"{self.kube}/a/../b")
+        self.assertEqual(0, result.returncode, result.stderr)
+
 
 class Status(ServerScripts):
     # The reads of the state of the demo data that follow the logs of the failed jobs: the rule, the states of the Jobs, the

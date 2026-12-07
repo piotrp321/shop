@@ -64,6 +64,9 @@ final class CustomerInvoiceEndpointTest extends WebTestCase
         self::assertSame('attachment; filename='.str_replace('/', '-', $invoice['number']).'.pdf', $response->headers->get('Content-Disposition'));
         $this->assertPrivateAndNotStored();
         self::assertStringStartsWith('%PDF-', (string) $response->getContent());
+
+        $this->client->request('GET', '/api/v1/me/invoices/'.strtoupper($invoice['id']).'/pdf', server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::customer()]);
+        self::assertResponseStatusCodeSame(200, 'the id in upper case is the same document');
     }
 
     public function testDocumentsOfAnotherCustomerOrAGuestAreTheSameAsUnknownOnes(): void

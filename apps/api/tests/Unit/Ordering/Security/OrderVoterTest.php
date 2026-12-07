@@ -193,6 +193,7 @@ final class OrderVoterTest extends TestCase
     public function testOnlyAnAdministratorAndSupportSeeTheCustomers(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote($this->staff($roles), 'VIEW_CUSTOMERS'));
+        self::assertSame($expected, $this->vote($this->staff($roles), 'EXPORT_CUSTOMERS'));
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote($this->staff(['admin']), 'VIEW_CUSTOMERS', StaffTransition::Ship));
     }
 

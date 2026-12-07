@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Query string of GET /api/v1/admin/orders/export: the filters and the sort of the order list, without its paging.
+ * The filters of the export of the order list (OrderExportSource): the filters and the sort of the order list, without its paging.
  * The rules and messages are the list's: the query is checked as a BackofficeOrderListQuery of the same values.
  */
 final readonly class OrderExportQuery

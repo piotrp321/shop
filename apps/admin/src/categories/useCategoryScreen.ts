@@ -109,7 +109,9 @@ export function useCategoryScreen() {
     );
   }
 
-  async function revise(id: string, input: CategoryInput): Promise<CategoryOutcome> {
+  // The version is the one the edit started from: after a conflict the tree is reloaded, but the draft stays on the old
+  // version, so saving it again is refused again instead of replacing the newer change.
+  async function revise(id: string, version: number, input: CategoryInput): Promise<CategoryOutcome> {
     const before = findRow(rows.value, id)?.row;
     if (before === undefined) {
       await load();
@@ -120,7 +122,7 @@ export function useCategoryScreen() {
       async () => {
         const result = await getApiClient().PUT("/api/v1/admin/categories/{id}", {
           params: { path: { id } },
-          body: { name: input.name, slug: input.slug, version: before.version },
+          body: { name: input.name, slug: input.slug, version },
         });
         revised = result.data;
         return result;

@@ -10,7 +10,7 @@ Zakres:
 - `infra/k8s`: CronJob `order-expiry`;
 - `e2e`, `load`, `docs/vision.md`, `docs/features/order-management/spec.md`.
 
-Stan: decyzje D0–D14 przyjęte przez właściciela 2026-12-07, z jego ustaleniami. Implementacja idzie według `plan.md`.
+Stan: decyzje D0–D14 przyjęte przez właściciela 2026-12-07, z jego ustaleniami; moduł jest zaimplementowany.
 
 Badania źródłowe podają adres każdego twierdzenia i oddzielają obserwacje od hipotez:
 - `docs/reports/invoicing-research-platforms-2026-12-07.md`: Shopify, Magento/Adobe Commerce, Shopware, commercetools,
@@ -417,7 +417,7 @@ zawsze kończy poprawnie, także gdy przyjdzie przed handlerem wysyłki.
 **Kwoty korekty:**
 - **pozycje:** zwrócone ilości z wartością przeciwną do kwoty zwrotu tej pozycji; cena jednostkowa zostaje z faktury,
   a reszta wartości zwróconych sztuk jest rabatem; dostawa, gdy wraca;
-- **nabywca korekty zwrotu:** z ostatniej korekty danych faktury bieżącej, a bez niej z faktury bieżącej;
+- **nabywca korekty zwrotu:** z ostatniej korekty danych faktury bieżącej, a bez niej z faktury bieżącej; tak samo nabywca korekty do zera przy zmianie NIP;
 - **różnica VAT per stawka:** VAT(brutto po korekcie) − VAT(brutto przed korektą), żeby suma faktury i korekt każdej
   stawki zgadzała się z jednym liczeniem od brutto;
 - **korekta danych nabywcy:** zerowe kwoty i nowa kopia nabywcy.
@@ -547,7 +547,7 @@ Kwoty są w groszach, stawka w punktach bazowych.
 
 Dysk: 1 455 B na dokument z indeksami (pomiar `medium` 2026-12-07: 977 681 dokumentów, 1,42 GB, i 1,92 GB WAL kroku).
 Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt) to około 14,2 GB tabeli i do 8 GB WAL
-(`max_wal_size`), więc `diskPeakGb` `server` rośnie ze 131 do 153 GB; dysk worf.pl ma 193 GB. Przy `full` tabela to około
+(`max_wal_size`), czyli około 22 GB `diskPeakGb` `server` (razem z magazynami 171 GB); dysk worf.pl ma 193 GB. Przy `full` tabela to około
 71 GB. Rachunek: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól treści produktów”.
 
 ## Wymagania
@@ -565,7 +565,7 @@ Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt
 | F8 | Zwrot częściowy w Ordering. Okno zwrotu przyjmuje ilości (0 do zamówionej, co najmniej jedna > 0; złe dają 422). Kwota zwrotu to wartość zwróconych pozycji, a dostawa wraca tylko przy zwrocie wszystkiego. Przyjęcie na stan jest ograniczone do zwróconych ilości. `lines: null` oznacza zwrot całości jak dziś. | testy `Order`, `ChangeOrderStatusEndpointTest`, `ReturnQuoteEndpointTest`, testy okna w panelu |
 | F9 | Zwrot daje korektę `KOR/RRRR/MM/NNNNNN` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
 | F10 | Korekta danych nabywcy w panelu (formularz jak w kasie) według reguł dokumentów zamówienia: ten sam NIP daje korektę danych, zmiana NIP daje korektę do zera i nową fakturę. Dwa równoległe żądania dają jeden wynik i 409. | `CorrectInvoiceBuyerTest`, test współbieżności, `AdminInvoiceEndpointTest` |
-| F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, Mailpit w QA |
+| F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, E2E `invoicing.spec.ts` (kasa z danymi firmy, wysyłka, e-mail z PDF, pobranie w koncie, zwrot częściowy, korekta, status KSeF), Mailpit w QA |
 | F12 | PDF zawiera elementy z art. 106e ust. 1 (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena, rabat, wartość, stawka, podsumowanie per stawka, należność). Korekta dodatkowo: „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna, a dla korekty danych dane przed i po. PDF ma polskie znaki i oznaczenie demo. Tekst z `<script>`, `<img>` i `&` renderuje się jako tekst. | `InvoicePdfTest` (HTML szablonu i PDF z czcionką DejaVu) |
 | F13 | Konto klienta: `GET /api/v1/me/orders/{orderId}/invoices` i `GET /api/v1/me/invoices/{invoiceId}/pdf`. Cudzy dokument daje 404, nieodróżnialne od nieistniejącego. PDF ma `Cache-Control: private, no-store`, `Content-Disposition: attachment` z numerem i limit RateLimiter. Szczegóły zamówienia w sklepie mają listę dokumentów z pobraniem. | `CustomerInvoiceEndpointTest`, testy sklepu, skill `security` |
 | F14 | Panel, lista faktur: wyszukiwanie (dokładny numer dokumentu, numer zamówienia, NIP), filtry (typ, status KSeF, zakres dat w Europe/Warsaw), sortowanie (data, kwota), paginacja kursorami, stany loading, empty i error, 375 px. Plan zapytania każdego filtra i sortu na danych w skali czyta wiersze rzędu strony. | `AdminInvoiceListEndpointTest`, test planu (skill `persistence`), testy widoków |

@@ -1,55 +1,40 @@
 <script setup lang="ts">
 import { Download } from "lucide-vue-next";
-import { computed, ref } from "vue";
-import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import { ref } from "vue";
+import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
-import type { ListTotal } from "@/composables/useCursorPager";
-import { type CsvExportResult, saveFile } from "@/csv/csvExport";
+import { createExport, type ExportFilters, type ExportType } from "@/csv/csvExport";
 
 /**
- * „Eksportuj CSV” of a list (docs/features/product-csv/spec.md, „Eksport”): downloads the list with its filters and order
- * as the API writes it and saves it under `fileName`. The API puts at most as many rows in the file as the counter
- * of the list counts; when the counter says „ponad …” (`total.capped`), a dialog says before the download that the file
- * holds only the first ones. While the file is read the button stays focusable and off (`aria-disabled`); the progress
- * and a failure are in a status region that is always on the page.
+ * „Eksportuj CSV” of a list (docs/features/csv-transfer/spec.md, P1): starts an export job of the grid with the search,
+ * the filters and the order the list has now (`filters`, read at the click). The file is written in the background and
+ * downloaded from „Eksporty”. While the request runs the button stays focusable and off (`aria-disabled`); the outcome,
+ * with the link to „Eksporty” after a success, is in a status region that is always on the page.
  */
-const props = withDefaults(defineProps<{
-  /** Reads the file with the filters and the order the list has now. */
-  download: () => Promise<CsvExportResult>;
-  fileName: string;
-  /** The counter of the list; null when it is not known. */
-  total: ListTotal | null;
-  /** What the list holds, in the genitive plural after a number („10 000 produktów”). */
-  items?: string;
-}>(), { items: "produktów" });
+const props = defineProps<{
+  type: ExportType;
+  /** The filters of the list as the API takes them, without the paging. */
+  filters: () => ExportFilters;
+}>();
 
 const busy = ref(false);
 const status = ref("");
 const failed = ref(false);
-const confirming = ref(false);
-const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
-const limit = computed(() => number.format(props.total?.value ?? 0));
+const queued = ref(false);
 
-function start(): void {
+async function start(): Promise<void> {
   if (busy.value) {
     return;
   }
-  if (props.total?.capped) {
-    confirming.value = true;
-    return;
-  }
-  void run();
-}
-
-async function run(): Promise<void> {
   busy.value = true;
   failed.value = false;
-  status.value = "Przygotowuję plik CSV…";
-  const result = await props.download();
+  queued.value = false;
+  status.value = "Dodaję eksport do kolejki…";
+  const result = await createExport(props.type, props.filters());
   busy.value = false;
-  if ("file" in result) {
-    saveFile(result.file, props.fileName);
-    status.value = "Plik CSV jest gotowy.";
+  if ("job" in result) {
+    queued.value = true;
+    status.value = "Eksport dodany do kolejki.";
   } else {
     failed.value = true;
     status.value = result.error;
@@ -75,14 +60,17 @@ async function run(): Promise<void> {
       class="max-w-72 text-right text-xs empty:hidden"
       :class="failed ? 'text-status-danger' : 'text-muted-foreground'"
     >
-      {{ status }}
+      <template v-if="status">
+        {{ status }}
+        <RouterLink
+          v-if="queued"
+          data-testid="csv-export-link"
+          class="rounded-sm text-interface underline underline-offset-4"
+          :to="{ name: 'exports' }"
+        >
+          Przejdź do eksportów
+        </RouterLink>
+      </template>
     </p>
-    <ConfirmDialog
-      v-model:open="confirming"
-      :title="`Eksportować pierwsze ${limit} ${items}?`"
-      :description="`Lista ma ponad ${limit} ${items}, a plik ma najwyżej ${limit} pierwszych w kolejności listy. Zawęź filtry, żeby pobrać pozostałe.`"
-      :confirm-label="`Eksportuj ${limit}`"
-      @confirm="run"
-    />
   </div>
 </template>

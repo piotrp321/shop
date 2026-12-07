@@ -91,7 +91,7 @@ final readonly class CustomerInvoiceController
     public function pdf(string $invoiceId, #[CurrentUser] AuthenticatedCustomer $customer): Response
     {
         try {
-            $document = $this->documents->ofCustomer(InvoiceId::fromString($invoiceId), $customer->id());
+            $document = $this->documents->ofCustomer(InvoiceId::fromString(strtolower($invoiceId)), $customer->id());
         } catch (\InvalidArgumentException) {
             $document = null;
         }

@@ -217,7 +217,7 @@ if [ -z "$confirm" ]; then
   finish 64 "DEMO_DATA_CONFIRM is empty: a Job of the CronJob demo-data runs only when make -C infra/k8s generate creates it; nothing was started"
 fi
 if [ "$confirm" = seed ]; then
-  set -- bin/seed-demo
+  set -- bin/seed-demo --force-reset
 elif [ "$confirm" = accounts ]; then
   set -- bin/console demo-data:accounts "--demo-profile=$profile"
 elif [ "$confirm" = "$profile" ]; then

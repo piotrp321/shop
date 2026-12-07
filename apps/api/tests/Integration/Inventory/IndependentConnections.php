@@ -25,6 +25,8 @@ trait IndependentConnections
     private array $committedReservationKeys = [];
     /** @var list<string> */
     private array $committedCatalogProductIds = [];
+    /** @var list<string> warehouses deleted after the rows of the variants */
+    private array $committedWarehouseIds = [];
 
     private function independentConnection(): Connection
     {
@@ -69,6 +71,9 @@ trait IndependentConnections
         }
         StockFixture::delete($this->independentConnections[0], $this->committedVariantIds, $this->committedReservationKeys);
         CatalogFixture::delete($this->independentConnections[0], $this->committedCatalogProductIds);
+        foreach ($this->committedWarehouseIds as $warehouseId) {
+            $this->independentConnections[0]->executeStatement('DELETE FROM inventory_warehouse WHERE id = ?', [$warehouseId]);
+        }
         foreach ($this->independentConnections as $connection) {
             $connection->close();
         }
@@ -76,5 +81,6 @@ trait IndependentConnections
         $this->committedVariantIds = [];
         $this->committedReservationKeys = [];
         $this->committedCatalogProductIds = [];
+        $this->committedWarehouseIds = [];
     }
 }

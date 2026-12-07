@@ -59,7 +59,7 @@ final class InvoiceBuyerCorrectionTest extends TestCase
         $invoice = self::invoice(Buyer::person('Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'), ksef: false);
         $company = Buyer::company('Firma', '5260250274', 'Długa 2', '00-951', 'Kraków', 'PL');
 
-        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), new \DateTimeImmutable(self::AT), false);
+        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), $invoice->buyer(), new \DateTimeImmutable(self::AT), false);
         $new = $invoice->reissue(InvoiceId::fromString(self::id(3)), InvoiceNumber::of('FV/2026/12', 4), $company, new \DateTimeImmutable(self::AT), false);
 
         self::assertSame(CorrectionKind::Zero, $zero->correctionKind());
@@ -109,7 +109,7 @@ final class InvoiceBuyerCorrectionTest extends TestCase
     {
         $invoice = self::invoice(Buyer::person('Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'));
         $company = Buyer::company('Firma', '5260250274', 'Długa 2', '00-951', 'Kraków', 'PL');
-        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), new \DateTimeImmutable(self::AT), true);
+        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), $invoice->buyer(), new \DateTimeImmutable(self::AT), true);
         $new = $invoice->reissue(InvoiceId::fromString(self::id(3)), InvoiceNumber::of('FV/2026/12', 4), $company, new \DateTimeImmutable(self::AT), true);
         $documents = new OrderDocuments([$invoice, $zero, $new]);
 

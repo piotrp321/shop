@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Copy\Sql;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -42,6 +43,8 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         'inventory_reservation' => 't.reservation_key',
         'inventory_reservation_line' => 't.reservation_key, t.variant_id',
         'inventory_stock_movement' => 't.id',
+        'inventory_warehouse' => 't.id',
+        'inventory_warehouse_stock' => 't.variant_id, t.warehouse_id',
         'invoicing_invoice' => 't.id',
     ];
     /** The random columns, left out of the checksum: the guest tokens and the idempotency keys. */
@@ -152,7 +155,9 @@ final class ProcessCountDeterminismTest extends KernelTestCase
     private function empty(): void
     {
         $this->control->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code,
-            ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
+            ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
+        // The processes commit the warehouses of the generator; the main one belongs to the migration and stays.
+        $this->control->executeStatement('DELETE FROM inventory_warehouse WHERE id <> ?', [Warehouse::MAIN_ID]);
     }
 
     /**

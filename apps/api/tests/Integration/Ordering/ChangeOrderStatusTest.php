@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\CompleteRefund;
@@ -27,6 +28,7 @@ use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
+use App\Tests\Support\PickingPlans;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -258,7 +260,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
      */
     private function restock(string $orderId, int $version, array $lines, ?string $note): BackofficeOrderView
     {
-        $view = $this->dispatch(new RestockReturn($orderId, $version, $lines, $note, 'kc-staff-1', 'anna'));
+        $view = $this->dispatch(new RestockReturn($orderId, $version, Warehouse::MAIN_ID, $lines, $note, 'kc-staff-1', 'anna'));
         self::assertInstanceOf(BackofficeOrderView::class, $view);
 
         return $view;
@@ -295,7 +297,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
 
     private function change(string $orderId, StaffTransition $transition, int $version, ?string $note): BackofficeOrderView
     {
-        $view = $this->dispatch(new ChangeOrderStatus($orderId, $transition, $version, $note, 'kc-staff-1', 'anna'));
+        $view = $this->dispatch(new ChangeOrderStatus($orderId, $transition, $version, $note, 'kc-staff-1', 'anna', null, StaffTransition::Ship === $transition ? PickingPlans::of(self::getContainer(), $orderId) : []));
         self::assertInstanceOf(BackofficeOrderView::class, $view);
 
         return $view;

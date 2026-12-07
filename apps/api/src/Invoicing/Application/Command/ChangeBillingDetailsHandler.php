@@ -30,6 +30,7 @@ final readonly class ChangeBillingDetailsHandler
         $profile = $this->rules->profileOf($command->type, $command->name, $command->nip, $command->street, $command->postalCode, $command->city);
         $this->profiles->remember($command->customerId, $profile, $this->clock->now());
 
-        return BillingDetailsView::of($profile);
+        // The stored set: a concurrent write of a later moment wins over this one, so the answer is not the request.
+        return BillingDetailsView::of($this->profiles->find($command->customerId) ?? $profile);
     }
 }

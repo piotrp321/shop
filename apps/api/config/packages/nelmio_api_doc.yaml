@@ -1725,7 +1725,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
                                 people and may change): the status of the order does not allow the change, the order has no
-                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change
+                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -1737,6 +1737,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/return-not-restockable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/order-note-limit'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed'
                                         - about:blank
                                 title:
                                     type: string

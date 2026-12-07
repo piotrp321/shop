@@ -263,7 +263,11 @@ fi
 # shellcheck disable=SC2086
 "$console" demo-data:order-numbers $common
 
-"$seed_demo" --generator
+if [ -n "$force_reset" ]; then
+  "$seed_demo" --generator --force-reset
+else
+  "$seed_demo" --generator
+fi
 
 # The files of the photos go into the bucket of the originals beside the products: the products carry the keys of the files
 # already (computed from fixtures/images or the manifest), so the upload touches no table and no step waits for it. It starts

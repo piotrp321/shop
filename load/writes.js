@@ -38,6 +38,7 @@
 import http from 'k6/http';
 import { Counter, Gauge, Trend } from 'k6/metrics';
 import { PanelSession, apiParams, apiUrl, getJson } from './lib/admin.js';
+import { MAIN_WAREHOUSE_ID } from './lib/warehouses.js';
 import { number, text } from './lib/env.js';
 import { find } from './lib/variant-query.js';
 import { INDEX_DIFFERS, discoverSample } from './lib/write-sample.js';
@@ -324,7 +325,7 @@ class Run {
     const res = await http.asyncRequest(
       'POST',
       `${apiUrl}/api/v1/admin/variants/${id}/stock/receipts`,
-      JSON.stringify({ quantity: 1, note: null }),
+      JSON.stringify({ warehouseId: MAIN_WAREHOUSE_ID, quantity: 1, note: null }),
       apiParams('receipt', { Authorization: authorization, 'Content-Type': 'application/json', 'Idempotency-Key': `${this.data.runId}-${this.keys}` }, settings.writeTimeoutSeconds),
     );
     const at = Date.now();

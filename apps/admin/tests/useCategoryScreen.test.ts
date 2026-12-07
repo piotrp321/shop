@@ -158,7 +158,7 @@ describe("useCategoryScreen: revise", () => {
     const screen = await loaded();
     mocks.put.mockResolvedValue(saved("t", "Turystyka górska", "turystyka-gorska"));
 
-    const outcome = await screen.revise("t", { name: "Turystyka górska", slug: "turystyka-gorska" });
+    const outcome = await screen.revise("t", 3, { name: "Turystyka górska", slug: "turystyka-gorska" });
 
     expect(mocks.put).toHaveBeenCalledWith(CATEGORY, { params: { path: { id: "t" } }, body: { name: "Turystyka górska", slug: "turystyka-gorska", version: 3 } });
     expect(outcome).toEqual({ status: "saved", message: "Zapisano kategorię: Turystyka górska. Stary adres przekierowuje na nowy." });
@@ -169,28 +169,37 @@ describe("useCategoryScreen: revise", () => {
     const screen = await loaded();
     mocks.put.mockResolvedValue(saved("t", "Turystyka i biwak", "turystyka"));
 
-    expect(await screen.revise("t", { name: "Turystyka i biwak", slug: "turystyka" })).toEqual({ status: "saved", message: "Zapisano kategorię: Turystyka i biwak" });
+    expect(await screen.revise("t", 3, { name: "Turystyka i biwak", slug: "turystyka" })).toEqual({ status: "saved", message: "Zapisano kategorię: Turystyka i biwak" });
   });
 
   it("reloads the tree after a version conflict and after a category that is gone", async () => {
     const screen = await loaded();
     mocks.put.mockResolvedValue(conflict("category-modified"));
 
-    expect(await screen.revise("t", { name: "A", slug: "a" })).toEqual({
+    expect(await screen.revise("t", 3, { name: "A", slug: "a" })).toEqual({
       status: "problem",
       problem: { kind: "modified", message: "Kategoria została w międzyczasie zmieniona – odśwież" },
     });
     expect(mocks.get).toHaveBeenCalledTimes(2);
 
     mocks.put.mockResolvedValue(problem(404, { detail: "Kategoria nie istnieje." }));
-    expect(await screen.revise("t", { name: "A", slug: "a" })).toMatchObject({ status: "problem", problem: { kind: "missing" } });
+    expect(await screen.revise("t", 3, { name: "A", slug: "a" })).toMatchObject({ status: "problem", problem: { kind: "missing" } });
     expect(mocks.get).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends the version the edit started from, not the one of the tree reloaded after a conflict", async () => {
+    const screen = await loaded();
+    mocks.put.mockResolvedValue(conflict("category-modified"));
+
+    await screen.revise("t", 2, { name: "A", slug: "a" });
+
+    expect(mocks.put).toHaveBeenCalledWith(CATEGORY, { params: { path: { id: "t" } }, body: { name: "A", slug: "a", version: 2 } });
   });
 
   it("does not send a request for a category the tree no longer has", async () => {
     const screen = await loaded();
 
-    expect(await screen.revise("gone", { name: "A", slug: "a" })).toMatchObject({ status: "problem", problem: { kind: "missing" } });
+    expect(await screen.revise("gone", 1, { name: "A", slug: "a" })).toMatchObject({ status: "problem", problem: { kind: "missing" } });
     expect(mocks.put).not.toHaveBeenCalled();
   });
 });
@@ -256,7 +265,7 @@ describe("useCategoryScreen: failures and concurrency", () => {
     const screen = await loaded();
     mocks.put.mockRejectedValue(new Error("offline"));
 
-    expect(await screen.revise("t", { name: "A", slug: "a" })).toEqual({
+    expect(await screen.revise("t", 3, { name: "A", slug: "a" })).toEqual({
       status: "problem",
       problem: { kind: "failed", message: "Nie udało się zapisać zmiany kategorii. Sprawdź połączenie z API." },
     });
@@ -268,7 +277,7 @@ describe("useCategoryScreen: failures and concurrency", () => {
     let answer!: (value: unknown) => void;
     mocks.put.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
 
-    const first = screen.revise("t", { name: "A", slug: "a" });
+    const first = screen.revise("t", 3, { name: "A", slug: "a" });
     expect(screen.busy.value).toBe(true);
     const second = await screen.move({ id: "p", parentId: "t", position: 0 });
     answer(saved("t", "A", "a"));

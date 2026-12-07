@@ -9,10 +9,12 @@ use App\Inventory\Application\Command\CreateEmptyStockHandler;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Command\ReceiveStockHandler;
 use App\Inventory\Domain\Stock\VariantNotFound;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\InMemoryVariantCatalog;
+use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
 use PHPUnit\Framework\TestCase;
 
 final class CreateEmptyStockHandlerTest extends TestCase
@@ -58,7 +60,7 @@ final class CreateEmptyStockHandlerTest extends TestCase
     {
         $this->create(self::A);
 
-        $this->transaction->run(fn () => new ReceiveStockHandler($this->stock, $this->catalog)(ReceiveStock::bySeed(self::A, 5, 'seed:'.self::A)));
+        $this->transaction->run(fn () => new ReceiveStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository())(ReceiveStock::bySeed(self::A, Warehouse::MAIN_ID, 5, 'seed:'.self::A)));
 
         $item = $this->stock->stored(self::A);
         self::assertNotNull($item);

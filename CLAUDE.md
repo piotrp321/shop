@@ -92,6 +92,10 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   API; klucz podpisu nigdy nie trafia do frontów. Rozmiary obrazów są zdefiniowane w jednym miejscu: nie dodawaj
   nowego rozmiaru w komponencie, dopisz go do listy. Wyjątek (statyczne WebP strony głównej z jedną listą rozmiarów
   `apps/store/src/home/marketing-images.ts`): `apps/store/CLAUDE.md`, „Obrazy”.
+- Cache stron sklepu: wariant B, czyli HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`; wdrożenie to
+  osobne zadanie). Etap badawczy jest zamknięty. Bez wyraźnej zgody właściciela nie wracamy do ISR w Redisie, Cache
+  Components, układów hybrydowych, własnych handlerów cache Next ani łatek Next.js; nie robimy też kolejnych
+  benchmarków ani researchu wariantów.
 - Docelowa skala jest w `docs/vision.md` („Wymagania niefunkcjonalne”). Uwzględniaj ją przy istotnych decyzjach
   architektonicznych i preferuj rozwiązania, które pozwalają później skalować horyzontalnie; nie wybieraj rozwiązań,
   które z definicji się nie skalują (np. ładowanie całego katalogu do pamięci). Decyzje i kompromisy, które mogą
@@ -104,7 +108,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji
   zachowujących dane ani zgodności ze starszą wersją wyłącznie dla ciągłości działania; wybierz proste wdrożenie,
-  jeśli spełnia wymagania zadania. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
+  jeśli spełnia wymagania zadania. Zmiana struktury danych ma migrację wyłącznie schematu, bez przenoszenia,
+  synchronizacji i naprawy istniejących danych: po wdrożeniu dane demo odtwarza generator albo seed. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
   formularze) obowiązuje bez zmian. To nie jest zgoda na kasowanie danych ani wdrożenie i nie jest powodem
   przebudowy istniejącego kodu.
 

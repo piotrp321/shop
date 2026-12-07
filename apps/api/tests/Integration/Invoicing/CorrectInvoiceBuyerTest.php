@@ -76,6 +76,19 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         self::assertCount(5, $this->documents($orderId), 'the new invoice is the current one');
     }
 
+    public function testTheCorrectionToZeroCarriesTheBuyerOfTheLastCorrectionOfTheData(): void
+    {
+        $orderId = $this->invoicedOrder(self::COMPANY);
+        $invoice = $this->documents($orderId)[0];
+
+        $this->correct($invoice['id'], 1, 'company', 'Firma Żółw S.A.', '5260250274', 'Krótka 3', '00-952', 'Kraków');
+        $this->correct($invoice['id'], 2, 'company', 'Inna Firma sp. z o.o.', '1234563218', 'Prosta 5', '00-953', 'Gdańsk');
+
+        [, $dataCorrection, $zero] = $this->documents($orderId);
+        self::assertSame(['buyer', 'zero'], [$dataCorrection['correction_kind'], $zero['correction_kind']]);
+        self::assertSame($dataCorrection['buyer'], $zero['buyer'], 'the zero correction cancels the invoice as the buyer was corrected last');
+    }
+
     public function testTheRulesOfTheDocumentsRefuseTheCorrection(): void
     {
         $orderId = $this->invoicedOrder();

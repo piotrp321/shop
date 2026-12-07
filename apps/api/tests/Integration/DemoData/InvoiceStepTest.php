@@ -164,7 +164,7 @@ final class InvoiceStepTest extends KernelTestCase
             self::assertCount(2, $generated, $orderId);
             $correction = $generated[1];
             self::assertSame(2, $invoice->version(), 'The invoice has the version a correction gives it.');
-            $computed = $invoice->correctToZero(InvoiceId::fromString('0194c5e0-0000-7000-8000-000000000001'), InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Correction, $correction->issuedAt()), 1), $correction->issuedAt(), false);
+            $computed = $invoice->correctToZero(InvoiceId::fromString('0194c5e0-0000-7000-8000-000000000001'), InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Correction, $correction->issuedAt()), 1), $invoice->buyer(), $correction->issuedAt(), false);
             self::assertEquals(
                 [$computed->lines(), $computed->rates(), $computed->totalGross(), $computed->totalNet(), $computed->totalVat(), $computed->buyer(), $computed->seller(), $computed->correctedInvoiceId()],
                 [$correction->lines(), $correction->rates(), $correction->totalGross(), $correction->totalNet(), $correction->totalVat(), $correction->buyer(), $correction->seller(), $correction->correctedInvoiceId()],

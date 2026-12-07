@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { STATUS_FILTER_OPTIONS } from "./format";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type DiscountCodeListItem = components["schemas"]["DiscountCodeResponse"];
 export type DiscountCodeStatus = DiscountCodeListItem["status"];
@@ -163,7 +164,13 @@ export function useDiscountCodeList() {
     url.clear();
   }
 
+  /** The filters of „Eksportuj CSV”: the status and the search of the list, without the paging. */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters({ status: url.query.value.status, q: url.query.value.q });
+  }
+
   return {
+    exportFilters: filtersOfExport,
     search,
     searchHint,
     query: url.query,

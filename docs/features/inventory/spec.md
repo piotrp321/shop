@@ -4,13 +4,14 @@ Punkt 9 MVP z `docs/vision.md`. Rezerwację przy złożeniu zamówienia opisuje 
 
 ## Cel i zakres
 
-Stan magazynowy wariantu produktu w jednym magazynie, w całych sztukach: fizyczny, zarezerwowany i dostępny
-(fizyczny − zarezerwowany). Kluczem stanu, rezerwacji i historii jest wariant (`variantId` z Catalog,
+Stan magazynowy wariantu produktu w całych sztukach: fizyczny, zarezerwowany i dostępny (fizyczny − zarezerwowany),
+liczony jako suma magazynów. Magazyny, stan fizyczny w każdym z nich, plan pobrania i wysyłka według niego:
+`docs/features/warehouses/spec.md`; ten dokument opisuje sumy, rezerwację, historię i ich odczyty. Kluczem stanu, rezerwacji i historii jest wariant (`variantId` z Catalog,
 `docs/features/variants/spec.md`); produkt bez osi wariantów ma jeden wariant domyślny. Przyjęcia i korekty w panelu, historia każdej operacji, rezerwacja, zwolnienie
 i zatwierdzenie z kluczem idempotencji przez port aplikacyjny dla Ordering, poziom dostępności w sklepie.
 Sprzedaż ponad stan jest niemożliwa także przy równoległych operacjach.
 
-Poza zakresem: wiele magazynów, lokalizacje, kompletacja. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
+Poza zakresem: lokalizacje w magazynie i przesunięcia między magazynami. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
 
 ## Bounded contexty i zależności
 
@@ -59,15 +60,15 @@ Zapytania Catalog dla Inventory (`query.bus`, DBAL; opisuje je `docs/features/va
 Identyfikator = `VariantId`. Pola: `physical`, `reserved`, `version`, niezapisane wpisy historii (`StockMovement`).
 `available() = physical − reserved` jest liczone, nie przechowywane.
 
-Niezmiennik: `0 ≤ reserved ≤ physical ≤ 1 000 000`.
+Niezmiennik: `0 ≤ reserved ≤ physical ≤ 1 000 000`, `physical` = suma stanów magazynów (S1 w `docs/features/warehouses/spec.md`).
 
 | Metoda | Działanie | Błędy |
 |---|---|---|
-| `receive(quantity, receiptKey, note, origin)` | `physical += quantity`, quantity 1–100 000 | quantity poza zakresem: `InvalidStockQuantity` (422); wynik ponad 1 000 000: `PhysicalStockLimitExceeded` (422) |
-| `correct(counted, reason, note, origin): bool` | `physical = counted`, counted 0–1 000 000 | poniżej `reserved`: `CorrectionBelowReserved` (409, komunikat „Stan fizyczny nie może być niższy niż zarezerwowany (N szt.).”); poza zakresem: 422 |
+| `receive(warehouse, quantity, receiptKey, note, origin)` | `physical += quantity` (i w magazynie), quantity 1–100 000 | quantity poza zakresem: `InvalidStockQuantity` (422); wynik ponad 1 000 000: `PhysicalStockLimitExceeded` (422) |
+| `correct(warehouse, counted, reason, note, origin): bool` | stan magazynu `= counted`, suma `physical` zmienia się o różnicę, counted 0–1 000 000 | poniżej `reserved`: `CorrectionBelowReserved` (409, komunikat „Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (N szt.).”); poza zakresem: 422 |
 | `reserve(quantity, reservationKey)` | `reserved += quantity` | `available < quantity`: niedobór (zbierany przez handler do `InsufficientStock`) |
 | `release(quantity, reservationKey)` | `reserved −= quantity` | |
-| `commit(quantity, reservationKey)` | `physical −= quantity`, `reserved −= quantity` | |
+| `commit(quantity, reservationKey, plan)` | `physical −= quantity`, `reserved −= quantity`, sztuki schodzą z magazynów według planu pobrania | plan niezgodny ze stanem: `PickingPlanChanged` (409, `docs/features/warehouses/spec.md`, R6) | |
 
 - `correct` z wartością równą bieżącemu `physical` zwraca `false`: bez wpisu historii i bez zmiany wersji.
 - Każda faktyczna zmiana dopisuje jeden `StockMovement` ze stanem po operacji i podnosi `version` przy zapisie.
@@ -311,9 +312,9 @@ z tokenem realmu `shop`: 401):
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
 | `GET /api/v1/admin/stock?q&category&sort&level&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, variants: [{variantId, label, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
-| `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{quantity: int, note: string \| null}` | `admin`, `warehouse` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt}`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
-| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{physical: int, version: int \| null, reason: string, note: string \| null}` | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo poniżej zarezerwowanego (różne `detail`); 422 zakres, powód, brak notatki przy `other` |
-| `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
+| `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{warehouseId, quantity: int, note: string \| null}` | `admin`, `warehouse` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt, warehouse}`, S2 w `docs/features/warehouses/spec.md`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
+| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo poniżej zarezerwowanego (różne `detail`); 422 zakres, powód, brak notatki przy `other` |
+| `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName, warehouse}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
 
 - Filtr poziomu `level=out_of_stock|low_stock` (kolejki pulpitu, `docs/features/admin-features/spec.md`): odpowiada
   produktami z co najmniej jednym wariantem na tym poziomie, każdy z wszystkimi swoimi wariantami; pasujące warianty
@@ -380,10 +381,10 @@ z tokenem realmu `shop`: 401):
 - „Przyjęcie” i „Korekta” tylko dla ról `admin` i `warehouse` (role z `/api/v1/admin/me`; API sprawdza niezależnie).
   Fokus trafia w pierwsze pole po otwarciu okna (także klawiaturą), po błędzie w pole z błędem albo na komunikat okna, a po
   zapisie okno się zamyka, pojawia się toast i fokus wraca na przycisk wiersza.
-  - Przyjęcie: ilość całkowita i notatka; przycisk „Przyjmij”; toast „Przyjęto N szt.: <produkt> / <wariant>”. Klucz (UUID)
+  - Przyjęcie: magazyn (combobox, P2 w `docs/features/warehouses/spec.md`), ilość całkowita i notatka; przycisk „Przyjmij”; toast „Przyjęto N szt.: <produkt> / <wariant>”. Klucz (UUID)
     powstaje przy otwarciu okna i jest używany ponownie przy ponowieniu tego samego zapisu po błędzie sieci; nowe okno to
     nowy klucz.
-  - Korekta: stan policzony (liczba całkowita), powód z listy (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne), notatka
+  - Korekta: magazyn z jego bieżącym stanem, stan policzony w nim (liczba całkowita), powód z listy (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne), notatka
     (wymagana przy „Inne”), wersja z wiersza; przycisk „Zapisz korektę”; toast „Stan skorygowany: <produkt> / <wariant>”.
   - 409 korekty: panel odświeża bieżącą stronę; inna wersja wiersza (409 wersji) albo wiersza nie da się odczytać (odświeżenie
     nieudane, wiersza nie ma na stronie): „Stan został w międzyczasie zmieniony – odśwież”; ta sama wersja (409 poniżej

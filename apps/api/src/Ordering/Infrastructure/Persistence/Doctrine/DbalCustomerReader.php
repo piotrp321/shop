@@ -70,6 +70,26 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
         return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters, ['limit' => ParameterType::INTEGER]));
     }
 
+    public function exportPage(?string $fragment, ?string $afterCustomerId, \DateTimeImmutable $firstOrderUntil, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new \InvalidArgumentException('The page limit must be at least 1.');
+        }
+        // The primary key gives the order; the bound of the first order and the fragment filter it.
+        [$conditions, $parameters] = self::conditions($fragment);
+        $conditions[] = 'c.first_order_at <= :first_order_until';
+        $parameters['first_order_until'] = $firstOrderUntil->format('Y-m-d H:i:s.uP');
+        $parameters['limit'] = $limit;
+        if (null !== $afterCustomerId) {
+            $conditions[] = 'c.customer_id > :after_id';
+            $parameters['after_id'] = $afterCustomerId;
+        }
+
+        $sql = 'SELECT '.self::COLUMNS.' FROM ordering_customer c WHERE '.implode(' AND ', $conditions).' ORDER BY c.customer_id LIMIT :limit';
+
+        return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters, ['limit' => ParameterType::INTEGER]));
+    }
+
     public function count(?string $fragment, int $limit = BoundedCounter::DEFAULT_LIMIT): BoundedCount
     {
         [$conditions, $parameters] = self::conditions($fragment);

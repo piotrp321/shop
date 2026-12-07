@@ -80,7 +80,7 @@ final readonly class GetProductEditViewHandler
             $product['short_description'],
             $product['brand'],
             $product['description'],
-            array_map(static fn (array $parameter): ProductParameterView => new ProductParameterView($parameter['name'], $parameter['value']), self::parameters($product['parameters'])),
+            array_map(static fn (array $parameter): ProductParameterView => new ProductParameterView($parameter['name'], $parameter['value']), ProductJsonColumns::parameters($product['parameters'])),
             $product['primary_category_id'],
             array_map(static fn (mixed $categoryId): string => \is_string($categoryId) ? $categoryId : throw new \UnexpectedValueException('Expected a category id.'), $additional),
             $product['tax_class'],
@@ -88,11 +88,11 @@ final readonly class GetProductEditViewHandler
                 fn (array $image): ProductEditImage => new ProductEditImage($image['key'], $image['alt'], SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $image['key'], $image['alt'])),
                 self::images($product['images']),
             ),
-            self::strings($product['variant_axes']),
+            ProductJsonColumns::strings($product['variant_axes']),
             array_map(static function (array $variant): ProductEditVariant {
                 \assert(\is_string($variant['id']) && (null === $variant['sku'] || \is_string($variant['sku'])) && (null === $variant['ean'] || \is_string($variant['ean'])));
 
-                return new ProductEditVariant($variant['id'], self::strings($variant['option_values']), $variant['sku'] ?? '', $variant['ean'] ?? '');
+                return new ProductEditVariant($variant['id'], ProductJsonColumns::strings($variant['option_values']), $variant['sku'] ?? '', $variant['ean'] ?? '');
             }, $variants),
             new \DateTimeImmutable($product['updated_at']),
         );
@@ -109,31 +109,5 @@ final readonly class GetProductEditViewHandler
 
         /** @var list<array{key: string, alt: string}> $images */
         return $images;
-    }
-
-    /**
-     * @return list<array{name: string, value: string}>
-     */
-    private static function parameters(mixed $json): array
-    {
-        \assert(\is_string($json));
-        $parameters = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
-        \assert(\is_array($parameters) && array_is_list($parameters));
-
-        /** @var list<array{name: string, value: string}> $parameters */
-        return $parameters;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function strings(mixed $json): array
-    {
-        \assert(\is_string($json));
-        $values = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
-        \assert(\is_array($values) && array_is_list($values));
-
-        /** @var list<string> $values */
-        return $values;
     }
 }

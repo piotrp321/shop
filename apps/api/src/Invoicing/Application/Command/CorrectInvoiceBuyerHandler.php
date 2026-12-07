@@ -58,7 +58,8 @@ final readonly class CorrectInvoiceBuyerHandler
 
         $this->locks->lockOrder($orderId);
         $order = $this->orders->get($orderId);
-        $invoice = (new OrderDocuments($this->invoices->ofOrder($orderId)))
+        $documents = new OrderDocuments($this->invoices->ofOrder($orderId));
+        $invoice = $documents
             ->forBuyerCorrection($invoiceId, $command->expectedVersion, $buyer, null !== $order?->returnedAt);
         $ksef = $this->settings->forIssue()->ksefEnabled;
         $now = $this->clock->now();
@@ -71,7 +72,7 @@ final readonly class CorrectInvoiceBuyerHandler
             $invoiceSeries = InvoiceNumber::seriesOf(InvoiceKind::Vat, $now);
             $this->locks->lockSeries([$correctionSeries, $invoiceSeries]);
             $documents = [
-                $invoice->correctToZero($this->newId(), $this->next($correctionSeries), $now, $ksef),
+                $invoice->correctToZero($this->newId(), $this->next($correctionSeries), $documents->currentBuyer() ?? $invoice->buyer(), $now, $ksef),
                 $invoice->reissue($this->newId(), $this->next($invoiceSeries), $buyer, $now, $ksef),
             ];
         }

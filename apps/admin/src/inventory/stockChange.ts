@@ -8,7 +8,27 @@ type ReceiveStockRequest = components["schemas"]["ReceiveStockRequest"];
 export type CorrectStockRequest = components["schemas"]["CorrectStockRequest"];
 
 /** The fields of the receipt and correction dialogs that a 422 of the API can point at. */
-export type ChangeField = "quantity" | "physical" | "reason" | "note";
+export type ChangeField = "warehouseId" | "quantity" | "physical" | "reason" | "note";
+
+/** A receipt as the dialog sends it: the warehouse the units come into, and the idempotency key of the dialog. */
+export interface ReceiptInput {
+  warehouseId: string;
+  quantity: number;
+  note: string | null;
+  key: string;
+}
+
+/**
+ * A correction as the dialog sends it: `physical` is the count of the chosen warehouse (not of the whole variant) and
+ * `version` the version of the variant's stock the dialog showed (null: no stock record).
+ */
+export interface CorrectionInput {
+  warehouseId: string;
+  physical: number;
+  reason: CorrectStockRequest["reason"];
+  note: string | null;
+  version: number | null;
+}
 
 /** How a receipt or a correction ended; the messages are for the staff member. */
 export type StockChange =
@@ -19,7 +39,7 @@ export type StockChange =
 
 export const CONFLICT_MESSAGE = "Stan został w międzyczasie zmieniony – odśwież";
 
-const CHANGE_FIELDS: readonly string[] = ["quantity", "physical", "reason", "note"];
+const CHANGE_FIELDS: readonly string[] = ["warehouseId", "quantity", "physical", "reason", "note"];
 
 /**
  * A 422 of the API: each violation goes to the field its `propertyPath` names; a violation of any other path and
@@ -71,10 +91,10 @@ export interface StockChangeHooks {
  */
 export async function requestReceipt(
   variantId: string,
-  input: { quantity: number; note: string | null; key: string },
+  input: ReceiptInput,
   hooks: StockChangeHooks & { refresh: () => Promise<void> },
 ): Promise<StockChange> {
-  const body: ReceiveStockRequest = { quantity: input.quantity, note: blankToNull(input.note) };
+  const body: ReceiveStockRequest = { warehouseId: input.warehouseId, quantity: input.quantity, note: blankToNull(input.note) };
   try {
     const result = await getApiClient().POST("/api/v1/admin/variants/{variantId}/stock/receipts", {
       params: { path: { variantId }, header: { "Idempotency-Key": input.key } },
@@ -107,10 +127,11 @@ export async function requestReceipt(
  */
 export async function requestCorrection(
   variantId: string,
-  input: { physical: number; reason: CorrectStockRequest["reason"]; note: string | null; version: number | null },
+  input: CorrectionInput,
   hooks: StockChangeHooks & { reread: () => Promise<{ version: number | null } | null> },
 ): Promise<StockChange> {
   const body: CorrectStockRequest = {
+    warehouseId: input.warehouseId,
     physical: input.physical,
     reason: input.reason,
     note: blankToNull(input.note),

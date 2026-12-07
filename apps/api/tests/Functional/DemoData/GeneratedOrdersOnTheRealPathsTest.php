@@ -6,6 +6,7 @@ namespace App\Tests\Functional\DemoData;
 
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -68,7 +69,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         $paid = $this->connection()->fetchAllAssociative("SELECT id, version FROM ordering_order WHERE status = 'paid' ORDER BY number LIMIT 2");
         self::assertCount(2, $paid, 'The last days have paid orders.');
 
-        $shipped = $this->post('/api/v1/admin/orders/'.$this->text($paid[0]['id']).'/status-changes', ['transition' => 'ship', 'version' => $this->int($paid[0]['version']), 'note' => 'Kurier', 'trackingNumber' => null, 'lines' => null], TestTokenFactory::staff(['warehouse']));
+        $shipped = $this->post('/api/v1/admin/orders/'.$this->text($paid[0]['id']).'/status-changes', ['transition' => 'ship', 'version' => $this->int($paid[0]['version']), 'note' => 'Kurier', 'trackingNumber' => null, 'picking' => PickingPlans::body(self::getContainer(), $this->text($paid[0]['id'])), 'lines' => null], TestTokenFactory::staff(['warehouse']));
         self::assertSame('shipped', $shipped['status']);
         self::assertSame('committed', $this->connection()->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$this->text($paid[0]['id'])]));
         // Invoicing issues the invoice of the shipment (on the queue in the shop) after the generated ones of this month (none
@@ -81,7 +82,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         self::assertSame($series.'/'.str_pad((string) ($last + 1), 6, '0', \STR_PAD_LEFT), $this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE order_id = ? AND kind = 'VAT'", [$this->text($paid[0]['id'])]));
 
         $reservedBefore = $this->reservedOf($this->text($paid[1]['id']));
-        $cancelled = $this->post('/api/v1/admin/orders/'.$this->text($paid[1]['id']).'/status-changes', ['transition' => 'cancel', 'version' => $this->int($paid[1]['version']), 'note' => 'Klient zrezygnował', 'trackingNumber' => null, 'lines' => null], TestTokenFactory::staff(['support']));
+        $cancelled = $this->post('/api/v1/admin/orders/'.$this->text($paid[1]['id']).'/status-changes', ['transition' => 'cancel', 'version' => $this->int($paid[1]['version']), 'note' => 'Klient zrezygnował', 'trackingNumber' => null, 'picking' => null, 'lines' => null], TestTokenFactory::staff(['support']));
         self::assertSame('cancelled', $cancelled['status']);
         self::assertSame('released', $this->connection()->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$this->text($paid[1]['id'])]));
         self::assertLessThan($reservedBefore, $this->reservedOf($this->text($paid[1]['id'])));
