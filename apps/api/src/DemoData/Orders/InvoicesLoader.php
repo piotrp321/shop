@@ -77,6 +77,8 @@ final readonly class InvoicesLoader
                 return ['invoices' => 0, 'corrections' => 0];
             }
             $series = array_map(Sql::string(...), array_keys($counts));
+            // In the order of PostgresInvoiceLocks (bytes, not the collation of the database), so the two never deadlock.
+            sort($series, \SORT_STRING);
             foreach ($series as $one) {
                 $this->connection->executeStatement('SELECT pg_advisory_xact_lock(CAST(? AS int), CAST(? AS int))', [self::SERIES_NAMESPACE, self::lockKey($one)]);
             }

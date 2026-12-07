@@ -20,7 +20,9 @@ use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -101,12 +103,14 @@ final class InvoiceStepTest extends KernelTestCase
         $orderId = $this->text($this->connection()->fetchOne('SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY shipped_at DESC, id LIMIT 1 OFFSET 20'));
         $issued = $this->issueBeforeTheStep($orderId, InvoicesLoader::MAX_SEQUENCE);
 
-        try {
-            $this->step('demo-data:invoices');
-            self::fail('The step numbered past the last number of a series.');
-        } catch (\RuntimeException $e) {
-            self::assertStringContainsString($issued->number()->series(), $e->getMessage());
-        }
+        // ApplicationTester: the command throws, and the console turns it into the exit code.
+        $application = new Application(self::$kernel ?? self::bootKernel());
+        $application->setAutoExit(false);
+        $tester = new ApplicationTester($application);
+        $tester->run(['command' => 'demo-data:invoices', '--demo-profile' => 'small', '--anchor' => self::ANCHOR]);
+
+        self::assertSame(1, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString($issued->number()->series(), $tester->getDisplay());
 
         self::assertSame(1, $this->int($this->connection()->fetchOne('SELECT count(*) FROM invoicing_invoice')), 'The refused step wrote nothing.');
     }
