@@ -27,7 +27,8 @@ function save(file: Blob, fileName: string) {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Some browsers read the file after the click returns: revoking the address at once would cancel the download.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /**

@@ -145,7 +145,7 @@ export function runOrderInvoices(request: NextRequest, deps: AccountDeps, orderI
     }
     const { data, response } = await api.GET("/api/v1/me/orders/{orderId}/invoices", { params: { path: { orderId } } });
     return answerOf(response.status, data, isInvoiceList, "the invoices of an order");
-  });
+  }, "The invoices of an order cannot be read");
 }
 
 export const INVOICE_NOT_FOUND = "Nie ma takiego dokumentu.";
@@ -188,7 +188,7 @@ export function runInvoicePdf(request: NextRequest, deps: AccountDeps, invoiceId
       return { kind: "not_found", detail: INVOICE_NOT_FOUND };
     }
     return answerOf(response.status === 200 ? 502 : response.status, data, () => false, "the PDF of a document");
-  });
+  }, "The PDF of a document cannot be read");
 }
 
 /** The header of the access token of an order of a guest, from the browser to this BFF as from the BFF to the API. */

@@ -80,7 +80,8 @@ describe("the invoices of an order", () => {
     expect(screen.getByRole("button", { name: /Pobierz PDF/ })).toBeTruthy();
   });
 
-  it("saves the PDF under its file name", async () => {
+  it("saves the PDF under its file name and frees its address later", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
     vi.mocked(loadOrderInvoices).mockResolvedValue({ status: "ok", data: [invoice] });
     vi.mocked(downloadInvoicePdf).mockResolvedValue({ status: "ok", file: new Blob(["%PDF"]), fileName: "FV-2026-12-000001.pdf" });
     URL.createObjectURL = vi.fn(() => "blob:pdf");
@@ -95,8 +96,11 @@ describe("the invoices of an order", () => {
 
     expect(downloadInvoicePdf).toHaveBeenCalledExactlyOnceWith(invoice.invoiceId);
     expect(click).toHaveBeenCalledOnce();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pdf");
     click.mockRestore();
+    vi.useRealTimers();
   });
 
   it.each([
