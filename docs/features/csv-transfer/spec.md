@@ -109,10 +109,10 @@ CSV.
 | E4 | **Spójność, PostgreSQL.** Partie czyta keyset po stabilnym, niezmiennym kluczu: sort grida, jeśli jego klucze są niezmienne (np. `placed_at, id` zamówień), w przeciwnym razie `id`. Każda partia ma granicę czasu `created_at <= started_at`, gdzie `started_at` to `now()` bazy przy pierwszej partii. Rekord utworzony po rozpoczęciu nie trafia do pliku. Zmiana istniejącego rekordu może się pojawić, jeśli partia czyta go później. Nie ma długiej transakcji, blokady tabeli ani kopii danych. | `Export*SourceTest` (rekord dodany między partiami nie trafia do pliku, zmieniony trafia raz) |
 | E5 | **Spójność, Elasticsearch** (produkty, ceny, stany). Point in Time otwarty przy pierwszej partii, `search_after` po kluczach sortu z dołączonym `_shard_doc`, `keep_alive` przedłużany każdą partią, PIT zamykany na końcu, przy anulowaniu i przy błędzie. Wygasły PIT albo indeks usunięty przebudową (`deletePrevious`) kończy zadanie jako nieudane z komunikatem „Eksport przerwany: migawka indeksu wygasła albo indeks został przebudowany. Uruchom eksport ponownie.”. Ceny i stany wariantów z migawki czyta partia z bazy (mogą być nowsze niż migawka). Niedostępny indeks: ponowienia transportu, potem „nieudany” (bez ścieżki awaryjnej w bazie). | `ElasticsearchExportSourceTest` na indeksie testowym |
 | E6 | Kolejność wierszy: kolejność klucza z E4 i E5. Sort po zmiennym polu nie jest gwarantowany, co właściciel zaakceptował. | test źródeł |
-| E7 | **Partia eksportu z lease** (wzór `DbalOrderNotifications`, bez blokady na czas pracy): (1) krótka transakcja blokuje wiersz zadania, sprawdza status i `next_batch`, a gdy lease innej kopii jeszcze trwa albo partia jest nieaktualna, kończy bez skutku; inaczej zapisuje `claim_token` i `claimed_until` = teraz + 240 s (mniej niż `redeliver_timeout` 300 s) i zatwierdza; (2) poza transakcją czyta rekordy do rozmiaru części (pomiar, co najmniej 5 MiB poza ostatnią) i wysyła część multipart pod numerem partii; (3) krótka transakcja zapisuje ETag, kursor, liczbę wierszy i `next_batch + 1` tylko przy zgodnym `claim_token` i wysyła następną partię. Część 1 zawsze zawiera BOM i nagłówek, więc eksport bez trafień daje plik z samym nagłówkiem. Ostatnia partia (mniej rekordów niż rozmiar części) kończy upload (`CompleteMultipartUpload`) i ustawia „zakończony”. Anulowanie i usunięcie czekają najwyżej na krótką transakcję (1) albo (3), nie na partię. | `ExportBatchConcurrencyTest` (dwie kopie partii, kopia po wygaśnięciu lease, anulowanie w trakcie partii), `ExportBatchHandlerTest` |
+| E7 | **Partia eksportu z lease** (wzór `DbalOrderNotifications`, bez blokady na czas pracy): (1) krótka transakcja blokuje wiersz zadania, sprawdza status i `next_batch`, a gdy lease innej kopii jeszcze trwa albo partia jest nieaktualna, kończy bez skutku; inaczej zapisuje `claim_token` i `claimed_until` = teraz + 240 s (mniej niż `redeliver_timeout` 300 s) i zatwierdza; (2) poza transakcją czyta rekordy stronami po 1000 do rozmiaru części 8 MiB (poza ostatnią; „Pomiar”) i wysyła część multipart pod numerem partii; (3) krótka transakcja zapisuje ETag, kursor, liczbę wierszy i `next_batch + 1` tylko przy zgodnym `claim_token` i wysyła następną partię. Część 1 zawsze zawiera BOM i nagłówek, więc eksport bez trafień daje plik z samym nagłówkiem. Ostatnia partia (źródło skończyło się przed rozmiarem części) kończy upload (`CompleteMultipartUpload`) i ustawia „zakończony”. Anulowanie i usunięcie czekają najwyżej na krótką transakcję (1) albo (3), nie na partię. | `ExportBatchConcurrencyTest` (dwie kopie partii, kopia po wygaśnięciu lease, anulowanie w trakcie partii), `ExportBatchHandlerTest` |
 | E8 | Zadanie eksportu ma pola: typ, autor (id i nazwa z tokena), utworzono, rozpoczęto, zakończono, filtry (zapisane i pokazywane po polsku), status, liczbę wierszy, rozmiar pliku, komunikat błędu i wygaśnięcie (utworzono + 1 rok). Postęp to liczba zapisanych wierszy. Liczba wszystkich pasujących rekordów nie jest liczona, bo `COUNT` przy 10 mln jest kosztowny, a liczniki list liczą najwyżej do 10 000. | `ExportJsonTest` |
 | E9 | Statusy: oczekujący, w trakcie, zakończony, nieudany, anulowany. Anulować można zadanie oczekujące i w trakcie (`POST …/exports/{id}/cancel`, autor albo administrator). Następna partia widzi status, przerywa multipart upload (`AbortMultipartUpload`) i zamyka PIT. Wiadomość, która wyczerpała ponowienia, ustawia „nieudany” z polskim komunikatem (listener `WorkerMessageFailedEvent` bez ponowienia), przerywa upload i zamyka PIT. „Ponów” zakłada nowe zadanie z tymi samymi filtrami. | `ExportLifecycleTest`, test z wymuszonym błędem partii |
-| E10 | **Pobranie adresem podpisanym** (decyzja D5, wymagania S1–S6): `POST /api/v1/admin/exports/{id}/download` (autor albo administrator, z uprawnieniem eksportu tego typu sprawdzanym w chwili żądania) zapisuje wpis audytu i zwraca adres GET obiektu w buckecie `exports` ważny 60 s, z `response-content-disposition` (nazwa `produkty-2026-12-07-1530.csv`, czas polski) i `response-cache-control: no-store`. Plik nie przechodzi przez PHP. | `DownloadExportEndpointTest`, `AdminRouteAccessTest` |
+| E10 | **Pobranie adresem podpisanym** (decyzja D5, wymagania S1–S6): `POST /api/v1/admin/exports/{id}/download` (autor albo administrator, z uprawnieniem eksportu tego typu sprawdzanym w chwili żądania) zapisuje wpis audytu i zwraca adres GET obiektu w buckecie `exports` ważny 60 s, bez parametrów `response-*` (Garage v2.4.0 je pomija, „Pomiar”). Nazwę pliku (`attachment; filename="produkty-2026-12-07-1530.csv"`, czas polski), `Content-Type: text/csv; charset=utf-8` i `Cache-Control: no-store` obiekt dostaje jako metadane przy `CreateMultipartUpload`, a Garage oddaje je w odpowiedzi GET. Plik nie przechodzi przez PHP. | `DownloadExportEndpointTest`, `AdminRouteAccessTest` |
 
 ### Gridy i kolumny
 
@@ -177,11 +177,11 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | # | Wymaganie | Sprawdza |
 |---|---|---|
 | S1 | **Host plików:** S3 API Garage (port 3900) jest dostępne z przeglądarki pod `files.<domena>` (ingress Traefika z listą adresów Cloudflare jak inne hosty, certyfikat `*.<domena>`, rekord DNS z proxy Cloudflare zakłada użytkownik według runbooka). Lokalnie i w CI port S3 jest wystawiony na hosta (`GARAGE_S3_PUBLIC_URL` w `.env` worktree). API podpisuje adresy dla tego publicznego adresu osobnym klientem (`app.s3_public_presigner`, AsyncAws `S3Client::presign`), a z Garage rozmawia nadal adresem wewnętrznym. Port administracyjny Garage nie jest wystawiony. | test chartu, `make -C infra/k8s check`, E2E |
-| S2 | **Tylko podpisane żądania:** buckety są prywatne, bez website i bez publicznego odczytu. Adres podpisany jest ważny 60 s i obejmuje jeden obiekt i jedną operację (GET obiektu albo PUT jednej części jednego uploadu). Rozpoczęte pobieranie trwa po wygaśnięciu adresu, a nowe żądanie (także `Range`) z wygasłym adresem dostaje 403. Panel wtedy prosi API o nowy adres. | eksperyment (założenie 3), `PresignedAccessTest` na Garage |
+| S2 | **Tylko podpisane żądania:** buckety są prywatne, bez website i bez publicznego odczytu. Adres podpisany jest ważny 60 s i obejmuje jeden obiekt i jedną operację (GET obiektu albo PUT jednej części jednego uploadu). Rozpoczęte pobieranie trwa po wygaśnięciu adresu, a nowe żądanie (także `Range`) z wygasłym adresem dostaje błąd 4xx (Garage v2.4.0: 400). Panel wtedy prosi API o nowy adres. | eksperyment (założenie 3), `PresignedAccessTest` na Garage |
 | S3 | **CORS bucketów:** tylko origin panelu (`ADMIN_ORIGIN`), metody `GET` i `PUT`, nagłówki `content-type`, `x-amz-checksum-sha256` i `range`, ujawniony `ETag`. Inne originy nie dostają nagłówków CORS. | eksperyment, E2E |
-| S4 | **Bez cache:** odpowiedzi GET mają `Cache-Control: no-store` (parametr podpisu), a reguła Cloudflare omija cache dla `files.<domena>` (krok runbooka). Odpowiedź z innym podpisem nie trafia do pamięci podręcznej. | eksperyment na serwerze w etapie 3 (za zgodą), test nagłówka |
+| S4 | **Bez cache:** odpowiedzi GET mają `Cache-Control: no-store` (metadane obiektu z zapisu, E10), a reguła Cloudflare omija cache dla `files.<domena>` (krok runbooka). Odpowiedź z innym podpisem nie trafia do pamięci podręcznej. | eksperyment na serwerze w etapie 3 (za zgodą), test nagłówka |
 | S5 | **Audyt:** każde wydanie adresu pobrania (eksport, raport błędów, plik źródłowy importu) zapisuje wpis `backoffice_transfer_audit` (zadanie, rodzaj pliku, pracownik, chwila, adres IP klienta z `CF-Connecting-IP`), widoczny w szczegółach zadania dla administratora i usuwany razem z zadaniem (R2). Inicjacja, zakończenie i anulowanie uploadu też mają wpis. | `TransferAuditTest` |
-| S6 | **Integralność uploadu:** SHA-256 każdej części liczy przeglądarka (WebCrypto) i podpis wymusza go nagłówkiem `x-amz-checksum-sha256`. `complete` porównuje listę części i rozmiar obiektu z zadeklarowanym. Gdy Garage v2.4.0 nie sprawdza `x-amz-checksum-sha256` (eksperyment 3), integralność daje ETag części, czyli MD5 liczony w przeglądarce przez istniejącą zależność albo bez niej, a decyzję zapisuje etap 2. | eksperyment 3, `ImportUploadTest` |
+| S6 | **Integralność uploadu:** SHA-256 każdej części liczy przeglądarka (WebCrypto) i podpis wymusza go nagłówkiem `x-amz-checksum-sha256`. `complete` porównuje listę części i rozmiar obiektu z zadeklarowanym. Garage v2.4.0 sprawdza tę sumę: inna treść części z tym samym nagłówkiem to 400, inny nagłówek niż podpisany 403, brak nagłówka 400 („Pomiar”). | eksperyment 3, `ImportUploadTest` |
 
 ## Wymagania: kod produktu (D2)
 
@@ -252,7 +252,7 @@ kategorii (skill `messaging`). Nowe jest tylko to, że plik części powstaje w 
 - **D7. Wysyłanie z przeglądarki prosto do Garage** przez S3 multipart i adresy podpisane (I1, S1–S6). API:
   autoryzacja, limity, inicjacja, podpisy, zakończenie. Odrzucone: części przez API (limit treści Caddy, wątki API).
 
-## Założenia do sprawdzenia (pomiar i eksperyment przed implementacją etapu 2)
+## Założenia (pomiar i eksperymenty; wyniki w „Pomiar”)
 
 Skill `perf`, lokalnie, profil `medium` generatora (1 mln produktów i zamówień). Wyniki dla `server` i `full` to
 ekstrapolacja. Pomiar idzie po sprawdzeniu `docker ps` i uzgodnieniu okna z innymi sesjami. Przebieg spod obciążenia
@@ -278,7 +278,47 @@ jest porównawczy.
 
 ## Pomiar
 
-Wyniki trafią tutaj przed ustaleniem limitów (etap 2 planu).
+Eksperymenty 3, 4 i 7 przeszły 2026-12-07 na lokalnym Garage v2.4.0 (obraz stosu), skryptem na AsyncAws z kontenera
+`api` i `curl`. Pomiaru 1 i 2 na profilu `medium` nie było: właściciel zdecydował „bez dodatkowych benchmarków”,
+a host obciążały wtedy inne stosy. Limity eksportu wynikają z istniejących raportów (niżej), są parametrami
+konfiguracji i dostają weryfikację pierwszym pełnym eksportem na serwerze. Pomiary 5 i 6 idą w etapie 5.
+
+**Garage v2.4.0 (eksperymenty 3, 4, 7):**
+
+| Sprawdzenie | Wynik | Skutek w specyfikacji |
+|---|---|---|
+| Części jednego uploadu wysyłane przez różne procesy | działa | E7 bez zmian |
+| Ponowne wysłanie części pod tym samym numerem | wygrywa ostatnie; `Complete` z ETagiem wcześniejszej kopii to błąd | E7 zapisuje ETag z kroku (3), więc kopia po wygaśnięciu lease nie psuje pliku |
+| `CompleteMultipartUpload` bez części | 400 | E7: część 1 zawsze ma BOM i nagłówek |
+| `ListMultipartUploads`, `AbortMultipartUpload` | działają | E9, I1, R2 |
+| GET z `Range`, także adresem podpisanym | 206 | F6 |
+| Adres podpisany po wygaśnięciu | 400 (nie 403) | S2 |
+| Parametry `response-content-disposition`, `response-cache-control`, `response-content-type` | pominięte | E10 i S4: metadane obiektu |
+| `Content-Disposition`, `Cache-Control`, `Content-Type` przy `CreateMultipartUpload` i `PutObject` | oddane w GET | E10 |
+| `UploadPart` podpisany z `x-amz-checksum-sha256` | zgodna treść 200, inna treść 400, inny nagłówek 403, brak nagłówka 400 | S6 bez MD5 w przeglądarce |
+| `PutBucketCors` (origin panelu, `GET` i `PUT`, nagłówki `content-type`, `x-amz-checksum-sha256`, `range`, `ETag` ujawniony) | preflight z originu panelu 200 z nagłówkami CORS; z innego originu 403; GET z innego originu bez `Access-Control-Allow-Origin` | S3 |
+
+Odpowiedź 403 na preflight z innego originu ma `Access-Control-Allow-Origin: *`, ale przeglądarka odrzuca preflight
+po statusie, a właściwe żądanie z innego originu nie dostaje nagłówków CORS, więc S3 jest spełnione.
+
+**Limity eksportu (pomiar 1 i 2 zastąpione wyprowadzeniem):**
+
+| Parametr | Wartość | Podstawa |
+|---|---|---|
+| Strona odczytu partii | 1000 rekordów keysetem albo `search_after` | listy panelu na `server`: p95 162 ms dla 25–50 wierszy po indeksie (`docs/reports/admin-queries-final-2026-11-29.md`); paczka przebudowy 500 produktów z faktami ofert trwa ok. 1,4 s (`docs/reports/async-indexing-server-2026-11-29.md`) |
+| Część multipart | 8 MiB (minimum S3 to 5 MiB) | wiersz CSV produktu ok. 300–600 B, więc część to ok. 15–30 stron i ok. 20–60 s, poniżej lease 240 s |
+| `statement_timeout` zapytania strony | 30 s | zapas wobec 1,4 s paczki; zamówienia z fragmentem po poprawce bigramów mieszczą się w 418 ms na stronę panelu |
+| `keep_alive` PIT | 5 min, przedłużany każdą partią | partia trwa najwyżej 240 s (lease) |
+| Bufor części | `php://temp` (na dysk powyżej 2 MiB) | W4: pamięć workera nie rośnie z częścią |
+| Łączne miejsce na pliki eksportów (D4, R5) | 20 GiB | pełny eksport produktów profilu `server` (2 mln produktów, wiersz na wariant) to szacunkowo 2–4 GiB; limit mieści kilka pełnych eksportów |
+| Czas pełnego eksportu | szacunkowo 1–3 h dla `server` przy jednej partii naraz | tempo przebudowy indeksu ok. 360 dok./s na proces |
+
+Koszt PIT (segmenty trzymane przez czas eksportu, pomiar 2) nie jest zmierzony. Ryzyko jest ograniczone, bo jeden
+pracownik ma najwyżej 3 zadania eksportu (W2), a przebudowa indeksu kończy PIT eksportu błędem (E5).
+
+Do sprawdzenia na serwerze, za zgodą właściciela: limit treści i czas żądania części przez Traefika i Cloudflare
+(eksperyment 4). Lokalny k3d nie startuje, bo host nie ma wolnych sieci Dockera. Na serwerze sprawdza się też reguła
+cache Cloudflare (S4).
 
 ## Research formatów (2026-12-07)
 
