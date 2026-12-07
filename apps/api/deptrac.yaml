@@ -552,12 +552,18 @@ deptrac:
       - Shared_Infrastructure
       - Vendor
       - Ordering_Application
+      # QueryBusBillingRules catches the refusal of Ordering's ValidateBillingDetails (InvalidBillingDetails) to keep
+      # its field for the violation of the remembered billing details.
+      - Ordering_Domain
       - Configuration_Application
       - Pricing_Application
     Invoicing_UI:
       - Native
       - Invoicing_Application
       - Invoicing_Domain
+      # The remembered billing details of the account take the owner from AuthenticatedCustomer (the `sub` of the
+      # token), the security contract of Customer.
+      - Customer_Application
       - Shared_Domain
       - Shared_Infrastructure
       - Shared_UI

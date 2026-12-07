@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeToSession } from "@/account/session-events";
-import { type CartView, loadAccountSession, loadCart, type PlaceOrderResult, placeOrder } from "@/api/client";
+import { type CartView, loadAccountSession, loadBillingDetails, loadCart, type PlaceOrderResult, placeOrder } from "@/api/client";
 import { runActions } from "@/cart/cart-actions";
 import { subscribeToCartChanges } from "@/cart/events";
 import { formatPrice } from "@/catalog/format-price";
@@ -11,7 +11,7 @@ import { CheckoutPage } from "./CheckoutPage";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 
-vi.mock("@/api/client", () => ({ loadCart: vi.fn(), loadAccountSession: vi.fn(), placeOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({ loadCart: vi.fn(), loadAccountSession: vi.fn(), loadBillingDetails: vi.fn(), placeOrder: vi.fn() }));
 vi.mock("./navigate", () => ({ navigateTo: vi.fn() }));
 // The switches are read by the provider of the layout, which is not rendered here; a test sets what it says.
 vi.mock("@/components/SiteSwitches", () => ({ useSiteSwitches: vi.fn() }));
@@ -89,6 +89,8 @@ let keys: number;
 beforeEach(() => {
   vi.mocked(loadCart).mockReset();
   vi.mocked(loadAccountSession).mockReset();
+  vi.mocked(loadBillingDetails).mockReset();
+  vi.mocked(loadBillingDetails).mockResolvedValue({ status: "not_found" });
   vi.mocked(placeOrder).mockReset();
   vi.mocked(navigateTo).mockReset();
   vi.mocked(useSiteSwitches).mockReset();
@@ -3107,6 +3109,49 @@ describe("CheckoutPage other details for the invoice", () => {
     typeBilling("Kod pocztowy", COMPANY.postalCode);
     typeBilling("Miejscowość", COMPANY.city);
   }
+
+  describe("remembered in the account", () => {
+    const REMEMBERED = { type: "person", name: "Jan Kowalski", nip: null, street: "ul. Długa 5/3", postalCode: "90-001", city: "Łódź", country: "PL" } as const;
+
+    it("fill the details of a signed-in customer, checked", async () => {
+      vi.mocked(loadBillingDetails).mockResolvedValue({ status: "ok", data: REMEMBERED });
+      await renderCheckout(cart(), JAN);
+
+      expect(wanted().checked).toBe(true);
+      expect((within(group()).getByRole("radio", { name: "Osoba prywatna" }) as HTMLInputElement).checked).toBe(true);
+      expect(billingField("Imię i nazwisko").value).toBe("Jan Kowalski");
+      expect(within(group()).queryByLabelText("NIP")).toBeNull();
+      expect(billingField("Miejscowość").value).toBe("Łódź");
+    });
+
+    it("are not asked for a guest", async () => {
+      await renderCheckout();
+
+      expect(loadBillingDetails).not.toHaveBeenCalled();
+      expect(wanted().checked).toBe(false);
+    });
+
+    it("leave the box unchecked when there are none or they cannot be read", async () => {
+      vi.mocked(loadBillingDetails).mockResolvedValue({ status: "failed" });
+      await renderCheckout(cart(), JAN);
+
+      expect(loadBillingDetails).toHaveBeenCalledTimes(1);
+      expect(wanted().checked).toBe(false);
+    });
+
+    it("do not overwrite what the customer typed before they came", async () => {
+      let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
+      vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await renderCheckout(cart(), JAN);
+
+      fireEvent.click(wanted());
+      typeBilling("Nazwa firmy", "Moja firma");
+      await act(async () => answer({ status: "ok", data: REMEMBERED }));
+
+      expect((within(group()).getByRole("radio", { name: "Firma" }) as HTMLInputElement).checked).toBe(true);
+      expect(billingField("Nazwa firmy").value).toBe("Moja firma");
+    });
+  });
 
   it("shows no fields until the box is checked, and a company by default with its NIP", async () => {
     await renderCheckout();

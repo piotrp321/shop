@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import type { ApiClient } from "@/api/client";
 import { readSignedValue, SESSION_COOKIE } from "@/auth/cookies";
 import type { AuthDeps } from "@/auth/deps";
-import { clearSessionCookie, json, logFailure } from "@/auth/responses";
+import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses";
 import { isUuid } from "@/cart/cookies";
 
 export const ORDER_NOT_FOUND = "Nie znaleźliśmy zamówienia.";
@@ -10,15 +10,29 @@ export const ORDER_NOT_FOUND = "Nie znaleźliśmy zamówienia.";
 /** What the history BFF needs of the auth dependencies. */
 export type AccountDeps = Pick<AuthDeps, "config" | "sessions" | "freshAccessToken" | "api">;
 
-/** The answer of a read: `unauthorized` ends the session, `unavailable` is the generic 503. */
-type Outcome = { kind: "ok"; body: unknown } | { kind: "not_found" } | { kind: "bad_request" } | { kind: "unauthorized" } | { kind: "unavailable" };
+/**
+ * The answer of a call: `unauthorized` ends the session, `unavailable` is the generic 503, `answer` goes to the browser
+ * as it is (a `null` body is an empty one).
+ */
+export type Outcome =
+  | { kind: "ok"; body: unknown }
+  | { kind: "answer"; status: number; body: unknown }
+  | { kind: "not_found" }
+  | { kind: "bad_request" }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
 
 /**
  * Runs `read` with the API client of the signed-in customer. No session cookie or a forged one is a 401 (the forged
  * one is cleared); a session whose token cannot be refreshed or that the API refuses ends, with a 401. A failure
  * (API, Redis, Keycloak: nothing says the session is bad) is a 503 that keeps the session. Bodies carry no tokens.
  */
-async function withSession(request: NextRequest, deps: AccountDeps, read: (api: ApiClient) => Promise<Outcome>): Promise<Response> {
+export async function withSession(
+  request: NextRequest,
+  deps: AccountDeps,
+  read: (api: ApiClient) => Promise<Outcome>,
+  failure = "The order history cannot be read",
+): Promise<Response> {
   const cookie = request.cookies.get(SESSION_COOKIE)?.value;
   if (cookie === undefined) {
     return json({}, 401);
@@ -41,6 +55,8 @@ async function withSession(request: NextRequest, deps: AccountDeps, read: (api: 
     switch (outcome.kind) {
       case "ok":
         return json(outcome.body);
+      case "answer":
+        return outcome.body === null ? noStore(new Response(null, { status: outcome.status })) : json(outcome.body, outcome.status);
       case "not_found":
         return json({ detail: ORDER_NOT_FOUND }, 404);
       case "bad_request":
@@ -51,7 +67,7 @@ async function withSession(request: NextRequest, deps: AccountDeps, read: (api: 
         return json({}, 503);
     }
   } catch (error) {
-    logFailure("The order history cannot be read", error);
+    logFailure(failure, error);
     return json({}, 503);
   }
 }

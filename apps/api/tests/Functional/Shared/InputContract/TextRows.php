@@ -15,7 +15,7 @@ final class TextRows
     public static function all(): array
     {
         $rows = [];
-        foreach ([CatalogTextRows::all(), ConfigurationTextRows::all(), DeliveryTextRows::all(), InventoryTextRows::all(), OrderingTextRows::all(), PaymentTextRows::all(), PricingTextRows::all()] as $module) {
+        foreach ([CatalogTextRows::all(), ConfigurationTextRows::all(), DeliveryTextRows::all(), InventoryTextRows::all(), InvoicingTextRows::all(), OrderingTextRows::all(), PaymentTextRows::all(), PricingTextRows::all()] as $module) {
             foreach ($module as $row) {
                 $rows[] = $row;
             }
