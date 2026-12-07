@@ -1,291 +1,505 @@
 # INVOICING: faktury do zamówień
 
 Issue: #1214 (dane firmy i NIP w kasie), rozszerzone do modułu faktur. Zamknięty epik #771 (INVOICING przez zewnętrzny
-system fakturowy) przeanalizowany niżej, „Co zostaje z #771”.
-Zakres: `apps/api` (nowy moduł `Invoicing`, zmiany w Ordering, DemoData), `apps/store` (kasa, konto, status gościa),
-`apps/admin` (faktury, karta zamówienia), `infra/k8s` (CronJob `order-expiry`), `e2e`, `load`, `docs/vision.md`.
-Stan: **projekt czeka na decyzje właściciela** (D0–D14). Wymagania opisują wariant z rekomendacjami; inna odpowiedź
-zmienia wskazane wymagania i plan (`plan.md`).
+system fakturowy) jest przeanalizowany niżej, w sekcji „Co zostaje z #771”.
 
-Badania źródłowe, z adresem każdego twierdzenia i rozdzieleniem obserwacji od hipotez:
-`docs/reports/invoicing-research-platforms-2026-12-07.md` (Shopify, Magento/Adobe Commerce, Shopware, commercetools,
-IdoSell, Shoper, duże sklepy w Polsce) i `docs/reports/invoicing-research-ksef-law-2026-12-07.md` (KSeF 2.0, ustawa
-o VAT, retencja, biblioteki PHP, systemy fakturowe i ERP). To nie jest porada podatkowa: tezy prawne oznaczone tam
-jako hipotezy potwierdza księgowa przed prawdziwą sprzedażą (D0).
+Zakres:
+- `apps/api`: nowe moduły `Invoicing` i `Configuration`, zmiany w Ordering i DemoData;
+- `apps/store`: kasa i konto;
+- `apps/admin`: faktury, karta zamówienia, okno zwrotu, „Ustawienia sklepu”;
+- `infra/k8s`: CronJob `order-expiry`;
+- `e2e`, `load`, `docs/vision.md`, `docs/features/order-management/spec.md`.
+
+Stan: decyzje D0–D14 przyjęte przez właściciela 2026-12-07, z jego ustaleniami. Implementacja idzie według `plan.md`.
+
+Badania źródłowe podają adres każdego twierdzenia i oddzielają obserwacje od hipotez:
+- `docs/reports/invoicing-research-platforms-2026-12-07.md`: Shopify, Magento/Adobe Commerce, Shopware, commercetools,
+  IdoSell, Shoper i duże sklepy w Polsce;
+- `docs/reports/invoicing-research-ksef-law-2026-12-07.md`: KSeF 2.0, ustawa o VAT, retencja, biblioteki PHP,
+  systemy fakturowe i ERP.
+
+To nie jest porada podatkowa. Tezy prawne oznaczone tam jako hipotezy potwierdza księgowa przed prawdziwą sprzedażą
+(D0).
 
 ## Cel
 
-Kupujący, który w kasie poprosi o fakturę (firma z NIP albo osoba prywatna), dostaje ją bez udziału pracownika:
-e-mailem z PDF i w koncie albo na stronie statusu zamówienia. Zwrot zamówienia daje fakturę korygującą. Pracownik
-widzi faktury w panelu, pobiera je, wysyła ponownie, wystawia fakturę na późniejsze żądanie, poprawia dane nabywcy
-i eksportuje rejestr do CSV. Dokumenty są niezmienne, numeracja ciągła, a model danych pozwala później wysyłać
-faktury do KSeF bez przebudowy.
+Każde zrealizowane zamówienie dostaje fakturę bez udziału pracownika. Faktura powstaje przy wysyłce. Kupujący dostaje
+ją e-mailem z PDF, a klient z kontem widzi ją też w koncie. Domyślnie faktura jest wystawiona na kupującego; w kasie
+można podać inne dane, także firmę z NIP. Klient z kontem ma jeden zapamiętany zestaw danych do faktury.
 
-Moduł nie jest systemem księgowym: nie prowadzi ewidencji VAT, JPK, rozrachunków, płatności częściowych ani
-zaliczek, nie integruje się z ERP i (w rekomendowanym wariancie D9) nie wysyła faktur do KSeF.
+Korekty:
+- zwrot całego zamówienia albo jego części daje korektę faktury;
+- pracownik może poprawić dane nabywcy.
+
+Faktury i korekty trafiają do atrapy KSeF. Atrapa symuluje przyjęcie, odrzucenie, statusy, numer KSeF i UPO.
+
+W panelu pracownik:
+- przegląda listę faktur;
+- pobiera PDF, XML i UPO;
+- wysyła e-mail ponownie;
+- ponawia wysyłkę do KSeF;
+- koryguje dane nabywcy.
+
+Administrator ustawia dane sprzedawcy oraz ustawienia fakturowania i KSeF w nowej sekcji „Ustawienia sklepu”.
+Wszystkie dokumenty są oznaczone jako demonstracyjne.
+
+Moduł nie jest systemem księgowym. Nie ma w nim:
+- ewidencji VAT ani JPK;
+- rozrachunków;
+- zaliczek;
+- integracji z ERP;
+- eksportu CSV (D13);
+- komunikacji z prawdziwym KSeF (D1).
 
 ## Platformy w skrócie
 
 | Pytanie | Jak to robią | Wniosek dla Shop |
 |---|---|---|
-| Faktura czy widok zamówienia | Magento ma encje `Invoice` i `Creditmemo` z własnymi pozycjami; Shopware renderuje dokument z zamrożonej wersji zamówienia i zapisuje plik; Sufio (Shopify) podkreśla, że „order printer” pokazuje bieżące dane zamówienia, więc nie jest fakturą. | Osobny, niezmienny dokument z kopią danych (D5). |
-| Numeracja | Magento: tabela sekwencji per typ i sklep (auto_increment, luki po rollbacku); Shopware: zakresy numerów per typ i kanał (SQL albo Redis); IdoSell: przedrostek per sklep i kraj. Ustawa: „kolejny numer w ramach jednej lub więcej serii” (art. 106e ust. 1 pkt 2). | Seria per typ i miesiąc, bez luk (D4). |
-| Kiedy wystawić | Shopify (VAT invoices UE): przy złożeniu; Magento: przy capture; Shopware: Flow Builder (np. „paid”); Shoper, IdoSell: przy wybranym statusie; Empik: z potwierdzeniem wysyłki; Decathlon: po płatności i skompletowaniu. | Przy wysyłce (D3). |
-| B2B w kasie | Shopware: konto prywatne/firmowe, VAT ID tylko dla firm; Shoper: pole NIP, zalecany wybór „osoba prywatna / firma”; Allegro: `invoice.required`, adres i NIP; Empik, Decathlon, Allegro: NIP-u nie dopisuje się po zamówieniu. | Przełącznik osoba/firma, NIP tylko w kasie (D2). |
-| Korekty | Magento credit memo (pełne i częściowe); Shopware `credit_note` i `storno`; IdoSell: korekta przy zwrocie, korekta do zera i nowa faktura przy zmianie danych. KSeF: błędnego NIP nie koryguje się, tylko korekta do zera i nowa faktura; anulowania nie ma. | Korekta do zera przy zwrocie i przy zmianie nabywcy (D7). |
-| PDF | Magento: Zend_Pdf na żądanie, bez zapisu; Shopware: Twig → HTML → Dompdf, zapis jako media; IdoSell: link w e-mailu i konto klienta. | dompdf na żądanie z kopii danych (D8). |
-| KSeF i księgowość | Shoper, IdoSell przez iFirma, wFirma, Fakturownię albo własny moduł KSeF; commercetools: faktury w ERP. Fakturownia API: KSeF, PDF, korekty, 0–83 zł/mies. Klient PHP KSeF: `n1ebieski/ksef-php-client` (MIT, jeden opiekun). | W demo bez wysyłki do KSeF, XML FA(3) gotowy (D9); bez ERP (D13). |
+| Faktura czy widok zamówienia | Magento ma encje `Invoice` i `Creditmemo` z własnymi pozycjami. Shopware renderuje dokument z zamrożonej wersji zamówienia. Sufio (Shopify): „order printer” pokazuje bieżące dane zamówienia, więc nie jest fakturą. | Osobny, niezmienny dokument z kopią danych (D5). |
+| Numeracja | Magento: tabela sekwencji (luki po rollbacku). Shopware: zakresy numerów per typ i kanał. Ustawa: „kolejny numer w ramach jednej lub więcej serii” (art. 106e ust. 1 pkt 2). | Seria per typ i miesiąc, bez luk (D4). |
+| Kiedy wystawić | Shopify: przy złożeniu. Magento: przy capture. Shoper i IdoSell: przy wybranym statusie. Empik: z potwierdzeniem wysyłki. | Przy wysyłce (D3). |
+| Komu | Decathlon: faktura do każdego zamówienia. Allegro i Shoper: na żądanie, z polem NIP. Shopware: dane firmy na koncie. | Każde zamówienie, z danymi zapamiętanymi na koncie (D2). |
+| Korekty | Magento credit memo: pełne i częściowe. IdoSell: korekta przy zwrocie. KSeF: błędnego NIP nie koryguje się; robi się korektę do zera i nową fakturę. | Całkowite, częściowe i korekty danych nabywcy (D7). |
+| PDF | Magento: PDF na żądanie, bez zapisu. Shopware: Twig → HTML → Dompdf. | Twig i Dompdf na żądanie (D8). |
+| KSeF | Shoper i IdoSell: przez systemy fakturowe albo własny moduł. Klient PHP: `n1ebieski/ksef-php-client`. | Lokalna atrapa, XML FA(3) walidowany schematem (D9). |
 
 ## Co zostaje z #771
 
-#771 zakładał fakturę po płatności przez API jednego zewnętrznego systemu (KSeF po jego stronie), korektę po zwrocie
-i tabelę stawek VAT sprawdzoną przez księgową. Zostaje: dane firmy i NIP w kasie, korekta po zwrocie, tabela stawek
-jako warunek prawdziwej sprzedaży (D0). Zmienia się: dokumenty wystawia moduł Shop, nie zewnętrzny system (D1),
-a moment wystawienia to wysyłka, nie płatność (D3). Zależności #771 (DELIVERY #120 i operator płatności) nie
-blokują: dostawa ma udziały VAT (`OrderDeliveryShare`), a płatność demo daje datę zapłaty.
+#771 zakładał:
+- fakturę po płatności, przez API zewnętrznego systemu, z KSeF po jego stronie;
+- korektę po zwrocie;
+- tabelę stawek VAT sprawdzoną przez księgową.
 
-## Decyzje do akceptacji właściciela
+Co zostaje:
+- dane firmy i NIP w kasie;
+- korekta po zwrocie;
+- tabela stawek jako warunek prawdziwej sprzedaży (D0).
 
-Każda ma rekomendację; jedna odpowiedź „przyjmuję rekomendacje” zamyka wszystkie.
+Co się zmienia:
+- dokumenty wystawia własny moduł (D1);
+- faktura powstaje przy wysyłce, nie przy płatności (D3).
 
-**D0. Zmiana zakresu wizji.** `docs/vision.md`, „Poza zakresem”, wymienia „faktury i KSeF” jako elementy prawdziwej
-sprzedaży. Rekomendacja: faktury wchodzą do zakresu jako **dokumenty demonstracyjne** fikcyjnego sprzedawcy
-(oznaczone na PDF, bez skutków prawnych); poza zakresem zostają wysyłka do KSeF, ewidencja i pełna zgodność prawna
-sprzedawcy. Warunki przed prawdziwą sprzedażą (dopisane do wizji): KSeF (od 1.01.2027 obowiązek dla wszystkich),
-retencja faktur do przedawnienia, decyzja kasa fiskalna albo zwolnienie (poz. 41 rozporządzenia Dz.U. 2024 poz. 1902,
-zależne od asortymentu), tabela stawek sprawdzona przez księgową, wystawianie na żądanie przez 3 miesiące od końca
-miesiąca dostawy (art. 106b ust. 3) i ścisłe reguły faktur zaliczkowych (D3). Zmianę wizji wnosi pierwszy PR epiku.
-Odrzucone: pełne fakturowanie zgodne z prawem już teraz (demo nie ma podmiotu, NIP ani certyfikatu KSeF; koszt bez
-odbiorcy).
+## Decyzje
 
-**D1. Własny moduł `Invoicing`, nie zewnętrzny system.** Moduł w API z dokumentami, numeracją, PDF i XML FA(3).
-Odrzucone: Fakturownia, inFakt albo wFirma przez API (#771). Mniej kodu i KSeF po stronie dostawcy, ale demo wymaga
-konta i sekretu u dostawcy, wysyła dane prawdziwych odwiedzających do podmiotu trzeciego (umowa powierzenia),
-a dostawca w trybie demo nie wystawia dokumentów fikcyjnego sprzedawcy. Wariant zostaje opisany jako droga dla
-prawdziwej sprzedaży, gdyby utrzymanie KSeF okazało się za drogie.
+Przyjęte przez właściciela 2026-12-07. Ustalenia właściciela są wpisane w treść decyzji.
 
-**D2. Kto dostaje fakturę.** Tylko kupujący, który zaznaczy w kasie „Chcę fakturę” i wybierze firmę (nazwa, NIP,
-adres) albo osobę prywatną (imię i nazwisko, adres); adres domyślnie jak adres dostawy. Zamówienie bez prośby nie
-dostaje faktury. Później fakturę wystawia tylko pracownik, na żądanie zgłoszone obsłudze (F14), dopóki zamówienie ma dane
-osobowe (w demo 30 dni od złożenia, D10). Termin z art. 106b ust. 3 (3 miesiące od końca miesiąca dostawy) jest
-warunkiem prawdziwej sprzedaży (D0), bo w demo retencja usuwa dane wcześniej. Klient sam w koncie nie dopisuje danych po zamówieniu
-(Empik, Decathlon, Allegro). Odrzucone: faktura do każdego zamówienia (Decathlon) – dokument z danymi każdego
-odwiedzającego bez potrzeby; dopisanie NIP przez klienta po zamówieniu – drugi formularz i reguły czasu, bez korzyści
-w demo.
+**D0. Zakres wizji.** Faktury wchodzą do zakresu jako dokumenty demonstracyjne fikcyjnego sprzedawcy. PDF, XML i UPO
+są jednoznacznie oznaczone jako demo i nie mają skutków prawnych.
 
-**D3. Moment wystawienia: wysyłka.** Faktura `VAT` powstaje automatycznie, gdy zamówienie z prośbą o fakturę
-przechodzi w status `shipped`; data sprzedaży = data wysyłki, data zapłaty = data płatności. Anulowanie jest możliwe
-tylko przed wysyłką (`OrderStatus::allowedStaffTransitions`), więc nigdy nie wymaga korekty; korektę daje wyłącznie
-zwrot. Tak robią Empik, IdoSell, Shoper (status) i Decathlon (po skompletowaniu). Odrzucone: przy płatności – zapłata
-przed dostawą to dokument zaliczkowy (`ZAL`, art. 106f ust. 4), a każde anulowanie opłaconego zamówienia wymaga
-korekty `KOR_ZAL`; przy złożeniu – zamówienie nieopłacone nie jest sprzedażą. Założenie do potwierdzenia przez
-księgową przed prawdziwą sprzedażą: zamówienie opłacone w jednym miesiącu i wysłane w następnym dostaje jedną
-fakturę `VAT` przy wysyłce (ściśle art. 106b ust. 1 pkt 4 i art. 106i ust. 2 wymagałyby faktury zaliczkowej dla
-podatnika do 15. dnia miesiąca po zapłacie). Skutek retencji: zamówienie, które pracownik wyśle po usunięciu danych
-osobowych (30 dni od złożenia, `docs/features/privacy/spec.md`, P1), nie dostaje faktury (F9).
+Poza zakresem zostają:
+- komunikacja z prawdziwym KSeF;
+- ewidencja;
+- pełna zgodność prawna sprzedawcy.
 
-**D4. Numeracja: seria per typ i miesiąc, bez luk.** `FV/2026/12/000123` dla faktur i `KOR/2026/12/000045` dla
-korekt; miesiąc daty wystawienia w czasie polskim. Kolejny numer to `max + 1` w serii, liczony pod blokadą doradczą
-transakcji tej serii w transakcji zapisu dokumentu; unikalność `(series, sequence)` w bazie jest zabezpieczeniem.
-Wycofana transakcja nie zostawia luki. Odrzucone: sekwencja PostgreSQL (`ordering_order_number_seq` zostawia luki,
-`apps/api/CLAUDE.md`), tabela liczników (wiersz zakładany przez `INSERT … ON CONFLICT`, nowy wyjątek DBAL bez zysku),
-numeracja roczna (miesięczna jest w Polsce powszechna i daje krótsze numery; obie są zgodne z art. 106e).
+Warunki przed prawdziwą sprzedażą (dopisane do `docs/vision.md` w pierwszym PR epiku):
+- prawdziwy KSeF (obowiązkowy dla wszystkich od 1.01.2027);
+- retencja dokumentów do przedawnienia;
+- decyzja: kasa fiskalna albo zwolnienie;
+- tabela stawek sprawdzona przez księgową;
+- reguły faktur zaliczkowych (D3).
 
-**D5. Model: agregat `Invoice` z kopią danych.** Dokument `VAT` albo `KOR` z kopią sprzedawcy, nabywcy, pozycji,
-dostawy, podsumowania per stawka, płatności i (dla korekty) odwołaniem do faktury korygowanej z przyczyną. Agregat
-nie ma metod zmiany treści; jedyna zmiana po wystawieniu to usunięcie danych osobowych przez retencję (D10). Dane
-zamówienia czyta przez zapytanie Ordering w chwili wystawienia, nigdy później. Odrzucone: widok zamówienia jako
-faktura (Shopify order printer) – zmiana danych zamówienia zmieniałaby wystawiony dokument; faktury częściowe
-(Magento) – Ordering zna tylko zwrot całego zamówienia (`docs/features/order-management/spec.md`, P1).
+**D1. Własny moduł `Invoicing`.** Pełny moduł w Symfony: dokumenty, numeracja, PDF, XML FA(3), atrapa KSeF.
+Odrzucone: Fakturownia i inne zewnętrzne systemy fakturowania.
 
-**D6. Kwoty: metoda od brutto per stawka.** Pozycja ma cenę jednostkową brutto (po promocji), ilość, rabat z kodu
-i wartość brutto po rabacie z zamówienia (`PriceCopy`, `LineAmounts`). Dostawa to pozycja per udział stawki
-(`OrderDeliveryShare`, dziś proporcjonalny do wartości towarów). Podsumowanie per stawka: brutto = suma wartości
-brutto pozycji tej stawki, VAT = `round_half_up(brutto × stawka / (100 + stawka))`, netto = brutto − VAT (art. 106e
-ust. 7–9 i 11, w FA(3) pola `P_9B`, `P_11A`, `P_13_x`, `P_14_x`). Należność ogółem = suma brutto zamówienia = kwota
-zapłaty, zawsze co do grosza. VAT faktury może się różnić o grosze od sumy VAT pozycji zamówienia (Pricing liczy VAT
-per pozycja); panel i sklep pokazują na fakturze kwoty faktury. Odrzucone: metoda od netto (sklep B2C pokazuje ceny
-brutto, suma do zapłaty mogłaby się rozjechać z płatnością); VAT per pozycja na fakturze (`P_11Vat` jest opcjonalne,
-druga reguła sum bez potrzeby).
+**D2. Faktura dla każdego zrealizowanego zamówienia B2C i B2B.** Domyślnie faktura jest wystawiana na kupującego:
+imię i nazwisko z danych kontaktowych oraz adres dostawy, jako osoba prywatna.
 
-**D7. Korekty: tylko do zera.** Zwrot zamówienia (status `returned`) daje automatycznie korektę `KOR` do zera faktury
-zamówienia, z przyczyną „Zwrot towaru”. Zmiana danych nabywcy przez pracownika (F15) to korekta do zera i nowa
-faktura w jednej transakcji (IdoSell; w KSeF jedyna droga przy zmianie NIP). Odrzucone: korekty częściowe, rabaty
-po sprzedaży i korekta samych danych nabywcy (`Podmiot2K`) – Ordering ich nie potrzebuje, a jedna reguła daje jedną
-ścieżkę testów; faktury zaliczkowe i pro forma.
+W kasie można zaznaczyć „Inne dane do faktury” i podać:
+- firmę: nazwa, NIP, adres;
+- albo osobę prywatną: imię i nazwisko, adres.
 
-**D8. PDF: dompdf, renderowany na żądanie z kopii.** Nowa zależność `dompdf/dompdf` (LGPL-2.1, czysty PHP, używa go
-Shopware). Szablon HTML w PHP z ucieczką każdego tekstu, czcionka DejaVu (polskie znaki), oznaczenie „Dokument
-demonstracyjny – nie jest fakturą VAT”. PDF powstaje przy pobraniu i przy wysyłce e-maila; nie jest przechowywany.
-Treść dokumentu jest niezmienna, bo pochodzi z niezmiennej kopii; szablon może zmienić wygląd starych dokumentów,
-co przy KSeF jest normą (dokumentem jest XML, PDF to wizualizacja). Odrzucone: zapis PDF w Garage (Shopware,
-IdoSell) – bucket, sprzątanie, retencja plików i krok asynchroniczny bez zysku w demo; Gotenberg – nowa usługa;
-mPDF – GPL-2.0; strona HTML do druku zamiast PDF – brak pliku do e-maila i panelu.
+Klient z kontem ma jeden zapamiętany zestaw danych do faktury:
+- zapisuje się sam, gdy klient poda inne dane w kasie;
+- klient edytuje go i usuwa w koncie;
+- przy kolejnych zakupach kasa wypełnia nim pola „Inne dane do faktury”.
 
-**D9. KSeF: struktura FA(3) bez wysyłki.** Moduł generuje XML FA(3) z kopii dokumentu (`XMLWriter`, bez zależności),
-test sprawdza go schematem XSD z `crd.gov.pl` zapisanym w repo, panel pozwala pobrać XML. Wysyłki do KSeF nie ma.
-Powody: sprzedawca demo jest fikcyjny; środowisko testowe KSeF ma dane współdzielone między integratorami, więc dane
-prawdziwych odwiedzających nie mogą tam trafić; produkcja wymaga certyfikatu i NIP prawdziwego podmiotu; API KSeF
-zmienia się co kilka tygodni (2.8–2.11 w 2026), a utrzymanie bez odbiorcy to czysty koszt. Odrzucone: wysyłka do
-środowiska testowego przez `n1ebieski/ksef-php-client` (MIT, PHP ^8.4, jeden opiekun; dochodzą kody QR przez
-`endroid/qr-code`, kolejka z limitem 180 faktur/h, obsługa 429 i offline24) – osobna decyzja przed prawdziwą sprzedażą;
-brak XML – model nie byłby sprawdzony na zgodność z FA(3), a koszt XML jest mały.
+Gość podaje dane przy każdym zamówieniu.
 
-**D10. Retencja: faktury demo jak zamówienia, 30 dni.** Faktura zamówienia z `demo = false` traci dane nabywcy (nazwa
-albo imię i nazwisko, NIP, adres) razem z zamówieniem: 30 dni od jego złożenia (P1), tym samym CronJobem
-`order-expiry`. Zostają numer, daty, pozycje i kwoty; PDF pokazuje „Dane usunięte”. Uzasadnienie: sprzedawca jest
-fikcyjny, więc nie ma obowiązku przechowywania (art. 112, 112aa), a przechowanie danych prawdziwych osób na
-fikcyjnym dokumencie nie ma podstawy z art. 6 ust. 1 lit. c RODO. Anonimizacja zamówień zostaje bez zmian, poza tym,
-że obejmuje też dane do faktury na zamówieniu. Warunek prawdziwej sprzedaży (D0): faktury i dane nabywcy na nich
-zostają do przedawnienia zobowiązania (5 lat od końca roku, art. 70 Ordynacji; w KSeF 10 lat, art. 112aa), mimo
-żądania usunięcia (RODO art. 17 ust. 3 lit. b); anonimizacja zamówień obejmuje wtedy tylko e-mail, telefon i adres
-dostawy. Odrzucone: przechowywanie danych na fakturach demo 5 lat – sprzeczne z celem #119 bez obowiązku prawnego.
+Odrzucone: faktura tylko na żądanie (pierwsza wersja specyfikacji).
 
-**D11. Panel: lista, karta, akcje; role `admin` i `support`.** Lista faktur (filtry: numer, numer zamówienia, NIP, typ,
-zakres dat; sort po dacie wystawienia), karta dokumentu, pobranie PDF i XML, ponowna wysyłka e-maila, wystawienie na
-żądanie, zmiana danych nabywcy, eksport rejestru CSV; sekcja „Faktury” w karcie zamówienia. Uprawnienia jak
-`CUSTOMER_SERVICE` zamówień (`admin`, `support`); `warehouse` i `marketing` nie widzą faktur. Odrzucone: wyszukiwanie
-po nazwie nabywcy (indeks trigramowy na liście, która ma już numer i NIP); osobna rola księgowa (brak takiego
-użytkownika w demo).
+**D3. Faktura powstaje automatycznie przy wysyłce.** Faktura `VAT` powstaje, gdy zamówienie przechodzi w status
+`shipped`:
+- data sprzedaży to data wysyłki;
+- data zapłaty to data płatności.
 
-**D12. Bez weryfikacji NIP w rejestrach.** NIP: 10 cyfr po usunięciu spacji i myślników, suma kontrolna (wagi
-6,5,7,2,3,4,5,6,7). Odrzucone na etap demo: Biała lista VAT (limit 100 zapytań/dzień w `search`, zewnętrzna
-zależność w kasie), VIES (sprzedaż tylko w Polsce), GUS/CEIDG (podpowiedź danych po NIP).
+Ręcznego wystawiania wcześniej nie ma. Anulowanie jest możliwe tylko przed wysyłką, więc nie wymaga korekty.
 
-**D13. Bez integracji z ERP.** Rejestr sprzedaży jako CSV z panelu (wspólny `CsvDownload`) i XML FA(3) każdego
-dokumentu wystarczają do importu w programie księgowym. Zdarzenie `InvoiceIssued` (outbox) jest punktem podpięcia
-przyszłej integracji; przy prawdziwej sprzedaży kanałem do księgowości jest sam KSeF. Odrzucone: API dla ERP,
-eksport EDI, integracje Optima, Subiekt, enova, Symfonia (ERP desktopowe łączą się przez partnerów).
+Założenie do potwierdzenia przez księgową przed prawdziwą sprzedażą: zapłata w jednym miesiącu i wysyłka
+w następnym daje jedną fakturę przy wysyłce. Ściśle art. 106b ust. 1 pkt 4 wymagałby faktury zaliczkowej.
 
-**D14. Faktury w danych demo.** Generator (`docs/features/demo-data/spec.md`) prosi o fakturę w ok. 10% zamówień
-(ok. 70% z nich na firmę), wystawia faktury zamówieniom wysłanym, dostarczonym i zwróconym oraz korekty zwróconym,
-z ciągłą numeracją per miesiąc; seed lokalny ma kilka faktur i jedną korektę. Przy `full` (50 mln zamówień) to ok.
-5 mln dokumentów. Numerację nadaje osobny krok SQL po zapisie zamówień, w jednym procesie (jak krok stanów):
-`INSERT … SELECT` z `row_number() OVER (PARTITION BY series ORDER BY issued_at, id)` przesuniętym o istniejące
-`max(sequence)` serii, pod blokadami serii, więc nie zależy od podziału zamówień na części i nie zderza się
-z fakturą wystawioną w panelu przy otwartym sklepie. Reset danych demo czyści tabele faktur (`DbalInvoicingReset`
-i lista tabel resetu w `infra/k8s/scripts/demo-data-lib.sh`), a `diskPeakGb` profili rośnie o dokumenty. Odrzucone: brak faktur w danych demo (pusta lista w panelu i brak pomiaru planów zapytań w skali).
+**D4. Numeracja: `FV/RRRR/MM/NNNNNN` i `KOR/RRRR/MM/NNNNNN`.** Numeracja jest ciągła w serii, a seria to typ i miesiąc
+daty wystawienia (Europe/Warsaw).
+
+Jak powstaje numer:
+- kolejny numer to `max + 1` w serii;
+- liczy go transakcja zapisu dokumentu pod blokadą doradczą tej serii (PostgreSQL);
+- unikalność `(series, sequence)` jest zabezpieczeniem;
+- wycofana transakcja nie zostawia luki.
+
+Odrzucone: sekwencja PostgreSQL, bo zostawia luki.
+
+**D5. Faktura to osobny, niezmienny dokument z kopią danych.** Agregat `Invoice` kopiuje:
+- sprzedawcę;
+- nabywcę;
+- pozycje;
+- dostawę;
+- podsumowanie per stawka;
+- daty.
+
+Jedyna zmiana po wystawieniu to usunięcie danych osobowych przez retencję (D10). Stan KSeF to osobny stan
+przetwarzania, nie treść dokumentu.
+
+Dane sprzedawcy są w nowym module `Configuration`, w sekcji panelu „Ustawienia sklepu” (decyzja właściciela,
+„Configuration” niżej).
+
+**D6. Kwoty: VAT od brutto według stawek, przez Pricing.** Dane pozycji pochodzą z zamówienia (`PriceCopy`,
+`LineAmounts`):
+- cena jednostkowa brutto po promocji;
+- ilość;
+- rabat z kodu;
+- wartość brutto po rabacie.
+
+Dostawa daje jedną pozycję na każdy udział stawki (`OrderDeliveryShare`).
+
+Podsumowanie per stawka:
+- brutto to suma wartości brutto pozycji tej stawki;
+- netto i VAT liczy funkcja Pricing `PriceBreakdown::ofLineGross` (netto zaokrąglone połówkowo w górę, VAT = brutto
+  − netto);
+- Invoicing woła tę funkcję przez warstwę aplikacji Pricing, bez kopii.
+
+Należność ogółem równa się sumie brutto zamówienia i zapłacie, co do grosza. VAT faktury może się różnić o grosze od
+sumy VAT pozycji zamówienia.
+
+Odrzucone: metoda od netto, bo suma faktury mogłaby się rozjechać z zapłatą.
+
+**D7. Korekty: całkowite, częściowe i danych nabywcy.** Wszystkie powstają z istniejącego mechanizmu zwrotów. Nie ma
+edytora korekt.
+
+Zwrot częściowy w Ordering (decyzja właściciela):
+- w istniejącym oknie zwrotu pracownik wybiera zwracane ilości pozycji;
+- wszystkie pełne ilości to zwrot całkowity;
+- zwrot pieniędzy to wartość zwróconych pozycji (wartość brutto pozycji po rabacie × zwrócone / zamówione,
+  zaokrąglona połówkowo w górę, pełna ilość = pełna wartość);
+- koszt dostawy wraca tylko przy zwrocie wszystkiego;
+- zamówienie ma jeden zwrot, jak dziś (status `returned`);
+- przyjęcie na stan jest ograniczone do zwróconych ilości.
+
+Zmienia to P1, P3 i P4 w `docs/features/order-management/spec.md`.
+
+Korekta zwrotu obejmuje zwrócone ilości. Jej suma brutto to minus kwota zwrotu pieniędzy z Ordering, co do grosza.
+
+Korekta danych nabywcy:
+- **ten sam NIP albo osoba bez NIP:** korekta `KOR` z poprawionymi danymi (w FA(3) `Podmiot2K`), z zerową różnicą
+  kwot;
+- **zmiana NIP** (dodanie, usunięcie, inny): w KSeF jedyną drogą jest korekta do zera i nowa faktura, w jednej
+  transakcji, tylko dla zamówienia bez zwrotu.
+
+Odrzucone:
+- zwrotów kilka razy na zamówienie;
+- rabaty po sprzedaży;
+- noty korygujące.
+
+**D8. PDF: Dompdf i Twig, jeden szablon faktury i korekty.** Nowe zależności: `dompdf/dompdf` oraz `symfony/twig-bundle`
+w `require` (dziś Twig jest tylko w zależnościach deweloperskich). Szablon:
+- jest jeden dla faktury i korekty;
+- ucieka każdy tekst (autoescape Twig);
+- używa czcionki DejaVu, która ma polskie znaki;
+- ma oznaczenie „Dokument demonstracyjny – nie jest fakturą VAT”.
+
+PDF powstaje przy pobraniu i przy wysyłce e-maila. Nie jest przechowywany ani cache'owany.
+
+Odrzucone:
+- zapis plików w Garage;
+- Gotenberg;
+- mPDF (GPL).
+
+**D9. KSeF 2.0: XML FA(3), oficjalny schemat, lokalna atrapa.** Moduł generuje XML FA(3) z kopii dokumentu przez
+`XMLWriter` (`ext-xmlwriter`). Każdy XML przed wysłaniem przechodzi walidację oficjalnym schematem XSD FA(3)
+(`DOMDocument::schemaValidate`, `ext-dom`). Schemat i schematy importowane MF są zapisane w repo, a importy
+wskazują pliki lokalne, więc walidacja nie korzysta z sieci.
+
+Atrapa klienta KSeF działa za portem `KsefGateway`:
+- przyjmuje dokument i zwraca numer referencyjny;
+- pierwsze sprawdzenie statusu zwraca „w przetwarzaniu”, następne rozstrzyga:
+  - przyjęcie z numerem KSeF (35 znaków: NIP sprzedawcy, data, 12 znaków szesnastkowych, CRC-8) i danymi UPO;
+  - albo odrzucenie z kodem i opisem, gdy w „Ustawieniach sklepu” jest włączona symulacja odrzuceń.
+
+Wysyłka i sprawdzanie statusu idą przez istniejący Messenger: transport `scheduled`, opóźnienie `DelayStamp`,
+istniejące ponowienia i kolejka `failed`.
+
+Biblioteki sprawdzone `composer require --dry-run` na PHP 8.5.13 (wszystkie się instalują):
+
+| Biblioteka | Co daje | Ocena |
+|---|---|---|
+| `n1ebieski/ksef-php-client` 2.2.0 (MIT, PHP ^8.4, aktywnie aktualizowana do KSeF 2.11) | Pełne API KSeF, DTO FA(3), XSD, kody QR | Wnosi 8 pakietów (m.in. `cuyz/valinor`, `phpseclib/phpseclib` 4, `krowinski/bcmath-extended`, `psr-discovery/*`) potrzebnych do szyfrowania i HTTP. Atrapa ich nie używa. |
+| `intermedia/ksef-fa3` 1.0.3 (MIT, bez zależności) | Wygenerowane modele FA(3), serializer, walidator XSD | Cztery wydania jednego autora; ma 127 klas z polami opcjonalnymi, które i tak trzeba wypełnić mapowaniem z kopii. |
+| własny `XMLWriter` i XSD w repo | Podzbiór FA(3), którego używa sklep | Bez zależności; poprawność gwarantuje walidacja oficjalnym schematem w teście i przed każdą wysyłką. |
+
+Decyzja: własny `XMLWriter` i oficjalny XSD, bez nowej zależności. Sklep używa małego podzbioru FA(3) (nagłówek,
+`Podmiot1`, `Podmiot2`, pozycje, podsumowanie, `DaneFaKorygowanej`, `Podmiot2K`, stopka), a schemat sprawdza wynik.
+
+Przy przejściu na prawdziwy KSeF implementację portu `KsefGateway` zastępuje `n1ebieski/ksef-php-client`
+(zgodność z PHP 8.5 sprawdzona). Wnosi on wtedy szyfrowanie, sesje, limity (180 faktur/h, 429) i kody QR.
+
+**D10. Retencja: dokumenty jak zamówienia.** Dokumenty zamówień `demo = false` tracą dane nabywcy (nazwę albo imię
+i nazwisko, NIP i adres) 30 dni od złożenia zamówienia, tym samym CronJobem `order-expiry`. Tak samo zamówienie traci
+dane do faktury. Zostają numer, daty, pozycje i kwoty, a PDF pokazuje „Dane usunięte”.
+
+Dane KSeF nie trzymają danych nabywcy: zapisane są tylko numer referencyjny, numer KSeF, czas i kod odrzucenia.
+XML i UPO powstają na żądanie z kopii, więc po retencji też nie mają danych nabywcy.
+
+Dokumenty z generatora (`demo = true`) zostają. Retencja wymagana prawem (5 lat, w KSeF 10 lat) obowiązuje dopiero
+przy prawdziwej sprzedaży (D0).
+
+Zapamiętane dane do faktury na koncie klienta to dane konta, nie zamówienia. Zostają, dopóki klient ich nie usunie
+w koncie.
+
+**D11. Panel, sklep, uprawnienia.**
+
+Panel:
+- osobna lista faktur: wyszukiwanie (numer dokumentu, numer zamówienia, NIP), filtry (typ, status KSeF, zakres
+  dat), sortowanie (data wystawienia, kwota), paginacja kursorami;
+- karta dokumentu: kopia, dokumenty powiązane, status KSeF;
+- akcje: pobranie PDF, XML i UPO, ponowna wysyłka e-maila, ponowienie KSeF, korekta danych nabywcy;
+- sekcja „Faktury” w karcie zamówienia.
+
+Konto klienta: faktury i korekty w szczegółach zamówienia, z pobraniem PDF. Goście dostają dokumenty e-mailem.
+
+Uprawnienia korzystają z istniejących ról:
+- faktury widzą i obsługują `admin` i `support`, czyli obsługa klienta (`CUSTOMER_SERVICE` zamówień);
+- `warehouse` i `marketing` nie mają dostępu;
+- „Ustawienia sklepu” ma tylko `admin`, jak metody dostawy.
+
+**D12. NIP: tylko lokalna walidacja.** Format i suma kontrolna: 10 cyfr po usunięciu spacji i myślników, wagi
+6,5,7,2,3,4,5,6,7. Bez GUS, VIES i Białej listy.
+
+**D13. Bez integracji ERP i bez eksportu CSV faktur.** Punktem podpięcia przyszłej integracji jest zdarzenie
+`InvoiceIssued` (outbox), a przy prawdziwej sprzedaży kanałem do księgowości jest KSeF.
+
+**D14. Dokumenty w danych demo.** Generator tworzy:
+- fakturę dla każdego zamówienia wysłanego, dostarczonego i zwróconego;
+- korektę dla każdego zwrotu.
+
+Numerację nadaje osobny krok SQL po zapisie zamówień: `row_number()` w serii, przesunięty o istniejące `max(sequence)`
+i liczony pod blokadami serii, więc nie zderza się z fakturą wystawioną w działającym sklepie. Dokumenty
+z generatora mają status KSeF „nie wysyłano”. E-maile nie są wysyłane, a PDF powstaje na żądanie jak dla zwykłych
+zamówień.
+
+Reset danych demo czyści tabele faktur:
+- `DbalInvoicingReset`;
+- lista tabel resetu w `infra/k8s/scripts/demo-data-lib.sh`.
+
+Seed lokalny ma kilka faktur, korektę całkowitą, częściową i korektę danych nabywcy.
 
 ## Architektura
 
-### Moduł `Invoicing`
+### Configuration
 
-Nowy bounded context `src/Invoicing/{Domain,Application,Infrastructure,UI}`. Jak Payment zależy od Ordering w jedną
-stronę: `Invoicing_Infrastructure → Ordering_Application` (zapytania i zdarzenia integracyjne Ordering), Ordering nie
-zna Invoicing w żadnej warstwie. Reguła Deptrac i komentarz w `deptrac.yaml` („Only Payment depends on Ordering”)
-zmieniają się w tym samym PR.
+Nowy moduł `src/Configuration`, przeznaczony na konfigurację biznesową sklepu edytowaną w panelu. W tym epiku ma tylko
+dwie grupy ustawień:
+- dane sprzedawcy;
+- fakturowanie i KSeF.
 
-- **Ordering publikuje zdarzenia integracyjne** w `Ordering/Application/Event` (wzorzec Catalog,
-  `IntegrationEvents::translate`): `OrderShipped` i `OrderReturned` z id zamówienia. Dzisiejsze handlery e-maili
-  przechodzą na te klasy; routing `notifications` w `messenger.yaml` i `EventSubscriberTransportTest` zmieniają się
-  razem z nimi.
-- **Zapytanie `GetOrderForInvoice`** (Ordering Application) daje to, czego potrzebuje faktura: numer, status, `demo`,
-  datę złożenia, płatności i wysyłki, prośbę o fakturę, kontakt (e-mail do wysyłki), pozycje (nazwa, ilość,
-  `PriceCopy`, `LineAmounts`), dostawę z udziałami, sumy. Zapytanie `OrderAccess` (istniejące) rozstrzyga dostęp
-  klienta i gościa.
-- **Dane do faktury w zamówieniu.** Value object `InvoiceRequest` w Ordering Domain (nullable na `Order`): typ
-  (`company`, `person`), nazwa albo imię i nazwisko, NIP (tylko firma), adres (ulica, kod NN-NNN, miasto, kraj PL).
-  Zamrożony przy złożeniu, część odcisku żądania (`RequestFingerprint`) tylko wtedy, gdy jest, więc dzisiejsze
-  odciski się nie zmieniają.
+Konfiguracja jest w PostgreSQL i zmienia się bez wdrożenia.
 
-### Wystawienie i korekta
+Bez uniwersalnego silnika, EAV i dynamicznych formularzy:
+- jedna tabela `configuration_shop_settings` z jednym wierszem i typowanymi kolumnami;
+- agregat `ShopSettings` z value objectami;
+- wersja do blokady optymistycznej.
+
+Kolejne ustawienia dopisują kolumny i pola formularza. Sekrety i konfiguracja infrastruktury zostają w obecnych
+mechanizmach.
+
+Pola:
+- sprzedawca: nazwa, NIP (D12), ulica, kod `NN-NNN`, miasto (kraj PL);
+- fakturowanie i KSeF: „Wysyłaj dokumenty do KSeF (atrapa)” i „Symuluj odrzucenia KSeF”.
+
+Wiersz zakłada migracja z fikcyjnym sprzedawcą i poprawną sumą kontrolną NIP, z KSeF włączonym i bez symulacji
+odrzuceń.
+
+API:
+- `GET /api/v1/admin/shop-settings`;
+- `PUT /api/v1/admin/shop-settings` z `version`: nieaktualna wersja daje 409, błędne pole 422.
+
+Invoicing czyta ustawienia przy wystawieniu dokumentu przez zapytanie aplikacji Configuration (Deptrac:
+`Invoicing_Infrastructure → Configuration_Application`), a sprzedawcę kopiuje na dokument.
+
+### Ordering
+
+- **`BillingDetails`** (Domain, opcjonalne na `Order`): typ `company` albo `person`, nazwa albo imię i nazwisko, NIP
+  (tylko firma), ulica, kod, miasto.
+  - Zamrożone przy złożeniu.
+  - Wchodzi do odcisku żądania (`RequestFingerprint`) tylko wtedy, gdy jest podane.
+  - Retencja usuwa je z danymi osobowymi zamówienia.
+- **Zwrot częściowy:** `Order::returnOrder` przyjmuje zwracane ilości pozycji (0 do zamówionej, co najmniej jedna
+  większa od 0) i zapisuje je w zamówieniu.
+  - `Refund::due` dostaje kwotę według D7.
+  - `restockReturn` przyjmuje najwyżej zwrócone ilości.
+  - Endpoint zwrotu w panelu przyjmuje `lines` (brak pola = zwrot całości).
+  - Okno zwrotu w panelu pokazuje pozycje z polami ilości i wyliczoną kwotę zwrotu.
+- **Zdarzenia integracyjne** w `Ordering/Application/Event`, według wzorca Catalog (`IntegrationEvents::translate`):
+  `OrderPlaced`, `OrderShipped` i `OrderReturned`, każde z id zamówienia.
+  - Dzisiejsze handlery e-maili przechodzą na te klasy.
+  - Routing `notifications` i `EventSubscriberTransportTest` zmieniają się razem z nimi.
+- **Zapytanie `GetOrderForInvoice`** (Application) zwraca:
+  - numer, status, `demo`, `customerId`;
+  - daty złożenia, płatności, wysyłki i zwrotu;
+  - kontakt: imię i nazwisko, e-mail;
+  - adres dostawy i `BillingDetails`;
+  - pozycje (nazwa, ilość, `PriceCopy`, `LineAmounts`);
+  - dostawę z udziałami;
+  - zwrócone ilości z kwotami zwrotu per pozycja i dostawy;
+  - flagę usuniętych danych osobowych.
+
+### Invoicing
+
+Moduł `src/Invoicing/{Domain,Application,Infrastructure,UI}`. Zależy od Ordering w jedną stronę, jak Payment:
+`Invoicing_Infrastructure → Ordering_Application`. Ordering nie zna Invoicing. Reguła Deptrac i komentarz
+w `deptrac.yaml` zmieniają się w tym samym PR.
+
+**Wystawienie i korekty:**
 
 | Krok | Gdzie | Gwarancja |
 |---|---|---|
-| `OrderShipped` → `IssueInvoiceForOrder` | handler Invoicing na kopii zdarzenia w `notifications` (`worker-notifications`, `fromTransport`), więc zaległość `events` (indeksowanie, ceny, import) nie opóźnia faktury, tak jak nie opóźnia e-maili | ponowienie nie daje drugiej faktury (idempotencja ze stanu) |
-| `OrderReturned` → `CorrectInvoiceForReturn` | jw. | reguły dokumentów zamówienia niżej |
-| zapis dokumentu | jedna transakcja `command.bus`: blokada zamówienia, odczyt `GetOrderForInvoice`, blokady serii, numer, zapis, zdarzenie `InvoiceIssued` w outboxie | dokument i zdarzenie razem albo wcale |
-| `InvoiceIssued` → e-mail z PDF | transport `notifications`, raz (znacznik wysyłki z dzierżawą) | ponowienie nie wysyła drugi raz |
+| `OrderShipped` → `IssueInvoiceForOrder` | handler na kopii zdarzenia w `notifications`, więc zaległość `events` nie opóźnia dokumentu | idempotencja ze stanu |
+| `OrderReturned` → `CorrectInvoiceForReturn` | jw. | jw. |
+| `OrderPlaced` → `RememberBillingDetails` | handler na `events`; zapisuje `BillingDetails` zamówienia klienta z kontem jako jego zapamiętane dane | ostatnie zamówienie wygrywa; ponowienie zapisuje to samo |
+| korekta danych nabywcy | polecenie panelu `CorrectInvoiceBuyer` | jw., blokada zamówienia |
+| zapis dokumentu | jedna transakcja `command.bus`: blokada zamówienia, odczyt `GetOrderForInvoice` i ustawień, blokady serii, numer, zapis, `InvoiceIssued` w outboxie | dokument i zdarzenie razem albo wcale |
+| `InvoiceIssued` → e-mail z PDF | `notifications`, raz (znacznik z dzierżawą, wspólny mechanizm z Ordering) | ponowienie nie wysyła drugi raz |
+| `InvoiceIssued` → `SubmitToKsef` | `scheduled`, gdy KSeF jest włączony | stan KSeF w dokumencie |
 
-- **Reguły dokumentów zamówienia (idempotencja ze stanu, pod blokadą zamówienia).** Zamówienie ma co najwyżej
-  jedną nieskorygowaną fakturę (faktura `VAT`, do której nie odwołuje się żadna korekta). Status zamówienia handler
-  czyta od nowa pod blokadą, ale Ordering zmienia status bez tej blokady, więc poprawność końcową daje handler
-  zwrotu, który zawsze działa ostatni dla zwróconego zamówienia:
+**Reguły dokumentów zamówienia.** Obowiązują pod blokadą zamówienia; idempotencja wynika ze stanu. Faktura bieżąca to
+faktura `VAT` zamówienia, której żadna korekta nie zeruje. Każde zamówienie ma co najwyżej jedną.
 
-  | Operacja | Warunek pod blokadą | Wynik |
-  |---|---|---|
-  | automat wysyłki | zamówienie ma `InvoiceRequest` i żadnej faktury | faktura `VAT`; inaczej nic |
-  | zwrot | jest nieskorygowana faktura | korekta `KOR` do zera każdej nieskorygowanej faktury (pochodzi z automatu, F14 albo F15) |
-  | zwrot | nie ma żadnej faktury, a zamówienie ma `InvoiceRequest` | faktura `VAT` i jej korekta |
-  | zwrot | pozostałe przypadki | nic |
-  | F14 (panel) | brak nieskorygowanej faktury, status `shipped` albo `delivered`, dane osobowe obecne | faktura `VAT`; nieskorygowana faktura: 409, inny status albo dane usunięte: 422 |
-  | F15 (panel) | dokument jest nieskorygowaną fakturą `VAT`, status inny niż `returned`, dane obecne | korekta do zera i nowa faktura; skorygowana: 409, `returned` albo dane usunięte: 422 |
+| Operacja | Warunek | Wynik |
+|---|---|---|
+| wysyłka | zamówienie nie ma żadnej faktury | faktura `VAT` |
+| wysyłka | zamówienie ma fakturę | nic (ponowienie) |
+| zwrot | jest faktura bieżąca bez korekty zwrotu | korekta zwrotu faktury bieżącej (całkowita albo częściowa) |
+| zwrot | zamówienie nie ma faktury | faktura `VAT` i korekta zwrotu |
+| zwrot | korekta zwrotu już jest | nic (ponowienie) |
+| dane nabywcy, ten sam NIP | jest faktura bieżąca, dane osobowe obecne | korekta danych (`Podmiot2K`) |
+| dane nabywcy, zmiana NIP | faktura bieżąca bez korekty zwrotu, status inny niż `returned`, dane obecne | korekta do zera i nowa faktura |
+| dane nabywcy | dokument nie jest fakturą bieżącą | 409 |
+| dane nabywcy | dane usunięte albo zmiana NIP po zwrocie | 422 z polskim komunikatem |
 
-  Ponowiona wiadomość i ponowione żądanie panelu nie dają więc drugiego dokumentu, bez osobnego klucza
-  idempotencji. Gdy F14 albo F15 przeczyta status sprzed równoległego zwrotu, nowa faktura zostaje nieskorygowana
-  tylko do chwili, gdy handler zwrotu (czekający na tę samą blokadę) ją skoryguje.
-- **Blokady, zawsze w tej kolejności:** `pg_advisory_xact_lock(0x4946, crc32(orderId))` (jedno zamówienie naraz:
-  automat i pracownik nie wystawią dwóch faktur, nawet na granicy miesięcy, gdy serie są różne), potem blokady serii
-  `pg_advisory_xact_lock(0x494E, crc32(series))` w porządku alfabetycznym serii (`FV/…` przed `KOR/…`), więc korekta
-  z nową fakturą nie zakleszczy się z inną transakcją. Pod blokadą zamówienia handler sprawdza regułę
-  idempotencji wyżej.
-- **Krótka transakcja:** wewnątrz nie ma PDF, e-maila ani wywołań sieciowych; blokada serii trwa tyle co kilka
-  `INSERT` (budżet niżej, W1).
-- **Wyjątki od persystencji przez rekordy ORM:** brak nowych. Blokady doradcze są ogólnie dozwolone
-  (`apps/api/CLAUDE.md`), `max(sequence)` liczy repozytorium; nowe klucze (`0x4946`, `0x494E`) dopisuje się do listy
-  kluczy w `apps/api/CLAUDE.md`. Retencja faktur (D10) robi partię jak `DbalOrderPersonalData` (CTE z `FOR UPDATE
-  SKIP LOCKED`) i dopisuje się do listy wyjątków tym samym zdaniem.
-- **Awaria w połowie:** handler bez wyniku zostaje w ponowieniach `events`, potem w `failed` z alertem jak inne
-  handlery; ponowienie z `failed` jest bezpieczne (idempotencja ze stanu). Pracownik może też wystawić fakturę ręcznie
-  (F14), co nie dubluje dokumentu, bo kolejny automat znajdzie fakturę zamówienia i nic nie zrobi.
+Zamówienie, którego dane osobowe usunęła retencja przed wysyłką, i tak dostaje fakturę: nabywca ma wtedy oznaczenie
+„Dane usunięte”, a dokument nie idzie e-mailem. Dzięki temu każde wysłane zamówienie ma fakturę.
+
+Ordering zmienia status bez blokady Invoicing, więc handler czyta stan od nowa pod blokadą zamówienia. Handler zwrotu
+zawsze kończy poprawnie, także gdy przyjdzie przed handlerem wysyłki.
+
+**Kwoty korekty:**
+- **pozycje:** zwrócone ilości z wartością przeciwną do kwoty zwrotu tej pozycji; dostawa, gdy wraca;
+- **różnica VAT per stawka:** VAT(brutto po korekcie) − VAT(brutto przed korektą), żeby suma faktury i korekt każdej
+  stawki zgadzała się z jednym liczeniem od brutto;
+- **korekta danych nabywcy:** zerowe kwoty i nowa kopia nabywcy.
+
+**Blokady,** zawsze w tej kolejności:
+1. `pg_advisory_xact_lock(0x4946, crc32(orderId))`;
+2. blokady serii `pg_advisory_xact_lock(0x494E, crc32(series))`, w porządku alfabetycznym serii.
+
+Wewnątrz transakcji nie ma PDF, e-maila ani KSeF. Nowe klucze trafiają do listy w `apps/api/CLAUDE.md`.
+
+**KSeF.** Dokument ma stan KSeF (agregat, wersja). Atrapa i Messenger obsługują przejścia między stanami:
+
+| Stan | Znaczenie | Przejście |
+|---|---|---|
+| `off` | KSeF wyłączony przy wystawieniu albo dokument z generatora | brak |
+| `queued` | czeka na wysyłkę | `SubmitToKsef` → `pending` (numer referencyjny), potem `CheckKsefStatus` z opóźnieniem |
+| `waiting` | korekta czeka na numer KSeF faktury korygowanej | przyjęcie faktury korygowanej → `queued` |
+| `pending` | w przetwarzaniu | `CheckKsefStatus` → `accepted`, `rejected` albo ponowne sprawdzenie z opóźnieniem |
+| `accepted` | numer KSeF i czas przyjęcia | końcowy |
+| `rejected` | kod i opis | ponowienie w panelu → `queued` |
+
+Wiadomości są idempotentne ze stanu: wiadomość niezgodna ze stanem dokumentu nic nie robi. Błąd atrapy daje ponowienia
+transportu, a potem kolejkę `failed`.
+
+Pliki:
+- XML FA(3) i UPO (symulowane, oznaczone jako demo) powstają na żądanie z kopii i stanu KSeF;
+- XML korekty odwołuje się do numeru KSeF faktury korygowanej (`DaneFaKorygowanej`, `NrKSeF`).
 
 ### Dane
 
-`invoicing_invoice` (id, `kind` `VAT`/`KOR`, `series`, `sequence`, `number`, `order_id`, `order_number`,
-`order_placed_at`, `demo`, `issued_at`, `sale_date`, `paid_at`, kopia sprzedawcy, kopia nabywcy, `corrected_invoice_id`,
-`correction_reason`, sumy brutto/netto/VAT, `personal_data_removed`) i `invoicing_invoice_line` (pozycja albo udział
-dostawy, nazwa, ilość, cena jednostkowa brutto, rabat, wartość brutto, stawka) oraz `invoicing_invoice_rate`
-(podsumowanie per stawka). Indeksy: unikalne `(series, sequence)` i `number`; `(order_id)`, przez który idzie też
-filtr numeru zamówienia (panel zamienia numer na id zapytaniem Ordering); listy panelu
-`(issued_at, id)`; NIP częściowy `WHERE buyer_nip <> ''`; retencja częściowy `(order_placed_at, id) WHERE NOT demo
-AND NOT personal_data_removed`. Kwoty w groszach (`int`), stawka w punktach bazowych jak w Pricing.
+`invoicing_invoice`:
+- identyfikacja: id, `kind` (`VAT`/`KOR`), `correction_kind` (`return`, `buyer`, `zero`), `series`, `sequence`,
+  `number`;
+- zamówienie: `order_id`, `order_number`, `order_placed_at`, `customer_id`, `demo`;
+- daty: `issued_at`, `sale_date`, `paid_at`;
+- kopie: `seller` i `buyer` (JSONB), `lines` i `rates` (JSONB, dokument czytany zawsze w całości);
+- korekta: `corrected_invoice_id`, `correction_reason`;
+- sumy: `total_gross`, `total_net`, `total_vat`;
+- dane osobowe: `buyer_nip` (kolumna do wyszukiwania), `buyer_email` (do wysyłki), `personal_data_removed`;
+- KSeF: `ksef_status`, `ksef_reference`, `ksef_number`, `ksef_accepted_at`, `ksef_error`;
+- `version`.
 
-Sprzedawca: parametry w konfiguracji Symfony (nie zmienne środowiska, więc bez zmian w compose i chartcie), dane
-fikcyjne z poprawną sumą kontrolną NIP; kopia na każdym dokumencie.
+`invoicing_billing_profile`:
+- `customer_id` (klucz);
+- typ, nazwa, NIP, adres;
+- `updated_at`.
+
+Indeksy na `invoicing_invoice`:
+- unikalne `(series, sequence)` i `number`;
+- `(order_id)`, przez który idzie też filtr numeru zamówienia (panel zamienia numer na id zapytaniem Ordering);
+- `(customer_id, order_id)`;
+- listy panelu `(issued_at, id)` i `(total_gross, id)`;
+- NIP częściowy `WHERE buyer_nip IS NOT NULL`;
+- retencja częściowy `(order_placed_at, id) WHERE NOT demo AND NOT personal_data_removed`.
+
+Kwoty są w groszach, stawka w punktach bazowych.
+
+Szacunek dysku: około 1,2 KB na dokument z indeksami. Przy profilu `server` (10 mln zamówień, około 9 mln faktur
+i 0,4 mln korekt) to około 11 GB, a `diskPeakGb` rośnie ze 131 do około 145. Dysk worf.pl ma 193 GB. Przy `full`
+to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml`.
 
 ## Wymagania
 
 | # | Wymaganie | Sprawdza |
 |---|---|---|
-| F1 | Złożenie zamówienia (gość i klient) przyjmuje opcjonalne `invoice` z `type` (`company`/`person`), `name`, `nip` (tylko `company`, wymagany), `street`, `postalCode`, `city`. NIP z odstępami i myślnikami jest normalizowany do 10 cyfr; zła długość, zła suma kontrolna, NIP przy `person`, brak NIP przy `company` i każde pole złe według reguł adresu dostawy (długość, znaki sterujące, same białe znaki Unicode, kod NN-NNN) dają 422 z polem naruszenia i polskim komunikatem. Brak `invoice` = zamówienie bez faktury, jak dziś. | testy jednostkowe `InvoiceRequest` i `Nip`, `GuestOrderEndpointTest`, `CustomerOrderEndpointTest` |
-| F2 | `invoice` jest częścią odcisku żądania tylko, gdy jest: powtórzenie złożenia z tym samym kluczem i inną prośbą o fakturę daje konflikt klucza; zamówienia bez faktury mają ten sam odcisk co przed zmianą. | `RequestFingerprintTest` |
-| F3 | Panel w karcie zamówienia pokazuje dane do faktury, sklep pokazuje je w podsumowaniu zamówienia (konto i status gościa); BFF przekazuje pola `invoice` (`GUEST_ORDER_FIELDS`, `CUSTOMER_ORDER_FIELDS`). | testy widoków panelu i sklepu, E2E kasy |
-| F4 | Kasa: pole wyboru „Chcę fakturę”, przełącznik „Firma / Osoba prywatna”, pola zależne od typu, adres domyślnie skopiowany z adresu dostawy z możliwością zmiany; błędy pól z API przy polach, fokus na pierwsze błędne pole; działa z klawiatury i na 375 px. | `CheckoutPage.test.tsx`, E2E kasy, skill `ui` |
-| F5 | Przejście zamówienia z prośbą o fakturę w `shipped` wystawia jedną fakturę `VAT` z numerem `FV/RRRR/MM/NNNNNN` (miesiąc daty wystawienia w Europe/Warsaw), kopią sprzedawcy, nabywcy, pozycji, dostawy i podsumowania per stawka (D6). Zamówienie bez prośby nie dostaje faktury. Powtórzona wiadomość nie daje drugiej faktury. | `IssueInvoiceForOrderTest` (aplikacja), `InvoiceTest` (domena), test na kernelu `test_messaging` |
-| F6 | Kwoty: suma brutto faktury = suma brutto zamówienia (z dostawą) dla każdej kombinacji stawek, rabatów z kodu, promocji i dostawy darmowej i płatnej; VAT per stawka liczony od sumy brutto stawki z zaokrągleniem połówkowym w górę; netto = brutto − VAT. Przypadki graniczne: 1 gr, pozycja z rabatem do 0, dwie stawki i dostawa dzielona, wiele pozycji z resztą groszową. | `InvoiceAmountsTest` (testy tablicowe) |
-| F7 | Numeracja: N równoległych wystawień w jednej serii daje numery 1..N bez luk i duplikatów; wycofana transakcja nie zużywa numeru; seria zaczyna się od 1 w każdym miesiącu i typie. | `InvoiceNumberingConcurrencyTest` (PostgreSQL, ≥ 20 procesów), `DoctrineInvoiceRepositoryTest` |
-| F8 | Zwrot (`returned`) daje korektę `KOR/RRRR/MM/NNNNNN` do zera każdej nieskorygowanej faktury zamówienia, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, pozycjami z wartością przeciwną i sumą 0 po korekcie, według reguł dokumentów zamówienia; zwrot zamówienia bez faktury i bez prośby nie daje dokumentu; zwrot przetworzony przed automatem wysyłki daje fakturę i korektę; powtórzenie nie daje drugiej korekty. Przypadki: faktura z F14, potem zwrot; F15 po zwrocie (422); F15 równolegle ze zwrotem (żadna faktura nie zostaje nieskorygowana). | `CorrectInvoiceForReturnTest`, test współbieżności |
-| F9 | Zamówienie, którego dane osobowe usunęła retencja przed wysyłką, nie dostaje faktury: handler kończy się bez dokumentu i z ostrzeżeniem w logu; karta zamówienia w panelu pokazuje „Faktura nie została wystawiona: dane nabywcy usunięte”. | `IssueInvoiceForOrderTest`, test widoku panelu |
-| F10 | Po wystawieniu faktury albo korekty nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” z PDF w załączniku; ponowienie wiadomości nie wysyła drugiego; brak e-maila (dane usunięte) = brak wysyłki. Pracownik może wysłać ponownie (F16). | `SendInvoiceTest`, test na kernelu `test_messaging`, Mailpit w QA |
-| F11 | PDF: wszystkie elementy z art. 106e ust. 1 obecne w kopii (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena brutto, rabat, wartość, stawka, podsumowanie per stawka, należność), korekta dodatkowo „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna; polskie znaki; oznaczenie dokumentu demonstracyjnego; każdy tekst nabywcy i nazwy produktu przechodzi przez ucieczkę HTML (nazwa z `<script>`, `<img>` i `&` renderuje się jako tekst). Dwa renderowania tej samej faktury dają ten sam tekst. | `InvoicePdfTest` (tekst wyciągnięty z PDF), test ucieczki |
-| F12 | Klient pobiera fakturę zamówienia ze swojego konta (`GET /api/v1/me/orders/{orderId}/invoices`, `GET /api/v1/me/invoices/{invoiceId}/pdf`), gość ze strony statusu z `Order-Access-Token` (`GET /api/v1/orders/{orderId}/invoices`, `GET /api/v1/orders/{orderId}/invoices/{invoiceId}/pdf`). Cudza faktura, zły token, faktura innego zamówienia: 404, bez różnicy w treści i czasie odpowiedzi od nieistniejącej. PDF ma `Cache-Control: private, no-store` i `Content-Disposition: attachment` z numerem w nazwie. Pobrania mają limit RateLimiter. | `CustomerInvoiceEndpointTest`, `GuestInvoiceEndpointTest`, skill `security` |
-| F13 | Panel: lista faktur z paginacją keyset po `(issued_at, id)`, filtry numer (dokładny), numer zamówienia, NIP, typ, zakres dat; karta dokumentu z korektami i fakturą korygowaną; pobranie PDF i XML; stany loading, empty, error; 375 px. Plan zapytania listy i każdego filtra na danych w skali czyta liczbę wierszy rzędu strony, nie całego indeksu (`EXPLAIN (ANALYZE, BUFFERS)`); filtr numeru zamówienia idzie przez id zamówienia. | `AdminInvoiceListEndpointTest`, test planu (skill `persistence`), testy widoków panelu |
-| F14 | Pracownik wystawia fakturę zamówieniu bez nieskorygowanej faktury na żądanie (formularz danych nabywcy jak w kasie): tylko status `shipped` albo `delivered` i tylko, gdy zamówienie ma dane osobowe; inny status albo dane usunięte: 422 z polskim komunikatem; zamówienie z nieskorygowaną fakturą: 409. | `IssueInvoiceOnRequestTest`, `AdminIssueInvoiceEndpointTest` |
-| F15 | Zmiana danych nabywcy nieskorygowanej faktury: korekta do zera z przyczyną „Zmiana danych nabywcy” i nowa faktura z nowymi danymi w jednej transakcji; dokument skorygowany: 409; zamówienie `returned` albo dane usunięte przez retencję: 422; dwa równoległe żądania dają jedną parę dokumentów i 409. | `ReplaceInvoiceBuyerTest`, test współbieżności |
-| F16 | Ponowna wysyłka e-maila z panelu wysyła PDF na adres z zamówienia, z limitem częstotliwości; brak adresu: 422. | `ResendInvoiceTest` |
-| F17 | Eksport rejestru CSV (wspólny `CsvDownload`, limit 10 000 wierszy, filtry listy): numer, typ, data wystawienia, data sprzedaży, nabywca, NIP, netto/VAT/brutto per stawka i razem, numer faktury korygowanej. | `ExportInvoicesEndpointTest` |
-| F18 | Uprawnienia: listę, kartę, pliki, eksport i akcje mają `admin` i `support`; `warehouse` i `marketing` dostają 403; nowe uprawnienia w voterze Invoicing. Ścieżki panelu tylko w `openapi-admin.json`, sklepu tylko w `openapi.json`. | `InvoiceVoterTest`, testy endpointów, testy kontraktu OpenAPI |
-| F19 | XML FA(3) każdego dokumentu (faktura i korekta, firma z NIP i osoba z `BrakID`) przechodzi walidację schematem XSD FA(3) zapisanym w repo; kwoty `P_13_x`, `P_14_x`, `P_15` równe podsumowaniu dokumentu. | `Fa3XmlTest` |
-| F20 | Retencja (D10): `invoicing:anonymize-expired` w CronJobie `order-expiry` usuwa dane nabywcy (nazwa, NIP, adres) z dokumentów zamówień `demo = false` złożonych ponad 30 dni temu, partiami po częściowym indeksie; dokumenty demo nie tracą danych; ponowne uruchomienie nic nie zmienia; kody wyjścia i alerty jak `ordering:anonymize-expired` (P6). Anonimizacja zamówień obejmuje też `InvoiceRequest`. | `DbalInvoicePersonalDataTest`, `AnonymizeExpiredInvoicesCommandTest`, `DbalOrderPersonalDataTest`, `infra/k8s/tests/test_jobs.py` |
-| F21 | Generator i seed tworzą faktury według D14 z ciągłą numeracją per seria, także gdy w trakcie generowania pracownik wystawia fakturę w panelu; reset danych demo usuwa faktury; po generatorze F7 (brak luk i duplikatów w każdej serii) jest sprawdzane zapytaniem. | testy generatora (`demo-data.yml` i smoke w CI), `test_demo_data_lib.py` |
-| F22 | Zdarzenia integracyjne Ordering zastępują domenowe na granicy: e-maile zamówień działają jak przed zmianą. | istniejące testy e-maili, `EventSubscriberTransportTest` |
+| C1 | „Ustawienia sklepu” w panelu: formularz sprzedawcy oraz fakturowania i KSeF. Zły NIP, puste pola, kod spoza `NN-NNN`, znaki sterujące i same białe znaki Unicode dają 422 z polem i polskim komunikatem. Nieaktualna wersja daje 409. Pola są zablokowane na czas zapisu. Fokus i `aria-live` są według wzorca panelu. Tylko `admin` (inne role: 403). Zmiana działa bez wdrożenia: następny dokument ma nowe dane. | testy domeny, `ShopSettingsEndpointTest`, testy widoku panelu |
+| F1 | Złożenie zamówienia (gość i klient) przyjmuje opcjonalne `billingDetails` z polami `type`, `name`, `nip`, `street`, `postalCode`, `city`. NIP jest normalizowany do 10 cyfr. 422 z polem i polskim komunikatem dają: zła długość NIP, zła suma kontrolna, NIP przy `person`, brak NIP przy `company` i każde pole złe według reguł adresu dostawy. | testy `BillingDetails` i `Nip`, `GuestOrderEndpointTest`, `CustomerOrderEndpointTest` |
+| F2 | `billingDetails` wchodzi do odcisku żądania tylko wtedy, gdy jest podane; zamówienia bez niego mają ten sam odcisk co przed zmianą. | `RequestFingerprintTest` |
+| F3 | Kasa: pole „Inne dane do faktury”, przełącznik „Firma / Osoba prywatna” i pola zależne od typu. Klient z kontem ma pola wypełnione zapamiętanymi danymi. Błędy z API są przy polach, a fokus trafia na pierwsze błędne pole. Działa z klawiatury i na 375 px. BFF przekazuje pole (`GUEST_ORDER_FIELDS`, `CUSTOMER_ORDER_FIELDS`). | `CheckoutPage.test.tsx`, testy BFF, E2E kasy |
+| F4 | Zapamiętane dane do faktury: zamówienie klienta z `billingDetails` zapisuje je na koncie. `GET`, `PUT` i `DELETE /api/v1/me/billing-details` pozwalają je czytać, zmieniać i usuwać, z tą samą walidacją co F1. Strona konta ma formularz. Cudze dane są niedostępne, bo klucz to `sub` tokenu. | `RememberBillingDetailsTest`, `BillingDetailsEndpointTest`, testy sklepu |
+| F5 | Przejście w `shipped` wystawia jedną fakturę `VAT` o numerze `FV/RRRR/MM/NNNNNN`, z kopią sprzedawcy z ustawień, nabywcy (D2), pozycji, dostawy i podsumowania (D6). Powtórzona wiadomość nie daje drugiej faktury. Zamówienie z usuniętymi danymi dostaje fakturę z „Dane usunięte” i bez e-maila. | `InvoiceTest`, `IssueInvoiceForOrderTest`, test na kernelu `test_messaging` |
+| F6 | Suma brutto faktury równa się sumie brutto zamówienia dla każdej kombinacji stawek, rabatów, promocji i dostawy. Netto i VAT per stawka są liczone funkcją Pricing. Przypadki graniczne: 1 gr, pozycja z rabatem do 0, dwie stawki z dostawą dzieloną, reszta groszowa. | `InvoiceAmountsTest` (testy tablicowe) |
+| F7 | N równoległych wystawień w jednej serii daje numery 1..N bez luk i duplikatów. Wycofana transakcja nie zużywa numeru. Seria zaczyna się od 1 w każdym miesiącu i typie. | `InvoiceNumberingConcurrencyTest` (PostgreSQL, ≥ 20 procesów) |
+| F8 | Zwrot częściowy w Ordering. Okno zwrotu przyjmuje ilości (0 do zamówionej, co najmniej jedna > 0; złe dają 422). Kwota zwrotu to wartość zwróconych pozycji, a dostawa wraca tylko przy zwrocie wszystkiego. Przyjęcie na stan jest ograniczone do zwróconych ilości. Brak `lines` oznacza zwrot całości jak dziś. | testy `Order`, `ReturnOrderEndpointTest`, testy okna w panelu |
+| F9 | Zwrot daje korektę `KOR/RRRR/MM/NNNNNN` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
+| F10 | Korekta danych nabywcy w panelu (formularz jak w kasie) według reguł dokumentów zamówienia: ten sam NIP daje korektę danych, zmiana NIP daje korektę do zera i nową fakturę. Dwa równoległe żądania dają jeden wynik i 409. | `CorrectInvoiceBuyerTest`, test współbieżności, `AdminInvoiceEndpointTest` |
+| F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, Mailpit w QA |
+| F12 | PDF zawiera elementy z art. 106e ust. 1 (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena, rabat, wartość, stawka, podsumowanie per stawka, należność). Korekta dodatkowo: „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna, a dla korekty danych dane przed i po. PDF ma polskie znaki i oznaczenie demo. Tekst z `<script>`, `<img>` i `&` renderuje się jako tekst. | `InvoicePdfTest` (tekst wyciągnięty z PDF) |
+| F13 | Konto klienta: `GET /api/v1/me/orders/{orderId}/invoices` i `GET /api/v1/me/invoices/{invoiceId}/pdf`. Cudzy dokument daje 404, nieodróżnialne od nieistniejącego. PDF ma `Cache-Control: private, no-store`, `Content-Disposition: attachment` z numerem i limit RateLimiter. Szczegóły zamówienia w sklepie mają listę dokumentów z pobraniem. | `CustomerInvoiceEndpointTest`, testy sklepu, skill `security` |
+| F14 | Panel, lista faktur: wyszukiwanie (dokładny numer dokumentu, numer zamówienia, NIP), filtry (typ, status KSeF, zakres dat w Europe/Warsaw), sortowanie (data, kwota), paginacja kursorami, stany loading, empty i error, 375 px. Plan zapytania każdego filtra i sortu na danych w skali czyta wiersze rzędu strony. | `AdminInvoiceListEndpointTest`, test planu (skill `persistence`), testy widoków |
+| F15 | Panel, karta dokumentu: kopia, dokumenty powiązane, status KSeF z numerem albo błędem. Akcje: PDF, XML, UPO (tylko `accepted`), ponowna wysyłka e-maila (limit, brak adresu daje 422), ponowienie KSeF (tylko `rejected`, inny stan daje 409), korekta danych nabywcy. Karta zamówienia ma sekcję „Faktury”. | `AdminInvoiceEndpointTest`, testy widoków |
+| F16 | Uprawnienia: faktury tylko `admin` i `support`, `warehouse` i `marketing` dostają 403. Ścieżki panelu są tylko w `openapi-admin.json`, sklepu tylko w `openapi.json`. | `InvoiceVoterTest`, testy kontraktu OpenAPI |
+| F17 | XML FA(3) każdego rodzaju dokumentu przechodzi walidację oficjalnym XSD z repo, bez sieci. Rodzaje: faktura firmy, faktura osoby z `BrakID`, korekta zwrotu całkowitego, korekta częściowa, korekta danych, korekta do zera. Kwoty `P_13_x`, `P_14_x` i `P_15` równają się podsumowaniu. Stopka ma oznaczenie demo. | `Fa3XmlTest` |
+| F18 | Atrapa KSeF: przejścia stanów z tabeli KSeF. Numer KSeF ma 35 znaków i poprawne CRC-8. Symulacja odrzuceń z ustawień daje `rejected` z kodem. Ponowienie z panelu daje nowe przetwarzanie. Korekta czeka na przyjęcie faktury korygowanej. Wiadomość niezgodna ze stanem nic nie robi. Wyłączony KSeF daje `off`. | `KsefSubmissionTest`, `FakeKsefGatewayTest`, test na kernelu `test_messaging` |
+| F19 | Retencja (D10): `invoicing:anonymize-expired` w CronJobie `order-expiry` usuwa dane nabywcy (kopia `buyer`, `buyer_nip`, `buyer_email`) z dokumentów zamówień `demo = false` złożonych ponad 30 dni temu. Działa partiami, po indeksie częściowym. Dokumenty demo zostają. Ponowne uruchomienie nic nie zmienia. Kody wyjścia są jak w `ordering:anonymize-expired`. Anonimizacja zamówień obejmuje `BillingDetails`. | `DbalInvoicePersonalDataTest`, testy polecenia, `DbalOrderPersonalDataTest`, `infra/k8s/tests/test_jobs.py` |
+| F20 | Generator i seed tworzą dokumenty według D14, z ciągłą numeracją. Reset usuwa dokumenty. Brak luk i duplikatów sprawdza zapytanie po generatorze. | testy generatora, `test_demo_data_lib.py` |
+| F21 | Zdarzenia integracyjne Ordering zastępują domenowe na granicy: e-maile zamówień działają jak przed zmianą. | istniejące testy e-maili, `EventSubscriberTransportTest` |
 
 ## Wydajność i skala
 
-- **W1. Budżet transakcji wystawienia:** p95 ≤ 20 ms lokalnie (blokady, odczyt zamówienia, zapis dokumentu
-  z pozycjami i outbox), mierzone w PR rdzenia na zamówieniu z 50 pozycjami; blokada serii jest trzymana tylko przez
-  tę transakcję, więc seria przyjmuje ≥ 50 wystawień na sekundę. Wystawień jest tyle, ile wysyłek, a wysyłkę zmienia
-  pracownik albo generator, nie ruch sklepu. Pomiar spod obciążenia innych stosów jest porównawczy (skill `perf`).
-- **W2. PDF:** dompdf zajmuje CPU workera albo żądania (rzędu 0,1–0,3 s na stronę, do zmierzenia w PR PDF na
-  fakturze z 50 pozycjami). Pobrania mają limit (F12), e-maile idą przez `worker-notifications`.
-- **W3. Listy i retencja w skali:** 5 mln dokumentów przy `full`; plan listy, filtrów i partii retencji sprawdzany
-  testem planu na danych z `ANALYZE` (skill `persistence`), jak P7 prywatności.
-- **W4. Generator:** faktury powstają w osobnym kroku SQL po zamówieniach (D14); czas `medium` mierzony
-  w PR generatora i porównany z przebiegiem bez faktur.
+- **W1. Transakcja wystawienia:** p95 ≤ 20 ms lokalnie na zamówieniu z 50 pozycjami. Blokada serii trwa tylko tyle, co
+  ta transakcja, więc seria przyjmuje ≥ 50 wystawień na sekundę. Wystawień jest tyle, ile wysyłek, a nie ruchu sklepu.
+- **W2. PDF:** Dompdf zajmuje CPU, rzędu 0,1–0,3 s na stronę; mierzy to PR PDF na dokumencie z 50 pozycjami. Pobrania
+  mają limit, a e-maile idą przez `worker-notifications`.
+- **W3. Listy i retencja w skali:** około 9 mln dokumentów przy `server`. Plany listy, filtrów, sortów i partii
+  retencji sprawdza test planu na danych z `ANALYZE`.
+- **W4. Generator:** czas i dysk profilu `medium` mierzy PR generatora i porównuje z przebiegiem bez dokumentów.
+  `diskPeakGb` profili wynika z pomiaru.
 
 ## Poza zakresem
 
-Wysyłka do KSeF i kody QR (D9), faktury zaliczkowe, pro forma, częściowe i korekty częściowe (D5, D7), noty
-korygujące, duplikaty (PDF zawsze można pobrać ponownie), waluty inne niż PLN i sprzedaż zagraniczna (VIES, OSS),
-paragony i kasa fiskalna, weryfikacja NIP w rejestrach (D12), zapisane dane do faktury w koncie klienta, integracje
-z ERP i systemami fakturowymi (D13), ewidencja VAT i JPK.
+- prawdziwy KSeF, kody QR i tryb offline (D9);
+- faktury zaliczkowe i pro forma;
+- kilka zwrotów jednego zamówienia;
+- noty korygujące i duplikaty;
+- waluty inne niż PLN i sprzedaż zagraniczna;
+- paragony;
+- GUS, VIES i Biała lista (D12);
+- ERP i eksport CSV (D13);
+- ewidencja VAT i JPK;
+- inne ustawienia biznesowe w module Configuration.

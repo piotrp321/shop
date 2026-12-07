@@ -1,35 +1,47 @@
 # INVOICING: plan implementacji
 
-Dokument roboczy; usuwa go ostatni PR epiku. Specyfikacja: `spec.md`. Plan zakłada rekomendacje D0–D14; inna decyzja
-zmienia wskazane kroki.
+Dokument roboczy; usuwa go ostatni PR epiku. Specyfikacja: `spec.md` (decyzje D0–D14 przyjęte 2026-12-07).
 
-Epik `epic/invoicing` od `develop`; PR-y do epiku (bez wymaganych checków), epik wchodzi do `develop` squashem po
-lokalnej weryfikacji całości. Kolejność jest zależnością: każdy PR korzysta z poprzedniego.
+Gałąź epiku `epic/invoicing` odchodzi od `develop`. PR-y idą do epiku, bez wymaganych checków. Epik wchodzi do
+`develop` squashem po lokalnej weryfikacji całości.
 
-Praca równoległa w repo: #684 magazyny (`epic/warehouses`, Inventory i generator), #772 import CSV (porządkuje
-workery i `CsvDownload`), #766 PROD-GUARDS. Punkty styku: `messenger.yaml` i workery (#772), generator danych demo
-(#684, #772), `CsvDownload` (#772). Przed PR 2 i PR 4 sesja rebase'uje epik na `develop` i sprawdza te pliki.
+Każdy PR ma:
+- testy przed kodem domeny i aplikacji;
+- `make check` i testy zmienianych aplikacji;
+- eksport OpenAPI i `make api-client`, jeśli zmienia API;
+- QA na stosie proporcjonalne do ryzyka.
+
+Praca równoległa w repo:
+- #684 magazyny: `epic/warehouses`, Inventory, generator;
+- #772 import CSV: workery, `CsvDownload`, generator.
+
+Punkty styku to `messenger.yaml` i workery oraz generator danych demo. Przed PR 3 i PR 7 sesja rebase'uje epik na
+`develop` i sprawdza te pliki.
 
 | PR | Zakres | Wymagania | Zależy od |
 |---|---|---|---|
-| 1 | **Dane do faktury w zamówieniu (#1214 rozszerzone).** `InvoiceRequest` i `Nip` w Ordering Domain, pole `invoice` w obu endpointach złożenia, odcisk żądania, migracja (kolumny nullable na `ordering_order`), anonimizacja P1 obejmuje nowe pola, `GetOrderForInvoice` jeszcze nie. OpenAPI i klienci TS; kasa sklepu (F4), BFF, podsumowanie w koncie i u gościa, karta zamówienia w panelu. Wołający spoza klientów (`git grep` ścieżek złożenia: `load/`, `e2e/`, `infra/k8s/smoke/`). Zmiana `docs/vision.md` (D0) i `privacy/spec.md`. | F1–F4, część F20 | decyzje D0, D2, D12 |
-| 2 | **Rdzeń Invoicing.** Moduł, Deptrac, zdarzenia integracyjne Ordering (`OrderShipped`, `OrderReturned`) i przejście e-maili na nie, `GetOrderForInvoice`, agregat `Invoice`, kwoty (D6), numeracja z blokadami (D4), automat wysyłki i zwrotu, `InvoiceIssued` w outboxie, handlery na kopii w `notifications` (`EventSubscriberTransportTest`), migracje i indeksy, `DbalInvoicingReset` i tabele w liście resetu `demo-data-lib.sh`, retencja dokumentów w `order-expiry` (chart: polecenie w Jobie), wpisy kluczy blokad i wyjątku retencji w `apps/api/CLAUDE.md`. Test współbieżności numeracji i pomiar W1. | F5–F9, F20, F22, W1 | PR 1 |
-| 3 | **Generator i seed (D14).** Prośby o fakturę w zamówieniach (`CopyWriter`), osobny krok SQL numeracji faktur i korekt w jednym procesie (`row_number()` pod blokadami serii, przesunięcie o istniejące `max`), seed lokalny, `diskPeakGb` profili; pomiar W4 na `medium`. | F21, W3 (dane do testów planu), W4 | PR 2 |
-| 4 | **PDF, e-mail, dostęp klienta.** Zależność `dompdf/dompdf` (D8, po zgodzie), szablon, `InvoicePdf`, e-mail z załącznikiem (wspólny mechanizm jednorazowej wysyłki: wydzielenie znacznika z dzierżawą z Ordering do Shared zamiast kopii), endpointy klienta i gościa z limitem, BFF i strony sklepu. Pomiar W2. | F10–F12, W2 | PR 2 |
-| 5 | **Panel.** Endpointy `/api/v1/admin/invoices` (lista keyset, karta, PDF, ponowna wysyłka, wystawienie na żądanie, zmiana nabywcy, eksport CSV), voter, `openapi-admin.json` i klient; ekrany listy i karty, sekcja w karcie zamówienia, okna akcji (skill `admin-patterns`). Testy planu listy na danych z PR 3. | F13–F18, W3 | PR 3, PR 4 |
-| 6 | **XML FA(3) (D9).** Generator XML (`XMLWriter`), schemat XSD FA(3) i importowane schematy w `apps/api/tests/Resources`, test walidacji, pobranie XML w panelu. | F19 | PR 5 |
-| 7 | **Weryfikacja epiku.** E2E: kasa z fakturą firmową → płatność → wysyłka w panelu → e-mail w Mailpit z PDF → pobranie w koncie i u gościa → zwrot → korekta. QA na stosie (skill `qa`: równoległe wysyłki i zwroty, ponowienia z `failed`, retencja, uprawnienia), `verifier` (opus: pieniądze, współbieżność, dane osobowe), `/code-review` `high` na `develop...epic/invoicing`. Usunięcie `plan.md`. | wszystkie | PR 1–6 |
+| 1 | **Configuration i „Ustawienia sklepu”.** Moduł `Configuration`, Deptrac, tabela i migracja z fikcyjnym sprzedawcą, `Nip` (współdzielony value object w Shared), agregat `ShopSettings`, `GET`/`PUT /api/v1/admin/shop-settings`, voter (`admin`), `openapi-admin.json` i klient panelu, ekran „Ustawienia sklepu” (menu, formularz, sekcje, skill `admin-patterns`). Zmiana `docs/vision.md` (D0). | C1 | — |
+| 2 | **Dane do faktury w zamówieniu.** `BillingDetails` w Ordering Domain, pole `billingDetails` w obu endpointach złożenia, odcisk żądania, migracja, anonimizacja (P1 prywatności), karta zamówienia w panelu. Kasa sklepu (bez zapamiętywania), BFF. Wołający spoza klientów: `load/`, `e2e/`, `infra/k8s/smoke/`. | F1–F3 (bez wypełniania z konta), część F19 | PR 1 (`Nip`) |
+| 3 | **Zwrot częściowy.** `Order::returnOrder` z ilościami, kwota zwrotu, ograniczenie przyjęcia na stan, endpoint zwrotu, okno zwrotu w panelu, szczegóły zamówienia (panel i konto) ze zwróconymi ilościami. Sprawdzenie statystyk sprzedaży (`VIEW_SALES`) wobec zwrotu częściowego. Zmiana P1, P3, P4 w `order-management/spec.md`. | F8 | — |
+| 4 | **Rdzeń Invoicing.** Moduł, Deptrac, zdarzenia integracyjne Ordering (`OrderPlaced`, `OrderShipped`, `OrderReturned`) i przejście e-maili na nie, `GetOrderForInvoice`, agregat `Invoice` (faktura, korekty, kwoty), numeracja z blokadami, automat wysyłki i zwrotu, korekta danych nabywcy (polecenie), `InvoiceIssued` w outboxie, zapamiętane dane do faktury (handler i `/api/v1/me/billing-details`), retencja w `order-expiry` (chart), `DbalInvoicingReset` i lista tabel resetu, klucze blokad w `apps/api/CLAUDE.md`. Konto w sklepie: formularz danych do faktury, wypełnianie kasy. Test współbieżności i pomiar W1. | F4–F7, F9, F10 (API), F19, F21, W1 | PR 1–3 |
+| 5 | **PDF, e-mail, konto klienta.** Zależności `dompdf/dompdf` i `symfony/twig-bundle`, jeden szablon Twig, `InvoicePdf`, e-mail z załącznikiem (znacznik jednorazowej wysyłki wydzielony z Ordering do Shared, bez kopii), endpointy klienta z limitem, lista dokumentów w szczegółach zamówienia w sklepie. Pomiar W2 i rozmiaru obrazu API. | F11–F13, W2 | PR 4 |
+| 6 | **KSeF.** XSD FA(3) i schematy MF w repo z lokalnymi importami, generator XML (`XMLWriter`), walidacja przed wysyłką, port `KsefGateway` i atrapa (numer z CRC-8, statusy, odrzucenia z ustawień), wiadomości `SubmitToKsef` i `CheckKsefStatus` na `scheduled`, stan KSeF w dokumencie, UPO na żądanie. | F17, F18 | PR 4 |
+| 7 | **Panel.** `/api/v1/admin/invoices`: lista z kursorami, karta, PDF, XML, UPO, ponowna wysyłka, ponowienie KSeF, korekta danych nabywcy. Voter, `openapi-admin.json` i klient. Ekrany listy i karty, sekcja w karcie zamówienia, okna akcji. | F10 (panel), F14–F16 | PR 5, PR 6 |
+| 8 | **Generator i seed.** Dokumenty dla wysłanych zamówień i korekty zwrotów: osobny krok SQL numeracji (`row_number()` pod blokadami serii), KSeF `off`, bez e-maili. Seed lokalny z każdym rodzajem korekty. Pomiar W4 (czas i dysk `medium`), `diskPeakGb` profili, test planów listy na danych w skali (W3). | F20, W3, W4 | PR 4 (PR 7 dla testu planów) |
+| 9 | **Weryfikacja epiku.** E2E: kasa z innymi danymi do faktury → płatność → wysyłka w panelu → e-mail w Mailpit z PDF → pobranie w koncie → zwrot częściowy → korekta → status KSeF. QA na stosie (skill `qa`: równoległe wysyłki, zwroty i korekty, ponowienia z `failed`, retencja, uprawnienia). `verifier` (opus: pieniądze, współbieżność, dane osobowe). `/code-review` `high` na `develop...epic/invoicing`. Usunięcie `plan.md`. | wszystkie | PR 1–8 |
 
-PR 3 i PR 4 są niezależne (różne pliki: `DemoData` kontra Invoicing UI i sklep) i mogą iść równolegle w osobnych
-worktree.
+PR 1 i PR 3 są niezależne. PR 5 i PR 6 są niezależne (PDF i e-mail kontra XML i atrapa) i mogą iść równolegle
+w osobnych worktree.
 
 ## Ryzyka do sprawdzenia w trakcie
 
-- **Kolejność zdarzeń i akcje panelu:** `OrderReturned` może być obsłużone przed `OrderShipped`, a F14 i F15
-  mogą czytać status sprzed zwrotu; test F8 obejmuje te kolejności.
-- **Zmiana zdarzeń Ordering na integracyjne** dotyka routingu `notifications`; F22 i istniejące testy e-maili muszą
+- **Kolejność zdarzeń:** `OrderReturned` może być obsłużone przed `OrderShipped`. Test F9 obejmuje obie kolejności.
+- **Zdarzenia integracyjne Ordering** dotykają routingu `notifications`. F21 i istniejące testy e-maili muszą
   przejść bez zmian treści.
-- **dompdf i polskie znaki:** czcionka DejaVu z pakietu; rozmiar obrazu API rośnie o pakiet i czcionki (sprawdzić
-  w PR 4).
-- **XSD FA(3)** importuje schematy dziedzinowe MF przez adresy `crd.gov.pl`; testy nie mogą pobierać ich z sieci,
-  więc PR 6 zapisuje lokalne kopie i mapuje importy.
+- **Zwrot częściowy a Payment i statystyki:** kwota zwrotu przestaje być równa brutto zamówienia. PR 3 sprawdza przez
+  `git grep` wszystkich czytelników kwoty zwrotu i statusu `returned`.
+- **Dompdf i polskie znaki:** czcionka DejaVu z pakietu. Obraz API rośnie; PR 5 mierzy, o ile.
+- **XSD FA(3)** importuje schematy MF z adresów `crd.gov.pl`. PR 6 zapisuje lokalne kopie i mapuje importy, a test
+  sprawdza, że walidacja nie korzysta z sieci.
+- **Dysk generatora:** szacunek około 11 GB przy `server` (spec, „Dane”). PR 8 mierzy go przed jakimkolwiek
+  `generate` na serwerze.
