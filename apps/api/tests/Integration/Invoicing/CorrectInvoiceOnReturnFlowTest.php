@@ -31,7 +31,7 @@ final class CorrectInvoiceOnReturnFlowTest extends MessagingKernelTestCase
         $this->consumeOutboxAndNotifications(3);
 
         self::assertSame(['VAT', 'KOR'], array_column(InvoicingFixture::invoices($this->connection(), $orderId), 'kind'));
-        self::assertSame(2, $this->rows('outbox'), 'InvoiceIssued of both documents waits in the outbox');
+        self::assertSame(4, $this->rows('outbox'), 'InvoiceIssued of both documents waits in the outbox for events and notifications');
 
         $this->transport('notifications')->send(new Envelope(new OrderReturned($orderId, new \DateTimeImmutable()), [new BusNameStamp('event.bus')]));
         $this->consume('notifications');
