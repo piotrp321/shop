@@ -26,6 +26,7 @@ const RECEIPTS = "/api/v1/admin/variants/{variantId}/stock/receipts";
 function product(overrides: Partial<ProductEditView> = {}): ProductEditView {
   return {
     id: "p-1",
+    code: "P-1",
     version: 3,
     status: "draft",
     firstPublishedAt: null,

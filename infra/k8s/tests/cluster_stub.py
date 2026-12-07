@@ -198,7 +198,7 @@ def initial_state():
             for name, logical in (("garage-init-1a", "garage-init"), ("migrate-2b", "migrate"), ("keycloak-config-3c", "keycloak-config"),
                                   ("initialize-4d", "initialize"), ("purge-caches-5e", "purge-caches"))
         },
-        "deployments": {"api": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-commands": 1, "worker-indexing": 1, "store": 1, "store-checkout": 1, "keycloak": 1},
+        "deployments": {"api": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-payments": 1, "worker-scheduled": 1, "worker-jobs": 1, "worker-indexing": 1, "store": 1, "store-checkout": 1, "keycloak": 1},
         "cronjobs": {},
         "outcomes": [],
         "created": [],

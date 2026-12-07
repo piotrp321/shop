@@ -38,7 +38,7 @@ final class CatalogCases
      */
     public static function productCursor(): string
     {
-        return ProductCursor::after(new BackofficeProduct(Uuid::v4()->toRfc4122(), 'Namiot', 'standard', new \DateTimeImmutable()), ProductSort::Name)->encode();
+        return ProductCursor::after(new BackofficeProduct(Uuid::v4()->toRfc4122(), 'KOD', 'Namiot', 'standard', new \DateTimeImmutable()), ProductSort::Name)->encode();
     }
 
     /**

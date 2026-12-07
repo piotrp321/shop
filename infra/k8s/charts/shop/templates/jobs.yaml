@@ -187,7 +187,9 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
-    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-payments") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-scheduled") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-jobs") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish" "store")) | nindent 4 }}
   containers:
@@ -255,7 +257,9 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
-    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-payments") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-scheduled") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-jobs") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres")) | nindent 4 }}
   containers:

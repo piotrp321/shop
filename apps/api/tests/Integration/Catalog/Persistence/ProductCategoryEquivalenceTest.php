@@ -251,7 +251,7 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
         return array_map(static function (array $row): BackofficeProduct {
             \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']) && \is_string($row['updated_at']));
 
-            return new BackofficeProduct($row['id'], $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
+            return new BackofficeProduct($row['id'], DbalBackofficeProductSource::code($row['id'], null), $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
         }, $this->connection->executeQuery($sql, $parameters, ['limit' => ParameterType::INTEGER])->fetchAllAssociative());
     }
 

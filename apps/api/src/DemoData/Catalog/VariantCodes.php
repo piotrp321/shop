@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\DemoData\Catalog;
 
 /**
- * The SKU and the EAN of a generated variant: functions of the 0-based index of the product and the 0-based position of
+ * The code of a generated product, and the SKU and the EAN of a generated variant: functions of the 0-based index of the product and the 0-based position of
  * the variant, so they are unique by construction without a read of the table, the same whatever the part or the
  * number of processes, and apart from the SKUs of the seed (those begin with a letter, these with a digit).
  *
@@ -23,6 +23,15 @@ final class VariantCodes
 
     private function __construct()
     {
+    }
+
+    /**
+     * The code of the product (CSV-TRANSFER, K3): P and the number of the product padded with zeros to 8 digits. The
+     * codes of the seed are the 32 hexadecimal digits of the id, which never contain a P.
+     */
+    public static function product(int $index): string
+    {
+        return \sprintf('P%08d', $index + 1);
     }
 
     public static function sku(int $index, int $position): string

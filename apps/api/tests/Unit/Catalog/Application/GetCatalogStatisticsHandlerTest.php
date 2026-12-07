@@ -157,6 +157,7 @@ final class GetCatalogStatisticsHandlerTest extends TestCase
 
         $this->products->save(Product::create(
             ProductId::fromString($id),
+            null,
             ProductName::of('Product '.$id),
             new Slug('product-'.substr($id, 0, 8).'-'.substr($id, -4)),
             ShortDescription::of(''),
