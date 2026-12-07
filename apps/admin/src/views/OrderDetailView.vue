@@ -1486,7 +1486,7 @@ function statusName(status: string | undefined): string {
             </template>
           </p>
           <p
-            v-if="order?.delivery"
+            v-if="order?.delivery && order.delivery.gross > 0"
             data-testid="return-delivery-note"
             class="text-sm text-muted-foreground"
           >

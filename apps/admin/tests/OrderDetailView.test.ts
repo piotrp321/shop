@@ -1795,6 +1795,18 @@ describe("OrderDetailView", () => {
       expect(dialog("return-delivery-note").text()).toBe("Koszt dostawy wraca tylko przy zwrocie wszystkich sztuk.");
     });
 
+    it.each([
+      ["a free delivery", { methodName: "Kurier", gross: 0 }],
+      ["no delivery", null],
+    ] as const)("says nothing about the delivery for an order with %s", async (_, delivery) => {
+      serve(shipped({ delivery }));
+      wrapper = await mountView();
+
+      await openReturn();
+
+      expect(page().find("[data-testid=change-dialog] [data-testid=return-delivery-note]").exists()).toBe(false);
+    });
+
     it("asks the API again once the staff member stops typing and shows only the answer for the pieces typed", async () => {
       serve(shipped());
       wrapper = await mountView();
