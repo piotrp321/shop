@@ -228,7 +228,7 @@ class Status(ServerScripts):
     # (tests/test_demo_data_state.py has their results), and the read of the replicas of worker-indexing.
     DEMO_READS = 7
 
-    FAILED_JOBS = "backup-29000000 True\nbackup-verify-29000001 \nbackup-verify-29000002 True\n"
+    FAILED_JOBS = "queue-check-29000000 True\norder-expiry-29000001 \norder-expiry-29000002 True\n"
 
     def test_it_only_reads(self):
         result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS)

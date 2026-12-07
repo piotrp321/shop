@@ -18,7 +18,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   429 i błąd). Odpowiedź serwera przed PHP go nie ma, np. 413 za dużej treści z Caddy
   (`apps/api/docker/frankenphp/Caddyfile`, `handle_errors`): brak nagłówka znaczy, że żądanie nie doszło do aplikacji
   i w jej logu go nie będzie. Log Monologa (JSON) ma identyfikator w `extra.correlation_id`:
-  `docker compose logs --no-log-prefix api worker worker-commands worker-indexing | grep <id>`. Treść 5xx jest
+  `docker compose logs --no-log-prefix api worker worker-payments worker-scheduled worker-jobs worker-indexing | grep <id>`. Treść 5xx jest
   celowo ogólna, przyczyna jest tylko w logu (`apps/api/CLAUDE.md`, „API”, problem details).
 - **Śledzenie jednego żądania przez workery.** Wiadomość dostaje `CorrelationIdStamp` z identyfikatorem żądania,
   a worker obsługuje ją pod tym identyfikatorem, więc ten sam `grep` znajduje wpisy handlerów, ponowień i porażki.
@@ -96,8 +96,8 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   zasobu, pusty `role=alert` Next.js (`e2e/CLAUDE.md`, „Skrypty agenta”). `results` znika na starcie przebiegu.
 - **`all predefined address pools have been fully subnetted`** przy starcie stosu: zbyt wiele stosów na hoście
   wyczerpało pule sieci Dockera. To bloker do zgłoszenia, nie powód do sprzątania cudzych sieci.
-- **Serwer: `kubectl logs` ma tylko koniec logu** (rotacja kubeleta); całość jest w Grafana Cloud. `BackupMissing`,
-  `BackupVerifyMissing`, `OrderExpiryMissing` i `RateLimitsOff` odpalają po pierwszym wdrożeniu reguły do pierwszego
+- **Serwer: `kubectl logs` ma tylko koniec logu** (rotacja kubeleta); całość jest w Grafana Cloud. `OrderExpiryMissing`
+  i `RateLimitsOff` odpalają po pierwszym wdrożeniu reguły do pierwszego
   udanego przebiegu: to nie awaria (runbook, 9., krok 8).
 
 ## Izolowanie testu

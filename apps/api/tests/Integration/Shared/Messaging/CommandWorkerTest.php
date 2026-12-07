@@ -19,18 +19,17 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
- * The worker `worker-commands` of infra/docker-compose.yml and of the chart: `messenger:consume payment_simulator
- * scheduled promotions jobs`, which reads only Postgres. Spec: docs/features/async-reliability/spec.md, W1, criteria
- * 1 and 2.
+ * The workers of the commands in Postgres of infra/docker-compose.yml and of the chart (`worker-payments`:
+ * payment_simulator, `worker-scheduled`: scheduled promotions, `worker-jobs`: jobs), which read only Postgres. Spec:
+ * docs/features/async-reliability/spec.md, W1, criterion 1; docs/features/csv-transfer/spec.md, W1.
  *
- * The first test runs it with the address of RabbitMQ on a closed port (a refused connection at once): the commands
- * are handled as without an outage, and the worker of the events, which needs the broker, fails. The second one
- * makes a webhook and the cancellation of the same order available together: the worker returns to the start of
- * its list after each message, so the webhook goes first and the order ends paid.
+ * The test runs them with the address of RabbitMQ on a closed port (a refused connection at once): the commands are
+ * handled as without an outage, and the worker of the events, which needs the broker, fails.
  */
 final class CommandWorkerTest extends MessagingKernelTestCase
 {
-    private const array COMMANDS = ['payment_simulator', 'scheduled', 'promotions', 'jobs'];
+    /** The transports of each worker of the commands, as in compose and the chart. */
+    private const array WORKERS = [['payment_simulator'], ['scheduled', 'promotions'], ['jobs']];
 
     private ?string $rabbitMqHost = null;
     private bool $brokerBroken = false;
@@ -45,14 +44,15 @@ final class CommandWorkerTest extends MessagingKernelTestCase
     {
         $this->breakBroker();
         [$expired, $expiredVariant] = $this->orderWithExpiredPaymentWindow();
-        [$paying] = $this->orderPaidAtTheProvider(expired: false);
+        [$paying] = $this->orderPaidAtTheProvider();
         self::assertSame(2, $this->rows('scheduled'));
         self::assertSame(1, $this->rows('payment_simulator'));
         self::assertSame([10, 1], OrderingFixture::stock($this->connection(), $expiredVariant));
 
-        $exit = $this->consumeCommands(2);
+        self::assertSame(0, $this->runWorker(self::WORKERS[0]));
+        self::assertSame(0, $this->runWorker(self::WORKERS[1]));
+        self::assertSame(0, $this->runWorker(self::WORKERS[2], timeLimit: 1), 'an empty queue');
 
-        self::assertSame(0, $exit);
         self::assertSame('cancelled', $this->orderStatus($expired));
         self::assertSame('released', $this->connection()->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$expired]));
         self::assertSame([10, 0], OrderingFixture::stock($this->connection(), $expiredVariant));
@@ -77,24 +77,6 @@ final class CommandWorkerTest extends MessagingKernelTestCase
         self::assertNotSame(0, $exit);
     }
 
-    public function testAWebhookAvailableTogetherWithTheCancellationGoesFirstAndTheOrderEndsPaid(): void
-    {
-        [$orderId, $transaction] = $this->orderPaidAtTheProvider(expired: true);
-        self::assertSame(1, $this->rows('payment_simulator'));
-        self::assertSame(1, $this->rows('scheduled'));
-        self::assertSame($transaction, $this->connection()->fetchOne('SELECT provider_payment_id FROM payment_payment WHERE order_id = ?', [$orderId]));
-
-        $exit = $this->consumeCommands(2);
-
-        self::assertSame(0, $exit);
-        self::assertSame('paid', $this->orderStatus($orderId));
-        self::assertSame('succeeded', $this->connection()->fetchOne('SELECT status FROM payment_payment WHERE order_id = ?', [$orderId]));
-        self::assertSame(0, $this->outboxEvents(OrderCancelled::class, $orderId));
-        self::assertSame(0, $this->rows('payment_simulator'));
-        self::assertSame(0, $this->rows('scheduled'), 'the cancellation was handled after the webhook and found a paid order');
-        self::assertSame(0, $this->rows('failed'));
-    }
-
     /**
      * An order whose payment window and the 5 minutes of the cancellation have passed, with the cancellation due.
      *
@@ -113,12 +95,11 @@ final class CommandWorkerTest extends MessagingKernelTestCase
 
     /**
      * A guest order, a payment started at the simulator and paid there by the customer (its webhook waits in
-     * `payment_simulator`). With $expired the payment window and the 5 minutes of the cancellation have passed, the
-     * cancellation is due, and the customer paid at the provider 1 minute before the end of the window.
+     * `payment_simulator`).
      *
      * @return array{string, string} the order and the transaction of the simulator
      */
-    private function orderPaidAtTheProvider(bool $expired): array
+    private function orderPaidAtTheProvider(): array
     {
         [$placement] = PaymentFixture::placement($this->connection());
         $order = PaymentFixture::placed($this->bus()->dispatch($placement)->last(HandledStamp::class)?->getResult())->order;
@@ -129,14 +110,9 @@ final class CommandWorkerTest extends MessagingKernelTestCase
         self::assertIsString($transaction);
         $this->bus()->dispatch(new DecideTransaction($transaction, Provider::DemoTransfer, true));
 
-        if ($expired) {
-            $this->expireWindow($order->orderId);
-            $this->connection()->executeStatement("UPDATE payment_simulator_transaction SET decided_at = now() - interval '7 minutes' WHERE id = ?", [$transaction]);
-        }
-
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->clear(); // the updates above are SQL: forget the entities loaded before them
+        $entityManager->clear(); // the expiry of the other order is SQL: forget the entities loaded before it
 
         return [$order->orderId, $transaction];
     }
@@ -153,22 +129,18 @@ final class CommandWorkerTest extends MessagingKernelTestCase
         );
     }
 
-    private function consumeCommands(int $limit): int
-    {
-        return $this->runWorker(self::COMMANDS, $limit);
-    }
-
     /**
-     * One `messenger:consume` process with the transports in the given order, ending after $limit messages or 10 s.
+     * One `messenger:consume` process with the transports in the given order, ending after $limit messages or
+     * $timeLimit seconds.
      *
      * @param list<string> $transports
      */
-    private function runWorker(string|array $transports, int $limit = 1): int
+    private function runWorker(string|array $transports, int $limit = 1, int $timeLimit = 10): int
     {
         self::assertNotNull(self::$kernel);
         $tester = new CommandTester((new Application(self::$kernel))->find('messenger:consume'));
 
-        return $tester->execute(['receivers' => (array) $transports, '--limit' => $limit, '--time-limit' => 10, '--sleep' => 0.05]);
+        return $tester->execute(['receivers' => (array) $transports, '--limit' => $limit, '--time-limit' => $timeLimit, '--sleep' => 0.05]);
     }
 
     private function orderStatus(string $orderId): string

@@ -74,6 +74,7 @@ final class CatalogStepsTest extends KernelTestCase
         $average = Sql::float($connection->fetchOne('SELECT count(*)::float / (SELECT count(*) FROM catalog_product) FROM catalog_product_variant'));
         self::assertEqualsWithDelta(3.0, $average, 0.35);
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product p WHERE NOT EXISTS (SELECT 1 FROM catalog_product_variant v WHERE v.product_id = p.id)')));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE code IS DISTINCT FROM 'P' || lpad(substring(slug from '-([0-9]+)\$'), 8, '0')")), 'the code is P and the number of the product');
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_variant WHERE values_key IS NULL')));
         self::assertGreaterThan(200, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_category')));
     }
@@ -312,6 +313,7 @@ final class CatalogStepsTest extends KernelTestCase
 
         $product = Product::create(
             ProductId::fromString('00000000-0000-4000-8000-0000000000aa'),
+            null,
             ProductName::of('Kontrakt'),
             new Slug('kontrakt-values-key'),
             ShortDescription::of(''),

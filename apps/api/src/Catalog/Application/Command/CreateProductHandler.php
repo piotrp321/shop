@@ -20,6 +20,8 @@ use App\Catalog\Domain\Product\InvalidVariantValues;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductBrand;
+use App\Catalog\Domain\Product\ProductCode;
+use App\Catalog\Domain\Product\ProductCodeAlreadyTaken;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductName;
@@ -65,6 +67,7 @@ final readonly class CreateProductHandler
      * @throws UnknownCategory                when the main or an additional category does not exist
      * @throws SlugRequired                   when the slug is empty and the name gives none
      * @throws SlugAlreadyTaken
+     * @throws ProductCodeAlreadyTaken
      * @throws InvalidVariantAxes
      * @throws InvalidVariantValues
      * @throws InvalidProductVariants
@@ -112,6 +115,7 @@ final readonly class CreateProductHandler
         $now = $this->clock->now();
         $product = Product::create(
             $id,
+            ProductCode::optional($command->code),
             ProductName::of($command->name),
             $slug,
             ShortDescription::of($command->shortDescription),

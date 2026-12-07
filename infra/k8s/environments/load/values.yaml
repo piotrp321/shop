@@ -12,11 +12,6 @@
 clientIpHeader: CF-Connecting-IP
 clientIpHeaderWithoutAllowList: true
 
-# No backups: the cluster has no repository to take them to (the profile ci takes them into a Garage of its own, which the smoke test
-# starts), and the measurement never restores. The CronJobs backup, backup-verify and restore are not rendered.
-backup:
-  enabled: false
-
 # The heaps of the prod profile (they size the pods together with the resources below).
 elasticsearch:
   javaOpts: -Xms2g -Xmx2g
@@ -71,11 +66,17 @@ resources:
   workerRelay: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   worker: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 640Mi } }
   workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
-  workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
+  # The workers of the commands in Postgres (docs/features/csv-transfer/spec.md, W1): their transports together took 5m of CPU and 23 MiB
+  # in one process on the server (docs/reports/perf-soak-worf-2026-12-05/top.log); the CPU is a weight, the memory requests are that
+  # with a margin; the memory of worker-jobs for the exports and imports is measured with them (csv-transfer, plan).
+  workerPayments: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
+  workerScheduled: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
+  workerJobs: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products on the server
-  # (2026-11-29, four replicas); the request is the 192 MB at which the PHP process ends after a message, the limit that of
-  # worker-commands. The CPU is a weight: the replicas are idle outside a rebuild, and in one they yield to the shop.
-  workerIndexing: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
+  # (2026-11-29, four replicas); the request is that peak with a margin, 160 MiB (the owner's decision of 2026-12-07, so that the workers of
+  # the commands fit the node), the limit that of worker-jobs. The CPU is a weight: the replicas are idle outside a rebuild, and in one they
+  # yield to the shop.
+  workerIndexing: { requests: { cpu: 50m, memory: 160Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (docs/features/product-page/spec.md, „Cache ISR”).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
@@ -94,7 +95,6 @@ resources:
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
-  backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }

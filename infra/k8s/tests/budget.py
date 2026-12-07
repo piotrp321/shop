@@ -24,7 +24,7 @@ each named in the message of an error with its components:
   deployment  ordinary, the Job of make reindex (a deployment may run during a rebuild), the Jobs of a version of one sync wave (migrate, ...
               run in parallel) and the extra pod of every Deployment of that wave (rollingUpdate maxSurge), one scenario for every wave that has
               any.
-The CronJobs restore and load are started by hand and are in no scenario.
+The CronJob load is started by hand and is in no scenario.
 """
 
 import copy

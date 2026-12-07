@@ -79,23 +79,13 @@ ipAllowList:
     - 2a06:98c0::/29
     - 2c0f:f248::/32
 
-# The nightly backup into a restic repository in a Cloudflare R2 bucket (docs/features/deploy-ops/spec.md, O2). Replace the
-# repository with the address of the bucket (s3:https://<account id>.r2.cloudflarestorage.com/<bucket>) before the first
-# deployment with the backups; the secret is the SealedSecret shop-backup (make -C infra/k8s seal-secrets WHAT=backup).
-# Off until both exist (README.md, section 2, step 3): without them the backup would fail every night and fire its alerts.
-backup:
-  enabled: false
-  repository: s3:https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/shop-backups
-  s3Region: auto
-  secretName: shop-backup
-
 # The demo data in scale on the server (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"): the suspended CronJob
 # demo-data, whose Job only make -C infra/k8s generate creates (after the consent of the owner). The profile is server, the second step
 # after the run of medium and its analysis (U2); every run needs its own consent, and going back to medium is a PR with this value and a
 # deployment. The anchor stays the same, so that generating again gives the same data. The Secret of the photo pool exists only for a
 # run (make generate creates and deletes it). The guard stops the generator at 32 GB free (just above the alert NodeDiskFull and the
 # watermarks of Elasticsearch). The time limits: medium 6 h (its Job took 67 minutes on this server), server 24 h (U6; an estimate
-# from that run, not a measurement).
+# from that run, not a measurement; its rebuild of the index runs on workers.indexing.replicas, about 4 h for 10 million on 2).
 demoData:
   enabled: true
   profile: server
@@ -130,16 +120,23 @@ postgres:
   effectiveCacheSize: 8GB
 
 # The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel. replicas is the number
-# when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, what the budget of the
-# node fits (tests/budget.py counts their requests in every scenario; prod-indexing renders prod with maxReplicas).
+# when the Deployment is created and between rebuilds; a Job of make reindex scales it to rebuildReplicas and back; make -C infra/k8s
+# indexing-scale changes it on the cluster up to maxReplicas (tests/budget.py counts their requests: prod-indexing renders prod with
+# maxReplicas in every scenario but a deployment, because a deployment during a full rebuild at the most replicas is not required).
 workers:
   # The emails of the orders are consumed by four replicas of worker-notifications (each holds a connection to Postgres: the budget at
   # postgres in charts/shop/values.yaml).
   notifications:
     replicas: 4
+  # Two replicas of worker-jobs: two export or import tasks run at once (docs/features/csv-transfer/spec.md, W1).
+  jobs:
+    replicas: 2
+  # Two replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
+  # decision of 2026-12-07, docs/features/async-indexing/spec.md, "Kolejki i workery").
   indexing:
-    replicas: 4
-    maxReplicas: 8
+    replicas: 2
+    rebuildReplicas: 12
+    maxReplicas: 12
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
@@ -188,11 +185,17 @@ resources:
   workerRelay: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   worker: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 640Mi } }
   workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
-  workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
+  # The workers of the commands in Postgres (docs/features/csv-transfer/spec.md, W1): their transports together took 5m of CPU and 23 MiB
+  # in one process on the server (docs/reports/perf-soak-worf-2026-12-05/top.log); the CPU is a weight, the memory requests are that
+  # with a margin; the memory of worker-jobs for the exports and imports is measured with them (csv-transfer, plan).
+  workerPayments: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
+  workerScheduled: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 384Mi } }
+  workerJobs: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products on the server
-  # (2026-11-29, four replicas); the request is the 192 MB at which the PHP process ends after a message, the limit that of
-  # worker-commands. The CPU is a weight: the replicas are idle outside a rebuild, and in one they yield to the shop.
-  workerIndexing: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
+  # (2026-11-29, four replicas); the request is that peak with a margin, 160 MiB (the owner's decision of 2026-12-07, so that the workers of
+  # the commands fit the node), the limit that of worker-jobs. The CPU is a weight: the replicas are idle outside a rebuild, and in one they
+  # yield to the shop.
+  workerIndexing: { requests: { cpu: 50m, memory: 160Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (docs/features/product-page/spec.md, „Cache ISR”).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
@@ -211,7 +214,6 @@ resources:
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
-  backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }

@@ -3,7 +3,7 @@ The check of the Redis of the rate limiters (docs/features/abuse-limits/spec.md,
 in the image and the environment of the API every five minutes. The command writes, reads and deletes a control key over the connection of
 the limiters and exits with a code other than 0 when that fails; the alert RateLimitsOff (00-alerts.yaml) fires when no Job has succeeded for
 17 minutes, which is how a Redis that is ready but unusable for the API (the limiters fail open) is noticed. It is in every profile and never
-suspended; restore.sh suspends it while it works and brings it back.
+suspended.
 */ -}}
 apiVersion: batch/v1
 kind: CronJob

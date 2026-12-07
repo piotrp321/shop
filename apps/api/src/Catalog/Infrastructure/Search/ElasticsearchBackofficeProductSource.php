@@ -12,6 +12,8 @@ use App\Catalog\Application\Search\SearchIndexOutdated;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Product\ProductStatus;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource;
+use App\Catalog\Infrastructure\Persistence\Doctrine\ProductByCode;
 use App\Shared\Domain\BoundedCount;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -25,8 +27,8 @@ use Elastic\Elasticsearch\Client;
  * name or the moment of its last change, and its id): the key `name_order` of the cursor is computed here from the name in
  * the cursor with the same {@see ProductNameOrder} that writes it to the index, so a cursor issued by either source works on
  * the other. The name and the moment of a row are those of the document the position was taken from, not of the database,
- * so the cursor made of the last row is that document's position even when the database has a newer name; only the tax
- * class, which the document does not hold, is read from the database (by the ids of the page).
+ * so the cursor made of the last row is that document's position even when the database has a newer name; only the code
+ * and the tax class, which the document does not hold, are read from the database (by the ids of the page).
  *
  * The index is checked against the current definition first: an index of an older one has no fields to filter and sort
  * by, and the query would silently find nothing ({@see SearchIndexOutdated}).
@@ -69,7 +71,7 @@ final readonly class ElasticsearchBackofficeProductSource
             'track_total_hits' => false,
             '_source' => ['name'],
             'docvalue_fields' => ['updated_at'],
-            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, $category, $status, $withoutImages)]],
             'sort' => [[$sort->byUpdatedAt() ? 'updated_at' : 'name_order' => ['order' => $direction]], ['id' => ['order' => $direction]]],
         ];
         if (null !== $after) {
@@ -77,15 +79,15 @@ final readonly class ElasticsearchBackofficeProductSource
         }
 
         $hits = $this->hitsOf($this->search('search the product list', $body));
-        $taxClasses = $this->taxClassesOf($hits);
+        $stored = $this->storedOf($hits);
 
         $products = [];
         foreach ($hits as $id => $hit) {
-            // A product the database no longer has (the index is behind a deletion) has no tax class: it is not listed.
-            if (!isset($taxClasses[$id])) {
+            // A product the database no longer has (the index is behind a deletion) is not listed.
+            if (!isset($stored[$id])) {
                 continue;
             }
-            $products[] = new BackofficeProduct($id, $hit['name'], $taxClasses[$id], $hit['updatedAt']);
+            $products[] = new BackofficeProduct($id, $stored[$id]['code'], $hit['name'], $stored[$id]['taxClass'], $hit['updatedAt']);
         }
 
         return $products;
@@ -107,7 +109,7 @@ final readonly class ElasticsearchBackofficeProductSource
             'size' => 0,
             'track_total_hits' => $limit + 1,
             '_source' => false,
-            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, $category, $status, $withoutImages)]],
         ]);
         $total = \is_array($response['hits'] ?? null) && \is_array($response['hits']['total'] ?? null) ? ($response['hits']['total']['value'] ?? null) : null;
         if (!\is_int($total)) {
@@ -120,13 +122,16 @@ final readonly class ElasticsearchBackofficeProductSource
     /**
      * @return list<array<string, mixed>>
      */
-    private static function filters(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
+    private function filters(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
     {
         $filters = [];
         if (null !== $term) {
             // The grams of the name in lower case, one position after another: the name has the phrase as a part of it,
             // like `name ILIKE '%phrase%'` (the characters of a pattern have no meaning in either).
-            $filters[] = ['match_phrase' => ['name.ng' => ['query' => $term]]];
+            $name = ['match_phrase' => ['name.ng' => ['query' => $term]]];
+            // Or the product whose code is the term, found in the database (the index has no field of the code).
+            $codeId = ProductByCode::id($this->connection, $term);
+            $filters[] = null === $codeId ? $name : ['bool' => ['should' => [$name, ['ids' => ['values' => [$codeId]]]], 'minimum_should_match' => 1]];
         }
         if (null !== $category) {
             // The category and its subcategories: the field holds the main and the additional categories with their ancestors.
@@ -186,21 +191,21 @@ final readonly class ElasticsearchBackofficeProductSource
     /**
      * @param array<string, mixed> $hits
      *
-     * @return array<string, string> the tax class of each product the database has, by id
+     * @return array<string, array{code: string, taxClass: string}> the code and the tax class of each product the database has, by id
      */
-    private function taxClassesOf(array $hits): array
+    private function storedOf(array $hits): array
     {
         if ([] === $hits) {
             return [];
         }
 
-        $classes = [];
-        foreach ($this->connection->fetchAllKeyValue('SELECT id, tax_class FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))', ['ids' => '{'.implode(',', array_keys($hits)).'}'], ['ids' => ParameterType::STRING]) as $id => $class) {
-            \assert(\is_string($id) && \is_string($class));
-            $classes[$id] = $class;
+        $stored = [];
+        foreach ($this->connection->fetchAllAssociative('SELECT id, code, tax_class FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))', ['ids' => '{'.implode(',', array_keys($hits)).'}'], ['ids' => ParameterType::STRING]) as $row) {
+            \assert(\is_string($row['id']) && \is_string($row['tax_class']) && (null === $row['code'] || \is_string($row['code'])));
+            $stored[$row['id']] = ['code' => DbalBackofficeProductSource::code($row['id'], $row['code']), 'taxClass' => $row['tax_class']];
         }
 
-        return $classes;
+        return $stored;
     }
 
     /**

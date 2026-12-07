@@ -281,44 +281,6 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         self::assertSame(Command::FAILURE, $resume->execute([]), 'nothing left to resume');
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function restoredStages(): iterable
-    {
-        foreach (['producing', 'running', 'finalizing', 'verified', 'activating', 'activated'] as $status) {
-            yield $status => [$status];
-        }
-    }
-
-    #[DataProvider('restoredStages')]
-    public function testADatabaseRestoredWithAnActiveRunIsReleasedForTheSynchronousRebuild(string $status): void
-    {
-        $ids = $this->createProducts(2);
-        $previous = $this->maintenance->activeIndex();
-        $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '1']);
-        $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
-        self::assertNotNull($run);
-        // The run as the backup holds it, at any of its stages.
-        $this->connection()->executeStatement('UPDATE catalog_search_rebuild_run SET status = ? WHERE id = ?', [$status, $run->id]);
-
-        $abort = $this->command('catalog:reindex:abort');
-        self::assertSame(Command::SUCCESS, $abort->execute(['--restored' => true]), $abort->getDisplay());
-
-        self::assertSame(SearchRebuildStatus::Aborted, $this->runs->get($run->id)?->status);
-        self::assertFalse($this->indexExists($run->targetIndex));
-        // What the backup holds of the run (its batches, its finalization) changes nothing any more.
-        $this->handle(new Envelope(new FinalizeSearchRebuild($run->id)));
-        $this->work();
-        self::assertFalse($this->indexExists($run->targetIndex));
-        self::assertSame($previous, $this->maintenance->activeIndex());
-
-        $rebuild = $this->command('catalog:reindex');
-        self::assertSame(Command::SUCCESS, $rebuild->execute([]), $rebuild->getDisplay());
-        self::assertSame($ids, $this->indexedIds());
-        self::assertSame(Command::SUCCESS, $abort->execute(['--restored' => true]), 'no active run: nothing to do');
-    }
-
     public function testAWorkerThatDiesAfterTheWriteBeforeTheCountCountsTheBatchOnceOnTheRedelivery(): void
     {
         $ids = $this->createProducts(3);

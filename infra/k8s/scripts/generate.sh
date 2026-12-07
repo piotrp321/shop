@@ -13,7 +13,7 @@
 #   GENERATE_POLL (30)      seconds between two readings of the Job
 #
 # Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is the seed or its profile, no Job demo-data-run is
-# active (a finished one is deleted and replaced) and no other Job runs (active_jobs of scripts/shop-closed.sh: a reindex, a restore or a
+# active (a finished one is deleted and replaced) and no other Job runs (active_jobs of scripts/shop-closed.sh: a reindex or a
 # migration must not run under the generator; the Jobs of the short checks do not count), the file
 # of the photo pool when the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables
 # it truncates and the search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
@@ -205,7 +205,7 @@ job_made=1
 cronjob_job demo-data "$job" "DEMO_DATA_CONFIRM=$profile" || fail "the Job $job could not be created from the CronJob demo-data"
 echo "generate: the Job $job runs (its log and the metrics go to Grafana Cloud); this target only waits"
 job_ok=1
-RESTORE_POLL_SECONDS="$poll" wait_job "$job" || job_ok=0
+JOB_POLL_SECONDS="$poll" wait_job "$job" || job_ok=0
 if [ "$job_ok" = 0 ]; then
   reason="$(kc get pods -l "batch.kubernetes.io/job-name=$job" -o 'jsonpath={.items[*].status.containerStatuses[*].state.terminated.message}' 2>/dev/null)" || reason=""
   # The wrapper of the Job words a refusal before the start (exit 64: arguments, exit 74: too little room) "... nothing was started".

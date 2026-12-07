@@ -78,9 +78,9 @@ założone w sklepie i zmiany z konsoli Keycloak).
 
 ### Zmiana kodu handlerów
 
-Workery (konsumenci kolejek: `worker-relay` przekazuje outbox do RabbitMQ, `worker` obsługuje zdarzenia, `worker-notifications` e-maile zamówień, `worker-commands` komendy czekające w Postgresie, `worker-indexing` paczki przebudowy indeksu wyszukiwarki) ładują
+Workery (konsumenci kolejek: `worker-relay` przekazuje outbox do RabbitMQ, `worker` obsługuje zdarzenia, `worker-notifications` e-maile zamówień, `worker-payments` webhooki symulatora płatności, `worker-scheduled` wiadomości z harmonogramu (wygaszanie zamówień, granice promocji), `worker-jobs` zadania w tle (łańcuchy partii), `worker-indexing` paczki przebudowy indeksu wyszukiwarki) ładują
 kod i konfigurację handlerów przy starcie. Po zmianie kodu handlerów albo ich konfiguracji uruchom je od nowa:
-`docker compose restart worker-relay worker worker-notifications worker-commands worker-indexing` (`make up` też tworzy je od nowa).
+`docker compose restart worker-relay worker worker-notifications worker-payments worker-scheduled worker-jobs worker-indexing` (`make up` też tworzy je od nowa).
 
 ## Konta demo
 

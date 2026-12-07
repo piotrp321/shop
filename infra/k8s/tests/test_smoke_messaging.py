@@ -2,7 +2,7 @@
 docs/features/async-reliability/spec.md, W9 and the criteria 3 to 5):
 
   - RabbitMQ scaled to zero with the CronJob order-expiry suspended: an order past its deadline with its ready message is cancelled by
-    worker-commands within two minutes; the broker comes back and every workload is ready again (the pods of `worker-relay`, `worker`, `worker-notifications` and `worker-indexing` are deleted, as they
+    worker-scheduled within two minutes; the broker comes back and every workload is ready again (the pods of `worker-relay`, `worker`, `worker-notifications` and `worker-indexing` are deleted, as they
     wait in a back-off);
   - a message in `failed`: a Job from the CronJob queue-check fails, a Job from order-expiry cancels the order, and after the message is
     removed a Job from queue-check succeeds.
@@ -240,15 +240,13 @@ class Phase(unittest.TestCase):
 class Script(unittest.TestCase):
     text = SMOKE.read_text()
 
-    def test_the_phase_is_called_once_after_the_installation_checks_and_before_the_backup(self):
+    def test_the_phase_is_called_once_after_the_installation_checks_and_before_the_upgrade(self):
         calls = [m.start() for m in re.finditer(r"^ *check_messaging_failures$", self.text, re.M)]
         self.assertEqual(1, len(calls))
         self.assertGreater(calls[0], self.text.index("  check_create_admin\n"))
-        self.assertLess(calls[0], self.text.index('  log "backup"'))
+        self.assertLess(calls[0], self.text.index('  log "upgrade r2: the same code, a new revision"'))
         self.assertRegex(self.text[: calls[0]].rstrip().splitlines()[-1], r'^ *log "')
 
-    def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
-        self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-generate; do", self.text)
 
 
 class PlaceOrder(unittest.TestCase):
