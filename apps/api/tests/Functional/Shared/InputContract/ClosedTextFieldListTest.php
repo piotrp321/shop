@@ -27,17 +27,17 @@ final class ClosedTextFieldListTest extends KernelTestCase
 
         $described = ClosedTextFieldList::describedFields($documents);
         self::assertCount(11, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
-        self::assertCount(64, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
+        self::assertCount(65, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
         self::assertContains('POST /api/v1/orders, email', $described, 'a format outside the closed list is a text');
         self::assertNotContains('POST /api/v1/admin/discount-codes, startsAt', $described, 'date-time is outside the guard');
         self::assertNotContains('POST /api/v1/admin/orders/{orderId}/status-changes, transition', $described, 'an enum is outside the guard');
         self::assertNotContains('POST /api/v1/admin/products, mainCategoryId', $described, 'uuid is outside the guard');
 
         self::assertSame([], ClosedTextFieldList::violations($documents, TextRows::all(), TextFieldExceptions::all()));
-        // Each described text is covered once by a row or an exception: 55 rows of fields plus 20 excepted ones.
+        // Each described text is covered once by a row or an exception: 55 rows of fields plus 21 excepted ones.
         self::assertCount(55, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
-        self::assertCount(20, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
-        self::assertCount(75, $described);
+        self::assertCount(21, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
+        self::assertCount(76, $described);
     }
 
     public function testTheExceptionsAreTheTextsOutsideTheRuleOfTheSpec(): void
@@ -45,7 +45,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $exceptions = TextFieldExceptions::all();
 
         self::assertSame(
-            ['slug', 'taxClass', 'images[].key', 'variants[].sku', 'variants[].ean', 'code', 'trackingNumber', 'trackingUrlTemplate', 'discountCode', '.*'],
+            ['slug', 'taxClass', 'images[].key', 'variants[].sku', 'variants[].ean', 'code', 'code', 'trackingNumber', 'trackingUrlTemplate', 'discountCode', '.*'],
             array_column($exceptions, 'field'),
         );
         foreach ($exceptions as $exception) {
@@ -586,7 +586,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
     #[DataProvider('reasonsEmptyByTheRuleOfTexts')]
     public function testAnExceptionWhoseReasonIsOnlyInvisibleCharactersIsReported(string $reason): void
     {
-        $exceptions = array_map(static fn (array $exception): array => 'code' === $exception['field'] ? ['reason' => $reason] + $exception : $exception, TextFieldExceptions::all());
+        $exceptions = array_map(static fn (array $exception): array => 'code' === $exception['field'] && !\in_array('POST /api/v1/admin/products', $exception['operations'], true) ? ['reason' => $reason] + $exception : $exception, TextFieldExceptions::all());
 
         self::assertSame(
             ['POST /api/v1/admin/discount-codes, code: an exception without a reason'],
@@ -596,7 +596,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
 
     public function testAnExceptionWithAReasonWithAVisibleCharacterIsNotReported(): void
     {
-        $exceptions = array_map(static fn (array $exception): array => 'code' === $exception['field'] ? ['reason' => "\u{200B}format\u{200B}"] + $exception : $exception, TextFieldExceptions::all());
+        $exceptions = array_map(static fn (array $exception): array => 'code' === $exception['field'] && !\in_array('POST /api/v1/admin/products', $exception['operations'], true) ? ['reason' => "\u{200B}format\u{200B}"] + $exception : $exception, TextFieldExceptions::all());
 
         self::assertSame([], ClosedTextFieldList::violations($this->documents(), TextRows::all(), $exceptions));
     }

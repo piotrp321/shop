@@ -103,6 +103,7 @@ final class ProductFactory extends ObjectFactory
 
         return Product::create(
             ProductId::fromString($id),
+            null,
             ProductName::of($name),
             new Slug($slug),
             ShortDescription::of($shortDescription),

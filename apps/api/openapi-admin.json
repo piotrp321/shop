@@ -858,7 +858,7 @@
                         }
                     },
                     "409": {
-                        "description": "The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
+                        "description": "The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7266,7 +7266,7 @@
                 "type": "object"
             },
             "ProductConflictProblem": {
-                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
+                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
                 "required": [
                     "type",
                     "title",
@@ -7279,6 +7279,7 @@
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/product-modified",
                             "tag:piotrp321.github.io,2026:shop/problems/slug-taken",
+                            "tag:piotrp321.github.io,2026:shop/problems/product-code-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/sku-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/slug-locked",
                             "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable",
@@ -7588,6 +7589,15 @@
                         "default": null,
                         "maxItems": 100,
                         "minItems": 1
+                    },
+                    "code": {
+                        "title": "The code as written, empty when absent; only after the body was validated.",
+                        "description": "The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 40
                     }
                 },
                 "type": "object"
@@ -9523,6 +9533,7 @@
                 "description": "A row of the product list of the panel.",
                 "required": [
                     "id",
+                    "code",
                     "name",
                     "slug",
                     "status",
@@ -9535,6 +9546,11 @@
                     "id": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "code": {
+                        "description": "The code of the product; the search term of the list finds it exactly, whatever the case.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY"
                     },
                     "name": {
                         "type": "string",
@@ -9702,6 +9718,7 @@
                 "description": "A product as the edit form needs it, with the `version` a save is based on.",
                 "required": [
                     "id",
+                    "code",
                     "version",
                     "status",
                     "firstPublishedAt",
@@ -9724,6 +9741,11 @@
                     "id": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "code": {
+                        "description": "The code of the product, its key in the files of export and import; it never changes.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY"
                     },
                     "version": {
                         "description": "Version of the product: send it back with a save, a publication or a withdrawal.",

@@ -88,6 +88,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertCount(1, $items);
         $item = $items[0];
         self::assertSame($view['id'], $item['id']);
+        self::assertSame($view['code'], $item['code']);
         self::assertSame('Buty biegowe', $item['name']);
         self::assertSame('buty-biegowe', $item['slug']);
         self::assertSame('draft', $item['status']);
@@ -365,6 +366,33 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
         self::assertSame(['Bidon 1', 'Bidon obcy'], array_column(self::list($byName['items']), 'name'));
         self::assertSame(['Bidon obcy'], array_column(self::list($byBoth['items']), 'name'));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function sources(): iterable
+    {
+        yield 'the index' => [false];
+        yield 'the database' => [true];
+    }
+
+    #[DataProvider('sources')]
+    public function testTheTermFindsTheProductOfThatCodeExactlyWhateverTheCaseBesidesTheNames(bool $fallback): void
+    {
+        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1', 'code' => 'P-7']);
+        $this->createProduct(['name' => 'Kubek p-7', 'slug' => 'kubek', 'code' => 'KUBEK']);
+        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak', 'code' => 'P-77']);
+        if ($fallback) {
+            ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+        }
+
+        $body = $this->api('GET', '/api/v1/admin/products?q=p-7');
+
+        self::assertSame(['Bidon 1', 'Kubek p-7'], array_column(self::list($body['items']), 'name'));
+        self::assertSame(['P-7', 'KUBEK'], array_column(self::list($body['items']), 'code'));
+        self::assertSame(['value' => 2, 'capped' => false], $body['total']);
+        self::assertSame($fallback, $body['degraded']);
     }
 
     public function testTheListFiltersByCategoryGivenInUpperCase(): void

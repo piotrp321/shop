@@ -8,12 +8,14 @@ use App\Catalog\Application\Query\BackofficeProductListItem;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A row of the product list of the panel.', required: ['id', 'name', 'slug', 'status', 'mainCategory', 'variantCount', 'image', 'updatedAt'])]
+#[OA\Schema(description: 'A row of the product list of the panel.', required: ['id', 'code', 'name', 'slug', 'status', 'mainCategory', 'variantCount', 'image', 'updatedAt'])]
 final readonly class ProductListItemResponse
 {
     public function __construct(
         #[OA\Property(format: 'uuid')]
         public string $id,
+        #[OA\Property(description: 'The code of the product; the search term of the list finds it exactly, whatever the case.', example: 'NAMIOT-HALNY')]
+        public string $code,
         #[OA\Property(example: 'Buty biegowe Trail')]
         public string $name,
         #[OA\Property(example: 'buty-biegowe-trail')]
@@ -35,6 +37,7 @@ final readonly class ProductListItemResponse
     {
         return new self(
             $item->id,
+            $item->code,
             $item->name,
             $item->slug,
             $item->status,

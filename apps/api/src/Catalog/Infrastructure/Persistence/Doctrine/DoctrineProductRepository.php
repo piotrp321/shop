@@ -11,6 +11,8 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
+use App\Catalog\Domain\Product\ProductCode;
+use App\Catalog\Domain\Product\ProductCodeAlreadyTaken;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductImage;
@@ -67,6 +69,9 @@ final readonly class DoctrineProductRepository implements ProductRepository
         } catch (UniqueConstraintViolationException $e) {
             if (str_contains($e->getMessage(), ProductRecord::SLUG_CONSTRAINT)) {
                 throw new SlugAlreadyTaken();
+            }
+            if (str_contains($e->getMessage(), ProductRecord::CODE_CONSTRAINT)) {
+                throw new ProductCodeAlreadyTaken();
             }
             if (str_contains($e->getMessage(), ProductVariantRecord::SKU_CONSTRAINT)) {
                 throw new SkuAlreadyTaken();
@@ -132,6 +137,7 @@ final readonly class DoctrineProductRepository implements ProductRepository
         $this->lockSkus($product, $existing);
         $record = $existing ?? new ProductRecord($id);
         $record->slug = $product->slug()->value();
+        $record->code = $product->code()->value();
         $record->name = $product->name()->value();
         $record->shortDescription = $product->shortDescription()->value();
         $record->brand = $product->brand()->value();
@@ -353,6 +359,7 @@ final readonly class DoctrineProductRepository implements ProductRepository
 
         return Product::reconstitute(
             ProductId::fromString($record->id),
+            null === $record->code ? ProductCode::ofId(ProductId::fromString($record->id)) : ProductCode::stored($record->code),
             ProductName::stored($record->name),
             new Slug($record->slug),
             ShortDescription::stored($record->shortDescription),
