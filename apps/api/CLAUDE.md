@@ -458,8 +458,10 @@ publicznej, wejścia albo limitów.
   przy swoich wzorcach). Przebieg wzorca (wiersz przebiegu, blokada, `next_batch`, `cursor`): skill `messaging`.
 - Nigdy nie edytuj migracji, która jest już w repo. Utwórz nową.
 - Migracje nie wołają kodu aplikacji. Na etapie demo („Zgodność wersji” niżej) migracja może zmieniać schemat
-  niezgodnie z poprzednią wersją i wypełniać dane w tej samej wersji; przestój i blokada tabeli w jej trakcie są
-  dopuszczalne, a przy zmianie, której prostszym przejściem jest odtworzenie danych demo, wybierz odtworzenie.
+  niezgodnie z poprzednią wersją; przestój i blokada tabeli w jej trakcie są dopuszczalne. Zmiana struktury danych
+  ma migrację wyłącznie schematu (z danymi referencyjnymi, których schemat wymaga, np. wiersz magazynu głównego), bez
+  kopii, synchronizacji ani kroku naprawy istniejących danych: po wdrożeniu dane demo odtwarza generator albo seed
+  (`docs/vision.md`, „Etap demo”).
   Trzy wzorce ciągłości działania (dane wypełniane po rolloucie krokiem `app:backfill`, indeks `CONCURRENTLY`, CHECK `NOT VALID`
   z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
   tabeli (`ordering_order`, `catalog_product`, `inventory_stock_item`) trwałaby na danych serwera demo dłużej, niż

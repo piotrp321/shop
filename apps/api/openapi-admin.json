@@ -10943,7 +10943,7 @@
                         "example": 0
                     },
                     "reason": {
-                        "description": "Reason of a `correction`, null for the other types. `migration_reconcile` is the levelling of a stock the move to many warehouses found inconsistent: count the variant.",
+                        "description": "Reason of a `correction`, null for the other types.",
                         "type": "string",
                         "example": "damage",
                         "nullable": true,
@@ -10951,8 +10951,7 @@
                             "inventory_count",
                             "damage",
                             "loss",
-                            "other",
-                            "migration_reconcile"
+                            "other"
                         ]
                     },
                     "note": {
@@ -10984,7 +10983,7 @@
                         "nullable": true
                     },
                     "warehouse": {
-                        "description": "The warehouse whose shelf changed; null for a `reservation`, a `release` and the changes recorded before the warehouses.",
+                        "description": "The warehouse whose shelf changed; null for a `reservation` and a `release`.",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/WarehouseRefResponse"

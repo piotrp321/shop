@@ -47,26 +47,23 @@ final class StockMovementReceiptTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{?callable(): \App\Inventory\Domain\Warehouse\WarehouseId, callable(): \App\Inventory\Domain\Warehouse\WarehouseId, bool}>
+     * @return iterable<string, array{callable(): \App\Inventory\Domain\Warehouse\WarehouseId, callable(): \App\Inventory\Domain\Warehouse\WarehouseId, bool}>
      */
     public static function warehouses(): iterable
     {
         yield 'the same warehouse' => [TestWarehouses::second(...), TestWarehouses::second(...), true];
         yield 'another warehouse' => [TestWarehouses::main(...), TestWarehouses::second(...), false];
-        // Before the warehouses every receipt went into the one warehouse the migration made the main one.
-        yield 'stored before the warehouses, sent again into the main one' => [null, TestWarehouses::main(...), true];
-        yield 'stored before the warehouses, sent again into another one' => [null, TestWarehouses::second(...), false];
     }
 
     /**
-     * @param (callable(): \App\Inventory\Domain\Warehouse\WarehouseId)|null $stored
-     * @param callable(): \App\Inventory\Domain\Warehouse\WarehouseId        $sent
+     * @param callable(): \App\Inventory\Domain\Warehouse\WarehouseId $stored
+     * @param callable(): \App\Inventory\Domain\Warehouse\WarehouseId $sent
      */
     #[DataProvider('warehouses')]
-    public function testTheWarehouseOfTheReceiptMustBeTheSame(?callable $stored, callable $sent, bool $same): void
+    public function testTheWarehouseOfTheReceiptMustBeTheSame(callable $stored, callable $sent, bool $same): void
     {
         $variantId = VariantId::fromString(self::ID);
-        $receipt = new StockMovement($variantId, StockMovementType::Receipt, 12, 0, 12, 0, null, null, 'delivery-1', StockChangeOrigin::staff('sub-1', 'Wanda'), new \DateTimeImmutable('2026-11-24T10:00:00Z'), null === $stored ? null : $stored());
+        $receipt = new StockMovement($variantId, StockMovementType::Receipt, 12, 0, 12, 0, null, null, 'delivery-1', StockChangeOrigin::staff('sub-1', 'Wanda'), new \DateTimeImmutable('2026-11-24T10:00:00Z'), $stored());
 
         self::assertSame($same, $receipt->isReceiptOf($variantId, $sent(), 12, StockNote::none()));
     }
