@@ -63,7 +63,7 @@ final class SeedDemoScriptTest extends TestCase
 
     public function testForTheGeneratorOnlyTheSeedsRunAndTheCatalogSeedGetsTheOption(): void
     {
-        [$code] = $this->runScript(['APP_ENV' => 'prod'], ['--generator']);
+        [$code] = $this->runScript(['APP_ENV' => 'prod'], ['--generator', '--force-reset']);
 
         self::assertSame(0, $code);
         self::assertSame(
@@ -83,9 +83,9 @@ final class SeedDemoScriptTest extends TestCase
         self::assertFileDoesNotExist($this->dir.'/bin/calls.log');
     }
 
-    public function testPassesForceResetToTheSeedsOnlyInProd(): void
+    public function testPassesForceResetToTheSeedsOnlyWhenGivenAndNeverAddsItItself(): void
     {
-        [$code] = $this->runScript(['APP_ENV' => 'prod']);
+        [$code] = $this->runScript(['APP_ENV' => 'prod'], ['--force-reset']);
 
         self::assertSame(0, $code);
         self::assertSame(
@@ -100,9 +100,9 @@ final class SeedDemoScriptTest extends TestCase
         );
     }
 
-    public function testDoesNotPassForceResetOutsideProd(): void
+    public function testDoesNotAddForceResetByItself(): void
     {
-        foreach ([['APP_ENV' => 'test'], []] as $env) {
+        foreach ([['APP_ENV' => 'prod'], ['APP_ENV' => 'test'], []] as $env) {
             file_exists($this->dir.'/bin/calls.log') && unlink($this->dir.'/bin/calls.log');
 
             [$code] = $this->runScript($env);
@@ -116,7 +116,7 @@ final class SeedDemoScriptTest extends TestCase
 
     public function testAFailingSeedStopsTheScriptWithANonZeroCodeAndRunsNothingAfterIt(): void
     {
-        [$code, $stderr] = $this->runScript(['APP_ENV' => 'prod', 'FAKE_FAIL_ON' => 'payment:seed-demo']);
+        [$code, $stderr] = $this->runScript(['APP_ENV' => 'prod', 'FAKE_FAIL_ON' => 'payment:seed-demo'], ['--force-reset']);
 
         self::assertSame(3, $code);
         self::assertStringContainsString('boom in payment:seed-demo', $stderr);

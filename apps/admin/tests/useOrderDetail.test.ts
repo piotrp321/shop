@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, type MaybeRefOrGetter, ref } from "vue";
 import type { components } from "@/api/schema";
-import { CONFLICT_MESSAGE, useOrderDetail } from "@/orders/useOrderDetail";
+import { CONFLICT_MESSAGE, NO_PICKING_PLAN_MESSAGE, PICKING_PLAN_CHANGED_MESSAGE, useOrderDetail } from "@/orders/useOrderDetail";
 
 type BackofficeOrder = components["schemas"]["BackofficeOrder"];
 
@@ -14,6 +14,7 @@ const DETAIL = "/api/v1/admin/orders/{orderId}";
 const STATUS_CHANGES = "/api/v1/admin/orders/{orderId}/status-changes";
 const REFUND_COMPLETION = "/api/v1/admin/orders/{orderId}/refund-completion";
 const TRACKING_NUMBER = "/api/v1/admin/orders/{orderId}/tracking-number";
+const PICKING = [{ variantId: "v-1", warehouseId: "w-1", quantity: 2 }];
 
 function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
   return {
@@ -211,12 +212,12 @@ describe("useOrderDetail", () => {
       const detail = await start(order({ version: 2 }));
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3, allowedTransitions: ["deliver", "return"] }), response: { status: 200 } });
 
-      const result = await detail.changeStatus("ship", "Kurier DPD");
+      const result = await detail.changeStatus("ship", "Kurier DPD", null, PICKING);
 
       expect(result).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: STATUS_CHANGES,
-        options: { params: { path: { orderId: "o-1" } }, body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null, lines: null } },
+        options: { params: { path: { orderId: "o-1" } }, body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null, picking: PICKING, lines: null } },
       });
       expect(detail.order.value?.status).toBe("shipped");
       expect(detail.order.value?.version).toBe(3);
@@ -228,18 +229,18 @@ describe("useOrderDetail", () => {
       const detail = await start(order());
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
 
-      await detail.changeStatus("ship", null, " JJD0002-4455 ");
+      await detail.changeStatus("ship", null, " JJD0002-4455 ", PICKING);
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: " JJD0002-4455 ", lines: null });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: " JJD0002-4455 ", picking: PICKING, lines: null });
     });
 
     it.each(["", "   "])("sends no number for a blank one (%j)", async (typed) => {
       const detail = await start(order());
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
 
-      await detail.changeStatus("ship", null, typed);
+      await detail.changeStatus("ship", null, typed, PICKING);
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, lines: null });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, picking: PICKING, lines: null });
     });
 
     it.each(["cancel", "return", "deliver"] as const)("never sends a number with %s, whatever it was given", async (transition) => {
@@ -248,7 +249,7 @@ describe("useOrderDetail", () => {
 
       await detail.changeStatus(transition, "Powód", "JJD-1");
 
-      expect(posted().options.body).toEqual({ transition, version: 2, note: "Powód", trackingNumber: null, lines: null });
+      expect(posted().options.body).toEqual({ transition, version: 2, note: "Powód", trackingNumber: null, picking: null, lines: null });
     });
 
     it("puts a 422 of the tracking number at its field, next to one of the note", async () => {
@@ -264,7 +265,7 @@ describe("useOrderDetail", () => {
         response: { status: 422 },
       });
 
-      const result = await detail.changeStatus("ship", "x", "Żółć");
+      const result = await detail.changeStatus("ship", "x", "Żółć", PICKING);
 
       expect(result).toEqual({
         status: "invalid",
@@ -278,9 +279,9 @@ describe("useOrderDetail", () => {
       const detail = await start(order());
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
 
-      await detail.changeStatus("ship", "   ");
+      await detail.changeStatus("ship", "   ", null, PICKING);
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, lines: null });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, picking: PICKING, lines: null });
     });
 
     it.each(["cancel", "return"] as const)("requires a note to %s and sends nothing without it", async (transition) => {
@@ -301,7 +302,7 @@ describe("useOrderDetail", () => {
       const result = await detail.changeStatus("cancel", "Klient zrezygnował");
 
       expect(result).toEqual({ status: "saved" });
-      expect(posted().options.body).toEqual({ transition: "cancel", version: 2, note: "Klient zrezygnował", trackingNumber: null, lines: null });
+      expect(posted().options.body).toEqual({ transition: "cancel", version: 2, note: "Klient zrezygnował", trackingNumber: null, picking: null, lines: null });
     });
 
     it("does not send a change that allowedTransitions does not list", async () => {
@@ -316,7 +317,7 @@ describe("useOrderDetail", () => {
     it("fails without sending when no order is loaded", async () => {
       const detail = await start(500);
 
-      expect((await detail.changeStatus("ship", null)).status).toBe("failed");
+      expect((await detail.changeStatus("ship", null, null, PICKING)).status).toBe("failed");
       expect(mocks.post).not.toHaveBeenCalled();
     });
 
@@ -330,9 +331,9 @@ describe("useOrderDetail", () => {
           }),
       );
 
-      const first = detail.changeStatus("ship", null);
+      const first = detail.changeStatus("ship", null, null, PICKING);
       expect(detail.saving.value).toBe(true);
-      const second = await detail.changeStatus("ship", null);
+      const second = await detail.changeStatus("ship", null, null, PICKING);
       answer();
       await first;
 
@@ -348,7 +349,7 @@ describe("useOrderDetail", () => {
       mocks.post.mockResolvedValue({ data: undefined, error: { type, status: 409, detail: "tekst" }, response: { status: 409 } });
       mocks.get.mockResolvedValue({ data: order({ status: "shipped", version: 3, allowedTransitions: ["deliver"] }), response: { status: 200 } });
 
-      const result = await detail.changeStatus("ship", null);
+      const result = await detail.changeStatus("ship", null, null, PICKING);
 
       expect(result).toEqual({ status: "conflict", message: "Zamówienie zostało w międzyczasie zmienione – sprawdź jego stan." });
       expect(CONFLICT_MESSAGE).toBe("Zamówienie zostało w międzyczasie zmienione – sprawdź jego stan.");
@@ -369,7 +370,7 @@ describe("useOrderDetail", () => {
       const reading = detail.retry();
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
 
-      await detail.changeStatus("ship", null);
+      await detail.changeStatus("ship", null, null, PICKING);
       answerRead();
       await reading;
 
@@ -390,7 +391,7 @@ describe("useOrderDetail", () => {
       );
       mocks.get.mockResolvedValue({ data: order({ orderId: "o-2", number: "R-100002", version: 7 }), response: { status: 200 } });
 
-      const changing = detail.changeStatus("ship", null);
+      const changing = detail.changeStatus("ship", null, null, PICKING);
       id.value = "o-2";
       await flushPromises();
       mocks.get.mockClear();
@@ -414,7 +415,7 @@ describe("useOrderDetail", () => {
       );
       mocks.get.mockResolvedValue({ data: order({ orderId: "o-2", number: "R-100002" }), response: { status: 200 } });
 
-      const changing = detail.changeStatus("ship", null);
+      const changing = detail.changeStatus("ship", null, null, PICKING);
       id.value = "o-2";
       await flushPromises();
       answerPost({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
@@ -429,12 +430,43 @@ describe("useOrderDetail", () => {
       const detail = await start(order({ version: 2 }));
       mocks.post.mockResolvedValueOnce({ data: undefined, error: { status: 409 }, response: { status: 409 } });
       mocks.get.mockResolvedValue({ data: order({ version: 4 }), response: { status: 200 } });
-      await detail.changeStatus("ship", null);
+      await detail.changeStatus("ship", null, null, PICKING);
 
       mocks.post.mockResolvedValueOnce({ data: order({ status: "shipped", version: 5 }), response: { status: 200 } });
-      await detail.changeStatus("ship", null);
+      await detail.changeStatus("ship", null, null, PICKING);
 
       expect(posted(1).options.body.version).toBe(4);
+    });
+
+    it("sends no shipment without a loaded picking plan", async () => {
+      const detail = await start(order());
+
+      expect(await detail.changeStatus("ship", null, null, null)).toEqual({ status: "failed", message: NO_PICKING_PLAN_MESSAGE });
+      expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("sends no plan with a transition other than a shipment", async () => {
+      const detail = await start(order());
+      mocks.post.mockResolvedValue({ data: order({ status: "cancelled", version: 3 }), response: { status: 200 } });
+
+      await detail.changeStatus("cancel", "Klient zrezygnował", null, PICKING);
+
+      expect(posted().options.body).toEqual({ transition: "cancel", version: 2, note: "Klient zrezygnował", trackingNumber: null, picking: null, lines: null });
+    });
+
+    it("says that the picking plan changed when the API refuses the plan of a shipment, and reloads the order", async () => {
+      const detail = await start(order({ version: 2 }));
+      mocks.post.mockResolvedValue({
+        data: undefined,
+        error: { type: "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed", status: 409, detail: "Plan kompletacji się zmienił. Odśwież zamówienie." },
+        response: { status: 409 },
+      });
+      mocks.get.mockResolvedValue({ data: order({ version: 2 }), response: { status: 200 } });
+
+      const result = await detail.changeStatus("ship", null, null, PICKING);
+
+      expect(result).toEqual({ status: "conflict", message: PICKING_PLAN_CHANGED_MESSAGE });
+      expect(mocks.get).toHaveBeenCalledTimes(2);
     });
 
     it("keeps the order that is shown when the reload after a conflict fails", async () => {
@@ -442,7 +474,7 @@ describe("useOrderDetail", () => {
       mocks.post.mockResolvedValue({ data: undefined, error: { status: 409 }, response: { status: 409 } });
       mocks.get.mockResolvedValue({ data: undefined, response: { status: 500 } });
 
-      const result = await detail.changeStatus("ship", null);
+      const result = await detail.changeStatus("ship", null, null, PICKING);
 
       expect(result.status).toBe("conflict");
       expect(detail.order.value?.version).toBe(2);
@@ -457,7 +489,7 @@ describe("useOrderDetail", () => {
         response: { status: 422 },
       });
 
-      const result = await detail.changeStatus("ship", "x");
+      const result = await detail.changeStatus("ship", "x", null, PICKING);
 
       expect(result).toEqual({ status: "invalid", fields: { note: "Notatka może mieć najwyżej 500 znaków." }, message: null });
     });
@@ -469,20 +501,20 @@ describe("useOrderDetail", () => {
         error: { violations: [{ propertyPath: "transition", title: "Nieznane przejście." }] },
         response: { status: 422 },
       });
-      expect(await detail.changeStatus("ship", null)).toEqual({ status: "invalid", fields: {}, message: "Nieznane przejście." });
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "invalid", fields: {}, message: "Nieznane przejście." });
 
       mocks.post.mockResolvedValueOnce({ data: undefined, error: { detail: "Odrzucone." }, response: { status: 422 } });
-      expect(await detail.changeStatus("ship", null)).toEqual({ status: "invalid", fields: {}, message: "Odrzucone." });
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "invalid", fields: {}, message: "Odrzucone." });
 
       mocks.post.mockResolvedValueOnce({ data: undefined, response: { status: 422 } });
-      expect(await detail.changeStatus("ship", null)).toEqual({ status: "invalid", fields: {}, message: "API odrzuciło zmianę statusu (HTTP 422)." });
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "invalid", fields: {}, message: "API odrzuciło zmianę statusu (HTTP 422)." });
     });
 
     it("reports a 403 in the dialog and keeps the order", async () => {
       const detail = await start(order());
       mocks.post.mockResolvedValue({ data: undefined, response: { status: 403 } });
 
-      const result = await detail.changeStatus("ship", null);
+      const result = await detail.changeStatus("ship", null, null, PICKING);
 
       expect(result).toEqual({ status: "failed", message: "Nie masz uprawnień do tej zmiany." });
       expect(detail.order.value?.version).toBe(2);
@@ -493,16 +525,16 @@ describe("useOrderDetail", () => {
       const detail = await start(order());
       mocks.post.mockResolvedValue({ data: undefined, response: { status: 404 } });
 
-      expect(await detail.changeStatus("ship", null)).toEqual({ status: "failed", message: "Nie znaleźliśmy zamówienia." });
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "failed", message: "Nie znaleźliśmy zamówienia." });
     });
 
     it("reports another status and a lost connection", async () => {
       const detail = await start(order());
       mocks.post.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
-      expect(await detail.changeStatus("ship", null)).toEqual({ status: "failed", message: "Nie udało się zmienić statusu zamówienia (HTTP 503)." });
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "failed", message: "Nie udało się zmienić statusu zamówienia (HTTP 503)." });
 
       mocks.post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-      expect(await detail.changeStatus("ship", null)).toEqual({
+      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({
         status: "failed",
         message: "Nie udało się zmienić statusu zamówienia. Sprawdź połączenie z API.",
       });
@@ -734,10 +766,10 @@ describe("useOrderDetail", () => {
       mocks.post.mockResolvedValue({ data: order({ status: "returned", version: 5, canRestockReturn: false }), response: { status: 200 } });
 
       expect(detail.canRestockReturn.value).toBe(true);
-      expect(await detail.restockReturn(LINES, "  ")).toEqual({ status: "saved" });
+      expect(await detail.restockReturn(LINES, "  ", "w-2")).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: "/api/v1/admin/orders/{orderId}/return-restock",
-        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, note: null, lines: LINES } },
+        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, warehouseId: "w-2", note: null, lines: LINES } },
       });
       expect(detail.canRestockReturn.value).toBe(false);
     });
@@ -745,7 +777,7 @@ describe("useOrderDetail", () => {
     it("does not send when the API does not allow the restock", async () => {
       const detail = await start(order({ status: "returned", canRestockReturn: false }));
 
-      expect((await detail.restockReturn(LINES, null)).status).toBe("failed");
+      expect((await detail.restockReturn(LINES, null, "w-2")).status).toBe("failed");
       expect(mocks.post).not.toHaveBeenCalled();
     });
   });
@@ -761,12 +793,12 @@ describe("useOrderDetail", () => {
       const detail = await start(shipped());
       mocks.post.mockResolvedValue({ data: order({ status: "returned", version: 4, allowedTransitions: [] }), response: { status: 200 } });
 
-      await detail.changeStatus("return", "Klient odesłał jedną parę", null, LINES);
-      expect(posted().options.body).toEqual({ transition: "return", version: 3, note: "Klient odesłał jedną parę", trackingNumber: null, lines: LINES });
+      await detail.changeStatus("return", "Klient odesłał jedną parę", null, null, LINES);
+      expect(posted().options.body).toEqual({ transition: "return", version: 3, note: "Klient odesłał jedną parę", trackingNumber: null, picking: null, lines: LINES });
 
       detail.order.value = shipped();
-      await detail.changeStatus("deliver", null, null, LINES);
-      expect(posted(1).options.body).toEqual({ transition: "deliver", version: 3, note: null, trackingNumber: null, lines: null });
+      await detail.changeStatus("deliver", null, null, null, LINES);
+      expect(posted(1).options.body).toEqual({ transition: "deliver", version: 3, note: null, trackingNumber: null, picking: null, lines: null });
     });
 
     it("puts a 422 at a line at the field of that line and one at the list in the message", async () => {
@@ -782,7 +814,7 @@ describe("useOrderDetail", () => {
         response: { status: 422 },
       });
 
-      expect(await detail.changeStatus("return", "Zwrot", null, LINES)).toEqual({
+      expect(await detail.changeStatus("return", "Zwrot", null, null, LINES)).toEqual({
         status: "invalid",
         fields: { "lines[1].quantity": "Podaj liczbę sztuk od 0 do ilości z zamówienia." },
         message: "Zwróć co najmniej jedną sztukę.",
@@ -844,8 +876,8 @@ describe("useOrderDetail", () => {
     });
 
     it.each([
-      ["a note while a change of the status is saved", (detail: Detail) => detail.changeStatus("ship", null), (detail: Detail) => detail.addNote("x")],
-      ["a change of the status while a note is saved", (detail: Detail) => detail.addNote("x"), (detail: Detail) => detail.changeStatus("ship", null)],
+      ["a note while a change of the status is saved", (detail: Detail) => detail.changeStatus("ship", null, null, PICKING), (detail: Detail) => detail.addNote("x")],
+      ["a change of the status while a note is saved", (detail: Detail) => detail.addNote("x"), (detail: Detail) => detail.changeStatus("ship", null, null, PICKING)],
     ])("does not send %s, so the older answer cannot replace the newer timeline", async (_, first, second) => {
       const detail = await start(order());
       let answer!: () => void;

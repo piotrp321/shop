@@ -1,0 +1,7 @@
+verdict: NO MEASUREMENT: 16 catch-up writes (sent later than the stall tolerance after their time, in a series): the rate was not kept
+sample 40 variants; changes made 7302 (3702 prices, 3600 receipts, 40.57/s), sent 7302, refused 0, unanswered 0, dropped 0, late 0
+send lag of the open model: p50 1 ms, p95 3 ms, p99 9 ms, p99.9 311 ms, max 482 ms (error threshold of the generator 1000 ms); buckets le_1 4991, le_5 2089, le_20 82, le_100 22, le_1000 16, gt_1000 0
+freshness:
+freshness of the price: 98 samples, p50 5288 ms, p95 8438 ms, p99 9542 ms, max 9918 ms, timeouts 0
+freshness of the availability: 4 samples, p50 8157 ms, p95 8833 ms, max 8883 ms, timeouts 0
+consistency: 0 mismatches (0 price, 0 availability), 0 variants checked against several states, consistent after 7.31 s, run errors 0

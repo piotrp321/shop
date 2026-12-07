@@ -1,10 +1,11 @@
 #!/bin/sh
 # Loads the demo data: the seeds of the modules in dependency order, then the search index, the sitemap files and the caches of the store.
-# `make seed` runs it. In prod the seeds refuse to run without --force-reset, so the script passes it there (the
-# caller decides whether wiping data is allowed).
+# `make seed` runs it. In prod the seeds refuse to run without --force-reset: the script passes it to them when the
+# caller gives it (the caller decides whether wiping data is allowed; the script never adds it itself).
 # The first failing command stops the script with its exit code.
 #
-# Usage: bin/seed-demo [--generator]
+# Usage: bin/seed-demo [--generator] [--force-reset]
+#   --force-reset  passed to every seed; required in prod, where the seeds refuse without it
 #   --generator  for bin/generate-demo, which rebuilds the index, writes the sitemap files, purges the caches and fills the read
 #                models itself at its end, and keeps the files of the photos in the bucket: the catalog seed does not
 #                wait for the index and keeps the originals, and the script ends after the seeds. The search index is
@@ -14,19 +15,17 @@ set -eu
 console="$(dirname "$0")/console"
 
 generator=""
-case "${1:-}" in
-  "") ;;
-  --generator) generator="--generator" ;;
-  *)
-    echo "Usage: $0 [--generator]" >&2
-    exit 2
-    ;;
-esac
-
 force_reset=""
-if [ "${APP_ENV:-}" = "prod" ]; then
-  force_reset="--force-reset"
-fi
+for argument in "$@"; do
+  case "$argument" in
+    --generator) generator="--generator" ;;
+    --force-reset) force_reset="--force-reset" ;;
+    *)
+      echo "Usage: $0 [--generator] [--force-reset]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 # Resets the catalog and loads the demo products; waits (60 s) until the worker has indexed every product.
 # Then the prices, the delivery methods, the payment simulator transactions and the payments; the seeds of the orders

@@ -61,7 +61,7 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
     public function testTheNoteOfAStatusChangeIsRefused(string $note): void
     {
         foreach (['ship', 'cancel'] as $transition) {
-            self::assertSame([['note', 'Notatka zawiera niedozwolone znaki.']], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, null, null)), $transition);
+            self::assertSame([['note', 'Notatka zawiera niedozwolone znaki.']], $this->violations(self::request($transition, 2, $note, null)), $transition);
         }
     }
 
@@ -75,10 +75,10 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
     {
         foreach (['cancel', 'return'] as $transition) {
             foreach (["\u{00A0}", "\u{00A0} \u{3000}\u{2003}"] as $note) {
-                self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, null, null)), $transition);
+                self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(self::request($transition, 2, $note, null)), $transition);
             }
         }
-        self::assertSame([], $this->violations(new ChangeOrderStatusRequest('ship', 2, "\u{00A0}", null, null)));
+        self::assertSame([], $this->violations(self::request('ship', 2, "\u{00A0}", null)));
         self::assertSame([], $this->violations(new CompleteRefundRequest(3, "\u{00A0}")));
     }
 
@@ -98,9 +98,9 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
     public function testANoteWithoutAVisibleCharacterIsNoNote(string $note): void
     {
         foreach (['cancel', 'return'] as $transition) {
-            self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, null, null)), $transition);
+            self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(self::request($transition, 2, $note, null)), $transition);
         }
-        self::assertSame([], $this->violations(new ChangeOrderStatusRequest('ship', 2, $note, null, null)));
+        self::assertSame([], $this->violations(self::request('ship', 2, $note, null)));
         self::assertSame([], $this->violations(new CompleteRefundRequest(3, $note)));
     }
 
@@ -158,9 +158,9 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
     {
         $edges = "\u{00A0}\u{3000}\u{200B}";
 
-        self::assertSame([], $this->violations(new ChangeOrderStatusRequest('cancel', 2, $edges.str_repeat('ż', 500).$edges, null, null)));
+        self::assertSame([], $this->violations(self::request('cancel', 2, $edges.str_repeat('ż', 500).$edges, null)));
         self::assertSame([], $this->violations(new CompleteRefundRequest(3, $edges.str_repeat('ż', 500).$edges)));
-        self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(new ChangeOrderStatusRequest('cancel', 2, $edges.str_repeat('ż', 501).$edges, null, null)));
+        self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(self::request('cancel', 2, $edges.str_repeat('ż', 501).$edges, null)));
         self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(new CompleteRefundRequest(3, $edges.str_repeat('ż', 501).$edges)));
     }
 
@@ -229,5 +229,16 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
         $fields += ['fullName' => 'Jan Kowalski', 'phone' => '600100200', 'street' => 'Długa 1', 'postalCode' => '00-950', 'city' => 'Warszawa'];
 
         return new PlaceCustomerOrderRequest($fields['fullName'], $fields['phone'], $fields['street'], $fields['postalCode'], $fields['city'], 1000, '0192f0c4-7c1a-7c4e-9a6e-00000000de10', [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-00000000a001', 'quantity' => 1]]);
+    }
+
+    /**
+     * A change of the status with a picking plan of one unit for a shipment and none for another transition, and the
+     * whole order for a return, so the plan and the lines are valid and only the field under test can be wrong.
+     */
+    private static function request(string $transition, int $version, mixed $note, mixed $trackingNumber): ChangeOrderStatusRequest
+    {
+        $picking = 'ship' === $transition ? [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'warehouseId' => '0193a000-0000-7000-8000-000000000001', 'quantity' => 1]] : null;
+
+        return new ChangeOrderStatusRequest($transition, $version, $note, $trackingNumber, $picking, null);
     }
 }

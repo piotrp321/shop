@@ -8,6 +8,7 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\CompleteRefund;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -143,7 +144,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
         self::assertSame($whenPaid, $this->getJson($this->path($orderId), self::staff($roles))['allowedTransitions']);
 
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
 
         self::assertSame($whenShipped, $this->getJson($this->path($orderId), self::staff($roles))['allowedTransitions']);
     }
@@ -180,7 +181,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
     public function testACompletedRefundShowsItsCompletionAndCanNoLongerBeCompleted(): void
     {
         [$orderId] = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Paczka wróciła', 'kc-staff-1', 'anna'));
         $this->dispatch(new CompleteRefund($orderId, 4, 'Przelew wysłany', 'kc-staff-2', 'bartek'));
         $this->connection->executeStatement("UPDATE ordering_order SET refund_due_at = now() - interval '1 day' WHERE id = ?", [$orderId]);

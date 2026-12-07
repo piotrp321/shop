@@ -33,6 +33,7 @@ use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\OriginalImages;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -75,6 +76,8 @@ final readonly class InputContractFixtures
             'productEdit' => $this->productEdit(),
             'indexedProduct' => $this->indexedProduct(),
             'variant' => $this->variant(),
+            // A warehouse at version 1 besides the main one.
+            'warehouse' => ['id' => $this->warehouse()],
             'category' => ['id' => $this->category()->id()->toString()],
             'categoryRedirect' => ['path' => $this->categoryRedirect()],
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],
@@ -86,7 +89,7 @@ final readonly class InputContractFixtures
             'customerCheckout' => $this->checkout(TestTokenFactory::CUSTOMER_ID),
             'guestOrder' => $this->guestOrder(),
             'customerOrder' => ['orderId' => OrderingFixture::order($this->entityManager->getConnection(), customerId: TestTokenFactory::CUSTOMER_ID)],
-            'paidOrder' => ['orderId' => $this->paidOrder()],
+            'paidOrder' => $this->paidOrderToShip(),
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
@@ -202,6 +205,17 @@ final readonly class InputContractFixtures
         return ['variantId' => $variantId, 'productId' => $productId];
     }
 
+    private function warehouse(): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-WAW', 'Magazyn testowy', 2, 1)",
+            [$id],
+        );
+
+        return $id;
+    }
+
     /**
      * A new empty root category, at version 1.
      */
@@ -307,6 +321,20 @@ final readonly class InputContractFixtures
     }
 
     /**
+     * A paid order and the variant of its one unit, which waits in the main warehouse: what the picking plan of a
+     * shipment names (docs/features/warehouses/spec.md, R6).
+     *
+     * @return array{orderId: string, variantId: string}
+     */
+    private function paidOrderToShip(): array
+    {
+        $orderId = $this->paidOrder();
+        [$picked] = PickingPlans::of($this->container(), $orderId);
+
+        return ['orderId' => $orderId, 'variantId' => $picked->variantId];
+    }
+
+    /**
      * A paid order cancelled by a staff member, with its refund pending (version 3).
      */
     private function cancelledOrder(): string
@@ -324,7 +352,7 @@ final readonly class InputContractFixtures
     private function shippedOrder(): string
     {
         $orderId = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of($this->container(), $orderId)));
         $this->entityManager->clear();
 
         return $orderId;

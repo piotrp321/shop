@@ -13,9 +13,14 @@ const ALLOWED = {
   manageShopSettings: ["admin"],
   changePrices: ["admin"],
   changeStock: ["admin", "warehouse"],
+  manageWarehouses: ["admin", "warehouse"],
   viewOrders: ["admin", "support", "warehouse"],
   completeRefunds: ["admin", "support"],
+  exportProducts: ["admin", "marketing", "support", "warehouse"],
+  exportPrices: ["admin", "marketing", "support", "warehouse"],
+  exportStock: ["admin", "marketing", "support", "warehouse"],
   exportOrders: ["admin", "support"],
+  viewAllExports: ["admin"],
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
@@ -35,11 +40,19 @@ export const canManageDelivery = (staff: StaffMe | null): boolean => allows(staf
 export const canManageShopSettings = (staff: StaffMe | null): boolean => allows(staff, "manageShopSettings");
 export const canChangePrices = (staff: StaffMe | null): boolean => allows(staff, "changePrices");
 export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, "changeStock");
+/** „Dodaj magazyn” and „Edytuj” of the warehouses (docs/features/warehouses/spec.md, P1); every staff member reads the list. */
+export const canManageWarehouses = (staff: StaffMe | null): boolean => allows(staff, "manageWarehouses");
 export const canViewOrders = (staff: StaffMe | null): boolean => allows(staff, "viewOrders");
 /** The menu item „Zwroty do wykonania” is theirs. */
 export const canCompleteRefunds = (staff: StaffMe | null): boolean => allows(staff, "completeRefunds");
-/** „Eksportuj CSV” of the list of orders (docs/features/admin-tools/spec.md, X2). */
+/** „Eksportuj CSV” of a list (docs/features/csv-transfer/spec.md, U2): products, prices and stock for every role. */
+export const canExportProducts = (staff: StaffMe | null): boolean => allows(staff, "exportProducts");
+export const canExportPrices = (staff: StaffMe | null): boolean => allows(staff, "exportPrices");
+export const canExportStock = (staff: StaffMe | null): boolean => allows(staff, "exportStock");
+/** The orders hold personal data: admin and support only. */
 export const canExportOrders = (staff: StaffMe | null): boolean => allows(staff, "exportOrders");
+/** The filter „Autor” of „Eksporty”: the administrator sees the jobs of everyone, the others only their own. */
+export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
 /** The invoices: their list, cards and actions, and the section „Faktury” of an order (docs/features/invoicing/spec.md, F16). */

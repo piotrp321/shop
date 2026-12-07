@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Catalog;
 use App\Catalog\Application\Query\ListVariantIdentities;
 use App\Catalog\Application\Query\VariantIdentity;
 use App\Catalog\Domain\Product\IdentityText;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Integration\Cart\CartFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -156,7 +157,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     {
         $id = $this->publishedWith($field, $text);
         if ($inStock) {
-            $this->api('POST', '/api/v1/admin/variants/'.$this->variant($id, 0).'/stock/receipts', ['quantity' => 5, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
+            $this->api('POST', '/api/v1/admin/variants/'.$this->variant($id, 0).'/stock/receipts', ['warehouseId' => Warehouse::MAIN_ID, 'quantity' => 5, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
             self::assertResponseStatusCodeSame(201);
         }
         $view = $this->api('GET', '/api/v1/admin/products/'.$id);
@@ -207,7 +208,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     {
         $id = $this->publishedWith($field, $stored);
         if ($inStock) {
-            $this->api('POST', '/api/v1/admin/variants/'.$this->variant($id, 0).'/stock/receipts', ['quantity' => 24, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
+            $this->api('POST', '/api/v1/admin/variants/'.$this->variant($id, 0).'/stock/receipts', ['warehouseId' => Warehouse::MAIN_ID, 'quantity' => 24, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
             self::assertResponseStatusCodeSame(201);
         }
         $view = $this->api('GET', '/api/v1/admin/products/'.$id);
@@ -530,7 +531,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $this->entityManager->clear();
         $kept = $this->variant($id, 0);
         $inStock = $this->variant($id, 2);
-        $receipt = $this->api('POST', '/api/v1/admin/variants/'.$inStock.'/stock/receipts', ['quantity' => 5, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
+        $receipt = $this->api('POST', '/api/v1/admin/variants/'.$inStock.'/stock/receipts', ['warehouseId' => Warehouse::MAIN_ID, 'quantity' => 5, 'note' => null], server: ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()]);
         self::assertResponseStatusCodeSame(201);
         $view = $this->api('GET', '/api/v1/admin/products/'.$id);
 
@@ -544,7 +545,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $this->api('PUT', '/api/v1/admin/products/'.$id, $this->editBody($view, ['variants' => $first]));
         $this->assertProblem(409, 'variant-in-use');
 
-        $this->api('POST', '/api/v1/admin/variants/'.$inStock.'/stock/corrections', ['physical' => 0, 'version' => $receipt['version'], 'reason' => 'other', 'note' => 'Powtórzony wariant']);
+        $this->api('POST', '/api/v1/admin/variants/'.$inStock.'/stock/corrections', ['warehouseId' => Warehouse::MAIN_ID, 'physical' => 0, 'version' => $receipt['version'], 'reason' => 'other', 'note' => 'Powtórzony wariant']);
         self::assertResponseStatusCodeSame(200);
         $this->api('PUT', '/api/v1/admin/products/'.$id, $this->editBody($view, ['variants' => $first]));
 

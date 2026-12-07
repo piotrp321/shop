@@ -40,6 +40,7 @@ Adresy przy domyślnych portach:
 | http://localhost:8000/health | API (`/health`) | `API_PORT` |
 | http://localhost:8080 | Keycloak | `KEYCLOAK_PORT` |
 | http://localhost:8081 | imgproxy (adresy zdjęć podpisuje API) | `IMGPROXY_PORT` |
+| http://localhost:3900 | Garage S3 (pobieranie eksportów CSV przez podpisane adresy z API) | `FILES_PORT` |
 | http://localhost:8025 | Mailpit (e-maile z Keycloak i potwierdzenia zamówień z API) | `MAILPIT_PORT` |
 | http://localhost:15672 | RabbitMQ, panel zarządzania | `RABBITMQ_MANAGEMENT_PORT` |
 
@@ -60,6 +61,7 @@ ADMIN_PORT=5273
 API_PORT=8100
 KEYCLOAK_PORT=8180
 IMGPROXY_PORT=8181
+FILES_PORT=4000
 MAILPIT_PORT=8125
 RABBITMQ_MANAGEMENT_PORT=15772
 ```

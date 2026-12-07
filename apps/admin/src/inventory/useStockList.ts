@@ -4,8 +4,8 @@ import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type SortOption, sortParam 
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import type { CategoryLookup } from "@/products/useProductList";
-import { type CorrectStockRequest, requestCorrection, requestReceipt, type StockChange } from "./stockChange";
-import { exportStock, fetchStockPage, type ListedStock, type StockLevelFilter, type StockListItem, stockRows } from "./stockPage";
+import { type CorrectionInput, type ReceiptInput, requestCorrection, requestReceipt, type StockChange } from "./stockChange";
+import { fetchStockPage, type ListedStock, type StockLevelFilter, type StockListItem, stockExportFilters, stockRows } from "./stockPage";
 
 export { type ChangeField, CONFLICT_MESSAGE, type StockChange } from "./stockChange";
 export type { StockListItem, StockRow } from "./stockPage";
@@ -150,7 +150,7 @@ export function useStockList(categories?: CategoryLookup) {
   }
 
   /** A receipt of one variant; see `requestReceipt`. A reused key (409) reloads the page shown. */
-  function receiveStock(variantId: string, input: { quantity: number; note: string | null; key: string }): Promise<StockChange> {
+  function receiveStock(variantId: string, input: ReceiptInput): Promise<StockChange> {
     return requestReceipt(variantId, input, { save: saveStock, refresh: pager.refresh });
   }
 
@@ -161,7 +161,7 @@ export function useStockList(categories?: CategoryLookup) {
    */
   function correctStock(
     variantId: string,
-    input: { physical: number; reason: CorrectStockRequest["reason"]; note: string | null; version: number | null },
+    input: CorrectionInput,
   ): Promise<StockChange> {
     return requestCorrection(variantId, input, {
       save: saveStock,
@@ -205,6 +205,6 @@ export function useStockList(categories?: CategoryLookup) {
     retry: pager.retry,
     receiveStock,
     correctStock,
-    exportCsv: () => exportStock(query.value),
+    exportFilters: () => stockExportFilters(query.value),
   };
 }

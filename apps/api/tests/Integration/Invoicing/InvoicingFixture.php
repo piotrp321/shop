@@ -90,7 +90,7 @@ final class InvoicingFixture
             }
         }
 
-        return new ChangeOrderStatus($orderId, StaffTransition::Return, OrderingFixture::count($connection, 'SELECT version FROM ordering_order WHERE id = ?', [$orderId]), 'Zwrot od klienta', 'kc-staff-1', 'anna', null, $lines);
+        return new ChangeOrderStatus($orderId, StaffTransition::Return, OrderingFixture::count($connection, 'SELECT version FROM ordering_order WHERE id = ?', [$orderId]), 'Zwrot od klienta', 'kc-staff-1', 'anna', returnLines: $lines);
     }
 
     /**

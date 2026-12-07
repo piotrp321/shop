@@ -10,6 +10,7 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Command\ReceiveStock;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Catalog\SyncStockRecordsOnProductChange;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -56,7 +57,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
     public function testAReceiptBeforeTheEventKeepsItsStockAndItsHistoryAndGetsTheProduct(): void
     {
         [$productId, [$green, $orange]] = $this->product(['zielony', 'pomarańczowy']);
-        $this->commandBus()->dispatch(ReceiveStock::bySeed($green, 7, 'delivery-'.Uuid::v7()->toRfc4122()));
+        $this->commandBus()->dispatch(ReceiveStock::bySeed($green, Warehouse::MAIN_ID, 7, 'delivery-'.Uuid::v7()->toRfc4122()));
         self::assertSame([[$green, null, 7, 0, 1]], $this->records([$green]));
 
         $this->consume(new ProductCreated($productId, new \DateTimeImmutable()));
@@ -92,14 +93,21 @@ final class StockRecordsOfProductsTest extends KernelTestCase
         $this->connection->executeStatement('UPDATE inventory_stock_item SET version = 2 WHERE variant_id = ?', [$empty]);
         $this->movement($empty, 3);
         $this->movement($empty, -3);
+        // A correction to 0 leaves the row of its warehouse with 0.
+        $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, 0)', [$empty, Warehouse::MAIN_ID]);
         $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 4, version = 1 WHERE variant_id = ?', [$stocked]);
         $this->movement($stocked, 4);
+        $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, 4)', [$stocked, Warehouse::MAIN_ID]);
         $this->connection->executeStatement('DELETE FROM catalog_product_variant WHERE id IN (?, ?)', [$empty, $stocked]);
 
         $this->consume(new ProductChanged($productId, 'kajak', new \DateTimeImmutable()));
 
         self::assertSame([[$kept, $productId, 0, 0, 0], [$stocked, $productId, 4, 0, 1]], $this->recordsSortedLike([$kept, $stocked]));
         self::assertSame([], $this->records([$empty]));
+        self::assertSame([[$stocked, 4]], array_map(
+            static fn (array $row): array => [$row['variant_id'], $row['physical']],
+            $this->connection->fetchAllAssociative('SELECT variant_id, physical FROM inventory_warehouse_stock WHERE variant_id IN (?, ?)', [$empty, $stocked]),
+        ), 'the warehouse rows of a removed record go with it');
         self::assertSame(2, $this->movements([$empty]));
         self::assertSame(1, $this->movements([$stocked]));
     }

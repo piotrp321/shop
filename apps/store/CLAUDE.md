@@ -18,6 +18,21 @@ jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej
 `next+16.5.0.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
 i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
+## Cache stron (decyzja)
+
+Docelowy cache stron to wariant B: HTML wyłącznie w Varnishu, RSC renderowane przy każdym żądaniu, bez cache stron
+w sklepie (`docs/adr/storefront-framework.md`, `docs/features/frontend-cache/spec.md`). Wdrożenie jest osobnym
+zadaniem; do niego działa ISR w Redisie cache opisany niżej: utrzymuj go i poprawiaj, ale nie rozbudowuj.
+Bez wyraźnej zgody właściciela nie wprowadzaj:
+- ISR w Redisie ani innego wspólnego cache stron;
+- Cache Components (`use cache`, `cacheComponents`);
+- drugiej warstwy cache stron obok Varnisha;
+- własnego handlera cache (`cacheHandler`, `cacheHandlers`) ani biblioteki cache dla Next;
+- nowej łatki Next.js.
+
+Nie zaczynaj też bez tej zgody benchmarku ani researchu takich wariantów. Istniejące `cache-handler.mjs`
+i `next+16.5.0.patch` znikają z wdrożeniem B.
+
 ## Nagłówki bezpieczeństwa
 
 - `next.config.ts` (`headers()`, źródło `/:path*`, czyli każda trasa, także handlery API sklepu i `/_next/`) dodaje

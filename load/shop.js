@@ -42,6 +42,7 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { number, text, apiUrl } from './lib/config.js';
+import { MAIN_WAREHOUSE_ID } from './lib/warehouses.js';
 import { categoryFacets, discover, pick, pickWeighted } from './lib/data.js';
 import { cart, category, checkout, PAGE_FLOWS, product, search } from './lib/flows.js';
 import { apiParams, PanelSession } from './lib/admin.js';
@@ -423,7 +424,7 @@ function receipt(variant) {
   receipts += 1;
   const res = http.post(
     `${apiUrl}/api/v1/admin/variants/${variant.variantId}/stock/receipts`,
-    JSON.stringify({ quantity: 1, note: null }),
+    JSON.stringify({ warehouseId: MAIN_WAREHOUSE_ID, quantity: 1, note: null }),
     params('receipt', 'write', { Authorization: authorization(), 'Content-Type': 'application/json', 'Idempotency-Key': `load-${exec.vu.idInTest}-${receipts}-${Date.now()}` }),
   );
   record(res, tagsOf('receipt', 'write'));

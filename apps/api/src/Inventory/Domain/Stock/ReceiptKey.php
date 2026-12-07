@@ -6,7 +6,7 @@ namespace App\Inventory\Domain\Stock;
 
 /**
  * The idempotency key of a receipt, chosen by its sender (the `Idempotency-Key` of the panel, `seed:<variantId>` of
- * the demo data, `opening:<variantId>` of the demo data generator, `return:<orderId>:<variantId>` of the restock of a returned order). A key belongs to one receipt
+ * the demo data, `opening:<variantId>[:<code>]` of the demo data generator, `return:<orderId>:<variantId>` of the restock of a returned order). A key belongs to one receipt
  * forever, whatever the variant, so the prefixes of the keys the server makes are refused from a client: a client
  * key taken first would block the receipt of the server for good.
  */

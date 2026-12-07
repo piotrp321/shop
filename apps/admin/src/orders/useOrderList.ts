@@ -1,7 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components, operations } from "@/api/schema";
-import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
@@ -290,14 +290,13 @@ export function useOrderList() {
     url.clear();
   }
 
-  /** The CSV file of the list with the search, the filters and the order it has now (docs/features/admin-tools/spec.md, X1, X5). */
-  function exportCsv(): Promise<CsvExportResult> {
-    const query = filterQuery(url.query.value);
-    return requestCsv(() => getApiClient().GET("/api/v1/admin/orders/export", { params: { query }, parseAs: "blob" }));
+  /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters(filterQuery(url.query.value));
   }
 
   return {
-    exportCsv,
+    exportFilters: filtersOfExport,
     search,
     searchHint,
     placedFromField,

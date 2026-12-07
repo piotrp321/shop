@@ -36,10 +36,13 @@ final class TextFieldExceptions
             ['field' => 'variants[].ean', 'operations' => $products, 'reason' => 'a format of digits with the check digit of GS1 and its own trimming; T1 on the value as it came, then T2, then the format (docs/features/product-data/spec.md)'],
             ['field' => 'code', 'operations' => ['POST /api/v1/admin/products'], 'reason' => 'the closed alphabet of the SKU (A-Z, 0-9 and - _ . /) with its own trimming and capitals; T1 on the value as it came, then T2, then the format (docs/features/csv-transfer/spec.md, K1)'],
             ['field' => 'code', 'operations' => ['POST /api/v1/admin/discount-codes'], 'reason' => 'a format with its own trimming (docs/features/discount-codes/spec.md)'],
+            ['field' => 'code', 'operations' => ['POST /api/v1/admin/warehouses'], 'reason' => $closed],
             ['field' => 'trackingNumber', 'operations' => ['POST /api/v1/admin/orders/{orderId}/status-changes', 'PUT /api/v1/admin/orders/{orderId}/tracking-number'], 'reason' => 'a format with its own trimming (docs/features/order-management/spec.md)'],
             ['field' => 'trackingUrlTemplate', 'operations' => $deliveryMethods, 'reason' => 'a format with its own trimming (docs/features/delivery/spec.md)'],
             ['field' => 'discountCode', 'operations' => ['POST /api/v1/orders', 'POST /api/v1/me/orders'], 'reason' => 'a text empty by T3 places the order without a code and a wrong code is the rejection of the code, not an error of the input'],
             ['field' => 'query q', 'operations' => ['GET /api/v1/admin/invoices'], 'reason' => 'a closed format, never a fragment: the whole number of a document, of an order or a NIP; T1 on the value as it came, then T2, then the format (docs/features/invoicing/spec.md, F14)'],
+            ['field' => 'type', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => $closed.' (the registry of the export types; an unknown one is a 422 at `type`)'],
+            ['field' => 'filters.*', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => 'the list query parameters of the grid, each checked by the rules and the messages of the grid\'s list (its phrase `q` by the rule of texts, docs/features/csv-transfer/spec.md, E1); an unknown name or a value that is not a text is a 422 at `filters.<name>`'],
             ['field' => '.*', 'operations' => ['POST /api/v1/payments/webhooks/{provider}'], 'reason' => 'the body of a payment provider, in the format of the provider and verified by its signature before it is read: the adapter takes only identifiers, a status or a type, a currency code, an amount and a time from it, each strictly typed, and no text typed by people (docs/features/payment/spec.md)'],
         ];
     }

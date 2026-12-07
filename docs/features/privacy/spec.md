@@ -71,5 +71,8 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   dostępu gościa). Eksport danych i usuwanie na żądanie przed upływem okresu nie są
   częścią tej funkcji.
 - Wiadomości outboxa i powiadomień niosą tylko identyfikatory, bez danych osobowych.
+- Pliki eksportów CSV panelu (`docs/features/csv-transfer/spec.md`, R4) nie podlegają tej retencji: plik z zamówieniem
+  sprzed anonimizacji zostaje w prywatnym buckecie do wygaśnięcia zadania (rok) albo ręcznego usunięcia i wychodzi
+  tylko przez API dla autora albo administratora z uprawnieniem do eksportu tej listy.
 - Notatki personelu w historii zamówienia (zmiana statusu, zwrot) i nazwisko pracownika zostają: to tekst personelu,
   nie dane odwiedzającego, a panel nie prosi w nich o dane klienta.

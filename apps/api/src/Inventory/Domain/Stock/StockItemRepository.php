@@ -25,7 +25,20 @@ interface StockItemRepository
     public function lockMany(array $ids): array;
 
     /**
-     * Locks the stock of the variant like lockMany() and returns it as it is once locked. A variant without a stored
+     * Locks the stocks like lockMany() and reads them with their warehouses, each in the order units are taken from
+     * (priority, then code), for an operation that changes the shelf: one statement more than lockMany(). A stored
+     * stock whose warehouses do not sum up to its physical units is refused (StockInvariantViolation), never healed.
+     *
+     * @param list<VariantId> $ids
+     *
+     * @return list<StockItem> in ascending variant id
+     *
+     * @throws StockInvariantViolation
+     */
+    public function lockManyWithWarehouses(array $ids): array;
+
+    /**
+     * Locks the stock of the variant like lockManyWithWarehouses() and returns it as it is once locked. A variant without a stored
      * stock gets one first, with nothing on the shelf at version 0 (INSERT … ON CONFLICT DO NOTHING): a transaction
      * creating the same stock waits for this one to end, then locks the stock this one left. Version 0 means a stock
      * no change was ever saved for: created by this transaction, or an empty stock stored earlier (the demo data
@@ -52,8 +65,8 @@ interface StockItemRepository
     public function findMany(array $ids): array;
 
     /**
-     * Writes a stock locked by lockMany() in this transaction with the version of the stock, and appends its unsaved
-     * movements. Its StockLevelChanged, if any, is published in the same transaction. A stock without unsaved movements
+     * Writes a stock locked by lockMany() or lockManyWithWarehouses() in this transaction with the version of the
+     * stock, the units of the warehouses it changed, and appends its unsaved movements. Its StockLevelChanged, if any, is published in the same transaction. A stock without unsaved movements
      * is unchanged and nothing is written.
      *
      * @throws ReceiptKeyReused when a receipt with the key of a receipt among the movements is already stored

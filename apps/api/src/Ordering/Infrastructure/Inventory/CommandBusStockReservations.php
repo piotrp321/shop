@@ -6,10 +6,12 @@ namespace App\Ordering\Infrastructure\Inventory;
 
 use App\Inventory\Application\Command\CommitReservation;
 use App\Inventory\Application\Command\InsufficientStock;
+use App\Inventory\Application\Command\PickedUnits;
 use App\Inventory\Application\Command\ReleaseReservation;
 use App\Inventory\Application\Command\ReserveStock;
 use App\Inventory\Application\Command\ReserveStockLine;
 use App\Ordering\Application\Port\CartLineToOrder;
+use App\Ordering\Application\Port\PickedQuantity;
 use App\Ordering\Application\Port\StockReservations;
 use App\Ordering\Domain\InsufficientStockForOrder;
 use App\Ordering\Domain\OrderId;
@@ -21,8 +23,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * dispatched inside the transaction of PlaceOrder (nested). Inventory reserves all lines or none; its shortage
  * becomes InsufficientStockForOrder, thrown on so the whole placement rolls back. The number of units is not passed
  * on. The release (ReleaseReservation, nested in the transaction of ExpireUnpaidOrder and of a cancellation by staff)
- * and the commit (CommitReservation, nested in the transaction of a shipment) pass every failure on as it is
- * (ReservationNotFound, ReservationStateConflict, a lost connection).
+ * and the commit (CommitReservation with the picking plan, nested in the transaction of a shipment) pass every
+ * failure on as it is (PickingPlanChanged, a 409 of Inventory; ReservationNotFound, ReservationStateConflict, a lost
+ * connection).
  */
 final readonly class CommandBusStockReservations implements StockReservations
 {
@@ -49,8 +52,11 @@ final readonly class CommandBusStockReservations implements StockReservations
         $this->commandBus->dispatch(new ReleaseReservation($orderId->toString()));
     }
 
-    public function commit(OrderId $orderId): void
+    public function commit(OrderId $orderId, array $picking): void
     {
-        $this->commandBus->dispatch(new CommitReservation($orderId->toString()));
+        $this->commandBus->dispatch(new CommitReservation(
+            $orderId->toString(),
+            array_map(static fn (PickedQuantity $units): PickedUnits => new PickedUnits($units->variantId, $units->warehouseId, $units->quantity), $picking),
+        ));
     }
 }

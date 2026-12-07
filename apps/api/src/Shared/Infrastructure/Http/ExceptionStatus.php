@@ -8,6 +8,7 @@ use App\Shared\Domain\Exception\Conflict;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
 use App\Shared\Domain\Exception\ProblemException;
+use App\Shared\Domain\Exception\TooManyRequests;
 use App\Shared\Domain\Exception\Unavailable;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,6 +43,7 @@ final class ExceptionStatus
         NotFound::class => Response::HTTP_NOT_FOUND,
         Conflict::class => Response::HTTP_CONFLICT,
         InvalidInput::class => Response::HTTP_UNPROCESSABLE_ENTITY,
+        TooManyRequests::class => Response::HTTP_TOO_MANY_REQUESTS,
         Unavailable::class => Response::HTTP_SERVICE_UNAVAILABLE,
     ];
 

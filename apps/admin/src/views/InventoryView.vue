@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { canChangeStock as mayChangeStock } from "@/auth/permissions";
-import { ClipboardPen, History, PackagePlus } from "lucide-vue-next";
+import { ClipboardPen, History, PackagePlus, Warehouse } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -69,6 +70,7 @@ const rowActions = computed<RowAction[]>(() => [
         { key: "correct", label: "Korekta", icon: ClipboardPen, testid: "correct-stock" },
       ]
     : []),
+  { key: "warehouses", label: "Magazyny", icon: Warehouse, testid: "show-warehouses" },
   { key: "history", label: "Historia", icon: History, testid: "show-history" },
 ]);
 
@@ -77,6 +79,8 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
     dialogs.value?.openReceipt(row, trigger);
   } else if (key === "correct") {
     dialogs.value?.openCorrection(row, trigger);
+  } else if (key === "warehouses") {
+    dialogs.value?.openWarehouses(row, trigger);
   } else {
     dialogs.value?.openHistory(row, trigger);
   }
@@ -163,10 +167,9 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
         </template>
         <template #actions>
           <CsvExportButton
-            v-if="!forbidden"
-            :download="list.exportCsv"
-            file-name="stany.csv"
-            :total="total"
+            v-if="canExport(auth.staff, 'stock') && !forbidden"
+            type="stock"
+            :filters="list.exportFilters"
           />
         </template>
       </ListToolbar>

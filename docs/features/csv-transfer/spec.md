@@ -1,12 +1,10 @@
 # CSV-TRANSFER: asynchroniczny eksport i import CSV w panelu
 
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
-Wymagania właściciela z 2026-12-07 zastępują wcześniejsze ustalenia CSV. Dotyczy to synchronicznego eksportu
-z limitem 10 000 wierszy (`docs/features/product-csv/spec.md`, E1–E7, i `docs/features/admin-tools/spec.md`, X1–X5)
-oraz propozycji importu D1–D5 z 2026-12-06.
-
-Do czasu wdrożenia ta specyfikacja opisuje stan docelowy. Po wdrożeniu zastępuje część eksportową tamtych
-specyfikacji: `product-csv/spec.md` zostaje usunięta, a `admin-tools/spec.md` zachowuje tylko notatki.
+Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
+D1–D5 z 2026-12-06. Eksport produktów, cen, stanów i zamówień działa według tej specyfikacji; wymagania pozostałych
+gridów i importu są stanem docelowym etapów z `plan.md`. Wspólny format pliku (F1–F4) opisuje
+`docs/features/product-csv/spec.md` do etapu 8, który przenosi go tutaj.
 
 Zakres:
 - `apps/api` (Shared, Backoffice i porty modułów z gridami);
@@ -39,15 +37,10 @@ Plan prac: `plan.md`.
 - usuwanie produktów i wariantów importem;
 - import innych danych niż produkty, ceny i stany.
 
-## Stan obecny (sprawdzony w kodzie)
+## Kontekst (sprawdzony w kodzie)
 
-- **Eksport synchroniczny.** `CsvDownload::of` (`Shared/UI/Http/Csv`) buduje cały plik w żądaniu, do 10 000 wierszy
-  (`LIMIT`).
-  - Używają go: `ExportProductsController`, `ExportPricesController`, `ExportStockController`
-    i `ExportOrdersController`.
-  - Panel wywołuje eksport przyciskiem `CsvExportButton`.
-  - Format pliku (UTF-8 z BOM, `;`, CRLF, ochrona przed formułami) jest w `CsvFormat`, a strumieniowy odczyt z numerami
-    wierszy w `CsvFile`. Obie klasy zostają jako jeden mechanizm formatu (reguły F1–F4 niżej).
+- **Format pliku.** UTF-8 z BOM, `;`, CRLF i ochrona przed formułami są w `CsvFormat`, a strumieniowy odczyt
+  z numerami wierszy w `CsvFile`: jeden mechanizm formatu (reguły F1–F4 niżej).
 - **Transport `jobs`.** Ma go tylko łańcuch reindeksacji kategorii (`ReindexCategoryBatch`, partie po 500 produktów,
   zdarzenie rzadkie).
   - Konsumuje go `worker-jobs` (W1: osobny Deployment, prod 2 repliki, lokalnie 1), osobno od `worker-payments`
@@ -59,12 +52,13 @@ Plan prac: `plan.md`.
   - API używa `app.s3_client` (AsyncAws) i Flysystem (`product_images.storage`, `sitemap.storage`).
   - Buckety zakłada `garage-init`, w compose przez `infra/garage/init.sh`, w chartcie przez `files/garage-init.sh`
     (warianty `-test`).
-  - Nie ma pobierania obiektów przez API, adresów podpisanych ani retencji obiektów. Obraz to `dxflrs/garage:v2.4.0`.
+  - Pliki eksportów leżą w buckecie `exports` i wychodzą tylko adresem podpisanym (`app.s3_public_presigner`, host
+    `files.<domena>`, S1–S5). Obraz to `dxflrs/garage:v2.4.0`.
 - **Uprawnienia.**
   - Role `admin`, `support`, `warehouse` i `marketing` pochodzą z realmu `backoffice` i nie mają grup.
   - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
-  - `EXPORT_ORDERS` to `admin` i `support`. Eksport cen i stanów nie ma dziś osobnego atrybutu.
+  - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK` i `EXPORT_ORDERS` (U1, U2).
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -106,7 +100,7 @@ CSV.
 | E1 | Każdy grid z tabeli „Gridy i kolumny” ma „Eksportuj CSV”. `POST /api/v1/admin/exports` z `{type, filters}` przyjmuje filtry i wyszukiwanie grida z jego regułami i komunikatami (zły filtr to 400 albo 422 przed założeniem zadania, nieznana kategoria 404). Odpowiedź 202 zwraca zadanie. Nowy grid bez definicji eksportu nie przechodzi testu kompletności (lista tras list panelu wobec rejestru definicji). | `CreateExportEndpointTest`, `InputContractTest`, `ExportDefinitionsCompletenessTest` |
 | E2 | Plik obejmuje wszystkie rekordy pasujące do filtrów, bez limitu wierszy. Limity techniczne (rozmiar partii, czas zapytania partii, miejsce na pliki) są parametrami konfiguracji z wartościami z sekcji „Pomiar” (wyprowadzenie, bez pomiaru na `medium`). | test integracyjny eksportu większego niż jedna partia, pomiar |
 | E3 | Kolumny każdego grida są jawną definicją w kodzie modułu (nagłówek, kolejność, format wartości) i są opisane w tej specyfikacji. Eksport nie zależy od tego, które kolumny widać na ekranie. | `Export*DefinitionTest` |
-| E4 | **Spójność, PostgreSQL.** Partie czyta keyset po stabilnym, niezmiennym kluczu: sort grida, jeśli jego klucze są niezmienne (np. `placed_at, id` zamówień), w przeciwnym razie `id`. Każda partia ma granicę czasu `created_at <= started_at`, gdzie `started_at` to `now()` bazy przy pierwszej partii. Rekord utworzony po rozpoczęciu nie trafia do pliku. Zmiana istniejącego rekordu może się pojawić, jeśli partia czyta go później. Nie ma długiej transakcji, blokady tabeli ani kopii danych. | `Export*SourceTest` (rekord dodany między partiami nie trafia do pliku, zmieniony trafia raz) |
+| E4 | **Spójność, PostgreSQL.** Partie czyta keyset po stabilnym, niezmiennym kluczu: sort grida, jeśli jego klucze są niezmienne (np. `placed_at, id` zamówień), w przeciwnym razie `id`. Każda partia ma granicę czasu `created_at <= started_at`, gdzie `started_at` to `now()` bazy przy pierwszej partii. Rekord utworzony po rozpoczęciu nie trafia do pliku, z dokładnością do sekundy: kolumny czasu są `timestamp(0)`, które PostgreSQL zaokrągla, więc rekord utworzony do pół sekundy po starcie może się w pliku znaleźć. Zmiana istniejącego rekordu może się pojawić, jeśli partia czyta go później. Nie ma długiej transakcji, blokady tabeli ani kopii danych. | `Export*SourceTest` (rekord dodany między partiami nie trafia do pliku, zmieniony trafia raz) |
 | E5 | **Spójność, Elasticsearch** (produkty, ceny, stany). Point in Time otwarty przy pierwszej partii, `search_after` po kluczach sortu z dołączonym `_shard_doc`, `keep_alive` przedłużany każdą partią, PIT zamykany na końcu, przy anulowaniu i przy błędzie. Wygasły PIT albo indeks usunięty przebudową (`deletePrevious`) kończy zadanie jako nieudane z komunikatem „Eksport przerwany: migawka indeksu wygasła albo indeks został przebudowany. Uruchom eksport ponownie.”. Ceny i stany wariantów z migawki czyta partia z bazy (mogą być nowsze niż migawka). Niedostępny indeks: ponowienia transportu, potem „nieudany” (bez ścieżki awaryjnej w bazie). | `ElasticsearchExportSourceTest` na indeksie testowym |
 | E6 | Kolejność wierszy: kolejność klucza z E4 i E5. Sort po zmiennym polu nie jest gwarantowany, co właściciel zaakceptował. | test źródeł |
 | E7 | **Partia eksportu z lease** (wzór `DbalNotificationLedger`, bez blokady na czas pracy): (1) krótka transakcja blokuje wiersz zadania, sprawdza status i `next_batch`, a gdy lease innej kopii jeszcze trwa albo partia jest nieaktualna, kończy bez skutku; inaczej zapisuje `claim_token` i `claimed_until` = teraz + 240 s (mniej niż `redeliver_timeout` 300 s) i zatwierdza; (2) poza transakcją czyta rekordy stronami po 500 do rozmiaru części 8 MiB (poza ostatnią; „Pomiar”), po każdej stronie przedłuża lease warunkowym `UPDATE` przy zgodnym `claim_token` (utracony lease albo anulowanie kończy partię bez wysłania części) i wysyła część multipart pod numerem partii; (3) krótka transakcja zapisuje ETag, kursor, liczbę wierszy i `next_batch + 1` tylko przy zgodnym `claim_token` i wysyła następną partię. Część 1 zawsze zawiera BOM i nagłówek, więc eksport bez trafień daje plik z samym nagłówkiem. Ostatnia partia (źródło skończyło się przed rozmiarem części) kończy upload (`CompleteMultipartUpload`) i ustawia „zakończony”. Partia, która nie przeczytała żadnego rekordu (poprzednia część skończyła się równo z danymi), nie wysyła części, bo Garage odrzuca część 0 B, tylko kończy upload dotychczasowymi częściami. Anulowanie i usunięcie czekają najwyżej na krótką transakcję (1) albo (3), nie na partię. | `ExportBatchConcurrencyTest` (dwie kopie partii, kopia po wygaśnięciu lease, anulowanie w trakcie partii), `ExportBatchHandlerTest` |
@@ -121,16 +115,19 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 
 | Grid (`type`) | Źródło i klucz partii | Kolumny |
 |---|---|---|
-| Produkty (`products`) | ES, PIT, `id` | jak I5 (z `kod_produktu` i `slug`), wiersz na wariant |
+| Produkty (`products`) | ES, PIT, `id`; pola produktów i wariantów z bazy partią | `kod_produktu;slug;nazwa;marka;krotki_opis;opis;status;klasa_podatkowa;kategoria_glowna;kategorie_dodatkowe;parametr_1_nazwa;parametr_1_wartosc;…;parametr_30_nazwa;parametr_30_wartosc;os_1;wartosc_1;os_2;wartosc_2;sku;ean;id_produktu;id_wariantu` (I5), wiersz na wariant; produkt bez wariantów to jeden wiersz z pustymi kolumnami wariantu |
 | Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu | `sku;produkt;wariant;cena_brutto;id_wariantu` |
-| Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
-| Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`) | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
+| Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu, bez granicy czasu (rekordy stanów nie mają chwili utworzenia) | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
+| Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`); z filtrem zwrotów `refund_due_at, id` (termin się nie zmienia); granica czasu `placed_at` ≤ start zadania, „po terminie” względem startu | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
 | Klienci (`customers`) | PG, `id` klienta, granica czasu `first_order_at` (tabela nie ma `created_at`) | kolumny listy klientów i `id_klienta` |
 | Zwroty płatności (`payment_refunds`) | PG, `created_at, id` | kolumny listy zwrotów i `id_zwrotu` |
 | Promocje (`promotions`) | PG, `id` | kolumny listy promocji i `id_promocji` |
 | Kody rabatowe (`discount_codes`) | PG, `id` | kolumny listy kodów i `id_kodu` |
 | Metody dostawy (`delivery_methods`) | PG, `id` | kolumny listy metod i `id_metody` |
 | Magazyny (`warehouses`, po #684) | PG, `id` | `kod;nazwa;priorytet;id_magazynu` |
+
+Sort grida produktów, cen i stanów jest przyjmowany i nie zmienia kolejności (klucz `id`). Brak ceny albo stanu wariantu
+to puste komórki.
 
 Dokładne nagłówki gridów z opisem „kolumny listy” dopisuje do tej tabeli PR, który dodaje ich eksport (plan, etap 3).
 Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
@@ -160,7 +157,7 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | # | Wymaganie | Sprawdza |
 |---|---|---|
 | P1 | „Eksportuj CSV” na gridzie (z uprawnieniem eksportu tego typu) zakłada zadanie z bieżącymi filtrami i wyszukiwaniem z adresu listy. Komunikat „Eksport dodany do kolejki” w `aria-live` zawiera link do zakładki „Eksporty”. Przycisk ma `aria-disabled` na czas żądania. | `CsvExportButton.test.ts`, widoki gridów |
-| P2 | Zakładka „Eksporty” to grid wzorcem list panelu (kursor, stany loading, empty i error, 375 px). Kolumny: typ, autor, data, filtry, status, postęp (wiersze), liczba rekordów, akcje: pobierz, anuluj, ponów, usuń. Zadania w toku odświeżają się co kilka sekund, aż wszystkie widoczne będą zakończone. Pracownik widzi własne zadania, a administrator wszystkie (filtr „Autor”). | `ExportsView.test.ts`, `e2e/tests/csv-transfer.spec.ts` |
+| P2 | Zakładka „Eksporty” to grid wzorcem list panelu (kursor, stany loading, empty i error, 375 px). Kolumny: typ, autor, data, filtry, status, postęp (wiersze), liczba rekordów, akcje: pobierz, anuluj, ponów, usuń, a u administratora także „Historia pobrań” (okno z audytem S5). Zadania w toku odświeżają się co kilka sekund, aż wszystkie widoczne będą zakończone. Pracownik widzi własne zadania, a administrator wszystkie (filtr „Autor”). | `ExportsView.test.ts`, `e2e/tests/csv-transfer.spec.ts` |
 | P3 | Zakładka „Importy”: grid jak P2 (typ, autor, data, status, postęp, wszystkie, poprawne i błędne wiersze, akcje: zatwierdź, anuluj, raport błędów, usuń) oraz „Nowy import”: wybór typu, pobranie szablonu, wybór pliku, błędy nagłówka przy polu pliku (fokus na błędzie). Widok zadania pokazuje podsumowanie walidacji przed zatwierdzeniem (`ConfirmDialog`). | `ImportsView.test.ts`, `ImportForm.test.ts`, E2E |
 | P4 | Menu „Eksporty” i „Importy” widzą pracownicy z co najmniej jednym uprawnieniem eksportu albo importu. Akcje są ukryte bez uprawnienia, a API i tak sprawdza je samo (U1). | `permissions.test.ts`, `AdminRouteAccessTest` |
 
@@ -199,7 +196,7 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | R1 | Dwa prywatne buckety w istniejącym Garage: `exports` (gotowe eksporty) i `imports` (pliki źródłowe i raporty błędów), z wariantami `-test`. Zakłada je `garage-init` w compose i w chartcie razem z regułą CORS (S3). Klucz obiektu to id zadania, bez nazw z danych. | `make check` (test workloadów), test integracyjny na Garage |
 | R2 | Zadanie i jego pliki wygasają po roku od utworzenia (decyzja właściciela 2026-12-07, także dla plików z danymi osobowymi). Codzienny CronJob (`backoffice:transfers:purge`, wzorem `cart-purge-expired`) usuwa partiami wygasłe zadania i ich obiekty (najpierw obiekt, potem wiersz). Ten sam przebieg przerywa niekompletne uploady multipart, których `upload_id` nie należy do zadania oczekującego ani w toku (`ListMultipartUploads` w obu bucketach), i usuwa obiekty bez zadania. | `PurgeTransfersCommandTest` |
 | R3 | Ręczne usunięcie (`DELETE …/exports/{id}`, `…/imports/{id}`, autor albo administrator) usuwa plik i wpis. Zadanie w toku najpierw trzeba anulować (409). | `DeleteTransferEndpointTest` |
-| R4 | Dane osobowe:<br>- Pliki eksportów zamówień, klientów i zwrotów leżą w prywatnym buckecie i wychodzą tylko przez API z U3.<br>- Logi, Sentry i komunikaty błędów nie zawierają treści wierszy ani filtrów z frazą wyszukiwania (filtry są w bazie, nie w logach).<br>- Retencja zamówień (`docs/features/privacy/spec.md`, P1: anonimizacja po 30 dniach) nie obejmuje plików eksportu: plik z rekordem sprzed anonimizacji zostaje do wygaśnięcia albo ręcznego usunięcia. Właściciel przyjął to świadomie; `privacy/spec.md` dostaje to zdanie w etapie 3 planu. | przegląd `security`, test logów partii |
+| R4 | Dane osobowe:<br>- Pliki eksportów zamówień, klientów i zwrotów leżą w prywatnym buckecie i wychodzą tylko przez API z U3.<br>- Logi, Sentry i komunikaty błędów nie zawierają treści wierszy ani filtrów z frazą wyszukiwania (filtry są w bazie, nie w logach).<br>- Retencja zamówień (`docs/features/privacy/spec.md`, P1: anonimizacja po 30 dniach) nie obejmuje plików eksportu: plik z rekordem sprzed anonimizacji zostaje do wygaśnięcia albo ręcznego usunięcia. Właściciel przyjął to świadomie (`privacy/spec.md`, „Poza zakresem i dane poza bazą”). | przegląd `security`, test logów partii |
 | R5 | Miejsce: suma rozmiarów plików eksportów ma limit konfiguracji (`EXPORTS_STORAGE_LIMIT`, wartość i uzasadnienie w „Pomiar”; decyzja D4), sprawdzany przy zakładaniu zadania. Nowy eksport przy przekroczonym limicie to 409 z komunikatem o usunięciu starych plików. | `CreateExportEndpointTest` |
 
 ## Wymagania: wykonanie, równoległość i workery
@@ -207,7 +204,7 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | # | Wymaganie | Sprawdza |
 |---|---|---|
 | W1 | `worker-commands` dzieli się na trzy workery, każdy z własnym parametrem replik, zasobami w chartcie i wpisem w compose (ten sam obraz i transporty, bez nowego transportu):<br>- `worker-payments`: `payment_simulator`;<br>- `worker-scheduled`: `scheduled promotions` (oba to wiadomości opóźnione do chwili z harmonogramu, a osobna kolejka `promotions` istnieje tylko dlatego, że seed czyści `scheduled`);<br>- `worker-jobs`: `jobs`, 2 repliki w `prod`, po jednej lokalnie i w CI.<br><br>Test workloadów (każdy transport poza `failed` ma jednego konsumenta, compose równy chartowi) zmienia przypiętą kolejność. Budżet węzła (`budget.py`) obejmuje nowe workery. | `infra/k8s/tests/test_workloads.py`, `make -C infra/k8s check` |
-| W2 | Równoległość: zadanie to jeden łańcuch, więc zajmuje najwyżej jeden proces `worker-jobs` naraz. Wiadomości kolejnych partii różnych zadań przeplatają się w kolejce, więc duże zadanie nie blokuje małego. Pracownik ma najwyżej 3 zadania eksportu i 2 importu w statusie oczekujący, walidacja albo w trakcie (kolejne: 429 z polskim komunikatem). Strona partii ma `statement_timeout` 10 s, a lease jest przedłużany po każdej stronie (E7), więc długa partia nie daje drugiej kopii przed `redeliver_timeout` 300 s. | `CreateExportEndpointTest`, pomiar |
+| W2 | Równoległość: zadanie to jeden łańcuch, więc zajmuje najwyżej jeden proces `worker-jobs` naraz. Wiadomości kolejnych partii różnych zadań przeplatają się w kolejce, więc duże zadanie nie blokuje małego. Pracownik ma najwyżej 3 zadania eksportu i 2 importu w statusie oczekujący, walidacja albo w trakcie (kolejne: 429 z polskim komunikatem). Zapytanie strony partii ma `statement_timeout` profilu workera (60 s, `app.database_timeouts.worker`), a lease jest przedłużany po każdej stronie (E7), więc długa partia nie daje drugiej kopii przed `redeliver_timeout` 300 s. | `CreateExportEndpointTest`, pomiar |
 | W3 | **Budżet wpływu na sklep.** Zdarzenia importu idą zwykłą drogą (outbox, `events`; `ProductChanged` bez wsadu: indeks, PURGE Varnisha, rewalidacja sklepu). Partia importu przed każdą jednostką sprawdza głębokość kolejek `outbox` i `events` (odczyt jak `MessagingStatistics`) i przy przekroczeniu progu odsyła się z opóźnieniem (I11). Próg i budżet opóźnienia świeżości sklepu (czas od zmiany w panelu do sklepu w czasie importu) ustala pomiar 6. | `ImportBackpressureTest`, pomiar |
 | W4 | Pamięć: proces workera mieści się w `--memory-limit=192M` przy partii z E7 (bufor części eksportu w `php://temp`, odczyt zakresu pliku). | test partii z F6 |
 
@@ -224,7 +221,7 @@ wiersza zadania (`SELECT … FOR UPDATE`, jak przebiegi reindeksacji kategorii) 
 `INSERT … ON CONFLICT DO NOTHING` w tabeli kluczy importu.
 
 - `backoffice_export`: zadanie eksportu z polami z E8. Do tego `cursor` (jsonb), `next_batch`, `claim_token`,
-  `claimed_until`, `upload_id`, `parts` (jsonb: numer → ETag), `pit_id` i `started_at` z bazy. Indeks `(staff_id, created_at desc, id)` obsługuje zakładkę,
+  `claimed_until`, `upload_id`, `parts` (jsonb: numer → ETag; identyfikator PIT jest w `cursor` źródła) i `started_at` z bazy. Indeks `(staff_id, created_at desc, id)` obsługuje zakładkę,
   `(expires_at)` purge.
 - `backoffice_import`: zadanie importu z polami z I2–I3. Do tego `phase` (walidacja albo wykonanie), `byte_offset`,
   `row_number`, `next_batch`, liczniki i podsumowanie (jsonb).
@@ -313,8 +310,8 @@ i zapis do Elasticsearch) trwa ok. 1,4 s, ok. 360 dok./s na proces (`docs/report
 | Parametr | Wartość | Uzasadnienie |
 |---|---|---|
 | Strona odczytu partii | 500 rekordów keysetem albo `search_after` | jak paczka przebudowy indeksu |
-| `statement_timeout` zapytania strony | 10 s | kilka razy więcej niż paczka przebudowy; przypadek trudny (zamówienia z fragmentem, każda strona przeszukuje wszystkie trafienia) sprawdza test planu zapytania źródła w etapie 3 |
-| Lease partii | 240 s, przedłużany po każdej stronie (E7) | strona trwa najwyżej 10 s, więc lease nie wygasa w trakcie pracy, a martwa partia wraca po `redeliver_timeout` 300 s |
+| `statement_timeout` zapytania strony | 60 s, profil workera (`app.database_timeouts.worker`) | wspólny limit workera, bez osobnego profilu partii; przypadek trudny (zamówienia z fragmentem, każda strona przeszukuje wszystkie trafienia) sprawdza test planu zapytania źródła w etapie 3 |
+| Lease partii | 240 s, przedłużany po każdej stronie (E7) | strona trwa najwyżej 60 s, więc lease nie wygasa w trakcie pracy, a martwa partia wraca po `redeliver_timeout` 300 s |
 | Część multipart | 8 MiB (minimum S3 to 5 MiB, Garage odrzuca część 0 B) | szacunek wiersza CSV 300–600 B (produkty I5 z parametrami więcej; do sprawdzenia pierwszym eksportem), czyli kilkadziesiąt stron na część |
 | `keep_alive` PIT | 5 min, przedłużany każdą stroną | odstęp między stronami to najwyżej `statement_timeout` i kolejka `jobs` |
 | Bufor części | `php://temp` (na dysk powyżej 2 MiB) | W4: pamięć workera nie rośnie z częścią |

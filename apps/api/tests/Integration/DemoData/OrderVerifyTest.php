@@ -51,6 +51,14 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The last movement of a variant is not its stock');
     }
 
+    public function testItListsAVariantWhoseWarehousesDoNotHoldItsPhysicalStock(): void
+    {
+        $this->allSteps();
+        $this->connection()->executeStatement('UPDATE inventory_warehouse_stock SET physical = physical - 1 WHERE variant_id = (SELECT variant_id FROM inventory_warehouse_stock ORDER BY variant_id LIMIT 1)');
+
+        $this->assertViolation('The warehouses of a variant do not hold its physical stock');
+    }
+
     public function testItListsAPaidOrderWithoutAnActiveReservation(): void
     {
         $this->allSteps();

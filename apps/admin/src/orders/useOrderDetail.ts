@@ -1,9 +1,10 @@
 import { computed, type MaybeRefOrGetter, onMounted, onUnmounted, ref, toValue, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
+import { fieldMessages, problemDetail, problemType, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { settleWrite, UNKNOWN_RESULT_MESSAGE } from "@/composables/formRequests";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
+import type { PickedUnits } from "./usePickingPlan";
 
 export type BackofficeOrder = components["schemas"]["BackofficeOrder"];
 
@@ -47,6 +48,10 @@ export const NOTE_LIMIT_MESSAGE = "Zamówienie ma już 500 notatek, więcej nie 
 export const NOTE_UNKNOWN_MESSAGE = `${UNKNOWN_RESULT_MESSAGE} Sprawdź oś czasu przed ponownym dodaniem.`;
 
 export const CONFLICT_MESSAGE = "Zamówienie zostało w międzyczasie zmienione – sprawdź jego stan.";
+/** A shipment refused because the stock of the warehouses no longer fits the plan it sent (docs/features/warehouses/spec.md, R6, P5). */
+export const PICKING_PLAN_CHANGED_MESSAGE = "Plan kompletacji się zmienił. Wczytaliśmy aktualny plan – sprawdź go i wyślij ponownie.";
+export const NO_PICKING_PLAN_MESSAGE = "Plan kompletacji nie jest wczytany. Poczekaj na niego albo odśwież zamówienie.";
+const PICKING_PLAN_CHANGED = "picking-plan-changed";
 export const NOT_FOUND_MESSAGE = "Nie znaleźliśmy zamówienia.";
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do zamówień.";
 const CHANGE_FORBIDDEN_MESSAGE = "Nie masz uprawnień do tej zmiany.";
@@ -218,7 +223,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
       }
       if (result.response.status === 409) {
         await load();
-        return { status: "conflict", message: CONFLICT_MESSAGE };
+        return { status: "conflict", message: problemType(result.error) === PICKING_PLAN_CHANGED ? PICKING_PLAN_CHANGED_MESSAGE : CONFLICT_MESSAGE };
       }
       return changeFailure(result.response.status, result.error, texts);
     } catch {
@@ -231,10 +236,16 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     }
   }
 
+  /**
+   * A shipment sends the picking plan the staff member sees (`picking`, docs/features/warehouses/spec.md, R6, P5); without
+   * a loaded plan it is not sent. A return sends the returned pieces (`lines`, null for the whole order). Other
+   * transitions send no plan and no pieces, whatever they are given.
+   */
   function changeStatus(
     transition: OrderTransition,
     note: string | null,
     trackingNumber: string | null = null,
+    picking: PickedUnits[] | null = null,
     lines: PiecesOfLine[] | null = null,
   ): Promise<OrderChange> {
     const current = order.value;
@@ -245,15 +256,19 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     if (noteRequired(transition) && sent === null) {
       return Promise.resolve({ status: "invalid", fields: { note: NOTE_REQUIRED_MESSAGE }, message: null });
     }
+    if (transition === "ship" && picking === null) {
+      return Promise.resolve({ status: "failed", message: NO_PICKING_PLAN_MESSAGE });
+    }
     return change(STATUS_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/status-changes", {
         params: { path: { orderId: shown.orderId } },
-        // Only a shipment takes a number and only a return takes pieces; whatever the window sends for another transition is dropped here.
+        // Only a shipment takes a number and a plan and only a return takes pieces; whatever the window sends for another transition is dropped here.
         body: {
           transition,
           version: shown.version,
           note: sent,
           trackingNumber: transition === "ship" ? blankToNull(trackingNumber) : null,
+          picking: transition === "ship" ? picking : null,
           lines: transition === "return" ? lines : null,
         },
       }),
@@ -322,8 +337,8 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     );
   }
 
-  /** Puts the pieces fit for sale of the lines of the returned order that is shown back on the stock. */
-  function restockReturn(lines: PiecesOfLine[], note: string | null): Promise<OrderChange> {
+  /** Puts the pieces fit for sale of the lines of the returned order that is shown back on the stock of the chosen warehouse (P4). */
+  function restockReturn(lines: PiecesOfLine[], note: string | null, warehouseId: string): Promise<OrderChange> {
     if (order.value !== null && !order.value.canRestockReturn) {
       return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
     }
@@ -331,7 +346,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     return change(RESTOCK_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/return-restock", {
         params: { path: { orderId: shown.orderId } },
-        body: { version: shown.version, note: sent, lines },
+        body: { version: shown.version, warehouseId, note: sent, lines },
       }),
     );
   }

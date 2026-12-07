@@ -35,11 +35,12 @@ final class ProductVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testEveryStaffRoleViewsAndOnlyAdminAndMarketingManage(array $roles, int $view, int $manage): void
+    public function testEveryStaffRoleViewsAndExportsAndOnlyAdminAndMarketingManage(array $roles, int $view, int $manage): void
     {
         $user = new StaffUser(self::STAFF_ID, 'staff', $roles);
 
         self::assertSame($view, $this->vote($user, ProductVoter::VIEW_PRODUCTS));
+        self::assertSame($view, $this->vote($user, ProductVoter::EXPORT_PRODUCTS));
         self::assertSame($manage, $this->vote($user, ProductVoter::MANAGE_PRODUCTS));
     }
 
@@ -49,6 +50,7 @@ final class ProductVoterTest extends TestCase
 
         self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($customer, ProductVoter::VIEW_PRODUCTS));
         self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($customer, ProductVoter::MANAGE_PRODUCTS));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($customer, ProductVoter::EXPORT_PRODUCTS));
     }
 
     public function testAnonymousIsDeniedBoth(): void

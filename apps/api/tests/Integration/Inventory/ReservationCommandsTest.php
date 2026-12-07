@@ -14,6 +14,7 @@ use App\Inventory\Application\Command\ReserveStock;
 use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Application\Command\Shortage;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
+use App\Tests\Support\PickedFromMain;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -104,7 +105,7 @@ final class ReservationCommandsTest extends KernelTestCase
         $this->dispatch(new ReserveStock('order-1', [new ReserveStockLine($a, 4)]));
         $this->refuseHistoryWrites();
 
-        foreach ([new ReleaseReservation('order-1'), new CommitReservation('order-1')] as $transition) {
+        foreach ([new ReleaseReservation('order-1'), new CommitReservation('order-1', PickedFromMain::units([$a => 4]))] as $transition) {
             try {
                 $this->dispatch($transition);
                 self::fail('Expected the history write to fail.');
@@ -125,7 +126,7 @@ final class ReservationCommandsTest extends KernelTestCase
         $this->dispatch($reserve);
         self::assertSame('active', $this->dispatch($reserve)->status);
 
-        $this->dispatch(new CommitReservation('order-1'));
+        $this->dispatch(new CommitReservation('order-1', PickedFromMain::units([$a => 4])));
         $state = $this->stockRow($a);
         $movements = $this->movements($a);
 
@@ -143,8 +144,8 @@ final class ReservationCommandsTest extends KernelTestCase
 
         self::assertSame('released', $this->dispatch(new ReleaseReservation('order-1'))->status);
         self::assertSame('released', $this->dispatch(new ReleaseReservation('order-1'))->status);
-        self::assertSame('committed', $this->dispatch(new CommitReservation('order-2'))->status);
-        self::assertSame('committed', $this->dispatch(new CommitReservation('order-2'))->status);
+        self::assertSame('committed', $this->dispatch(new CommitReservation('order-2', PickedFromMain::units([$a => 3])))->status);
+        self::assertSame('committed', $this->dispatch(new CommitReservation('order-2', PickedFromMain::units([$a => 3])))->status);
 
         self::assertSame(['physical' => 7, 'reserved' => 0, 'version' => 5], $this->stockRow($a));
         self::assertSame(
@@ -153,7 +154,7 @@ final class ReservationCommandsTest extends KernelTestCase
         );
 
         try {
-            $this->dispatch(new CommitReservation('order-1'));
+            $this->dispatch(new CommitReservation('order-1', PickedFromMain::units([$a => 4])));
             self::fail('Expected ReservationStateConflict.');
         } catch (ReservationStateConflict) {
         }

@@ -25,6 +25,7 @@ function entry(physicalDelta: number, overrides: Partial<Entry> = {}): Entry {
     reference: "key-1",
     source: "staff",
     actorName: "Anna Admin",
+    warehouse: null,
     ...overrides,
   };
 }

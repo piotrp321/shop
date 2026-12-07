@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Inventory\Application\Query\PickingPlanNotFound;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -25,6 +28,8 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
 
     private const string UNKNOWN_ORDER = '0192f0c4-7c1a-7c4e-9a6e-0000000000ff';
     private const string CONFLICT_PREFIX = 'tag:piotrp321.github.io,2026:shop/problems/';
+    private const string MAIN = Warehouse::MAIN_ID;
+    private const string SECOND = '0193a000-0000-7000-8000-0000000000b2';
 
     public function testTheWarehouseShipsAPaidOrderAndTheStockLeaves(): void
     {
@@ -47,6 +52,56 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame(['shipped', 3], $this->stored($orderId));
     }
 
+    public function testAShipmentTakesTheUnitsExactlyFromTheWarehousesOfThePlan(): void
+    {
+        [$orderId, $variant] = $this->paidOrder();
+        $second = $this->secondWarehouseWith($variant, 3);
+
+        $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'picking' => [
+            ['variantId' => strtoupper($variant), 'warehouseId' => strtoupper($second), 'quantity' => 1],
+            ['variantId' => $variant, 'warehouseId' => self::MAIN, 'quantity' => 1],
+        ]], self::staff(['warehouse']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([self::MAIN => 1, $second => 2], $this->warehouseUnits($variant), 'not the order of the warehouses: the plan');
+        self::assertSame([3, 0], OrderingFixture::stock($this->connection, $variant));
+        self::assertSame(
+            [[self::MAIN, -1], [$second, -1]],
+            $this->connection->fetchAllNumeric("SELECT warehouse_id, physical_delta FROM inventory_stock_movement WHERE variant_id = ? AND type = 'commit' ORDER BY warehouse_id", [$variant]),
+        );
+    }
+
+    /**
+     * R6: the plan of another variant or number of units than the line, or one that takes more than a warehouse holds.
+     *
+     * @return iterable<string, array{\Closure(string): list<array{variantId: string, warehouseId: string, quantity: int}>}>
+     */
+    public static function plansThatNoLongerFit(): iterable
+    {
+        yield 'fewer units than the line' => [static fn (string $variant): array => [['variantId' => $variant, 'warehouseId' => self::MAIN, 'quantity' => 1]]];
+        yield 'more units than the line' => [static fn (string $variant): array => [['variantId' => $variant, 'warehouseId' => self::MAIN, 'quantity' => 3]]];
+        yield 'another variant' => [static fn (string $variant): array => [['variantId' => $variant, 'warehouseId' => self::MAIN, 'quantity' => 2], ['variantId' => self::UNKNOWN_ORDER, 'warehouseId' => self::MAIN, 'quantity' => 1]]];
+        yield 'more than the warehouse holds' => [static fn (string $variant): array => [['variantId' => $variant, 'warehouseId' => self::SECOND, 'quantity' => 2]]];
+        yield 'an unknown warehouse' => [static fn (string $variant): array => [['variantId' => $variant, 'warehouseId' => self::UNKNOWN_ORDER, 'quantity' => 2]]];
+    }
+
+    /**
+     * @param \Closure(string): list<array{variantId: string, warehouseId: string, quantity: int}> $plan
+     */
+    #[DataProvider('plansThatNoLongerFit')]
+    public function testAPlanThatNoLongerFitsIsAConflictAndChangesNothing(\Closure $plan): void
+    {
+        [$orderId, $variant] = $this->paidOrder();
+        $this->secondWarehouseWith($variant, 1);
+
+        $problem = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'picking' => $plan($variant)], self::staff(['warehouse']));
+
+        $this->assertConflict(self::CONFLICT_PREFIX.'picking-plan-changed', 'Plan kompletacji się zmienił. Odśwież zamówienie.', $problem);
+        self::assertSame(['paid', 2], $this->stored($orderId));
+        self::assertSame([5, 2], OrderingFixture::stock($this->connection, $variant), 'the reservation stays');
+        self::assertSame([self::MAIN => 4, self::SECOND => 1], $this->warehouseUnits($variant));
+    }
+
     public function testSupportCancelsAPaidOrderWithANoteAndARefundIsDue(): void
     {
         [$orderId, $variant] = $this->paidOrder();
@@ -63,7 +118,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public function testDeliverAndReturnByAnAdministrator(): void
     {
         [$orderId] = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
 
         $delivered = $this->change($orderId, ['transition' => 'deliver', 'version' => 3, 'note' => '   '], self::staff(['admin']));
         self::assertResponseStatusCodeSame(200);
@@ -368,6 +423,21 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         yield 'a cancellation without a note' => [['transition' => 'cancel'] + $valid, 'note'];
         yield 'a cancellation with a blank note' => [['transition' => 'cancel', 'note' => '  '] + $valid, 'note'];
         yield 'a return without a note' => [['transition' => 'return'] + $valid, 'note'];
+        $units = ['variantId' => self::UNKNOWN_ORDER, 'warehouseId' => self::MAIN, 'quantity' => 1];
+        yield 'a shipment without a plan' => [['picking' => null] + $valid, 'picking'];
+        yield 'a shipment with an empty plan' => [['picking' => []] + $valid, 'picking'];
+        yield 'a plan that is an object' => [['picking' => ['a' => $units]] + $valid, 'picking'];
+        yield 'a plan over 4950 elements' => [['picking' => array_fill(0, 4951, $units)] + $valid, 'picking'];
+        yield 'an element that is no object' => [['picking' => [1]] + $valid, 'picking[0]'];
+        yield 'an element that is a list' => [['picking' => [[self::UNKNOWN_ORDER, self::MAIN, 1]]] + $valid, 'picking[0]'];
+        yield 'a variant that is no UUID' => [['picking' => [['variantId' => 'x'] + $units]] + $valid, 'picking[0].variantId'];
+        yield 'no warehouse' => [['picking' => [array_diff_key($units, ['warehouseId' => 1])]] + $valid, 'picking[0].warehouseId'];
+        yield 'a warehouse that is no string' => [['picking' => [['warehouseId' => 7] + $units]] + $valid, 'picking[0].warehouseId'];
+        yield 'a quantity of 0' => [['picking' => [['quantity' => 0] + $units]] + $valid, 'picking[0].quantity'];
+        yield 'a quantity above 99' => [['picking' => [['quantity' => 100] + $units]] + $valid, 'picking[0].quantity'];
+        yield 'a quantity as a string' => [['picking' => [['quantity' => '1'] + $units]] + $valid, 'picking[0].quantity'];
+        yield 'a variant and warehouse twice in another letter case' => [['picking' => [$units, ['warehouseId' => strtoupper(self::MAIN)] + $units]] + $valid, 'picking[1]'];
+        yield 'a plan with a cancellation' => [['transition' => 'cancel', 'note' => 'Brak', 'picking' => [$units]] + $valid, 'picking'];
     }
 
     /**
@@ -375,7 +445,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['transition', 'version', 'note', 'trackingNumber', 'lines']);
+        return self::omittedKeys(['transition', 'version', 'note', 'trackingNumber', 'picking', 'lines']);
     }
 
     /**
@@ -386,7 +456,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'lines' => null], $omitted), self::staff(['admin']), withDefaults: false);
+        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => $this->pickingOf($orderId), 'lines' => null], $omitted), self::staff(['admin']), withDefaults: false);
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -617,7 +687,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
         if ('shipped' === $status) {
-            $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+            $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
             $this->entityManager->clear();
         }
 
@@ -632,7 +702,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     private function shippedOrder(int $deliveryGross = 0): array
     {
         [$orderId, $variant] = $this->paidOrder(deliveryGross: $deliveryGross);
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->entityManager->clear();
 
         return [$orderId, $variant];
@@ -664,13 +734,46 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     private function change(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json', bool $withDefaults = true): array
     {
-        // The keys are required (W8, F8): the bodies of the tests that are not about them say "no number" and "the
-        // whole order" unless they set them.
+        // The keys are required (W8, R6, F8): the bodies of the tests that are not about them say "no number", send the
+        // picking plan of the order with a shipment, like the panel, and "the whole order" unless they set them.
         if ($withDefaults && \is_array($body)) {
-            $body += ['trackingNumber' => null, 'lines' => null];
+            $body += ['trackingNumber' => null, 'picking' => 'ship' === ($body['transition'] ?? null) ? $this->pickingOf($orderId) : null, 'lines' => null];
         }
 
         return $this->postJson('/api/v1/admin/orders/'.$orderId.'/status-changes', $body, $token, $contentType);
+    }
+
+    /**
+     * @return list<array{variantId: string, warehouseId: string, quantity: int}> the picking plan of the order as the
+     *                                                                            panel sends it; for an order without an
+     *                                                                            active reservation a well-formed plan
+     *                                                                            of an unknown variant
+     */
+    private function pickingOf(string $orderId): array
+    {
+        try {
+            return PickingPlans::body(self::getContainer(), strtolower($orderId));
+        } catch (PickingPlanNotFound) {
+            return [['variantId' => self::UNKNOWN_ORDER, 'warehouseId' => self::MAIN, 'quantity' => 1]];
+        }
+    }
+
+    private function secondWarehouseWith(string $variant, int $units): string
+    {
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-KRK', 'Kraków', 2, 1)", [self::SECOND]);
+        $this->connection->executeStatement('UPDATE inventory_warehouse_stock SET physical = physical - ? WHERE variant_id = ? AND warehouse_id = ?', [$units, $variant, self::MAIN]);
+        $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, ?)', [$variant, self::SECOND, $units]);
+
+        return self::SECOND;
+    }
+
+    /**
+     * @return array<string, int> the units of the variant by warehouse
+     */
+    private function warehouseUnits(string $variant): array
+    {
+        /** @var array<string, int> */
+        return $this->connection->fetchAllKeyValue('SELECT warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ? ORDER BY warehouse_id', [$variant]);
     }
 
     /**

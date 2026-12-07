@@ -281,8 +281,9 @@ def disk_peak_gb(profile):
 
 
 def kib(gb):
-    """The KiB of df -k that hold gb GB (10^9 bytes), rounded up."""
-    return math.ceil(gb * 1_000_000_000 / 1024)
+    """The KiB of df -k that hold gb GB (10^9 bytes), rounded up; the bytes are rounded to a whole number first, as the script
+    counts them, so that the noise of a float (28 * 0.1 = 2.8000000000000003) does not add a KiB."""
+    return math.ceil(round(gb * 1_000_000_000) / 1024)
 
 
 def process_alive(pid):
@@ -822,7 +823,8 @@ class LoadScript(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 update = self.update_calls()
                 self.assertEqual(1, len(update))
-                self.assertIn("UPDATE inventory_stock_item SET physical = physical + 100000, version = version + 1, updated_at = now() WHERE physical > 0", update[0])
+                self.assertIn("UPDATE inventory_stock_item s SET physical = s.physical + 100000, version = s.version + 1, updated_at = now() WHERE s.physical > 0", update[0])
+                self.assertIn("UPDATE inventory_warehouse_stock w SET physical = w.physical + 100000", update[0])
                 self.assertNotIn("catalog_product_variant", update[0])
                 for word in ("create job", "create -f -", "curlimages/curl", "demoData."):
                     self.assertEqual([], [call for call in self.calls() if word in call], word)
