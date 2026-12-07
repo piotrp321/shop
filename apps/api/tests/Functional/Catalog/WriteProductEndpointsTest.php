@@ -229,6 +229,78 @@ final class WriteProductEndpointsTest extends WebTestCase
         );
     }
 
+    public function testACreationKeepsTheGivenCodeInCapitalsAndAnEditDoesNotChangeIt(): void
+    {
+        $created = $this->createProduct(['code' => ' buty-01 ']);
+
+        self::assertSame('BUTY-01', $created['code']);
+        $view = $this->api('PUT', self::PRODUCTS.'/'.self::string($created['id']), $this->editBody($created, ['code' => 'INNY']));
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('BUTY-01', $view['code']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function withoutCode(): iterable
+    {
+        yield 'absent' => [[]];
+        yield 'empty' => [['code' => '']];
+        yield 'blank' => [['code' => "\u{00A0} "]];
+        yield 'null' => [['code' => null]];
+    }
+
+    /**
+     * @param array<string, mixed> $code
+     */
+    #[DataProvider('withoutCode')]
+    public function testACreationWithoutACodeGetsTheCodeOfTheId(array $code): void
+    {
+        $created = $this->createProduct($code);
+
+        self::assertSame(strtoupper(str_replace('-', '', self::string($created['id']))), $created['code']);
+        self::assertSame($created['code'], $this->connection->fetchOne('SELECT code FROM catalog_product WHERE id = ?', [$created['id']]));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function badCodes(): iterable
+    {
+        yield 'not a text' => [12];
+        yield 'too long' => [str_repeat('A', 41)];
+        yield 'a sign first' => ['-A'];
+        yield 'a Polish letter' => ['ŁÓDŹ'];
+        yield 'a control character' => ["A\u{0000}B"];
+    }
+
+    #[DataProvider('badCodes')]
+    public function testACodeOfAnotherFormatIsAViolationAtTheCode(mixed $code): void
+    {
+        $this->api('POST', self::PRODUCTS, $this->body(['code' => $code]));
+
+        self::assertSame(['code'], array_column($this->violations(), 'propertyPath'));
+    }
+
+    public function testATakenCodeIsAConflictOfItsOwnTypeWhateverTheCase(): void
+    {
+        $this->createProduct(['code' => 'BUTY-01']);
+
+        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inne-buty', 'code' => 'buty-01']));
+
+        $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
+    }
+
+    public function testTheCodeOfTheIdOfAProductTheBackfillHasNotReachedIsTaken(): void
+    {
+        $stored = $this->createProduct();
+        $this->connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$stored['id']]);
+
+        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inne-buty', 'code' => strtolower(self::string($stored['code']))]));
+
+        $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
+    }
+
     public function testATakenSlugIsAConflictOfItsOwnType(): void
     {
         $this->createProduct();

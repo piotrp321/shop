@@ -1,5 +1,7 @@
 # ADMIN-TOOLS: notatki wewnętrzne zamówień i eksport CSV zamówień
 
+Eksport opisany tu zostanie zastąpiony asynchronicznym eksportem i importem z `docs/features/csv-transfer/spec.md` (w realizacji).
+
 Issue: #586 (zawężenie 2026-12-06: punkty 1 i 4). Eksport produktów, cen i stanów oraz wspólny mechanizm CSV:
 `docs/features/product-csv/spec.md` (#772). Zakres: `apps/api` (Ordering), `apps/admin`, `e2e`, ta specyfikacja.
 

@@ -65,10 +65,20 @@ if state.get("unreachable"):
 if verb == "get" and rest[1] == "cronjob":
     if state["cronjob"] is None:
         fail('Error from server (NotFound): cronjobs.batch "reindex" not found')
-    assert rest[2:] == ["reindex", "-o", "json"], rest
-    env = [{"name": "ELASTICSEARCH_URL", "value": "http://elasticsearch:9200"}] + [{"name": k, "value": v} for k, v in state["cronjob"].items()]
-    print(json.dumps({"kind": "CronJob", "metadata": {"name": "reindex"},
-                      "spec": {"jobTemplate": {"spec": {"template": {"spec": {"containers": [{"name": "reindex", "env": env}]}}}}}}))
+    assert rest[2:] == ["reindex", "-o", 'jsonpath={.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-up")].args[2]} '
+                        '{.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[2]}'], rest
+    # The argument of the init container that scales worker-indexing for the rebuild and that of the preStop of the sidecar that scales
+    # it back; None: a CronJob of a chart without it (kubectl prints nothing for a missing field).
+    up, back = state["rebuild_replicas"], state["back_replicas"]
+    print(("" if up is None else f"--replicas={up}") + " " + ("" if back is None else f"--replicas={back}"), end="")
+elif verb == "get" and rest[1] == "deployment" and rest[4] == "jsonpath={.spec.replicas}":
+    assert rest[2] == "worker-indexing", rest
+    # The replicas after the Job, one answer per question; the last one stays.
+    answer = state["replicas_after"][0]
+    if len(state["replicas_after"]) > 1:
+        state["replicas_after"].pop(0)
+        save()
+    print(answer, end="")
 elif verb == "get" and rest[1] == "deployment":
     assert rest[2:] == ["worker-indexing", "-o", "jsonpath={.status.readyReplicas}"], rest
     if state["indexing_ready"] is None:
@@ -105,6 +115,8 @@ elif verb == "create":
     state["created"].append(doc["metadata"]["name"])
     state["events"].append("job created")
     save()
+elif verb == "logs" and rest[2] == "--container=indexing-scale-up":
+    print(f"deployment.apps/worker-indexing scaled", end="")
 elif verb == "logs":
     assert rest[2] == "--container=reindex", rest
     print(state["jobs"][rest[1].split("/", 1)[1]]["log"], end="")
@@ -121,6 +133,12 @@ def initial_state(**changes):
     state = {
         "namespace": "shop",
         "cronjob": {},
+        # workers.indexing.rebuildReplicas of the deployed chart (the argument of the init container indexing-scale-up of the CronJob).
+        "rebuild_replicas": 12,
+        # workers.indexing.replicas of the deployed chart (the argument of the preStop of the sidecar indexing-scale-back).
+        "back_replicas": 2,
+        # The replicas of worker-indexing the script reads after the Job: the scale back is there after a moment.
+        "replicas_after": [12, 2],
         # The ready replicas of the Deployment worker-indexing: a number, or None for a cluster without it.
         "indexing_ready": 2,
         "jobs": {
@@ -204,7 +222,8 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertIn(f"reindex: done: the alias products is on the index {NEW_INDEX}: 1 primary shard(s), 2401957 Lucene documents", result.stdout)
         self.assertIn(f"before: {OLD_INDEX}, 4 primary shard(s)", result.stdout)
         self.assertIn("catalog:reindex --async --wait", result.stdout)
-        self.assertIn("by 2 replica(s) of worker-indexing in parallel", result.stdout)
+        self.assertIn("by 12 replica(s) of worker-indexing in parallel (the Job scales the Deployment from\n    2 ready replica(s) to 12", result.stdout)
+        self.assertIn("[indexing-scale-up]", result.stdout)
 
     def test_the_job_is_created_only_after_the_checks_and_the_answer(self):
         self.run_script()
@@ -243,6 +262,12 @@ class ReindexScriptTest(unittest.TestCase):
                 result = self.run_script(answer=answer)
                 self.assert_refused(result, "not confirmed (no 'tak')")
 
+    def test_a_cronjob_that_does_not_scale_worker_indexing_is_refused(self):
+        for changes in ({"rebuild_replicas": None}, {"back_replicas": None}, {"rebuild_replicas": None, "back_replicas": None}):
+            with self.subTest(**changes):
+                self.log.write_text("")
+                self.assert_refused(self.run_script(initial_state(**changes)), "does not scale worker-indexing")
+
     def test_a_cluster_without_the_cronjob_is_refused(self):
         result = self.run_script(initial_state(cronjob=None))
 
@@ -267,8 +292,7 @@ class ReindexScriptTest(unittest.TestCase):
         self.assert_refused(result, "cannot read the CronJob reindex")
 
     def test_an_active_job_is_refused_by_its_name(self):
-        for name, owner in (("demo-data-run", "demo-data"), ("reindex-20261125090000", "reindex"), ("migrate-9z", None),
-                            ("restore-run-20261125090000", "restore"), ("queue-check-by-hand", None)):
+        for name, owner in (("demo-data-run", "demo-data"), ("reindex-20261125090000", "reindex"), ("migrate-9z", None), ("queue-check-by-hand", None)):
             with self.subTest(job=name):
                 self.log.write_text("")
                 state = initial_state()
@@ -348,6 +372,32 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("reindex: done", result.stdout)
 
+
+    # --- the scale back of worker-indexing ---
+
+    def test_it_waits_for_the_scale_back_after_the_job(self):
+        result = self.run_script(initial_state(replicas_after=[12, 12, 2]))
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(3, sum(1 for call in self.calls() if call[-1] == "jsonpath={.spec.replicas}"))
+        self.assertIn("back to 2 when it ends or fails", result.stdout)
+
+    def test_a_rebuild_whose_scale_back_did_not_happen_is_a_failure_that_names_indexing_scale(self):
+        result = self.run_script(initial_state(replicas_after=[12]))
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("worker-indexing has 12 replica(s), not the 2 of workers.indexing.replicas", result.stderr)
+        self.assertIn("make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=2", result.stderr)
+        self.assertIn(f"the index itself was rebuilt: the alias products is on the index {NEW_INDEX}", result.stderr)
+        self.assertNotIn("reindex: done", result.stdout)
+        self.assertEqual(18, sum(1 for call in self.calls() if call[-1] == "jsonpath={.spec.replicas}"))
+
+    def test_a_failed_job_also_says_a_missing_scale_back(self):
+        result = self.run_script(initial_state(outcome="Failed", indices=[index(OLD_INDEX, 1)], replicas_after=[12]))
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("did not complete", result.stderr)
+        self.assertIn("make -C infra/k8s indexing-scale", result.stderr)
 
 
 if __name__ == "__main__":

@@ -5,17 +5,26 @@ declare(strict_types=1);
 namespace App\Tests\Unit\DemoData;
 
 use App\Catalog\Domain\Product\Ean;
+use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\Sku;
 use App\DemoData\Catalog\VariantCodes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The SKU and the EAN the generator gives a variant: functions of the index of the product and the position of the
+ * The code the generator gives a product, and the SKU and the EAN it gives a variant: functions of the index of the product and the position of the
  * variant only (docs/features/product-data/spec.md, "Dane demo" → "Generator").
  */
 final class VariantCodesTest extends TestCase
 {
+    public function testTheCodeOfAProductIsPAndItsNumberPaddedWithZerosAndPassesTheRuleOfTheCatalogUnchanged(): void
+    {
+        self::assertSame('P00000001', VariantCodes::product(0));
+        self::assertSame('P10000000', VariantCodes::product(9_999_999));
+        self::assertSame('P123456789', VariantCodes::product(123_456_788));
+        self::assertSame('P00001235', ProductCode::optional(VariantCodes::product(1_234))?->value());
+    }
+
     /**
      * @return iterable<string, array{int, int, string}>
      */

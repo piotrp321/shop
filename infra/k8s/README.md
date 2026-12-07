@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -147,19 +147,19 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
 5. **agent** – commituje certyfikat (jest publiczny) w PR do `main`; merge robi **użytkownik**.
 6. **agent** – `kubeconfig` pobiera kubeconfig klastra (dane administratora klastra, nie trafia do repo) do katalogu, z
-   którego korzystają `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `close` i `reindex` (`KUBE_DIR`). Katalog powstaje na jedną operację i znika
+   którego korzystają `rerun`, `create-admin`, `generate`, `open`, `close` i `reindex` (`KUBE_DIR`). Katalog powstaje na jedną operację i znika
    po niej:
 
    ```sh
    KUBE_DIR="$(mktemp -d)"                      # katalog udostępniony Dockerowi (cele montują go w kontenerze)
    make -C infra/k8s kubeconfig HOST=<user>@<adres> KUBE_DIR="$KUBE_DIR"
-   make -C infra/k8s backups KUBE_DIR="$KUBE_DIR"   # albo rerun, create-admin, restore
+   # tu cel z KUBE_DIR: rerun, create-admin, generate, open, close albo reindex
    rm -rf "$KUBE_DIR"
    ```
 
    - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym, bo
      kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go od nowa.
-   - Słowo `tak` w `create-admin`, `otp-remove`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+   - Słowo `tak` w `create-admin`, `otp-remove`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
 
 ## 3. Sekrety
 
@@ -172,34 +172,24 @@ Wymaga certyfikatu w repo (2.5).
    odczytać, więc `shop-secrets.yaml` z tym kluczem bez `shop-exporter.yaml` zatrzymuje skrypt; wtedy usuwa się z niego wiersz
    `EXPORTER_DB_PASSWORD` i uruchamia go jeszcze raz (migracja ustawia rolę na nowe hasło; baza ma je z `shop-secrets`).
 2. **użytkownik** – w Brevo (SMTP & API) tworzy klucz SMTP; w Cloudflare (SSL/TLS → Origin Server) wystawia certyfikat Origin CA
-   dla `<domena>` i `*.<domena>` (PEM certyfikatu i klucza). Na koncie Cloudflare zakłada bucket R2 na kopie zapasowe i token
-   API R2 z dostępem tylko do tego bucketu (klucz i sekret S3); wymyśla hasło repozytorium restic i zapisuje je w menedżerze
-   haseł (poza serwerem: bez niego kopie są nie do odczytania, także po utracie klucza Sealed Secrets). W Grafana Cloud zakłada
+   dla `<domena>` i `*.<domena>` (PEM certyfikatu i klucza). W Grafana Cloud zakłada
    stos i token dla Alloy (9.).
-3. **agent** – wpisuje adres repozytorium (`s3:https://<id konta>.r2.cloudflarestorage.com/<bucket>`, id konta podaje
-   użytkownik) w `backup.repository` i region `auto` w `environments/prod/values.yaml` (PR) oraz adresy i identyfikatory instancji
-   Grafana Cloud w `argocd/apps/monitoring.yaml` (9.). Kopie są w `prod` wyłączone (`backup.enabled: false`), dopóki nie ma
-   bucketu i sekretu `shop-backup` (krok 4); `backup.enabled: true` trafia do tego samego PR co zaszyfrowany `shop-backup` (krok 5).
+3. **agent** – wpisuje adresy i identyfikatory instancji Grafana Cloud w `argocd/apps/monitoring.yaml` (PR; 9.).
    Wcześniej trzeba przynajmniej raz uruchomić `bootstrap` z wersją `argocd/install/argocd.yaml`, która ma customizację zdrowia
-   PVC (inaczej synchronizacja `shop` czeka bez końca na PVC `backup-work`, który do pierwszej kopii jest `Pending`).
+   PVC (inaczej synchronizacja `shop` czeka bez końca na PVC wiązany dopiero przez pierwszy pod, który jest `Pending`).
 4. **użytkownik** – wpisuje wartości w terminalu (bez echa, nigdy w argumentach, zmiennych ani rozmowie z agentem):
 
    ```sh
-   make -C infra/k8s seal-secrets WHAT="brevo tls backup grafana"
+   make -C infra/k8s seal-secrets WHAT="brevo tls grafana"
    ```
 
-   Login i klucz SMTP Brevo, certyfikat i klucz Origin CA wklejone w całości (do wiersza `END`), potem hasło restic (dwa razy: różne
-   wartości to błąd), klucz i sekret S3 bucketu kopii, na końcu token Grafana Cloud. Plik już istniejący nie jest ponownie pytany ani zmieniany (nowe hasło restic uczyniłoby
-   dotychczasowe kopie nieczytelnymi). Błąd (pusta wartość, zły PEM, nieudany `kubeseal`) niczego nie zapisuje.
+   Login i klucz SMTP Brevo, certyfikat i klucz Origin CA wklejone w całości (do wiersza `END`), na końcu token Grafana Cloud.
+   Plik już istniejący nie jest ponownie pytany ani zmieniany. Błąd (pusta wartość, zły PEM, nieudany `kubeseal`) niczego nie zapisuje.
 5. **agent** – PR z plikami z `environments/prod/secrets/` (są zaszyfrowane, bezpieczne do commitu); `make -C infra/k8s check`
    wymaga od tego momentu zaszyfrowanej wartości dla każdego klucza `init-env.sh`. Merge robi **użytkownik**.
 
 Nowy sekret w przyszłości: klucz w `infra/scripts/init-env.sh`, szablon sekretu chartu i `make -C infra/k8s seal-secrets WHAT=shop`
 w tym samym PR.
-
-Po pierwszym wdrożeniu z kopiami **agent** sprawdza następnego dnia `make -C infra/k8s status HOST=<user>@<adres>`: Job `backup-<id>`
-z CronJoba `backup` jest `Complete`, a jego log kończy się wierszem `backup: done`. Przed pierwszą udaną kopią repozytorium nie istnieje: pierwsza kopia zakłada je sama.
-Po niej (05:00) Job `backup-verify-<id>` z CronJoba `backup-verify` czyta repozytorium z R2 i odtwarza oba dumpy do tymczasowej bazy: jest `Complete`, a jego log (kontener `verify`) kończy się wierszem `backup-verify: ok`; błąd kończy Job z opisem w logu.
 
 ## 4. Cloudflare i poczta
 
@@ -235,8 +225,7 @@ Wszystko **użytkownik**.
    (Elasticsearch, migracje, wczytanie danych demo).
 2. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced`/`Healthy`, pody `Running`, Joby `Complete`.
    Nieudany Job wersji: log (`status`), poprawka w repo (nowa rewizja) albo `make -C infra/k8s rerun JOB=<nazwa>`.
-   `rerun` służy tylko Jobom wersji (`<job>-<hash>`): Joba `restore-run-*` nie ponawia się nim nigdy, bo powtórzyłby
-   odtworzenie bez pytania o `tak` i bez kopii `pre-restore` (odtworzenie ponawia `make restore`, sekcja 8). Job
+   `rerun` służy tylko Jobom wersji (`<job>-<hash>`). Job
    `initialize` z błędem „mixed state” (przerwane wczytanie): **zgoda użytkownika**, potem
    `make -C infra/k8s generate PROFILE=seed KUBE_DIR=<katalog>` (kasuje dane sklepu i wczytuje seed od nowa; wymaga słowa `tak`; `KUBE_DIR` jak w 2.6, opis w sekcji 11).
    Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2, krok 3), poprawka przez PR; po niej
@@ -250,8 +239,8 @@ Wszystko **użytkownik**.
    Wypisuje, co zrobi, i działa dopiero po słowie `tak`. Zakłada użytkownika z rolą `admin` bez hasła i wysyła mu e-mail
    (Brevo) z akcjami „ustaw hasło” i „skonfiguruj TOTP” (link ważny 12 h). Hasło i TOTP ustawia **użytkownik** w
    przeglądarce.
-4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. To dodatkowa kopia całego serwera (obok nocnych kopii
-   restic w R2: dane sklepu i obrazy produktów); prawdziwe dane i publiczny sklep dopiero po obu.
+4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. To dodatkowa kopia całego serwera; klaster sam
+   kopii nie robi (dane demo odtwarza `generate`), a repo nie zna stanu backupu OVH.
 5. **zgoda użytkownika** – weryfikacja originu (`docs/features/hardening/spec.md`, „Weryfikacja originu na serwerze”):
    limity API liczą się po `CF-Connecting-IP`, któremu można ufać tylko wtedy, gdy nic poza Cloudflare nie dociera do
    originu. Agent opisuje żądania i po zgodzie wysyła je z komputera spoza Cloudflare (`<IP>` – adres serwera):
@@ -293,7 +282,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
 | Próby rulesetów (1.5) | użytkownik | zgodnie z tabelą |
 | `make -C infra/k8s status HOST=…` | agent | wszystko `Synced`, `Healthy`, Joby `Complete` |
-| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | dwanaście reguł zarządzanych przez Grafanę w folderze `agent/shop/…` (osiem przy wyłączonych kopiach), alert z reguły dochodzi e-mailem; `BackupMissing` i `BackupVerifyMissing` odpalają do pierwszej kopii i weryfikacji (oczekiwane) |
+| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | osiem reguł zarządzanych przez Grafanę w folderze `agent/shop/…`, alert z reguły dochodzi e-mailem |
 | Grafana Cloud (9.) | agent | metryki klastra i logi `namespace="shop"` są, logów `mailpit` nie ma, przegląd próbki logów bez sekretów i danych klientów |
 | Sentry (10.): po wpisaniu DSN-ów i wdrożeniu | użytkownik | zdarzenia i trace'y w projektach `api`, `store` i `admin` z wersją (rewizja obrazu) i środowiskiem `demo`; przegląd próbki zdarzeń bez danych osobowych |
 | AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); cel kończy się sukcesem, a pody nie restartują się przez sondy |
@@ -310,8 +299,8 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   (aplikacja `Degraded`). Uruchomienie na innej gałęzi (`--ref <gałąź>`) to tylko próba: smoke test, nic nie jest
   wypychane i `deploy` się nie przesuwa.
 - **Cofnięcie wersji**: revert na `main` i nowe uruchomienie wdrożenia. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`);
-  cofnięcie wersji po zmianie niezgodnej to synchronizacja `shop` ze starszym snapshotem `deploy-images` (jak niżej) i odtworzenie kopii
-  z czasu tej wersji (8.; `restore` odmawia kopii nowszej niż wdrożony kod) albo `generate PROFILE=seed`. Awaryjnie **użytkownik** wyłącza w Argo CD
+  cofnięcie wersji po zmianie niezgodnej to synchronizacja `shop` ze starszym snapshotem `deploy-images` (jak niżej) i ponowne wczytanie danych
+  (`generate`, **zgoda użytkownika**: `PROFILE=seed` albo profil wdrożonych wartości, sekcja 11). Awaryjnie **użytkownik** wyłącza w Argo CD
   automatyczną synchronizację aplikacji `root`, a potem aplikacji `shop` (kolejność ma znaczenie: `root` z `selfHeal`
   przywraca z gita `syncPolicy` aplikacji `shop`, a Argo CD nie synchronizuje do innej rewizji aplikacji z automatyczną
   synchronizacją) i synchronizuje `shop` z poprzednim snapshotem `deploy-images` (jego obrazy są w GHCR). Potem robi revert
@@ -333,11 +322,16 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   stosuje ją `catalog:search-index:setup` w Jobie `migrate` wdrożenia. Cel wypisuje indeks aliasu `products` (z jego shardami) i jeden shard nowego,
   sprawdza, że Deployment `worker-indexing` ma gotową replikę (bez niej paczki czekałyby w kolejce: odmowa bez zmian), pyta o `tak`,
   uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`: Job startuje przebieg i czeka
-  na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`; ich liczbę zmienia w trakcie, za zgodą użytkownika,
-  `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<n>`, najwyżej do `workers.indexing.maxReplicas`)
+  na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`; Job skaluje je na początku do
+  `workers.indexing.rebuildReplicas` i po końcu albo błędzie z powrotem do `workers.indexing.replicas`; w trakcie liczbę zmienia,
+  za zgodą użytkownika, `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<n>`, najwyżej do
+  `workers.indexing.maxReplicas`; po utracie węzła w trakcie przebudowy tym samym celem przywraca się `workers.indexing.replicas`)
   i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
-  z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Wdrożenie zgodne (ta sama definicja
+  z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Nie wdrażaj
+  w trakcie przebudowy przy `rebuildReplicas` równym `maxReplicas` (prod): budżet węzła nie mieści wtedy Jobów i dodatkowych podów
+  wersji. Koniec Joba ustawia repliki na `workers.indexing.replicas` z chwili wdrożenia chartu, także gdy zmieniono je w trakcie
+  (`indexing-scale`), a cel po końcu Joba sprawdza, że wróciły; inaczej kończy się błędem z poleceniem `indexing-scale`. Wdrożenie zgodne (ta sama definicja
   indeksu i wersja formatu dokumentu) w trakcie przebudowy przechodzi (`catalog:search-index:setup` Joba `migrate` nic wtedy
   nie zmienia), a przebieg trwa na nowych podach `worker-indexing`. Wdrożenie zmieniające definicję indeksu albo format
   dokumentu w trakcie przebudowy odmawia: Job `migrate` kończy się błędem („this deployment is incompatible with the
@@ -361,8 +355,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   alias zostaje na starym indeksie, a Job `reindex-*` kończy się błędem. Przebieg, który stoi w etapie finalizacji, bo jego
   wiadomość zginęła (usunięta z `failed`): **użytkownik**, na serwerze
   `sudo k3s kubectl -n shop exec deploy/worker-indexing -- php bin/console catalog:reindex:resume` (wysyła finalizację
-  ponownie od zapisanego etapu; idempotentne). Przebieg aktywny w odtwarzanej kopii bazy `make restore` przerywa sam
-  (`catalog:reindex:abort --restored` przed przebudową indeksu). Repliki `worker-indexing` konsumują kolejkę `indexing`
+  ponownie od zapisanego etapu; idempotentne). Repliki `worker-indexing` konsumują kolejkę `indexing`
   w RabbitMQ i transport `indexing_finalize` w Postgresie (finalizacja przebiegu jedną wiadomością, pierwsza w kolejności).
   Przebudowa pod normalnym ruchem jest dozwolona: zmiana produktu, ceny albo stanu zapisana w trakcie budowy trafia też do
   nowego indeksu (alias `products-rebuild`, `docs/features/search/spec.md`, „Zapisy w trakcie przebudowy”). Dodawanie
@@ -378,21 +371,17 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   port-forward svc/argocd-server 8080:80'`, hasło w sekrecie `argocd-initial-admin-secret` (**użytkownik**).
 - **Utrata klucza Sealed Secrets**: bez kopii (2.4) sekretów z repo nie da się odszyfrować. Nowy certyfikat: usuń
   `environments/prod/sealed-secrets.pem` i pliki z `environments/prod/secrets/`, `bootstrap` bez kopii klucza (zapisze nowy
-  certyfikat), ponownie sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych albo
-  odtworzenia z kopii (8.; hasło restic jest u użytkownika). Realm `master` Keycloaka wraca z kopii ze starym hasłem
-  administratora, więc `restore` stanie na kroku 6 (`keycloak-config` nie zaloguje się nowym `KC_BOOTSTRAP_ADMIN_PASSWORD`):
-  **użytkownik** ustawia w Keycloaku (konsola `master` z hasłem z kopii, jeśli je ma, albo tymczasowy administrator z
-  `kc.sh bootstrap-admin`) hasło administratora `admin` na wartość z nowego sekretu, a potem agent kończy jak przy
-  „Odtworzenie przerwane w trakcie” (8.). Wymaga **zgody użytkownika**.
-- **Alerty kopii** (`BackupFailed`, `BackupMissing`, `BackupVerifyFailed`, `BackupVerifyMissing`; punkt kontaktowy i wyciszanie: 9.):
-  **agent** czyta logi nieudanego Joba w sekcji „logs of the failed jobs” wyniku `make -C infra/k8s status HOST=…`
+  certyfikat), ponownie sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych
+  (`generate`, sekcja 11). Wymaga **zgody użytkownika**.
+- **Nieudany albo brakujący Job CronJoba sprawdzającego** (`MessagingUnhealthy`, `OrderExpiryFailed`, `OrderExpiryMissing`,
+  `RateLimitsOff`; punkt kontaktowy i wyciszanie: 9.): **agent** czyta logi nieudanego Joba w sekcji „logs of the failed jobs” wyniku `make -C infra/k8s status HOST=…`
   (ostatnie 100 linii każdego kontenera każdego poda Joba, więc każdej próby, każda linia z nazwą poda i kontenera; nazwę Joba
   podaje też etykieta `job_name` alertu `*Failed`; gdy podów Joba już nie ma, `status` mówi o tym i odsyła do Grafana Cloud),
-  a dłuższą historię ma Grafana Cloud (logi podów) i usuwa przyczynę (dostęp do R2, miejsce na `backup-work`, uszkodzone
-  repozytorium, dump, który się nie odtwarza). Ponowienie to nowy Job z CronJoba, który robi **użytkownik** (agent nie uruchamia
-  `kubectl` na serwerze): `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job --from=cronjob/backup backup-reczny-$(date +%s)'`
-  (dla weryfikacji `--from=cronjob/backup-verify`). Job z `--from` należy do CronJoba, więc jego sukces odświeża metrykę ostatniej
-  udanej kopii i gasi `*Failed` i `*Missing`; `make rerun` tu nie pasuje (odtwarza Job bez właściciela, którego alert nie widzi).
+  a dłuższą historię ma Grafana Cloud (logi podów) i usuwa przyczynę. Ponowienie to nowy Job z CronJoba, który robi
+  **użytkownik** (agent nie uruchamia `kubectl` na serwerze):
+  `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job --from=cronjob/<nazwa> <nazwa>-reczny-$(date +%s)'`.
+  Job z `--from` należy do CronJoba, więc jego sukces odświeża metrykę ostatniego sukcesu i gasi `*Failed` i `*Missing`;
+  `make rerun` tu nie pasuje (odtwarza Job bez właściciela, którego alert nie widzi).
   `*Missing` bez nieudanego Joba to CronJob, który się nie uruchomił (węzeł wyłączony), albo brak metryk (serwer albo Alloy nie
   działa; razem z nim odpala `ClusterSilent`).
 - **`RateLimitsOff`** (`warning`; od 12 do 17 minut od początku awarii i czas ewaluacji reguły): limity tras przepuszczają ruch
@@ -401,21 +390,20 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   metryki). **Agent** czyta log ostatniego Joba `rate-limit-check` w sekcji „logs of the failed jobs” wyniku
   `make -C infra/k8s status HOST=…` (komunikat „The Redis of the rate limiters failed: …” podaje przyczynę: odmowa
   połączenia, limit czasu, błąd odpowiedzi Redisa, inna wartość) oraz stan poda i wolumenu Redisa (`status`: zdarzenia, miejsce
-  na dysku węzła z Grafana Cloud). Wolumen pełny: miejsce zwalnia **użytkownik** (jak przy `NodeDiskFull`). CronJob wstrzymany
-  po przerwanym `restore`: „Odtworzenie przerwane w trakcie” niżej (`restore` ponowiony przywraca `suspend: false`). Alert
+  na dysku węzła z Grafana Cloud). Wolumen pełny: miejsce zwalnia **użytkownik** (jak przy `NodeDiskFull`). Alert
   gaśnie po następnym udanym przebiegu (do 5 minut od naprawy). Po pierwszym wdrożeniu chartu z tym CronJobem metryki jeszcze
-  nie ma (`absent_over_time` bez `for`, jak przy `BackupMissing`): alert odpala do pierwszego udanego przebiegu, najwyżej kilka
+  nie ma (`absent_over_time` bez `for`): alert odpala do pierwszego udanego przebiegu, najwyżej kilka
   minut, i to nie jest awaria. Awaria krótsza niż ok. 10 minut (mniej niż trzy przebiegi)
-  nie wywołuje alertu; ostrzeżenia kanału `cache` w logach `api` pokazują pojedyncze błędy. Wyciszenie na czas `restore` i
+  nie wywołuje alertu; ostrzeżenia kanału `cache` w logach `api` pokazują pojedyncze błędy. Wyciszenie na czas
   prac: 9. w sekcji 9.
 - **`MessagingUnhealthy`** (`warning`, CronJob `queue-check`; odpala do ok. 15 minut od zdarzenia, gaśnie po następnym udanym
   przebiegu): w `failed` leży wiadomość albo najstarsza gotowa wiadomość jakiejś kolejki jest starsza niż 10 minut (worker stoi,
   zawisł albo nie nadąża). Log nieudanego Joba `queue-check` ma sekcja „logs of the failed jobs” wyniku
   `make -C infra/k8s status HOST=…` (bez treści wiadomości); ekran „Stan systemu” w panelu pokazuje, które kolejki stoją.
   1. **agent** – przegląd, tylko odczyt: `make -C infra/k8s failed HOST=…` (statystyki i do 200 najstarszych wiadomości: ID,
-     klasa, błąd, data) i `status` (pody `worker-relay`, `worker`, `worker-notifications`, `worker-commands` i `worker-indexing`, restarty, zdarzenia). Stoi kolejka bez wiadomości
+     klasa, błąd, data) i `status` (pody `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs` i `worker-indexing`, restarty, zdarzenia). Stoi kolejka bez wiadomości
      w `failed`: worker nie działa (`WorkloadNotReady`, log poda w Grafana Cloud), a nie wiadomość.
-  2. **agent** – ustala przyczynę z błędu przy wiadomości (`failed` pokazuje go przy każdej) i logu workera, który ją obsługuje (`worker` zdarzenia, `worker-notifications` e-maile zamówień, `worker-commands` komendy), w Grafana Cloud.
+  2. **agent** – ustala przyczynę z błędu przy wiadomości (`failed` pokazuje go przy każdej) i logu workera, który ją obsługuje (`worker` zdarzenia, `worker-notifications` e-maile zamówień, `worker-payments` webhooki symulatora, `worker-scheduled` wygaszanie zamówień i granice promocji, `worker-jobs` zadania w tle), w Grafana Cloud.
      Poprawka w kodzie albo konfiguracji idzie normalnym PR i wdrożeniem (**zgoda użytkownika**); ponawianie przed nią tylko
      zużywa wiadomości na ten sam błąd.
   3. **zgoda użytkownika** – ponowienie po usunięciu przyczyny: `make -C infra/k8s failed-retry HOST=… ID=<id>` (jedna
@@ -429,7 +417,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
        `failed`, choć pulpit ją liczy.
      - **Bez gwarancji „dokładnie raz”.** Przerwanie procesu (restart poda, `Ctrl-C`, utrata połączenia SSH) może zostawić
        duplikat wiadomości: obsługa jest idempotentna, a nadmiarową kopię usuwa `failed-remove`.
-     - Proces ponowienia uruchamia się w podzie `worker-commands` z `php -d memory_limit=128M`, a przebieg nie kończy się
+     - Proces ponowienia uruchamia się w podzie `worker-scheduled` z `php -d memory_limit=128M`, a przebieg nie kończy się
        sam: sprawdź wynik `make failed` po nim.
   4. **zgoda użytkownika** – usunięcie wiadomości, której nie da się ani nie warto obsłużyć (np. zamówienie już nie istnieje,
      duplikat): `make -C infra/k8s failed-remove HOST=… ID=<id>` pokazuje wiadomość i usuwa ją dopiero po słowie `tak`;
@@ -438,9 +426,9 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
      naprawie przyczyny; gdy nie da się jej naprawić, decyzję podejmuje właściciel.
   5. **agent** – sprawdza wynik: `make failed` pokazuje pusty `failed`, ekran „Stan systemu” jest zdrowy, a następny Job
      `queue-check` kończy się sukcesem i alert gaśnie.
-  - **Zator `worker-commands` dłuższy niż karencja wygaszania** (alert po 10 minutach zatoru): `order-expiry` anuluje
-    wtedy zamówienia po terminie także wtedy, gdy webhook ich opłacenia czeka jeszcze w kolejce `payment_simulator`
-    (obsługa komend stoi). Po przywróceniu workera i opróżnieniu kolejki **agent** sprawdza w logach `api` w Grafana Cloud
+  - **Zator `worker-payments`** (alert po 10 minutach zatoru): webhook czekający dłużej niż okno webhooków (5 minut)
+    przegrywa z anulowaniem (`ExpireUnpaidOrder` na `worker-scheduled`, później `order-expiry`), więc zamówienia po
+    terminie są anulowane także wtedy, gdy webhook ich opłacenia czeka jeszcze w kolejce `payment_simulator`. Po przywróceniu workera i opróżnieniu kolejki **agent** sprawdza w logach `api` w Grafana Cloud
     z okresu zatoru wpisy poziomu `error` z komunikatem
     „Payment webhook: the payment cannot pay its order and requires a manual refund.” (webhook opłacenia zamówienia, które już anulowano; pola `orderId`, `paymentId`, `reason`, czyli
     `order_cancelled`, `paid_after_deadline` albo `duplicate`). Ten sam powód zapisuje kolumna `refund_required_reason`
@@ -463,11 +451,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   potrzebne; `MessagingUnhealthy` z tego powodu można zamknąć usunięciem wiadomości (4.), jeśli zamówienie jest już
   `cancelled`. Alert gaśnie po następnym udanym Jobie.
 - **`OrderExpiryMissing`** (`critical`; brak udanego przebiegu `order-expiry` od 30 minut albo brak jego metryki): CronJob
-  jest wstrzymany (`suspend: true`) po przerwanym `restore` albo ręcznie, usunięty albo Joby nie startują (węzeł wyłączony,
+  jest wstrzymany (`suspend: true`) ręcznie, usunięty albo Joby nie startują (węzeł wyłączony,
   Alloy bez metryk: razem z nim `ClusterSilent`). **Agent** czyta stan (`status`: Joby i zdarzenia) i wynik
   `ssh <user>@<adres> 'sudo k3s kubectl -n shop get cronjob order-expiry queue-check -o wide'` zleca **użytkownikowi** (agent nie
-  uruchamia `kubectl` na serwerze). `suspend: true` po przerwanym odtworzeniu: „Odtworzenie przerwane w trakcie” w 8.
-  (`restore` ponowiony przywraca `suspend: false`), a po ręcznym wstrzymaniu zdejmuje je **użytkownik**:
+  uruchamia `kubectl` na serwerze). Po ręcznym wstrzymaniu zdejmuje je **użytkownik**:
   `ssh <user>@<adres> 'sudo k3s kubectl -n shop patch cronjob order-expiry -p "{\"spec\":{\"suspend\":false}}"'`. Zaległe
   zamówienia i płatności nadrabia pierwszy udany przebieg. Alert gaśnie po nim.
 - **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk powiększa
@@ -556,51 +543,15 @@ po nich wszystko wraca do stanu domyślnego. Cloudflare Access (punkt 3) jest op
    i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min
    bezczynności, najpóźniej po 8 h, a wydany token dostępu działa do swojego wygaśnięcia.
 
-## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
+## 8. Utrata serwera
 
-Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs/features/deploy-ops/spec.md` (O4). Cele
-łączą się z klastrem przez kubeconfig z `KUBE_DIR` (2.6), jak `rerun` i `create-admin`.
+Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i odtwarza je generator (sekcja 11).
 
-- **Lista snapshotów** – **agent**: `make -C infra/k8s backups KUBE_DIR=<katalog z kubeconfigiem>` wypisuje snapshoty
-  repozytorium (identyfikator, czas, host, tagi `nightly` albo `pre-restore`, rewizja kodu), najstarsze pierwsze; tylko odczyt.
-  Host to identyfikator klastra (UID przestrzeni `kube-system`): snapshoty innego serwera mają inny host.
-- **Ćwiczenie odtworzenia** – **zgoda użytkownika** (raz po pierwszym wdrożeniu z kopiami i po większych zmianach chartu):
-  agent opisuje skutki (dane wracają do chwili snapshotu, klienci są wylogowani, kolejki opróżnione, sklep jest wyłączony na
-  czas odtworzenia, przed nim powstaje snapshot `pre-restore`), a po zgodzie:
-
-  ```sh
-  make -C infra/k8s backups KUBE_DIR=<katalog>
-  make -C infra/k8s restore SNAPSHOT=<identyfikator świeżego snapshotu nightly tego serwera> KUBE_DIR=<katalog>
-  ```
-
-  `restore` sprawdza (bez zmian) brak aktywnych Jobów (poza Jobami CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate`, które trwają najwyżej 60, 120, 600 i 1800 s i nie są powodem odmowy), brak trwającej synchronizacji `shop` w Argo CD i zgodność migracji
-  snapshotu z wdrożonym kodem, wypisuje snapshot i skutki i czeka na słowo `tak` (wpisuje je agent dopiero po zgodzie). Potem:
-  kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
-  wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-generate`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
-  na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker-relay`, `worker`, `worker-notifications`,
-  `worker-commands`, `worker-indexing`, `store`, `store-checkout` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
-  włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
-  `pre-restore`. Sprawdzenie: `make -C infra/k8s status HOST=…` (aplikacje `Synced`/`Healthy`, pody `Running`), sklep i
-  panel w przeglądarce (**użytkownik**: logowanie do panelu). Wynik (czas, snapshot, `pre-restore`) w komentarzu do #178.
-- **Odmowa** (kod 1, „nothing changed”): aktywny Job (poczekaj na koniec, np. nocnej kopii), synchronizacja `shop` w toku,
-  snapshot nowszy niż kod (migracja, której kod nie zna: odtwórz go dopiero na wersji, która ją ma), nieudana kopia
-  `pre-restore` (log w komunikacie; `PRE_RESTORE=skip` pomija kopię, tylko po zgodzie użytkownika, bo stanu sprzed
-  odtworzenia nie da się wtedy przywrócić).
-- **Odtworzenie przerwane w trakcie** (kod 1, „FAILED at step N”): aplikacje zostają wyłączone (bez sklepu na częściowo
-  odtworzonych danych), przy Argo CD synchronizacja `root` i `shop` zostaje wyłączona; komunikat podaje krok, log Joba i
-  snapshot `pre-restore`. Agent czyta przyczynę (komunikat, `status`), po usunięciu jej (np. poprawka w repo, dostęp do R2) i
-  po **zgodzie użytkownika** uruchamia `restore` ponownie z tym samym `SNAPSHOT` i `PRE_RESTORE=skip` (kopia stanu sprzed
-  pierwszej próby już jest; aplikacje na zerze wracają z jedną repliką, a wstrzymane `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate` z `suspend: false`) albo wraca do stanu sprzed odtworzenia:
-  `restore SNAPSHOT=<pre-restore>`. Ponowne uruchomienie przy wyłączonej synchronizacji `root` jej nie włącza: włącza ją
-  **użytkownik** w Argo CD (z `prune` i `selfHeal`, jak w `argocd/root.yaml`).
-- **Utrata serwera** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap` z kopią
-  klucza Sealed Secrets (`SEALED_KEY_FILE`, 2.: te same sekrety i hasła baz), pierwsza synchronizacja wczytuje dane demo
-  (`initialize`), `kubeconfig`, `make backups` (snapshoty starego serwera mają inny host niż nowy), `restore
-  SNAPSHOT=<ostatni snapshot nightly starego hosta> PRE_RESTORE=skip` (na nowym serwerze są tylko dane demo), potem `create-admin` niepotrzebne (administratorzy wracają z kopii).
-  Nowy serwer robi od tej nocy własne kopie i przycina tylko je.
-- **Snapshoty starego serwera** po odtworzeniu na nowym nie wygasają same (`forget` każdego klastra dotyczy tylko jego
-  hosta): zostają w R2, dopóki **użytkownik** nie zdecyduje o ich usunięciu (`restic forget --host <stary host> --prune`
-  z hasłem restic, poza celami agenta).
+- **Utrata serwera albo dysku** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap` z kopią
+  klucza Sealed Secrets (`SEALED_KEY_FILE`, 2.: te same sekrety), pierwsza synchronizacja wczytuje dane demo
+  (`initialize`), `kubeconfig`, `generate` z profilem wdrożonych wartości (sekcja 11), `create-admin` dla kont personelu
+  (baza `keycloak` powstaje od nowa). Zamówienia złożone po poprzednim generowaniu i zmiany z panelu giną.
+- **Backup VPS-a w OVH** (**użytkownik**, 5.4) to jedyna kopia poza generatorem; repo nie zna jego stanu i nic na nim nie polega.
 
 ## 9. Logi, metryki i alerty: Grafana Cloud i Alloy
 
@@ -615,10 +566,10 @@ node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-n
 (tymczasowa `shop-closed` zamyka sklep (`make close`, sekcja 11), np. na czas generowania danych i pomiarów, i wpuszcza wtedy pody przestrzeni
 `shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
 uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
-`docs/adr/backups-observability.md`).
+`docs/adr/observability.md`).
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`BackupFailed`, `BackupMissing`, `BackupVerifyFailed`, `BackupVerifyMissing`, `RateLimitsOff` (brak udanego sprawdzenia Redisa
+`RateLimitsOff` (brak udanego sprawdzenia Redisa
 limiterów od 17 minut), `MessagingUnhealthy` (nieudany Job `queue-check`: wiadomość w `failed` albo kolejka stoi),
 `OrderExpiryFailed` (nieudany Job `order-expiry`), `OrderExpiryMissing` (brak udanego `order-expiry` od 30 minut), `NodeDiskFull` (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy albo
 usunięty przez 10 minut) i `IndexingReplicasAboveMaximum` (repliki `worker-indexing` ponad `workers.indexing.maxReplicas` przez 10 minut). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`, cel `grafana-alerting`) jako
@@ -644,7 +595,7 @@ dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. os
    `Healthy`. Brak konta albo zły token zostawia `Degraded` tylko `monitoring` (log Alloy w przestrzeni `monitoring`); sklep działa i
    się wdraża. W Grafana Cloud widać metryki klastra (np. `up`, `kube_node_info`) i logi (`namespace="shop"`), a logów podów
    `mailpit` nie ma.
-5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-commands`, `store`, `admin`,
+5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `store`, `admin`,
    `keycloak`, `postgres`, `imgproxy` i zdarzenia klastra) pod kątem sekretów i danych klientów: haseł, tokenów, nagłówków,
    ciasteczek, adresów e-mail i IP, imion i adresów w treści wyjątków. Znalezisko to nowa reguła maskowania w
    `extraLogProcessingStages` manifestu `monitoring` z wierszem w korpusie `infra/k8s/tests/log-corpus` albo wyłączenie źródła w
@@ -654,25 +605,21 @@ dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. os
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny w drzewie
    powiadomień Alertmanagera Grafany. Alerty `NodeDiskFull`, `RateLimitsOff`, `MessagingUnhealthy` i `IndexingReplicasAboveMaximum` mają `severity: warning`, reszta `critical`; że alerty reguł trafiają
    do tego punktu kontaktowego, potwierdza dopiero krok 8.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać dwanaście reguł grup `shop-backup`, `shop-rate-limits`, `shop-messaging` i `shop-cluster`
-   (przy kopiach wyłączonych w `prod`, 3.: osiem reguł grup `shop-rate-limits`, `shop-messaging` i `shop-cluster`)
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać osiem reguł grup `shop-rate-limits`, `shop-messaging` i `shop-cluster`
    w folderze `agent/shop/shop-alerts/…`, oznaczonych jako provisioned (źródło: `PrometheusRule` `shop-alerts` w przestrzeni
    `shop`, synchronizowany przez Alloy przez API importu Grafany; zmiana reguły to zmiana chartu, nie edycja w UI). Brak reguł
-   po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401 przy złym tokenie konta serwisowego). **`BackupMissing` i
-   `BackupVerifyMissing` odpalają od startu aż do pierwszej udanej kopii i weryfikacji (metryki jeszcze nie ma, reguła ma
-   `absent`): to oczekiwane, nie awaria.** Po pierwszej nocnej kopii i weryfikacji gasną. Tak samo `OrderExpiryMissing` (i
-   `RateLimitsOff`) po pierwszym wdrożeniu z regułą odpala, dopóki CronJob nie ma pierwszego udanego Joba (kilka minut).
+   po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401 przy złym tokenie konta serwisowego). **`OrderExpiryMissing`
+   i `RateLimitsOff` po pierwszym wdrożeniu z regułą odpalają, dopóki CronJob nie ma pierwszego udanego Joba (metryki jeszcze
+   nie ma, reguła ma `absent`; kilka minut): to oczekiwane, nie awaria.**
    To też sprawdzenie od końca do końca, które wykonuje **użytkownik** (agent nie ma dostępu do jego skrzynki): jeśli Grafana
-   Cloud powstała przed pierwszą udaną kopią, `BackupMissing` odpala zaraz po załadowaniu reguły (`absent_over_time` bez `for`),
-   więc e-mail o nim powinien przyjść wkrótce po synchronizacji reguły. Agent widzi stronę alertu: w Alertmanagerze Grafany
+   Cloud powstała przed pierwszym udanym Jobem CronJoba, `OrderExpiryMissing` odpala zaraz po załadowaniu reguły
+   (`absent_over_time` bez `for`), więc e-mail o nim powinien przyjść wkrótce po synchronizacji reguły. Agent widzi stronę alertu: w Alertmanagerze Grafany
    (Alerting → Groups) alert ma odbiorcę `email`, a punkt kontaktowy `email` ma ostatnią próbę wysyłki bez błędu. Testowe
-   powiadomienie punktu kontaktowego niczego nie dowodzi o regułach. Jeśli nie odpala żaden alert (kopie wyłączone, klaster
-   zdrowy), agent w przeglądarce użytkownika wysyła przez to samo API importu tymczasową regułę `vector(1)` w osobnym folderze
+   powiadomienie punktu kontaktowego niczego nie dowodzi o regułach. Jeśli nie odpala żaden alert (klaster zdrowy), agent w przeglądarce użytkownika wysyła przez to samo API importu tymczasową regułę `vector(1)` w osobnym folderze
    (`agent/shop/delivery-test`), sprawdza odbiorcę `email` i próbę wysyłki bez błędu, a potem usuwa regułę i folder; e-mail
    potwierdza użytkownik.
-9. **użytkownik** – przed świadomym `restore` i planowanymi pracami (restart serwera, aktualizacja k3s, ćwiczenie odtworzenia)
-   wycisza alerty w Grafana Cloud (Alerting → Silences): dla `restore` dopasowanie `alertname=~"WorkloadNotReady|Backup.*|RateLimitsOff|OrderExpiryMissing"` (`restore` wstrzymuje CronJoby
-   `rate-limit-check` i `order-expiry`, więc po 17 i po 30 minutach alerty odpaliłyby bez awarii), dla innych prac `alertname=~"WorkloadNotReady|RateLimitsOff|OrderExpiryMissing"`
+9. **użytkownik** – przed planowanymi pracami (restart serwera, aktualizacja k3s) wycisza alerty w Grafana Cloud
+   (Alerting → Silences): dopasowanie `alertname=~"WorkloadNotReady|RateLimitsOff|OrderExpiryMissing"`
    (Redis wyłączony razem z serwerem albo restartem k3s kończy sprawdzenie błędem; przy wyłączeniu całego serwera także
    `ClusterSilent`), na czas prac z zapasem.
    Wyciszenia nie zakłada automat. Po pracach sprawdza, że wyciszenie wygasło, albo je usuwa. Brak CRD `PrometheusRule`
@@ -690,7 +637,7 @@ poszerzenia wyjątku node-exportera albo usunięcia polityki.
 ## 10. Błędy i trace'y: Sentry
 
 Błędy i trace'y api (z workerami i Jobami), serwera i przeglądarki sklepu oraz przeglądarki panelu idą do Sentry SaaS
-(`docs/features/sentry/spec.md`, `docs/adr/backups-observability.md`). Każda aplikacja włącza SDK tylko przy swoim DSN: chart
+(`docs/features/sentry/spec.md`, `docs/adr/observability.md`). Każda aplikacja włącza SDK tylko przy swoim DSN: chart
 przekazuje go jako `SENTRY_DSN` razem z `SENTRY_ENVIRONMENT` (`sentry.environment`, w `prod` `demo`), `SENTRY_RELEASE` (rewizja
 obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`, tylko wartość większa od 0, na czas diagnozy; w `prod` 0, czyli bez zmiennej i bez trace'ów). `prod` ma DSN-y trzech projektów
 organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem (jest w przeglądarce), więc leży w
@@ -716,7 +663,7 @@ organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem
    budowanie błędem, a brak którejś z trzech zmiennych kończy job `images` błędem z jej nazwą, przed budowaniem. Mapy
    nie zostają w obrazach (etapy `prod` nie mają plików `.map`).
 5. **agent** – po pierwszym wdrożeniu z DSN-ami (`make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced`, `Healthy`) sprawdza, że
-   kontenery `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-commands`, `worker-indexing`, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
+   kontenery `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
    rewizji `image.tag`), a **użytkownik** w Sentry, że w trzech projektach pojawiają się zdarzenia z tą wersją i środowiskiem `demo`
    (trace'ów nie ma: próbkowanie 0).
 6. **użytkownik** (z agentem) – po wdrożeniu przegląd próbki zdarzeń w Sentry (Issues i Performance każdego z trzech projektów,
@@ -846,10 +793,9 @@ użytkownika w rozmowie, które nazywa operację i host.
    dwóch adresów ustawia w Cloudflare **użytkownik**.
 6. **agent** – `KUBE_DIR`: jak w sekcji 2, krok 6 (`kubeconfig`), ale katalog zostaje do końca przebiegu (przebieg
    trwa godziny), a potem `rm -rf "$KUBE_DIR"`.
-7. Stan kopii: kopie restic w klastrze są w `prod` wyłączone (`backup.enabled: false`). Nie zakładamy, że automatyczny
-   backup VPS-a od OVH jest włączony, dopóki **użytkownik** tego nie potwierdzi; zabezpieczenia generowania na nim nie
-   polegają: dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia złożone po generowaniu
-   i zmiany z panelu nie mają kopii w klastrze.
+7. Stan kopii: klaster nie robi kopii. Nie zakładamy, że automatyczny backup VPS-a od OVH jest włączony, dopóki
+   **użytkownik** tego nie potwierdzi; zabezpieczenia generowania na nim nie polegają: dane generatora odtwarza ponowne
+   generowanie tego samego profilu, a zamówienia złożone po generowaniu i zmiany z panelu giną.
 
 **Uruchomienie** (po zgodzie użytkownika; przebieg trwa godziny i wymaga komputera, który nie śpi):
 

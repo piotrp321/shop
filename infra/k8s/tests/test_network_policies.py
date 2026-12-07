@@ -10,17 +10,17 @@ SERVICES = ("postgres", "redis", "elasticsearch", "rabbitmq", "garage", "mailpit
 METRICS = {"postgres": 5432, "redis": 6379, "elasticsearch": 9200, "rabbitmq": 15692}
 # The clients that are not pods of the image of the api.
 OTHERS = {
-    "postgres": {"keycloak", "backup"},
+    "postgres": {"keycloak"},
     "redis": {"store", "store-checkout"},
     "elasticsearch": {"smoke-tools"},
     "rabbitmq": set(),
-    "garage": {"garage", "garage-init", "imgproxy", "backup", "smoke-backup-tools"},
+    "garage": {"garage", "garage-init", "imgproxy"},
     "mailpit": {"keycloak", "smoke-tools"},
 }
-SMOKE = {"smoke-tools", "smoke-backup-tools"}
+SMOKE = {"smoke-tools"}
 # The pod of the image of the api that scripts/measure.sh creates (W13): a client of every service, as the pods of the chart.
 SCRIPT_API = {"perf-measure-w13"}
-CASES = ("prod", "prod-backup", "ci", "load")
+CASES = ("prod", "ci", "load")
 
 
 def policies(case):

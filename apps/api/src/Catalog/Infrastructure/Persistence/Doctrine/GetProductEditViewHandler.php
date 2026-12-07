@@ -12,6 +12,7 @@ use App\Catalog\Application\Query\ProductEditImage;
 use App\Catalog\Application\Query\ProductEditVariant;
 use App\Catalog\Application\Query\ProductEditView;
 use App\Catalog\Application\Query\ProductParameterView;
+use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductNotFound;
 use Doctrine\DBAL\Connection;
@@ -42,7 +43,7 @@ final readonly class GetProductEditViewHandler
             throw new ProductNotFound();
         }
         $product = $this->connection->fetchAssociative(
-            'SELECT id, version, status, first_published_at, name, slug, short_description, brand, description, parameters, primary_category_id, tax_class, images, variant_axes, updated_at
+            'SELECT id, code, version, status, first_published_at, name, slug, short_description, brand, description, parameters, primary_category_id, tax_class, images, variant_axes, updated_at
              FROM catalog_product WHERE id = CAST(:id AS uuid)',
             ['id' => $id->toString()],
         );
@@ -54,6 +55,7 @@ final readonly class GetProductEditViewHandler
         \assert(\is_string($product['brand']) && \is_string($product['description']));
         \assert(\is_string($product['tax_class']) && \is_string($product['updated_at']));
         \assert(null === $product['first_published_at'] || \is_string($product['first_published_at']));
+        \assert(null === $product['code'] || \is_string($product['code']));
 
         $additional = $this->connection->fetchFirstColumn(
             'SELECT category_id FROM catalog_product_category WHERE product_id = CAST(:id AS uuid) ORDER BY category_id',
@@ -67,6 +69,8 @@ final readonly class GetProductEditViewHandler
 
         return new ProductEditView(
             $product['id'],
+            // A product the backfill has not reached yet has the code of its id (CSV-TRANSFER, K3).
+            $product['code'] ?? ProductCode::ofId($id)->value(),
             $product['version'],
             $product['status'],
             $firstPublishedAt,

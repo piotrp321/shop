@@ -3,18 +3,18 @@ The services of data take connections only from the pods that use them (security
 that is not on the list of a service (the panel, Varnish, Mailpit, a pod of another namespace) cannot reach it, also where the service
 has no password (Elasticsearch, Mailpit). The clients are named by app.kubernetes.io/name; $api are the pods of the image of
 the api (its environment reaches every one of these services). Alloy (namespace monitoring) reads the metrics port of four of them,
-with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools and smoke-backup-tools are the pods of the smoke
+with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools is the pod of the smoke
 test (scripts/smoke.sh); the server has none. perf-measure-w13 is the Job of W13 of scripts/measure.sh: a pod of the image of the
 api created by the script, not by the chart, so it is added to $api here. Varnish reaches only the web endpoint of Garage (3902), where it reads the sitemap.
 */ -}}
-{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-commands" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "restore" "perf-measure-w13" -}}
+{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
 {{- $services := list
-  (dict "name" "postgres" "clients" (concat $api (list "keycloak" "backup")) "metrics" 5432)
+  (dict "name" "postgres" "clients" (concat $api (list "keycloak")) "metrics" 5432)
   (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)
   (dict "name" "redis-cache" "clients" (list "store" "store-checkout"))
   (dict "name" "elasticsearch" "clients" (concat $api (list "smoke-tools")) "metrics" 9200)
   (dict "name" "rabbitmq" "clients" $api "metrics" 15692)
-  (dict "name" "garage" "clients" (concat $api (list "garage" "garage-init" "imgproxy" "backup" "smoke-backup-tools")) "webClients" (list "varnish") "webPort" 3902)
+  (dict "name" "garage" "clients" (concat $api (list "garage" "garage-init" "imgproxy")) "webClients" (list "varnish") "webPort" 3902)
   (dict "name" "mailpit" "clients" (concat $api (list "keycloak" "smoke-tools")))
 -}}
 {{- range $services }}

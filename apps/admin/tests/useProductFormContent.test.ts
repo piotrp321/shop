@@ -25,6 +25,7 @@ const preview = { alt: "Zdjęcie", size: "thumbnail", aspectRatio: "1:1", varian
 function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
   return {
     id: "p-1",
+    code: "P-1",
     version: 3,
     status: "draft",
     firstPublishedAt: null,

@@ -11,10 +11,6 @@ from support import WORKLOADS, containers, env_of, images, logical, name, of_kin
 
 HEADER = "CF-Connecting-IP"
 IPALLOWLIST = "shop-ipallowlist@kubernetescrd"
-# What the profile ci has for the backup and the profile load does not (it has no backup).
-BACKUP_CRONJOBS = ("backup", "backup-verify", "restore")
-
-
 def resources(case):
     """The resources of every container of every workload, by `<workload>/<container>` (init containers included)."""
     found = {}
@@ -37,8 +33,7 @@ def java_options(case):
 
 class LoadProfileTest(unittest.TestCase):
     def test_every_pod_has_the_resources_it_has_in_prod(self):
-        # The load profile has no backup, like prod (see test_there_is_no_backup_in_the_load_profile). The CronJob demo-data is in
-        # both, sized differently: for the measurement (test_the_generator_has_resources_of_its_own) and for the server (prod).
+        # The CronJob demo-data is in both profiles, sized differently: for the measurement (test_the_generator_has_resources_of_its_own) and for the server (prod).
         load, prod = resources("load"), resources("prod")
         generator = {key: load.pop(key) for key in [key for key in load if key.startswith("demo-data/")]}
         self.assertEqual({"demo-data/demo-data", "demo-data/network-ready"}, set(generator))

@@ -33,6 +33,7 @@ function image(key: string, alt: string) {
 function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
   return {
     id: "p-1",
+    code: "P-1",
     version: 3,
     status: "draft",
     firstPublishedAt: null,
@@ -287,6 +288,35 @@ describe("ProductFormView", () => {
       expect(mounted.router.currentRoute.value.params.id).toBe("p-9");
       expect(successToast).toHaveBeenCalledWith("Produkt zapisany. Ustaw cenę, inaczej produkt będzie w sklepie niedostępny.");
       expect(mounted.wrapper.get("h1").text()).toBe("Buty biegowe");
+    });
+
+    it("sends the code typed on creation and puts a taken one at its field", async () => {
+      mounted = await mountForm("/products/new");
+      mocks.post.mockResolvedValue(problem(409, { type: `${PREFIX}product-code-taken`, detail: "x" }));
+
+      await mounted.wrapper.get("[data-testid=name]").setValue("Buty biegowe");
+      await mounted.wrapper.get("[data-testid=code]").setValue("bb-1");
+      await mounted.wrapper.get("[data-testid=save]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post.mock.calls[0]![1].body.code).toBe("bb-1");
+      expect(mounted.wrapper.get("[data-testid=error-code]").text()).toBe("Ten kod ma już inny produkt. Podaj inny kod albo zostaw pole puste.");
+      expect(document.activeElement).toBe(mounted.wrapper.get("[data-testid=code]").element);
+    });
+
+    it("shows the code of an existing product read-only and never sends it with a save", async () => {
+      mounted = await mountForm("/products/p-1");
+      mocks.put.mockResolvedValue({ data: view({ version: 4 }), response: { status: 200 } });
+      const code = mounted.wrapper.get("[data-testid=code]");
+
+      expect((code.element as HTMLInputElement).value).toBe("P-1");
+      expect(code.attributes("readonly")).toBeDefined();
+      expect(mounted.wrapper.get("[data-testid=code-fixed-note]").text()).toBe("Kod produktu nie zmienia się po utworzeniu.");
+      await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
+      await mounted.wrapper.get("[data-testid=save]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.put.mock.calls[0]![1].body).not.toHaveProperty("code");
     });
 
     it("offers publication for a draft, only after the changes are saved, and withdrawal for a published product", async () => {

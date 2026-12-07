@@ -20,6 +20,7 @@ final readonly class ProductEditView
      */
     public function __construct(
         public string $id,
+        public string $code,
         public int $version,
         public string $status,
         public ?\DateTimeImmutable $firstPublishedAt,
