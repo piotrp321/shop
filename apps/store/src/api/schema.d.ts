@@ -360,6 +360,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/orders/{orderId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices of an order of the customer
+         * @description The invoices and corrections of an order of the customer of the token, oldest first. An order without documents, an order of another customer or of a guest, an unknown order and an id that is no UUID all give an empty list.
+         */
+        get: operations["listCustomerOrderInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The PDF of a document of the customer
+         * @description The PDF of an invoice or a correction of an order of the customer of the token, as an attachment named after its number (FV-2026-12-000001.pdf). Rate limited per account.
+         */
+        get: operations["getCustomerInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/orders": {
         parameters: {
             query?: never;
@@ -1147,6 +1187,33 @@ export interface components {
          * @enum {string}
          */
         CustomerOrderStatus: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned";
+        /** @description An invoice or a correction of an order of the customer (docs/features/invoicing/spec.md, F13). Amounts in grosze. */
+        CustomerInvoice: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @enum {string} */
+            kind: "invoice" | "correction";
+            /** @example FV/2026/12/000001 */
+            number: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             * @example 2026-12-02T09:00:00+00:00
+             */
+            issuedAt: string;
+            /**
+             * @description The gross of the document; negative for a correction of a return.
+             * @example 12300
+             */
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * Format: uuid
+             * @description The invoice a correction corrects; null for an invoice.
+             */
+            correctedInvoiceId: string | null;
+        };
         /** @description A page of the order history of the customer. */
         CustomerOrderList: {
             items: components["schemas"]["CustomerOrderListItem"][];
@@ -3125,6 +3192,110 @@ export interface operations {
             /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
             401: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCustomerOrderInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the order. */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The documents. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerInvoice"][];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCustomerInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document. */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.pdf */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document of the customer: unknown, an id that is no UUID, a document of another customer or of a guest (problem details, one text for every case). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many downloads of the customer (by the account): the rate limit of the PDFs. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

@@ -273,7 +273,15 @@ Panel:
 - akcje: pobranie PDF, XML i UPO, ponowna wysyłka e-maila, ponowienie KSeF, korekta danych nabywcy;
 - sekcja „Faktury” w karcie zamówienia.
 
-Konto klienta: faktury i korekty w szczegółach zamówienia, z pobraniem PDF. Goście dostają dokumenty e-mailem.
+Konto klienta: faktury i korekty w szczegółach zamówienia (sekcja „Faktury”), od najstarszej, z pobraniem PDF. Goście
+dostają dokumenty e-mailem.
+- Lista dokumentów zamówienia nie rozróżnia cudzego zamówienia od zamówienia bez dokumentów: obie dają 200 z pustą
+  listą, bo Invoicing zna tylko klienta zapisanego na dokumencie. Cudzy i nieznany dokument przy pobraniu PDF dają
+  ten sam 404.
+- Pobranie PDF ma limit 60 na 15 minut na konto (`invoice_download`); przekroczenie to 429 z `Retry-After`, a sklep
+  mówi o nim przy dokumencie, nie zmieniając listy.
+- Sklep pobiera PDF przez BFF (`/api/account/invoices/{id}/pdf`), który przekazuje plik z nazwą `<numer>.pdf` tylko
+  w postaci liter, cyfr i myślników.
 
 Uprawnienia korzystają z istniejących ról:
 - faktury widzą i obsługują `admin` i `support`, czyli obsługa klienta (`CUSTOMER_SERVICE` zamówień);
@@ -502,7 +510,7 @@ to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml
 | F9 | Zwrot daje korektę `KOR/RRRR/MM/NNNNNN` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
 | F10 | Korekta danych nabywcy w panelu (formularz jak w kasie) według reguł dokumentów zamówienia: ten sam NIP daje korektę danych, zmiana NIP daje korektę do zera i nową fakturę. Dwa równoległe żądania dają jeden wynik i 409. | `CorrectInvoiceBuyerTest`, test współbieżności, `AdminInvoiceEndpointTest` |
 | F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, Mailpit w QA |
-| F12 | PDF zawiera elementy z art. 106e ust. 1 (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena, rabat, wartość, stawka, podsumowanie per stawka, należność). Korekta dodatkowo: „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna, a dla korekty danych dane przed i po. PDF ma polskie znaki i oznaczenie demo. Tekst z `<script>`, `<img>` i `&` renderuje się jako tekst. | `InvoicePdfTest` (tekst wyciągnięty z PDF) |
+| F12 | PDF zawiera elementy z art. 106e ust. 1 (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena, rabat, wartość, stawka, podsumowanie per stawka, należność). Korekta dodatkowo: „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna, a dla korekty danych dane przed i po. PDF ma polskie znaki i oznaczenie demo. Tekst z `<script>`, `<img>` i `&` renderuje się jako tekst. | `InvoicePdfTest` (HTML szablonu i PDF z czcionką DejaVu) |
 | F13 | Konto klienta: `GET /api/v1/me/orders/{orderId}/invoices` i `GET /api/v1/me/invoices/{invoiceId}/pdf`. Cudzy dokument daje 404, nieodróżnialne od nieistniejącego. PDF ma `Cache-Control: private, no-store`, `Content-Disposition: attachment` z numerem i limit RateLimiter. Szczegóły zamówienia w sklepie mają listę dokumentów z pobraniem. | `CustomerInvoiceEndpointTest`, testy sklepu, skill `security` |
 | F14 | Panel, lista faktur: wyszukiwanie (dokładny numer dokumentu, numer zamówienia, NIP), filtry (typ, status KSeF, zakres dat w Europe/Warsaw), sortowanie (data, kwota), paginacja kursorami, stany loading, empty i error, 375 px. Plan zapytania każdego filtra i sortu na danych w skali czyta wiersze rzędu strony. | `AdminInvoiceListEndpointTest`, test planu (skill `persistence`), testy widoków |
 | F15 | Panel, karta dokumentu: kopia, dokumenty powiązane, status KSeF z numerem albo błędem. Akcje: PDF, XML, UPO (tylko `accepted`), ponowna wysyłka e-maila (limit, brak adresu daje 422), ponowienie KSeF (tylko `rejected`, inny stan daje 409), korekta danych nabywcy. Karta zamówienia ma sekcję „Faktury”. | `AdminInvoiceEndpointTest`, testy widoków |

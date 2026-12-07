@@ -572,6 +572,9 @@ deptrac:
       - Shared_Infrastructure
       - Shared_UI
       - Vendor
+      # The controller of the customer's documents takes the customer from AuthenticatedCustomer, the security contract
+      # of Customer, as Ordering_UI.
+      - Customer_Application
     # Configuration (docs/features/invoicing/spec.md, "Configuration") depends on no other context, like Delivery. Invoicing
     # reads the settings through its Application layer (GetShopSettings on query.bus); ConfigurationVoter decides on the
     # staff roles of AuthenticatedStaffMember, the security contract of Backoffice.

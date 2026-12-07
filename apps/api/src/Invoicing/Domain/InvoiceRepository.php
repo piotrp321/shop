@@ -25,6 +25,14 @@ interface InvoiceRepository
     public function forDisplay(InvoiceId $id): ?Invoice;
 
     /**
+     * The documents of an order of the customer, oldest first, for showing them, read without a lock; none for an
+     * order of a guest or of another customer.
+     *
+     * @return list<Invoice>
+     */
+    public function forCustomerOrder(string $customerId, string $orderId): array;
+
+    /**
      * Stores what changes on a stored document: its version (a correction of it) and, later, its state in KSeF.
      * Called under the lock of its order.
      */

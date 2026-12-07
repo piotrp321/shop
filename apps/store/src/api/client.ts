@@ -255,6 +255,7 @@ export type CustomerOrderList = components["schemas"]["CustomerOrderList"];
 export type CustomerOrderListItem = components["schemas"]["CustomerOrderListItem"];
 export type CustomerOrder = components["schemas"]["CustomerOrder"];
 export type CustomerOrderStatus = components["schemas"]["CustomerOrderStatus"];
+export type CustomerInvoice = components["schemas"]["CustomerInvoice"];
 
 /** Why a call to the store's order history endpoints did not give data: `unauthorized` is a session that is over. */
 export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthorized" | "not_found" | "failed" };
@@ -287,6 +288,40 @@ export const loadCustomerOrders = (after?: string) =>
 
 /** For the browser: one order of the customer from the store's `/api/account/orders/<id>`. Never rejects. */
 export const loadCustomerOrder = (orderId: string) => callAccount<CustomerOrder>(`/api/account/orders/${encodeURIComponent(orderId)}`);
+
+/** For the browser: the invoices and corrections of an order of the customer from the store's BFF. Never rejects. */
+export const loadOrderInvoices = (orderId: string) =>
+  callAccount<CustomerInvoice[]>(`/api/account/orders/${encodeURIComponent(orderId)}/invoices`);
+
+/** Why a PDF of a document was not given: `rate_limited` is the download limit of the account. */
+export type InvoicePdfResult = { status: "ok"; file: Blob; fileName: string } | { status: "unauthorized" | "not_found" | "rate_limited" | "failed" };
+
+/** For the browser: the PDF of a document of the customer from the store's BFF, with its file name. Never rejects. */
+export async function downloadInvoicePdf(invoiceId: string): Promise<InvoicePdfResult> {
+  try {
+    const response = await fetch(`/api/account/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    switch (response.status) {
+      case 200: {
+        const fileName = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "dokument.pdf";
+        return { status: "ok", file: await response.blob(), fileName };
+      }
+      case 401:
+        return { status: "unauthorized" };
+      case 404:
+        return { status: "not_found" };
+      case 429:
+        return { status: "rate_limited" };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
 
 /**
  * For the browser: an order of a guest from the store's `/api/orders/<id>`, by the access token of the link of its
