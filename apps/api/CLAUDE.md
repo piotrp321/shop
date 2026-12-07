@@ -172,6 +172,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   dla zamówienia, potem `0x494E` dla serii numeracji w porządku alfabetycznym, drugi `crc32`) szereguje wystawienia
   jednego zamówienia i numerację jednej serii; następny numer (`max + 1` pod blokadą serii) liczy i dokument zapisuje
   rekord (`docs/features/invoicing/spec.md`, „Blokady”).
+- Invoicing, zapamiętane dane do faktury (`invoicing_billing_profile`, `DbalBillingProfiles`): zapis i odczyt przez
+  DBAL (rekord tylko definiuje schemat). Zapis z konta i z `OrderPlaced` to jeden `INSERT … ON CONFLICT … DO UPDATE
+  … WHERE updated_at <= nowy`, a usunięcie zostawia wiersz bez danych, więc zdarzenie spóźnione albo powtórzone nie
+  cofa nowszego zapisu ani usunięcia bez blokady i bez wersji z widoku (`docs/features/invoicing/spec.md`, „Dane”).
 - Ordering, retencja danych osobowych (`DbalOrderPersonalData`): partia to jedno polecenie DBAL (CTE z `FOR UPDATE SKIP
   LOCKED` na zamówieniach, `UPDATE` zamówień z podniesieniem wersji i `UPDATE` kopii w `ordering_customer`), bez
   wczytywania agregatów: masowa zmiana pól, których domena po złożeniu nie zmienia; podniesiona wersja daje konflikt
