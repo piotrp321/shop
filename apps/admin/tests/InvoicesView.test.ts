@@ -1,0 +1,268 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
+import type { components } from "@/api/schema";
+import { Select } from "@/components/ui/select";
+import InvoicesView from "@/views/InvoicesView.vue";
+import type { WithOptionalTotal } from "./listPage";
+
+type InvoiceList = WithOptionalTotal<components["schemas"]["BackofficeInvoiceList"]>;
+type InvoiceListItem = components["schemas"]["BackofficeInvoiceListItem"];
+
+const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+
+function invoice(id: string, overrides: Partial<InvoiceListItem> = {}): InvoiceListItem {
+  return {
+    invoiceId: id,
+    kind: "invoice",
+    correctionKind: null,
+    number: "FV/2026/12/000001",
+    orderId: "o1",
+    orderNumber: "R-100001",
+    issuedAt: "2026-12-02T10:15:00+00:00",
+    totalGross: 24600,
+    currency: "PLN",
+    buyerName: "Nowak Sp. z o.o.",
+    buyerNip: "5260250274",
+    personalDataRemoved: false,
+    ksefStatus: "accepted",
+    ...overrides,
+  };
+}
+
+function serve(pages: Record<string, InvoiceList> | InvoiceList | number, body?: unknown) {
+  mocks.get.mockImplementation(async (_path: string, options?: { params?: { query?: { after?: string } } }) => {
+    if (typeof pages === "number") {
+      return { data: undefined, error: body, response: { status: pages } };
+    }
+    const byCursor: Record<string, InvoiceList> = Array.isArray((pages as InvoiceList).items) ? { "": pages as InvoiceList } : (pages as Record<string, InvoiceList>);
+    return { data: byCursor[options?.params?.query?.after ?? ""], response: { status: 200 } };
+  });
+}
+
+function queries(): Record<string, unknown>[] {
+  return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
+}
+
+/** The screen is as wide as the real one when `wide` (a table from 640 px), a phone otherwise (cards). */
+function screen(wide: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query === "(min-width: 640px)",
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }));
+}
+
+async function mountView(path = "/invoices") {
+  const empty = { template: "<div />" };
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", name: "dashboard", component: empty },
+      { path: "/orders", name: "orders", component: empty },
+      { path: "/orders/:orderId", name: "order-detail", component: empty },
+      { path: "/invoices", name: "invoices", component: empty },
+      { path: "/invoices/:invoiceId", name: "invoice", component: empty },
+    ],
+  });
+  await router.push(path);
+  const wrapper = mount(InvoicesView, { attachTo: document.body, global: { plugins: [router] } });
+  await flushPromises();
+  return Object.assign(wrapper, { router });
+}
+
+describe("InvoicesView", () => {
+  let wrapper: Awaited<ReturnType<typeof mountView>> | undefined;
+
+  beforeEach(() => {
+    mocks.get.mockReset();
+    screen(true);
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+  });
+
+  // The selects in the order of the page: Typ, Status KSeF, Sortuj, the page size.
+  const select = (index: number) => wrapper!.findAllComponents(Select)[index]!;
+  const kindSelect = () => select(0);
+  const ksefSelect = () => select(1);
+  const sortSelect = () => select(2);
+  const head = (label: string) => wrapper!.findAll("th").find((th) => th.text() === label)!;
+
+  it("has the H1 „Faktury” and the crumbs „Pulpit › Zamówienia › Faktury”", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    expect(wrapper.get("h1").text()).toBe("Faktury");
+    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Faktury$/);
+  });
+
+  it("shows the document with its kind, order, buyer, gross and state in KSeF, the number leading to its card", async () => {
+    serve({ items: [invoice("i1", { kind: "correction", correctionKind: "return", number: "KOR/2026/12/000001" })], nextCursor: null, total: { value: 1, capped: false } });
+    wrapper = await mountView();
+
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Numer", "Data wystawienia", "Zamówienie", "Nabywca", "Kwota", "KSeF"]);
+    const row = wrapper.get("[data-testid=invoice-row]");
+    expect(row.get("[data-testid=invoice-number]").text()).toBe("KOR/2026/12/000001");
+    expect(row.get("[data-testid=invoice-number]").attributes("href")).toBe("/invoices/i1");
+    expect(row.get("[data-testid=invoice-kind]").text()).toBe("Korekta – zwrot");
+    expect(row.get("[data-testid=invoice-order]").attributes("href")).toBe("/orders/o1");
+    expect(row.get("[data-testid=buyer-name]").text()).toBe("Nowak Sp. z o.o.");
+    expect(row.get("[data-testid=buyer-nip]").text()).toBe("NIP 5260250274");
+    expect(row.get("[data-testid=total-gross]").text().replace(/\s/g, " ")).toBe("246,00 zł");
+    expect(row.get("[data-testid=ksef-status]").text()).toBe("Przyjęty");
+    expect(wrapper.get("[data-testid=range]").text()).toContain("z 1");
+  });
+
+  it("shows the rows as cards on a phone, and „Dane usunięte” for a buyer whose data the retention removed", async () => {
+    screen(false);
+    serve({ items: [invoice("i1"), invoice("i2", { buyerName: "", buyerNip: null, personalDataRemoved: true })], nextCursor: null });
+    wrapper = await mountView();
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const rows = wrapper.findAll("[data-testid=invoice-row]");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.get("[data-testid=invoice-number]").attributes("href")).toBe("/invoices/i2");
+    expect(rows[1]!.get("[data-testid=buyer-name]").text()).toBe("Dane usunięte");
+  });
+
+  it("searches the trimmed term on Enter and keeps it in the address", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    await wrapper.get("[data-testid=search]").setValue("  5260250274 ");
+    await wrapper.get("[data-testid=search]").trigger("keydown.enter");
+    await flushPromises();
+
+    expect(queries().at(-1)).toEqual({ q: "5260250274" });
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices?q=5260250274");
+  });
+
+  it("says the reason of a 400 the API gave for a search in no format it takes", async () => {
+    serve(400, { violations: [{ propertyPath: "q", title: "Wpisz pełny numer dokumentu, numer zamówienia albo NIP." }] });
+    wrapper = await mountView("/invoices?q=abc");
+
+    expect(wrapper.get("[data-testid=invoices-error]").text()).toContain("Wpisz pełny numer dokumentu, numer zamówienia albo NIP.");
+  });
+
+  it("filters by the kind and the state in KSeF as soon as they are chosen, and „Wszystkie” drops the filter", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    kindSelect().vm.$emit("update:modelValue", "correction");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ kind: "correction" });
+
+    ksefSelect().vm.$emit("update:modelValue", "rejected");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ kind: "correction", ksefStatus: "rejected" });
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices?kind=correction&ksefStatus=rejected");
+    expect(wrapper.get("[data-testid=ksef-filter]").text()).toBe("Odrzucony");
+
+    kindSelect().vm.$emit("update:modelValue", "all");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ ksefStatus: "rejected" });
+  });
+
+  it("applies the days of the issue, and an end before the start is not applied and says why", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    await wrapper.get("[data-testid=issued-from]").setValue("2026-12-01");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ issuedFrom: "2026-12-01" });
+
+    const calls = mocks.get.mock.calls.length;
+    await wrapper.get("[data-testid=issued-to]").setValue("2026-11-30");
+    await flushPromises();
+    expect(mocks.get.mock.calls.length).toBe(calls);
+    expect(wrapper.get("[data-testid=range-error]").text()).toBe("Data „Do” nie może być wcześniejsza niż data „Od”.");
+    expect(wrapper.get("[data-testid=issued-to]").attributes("aria-invalid")).toBe("true");
+
+    await wrapper.get("[data-testid=issued-to]").setValue("2026-12-31");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ issuedFrom: "2026-12-01", issuedTo: "2026-12-31" });
+    expect(wrapper.find("[data-testid=range-error]").exists()).toBe(false);
+  });
+
+  it("sorts by the gross and marks the column, and a filter outside a search brings the newest first back with the reason", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+    expect(head("Data wystawienia").attributes("aria-sort")).toBe("descending");
+
+    sortSelect().vm.$emit("update:modelValue", "-total");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ sort: "-total" });
+    expect(head("Kwota").attributes("aria-sort")).toBe("descending");
+
+    kindSelect().vm.$emit("update:modelValue", "invoice");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ kind: "invoice" });
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices?kind=invoice");
+    expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Kwoty nie da się sortować przy filtrach typu, statusu KSeF i dat (chyba że przy wyszukiwaniu).");
+  });
+
+  it("sends the gross sort with a filter during a search, and ignores it with a filter from the address outside one", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView("/invoices?q=R-100001&kind=invoice&sort=total");
+    expect(queries().at(-1)).toEqual({ q: "R-100001", kind: "invoice", sort: "total" });
+    wrapper.unmount();
+
+    mocks.get.mockClear();
+    wrapper = await mountView("/invoices?kind=invoice&sort=total");
+    expect(queries().at(-1)).toEqual({ kind: "invoice" });
+  });
+
+  it("says that nothing matches the filters and clears them with „Wyczyść filtry”, focusing the search field", async () => {
+    serve({ items: [], nextCursor: null });
+    wrapper = await mountView("/invoices?ksefStatus=rejected");
+
+    expect(wrapper.get("[data-testid=empty]").text()).toContain("Brak wyników dla wybranych filtrów.");
+    await wrapper.get("[data-testid=empty-clear-filters]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices");
+    expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
+  });
+
+  it("says that there are no invoices yet", async () => {
+    serve({ items: [], nextCursor: null });
+    wrapper = await mountView();
+
+    expect(wrapper.get("[data-testid=empty]").text()).toContain("Nie ma jeszcze faktur.");
+  });
+
+  it("shows the error with a retry, and the message of a 403 without one", async () => {
+    serve(500);
+    wrapper = await mountView();
+    expect(wrapper.get("[data-testid=invoices-error]").text()).toContain("Nie udało się pobrać faktur (HTTP 500).");
+    expect(wrapper.find("[data-testid=retry]").exists()).toBe(true);
+    wrapper.unmount();
+
+    serve(403);
+    wrapper = await mountView();
+    expect(wrapper.get("[data-testid=invoices-error]").text()).toContain("Nie masz dostępu do faktur.");
+    expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
+  });
+
+  it("pages with the next page and keeps the total of the first one", async () => {
+    serve({ "": { items: [invoice("i1")], nextCursor: "n1", total: { value: 2, capped: false } }, n1: { items: [invoice("i2")], nextCursor: null } });
+    wrapper = await mountView();
+
+    await wrapper.get("[data-testid=next-page]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid=invoice-row] [data-testid=invoice-number]").attributes("href")).toBe("/invoices/i2");
+    expect(wrapper.get("[data-testid=range]").text()).toContain("z 2");
+    expect(queries().at(-1)).toEqual({ after: "n1" });
+  });
+});

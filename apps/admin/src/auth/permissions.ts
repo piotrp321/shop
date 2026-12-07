@@ -17,6 +17,7 @@ const ALLOWED = {
   completeRefunds: ["admin", "support"],
   exportOrders: ["admin", "support"],
   viewCustomers: ["admin", "support"],
+  manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -41,5 +42,7 @@ export const canCompleteRefunds = (staff: StaffMe | null): boolean => allows(sta
 export const canExportOrders = (staff: StaffMe | null): boolean => allows(staff, "exportOrders");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
+/** The invoices: their list, cards and actions, and the section „Faktury” of an order (docs/features/invoicing/spec.md, F16). */
+export const canManageInvoices = (staff: StaffMe | null): boolean => allows(staff, "manageInvoices");
 /** „Stan systemu”. */
 export const canViewSystem = (staff: StaffMe | null): boolean => allows(staff, "viewSystem");
