@@ -200,4 +200,36 @@ final class PriceBreakdownTest extends TestCase
 
         PriceBreakdown::ofLineGross(Money::of($gross, Currency::PLN), VatRate::fromBasisPoints(2300));
     }
+    public function testASummaryGrossIsSplitLikeALineAndBeyondTheLargestLine(): void
+    {
+        $rate = VatRate::fromBasisPoints(2300);
+        foreach ([0, 1, 1_230, PriceBreakdown::MAX_LINE_GROSS] as $gross) {
+            $line = PriceBreakdown::ofLineGross(Money::of($gross, Currency::PLN), $rate);
+            $summary = PriceBreakdown::ofSummaryGross(Money::of($gross, Currency::PLN), $rate);
+            self::assertTrue($summary->net()->equals($line->net()) && $summary->vat()->equals($line->vat()), (string) $gross);
+        }
+
+        $largest = PriceBreakdown::ofSummaryGross(Money::of(PriceBreakdown::MAX_SUMMARY_GROSS, Currency::PLN), $rate);
+
+        // 10^12 / 1.23 = 813008130081.30…, rounded half up.
+        self::assertSame(813_008_130_081, $largest->net()->amount());
+        self::assertSame(PriceBreakdown::MAX_SUMMARY_GROSS - 813_008_130_081, $largest->vat()->amount());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function summaryGrossOutOfRange(): iterable
+    {
+        yield 'negative' => [-1];
+        yield 'above the maximum' => [PriceBreakdown::MAX_SUMMARY_GROSS + 1];
+    }
+
+    #[DataProvider('summaryGrossOutOfRange')]
+    public function testASummaryGrossOutOfItsRangeIsRefused(int $gross): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        PriceBreakdown::ofSummaryGross(Money::of($gross, Currency::PLN), VatRate::fromBasisPoints(2300));
+    }
 }
