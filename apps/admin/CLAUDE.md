@@ -68,6 +68,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   („Promocje i kody rabatowe”) i `docs/features/promotions/spec.md`.
 - `src/discount-codes/` – kody rabatowe (menu „Kody rabatowe”). Opis:
   `docs/features/admin-screens/spec.md` („Promocje i kody rabatowe”) i `docs/features/discount-codes/spec.md`.
+- `src/settings/` – „Ustawienia sklepu” (`/settings`, `ShopSettingsView`, menu System › Ustawienia sklepu, tylko `admin`):
+  jeden obiekt ustawień z wersją, zapis według standardu formularza. Opis: `docs/features/invoicing/spec.md`, „Configuration”.
 - `src/components/ui/` – komponenty shadcn-vue na Reka UI:
   nasz kod, tylko na tokenach, z polskimi nazwami dostępnymi („Zamknij”).
 - `src/components/` – własne komponenty, gdy `ui/` nie ma odpowiednika. `PageHeader` (H1 i okruszki) używają wszystkie

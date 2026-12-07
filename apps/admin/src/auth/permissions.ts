@@ -10,6 +10,7 @@ const ALLOWED = {
   managePromotions: ["admin", "marketing"],
   manageDiscountCodes: ["admin", "marketing"],
   manageDelivery: ["admin"],
+  manageShopSettings: ["admin"],
   changePrices: ["admin"],
   changeStock: ["admin", "warehouse"],
   viewOrders: ["admin", "support", "warehouse"],
@@ -29,6 +30,8 @@ export const canManageProducts = (staff: StaffMe | null): boolean => allows(staf
 export const canManagePromotions = (staff: StaffMe | null): boolean => allows(staff, "managePromotions");
 export const canManageDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "manageDiscountCodes");
 export const canManageDelivery = (staff: StaffMe | null): boolean => allows(staff, "manageDelivery");
+/** „Ustawienia sklepu” (docs/features/invoicing/spec.md, C1). */
+export const canManageShopSettings = (staff: StaffMe | null): boolean => allows(staff, "manageShopSettings");
 export const canChangePrices = (staff: StaffMe | null): boolean => allows(staff, "changePrices");
 export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, "changeStock");
 export const canViewOrders = (staff: StaffMe | null): boolean => allows(staff, "viewOrders");

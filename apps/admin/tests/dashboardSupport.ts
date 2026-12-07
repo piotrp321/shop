@@ -124,6 +124,7 @@ export async function mountScreen(view: Component, roles: StaffMe["roles"] | nul
     routes: [
       { path: "/", name: "dashboard", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/settings", name: "shop-settings", component: empty },
       { path: "/products", name: "products", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
