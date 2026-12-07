@@ -13,6 +13,7 @@ use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineReservationRepository;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
+use App\Tests\Support\PickedFromMain;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -58,7 +59,7 @@ final class ReservationReadsNoWarehouseTest extends KernelTestCase
         $this->connection->transactional(fn () => ($this->reserve)(new ReserveStock('order-1', [new ReserveStockLine($a, 2)])));
         $this->forget();
 
-        $this->connection->transactional(fn () => $this->transitions->commit(new CommitReservation('order-1')));
+        $this->connection->transactional(fn () => $this->transitions->commit(new CommitReservation('order-1', PickedFromMain::units([$a => 2]))));
 
         self::assertCount(2, array_filter($this->sql(), static fn (string $sql): bool => str_contains($sql, 'inventory_warehouse_stock')), 'one read, one write of the main warehouse');
     }

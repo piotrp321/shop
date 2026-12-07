@@ -7,6 +7,9 @@ namespace App\Tests\Integration\Inventory\Persistence;
 use App\Inventory\Domain\Reservation\ReservationKey;
 use App\Inventory\Domain\Stock\StockItem;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Stock\WarehouseStock;
+use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Inventory\Infrastructure\Persistence\Doctrine\Record\StockItemRecord;
 use App\Tests\Integration\Inventory\IndependentConnections;
@@ -93,7 +96,7 @@ final class DoctrineStockItemRepositoryTest extends KernelTestCase
         $this->connection->transactional(function () use ($id): void {
             $item = $this->repository->lockManyWithWarehouses([VariantId::fromString($id)])[0];
             $item->reserve(4, ReservationKey::fromString('order-1'));
-            $item->commit(2, ReservationKey::fromString('order-0'));
+            $item->commit(2, ReservationKey::fromString('order-0'), [new WarehouseStock(WarehouseId::fromString(Warehouse::MAIN_ID), 2)]);
             $this->repository->save($item);
         });
 

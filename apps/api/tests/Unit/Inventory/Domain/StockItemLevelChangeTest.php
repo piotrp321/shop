@@ -169,6 +169,6 @@ final class StockItemLevelChangeTest extends TestCase
      */
     private static function commit(int $quantity): \Closure
     {
-        return static fn (StockItem $item) => $item->commit($quantity, ReservationKey::fromString('order-1'));
+        return static fn (StockItem $item) => $item->commit($quantity, ReservationKey::fromString('order-1'), TestWarehouses::allInMain($quantity));
     }
 }

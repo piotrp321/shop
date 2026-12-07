@@ -29,9 +29,12 @@ interface StockReservations
     public function release(OrderId $orderId): void;
 
     /**
-     * Takes the reserved units off the shelf (physical and reserved decrease); a reservation already committed stays
-     * as it is. Any failure is thrown as it is (a reservation Inventory does not know or one already released is
-     * a logic error).
+     * Takes the reserved units off the shelf exactly as the picking plan says (physical and reserved decrease);
+     * a reservation already committed stays as it is. Any failure is thrown as it is: a plan that no longer fits the
+     * stock is Inventory's 409 (docs/features/warehouses/spec.md, R6), a reservation Inventory does not know or one
+     * already released is a logic error.
+     *
+     * @param list<PickedQuantity> $picking
      */
-    public function commit(OrderId $orderId): void;
+    public function commit(OrderId $orderId, array $picking): void;
 }

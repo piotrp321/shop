@@ -124,7 +124,8 @@ final class StockItemTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $item->{$operation}($quantity, ReservationKey::fromString('order-1'));
+        // An empty plan for a commit; the other operations take none.
+        $item->{$operation}($quantity, ReservationKey::fromString('order-1'), []);
     }
 
     /**
@@ -161,7 +162,7 @@ final class StockItemTest extends TestCase
     {
         $item = $this->item(physical: 10, reserved: 5, version: 7);
 
-        $item->commit(5, ReservationKey::fromString('order-1'));
+        $item->commit(5, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(5));
 
         self::assertSame(5, $item->physical());
         self::assertSame(0, $item->reserved());
@@ -182,7 +183,8 @@ final class StockItemTest extends TestCase
         $item = $this->item(physical: 10, reserved: 2, version: 3);
 
         try {
-            $item->{$operation}(3, ReservationKey::fromString('order-1'));
+            // A plan of the reserved quantity; a release takes none.
+            $item->{$operation}(3, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(3));
             self::fail('Expected StockInvariantViolation.');
         } catch (StockInvariantViolation) {
         }
@@ -207,7 +209,7 @@ final class StockItemTest extends TestCase
         $item = $this->item(physical: 10, reserved: 0, version: 1);
 
         $item->reserve(4, ReservationKey::fromString('order-1'));
-        $item->commit(4, ReservationKey::fromString('order-1'));
+        $item->commit(4, ReservationKey::fromString('order-1'), TestWarehouses::allInMain(4));
 
         self::assertSame(2, $item->version());
         $movements = $item->releaseMovements();

@@ -12,6 +12,7 @@ use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
 use App\Tests\Integration\Inventory\IndependentConnections;
 use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\PickedFromMain;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
@@ -116,7 +117,7 @@ final class ReservationConcurrencyTest extends KernelTestCase
             self::assertSame([Outcome::SUCCESS => 1], self::kinds($reserved));
             $commands = [];
             for ($i = 0; $i < 10; ++$i) {
-                $commands[] = 0 === $i % 2 ? new ReleaseReservation($key) : new CommitReservation($key);
+                $commands[] = 0 === $i % 2 ? new ReleaseReservation($key) : new CommitReservation($key, PickedFromMain::units([$a => 2, $b => 1]));
             }
 
             $outcomes = ConcurrentCommands::run($this->control, $commands);

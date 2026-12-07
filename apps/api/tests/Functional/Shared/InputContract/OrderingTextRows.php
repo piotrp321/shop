@@ -188,9 +188,10 @@ final class OrderingTextRows
         $staff = InputCase::STAFF;
         $statusChange = 'POST /api/v1/admin/orders/{orderId}/status-changes';
         $history = TextRow::column('SELECT note FROM ordering_order_status_change WHERE order_id = :id ORDER BY position DESC LIMIT 1', ['id' => '{orderId}']);
-        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null];
+        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => null];
+        $shipment = ['picking' => [['variantId' => '{variantId}', 'warehouseId' => Warehouse::MAIN_ID, 'quantity' => 1]]] + $change;
 
-        yield TextRow::optional($statusChange, $staff, 'paidOrder', 'note', 'Kurier DPD', $change,
+        yield TextRow::optional($statusChange, $staff, 'paidOrder', 'note', 'Kurier DPD', $shipment,
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);
         yield TextRow::required($statusChange, $staff, 'paidOrder', 'note', 'Brak towaru', ['transition' => 'cancel'] + $change,
             empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);

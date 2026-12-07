@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Inventory\Domain\Stock;
 
 /**
- * The one rule of which warehouses a shipped quantity leaves (docs/features/warehouses/spec.md, R1): the warehouses
- * in the order given (priority, then code), each giving min(its units, what is left), until the quantity is taken.
- * Used by the commit of a reservation and by the picking plan shown before the shipment, so both split alike.
+ * The rule of the picking plan shown before a shipment (docs/features/warehouses/spec.md, R1, R5): the warehouses in
+ * the order given (priority, then code), each giving min(its units, what is left), until the quantity is taken. The
+ * shipment sends the plan back and the commit takes exactly it (R6).
  */
 final class WarehouseAllocation
 {
