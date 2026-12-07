@@ -53,8 +53,8 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
   Zostaje pełny zakres danych, wszystkie indeksy PostgreSQL i historia magazynowa; bez nowych warstw, pamięci podręcznych
   i mechanizmów.
 - **D3.** Zamówienia biegną równolegle z produktami i cenami tylko wtedy, gdy pomiar lokalny potwierdza korzyść.
-- **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 131 GB (było 114 GB), próg miejsca 1,25 ×
-  `diskPeakGb` to 163,75 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
+- **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 153 GB (z dokumentami zamówień), próg miejsca
+  1,25 × `diskPeakGb` to 191,25 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
 
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
@@ -636,9 +636,10 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   się kodem 2. Każdy odczyt trafia do `space.log` w wynikach (pierwszy wiersz to odczyt sprzed startu), a na końcu
   przebiegu plik dostaje podsumowanie z najmniejszym wolnym miejscem i zużyciem względem pierwszego odczytu (szczytowe
   zużycie dysku, z którego uaktualnia się `diskPeakGb`). Próbniki pamięci i CPU (`top.log`, `node-stats.log`) działają
-  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 23 GB, `server` 131 GB i `full` 268 GB. Każda to suma szczytu przebiegu `medium`
+  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 26 GB, `server` 153 GB i `full` 347 GB. Każda to suma szczytu przebiegu `medium`
   z 2026-11-19 bez pól treści produktów (20,52 GB zmierzone; `server` i `full` jego ekstrapolacja, rachunek w „Wyniki
-  przebiegu `medium`”) i szacunku przyrostu od tych pól i indeksu SKU („Rozmiar i czas pól treści produktów”). Wszystkie
+  przebiegu `medium`”), szacunku przyrostu od tych pól i indeksu SKU i dokumentów zamówień zmierzonych na `medium`
+  („Rozmiar i czas pól treści produktów”). Wszystkie
   trzy są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora.
 - **Uśpienie komputera.** Gdy komputer się usypia, VM Dockera staje razem z nim, a czasy i przepustowość pomiaru są
   bezwartościowe, choć nic w wynikach tego nie pokazuje. Dlatego na macOS cel przez cały przebieg blokuje uśpienie
@@ -765,8 +766,10 @@ rozmiar tabel po nim (tabele po kroku to część rachunku, nie szczyt). Przyros
 | tabele i indeksy wariantów, w tym indeks SKU | +70 B × warianty (3,009 na produkt; pomiar 2) | 0,21 GB | 2,10 GB | 2,10 GB |
 | WAL nowych kolumn i indeksu SKU | zapis kroku produktów 8,93 → 10,84 GB na `medium` (+1,91 GB), ale na dysku WAL trzyma `max_wal_size` (1 GB, chart go nie zmienia, bez archiwizacji WAL), więc szczytu nie zwiększa; zawiera go stały narzut 10,31 GB | 0 | 0 | 0 |
 | **przyrost szczytu** | | **1,79 GB** | **17,85 GB** | **17,85 GB** |
+| dokumenty zamówień (krok 9): tabela z indeksami | 1 455 B na dokument (pomiar `medium` 2026-12-07: 977 681 dokumentów, 1,42 GB), dokumenty to 93,7% zamówień (faktury) i 4,2% (korekty) | 1,42 GB | 14,24 GB | 71,2 GB |
+| dokumenty zamówień: WAL kroku | jedna transakcja; `medium` zapisał 1,92 GB WAL, poniżej `max_wal_size` (8 GB, `infra/postgres/postgresql.conf`), więc cały zostaje do punktu kontrolnego; większy profil najwyżej `max_wal_size` | 1,92 GB | 8 GB | 8 GB |
 | szczyt bez pól treści | tabela „Ekstrapolacja `server` i `full`” wyżej | 20,52 GB | 112,4 GB | 249,7 GB |
-| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **22,3 → 23 GB** | **130,25 → 131 GB** | **267,55 → 268 GB** |
+| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **25,64 → 26 GB** | **152,49 → 153 GB** | **346,75 → 347 GB** |
 
 Wszystkie trzy wartości `diskPeakGb` są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora: przyrost tabel
 pochodzi z pomiaru `medium` skalowanego liniowo, a WAL to założenie. Sumy w tabeli wyżej (przyrost szczytu i `diskPeakGb`)
@@ -775,7 +778,7 @@ powstały z rachunku, który liczył jeszcze drugą kopię przyrostu wiersza pro
 produktu), więc te wartości są teraz górną granicą; nie przeliczono ich po zmianie. Założenie o WAL
 (przyrost 0): `max_wal_size` jest limitem miękkim, więc przy zapisie większym o 21% WAL może go chwilowo przekroczyć;
 nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25 strażnika miejsca. Strażnik wolnego
-miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 28,75 GB, dla `server` 163,75 GB, dla `full` 335 GB.
+miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 32,5 GB, dla `server` 191,25 GB, dla `full` 433,75 GB.
 
 **Czas kroku `demo-data:products`, `medium`, 4 procesy** (od startu pierwszego procesu do końca ostatniego, bez resetu
 i kategorii; indeks SKU obecny):
@@ -940,6 +943,6 @@ Kroki sesji za zgodą użytkownika, nie zadania AO:
 1. Dane w skali na serwerze demo: `generate PROFILE=medium`, po analizie `PROFILE=server`
    (`docs/features/demo-scale/spec.md`, „Przebieg na serwerze”).
 2. Pomiar `full` (W3) na k3d jest odłożony: `make -C infra/k8s load LOAD_DATA=full` na komputerze użytkownika, raport
-   w `docs/reports/`. Cel sam odmówi startu bez zapasu miejsca (W2): przy `diskPeakGb` `full` równym 268 GB
-   (szacunek) potrzeba około 335 GB wolnego na dysku komputera, a przy przebiegu `medium` 2026-11-19 wolne było
+   w `docs/reports/`. Cel sam odmówi startu bez zapasu miejsca (W2): przy `diskPeakGb` `full` równym 347 GB
+   (szacunek) potrzeba około 434 GB wolnego na dysku komputera, a przy przebiegu `medium` 2026-11-19 wolne było
    około 185 GB, więc przed pomiarem `full` trzeba zwolnić miejsce albo wskazać inny dysk.

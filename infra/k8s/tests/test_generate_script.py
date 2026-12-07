@@ -518,11 +518,11 @@ class Refusals(Case):
 
 class DiskRule(Case):
     """available = the free space of the node + what the reset frees (the tables it truncates and the index behind the alias products); needed =
-    1.1 x diskPeakGb of the profile (medium 23 GB: 25.3 GB; server 131 GB: 144.1 GB); the seed has no requirement. Besides the rule, a
+    1.1 x diskPeakGb of the profile (medium 26 GB: 28.6 GB; server 153 GB: 168.3 GB); the seed has no requirement. Besides the rule, a
     profile is refused when the plain free space of a node is below the minFreeGb of the CronJob (the Job would refuse to start); the cases
     of the rule use a floor of 1 GB, so that the floor does not decide them."""
 
-    MEDIUM = 253 * GB // 10
+    MEDIUM = 286 * GB // 10
 
     def state_with(self, free, freed=0, profile="medium", **more):
         more.setdefault("min_free", 1)
@@ -536,9 +536,9 @@ class DiskRule(Case):
 
     def test_the_room_is_the_free_space_plus_what_the_reset_frees(self):
         for profile, free, freed, refused in (("medium", self.MEDIUM, 0, False), ("medium", self.MEDIUM - 1, 0, True),
-                                              ("medium", 20 * GB, 5_300_000_000, False), ("medium", 20 * GB, 5_300_000_000 - 1, True),
-                                              ("medium", GB, self.MEDIUM - GB, False), ("server", 144 * GB, 0, True),
-                                              ("server", 144_100_000_000, 0, False), ("server", 100 * GB, 44_100_000_000, False)):
+                                              ("medium", 20 * GB, 8_600_000_000, False), ("medium", 20 * GB, 8_600_000_000 - 1, True),
+                                              ("medium", GB, self.MEDIUM - GB, False), ("server", 168 * GB, 0, True),
+                                              ("server", 168_300_000_000, 0, False), ("server", 100 * GB, 68_300_000_000, False)):
             with self.subTest(profile=profile, free=free, freed=freed):
                 cluster, result = self.run_asking(profile, free=free, freed=freed)
                 self.assert_unchanged(cluster, result)
@@ -549,7 +549,7 @@ class DiskRule(Case):
                     self.assertIn("not confirmed", result.stderr)
 
     def test_the_indices_of_the_search_count_as_freed(self):
-        cluster = self.cluster(**{**self.state_with(20 * GB, 0), "es": {"store_sizes": f"{2 * GB}\n{4 * GB}\n"}})
+        cluster = self.cluster(**{**self.state_with(20 * GB, 0), "es": {"store_sizes": f"{4 * GB}\n{5 * GB}\n"}})
         result = cluster.run(answer="nie\n")
         self.assertIn("not confirmed", result.stderr)
 
@@ -599,9 +599,9 @@ class DiskRule(Case):
                     self.assertIn("the disk rule needs" if refused else "not confirmed", result.stderr)
 
     def test_it_says_the_numbers_of_the_rule(self):
-        cluster = self.cluster(**self.state_with(20 * GB, 6 * GB))
+        cluster = self.cluster(**self.state_with(20 * GB, 9 * GB))
         out = cluster.run(answer="nie\n").stdout
-        for part in ("the reset frees 6.00 GB", "server-0 20.00 GB free, 26.00 GB with what the reset frees", "25.30 GB (1.1 x diskPeakGb 23"):
+        for part in ("the reset frees 9.00 GB", "server-0 20.00 GB free, 29.00 GB with what the reset frees", "28.60 GB (1.1 x diskPeakGb 26"):
             self.assertIn(part, out)
 
 
