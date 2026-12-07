@@ -289,6 +289,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
   `catalog_product` `ANALYZE` kroku 8. Wpisy ukończonych kroków w dzienniku `app:backfill` zostają z poprzednich
   przebiegów (reset ich nie kasuje), więc Job `backfill` następnego wdrożenia nie przelicza wygenerowanych danych.
+  9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
+     „Dokumenty”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
@@ -296,7 +298,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
   (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
-  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
+  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
@@ -329,8 +331,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
   i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
-  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL) i sekwencję `ordering_order_number_seq` (krok 7,
-  `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
+  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
+  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
 ### Treść produktów i kody wariantów (krok 1)
@@ -401,6 +403,30 @@ z trwającej generacji ma rezerwację ze sklepu i zostaje nietknięte):
   > 0 (jak `inventory:seed-demo`), więc rekord stanu (z `product_id`) ma każdy wariant, także bez zamówień: kolejki
   i filtr poziomu stanów pulpitu czytają tylko rekordy stanów.
 
+### Dokumenty
+
+Krok 9 (`demo-data:invoices`; `docs/features/invoicing/spec.md`, D14) to SQL po załadowaniu zamówień, w jednej
+transakcji, tylko dla zamówień generatora (zakres numerów jak w kroku 6, `demo`) wysłanych (także dostarczonych
+i zwróconych), które nie mają jeszcze dokumentu:
+- faktura każdego takiego zamówienia: wystawiona w chwili wysyłki, z datą sprzedaży (dzień wysyłki w Warszawie),
+  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienia generatora nie mają innych danych do
+  faktury), linią na linię zamówienia i sumami według stawek w kolejności pierwszego wystąpienia; netto sumy liczy
+  reguła `PriceBreakdown` (połówki w górę, na liczbach całkowitych);
+- korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
+  i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
+- `demo`, KSeF `off`, bez zdarzeń i e-maili.
+Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (porównuje je z agregatem `InvoiceStepTest`;
+korekta z wynikiem korekty do zera, czyli zwrotu całości).
+
+Numeracja: seria to rodzaj i miesiąc wystawienia w Warszawie. Krok najpierw robi `ANALYZE` zamówień, linii
+i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach), liczy
+dokumenty każdej serii, bierze blokady serii (`pg_advisory_xact_lock(0x494E, crc32(seria))` w porządku alfabetycznym,
+jak `PostgresInvoiceLocks`) i numeruje dokumenty serii `row_number()` w kolejności wystawienia, za największym numerem
+serii. Dokument wystawiony w działającym sklepie w trakcie czeka na krok i bierze następny numer, więc w serii nie ma
+luki ani powtórzenia. Seria, która przekroczyłaby 999999, kończy krok kodem 1 przed zapisem (profil `full` przekracza
+ją w miesiącach szczytu i przed użyciem wymaga decyzji o formacie numeru, `docs/features/invoicing/spec.md`, D14). Ponowne uruchomienie pomija zamówienia z dokumentami. Identyfikatory to UUID v7 chwili
+wystawienia z bitami z md5 ziarna, rodzaju i zamówienia.
+
 ### Spójność (sprawdzenie po załadowaniu)
 
 `demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) sprawdza kompletność danych i spójność między
@@ -425,7 +451,10 @@ kodem 1 i listą naruszeń, gdy:
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
-  być dowolnego klienta).
+  być dowolnego klienta);
+- zamówienie generatora wysłane do chwili odniesienia nie ma jednej faktury swojej sumy, zwrócone nie ma korekty zwrotu,
+  która oddaje zwrot, albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
+  (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie
 warianty w `small`, w większych jeden na `produkty / 300000`; pozostałe sprawdzenia są pełne.

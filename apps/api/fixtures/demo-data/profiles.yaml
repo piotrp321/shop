@@ -31,6 +31,8 @@ profiles:
     products: 10000000
     orders: 10000000
     diskPeakGb: 131
+  # full passes the last invoice number of a series (999999, docs/features/invoicing/spec.md, D4) in the months of its
+  # peak: the documents step refuses before writing, so the profile needs a decision on the number format before use.
   full:
     staff: 500
     customers: 1000000

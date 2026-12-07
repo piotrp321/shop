@@ -112,7 +112,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item, invoicing_invoice');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());
@@ -335,6 +335,7 @@ final class OrderStepsTest extends KernelTestCase
             'inventory_reservation' => ['t.reservation_key', 't'],
             'inventory_reservation_line' => ['t.reservation_key, t.variant_id', 't'],
             'inventory_stock_movement' => ['t.id', 't'],
+            'invoicing_invoice' => ['t.id', 't'],
         ];
         $sums = [];
         foreach ($tables as $table => [$order, $row]) {

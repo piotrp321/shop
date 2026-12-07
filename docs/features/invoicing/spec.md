@@ -299,7 +299,12 @@ Reset danych demo czyści tabele faktur:
 - `DbalInvoicingReset` (polecenie `invoicing:seed-demo` w `bin/seed-demo`, po zamówieniach);
 - lista tabel resetu w `infra/k8s/scripts/demo-data-lib.sh`.
 
-Seed lokalny ma kilka faktur, korektę całkowitą, częściową i korektę danych nabywcy.
+Seed lokalny (`make seed`) nie ma zamówień, więc nie ma też dokumentów. Lokalne dokumenty daje `make seed-scale
+PROFILE=small`; korekty częściowe i korekty danych nabywcy powstają w panelu i mają testy funkcjonalne.
+
+Seria, która przekroczyłaby 999999 (D4), kończy krok generatora błędem przed zapisem. Profil `full` (50 mln zamówień)
+przekracza ją w miesiącach szczytu, więc przed jego użyciem potrzebna jest decyzja o formacie numeru; serwer demo
+używa profilu `server`, który się mieści.
 
 ## Architektura
 
