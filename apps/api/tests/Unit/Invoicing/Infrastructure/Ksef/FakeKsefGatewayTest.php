@@ -9,6 +9,7 @@ use App\Invoicing\Application\Port\InvoicingSettings;
 use App\Invoicing\Application\Port\IssueSettings;
 use App\Invoicing\Domain\KsefNumber;
 use App\Invoicing\Infrastructure\Ksef\FakeKsefGateway;
+use App\Invoicing\Infrastructure\Messaging\MessengerKsefQueue;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -59,6 +60,15 @@ final class FakeKsefGatewayTest extends TestCase
         self::assertNull($answer->number);
         self::assertSame(FakeKsefGateway::REJECTION_CODE, $answer->rejection?->code);
         self::assertFalse($answer->isProcessing());
+    }
+
+    public function testTheFirstCheckOfTheQueueFindsTheSendingProcessed(): void
+    {
+        $gateway = $this->gateway();
+        $reference = $gateway->submit('1234563218', '<Faktura/>');
+        $this->now = $this->now->modify(\sprintf('+%d milliseconds', MessengerKsefQueue::CHECK_DELAY_MS));
+
+        self::assertFalse($gateway->status($reference)->isProcessing());
     }
 
     public function testEachSendingHasItsOwnReference(): void

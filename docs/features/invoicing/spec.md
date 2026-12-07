@@ -432,7 +432,12 @@ i czytają dokumenty od nowa (`ofOrder`), więc dwie kopie wiadomości dla jedne
 stan po pierwszej.
 
 Wiadomości są idempotentne ze stanu: wiadomość niezgodna ze stanem dokumentu albo dla nieznanego dokumentu nic nie
-robi. Błąd atrapy daje ponowienia transportu, a potem kolejkę `failed`.
+robi. Błąd atrapy daje ponowienia transportu, a potem kolejkę `failed`. XML, którego nie da się zbudować albo który nie
+przechodzi schematu (np. stawka bez pola w FA(3)), to błąd kodu: wiadomość trafia od razu do `failed`, a dokument
+zostaje w `queued` (ponowienie z panelu działa tylko z `rejected`); wyjściem jest poprawka kodu i ponowienie wiadomości
+z `failed`. Wyłączenie KSeF w ustawieniach dotyczy dokumentów wystawianych później: dokumenty już w `queued`
+i czekające korekty idą do atrapy. Sprawdzanie statusu nie ma limitu prób: atrapa rozstrzyga po 2 s, a prawdziwa
+bramka wymagałaby limitu albo wydłużania odstępu.
 
 Pliki:
 - XML FA(3) (`KsefXml`) i UPO (`KsefUpo`, symulowane, oznaczone jako demo) powstają na żądanie z kopii i stanu KSeF;
