@@ -137,7 +137,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
 
         self::assertSame([
             'totpRequired',
-            'totpRequired', 'requireTotp false', 'totpRequired',
+            'totpRequired', 'requireTotp false', 'clearPendingTotpSetup', 'totpRequired',
             'totpRequired', 'endAllSessions', 'requireTotp true', 'endAllSessions', 'totpRequired',
         ], $this->directory->calls);
         self::assertSame([

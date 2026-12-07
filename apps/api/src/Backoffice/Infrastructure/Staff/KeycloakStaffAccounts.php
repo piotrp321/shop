@@ -27,6 +27,8 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
     private const string CONFIGURE_TOTP = 'CONFIGURE_TOTP';
     /** More than the group may have: the Job keycloak-config keeps it to the four test accounts. */
     private const int TEST_GROUP_MAX = 100;
+    /** The accounts of the realm are read in pages of this size. */
+    private const int PAGE = 100;
 
     public function __construct(
         private KeycloakRealmApi $api,
@@ -108,6 +110,24 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
     public function endSessionsOf(string $id): void
     {
         $this->api->call('POST', '/users/'.self::path($id).'/logout', onNotFound: self::notFound(...));
+    }
+
+    public function clearPendingTotpSetup(): void
+    {
+        $first = 0;
+        do {
+            $users = self::list($this->api->call('GET', '/users', ['query' => ['briefRepresentation' => 'false', 'first' => $first, 'max' => self::PAGE]]));
+            foreach ($users as $user) {
+                $actions = \is_array($user['requiredActions'] ?? null) ? $user['requiredActions'] : [];
+                if (!\in_array(self::CONFIGURE_TOTP, $actions, true)) {
+                    continue;
+                }
+                // The whole representation as read; an account removed meanwhile has nothing to clear.
+                $user['requiredActions'] = array_values(array_filter($actions, static fn (mixed $action): bool => self::CONFIGURE_TOTP !== $action));
+                $this->api->call('PUT', '/users/'.self::path(self::id($user)), ['json' => $user], static fn (): null => null);
+            }
+            $first += self::PAGE;
+        } while (self::PAGE === \count($users));
     }
 
     /**

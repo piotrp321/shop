@@ -188,6 +188,18 @@ final class KeycloakStaffDirectoryTest extends TestCase
         self::assertSame(['password'], $this->credentialTypes($this->piotr));
     }
 
+    public function testTurningTheRequirementOffTakesThePendingTotpSetupOffAndKeepsTheCredentials(): void
+    {
+        self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
+
+        $this->accounts->clearPendingTotpSetup();
+
+        self::assertSame(['VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
+        $anna = $this->accounts->find($this->anna);
+        self::assertTrue($anna->totpConfigured);
+        self::assertContains('otp', $this->credentialTypes($this->anna));
+    }
+
     public function testTheResetRemovesTheOtpOnlyAndKeepsTheExemption(): void
     {
         $this->accounts->grantTotpExemption($this->anna);

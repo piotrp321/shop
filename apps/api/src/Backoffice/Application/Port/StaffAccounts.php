@@ -56,4 +56,12 @@ interface StaffAccounts
      * @throws StaffAccountNotFound|StaffDirectoryUnavailable
      */
     public function endSessionsOf(string $id): void;
+
+    /**
+     * Takes the stored action CONFIGURE_TOTP off every account of the realm, so that a switched-off requirement does not
+     * still make an account set up TOTP at its login; the credentials stay.
+     *
+     * @throws StaffDirectoryUnavailable
+     */
+    public function clearPendingTotpSetup(): void;
 }

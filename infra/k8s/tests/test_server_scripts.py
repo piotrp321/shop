@@ -286,6 +286,16 @@ class Status(ServerScripts):
         result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
         self.assertNotIn("WARNING: test accounts", result.stdout)
 
+    def test_an_enabled_test_account_under_an_expired_window_is_a_warning(self):
+        enabled = "test-admin enabled=true\ntest-support enabled=false\n"
+        pathlib.Path(self.tmp.name, ".shop-server-window").write_text("session measure, panel, do 00:00\n")
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("WARNING: test accounts of the panel are enabled", result.stdout)
+        pathlib.Path(self.tmp.name, ".shop-server-window").write_text("session measure, panel, do 23:59\n")
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertNotIn("WARNING: test accounts", result.stdout)
+
     def test_test_accounts_that_cannot_be_read_are_an_error_and_other_output_is_not_printed(self):
         for answer in ("", "test-admin enabled=maybe\n$(id)\n"):
             result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=answer)

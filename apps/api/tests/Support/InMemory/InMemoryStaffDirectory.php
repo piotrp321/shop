@@ -114,6 +114,11 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
         isset(self::$accounts[$id]) || throw new StaffAccountNotFound();
     }
 
+    public function clearPendingTotpSetup(): void
+    {
+        $this->call('clearPendingTotpSetup');
+    }
+
     public function totpRequired(): bool
     {
         $this->call('totpRequired');
