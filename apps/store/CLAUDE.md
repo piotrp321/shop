@@ -9,6 +9,21 @@ Ta wersja Next.js ma zmiany łamiące: API, konwencje i struktura plików mogą 
 Przed pisaniem kodu przeczytaj odpowiedni przewodnik w `node_modules/next/dist/docs/` (w kontenerze `store`,
 `make -C apps/store shell`) i zwracaj uwagę na ostrzeżenia o wycofywanych funkcjach.
 `next dev` nie generuje `AGENTS.md`, bo `next.config.ts` ma `agentRules: false`. Nie usuwaj tej opcji.
+
+## Cache stron (decyzja)
+
+Docelowy cache stron to wariant B: HTML wyłącznie w Varnishu, RSC renderowane przy każdym żądaniu, bez cache stron
+w sklepie (`docs/adr/storefront-framework.md`, `docs/features/frontend-cache/spec.md`). Wdrożenie jest osobnym
+zadaniem; do niego działa ISR w Redisie cache opisany niżej: utrzymuj go i poprawiaj, ale nie rozbudowuj.
+Bez wyraźnej zgody właściciela nie wprowadzaj:
+- ISR w Redisie ani innego wspólnego cache stron;
+- Cache Components (`use cache`, `cacheComponents`);
+- drugiej warstwy cache stron obok Varnisha;
+- własnego handlera cache (`cacheHandler`, `cacheHandlers`) ani biblioteki cache dla Next;
+- nowej łatki Next.js.
+
+Nie zaczynaj też bez tej zgody benchmarku ani researchu takich wariantów. Istniejące `cache-handler.mjs`
+i `next+16.5.0.patch` znikają z wdrożeniem B.
 `next dev` nie zapisuje cache Turbopacka na dysku (`experimental.turbopackFileSystemCacheForDev: false`). `.next` leży
 w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomiony na cache zapisanym dla innych źródeł
 (nowy stos po zmianie gałęzi) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
