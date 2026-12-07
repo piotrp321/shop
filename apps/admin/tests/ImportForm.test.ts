@@ -118,6 +118,40 @@ describe("ImportForm", () => {
     expect(document.activeElement).toBe(alert.element);
   });
 
+  it("asks again for the address of a part whose request did not reach the API", async () => {
+    api();
+    const answer = mocks.post.getMockImplementation()!;
+    let failed = false;
+    mocks.post.mockImplementation(async (path: string, options: never) => {
+      if (path === "/api/v1/admin/imports/{id}/parts" && !failed) {
+        failed = true;
+        throw new TypeError("Failed to fetch");
+      }
+      return answer(path, options);
+    });
+    wrapper = await mountForm();
+    await choose("abcd");
+    await send();
+
+    expect(calls("/api/v1/admin/imports/{id}/parts")).toHaveLength(2);
+    expect(calls("/api/v1/admin/imports/{id}/cancel")).toHaveLength(0);
+    expect(wrapper.emitted("started")).toHaveLength(1);
+  });
+
+  it("cancels the job when the completion says a part did not arrive, and not when its result is unknown", async () => {
+    api({ complete: refused(422, { detail: "Plik nie dotarł w całości. Wyślij go jeszcze raz." }) });
+    wrapper = await mountForm();
+    await choose("abcd");
+    await send();
+    expect(calls("/api/v1/admin/imports/{id}/cancel")).toHaveLength(1);
+    expect(page().get("[data-testid=import-file-error]").text()).toBe("Plik nie dotarł w całości. Wyślij go jeszcze raz.");
+
+    mocks.post.mockReset();
+    api({ complete: refused(503) });
+    await send();
+    expect(calls("/api/v1/admin/imports/{id}/cancel")).toHaveLength(0);
+  });
+
   it("says a refused header at the file field, with the focus on it", async () => {
     api({ complete: refused(422, { violations: [{ propertyPath: "file", title: "Brakuje kolumny sku." }] }) });
     wrapper = await mountForm();
@@ -176,8 +210,8 @@ describe("ImportForm", () => {
     expect(wrapper.emitted("started")).toBeUndefined();
   });
 
-  it("downloads the template of the chosen type", async () => {
-    mocks.get.mockResolvedValue({ data: new Blob(["sku;cena_brutto\n"]), response: { status: 200 } });
+  it("downloads the template of the chosen type under the name the API gives it", async () => {
+    mocks.get.mockResolvedValue({ data: new Blob(["sku;cena_brutto\n"]), response: { status: 200, headers: new Headers({ "Content-Disposition": "attachment; filename=ceny-szablon.csv" }) } });
     const createObjectURL = vi.fn(() => "blob:template");
     Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
     const saved: string[] = [];
@@ -189,6 +223,6 @@ describe("ImportForm", () => {
     await page().get("[data-testid=import-template]").trigger("click");
     await flushPromises();
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/imports/templates/{type}", { params: { path: { type: "prices" } }, parseAs: "blob" });
-    expect(saved).toEqual(["szablon-prices.csv"]);
+    expect(saved).toEqual(["ceny-szablon.csv"]);
   });
 });

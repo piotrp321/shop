@@ -70,7 +70,8 @@ class UploadStopped extends Error {}
  * Sends a CSV file for an import (docs/features/csv-transfer/spec.md, I1): the job, then the parts straight to the storage,
  * `PART_CONCURRENCY` at a time, each with a fresh signed address and its SHA-256, tried `PART_ATTEMPTS` times, then the
  * completion, which checks the header. A refused header is a message at the file. When the sending stops midway (a part
- * that does not go, the signal) the job is cancelled, so nothing is left waiting for the file.
+ * that does not go, the signal) or the completion says a part did not arrive (422), the job is cancelled, so nothing is
+ * left waiting for the file; a completion without an answer or with a 5xx may have started the job, so it stays.
  */
 export async function uploadImport(type: ImportType, file: File, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<ImportUploadResult> {
   const client = getApiClient();
@@ -98,12 +99,12 @@ export async function uploadImport(type: ImportType, file: File, onProgress: (se
     const sha256 = await sha256Base64(content);
     for (let attempt = 1; attempt <= PART_ATTEMPTS; attempt++) {
       stop.signal.throwIfAborted();
-      const urls = await client.POST("/api/v1/admin/imports/{id}/parts", { ...path, body: { parts: [{ number, sha256 }] }, signal: stop.signal });
-      const url = urls.data?.parts[0]?.url;
-      if (url === undefined) {
-        throw new UploadStopped(urls.response.status === 409 || urls.response.status === 404 ? "Ten import nie czeka już na plik." : PART_FAILED);
-      }
       try {
+        const urls = await client.POST("/api/v1/admin/imports/{id}/parts", { ...path, body: { parts: [{ number, sha256 }] }, signal: stop.signal });
+        const url = urls.data?.parts[0]?.url;
+        if (url === undefined) {
+          throw new UploadStopped(urls.response.status === 409 || urls.response.status === 404 ? "Ten import nie czeka już na plik." : PART_FAILED);
+        }
         const answer = await putSignedPart(url, content, sha256, stop.signal);
         if (answer.status >= 200 && answer.status < 300 && answer.etag !== null) {
           etags.set(number, answer.etag);
@@ -113,7 +114,7 @@ export async function uploadImport(type: ImportType, file: File, onProgress: (se
         }
       } catch (error) {
         stop.signal.throwIfAborted();
-        if (attempt === PART_ATTEMPTS) {
+        if (error instanceof UploadStopped || attempt === PART_ATTEMPTS) {
           throw error;
         }
       }
@@ -143,6 +144,8 @@ export async function uploadImport(type: ImportType, file: File, onProgress: (se
       return { job: completed.data };
     }
     if (completed.response.status === 422) {
+      // A refused file has already failed the job; a part that did not arrive leaves it waiting for the file.
+      void client.POST("/api/v1/admin/imports/{id}/cancel", path).catch(() => undefined);
       const violation = violationsOf(completed.error)[0];
       return { error: violation?.title ?? problemDetail(completed.error) ?? "Plik nie dotarł w całości. Wyślij go jeszcze raz.", field: "file" };
     }
@@ -150,6 +153,12 @@ export async function uploadImport(type: ImportType, file: File, onProgress: (se
   } catch {
     return { error: OFFLINE, field: null };
   }
+}
+
+/** The file name of an attachment from its Content-Disposition (`filename=` as Symfony's HeaderUtils writes it). */
+function attachmentName(headers: Headers | undefined): string | null {
+  const match = /filename="?([^";]+)"?/.exec(headers?.get("Content-Disposition") ?? "");
+  return match?.[1] ?? null;
 }
 
 /** The template of a type with its header and an example row, saved by the browser as a file. */
@@ -162,7 +171,7 @@ export async function downloadTemplate(type: ImportType): Promise<string | null>
     const url = URL.createObjectURL(result.data);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `szablon-${type}.csv`;
+    link.download = attachmentName(result.response.headers) ?? `szablon-${type}.csv`;
     link.hidden = true;
     document.body.append(link);
     link.click();
