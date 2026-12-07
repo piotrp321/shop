@@ -95,16 +95,14 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
         return null === $record ? null : self::toDomain($record);
     }
 
-    public function forCustomerOrder(string $customerId, string $orderId): array
+    public function forOrder(string $orderId): array
     {
-        // Refreshed, as forDisplay; invoicing_invoice_customer_order_idx.
+        // Refreshed, as forDisplay; invoicing_invoice_order_idx.
         /** @var list<InvoiceRecord> $records */
         $records = $this->entityManager->createQueryBuilder()
             ->select('invoice')
             ->from(InvoiceRecord::class, 'invoice')
-            ->where('invoice.customerId = :customerId')
-            ->andWhere('invoice.orderId = :orderId')
-            ->setParameter('customerId', $customerId)
+            ->where('invoice.orderId = :orderId')
             ->setParameter('orderId', $orderId)
             ->orderBy('invoice.issuedAt', 'ASC')
             ->addOrderBy('invoice.id', 'ASC')

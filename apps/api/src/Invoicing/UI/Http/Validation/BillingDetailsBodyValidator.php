@@ -6,7 +6,6 @@ namespace App\Invoicing\UI\Http\Validation;
 
 use App\Invoicing\Application\Port\BillingRules;
 use App\Invoicing\Domain\InvalidBillingProfile;
-use App\Invoicing\UI\Http\BillingDetailsRequest;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
@@ -28,8 +27,8 @@ final class BillingDetailsBodyValidator extends ConstraintValidator
         if (!$constraint instanceof BillingDetailsBody) {
             throw new UnexpectedTypeException($constraint, BillingDetailsBody::class);
         }
-        if (!$value instanceof BillingDetailsRequest) {
-            throw new UnexpectedValueException($value, BillingDetailsRequest::class);
+        if (!$value instanceof BillingDetailsFields) {
+            throw new UnexpectedValueException($value, BillingDetailsFields::class);
         }
 
         try {

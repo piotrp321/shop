@@ -561,6 +561,9 @@ deptrac:
       - Ordering_Domain
       - Configuration_Application
       - Pricing_Application
+      # InvoiceVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice. Only
+      # its Application layer, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
     Invoicing_UI:
       - Native
       - Invoicing_Application

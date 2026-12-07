@@ -6,14 +6,16 @@ namespace App\Invoicing\Infrastructure\Mail;
 
 use App\Invoicing\Application\InvoiceDocument;
 use App\Invoicing\Application\Port\InvoiceMailer;
+use App\Invoicing\Application\Port\InvoiceMailFailed;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /**
  * Sends a document as plain text with its PDF attached through the mail transport, synchronously, like the emails of
- * the orders (no message bus, so a transport failure reaches the caller).
+ * the orders (no message bus, so a transport failure reaches the caller, as InvoiceMailFailed).
  */
 final readonly class SymfonyInvoiceMailer implements InvoiceMailer
 {
@@ -26,14 +28,18 @@ final readonly class SymfonyInvoiceMailer implements InvoiceMailer
 
     public function send(InvoiceDocument $document, string $email, string $pdf): void
     {
-        $this->mailer->send(
-            (new Email())
-                ->from(Address::create($this->from))
-                ->to($email)
-                ->subject($document->title())
-                ->text(self::body($document))
-                ->attach($pdf, $document->fileName(), 'application/pdf'),
-        );
+        try {
+            $this->mailer->send(
+                (new Email())
+                    ->from(Address::create($this->from))
+                    ->to($email)
+                    ->subject($document->title())
+                    ->text(self::body($document))
+                    ->attach($pdf, $document->fileName(), 'application/pdf'),
+            );
+        } catch (TransportExceptionInterface $failure) {
+            throw new InvoiceMailFailed('The mail transport did not take the email of the document.', previous: $failure);
+        }
     }
 
     private static function body(InvoiceDocument $document): string

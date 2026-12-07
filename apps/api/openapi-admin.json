@@ -2985,6 +2985,930 @@
                 ]
             }
         },
+        "/api/v1/admin/invoices": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Invoices and corrections",
+                "description": "The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`\u2013`issuedTo` (Europe/Warsaw, both included) filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.",
+                "operationId": "listBackofficeInvoices",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The number of a document (FV/2026/12/000001), of an order (R-100001) or a NIP (10 digits).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "description": "Invoices or corrections only.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "invoice",
+                                "correction"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "ksefStatus",
+                        "in": "query",
+                        "description": "The state in KSeF.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "off",
+                                "queued",
+                                "waiting",
+                                "pending",
+                                "accepted",
+                                "rejected"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "issuedFrom",
+                        "in": "query",
+                        "description": "The first day of the issue (Europe/Warsaw).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "issuedTo",
+                        "in": "query",
+                        "description": "The last day of the issue (Europe/Warsaw), not before `issuedFrom`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "By the moment of the issue or by the gross; `-` for descending.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "-issuedAt",
+                            "enum": [
+                                "-issuedAt",
+                                "issuedAt",
+                                "-total",
+                                "total"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page of the same sort.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeInvoiceList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor, also a cursor of another sort or the sort by the total with a filter outside a search (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The card of a document",
+                "description": "The copy of a document as issued (seller, buyer, lines, sums by rate), what it corrects, its state in KSeF, the documents of its order and the actions its state allows. Administrators and support only.",
+                "operationId": "getBackofficeInvoice",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The document.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeInvoice"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/pdf": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The PDF of a document",
+                "description": "The PDF of a document as an attachment named after its number (FV-2026-12-000001.pdf). Administrators and support only.",
+                "operationId": "getBackofficeInvoicePdf",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment; filename=<number>.pdf",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/xml": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The XML FA(3) of a document",
+                "description": "The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-2026-12-000001.xml). Administrators and support only.",
+                "operationId": "getBackofficeInvoiceXml",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The XML.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment; filename=<number>.xml",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/xml": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/upo": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The UPO of a document accepted in KSeF",
+                "description": "The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-2026-12-000001.xml). A document in another state of KSeF is a 409. Administrators and support only.",
+                "operationId": "getBackofficeInvoiceUpo",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The UPO.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment; filename=UPO-<number>.xml",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/xml": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The document is not accepted in KSeF (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/email": {
+            "post": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Send a document to its buyer again",
+                "description": "Sends the email of the document with its PDF to the address of its buyer again, at once. Limited per document, whoever sends it. A document whose personal data the retention removed has no address: a 422. Administrators and support only.",
+                "operationId": "resendBackofficeInvoice",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The email went to the address of the buyer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeInvoiceEmail"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The document has no address of its buyer (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document was sent again too many times: the rate limit per document. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt.",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The mail transport did not take the email, or the keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/ksef-retry": {
+            "post": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Send a rejected document to KSeF again",
+                "description": "Queues a document that KSeF rejected for KSeF again (state `queued`); a document in another state is a 409. Administrators and support only.",
+                "operationId": "retryBackofficeInvoiceKsef",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The document as it is now.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeInvoice"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The document is not rejected in KSeF (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/invoices/{invoiceId}/buyer-correction": {
+            "post": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Correct the buyer of the current invoice of an order",
+                "description": "Corrects the buyer of the invoice by the rules of the documents of an order (docs/features/invoicing/spec.md): the same NIP (or a person) gives a correction of the data, another NIP a correction to zero and a new invoice. Only the current invoice of its order, at the `version` the staff member saw. Administrators and support only.",
+                "operationId": "correctBackofficeInvoiceBuyer",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the invoice (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectBuyerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The invoice with the new documents of its order among `related`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeInvoice"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The document is not the current invoice of its order, or it changed since the `version` sent (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/orders/{orderId}/invoices": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Invoices of an order",
+                "description": "The invoices and corrections of an order, oldest first; an order without documents and an unknown one give an empty list. Administrators and support only.",
+                "operationId": "listBackofficeOrderInvoices",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Id of the order (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The documents. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderInvoices"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/orders/{orderId}/notes": {
             "post": {
                 "tags": [
@@ -7684,6 +8608,581 @@
                 },
                 "type": "object"
             },
+            "BackofficeInvoiceKind": {
+                "description": "`invoice` (a VAT invoice) or `correction`.",
+                "type": "string",
+                "enum": [
+                    "invoice",
+                    "correction"
+                ]
+            },
+            "BackofficeInvoiceCorrectionKind": {
+                "description": "What a correction corrects: `return` (returned pieces), `buyer` (the data of the buyer), `zero` (the whole invoice to zero, before a new invoice for another NIP); null for an invoice.",
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                    "return",
+                    "buyer",
+                    "zero",
+                    null
+                ]
+            },
+            "BackofficeKsefStatus": {
+                "description": "The state of the document in KSeF: `off` (not sent), `queued`, `waiting` (KSeF unavailable, retried), `pending` (sent, no answer yet), `accepted`, `rejected`.",
+                "type": "string",
+                "enum": [
+                    "off",
+                    "queued",
+                    "waiting",
+                    "pending",
+                    "accepted",
+                    "rejected"
+                ]
+            },
+            "BackofficeInvoiceList": {
+                "description": "A page of the invoice list.",
+                "required": [
+                    "items",
+                    "nextCursor",
+                    "total"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeInvoiceListItem"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "Opaque cursor of the next page (send it as `after` with the same filters and sort), null on the last page.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "total": {
+                        "description": "How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoiceListItem": {
+                "description": "A document in the list. Amounts in grosze.",
+                "required": [
+                    "invoiceId",
+                    "kind",
+                    "correctionKind",
+                    "number",
+                    "orderId",
+                    "orderNumber",
+                    "issuedAt",
+                    "totalGross",
+                    "currency",
+                    "buyerName",
+                    "buyerNip",
+                    "personalDataRemoved",
+                    "ksefStatus"
+                ],
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceKind"
+                    },
+                    "correctionKind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceCorrectionKind"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "FV/2026/12/000001"
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderNumber": {
+                        "type": "string",
+                        "example": "R-100001"
+                    },
+                    "issuedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-02T09:00:00+00:00"
+                    },
+                    "totalGross": {
+                        "description": "The gross of the document; negative for a correction of a return or to zero.",
+                        "type": "integer",
+                        "example": 12300
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "buyerName": {
+                        "description": "Empty when the retention removed the personal data of the buyer.",
+                        "type": "string",
+                        "example": "Anna Nowak"
+                    },
+                    "buyerNip": {
+                        "description": "The NIP of a company buyer; null for a person.",
+                        "type": "string",
+                        "example": "5260250274",
+                        "nullable": true
+                    },
+                    "personalDataRemoved": {
+                        "type": "boolean"
+                    },
+                    "ksefStatus": {
+                        "$ref": "#/components/schemas/BackofficeKsefStatus"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoiceSeller": {
+                "description": "The seller as the document shows it.",
+                "required": [
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "nip": {
+                        "type": "string",
+                        "example": "1234563218"
+                    },
+                    "street": {
+                        "type": "string"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-001"
+                    },
+                    "city": {
+                        "type": "string"
+                    },
+                    "country": {
+                        "type": "string",
+                        "example": "PL"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoiceBuyer": {
+                "description": "The buyer as the document shows it.",
+                "required": [
+                    "type",
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "`company`, `person`, or `removed` (the retention removed the personal data; the other fields are empty).",
+                        "type": "string",
+                        "enum": [
+                            "company",
+                            "person",
+                            "removed"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "nip": {
+                        "description": "The NIP of a company; null otherwise.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "street": {
+                        "type": "string"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-001"
+                    },
+                    "city": {
+                        "type": "string"
+                    },
+                    "country": {
+                        "type": "string",
+                        "example": "PL"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoiceDocument": {
+                "description": "A document of an order. Amounts in grosze.",
+                "required": [
+                    "invoiceId",
+                    "kind",
+                    "correctionKind",
+                    "number",
+                    "issuedAt",
+                    "totalGross",
+                    "currency",
+                    "ksefStatus",
+                    "correctedInvoiceId"
+                ],
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceKind"
+                    },
+                    "correctionKind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceCorrectionKind"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "FV/2026/12/000001"
+                    },
+                    "issuedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "totalGross": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "ksefStatus": {
+                        "$ref": "#/components/schemas/BackofficeKsefStatus"
+                    },
+                    "correctedInvoiceId": {
+                        "description": "The invoice a correction corrects; null for an invoice.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderInvoices": {
+                "description": "The documents of an order, oldest first.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeInvoiceDocument"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoiceEmail": {
+                "description": "The address the email of the document went to.",
+                "required": [
+                    "email"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "example": "anna.nowak@example.com"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeInvoice": {
+                "description": "The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points.",
+                "required": [
+                    "invoiceId",
+                    "kind",
+                    "correctionKind",
+                    "number",
+                    "version",
+                    "orderId",
+                    "orderNumber",
+                    "issuedAt",
+                    "saleDate",
+                    "paidAt",
+                    "seller",
+                    "buyer",
+                    "buyerEmail",
+                    "personalDataRemoved",
+                    "lines",
+                    "rates",
+                    "totalGross",
+                    "totalNet",
+                    "totalVat",
+                    "currency",
+                    "corrected",
+                    "correctionReason",
+                    "ksef",
+                    "related",
+                    "actions"
+                ],
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceKind"
+                    },
+                    "correctionKind": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceCorrectionKind"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "FV/2026/12/000001"
+                    },
+                    "version": {
+                        "description": "Send it as `version` of the correction of the buyer.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderNumber": {
+                        "type": "string",
+                        "example": "R-100001"
+                    },
+                    "issuedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "saleDate": {
+                        "description": "The day of the sale (Europe/Warsaw).",
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-12-02"
+                    },
+                    "paidAt": {
+                        "description": "When the order was paid (RFC 3339, UTC); null for a document without the payment.",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "seller": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceSeller"
+                    },
+                    "buyer": {
+                        "$ref": "#/components/schemas/BackofficeInvoiceBuyer"
+                    },
+                    "buyerEmail": {
+                        "description": "Where the document is sent; null when the retention removed it.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "personalDataRemoved": {
+                        "type": "boolean"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "name",
+                                "quantity",
+                                "unitGross",
+                                "rateBp",
+                                "discount",
+                                "gross"
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "quantity": {
+                                    "type": "integer"
+                                },
+                                "unitGross": {
+                                    "type": "integer"
+                                },
+                                "rateBp": {
+                                    "type": "integer",
+                                    "example": 2300
+                                },
+                                "discount": {
+                                    "type": "integer"
+                                },
+                                "gross": {
+                                    "type": "integer"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "rates": {
+                        "description": "The sums by VAT rate.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "rateBp",
+                                "gross",
+                                "net",
+                                "vat"
+                            ],
+                            "properties": {
+                                "rateBp": {
+                                    "type": "integer"
+                                },
+                                "gross": {
+                                    "type": "integer"
+                                },
+                                "net": {
+                                    "type": "integer"
+                                },
+                                "vat": {
+                                    "type": "integer"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "totalGross": {
+                        "type": "integer"
+                    },
+                    "totalNet": {
+                        "type": "integer"
+                    },
+                    "totalVat": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "corrected": {
+                        "description": "The invoice a correction corrects; null for an invoice.",
+                        "required": [
+                            "invoiceId",
+                            "number"
+                        ],
+                        "properties": {
+                            "invoiceId": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "number": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "correctionReason": {
+                        "description": "The reason a correction gives; null for an invoice.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "ksef": {
+                        "required": [
+                            "status",
+                            "reference",
+                            "number",
+                            "acceptedAt",
+                            "error"
+                        ],
+                        "properties": {
+                            "status": {
+                                "$ref": "#/components/schemas/BackofficeKsefStatus"
+                            },
+                            "reference": {
+                                "description": "The reference number of the sending; null before it.",
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "number": {
+                                "description": "The KSeF number of an accepted document.",
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "acceptedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                            },
+                            "error": {
+                                "description": "Why KSeF rejected the document; null otherwise.",
+                                "required": [
+                                    "code",
+                                    "description"
+                                ],
+                                "properties": {
+                                    "code": {
+                                        "type": "integer"
+                                    },
+                                    "description": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object",
+                                "nullable": true
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "related": {
+                        "description": "The documents of the order, this one among them, oldest first.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeInvoiceDocument"
+                        }
+                    },
+                    "actions": {
+                        "description": "What the state of the document allows, computed by the API.",
+                        "required": [
+                            "downloadUpo",
+                            "retryKsef",
+                            "resendEmail",
+                            "correctBuyer"
+                        ],
+                        "properties": {
+                            "downloadUpo": {
+                                "description": "Accepted in KSeF.",
+                                "type": "boolean"
+                            },
+                            "retryKsef": {
+                                "description": "Rejected in KSeF.",
+                                "type": "boolean"
+                            },
+                            "resendEmail": {
+                                "description": "The document has the address of its buyer.",
+                                "type": "boolean"
+                            },
+                            "correctBuyer": {
+                                "description": "The current invoice of its order, with the personal data of its buyer.",
+                                "type": "boolean"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
             "CreateCategoryRequest": {
                 "description": "A new category, placed at the end of its siblings.",
                 "required": [
@@ -8685,6 +10184,134 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "InvoiceListQuery": {
+                "properties": {
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 64
+                    },
+                    "kind": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "invoice",
+                            "correction"
+                        ]
+                    },
+                    "ksefStatus": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "off",
+                            "queued",
+                            "waiting",
+                            "pending",
+                            "accepted",
+                            "rejected"
+                        ]
+                    },
+                    "issuedFrom": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "issuedTo": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "sort": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "-issuedAt",
+                            "issuedAt",
+                            "-total",
+                            "total"
+                        ]
+                    },
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CorrectBuyerRequest": {
+                "description": "The corrected buyer of the current invoice of an order.",
+                "required": [
+                    "version",
+                    "type",
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city"
+                ],
+                "properties": {
+                    "version": {
+                        "description": "The `version` of the invoice the correction is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    },
+                    "type": {
+                        "description": "A company (with a NIP) or a person (without one).",
+                        "type": "string",
+                        "enum": [
+                            "company",
+                            "person"
+                        ]
+                    },
+                    "name": {
+                        "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                        "maxLength": 200
+                    },
+                    "nip": {
+                        "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.",
+                        "type": "string",
+                        "example": "526-025-02-74",
+                        "nullable": true
+                    },
+                    "street": {
+                        "description": "Street and number, 1 to 100 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3",
+                        "maxLength": 100
+                    },
+                    "postalCode": {
+                        "description": "Polish postal code NN-NNN.",
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "description": "City in Poland, 1 to 60 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "Warszawa",
+                        "maxLength": 60
                     }
                 },
                 "type": "object"
@@ -11871,6 +13498,10 @@
         {
             "name": "Inventory",
             "description": "Inventory"
+        },
+        {
+            "name": "Invoicing",
+            "description": "Invoicing"
         },
         {
             "name": "Ordering",

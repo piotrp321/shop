@@ -2035,6 +2035,336 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        # Response schemas of the invoices of the panel (Invoicing\Application\Query\BackofficeInvoicePage
+                        # and Application\InvoiceDocument, formatted by Invoicing\UI\Http\Backoffice\InvoiceJson), checked
+                        # against real responses by the functional tests of the invoice endpoints of the panel.
+                        BackofficeInvoiceKind:
+                            type: string
+                            description: '`invoice` (a VAT invoice) or `correction`.'
+                            enum: [invoice, correction]
+                        BackofficeInvoiceCorrectionKind:
+                            type: string
+                            nullable: true
+                            description: 'What a correction corrects: `return` (returned pieces), `buyer` (the data of the buyer), `zero` (the whole invoice to zero, before a new invoice for another NIP); null for an invoice.'
+                            enum: [return, buyer, zero, null]
+                        BackofficeKsefStatus:
+                            type: string
+                            description: 'The state of the document in KSeF: `off` (not sent), `queued`, `waiting` (KSeF unavailable, retried), `pending` (sent, no answer yet), `accepted`, `rejected`.'
+                            enum: [off, queued, waiting, pending, accepted, rejected]
+                        BackofficeInvoiceList:
+                            type: object
+                            description: A page of the invoice list.
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeInvoiceListItem'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: Opaque cursor of the next page (send it as `after` with the same filters and sort), null on the last page.
+                                total:
+                                    nullable: true
+                                    description: How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        BackofficeInvoiceListItem:
+                            type: object
+                            description: A document in the list. Amounts in grosze.
+                            required: [invoiceId, kind, correctionKind, number, orderId, orderNumber, issuedAt, totalGross, currency, buyerName, buyerNip, personalDataRemoved, ksefStatus]
+                            properties:
+                                invoiceId:
+                                    type: string
+                                    format: uuid
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceKind'
+                                correctionKind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
+                                number:
+                                    type: string
+                                    example: FV/2026/12/000001
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    example: R-100001
+                                issuedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                    example: '2026-12-02T09:00:00+00:00'
+                                totalGross:
+                                    type: integer
+                                    description: The gross of the document; negative for a correction of a return or to zero.
+                                    example: 12300
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                buyerName:
+                                    type: string
+                                    description: Empty when the retention removed the personal data of the buyer.
+                                    example: Anna Nowak
+                                buyerNip:
+                                    type: string
+                                    nullable: true
+                                    description: The NIP of a company buyer; null for a person.
+                                    example: '5260250274'
+                                personalDataRemoved:
+                                    type: boolean
+                                ksefStatus:
+                                    $ref: '#/components/schemas/BackofficeKsefStatus'
+                        BackofficeInvoiceSeller:
+                            type: object
+                            description: The seller as the document shows it.
+                            required: [name, nip, street, postalCode, city, country]
+                            properties:
+                                name:
+                                    type: string
+                                nip:
+                                    type: string
+                                    example: '1234563218'
+                                street:
+                                    type: string
+                                postalCode:
+                                    type: string
+                                    example: 00-001
+                                city:
+                                    type: string
+                                country:
+                                    type: string
+                                    example: PL
+                        BackofficeInvoiceBuyer:
+                            type: object
+                            description: The buyer as the document shows it.
+                            required: [type, name, nip, street, postalCode, city, country]
+                            properties:
+                                type:
+                                    type: string
+                                    description: '`company`, `person`, or `removed` (the retention removed the personal data; the other fields are empty).'
+                                    enum: [company, person, removed]
+                                name:
+                                    type: string
+                                nip:
+                                    type: string
+                                    nullable: true
+                                    description: The NIP of a company; null otherwise.
+                                street:
+                                    type: string
+                                postalCode:
+                                    type: string
+                                    example: 00-001
+                                city:
+                                    type: string
+                                country:
+                                    type: string
+                                    example: PL
+                        BackofficeInvoiceDocument:
+                            type: object
+                            description: A document of an order. Amounts in grosze.
+                            required: [invoiceId, kind, correctionKind, number, issuedAt, totalGross, currency, ksefStatus, correctedInvoiceId]
+                            properties:
+                                invoiceId:
+                                    type: string
+                                    format: uuid
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceKind'
+                                correctionKind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
+                                number:
+                                    type: string
+                                    example: FV/2026/12/000001
+                                issuedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                totalGross:
+                                    type: integer
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                ksefStatus:
+                                    $ref: '#/components/schemas/BackofficeKsefStatus'
+                                correctedInvoiceId:
+                                    type: string
+                                    format: uuid
+                                    nullable: true
+                                    description: The invoice a correction corrects; null for an invoice.
+                        BackofficeOrderInvoices:
+                            type: object
+                            description: The documents of an order, oldest first.
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeInvoiceDocument'
+                        BackofficeInvoiceEmail:
+                            type: object
+                            description: The address the email of the document went to.
+                            required: [email]
+                            properties:
+                                email:
+                                    type: string
+                                    example: anna.nowak@example.com
+                        BackofficeInvoice:
+                            type: object
+                            description: The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points.
+                            required: [invoiceId, kind, correctionKind, number, version, orderId, orderNumber, issuedAt, saleDate, paidAt, seller, buyer, buyerEmail, personalDataRemoved, lines, rates, totalGross, totalNet, totalVat, currency, corrected, correctionReason, ksef, related, actions]
+                            properties:
+                                invoiceId:
+                                    type: string
+                                    format: uuid
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceKind'
+                                correctionKind:
+                                    $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
+                                number:
+                                    type: string
+                                    example: FV/2026/12/000001
+                                version:
+                                    type: integer
+                                    description: Send it as `version` of the correction of the buyer.
+                                    example: 1
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    example: R-100001
+                                issuedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                saleDate:
+                                    type: string
+                                    format: date
+                                    description: The day of the sale (Europe/Warsaw).
+                                    example: '2026-12-02'
+                                paidAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                    description: When the order was paid (RFC 3339, UTC); null for a document without the payment.
+                                seller:
+                                    $ref: '#/components/schemas/BackofficeInvoiceSeller'
+                                buyer:
+                                    $ref: '#/components/schemas/BackofficeInvoiceBuyer'
+                                buyerEmail:
+                                    type: string
+                                    nullable: true
+                                    description: Where the document is sent; null when the retention removed it.
+                                personalDataRemoved:
+                                    type: boolean
+                                lines:
+                                    type: array
+                                    items:
+                                        type: object
+                                        required: [name, quantity, unitGross, rateBp, discount, gross]
+                                        properties:
+                                            name:
+                                                type: string
+                                            quantity:
+                                                type: integer
+                                            unitGross:
+                                                type: integer
+                                            rateBp:
+                                                type: integer
+                                                example: 2300
+                                            discount:
+                                                type: integer
+                                            gross:
+                                                type: integer
+                                rates:
+                                    type: array
+                                    description: The sums by VAT rate.
+                                    items:
+                                        type: object
+                                        required: [rateBp, gross, net, vat]
+                                        properties:
+                                            rateBp:
+                                                type: integer
+                                            gross:
+                                                type: integer
+                                            net:
+                                                type: integer
+                                            vat:
+                                                type: integer
+                                totalGross:
+                                    type: integer
+                                totalNet:
+                                    type: integer
+                                totalVat:
+                                    type: integer
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                corrected:
+                                    type: object
+                                    nullable: true
+                                    description: The invoice a correction corrects; null for an invoice.
+                                    required: [invoiceId, number]
+                                    properties:
+                                        invoiceId:
+                                            type: string
+                                            format: uuid
+                                        number:
+                                            type: string
+                                correctionReason:
+                                    type: string
+                                    nullable: true
+                                    description: The reason a correction gives; null for an invoice.
+                                ksef:
+                                    type: object
+                                    required: [status, reference, number, acceptedAt, error]
+                                    properties:
+                                        status:
+                                            $ref: '#/components/schemas/BackofficeKsefStatus'
+                                        reference:
+                                            type: string
+                                            nullable: true
+                                            description: The reference number of the sending; null before it.
+                                        number:
+                                            type: string
+                                            nullable: true
+                                            description: The KSeF number of an accepted document.
+                                        acceptedAt:
+                                            type: string
+                                            format: date-time
+                                            nullable: true
+                                        error:
+                                            type: object
+                                            nullable: true
+                                            description: Why KSeF rejected the document; null otherwise.
+                                            required: [code, description]
+                                            properties:
+                                                code:
+                                                    type: integer
+                                                description:
+                                                    type: string
+                                related:
+                                    type: array
+                                    description: The documents of the order, this one among them, oldest first.
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeInvoiceDocument'
+                                actions:
+                                    type: object
+                                    description: What the state of the document allows, computed by the API.
+                                    required: [downloadUpo, retryKsef, resendEmail, correctBuyer]
+                                    properties:
+                                        downloadUpo:
+                                            type: boolean
+                                            description: Accepted in KSeF.
+                                        retryKsef:
+                                            type: boolean
+                                            description: Rejected in KSeF.
+                                        resendEmail:
+                                            type: boolean
+                                            description: The document has the address of its buyer.
+                                        correctBuyer:
+                                            type: boolean
+                                            description: The current invoice of its order, with the personal data of its buyer.
                     securitySchemes:
                         backoffice:
                             type: http
