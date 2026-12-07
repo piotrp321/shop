@@ -69,8 +69,8 @@ framework:
                     max_delay: 300000
             # The emails of the orders, consumed by worker-notifications: the events of an order (routing below) are
             # stored in the outbox once more with this target, so a backlog in `events` (the refresh of products, the
-            # purges) never delays an email (docs/features/async-indexing/spec.md, D14). Only the email subscribers
-            # take this copy (fromTransport), and no handler takes the copy in `events`; NotificationSender sends once
+            # purges) never delays an email (docs/features/async-indexing/spec.md, D14) nor a document of Invoicing
+            # (docs/features/invoicing/spec.md). Only the email and document subscribers take this copy (fromTransport), and no handler takes the copy in `events`; NotificationSender sends once
             # on a redelivery. An exchange and a queue of its own; a retry goes back to this queue only, with the
             # retries of `events`.
             notifications:
@@ -179,7 +179,7 @@ framework:
 
         routing:
             App\Shared\Domain\Event\DomainEvent: events
-            # The events with an email (EventSubscriberTransportTest keeps this list equal to the email subscribers).
+            # The events with an email or a document (EventSubscriberTransportTest keeps this list equal to their subscribers).
             App\Ordering\Application\Event\OrderPlaced: notifications
             App\Ordering\Domain\OrderPaid: notifications
             App\Ordering\Application\Event\OrderShipped: notifications

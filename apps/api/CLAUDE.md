@@ -168,6 +168,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
 - Ordering, notatki wewnętrzne zamówień: `DoctrineOrderNotes` (`pg_advisory_xact_lock(int, int)`, pierwszy klucz `0x4F4E`,
   drugi `crc32` id zamówienia) szereguje dopisania notatek jednego zamówienia bez blokady jego wiersza; notatki liczy
   i zapisuje rekord (`docs/features/admin-tools/spec.md`, N4).
+- Invoicing, dokumenty zamówienia: `PostgresInvoiceLocks` (`pg_advisory_xact_lock(int, int)`, pierwszy klucz `0x4946`
+  dla zamówienia, potem `0x494E` dla serii numeracji w porządku alfabetycznym, drugi `crc32`) szereguje wystawienia
+  jednego zamówienia i numerację jednej serii; następny numer (`max + 1` pod blokadą serii) liczy i dokument zapisuje
+  rekord (`docs/features/invoicing/spec.md`, „Blokady”).
 - Ordering, retencja danych osobowych (`DbalOrderPersonalData`): partia to jedno polecenie DBAL (CTE z `FOR UPDATE SKIP
   LOCKED` na zamówieniach, `UPDATE` zamówień z podniesieniem wersji i `UPDATE` kopii w `ordering_customer`), bez
   wczytywania agregatów: masowa zmiana pól, których domena po złożeniu nie zmienia; podniesiona wersja daje konflikt

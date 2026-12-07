@@ -13,7 +13,6 @@ use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
-use App\Shared\Domain\CursorText;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -30,12 +29,9 @@ final readonly class GetOrderForInvoiceHandler
 
     public function __invoke(GetOrderForInvoice $query): ?OrderForInvoice
     {
-        if (!CursorText::isUuid($query->orderId)) {
-            return null;
-        }
         try {
             $order = $this->orders->get(OrderId::fromString($query->orderId));
-        } catch (OrderNotFound) {
+        } catch (\InvalidArgumentException|OrderNotFound) {
             return null;
         }
         $removed = $order->contact()->isAnonymized();

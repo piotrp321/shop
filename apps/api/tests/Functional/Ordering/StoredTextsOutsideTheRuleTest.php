@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Ordering;
 
 use App\Ordering\Application\Command\ExpireUnpaidOrder;
-use App\Ordering\Domain\OrderCancelled;
-use App\Ordering\Domain\OrderPaid;
 use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Application\Event\OrderShipped;
+use App\Ordering\Domain\OrderCancelled;
+use App\Ordering\Domain\OrderPaid;
 use App\Tests\Functional\Payment\PaymentEndpointTestTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;

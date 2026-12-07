@@ -200,6 +200,7 @@ final class PriceBreakdownTest extends TestCase
 
         PriceBreakdown::ofLineGross(Money::of($gross, Currency::PLN), VatRate::fromBasisPoints(2300));
     }
+
     public function testASummaryGrossIsSplitLikeALineAndBeyondTheLargestLine(): void
     {
         $rate = VatRate::fromBasisPoints(2300);

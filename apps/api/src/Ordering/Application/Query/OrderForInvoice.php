@@ -13,7 +13,7 @@ namespace App\Ordering\Application\Query;
 final readonly class OrderForInvoice
 {
     /**
-     * @param list<OrderForInvoiceLine>          $lines         in the order of the order
+     * @param list<OrderForInvoiceLine>          $lines          in the order of the order
      * @param list<OrderForInvoiceDeliveryShare> $deliveryShares the delivery by rate, empty for a free delivery or none
      */
     public function __construct(

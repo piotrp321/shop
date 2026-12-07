@@ -1,0 +1,295 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Invoicing\Domain;
+
+use App\Shared\Domain\Event\DomainEvent;
+
+/**
+ * A document of an order (docs/features/invoicing/spec.md, D5): an invoice or a correction, numbered in its series,
+ * with copies of the seller, the buyer, the lines and the sums by rate. The content never changes after the issue; only
+ * the retention removes the buyer (D10) and KSeF moves its own state.
+ *
+ * The sums by rate cover exactly the rates of the lines, each with the gross of its lines, and the invoice equals the
+ * total of its order to the grosz (D6).
+ */
+final class Invoice
+{
+    private const string TIME_ZONE = 'Europe/Warsaw';
+
+    /** @var list<DomainEvent> */
+    private array $events = [];
+
+    /**
+     * @param list<InvoiceLine> $lines
+     * @param list<RateSummary> $rates
+     */
+    private function __construct(
+        private readonly InvoiceId $id,
+        private readonly InvoiceKind $kind,
+        private readonly InvoiceNumber $number,
+        private readonly OrderReference $order,
+        private readonly Seller $seller,
+        private Buyer $buyer,
+        private ?string $buyerEmail,
+        private readonly array $lines,
+        private readonly array $rates,
+        private readonly \DateTimeImmutable $issuedAt,
+        private readonly \DateTimeImmutable $saleDate,
+        private readonly ?\DateTimeImmutable $paidAt,
+        private readonly ?InvoiceId $correctedInvoiceId,
+        private readonly ?CorrectionKind $correctionKind,
+        private readonly ?string $correctionReason,
+        private KsefStatus $ksefStatus,
+        private readonly int $version,
+    ) {
+    }
+
+    /**
+     * The invoice of a shipped order (D3): the sale is the day of the shipment in Warsaw, the payment the one of the
+     * order. Without personal data the buyer is removed and there is no address to email it to. KSeF on at the issue
+     * queues it for KSeF.
+     *
+     * @param list<InvoiceLine> $lines
+     * @param list<RateSummary> $rates
+     *
+     * @throws InvalidInvoice when the lines and the sums break a rule of the documents
+     */
+    public static function issue(
+        InvoiceId $id,
+        InvoiceNumber $number,
+        OrderReference $order,
+        Seller $seller,
+        Buyer $buyer,
+        ?string $buyerEmail,
+        array $lines,
+        array $rates,
+        \DateTimeImmutable $shippedAt,
+        ?\DateTimeImmutable $paidAt,
+        bool $ksef,
+        \DateTimeImmutable $issuedAt,
+    ): self {
+        if (!str_starts_with($number->series(), InvoiceKind::Vat->prefix().'/')) {
+            throw new InvalidInvoice('An invoice is numbered in a series of invoices.');
+        }
+        if ([] === $lines) {
+            throw new InvalidInvoice('An invoice has lines.');
+        }
+        self::assertSummed($lines, $rates);
+        if (self::sum($rates, 'gross') !== $order->totalGross) {
+            throw new InvalidInvoice('An invoice equals the total of its order.');
+        }
+        $invoice = new self(
+            $id,
+            InvoiceKind::Vat,
+            $number,
+            $order,
+            $seller,
+            $buyer,
+            $buyer->isRemoved() ? null : $buyerEmail,
+            $lines,
+            $rates,
+            $issuedAt,
+            self::dayInWarsaw($shippedAt),
+            $paidAt,
+            null,
+            null,
+            null,
+            $ksef ? KsefStatus::Queued : KsefStatus::Off,
+            1,
+        );
+        $invoice->events[] = new InvoiceIssued($id->toString(), $order->orderId, $issuedAt);
+
+        return $invoice;
+    }
+
+    /**
+     * A document as stored; records no event.
+     *
+     * @param list<InvoiceLine> $lines
+     * @param list<RateSummary> $rates
+     */
+    public static function reconstitute(
+        InvoiceId $id,
+        InvoiceKind $kind,
+        InvoiceNumber $number,
+        OrderReference $order,
+        Seller $seller,
+        Buyer $buyer,
+        ?string $buyerEmail,
+        array $lines,
+        array $rates,
+        \DateTimeImmutable $issuedAt,
+        \DateTimeImmutable $saleDate,
+        ?\DateTimeImmutable $paidAt,
+        ?InvoiceId $correctedInvoiceId,
+        ?CorrectionKind $correctionKind,
+        ?string $correctionReason,
+        KsefStatus $ksefStatus,
+        int $version,
+    ): self {
+        return new self($id, $kind, $number, $order, $seller, $buyer, $buyerEmail, $lines, $rates, $issuedAt, $saleDate, $paidAt, $correctedInvoiceId, $correctionKind, $correctionReason, $ksefStatus, $version);
+    }
+
+    /**
+     * @return list<DomainEvent>
+     */
+    public function releaseEvents(): array
+    {
+        $events = $this->events;
+        $this->events = [];
+
+        return $events;
+    }
+
+    public function id(): InvoiceId
+    {
+        return $this->id;
+    }
+
+    public function kind(): InvoiceKind
+    {
+        return $this->kind;
+    }
+
+    public function number(): InvoiceNumber
+    {
+        return $this->number;
+    }
+
+    public function order(): OrderReference
+    {
+        return $this->order;
+    }
+
+    public function seller(): Seller
+    {
+        return $this->seller;
+    }
+
+    public function buyer(): Buyer
+    {
+        return $this->buyer;
+    }
+
+    public function buyerEmail(): ?string
+    {
+        return $this->buyerEmail;
+    }
+
+    public function personalDataRemoved(): bool
+    {
+        return $this->buyer->isRemoved();
+    }
+
+    /**
+     * @return list<InvoiceLine>
+     */
+    public function lines(): array
+    {
+        return $this->lines;
+    }
+
+    /**
+     * @return list<RateSummary>
+     */
+    public function rates(): array
+    {
+        return $this->rates;
+    }
+
+    public function totalGross(): int
+    {
+        return self::sum($this->rates, 'gross');
+    }
+
+    public function totalNet(): int
+    {
+        return self::sum($this->rates, 'net');
+    }
+
+    public function totalVat(): int
+    {
+        return self::sum($this->rates, 'vat');
+    }
+
+    public function issuedAt(): \DateTimeImmutable
+    {
+        return $this->issuedAt;
+    }
+
+    public function saleDate(): \DateTimeImmutable
+    {
+        return $this->saleDate;
+    }
+
+    public function paidAt(): ?\DateTimeImmutable
+    {
+        return $this->paidAt;
+    }
+
+    public function correctedInvoiceId(): ?InvoiceId
+    {
+        return $this->correctedInvoiceId;
+    }
+
+    public function correctionKind(): ?CorrectionKind
+    {
+        return $this->correctionKind;
+    }
+
+    public function correctionReason(): ?string
+    {
+        return $this->correctionReason;
+    }
+
+    public function ksefStatus(): KsefStatus
+    {
+        return $this->ksefStatus;
+    }
+
+    public function version(): int
+    {
+        return $this->version;
+    }
+
+    /**
+     * @param list<InvoiceLine> $lines
+     * @param list<RateSummary> $rates
+     *
+     * @throws InvalidInvoice
+     */
+    private static function assertSummed(array $lines, array $rates): void
+    {
+        $expected = InvoiceLine::grossByRate($lines);
+        $given = [];
+        foreach ($rates as $rate) {
+            if (isset($given[$rate->rateBp])) {
+                throw new InvalidInvoice('A rate has one sum.');
+            }
+            $given[$rate->rateBp] = $rate->gross;
+        }
+        ksort($expected);
+        ksort($given);
+        if ($expected !== $given) {
+            throw new InvalidInvoice('The sums by rate are the gross of the lines of each rate.');
+        }
+    }
+
+    /**
+     * @param list<RateSummary>   $rates
+     * @param 'gross'|'net'|'vat' $part
+     */
+    private static function sum(array $rates, string $part): int
+    {
+        return array_sum(array_map(static fn (RateSummary $rate): int => $rate->{$part}, $rates));
+    }
+
+    private static function dayInWarsaw(\DateTimeImmutable $moment): \DateTimeImmutable
+    {
+        $zone = new \DateTimeZone(self::TIME_ZONE);
+
+        return new \DateTimeImmutable($moment->setTimezone($zone)->format('Y-m-d'), $zone);
+    }
+}
