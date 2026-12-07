@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "afa0c7520e7303e4f45bf0978bbbcc64",
+    "content-hash": "a9a37257a7fdbb43b7567fe021bef9fb",
     "packages": [
         {
             "name": "async-aws/core",
