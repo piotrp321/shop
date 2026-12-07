@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Payment\Infrastructure\Backoffice;
 
 use App\Backoffice\Application\Port\PaymentRefundQueue;
-use App\Payment\Infrastructure\Persistence\Doctrine\ListPaymentRefundsHandler;
+use App\Payment\Infrastructure\Persistence\Doctrine\DbalPaymentRefunds;
 use App\Shared\Domain\BoundedCount;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
 
@@ -23,6 +23,6 @@ final readonly class DbalPaymentRefundQueue implements PaymentRefundQueue
 
     public function pending(): BoundedCount
     {
-        return $this->counter->count('payment_payment', [ListPaymentRefundsHandler::CONDITIONS['pending']], limit: self::LIMIT);
+        return $this->counter->count('payment_payment', [DbalPaymentRefunds::CONDITIONS['pending']], limit: self::LIMIT);
     }
 }

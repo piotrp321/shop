@@ -10,7 +10,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * Only an administrator reads and changes the delivery methods (P7, W1). Decided on the staff roles of the backoffice
+ * Only an administrator reads, changes and exports the delivery methods (P7, W1; CSV export: docs/features/csv-transfer/spec.md, U2). Decided on the staff roles of the backoffice
  * token, through the security contract of Backoffice.
  *
  * @extends Voter<string, null>
@@ -18,12 +18,13 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 final class DeliveryVoter extends Voter
 {
     public const string MANAGE_DELIVERY_METHODS = 'MANAGE_DELIVERY_METHODS';
+    public const string EXPORT_DELIVERY_METHODS = 'EXPORT_DELIVERY_METHODS';
 
     private const string MANAGER = 'admin';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return self::MANAGE_DELIVERY_METHODS === $attribute;
+        return self::MANAGE_DELIVERY_METHODS === $attribute || self::EXPORT_DELIVERY_METHODS === $attribute;
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool

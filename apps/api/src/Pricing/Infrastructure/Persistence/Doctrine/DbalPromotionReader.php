@@ -15,7 +15,8 @@ use Doctrine\DBAL\ParameterType;
 
 /**
  * The list of promotions straight from the tables, along the index (starts_at DESC, id) with a keyset cursor; the
- * status is a condition on the period at now. The variants are counted per promotion of the page.
+ * status is a condition on the period at now. The variants are counted per promotion of the page. The export reads by
+ * the primary key, only the promotions created at or before the start of the job.
  */
 final readonly class DbalPromotionReader implements PromotionReader
 {
@@ -29,21 +30,54 @@ final readonly class DbalPromotionReader implements PromotionReader
     {
         [$conditions, $parameters] = self::filter($status, $now);
         $parameters['limit'] = $limit;
-        $types = ['limit' => ParameterType::INTEGER];
         if (null !== $after) {
             $conditions[] = '(p.starts_at < CAST(:afterStartsAt AS timestamptz) OR (p.starts_at = CAST(:afterStartsAt AS timestamptz) AND p.id > CAST(:afterId AS uuid)))';
             $parameters['afterStartsAt'] = $after->startsAt->format(self::MOMENT);
             $parameters['afterId'] = $after->id;
         }
 
+        return $this->rows($conditions, $parameters, 'p.starts_at DESC, p.id');
+    }
+
+    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    {
+        [$conditions, $parameters] = self::filter($status, $startedAt);
+        $conditions[] = 'p.created_at <= CAST(:startedAt AS timestamptz)';
+        $parameters['startedAt'] = $startedAt->format(self::MOMENT);
+        $parameters['limit'] = $limit;
+        if (null !== $afterId) {
+            $conditions[] = 'p.id > CAST(:afterId AS uuid)';
+            $parameters['afterId'] = $afterId;
+        }
+
+        return $this->rows($conditions, $parameters, 'p.id');
+    }
+
+    public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount
+    {
+        [$conditions, $parameters] = self::filter($status, $now);
+
+        return $this->counter->count('pricing_promotion p', $conditions, $parameters);
+    }
+
+    /**
+     * The promotions of the conditions in the order, with their variants counted; the parameters hold the limit.
+     *
+     * @param list<string>         $conditions
+     * @param array<string, mixed> $parameters
+     *
+     * @return list<ListedPromotion>
+     */
+    private function rows(array $conditions, array $parameters, string $order): array
+    {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT p.id, p.name, p.percent_off, p.starts_at, p.ends_at, p.version, '
             .'(SELECT count(*) FROM pricing_promotion_variant pv WHERE pv.promotion_id = p.id) AS variant_count '
             .'FROM pricing_promotion p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
-            .' ORDER BY p.starts_at DESC, p.id LIMIT :limit',
+            .' ORDER BY '.$order.' LIMIT :limit',
             $parameters,
-            $types,
+            ['limit' => ParameterType::INTEGER],
         );
 
         return array_map(static function (array $row): ListedPromotion {
@@ -61,13 +95,6 @@ final readonly class DbalPromotionReader implements PromotionReader
                 $row['version'],
             );
         }, $rows);
-    }
-
-    public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount
-    {
-        [$conditions, $parameters] = self::filter($status, $now);
-
-        return $this->counter->count('pricing_promotion p', $conditions, $parameters);
     }
 
     /**

@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Pricing\UI\Http\Export;
+
+use App\Pricing\Application\Query\ExportPromotions;
+use App\Pricing\Application\Query\PromotionExportPage;
+use App\Pricing\Application\Query\PromotionListItem;
+use App\Pricing\Domain\Promotion\PromotionStatus;
+use App\Pricing\UI\Http\Promotion\PromotionAttributes;
+use App\Shared\Infrastructure\Csv\CsvFormat;
+use App\Shared\Infrastructure\Export\ExportPage;
+use App\Shared\Infrastructure\Export\ExportSource;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Messenger\HandleTrait;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * The export of the promotion list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per promotion with the
+ * status filter of the list, read from the database by id ({@see ExportPromotions}); only the promotions created at or
+ * before the start of the job (E4), with their status at it. No snapshot: every page is its own short read.
+ *
+ * @implements ExportSource<PromotionExportQuery>
+ */
+final class PromotionExportSource implements ExportSource
+{
+    use HandleTrait;
+
+    /** The names of the statuses in the panel (apps/admin/src/promotions/format.ts). */
+    private const array STATUS_LABELS = [
+        'planned' => 'Zaplanowana',
+        'active' => 'Aktywna',
+        'ended' => 'Zakończona',
+    ];
+
+    public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
+    {
+        $this->messageBus = $queryBus;
+    }
+
+    public function type(): string
+    {
+        return 'promotions';
+    }
+
+    public function attribute(): string
+    {
+        return PromotionAttributes::EXPORT_PROMOTIONS;
+    }
+
+    public function fileName(): string
+    {
+        return 'promocje';
+    }
+
+    public function header(): array
+    {
+        return ['nazwa', 'obnizka_procent', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'];
+    }
+
+    public function filtersClass(): string
+    {
+        return PromotionExportQuery::class;
+    }
+
+    public function check(object $filters): void
+    {
+        // Every filter is checked by the validation of the class; none names a record.
+    }
+
+    public function describe(object $filters): array
+    {
+        return null === $filters->status ? [] : ['Status: '.(self::STATUS_LABELS[$filters->status] ?? $filters->status)];
+    }
+
+    public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
+    {
+        $page = $this->handle(new ExportPromotions(
+            null === $filters->status ? null : PromotionStatus::from($filters->status),
+            $startedAt,
+            $cursor,
+            $limit,
+        ));
+        \assert($page instanceof PromotionExportPage);
+
+        return new ExportPage(array_map(self::row(...), $page->items), $page->cursor, $page->ended);
+    }
+
+    public function close(array $cursor): void
+    {
+        // The cursor holds no snapshot.
+    }
+
+    /**
+     * @return list<string|int|null>
+     */
+    private static function row(PromotionListItem $promotion): array
+    {
+        return [
+            $promotion->name,
+            $promotion->percentOff,
+            CsvFormat::polishTime($promotion->startsAt),
+            CsvFormat::polishTime($promotion->endsAt),
+            self::STATUS_LABELS[$promotion->status->value],
+            $promotion->variantCount,
+            $promotion->id,
+        ];
+    }
+}

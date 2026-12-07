@@ -12,7 +12,8 @@ use App\Shared\Domain\BoundedCount;
 
 /**
  * The customer list of the panel with a search phrase reads its page and its counter in a panel place of the pod
- * (docs/features/overload-protection/spec.md, R4); the list without a phrase and the card of a customer have no limit.
+ * (docs/features/overload-protection/spec.md, R4), and so does a page of its export with a phrase; the list without a
+ * phrase and the card of a customer have no limit.
  */
 final readonly class SlottedBackofficeCustomerReader implements BackofficeCustomerReader
 {
@@ -23,6 +24,13 @@ final readonly class SlottedBackofficeCustomerReader implements BackofficeCustom
     public function page(?string $fragment, BackofficeCustomerSort $sort, ?BackofficeCustomerCursor $after, int $limit): array
     {
         $read = fn (): array => $this->inner->page($fragment, $sort, $after, $limit);
+
+        return null === $fragment ? $read() : $this->places->run('customers', $read);
+    }
+
+    public function exportPage(?string $fragment, ?string $afterCustomerId, \DateTimeImmutable $firstOrderUntil, int $limit): array
+    {
+        $read = fn (): array => $this->inner->exportPage($fragment, $afterCustomerId, $firstOrderUntil, $limit);
 
         return null === $fragment ? $read() : $this->places->run('customers', $read);
     }

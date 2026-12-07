@@ -7753,7 +7753,7 @@
                 ],
                 "properties": {
                     "type": {
-                        "description": "The grid: `products`, `prices`, `stock` or `orders`.",
+                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes` or `delivery_methods`.",
                         "type": "string",
                         "example": "products"
                     },
