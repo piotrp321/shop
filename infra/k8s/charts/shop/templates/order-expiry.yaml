@@ -2,8 +2,9 @@
 The safety net of the expiry of unpaid orders (docs/features/async-reliability/spec.md, W5, W6, W9, D1, D5): a CronJob that runs, in the
 image and the environment of the API every five minutes, `ordering:expire-overdue` (cancels the new orders past their deadline, the window of
 the webhooks and the grace, whose delayed ExpireUnpaidOrder did not come) and then `payment:close-abandoned` (closes the pending payments of
-orders that can no longer be paid) and `ordering:anonymize-expired` (removes the personal data of the real orders placed more than 30 days
-ago: docs/features/privacy/spec.md, P1, P6). Always all three: a failure of one does not skip the next, and the Job fails when any failed. No
+orders that can no longer be paid), `ordering:anonymize-expired` (removes the personal data of the real orders placed more than 30 days
+ago: docs/features/privacy/spec.md, P1, P6) and `invoicing:anonymize-expired` (the data of the buyer on the documents of those orders:
+docs/features/invoicing/spec.md, D10, F19). Always all four: a failure of one does not skip the next, and the Job fails when any failed. No
 command needs RabbitMQ. The alert OrderExpiryFailed fires for a failed Job of this CronJob newer than its last success, OrderExpiryMissing when
 no run has succeeded for 30 minutes. It is in every profile and never suspended.
 */ -}}
@@ -49,6 +50,7 @@ spec:
                   bin/console ordering:expire-overdue || failed=1
                   bin/console payment:close-abandoned || failed=1
                   bin/console ordering:anonymize-expired || failed=1
+                  bin/console invoicing:anonymize-expired || failed=1
                   exit "$failed"
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}

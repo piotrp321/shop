@@ -13,9 +13,10 @@ use App\Invoicing\Domain\InvoiceModifiedConcurrently;
 use App\Invoicing\Domain\InvoiceNotCurrent;
 use App\Invoicing\Domain\InvoiceNotFound;
 use App\Invoicing\Domain\InvoiceNumber;
-use App\Invoicing\Domain\InvoiceRepository;
+use App\Invoicing\Infrastructure\Persistence\Doctrine\Record\InvoiceRecord;
 use App\Ordering\Domain\InvalidBillingDetails;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -96,9 +97,10 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
     {
         $orderId = $this->invoicedOrder();
         $invoice = $this->documents($orderId)[0];
-        $repository = self::getContainer()->get(InvoiceRepository::class);
-        self::assertInstanceOf(InvoiceRepository::class, $repository);
-        $repository->ofOrder($orderId);
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        self::assertIsString($invoice['id']);
+        $entityManager->find(InvoiceRecord::class, $invoice['id']); // loaded earlier in the same unit of work
         $this->connection()->executeStatement('UPDATE invoicing_invoice SET version = 2 WHERE order_id = ?', [$orderId]);
 
         $this->expectInner(InvoiceModifiedConcurrently::class, fn () => $this->correct($invoice['id'], 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa'));

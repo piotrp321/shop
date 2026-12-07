@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Console;
 
 use App\Ordering\Application\PersonalDataRetention;
+use App\Shared\UI\Console\BatchSize;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
@@ -35,14 +36,15 @@ final readonly class AnonymizeExpiredPersonalDataCommand
         #[Option(description: 'Orders anonymized per batch (each batch is one transaction)')]
         string $batchSize = (string) self::DEFAULT_BATCH_SIZE,
     ): int {
-        if (1 !== preg_match('/^[1-9][0-9]{0,5}$/', $batchSize)) {
-            $io->error('The batch size must be a positive integer of at most six digits. Nothing was changed.');
+        $size = BatchSize::parse($batchSize);
+        if (null === $size) {
+            $io->error(BatchSize::INVALID);
 
             return Command::FAILURE;
         }
 
         try {
-            $anonymized = $this->retention->anonymizeExpired((int) $batchSize);
+            $anonymized = $this->retention->anonymizeExpired($size);
         } catch (\Throwable $e) {
             $io->error(\sprintf('The retention stopped: %s The batches done so far stay anonymized; run the command again.', rtrim($e->getMessage(), '.').'.'));
 

@@ -146,7 +146,7 @@ rateLimitCheck:
 # The CronJobs of the messages (docs/features/async-reliability/spec.md, W9), every five minutes, `order-expiry` two minutes after `queue-check`
 # so that the two pods of the image of the API do not start together. queue-check runs app:messaging:check (a message in `failed` or a queue
 # that stands fail the Job; the alert MessagingUnhealthy counts the failed Jobs). order-expiry runs ordering:expire-overdue,
-# payment:close-abandoned and ordering:anonymize-expired (the alert OrderExpiryFailed counts its failed Jobs, OrderExpiryMissing fires when no run has succeeded for 30
+# payment:close-abandoned, ordering:anonymize-expired and invoicing:anonymize-expired (the alert OrderExpiryFailed counts its failed Jobs, OrderExpiryMissing fires when no run has succeeded for 30
 # minutes: six periods of this schedule, so a longer period needs a longer threshold in templates/00-alerts.yaml).
 queueCheck:
   schedule: "*/5 * * * *"
