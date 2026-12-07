@@ -10,14 +10,13 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * A document of an order (docs/features/invoicing/spec.md, "Dane"): the copies of the seller, the buyer, the lines and
  * the sums by rate as JSONB (a document is always read whole), the columns the lists search and sort by, and the state
- * of KSeF. Amounts in grosze, rates in basis points. An order has one invoice (the lock of the order keeps it, the
- * partial unique key guards it); corrections are further documents of the order.
+ * of KSeF. Amounts in grosze, rates in basis points. The version counts the changes of a document (a correction of
+ * it, its state in KSeF), made under the lock of its order.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'invoicing_invoice')]
 #[ORM\UniqueConstraint(name: 'invoicing_invoice_series_sequence_key', columns: ['series', 'sequence'])]
 #[ORM\UniqueConstraint(name: 'invoicing_invoice_number_key', columns: ['number'])]
-#[ORM\UniqueConstraint(name: 'invoicing_invoice_one_invoice_key', columns: ['order_id'], options: ['where' => "((kind)::text = 'VAT'::text)"])]
 #[ORM\Index(name: 'invoicing_invoice_order_idx', columns: ['order_id'])]
 #[ORM\Index(name: 'invoicing_invoice_customer_order_idx', columns: ['customer_id', 'order_id'])]
 #[ORM\Index(name: 'invoicing_invoice_issued_at_id_idx', columns: ['issued_at', 'id'])]
@@ -128,7 +127,6 @@ class InvoiceRecord
     #[ORM\Column(length: 500, nullable: true)]
     public ?string $ksefError = null;
 
-    #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]
     public int $version = 1;
 

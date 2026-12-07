@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Invoicing;
 
+use App\Invoicing\Application\Command\CorrectInvoiceBuyer;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Invoicing\Domain\InvoiceKind;
+use App\Invoicing\Domain\InvoiceModifiedConcurrently;
+use App\Invoicing\Domain\InvoiceNotCurrent;
 use App\Invoicing\Domain\InvoiceNumber;
 use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
@@ -19,8 +22,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * Issues of many orders at the same moment, each participant a process of its own dispatching on command.bus (F7): the
  * lock of the series makes them number one after the other, so the series gets the next numbers without gaps or
- * duplicates. Every order also gets its issue twice at once, which the lock of the order turns into one invoice. The
- * orders commit, so they and their documents are deleted after the test.
+ * duplicates. Every order also gets its issue twice at once, which the lock of the order turns into one invoice, and
+ * two corrections of one buyer at once give one result and a conflict (F10). The orders commit, so they and their documents are deleted after the test.
  */
 final class InvoiceNumberingConcurrencyTest extends KernelTestCase
 {
@@ -70,5 +73,31 @@ final class InvoiceNumberingConcurrencyTest extends KernelTestCase
         );
         $sequences = array_map(static fn (mixed $sequence): int => \is_int($sequence) ? $sequence : throw new \UnexpectedValueException('sequence'), $this->control->fetchFirstColumn('SELECT sequence FROM invoicing_invoice WHERE order_id IN (?) ORDER BY sequence', [$this->orders], [ArrayParameterType::STRING]));
         self::assertSame(range($before + 1, $before + self::ORDERS), $sequences, 'one invoice per order, numbered without gaps or duplicates');
+    }
+
+    public function testTwoCorrectionsOfOneBuyerAtOnceGiveOneResultAndAConflict(): void
+    {
+        $sameNip = InvoicingFixture::shippedOrder($this->control);
+        $otherNip = InvoicingFixture::shippedOrder($this->control);
+        $this->orders = [$sameNip, $otherNip];
+        ConcurrentCommands::run($this->control, [new IssueInvoiceForOrder($sameNip), new IssueInvoiceForOrder($otherNip)]);
+        $invoiceOf = function (string $orderId): string {
+            $id = $this->control->fetchOne('SELECT id FROM invoicing_invoice WHERE order_id = ?', [$orderId]);
+            self::assertIsString($id);
+
+            return $id;
+        };
+        $person = static fn (string $invoiceId): CorrectInvoiceBuyer => new CorrectInvoiceBuyer($invoiceId, 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa');
+        $company = static fn (string $invoiceId): CorrectInvoiceBuyer => new CorrectInvoiceBuyer($invoiceId, 1, 'company', 'Firma', '5260250274', 'Długa 2', '00-951', 'Kraków');
+
+        $outcomes = ConcurrentCommands::run($this->control, [$person($invoiceOf($sameNip)), $person($invoiceOf($sameNip)), $company($invoiceOf($otherNip)), $company($invoiceOf($otherNip))]);
+
+        $kinds = array_map(static fn (Outcome $outcome): string => $outcome->kind, $outcomes);
+        sort($kinds);
+        $expected = [InvoiceModifiedConcurrently::class, InvoiceNotCurrent::class, Outcome::SUCCESS, Outcome::SUCCESS];
+        sort($expected);
+        self::assertSame($expected, $kinds);
+        self::assertSame(2, OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM invoicing_invoice WHERE order_id = ?', [$sameNip]), 'the invoice and one correction of the data');
+        self::assertSame(3, OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM invoicing_invoice WHERE order_id = ?', [$otherNip]), 'the invoice, one correction to zero and one new invoice');
     }
 }
