@@ -423,6 +423,8 @@ deptrac:
       - Native
       - Ordering_Domain
       - Shared_Domain
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Invoicing.
+      - Shared_Application
       - Vendor
     Ordering_Infrastructure:
       - Native
@@ -543,6 +545,8 @@ deptrac:
       - Native
       - Invoicing_Domain
       - Shared_Domain
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Ordering.
+      - Shared_Application
       - Vendor
     Invoicing_Infrastructure:
       - Native

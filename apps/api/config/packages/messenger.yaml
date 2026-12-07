@@ -187,6 +187,7 @@ framework:
             App\Ordering\Application\Event\OrderShipped: notifications
             App\Ordering\Domain\OrderCancelled: notifications
             App\Ordering\Application\Event\OrderReturned: notifications
+            App\Invoicing\Domain\InvoiceIssued: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
             App\Invoicing\Application\Command\SubmitToKsef: scheduled
             App\Invoicing\Application\Command\CheckKsefStatus: scheduled

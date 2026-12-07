@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Integration\Ordering\Concurrency;
+namespace App\Tests\Integration\Shared\Concurrency;
 
-use App\Ordering\Application\Port\NotificationClaim;
-use App\Ordering\Application\Port\NotificationKind;
-use App\Ordering\Domain\OrderId;
-use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderNotifications;
+use App\Shared\Application\Notification\NotificationClaim;
+use App\Shared\Infrastructure\Persistence\DbalNotificationLedger;
+use App\Tests\Integration\Ordering\Concurrency\ParallelProcesses;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -18,7 +17,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * The sending lease on PostgreSQL under concurrency: every participant claims the same notification from a process
  * and a connection of its own, all at once. The orders commit, so they are deleted after the test.
  */
-final class OrderNotificationsConcurrencyTest extends KernelTestCase
+final class NotificationLedgerConcurrencyTest extends KernelTestCase
 {
     private const int ROUNDS = 5;
     private const int PARTICIPANTS = 8;
@@ -68,9 +67,9 @@ final class OrderNotificationsConcurrencyTest extends KernelTestCase
         $params = $this->params;
 
         return static function () use ($params, $orderId, $now): \Closure {
-            $notifications = new DbalOrderNotifications(DriverManager::getConnection($params, new DbalConfiguration()));
+            $notifications = new DbalNotificationLedger(DriverManager::getConnection($params, new DbalConfiguration()), 'ordering_order_notification', 'order_id');
 
-            return static fn (): string => self::describe($notifications->claim(OrderId::fromString($orderId), NotificationKind::Confirmation, $now));
+            return static fn (): string => self::describe($notifications->claim($orderId, 'confirmation', $now));
         };
     }
 

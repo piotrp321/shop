@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Ordering\Application\Port;
+namespace App\Shared\Application\Notification;
 
 /**
- * The result of OrderNotifications::claim(): the caller holds the sending now (claimed), the email went out before
+ * The result of NotificationLedger::claim(): the caller holds the sending now (claimed), the email went out before
  * (alreadySent), or another sender holds it until the end of its lease (inProgress).
  */
 final readonly class NotificationClaim
