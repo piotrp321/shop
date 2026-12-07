@@ -537,9 +537,7 @@ for account in $operator $alloy monitoring-kube-state-metrics monitoring-node-ex
   for namespace in shop kube-system; do
     for verb in get list watch create update patch delete; do can no "$account" "$verb" secrets -n "$namespace"; done
   done
-  for secret in shop-secrets; do
-    for verb in get update delete; do can no "$account" "$verb" "secret/$secret" -n shop; done
-  done
+  for verb in get update delete; do can no "$account" "$verb" secret/shop-secrets -n shop; done
   can no "$account" list secrets --all-namespaces
   for verb in bind escalate; do
     can no "$account" "$verb" clusterroles
