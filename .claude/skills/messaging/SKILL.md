@@ -46,9 +46,9 @@ na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`
 - W `test` transporty są w pamięci (jak `outbox`), w `test_messaging` prawdziwe.
 - `worker-relay` konsumuje `outbox`, `worker` `events`, `worker-notifications` `notifications` (e-maile zamówień,
   więc zaległość odświeżania produktów ich nie opóźnia; docs/features/async-indexing/spec.md, „Kolejki i workery”),
-  `worker-commands` `payment_simulator scheduled promotions jobs` po kolei, bez
-  RabbitMQ (webhooki symulatora przed anulowaniami), więc długa kolejka wcześniejszego transportu opóźnia następne
-  w tym samym workerze (`docs/features/async-reliability/spec.md`, W1), a `worker-indexing`
+  bez RabbitMQ `worker-payments` `payment_simulator`, `worker-scheduled` `scheduled promotions` i `worker-jobs` `jobs`
+  (osobne procesy skalowane replikami, więc zaległość jednego nie opóźnia pozostałych;
+  `docs/features/csv-transfer/spec.md`, W1), a `worker-indexing`
   `indexing_finalize indexing` (pełna przebudowa indeksu, skalowana replikami; zdarzenia sklepu na nią nie czekają).
 - Granice promocji mają osobną kolejkę `promotions`, bo `ordering:seed-demo` czyści całe `scheduled`.
 - Workery mają `--time-limit=86400 --memory-limit=192M` i kończą się po bieżącej wiadomości; compose i Kubernetes

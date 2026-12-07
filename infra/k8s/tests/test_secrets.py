@@ -19,15 +19,9 @@ STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "STORE_REVALIDATE_SECRET
 KEYS = {
     ("postgres", "postgres"): {"POSTGRES_PASSWORD", "SHOP_DB_PASSWORD", "KEYCLOAK_DB_PASSWORD", "EXPORTER_DB_PASSWORD"},
     ("migrate", "postgres-setup"): {"POSTGRES_PASSWORD", "EXPORTER_DB_PASSWORD"},
-    ("backup", "dump"): {"POSTGRES_PASSWORD"},
-    ("restore", "databases"): {"POSTGRES_PASSWORD"},
-    ("backup", "objects"): GARAGE_KEYS,
-    ("restore", "objects"): GARAGE_KEYS,
     ("rabbitmq", "rabbitmq"): {"RABBITMQ_DEFAULT_PASS"},
-    ("restore", "rabbitmq"): {"RABBITMQ_DEFAULT_PASS"},
-    # Redis takes connections only with its password (security audit 2026-12-02, H3): the server, and redis-cli of the restore.
+    # Redis takes connections only with its password (security audit 2026-12-02, H3): the server.
     ("redis", "redis"): {"REDIS_PASSWORD"},
-    ("restore", "redis"): {"REDIS_PASSWORD"},
     # The cache Redis has a password of its own: its pod never learns the one of the sessions.
     ("redis-cache", "redis-cache"): {"REDIS_CACHE_PASSWORD"},
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
@@ -40,8 +34,6 @@ KEYS = {
     ("store-checkout", "store-checkout"): STORE,
     ("varnish", "varnish"): {"VARNISH_PURGE_SECRET"},
     ("demo-data", "demo-data"): DEMO_DATA,
-    # The first step of a restore only lists the migrations of the image: no connection.
-    ("restore", "migrations"): set(),
 }
 
 
@@ -83,7 +75,7 @@ class SecretsTest(unittest.TestCase):
 
     def test_every_container_reads_only_the_keys_it_uses(self):
         """Security audit 2026-12-02, SA-05: no container gets the whole secret (envFrom), each reads its keys one by one."""
-        for case in ("prod", "ci", "prod-backup", "load"):
+        for case in ("prod", "ci", "load"):
             for workload in of_kind(case, *WORKLOADS):
                 spec = pod_spec(workload)
                 for container in spec["containers"] + spec.get("initContainers", []):
@@ -133,13 +125,6 @@ class RedisPasswordTest(unittest.TestCase):
         self.assertNotRegex(service, r"(?<!\$)\$\{REDIS_PASSWORD")
         # An empty value would start Redis without a password (--requirepass ""), and its healthcheck would pass.
         self.assertIn('\\"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\\" && exec docker-entrypoint.sh', service)
-
-    def test_the_restore_gives_redis_cli_the_password_in_its_environment(self):
-        for case in ("prod-backup",):
-            restore = by_logical(case, "CronJob")["restore"]
-            redis = next(c for c in pod_spec(restore)["initContainers"] + pod_spec(restore)["containers"] if c["name"] == "redis")
-            env = {e["name"]: e for e in redis["env"]}
-            self.assertEqual({"name": SECRET, "key": "REDIS_PASSWORD"}, env["REDISCLI_AUTH"]["valueFrom"]["secretKeyRef"])
 
 
 class RedisCachePasswordTest(unittest.TestCase):

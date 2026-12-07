@@ -17,6 +17,7 @@ final class Product
 
     private function __construct(
         private readonly ProductId $id,
+        private readonly ProductCode $code,
         private ProductName $name,
         private Slug $slug,
         private ShortDescription $shortDescription,
@@ -33,8 +34,12 @@ final class Product
     ) {
     }
 
+    /**
+     * A product created without a code gets the code of its id (CSV-TRANSFER, K2); the code never changes.
+     */
     public static function create(
         ProductId $id,
+        ?ProductCode $code,
         ProductName $name,
         Slug $slug,
         ShortDescription $shortDescription,
@@ -50,7 +55,7 @@ final class Product
     ): self {
         // No image rule here: the demo data publishes products without images (K2).
         $firstPublishedAt = ProductStatus::Published === $status ? $now : null;
-        $product = new self($id, $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, 0);
+        $product = new self($id, $code ?? ProductCode::ofId($id), $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, 0);
         $product->events[] = new ProductCreated($id->toString(), $now);
 
         return $product;
@@ -61,6 +66,7 @@ final class Product
      */
     public static function reconstitute(
         ProductId $id,
+        ProductCode $code,
         ProductName $name,
         Slug $slug,
         ShortDescription $shortDescription,
@@ -75,7 +81,7 @@ final class Product
         ?\DateTimeImmutable $firstPublishedAt,
         int $version,
     ): self {
-        return new self($id, $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, $version);
+        return new self($id, $code, $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, $version);
     }
 
     /**
@@ -177,6 +183,11 @@ final class Product
     public function id(): ProductId
     {
         return $this->id;
+    }
+
+    public function code(): ProductCode
+    {
+        return $this->code;
     }
 
     public function name(): ProductName

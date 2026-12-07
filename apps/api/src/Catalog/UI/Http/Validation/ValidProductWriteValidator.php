@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http\Validation;
 
 use App\Catalog\Domain\Category\CategoryId;
+use App\Catalog\Domain\Product\CodeText;
 use App\Catalog\Domain\Product\Ean;
 use App\Catalog\Domain\Product\ImageKey;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
+use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductImage;
 use App\Catalog\Domain\Product\ProductImages;
@@ -49,6 +51,10 @@ final class ValidProductWriteValidator extends ConstraintValidator
             }
         }
 
+        // Only the body of a creation has the code; an absent code (or null) is the code of the id (CSV-TRANSFER, K2).
+        if (null !== ($body['code'] ?? null)) {
+            $this->code($context, $body['code']);
+        }
         $this->name($context, $body['name'] ?? null);
         $this->slug($context, $body['slug'] ?? null);
         $this->shortDescription($context, $body['shortDescription'] ?? null);
@@ -74,6 +80,20 @@ final class ValidProductWriteValidator extends ConstraintValidator
             self::add($context, 'name', 'Podaj nazwę produktu.');
         } elseif (Text::length($name) > ProductName::MAX_LENGTH) {
             self::add($context, 'name', \sprintf('Nazwa może mieć najwyżej %d znaków.', ProductName::MAX_LENGTH));
+        }
+    }
+
+    private function code(ExecutionContextInterface $context, mixed $code): void
+    {
+        if (!\is_string($code)) {
+            self::add($context, 'code', 'Kod produktu musi być tekstem.');
+
+            return;
+        }
+        try {
+            ProductCode::optional($code);
+        } catch (\InvalidArgumentException) {
+            self::add($context, 'code', \sprintf('Kod produktu może mieć od 1 do %d znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.', CodeText::MAX_LENGTH));
         }
     }
 

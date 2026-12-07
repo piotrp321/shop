@@ -9,6 +9,8 @@ use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Domain\Category\CategoryPath;
+use App\Catalog\Domain\Product\ProductCode;
+use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Shared\Domain\BoundedCount;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
@@ -27,6 +29,9 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
     // path of every category starts with the path of its ancestors (materialized path), so the subtree is a prefix
     // match on the path.
     private const string TERM = 'p.name ILIKE :pattern';
+    // The product whose code is the term (ProductByCode) is found besides: a bitmap of the primary key next to the one of the
+    // name. Only a term that is a code of a product adds it, so every other term keeps the plan of the name alone.
+    private const string TERM_OR_CODE = '(p.name ILIKE :pattern OR p.id = CAST(:code_id AS uuid))';
     // The exact predicate of the partial index catalog_product_without_images_idx (id) WHERE images = '[]'::jsonb, which keeps
     // the few products without images cheap to find, count and page among millions.
     private const string WITHOUT_IMAGES = "p.images = '[]'::jsonb";
@@ -52,7 +57,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
 
-        [$conditions, $parameters] = self::filter($term, $category, $status, $withoutImages);
+        [$conditions, $parameters] = $this->filter($term, $category, $status, $withoutImages);
         $parameters['limit'] = $limit;
         $types = ['limit' => ParameterType::INTEGER];
         $direction = $sort->isDescending() ? 'DESC' : 'ASC';
@@ -66,20 +71,21 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
             $parameters['after_id'] = $after->id;
         }
 
-        $sql = 'SELECT p.id, p.name, p.tax_class, p.updated_at FROM catalog_product p'
+        $sql = 'SELECT p.id, p.code, p.name, p.tax_class, p.updated_at FROM catalog_product p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
             ." ORDER BY {$column} {$direction}, p.id {$direction} LIMIT :limit";
 
         return array_map(static function (array $row): BackofficeProduct {
             \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']) && \is_string($row['updated_at']));
+            \assert(null === $row['code'] || \is_string($row['code']));
 
-            return new BackofficeProduct($row['id'], $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
+            return new BackofficeProduct($row['id'], self::code($row['id'], $row['code']), $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
         }, $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative());
     }
 
     public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = BoundedCounter::DEFAULT_LIMIT): BoundedCount
     {
-        [$conditions, $parameters] = self::filter($term, $category, $status, $withoutImages);
+        [$conditions, $parameters] = $this->filter($term, $category, $status, $withoutImages);
 
         return $this->counter->count('catalog_product p', $conditions, $parameters, limit: $limit);
     }
@@ -128,13 +134,17 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
      *
      * @return array{list<string>, array<string, mixed>} the conditions and the values they bind
      */
-    private static function filter(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
+    private function filter(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
     {
         $conditions = [];
         $parameters = [];
         if (null !== $term) {
-            $conditions[] = self::TERM;
+            $codeId = ProductByCode::id($this->connection, $term);
+            $conditions[] = null === $codeId ? self::TERM : self::TERM_OR_CODE;
             $parameters['pattern'] = '%'.self::escapeLike($term).'%';
+            if (null !== $codeId) {
+                $parameters['code_id'] = $codeId;
+            }
         }
         if (null !== $category) {
             $conditions[] = self::CATEGORY;
@@ -151,6 +161,14 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
         }
 
         return [$conditions, $parameters];
+    }
+
+    /**
+     * The stored code, or for a product the backfill has not reached yet the code of its id (CSV-TRANSFER, K3).
+     */
+    public static function code(string $id, ?string $stored): string
+    {
+        return $stored ?? ProductCode::ofId(ProductId::fromString($id))->value();
     }
 
     /**

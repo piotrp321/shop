@@ -17,7 +17,7 @@ ADMIN_DSN = "https://cccccccccccccccccccccccccccccccc@o1.ingest.de.sentry.io/3"
 API_MARKER = "SHOP_DB_HOST"
 # Containers that must get the DSN of the api, among others (the ones with the marker, which the test finds itself).
 API_WORKLOADS = {
-    "api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "restore", "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}
+    "api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}
 
 
 def containers_of(case):
@@ -103,8 +103,7 @@ class SentryEnvTest(unittest.TestCase):
             self.assertRegex(dsn, r"^https://[0-9a-f]{32}@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+$")
         apps = sorted(by_dsn.values(), key=len)
         self.assertEqual([{"admin"}, {"store", "store-checkout"}], sorted(apps[:2], key=sorted))
-        # The CronJob restore comes only with the backup, which prod has off until it is configured.
-        self.assertTrue(API_WORKLOADS - {"restore"} <= apps[2])
+        self.assertTrue(API_WORKLOADS <= apps[2])
         self.assertFalse({"store", "store-checkout", "admin"} & apps[2])
 
 if __name__ == "__main__":

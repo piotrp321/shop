@@ -51,7 +51,18 @@ final readonly class CreateProductRequest
             new OA\Property(property: 'ean', type: 'string', maxLength: 14, description: 'The EAN of the variant: 8, 12, 13 or 14 digits with the check digit of GS1; empty: no EAN. Not unique. The store gives its `gtin` only for a global trade item number, not for a number of restricted circulation (the GS1 prefixes 02, 04 and 20-29 and others of section 2.1.11 of the GS1 General Specifications).', example: '5901234123457'),
         ]))]
         public mixed $variants = null,
+        #[OA\Property(type: 'string', maxLength: 40, description: 'The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.', example: 'NAMIOT-HALNY')]
+        public mixed $code = null,
     ) {
+    }
+
+    // The code as written, empty when absent; only after the body was validated. A comment, not a docblock: Nelmio
+    // would take a docblock of this accessor as the title of the property `code` in the OpenAPI document.
+    public function code(): string
+    {
+        \assert(null === $this->code || \is_string($this->code));
+
+        return $this->code ?? '';
     }
 
     /**

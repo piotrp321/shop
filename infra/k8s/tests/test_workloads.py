@@ -11,11 +11,11 @@ from support import (
 
 STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
 STATELESS = {
-    "api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "store", "store-checkout", "admin",
+    "api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "store", "store-checkout", "admin",
     "imgproxy", "varnish", "keycloak", "mailpit",
     "redis-cache",
 }
-WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing")
+WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing")
 FRANKENPHP = REPO / "apps/api/docker/frankenphp"
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
@@ -93,8 +93,7 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_images_are_those_of_compose(self):
         """The images we do not build: name:tag as in compose, pinned by the digest of the image (never by the tag alone)."""
-        # prod-backup: the tools of the backup are rendered only with it, and prod has it off until it is configured.
-        used = {image for workload in of_kind("prod-backup", "Deployment", "StatefulSet", "Job", "CronJob") for image in images(workload)}
+        used = {image for workload in of_kind("prod", "Deployment", "StatefulSet", "Job", "CronJob") for image in images(workload)}
         own = {image for image in used if image.startswith("ghcr.io/piotrp321/shop/")}
         third_party = used - own
         for image in third_party:
@@ -103,9 +102,6 @@ class WorkloadsTest(unittest.TestCase):
         for image in compose_images() - {"curlimages/curl:8.18.0"}:
             self.assertIn(image, tags)
         self.assertIn("alpine:3.22", tags)
-        # The images of the tools of the backup have no counterpart in compose (the backup is a function of the server).
-        self.assertIn("restic/restic:0.19.1", tags)
-        self.assertIn("rclone/rclone:1.75.2", tags)
         # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
@@ -199,7 +195,7 @@ class WorkloadsTest(unittest.TestCase):
         twice = commands + [["php", "bin/console", "messenger:consume", "events", "--time-limit=86400"]]
         self.assertEqual(["events", "events", "outbox"], sorted(consumed_transports(twice)))
 
-    def test_the_indexing_worker_takes_the_finalization_first_and_the_commands_worker_leaves_indexing_alone(self):
+    def test_the_indexing_worker_takes_the_finalization_first_and_the_command_workers_leave_indexing_alone(self):
         for case in ("prod", "ci"):
             deployments = by_logical(case, "Deployment")
             indexing = deployments["worker-indexing"]
@@ -207,8 +203,13 @@ class WorkloadsTest(unittest.TestCase):
             # The Postgres transport first: after every message the worker starts from the first transport, so a finalization
             # never waits behind the batches of the queue.
             self.assertEqual(["indexing_finalize", "indexing"], words, case)
-            commands = [w for w in containers(deployments["worker-commands"])[0]["command"][3:] if not w.startswith("--")]
-            self.assertEqual(["payment_simulator", "scheduled", "promotions", "jobs"], commands, case)
+            # The commands that wait in Postgres, in three workers that scale apart (docs/features/csv-transfer/spec.md, W1): the
+            # payment webhooks, the scheduled messages (the expiry of orders and the promotion boundaries) and the background jobs.
+            # None needs the broker.
+            for name, transports in (("worker-payments", ["payment_simulator"]), ("worker-scheduled", ["scheduled", "promotions"]), ("worker-jobs", ["jobs"])):
+                words = [w for w in containers(deployments[name])[0]["command"][3:] if not w.startswith("--")]
+                self.assertEqual(transports, words, f"{case} {name}")
+                self.assertEqual({"migrate"}, set(waits_for(deployments[name])), f"{case} {name}")
             # The relay of the outbox, the events and the emails each in a worker of its own (docs/features/async-indexing/spec.md, D14),
             # so that a backlog of one never delays the others.
             for name, transports in (("worker-relay", ["outbox"]), ("worker", ["events"]), ("worker-notifications", ["notifications"])):
@@ -217,6 +218,14 @@ class WorkloadsTest(unittest.TestCase):
                 self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(deployments[name])), f"{case} {name}")
             # It needs the broker, like the events worker.
             self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(indexing)), case)
+
+    def test_the_jobs_worker_has_two_replicas_in_prod_and_one_elsewhere(self):
+        """The export and import chains run on worker-jobs; two replicas in prod let two tasks run at once (csv-transfer, W1)."""
+        for case, replicas in (("prod", 2), ("ci", 1), ("load", 1)):
+            self.assertEqual(replicas, by_logical(case, "Deployment")["worker-jobs"]["spec"]["replicas"], case)
+        for case in ("prod", "ci", "load"):
+            for name in ("worker-payments", "worker-scheduled"):
+                self.assertEqual(1, by_logical(case, "Deployment")[name]["spec"]["replicas"], f"{case} {name}")
 
     def test_environment_of_the_api_has_the_public_urls_from_the_domain(self):
         env = env_of(containers(by_logical("ci", "Deployment")["api"])[0])
@@ -236,9 +245,11 @@ class WorkloadsTest(unittest.TestCase):
             self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
 
     def violations_of(self, scenario):
-        """prod and prod-indexing (prod with eight replicas of worker-indexing, the most a rebuild scales them to,
-        docs/features/async-indexing/spec.md, criterion 12), each fault with its case."""
-        return [f"{case}: {v}" for case in ("prod", "prod-indexing") for v in budget.violations(docs(case), monitoring_budget(), scenario)]
+        """prod and, but for a deployment, prod-indexing (prod with the replicas of worker-indexing a full rebuild scales them to,
+        docs/features/async-indexing/spec.md, "Kolejki i workery": a deployment during a full rebuild at the most replicas is not
+        required), each fault with its case."""
+        cases = ("prod",) if scenario == "deployment" else ("prod", "prod-indexing")
+        return [f"{case}: {v}" for case in cases for v in budget.violations(docs(case), monitoring_budget(), scenario)]
 
     def test_prod_fits_the_server(self):
         """The rule of the node (tests/budget.py: Z1 and D1) in the scenario `ordinary`: the requests of the memory of the steady pods of
@@ -353,7 +364,7 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertCaught(big_init, "store 36.00 GiB")
 
     def test_a_native_sidecar_counts_with_the_containers(self):
-        """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
+        """An init container with restartPolicy Always runs on next to the containers: Kubernetes adds it to their
         sum, so a sidecar of 10Gi next to a container of 10Gi is a pod of 20Gi."""
         def change(copy):
             store = budget.find(copy, "Deployment", "store")
@@ -396,23 +407,15 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertTrue(any(v.startswith("scenario deployment wave 1") for v in new), new)
 
     def test_the_reindex_counts_with_its_request(self):
-        """The probe of the review: the Job of make reindex at 9Gi."""
+        """The probe of the review: the Job of make reindex at 9Gi (and its sidecar indexing-scale-back, 32 MiB)."""
         def change(copy):
             resources = budget.containers(budget.find(copy, "CronJob", "reindex"))[0]["resources"]
             resources["requests"]["memory"] = resources["limits"]["memory"] = "9Gi"
-        new = self.assertCaught(change, "reindex 9.00 GiB")
+        new = self.assertCaught(change, "reindex 9.03 GiB")
         self.assertTrue(any(v.startswith("scenario reindex") for v in new), new)
-        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.00 GiB" in v], new)
+        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.03 GiB" in v], new)
 
-    def test_the_cronjobs_that_run_at_once_follow_their_schedules(self):
-        """backup (03:00, two hours) and backup-verify (05:00) follow each other: one counts, not both; at the minute 0 the checks overlap."""
-        monitoring = monitoring_budget()
-        plan = budget.Plan(docs("prod-backup"), monitoring)
-        for cron in plan.crons:
-            cron["minutes"] = budget.cron_minutes(cron["doc"])
-        by_label = {c["label"]: c["minutes"] for c in plan.crons}
-        self.assertFalse(by_label["backup"] & by_label["backup-verify"])
-        self.assertTrue(by_label["backup"] & by_label["queue-check"])
+    def test_the_starts_of_a_schedule(self):
         self.assertEqual({0, 5, 10}, set(budget.cron_starts("*/5 0 * * *")[:3]))
         self.assertEqual([0, 120], budget.cron_starts("0 0,2 * * *"))
 
