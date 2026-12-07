@@ -58,11 +58,8 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   spoza zakresu generatora (rzeczywiste). Wdrożenie nie potrzebuje kroku poza zwykłym Jobem `migrate`; pierwszy przebieg
   `order-expiry` po wdrożeniu anonimizuje zaległe zamówienia rzeczywiste starsze niż 30 dni.
 
-## Poza zakresem i kopie poza bazą
+## Poza zakresem i dane poza bazą
 
-- Kopie zapasowe (restic, retencja 7 dni, `docs/adr/backups-observability.md`): dane usunięte z bazy zostają w kopiach
-  do 7 dni, czyli łącznie najwyżej ok. 37 dni od złożenia zamówienia. Odtworzenie kopii przywraca je do następnego
-  przebiegu `order-expiry`.
 - Poczta: w klastrze e-maile trafiają do Mailpita w klastrze (`orderMail: mailpit`), który trzyma ograniczoną liczbę
   ostatnich wiadomości i nic nie wysyła na zewnątrz. Przy prawdziwej poczcie (`brevo`) treść wysłanych e-maili jest
   poza sklepem.

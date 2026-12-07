@@ -1,153 +1,45 @@
-# DEPLOY-OPS: kopie zapasowe i monitoring środowiska
+# DEPLOY-OPS: monitoring środowiska
 
-Druga część środowiska wdrożeniowego (DEPLOY, `docs/features/deploy/spec.md`): codzienne, szyfrowane kopie danych
-sklepu poza serwerem, ich automatyczna weryfikacja, procedura odtworzenia sprawdzona na pustym klastrze oraz logi,
-metryki i alerty w Grafana Cloud.
+Druga część środowiska wdrożeniowego (DEPLOY, `docs/features/deploy/spec.md`): logi, metryki i alerty w Grafana Cloud.
+Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej, a po utracie serwera albo dysku odtwarza je
+generator (`docs/vision.md`, „Wymagania niefunkcjonalne”).
 
 Issues: #178
 Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/deploy/spec.md`, `docs/features/hardening/spec.md`
 
 ## Cel i zakres
 
-- Codzienna kopia baz PostgreSQL `shop` i `keycloak` (`pg_dump`) oraz obiektów Garage (bucket `product-images`, przez
-  API S3 i rclone), szyfrowana i deduplikowana przez restic, w repozytorium restic w Cloudflare R2. Retencja 7 dni.
-- Automatyczna weryfikacja po każdej kopii (`backup-verify`): wiek ostatniego snapshotu, `restic check`, odtworzenie
-  obu dumpów do tymczasowej bazy.
-- Odtworzenie wskazanego snapshotu jednym celem `make -C infra/k8s restore` (zgoda użytkownika), z migracjami,
-  konfiguracją realmów, przebudową indeksu wyszukiwarki i czyszczeniem cache sklepu; lista snapshotów celem tylko do
-  odczytu.
-- Testowe odtworzenie na pustym klastrze w smoke teście (k3d) i ćwiczenie odtworzenia na serwerze w runbooku.
 - Grafana Alloy (chart `k8s-monitoring`) w klastrze: logi podów, zdarzenia i metryki klastra do Grafana Cloud.
-- Alerty w Grafana Cloud: nieudana kopia, brak kopii, nieudana albo brakująca weryfikacja, zajęty dysk węzła, brak
-  sygnału z klastra, niegotowy albo brakujący workload sklepu.
+- Alerty w Grafana Cloud: wyłączone limitery tras, nieudane albo brakujące CronJoby sprawdzające kolejki i wygaszanie
+  zamówień, zajęty dysk węzła, brak sygnału z klastra, niegotowy albo brakujący workload sklepu, za dużo replik
+  indeksowania.
 - Logi w Grafana Cloud bez haseł, tokenów, nagłówków `Authorization`, ciasteczek sesyjnych i danych klientów
   (maskowanie w Alloy; źródło, którego nie da się zamaskować, jest wyłączone).
 
 ## Decyzje użytkownika
 
-- Storage S3 to Cloudflare R2 (osobny dostawca niż VPS, 10 GB bez opłat, bez opłat za transfer wychodzący).
-- Alerty: cztery alerty kopii oraz `RateLimitsOff` (limitery tras wyłączone przy nieużywalnym Redisie), zajęty dysk węzła
-  powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady` (Deploymenty i StatefulSety w `shop`, w tym Redis,
-  niedostępne repliki albo brak workloadu przez 10 minut). Alerty z treści logów są poza zakresem. Świadomy `restore` i planowane prace: ręczne wyciszenie w Grafana
+- Alerty: `RateLimitsOff` (limitery tras wyłączone przy nieużywalnym Redisie), `MessagingUnhealthy`, `OrderExpiryFailed`
+  i `OrderExpiryMissing`, zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut, `WorkloadNotReady`
+  (Deploymenty i StatefulSety w `shop`, w tym Redis, niedostępne repliki albo brak workloadu przez 10 minut)
+  i `IndexingReplicasAboveMaximum`. Alerty z treści logów są poza zakresem. Planowane prace: ręczne wyciszenie w Grafana
   Cloud według runbooka, bez automatycznego mechanizmu.
 - Logi wszystkich podów trafiają do Grafana Cloud (stos w regionie UE, 14 dni retencji), ale bez haseł, tokenów,
   nagłówków `Authorization`, ciasteczek sesyjnych i danych klientów: maskowanie albo wyłączenie źródła (O7).
-- Nieudana kopia `pre-restore` blokuje odtworzenie, chyba że jawnie podano `PRE_RESTORE=skip`.
-- Odtworzenie wylogowuje klientów (czyści Redis) i usuwa wiadomości z kolejek RabbitMQ.
-- Kopie niezmienne (S3 Object Lock) są poza zakresem demo; ryzyko jest udokumentowane, wracamy do niego przed
-  uruchomieniem publicznym.
+- Brak kopii zapasowych danych sklepu: Shop jest projektem demonstracyjnym, dane nie mają wartości biznesowej i mogą
+  zostać odtworzone generatorem (`make -C infra/k8s generate`, za zgodą użytkownika).
 
 ## Poza zakresem
 
 - Sentry, trace'y i Sentry Performance (#180); własny Prometheus i Loki; dashboardy poza tymi, które daje
   Grafana Cloud dla Kubernetes.
 - Alerty z treści logów (np. ostrzeżenia kanału `cache` przy awarii Redisa) i automatyczne wyciszanie alertów.
-- Kopia poza OVH inna niż storage S3; kopia Elasticsearcha (indeks jest pochodny: odtworzenie go przebudowuje),
-  RabbitMQ (wiadomości w locie; trwałe zdarzenia są w outboxie w Postgresie) i Redisa (sesje sklepu).
-- Kopie i monitoring w lokalnym compose: to funkcje środowiska wdrożeniowego, compose się nie zmienia.
+- Monitoring w lokalnym compose: to funkcja środowiska wdrożeniowego, compose się nie zmienia.
 - Kopia klucza Sealed Secrets: zostaje u użytkownika (DEPLOY, D5).
-- Automatyczne odtwarzanie bez człowieka i odtwarzanie do punktu w czasie (PITR, WAL).
-- Zakup i konfiguracja kont (Cloudflare R2, Grafana Cloud), ich wartości sekretów i samo uruchomienie na serwerze: kroki
-  runbooka „użytkownik” po merge'u epiku (serwer: #297).
+- Zakup i konfiguracja konta Grafana Cloud, jego wartości sekretów i samo uruchomienie na serwerze: kroki runbooka
+  „użytkownik” (serwer: #297).
 
 ## Decyzje
 
-- **O1. Kopia jako CronJob chartu `shop` z oficjalnymi obrazami narzędzi.** CronJob `backup` (codziennie o 03:00
-  `Europe/Warsaw`, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 3600`, `backoffLimit: 1`,
-  `activeDeadlineSeconds: 7200`, `successfulJobsHistoryLimit: 1`, `failedJobsHistoryLimit: 1`) ma pod z sekwencją
-  kontenerów na PVC `backup-work`:
-  1. initContainer z tokenem API (wolumen tokenu tylko dla niego, jak oczekiwanie Jobów `initialize` i `purge-caches`;
-     ClusterRole z samym `get` na `namespaces`, `resourceNames: [kube-system]`) zapisuje UID przestrzeni `kube-system`
-     (identyfikator klastra) do `emptyDir`; kontenery z sekretem `shop-backup` nie montują tokenu;
-  2. `pg_dump` obu baz (obraz `postgres` z chartu, ta sama wersja co serwer; format custom, `--no-owner
-     --no-privileges`), użytkownik `postgres`, do `dumps/`;
-  3. `rclone sync` bucketu `product-images` z Garage (klucz S3 sklepu) do `objects/`;
-  4. `manifest.json`: rewizja (tag obrazu `api`), czas, wersje migracji Doctrine z bazy `shop` (tabela
-     `doctrine_migration_versions`), liczba obiektów i bajtów;
-  5. `restic unlock` (tylko nieaktualne blokady), `restic backup --retry-lock 30m` katalogów `dumps/`, `objects/`
-     i manifestu z tagiem `BACKUP_TAG` (domyślnie `nightly`) i `--host` równym identyfikatorowi klastra, a po kopii
-     `nightly` także `restic forget --keep-within 7d --prune --retry-lock 30m` (restic grupuje po hoście, więc klaster
-     przycina tylko własne snapshoty: nowy serwer po awarii nie usunie kopii starego). Kopia z innym tagiem
-     (`pre-restore` z O4) niczego nie przycina: `--keep-within` liczy od najnowszego snapshotu hosta, więc kopia tuż przed
-     odtworzeniem mogłaby usunąć najstarsze snapshoty `nightly`, w tym ten do odtworzenia; nocna kopia przycina ją po
-     7 dniach jak inne snapshoty hosta; repozytorium inicjuje się samo przy pierwszej kopii
-     (`restic init`, gdy go nie ma; każdy inny błąd dostępu to błąd).
-
-  Błąd dowolnego kroku przed `restic backup` kończy Job bez snapshotu. Obrazy `restic/restic` i `rclone/rclone` są
-  w `images.*` wartości chartu z tagiem i digestem, jak inne obrazy usług (bez odpowiednika w compose; test obrazów zna
-  je jak `alpine` i `kubectl`). Bez własnego obrazu kopii i bez zmian w `deploy.yml`. PVC `backup-work` (`local-path`,
-  `storage.backupWork: 25Gi`, więcej niż `storage.garageData`) trzyma lustro obiektów i cache restic: `rclone sync`
-  przenosi tylko zmienione obiekty, więc nocny koszt rośnie ze zmianami, nie z rozmiarem bucketu. `local-path` wiąże PVC
-  dopiero z pierwszym podem, więc do pierwszej kopii PVC jest `Pending`; ma adnotację `shop/bound-by-first-pod: "true"`, którą
-  czyta customizacja zdrowia PVC w `argocd-cm` (`argocd/install/argocd.yaml`): taki PVC jest zdrowy, a synchronizacja nie czeka
-  na niego w swojej fali.
-- **O2. Repozytorium i dostęp z wartości i jednego sekretu.** Adres repozytorium restic (`backup.repository`, w `prod`
-  bucket Cloudflare R2: `s3:https://<id konta>.r2.cloudflarestorage.com/<bucket>`) i region (`backup.s3Region`, dla R2
-  `auto`) są wartościami `environments/prod/values.yaml`. Sekret `shop-backup` (SealedSecret w
-  `environments/prod/secrets/`, przestrzeń `shop`): `RESTIC_PASSWORD`, `BACKUP_S3_ACCESS_KEY_ID`,
-  `BACKUP_S3_SECRET_ACCESS_KEY`. Tworzy go raz `make -C infra/k8s seal-secrets WHAT=backup` (wartości z terminala bez
-  echa, jak `brevo`); `seal-secrets` bez `WHAT` obejmuje `shop brevo tls backup grafana`. Test kluczy SealedSecretów
-  (`EXPECTED_KEYS`) zna `shop-backup` i `grafana-cloud`. Profil `ci` ma sekret renderowany przez chart z
-  `backup.secretValues` przy `secrets.create: true`. `backup.enabled: true` bez `backup.repository` albo
-  `backup.secretName` (w `prod`) kończy render błędem z nazwą wartości (schemat). Hasło restic użytkownik trzyma też poza
-  serwerem (menedżer haseł): bez niego kopie są nie do odczytania, także po utracie klucza Sealed Secrets.
-- **O3. Weryfikacja jako osobny CronJob, czytający z S3.** `backup-verify` (codziennie o 05:00, te same limity historii
-  i czasu co `backup`, identyfikator klastra jak w O1):
-  1. najnowszy snapshot z tagiem `nightly` tego klastra młodszy niż 26 h;
-  2. `restic check --retry-lock 30m` z odczytem podzbioru danych `--read-data-subset=n/7`, gdzie n to `date +%u`
-     (1–7), więc w tygodniu odczytuje każde dane raz; `backup.verifyReadData: all` (profil `ci`) odczytuje wszystko
-     (`--read-data`);
-  3. `restic dump` obu dumpów strumieniowo do `pg_restore` w tymczasowym Postgresie w tym samym podzie (kontener
-     z obrazem `postgres` na `emptyDir`, bez dostępu do produkcyjnej bazy i bez kopii obiektów na dysku); sprawdza brak
-     błędów `pg_restore`, niepustą tabelę migracji w `shop`, realmy `shop` i `backoffice` w `keycloak`;
-  4. liczba obiektów w snapshocie (`restic ls`) równa liczbie z `manifest.json`.
-
-  Każdy niespełniony warunek, także błąd narzędzia, kończy Job błędem z opisem w logu (kod wyjścia skryptu sprawdzają
-  testy na atrapach `restic` i `pg_restore` w `check`).
-- **O4. Odtworzenie przez cel Makefile i Job z szablonu chartu.** Chart ma wstrzymany CronJob `restore` (`suspend:
-  true`, nigdy nie uruchamia się sam, `activeDeadlineSeconds: 10800`) z pełną specyfikacją poda odtworzenia, więc
-  odtworzenie używa obrazów i sekretów wdrożonej rewizji. Pod ma tryby: `list` (snapshoty), `check` (manifest snapshotu
-  i zgodność migracji), `restore` i `reindex` (`catalog:reindex`). Cel `make -C infra/k8s restore SNAPSHOT=<id> KUBE_DIR=<katalog>` łączy się z
-  klastrem jak `rerun` i `create-admin` (kubeconfig z `KUBE_DIR`, `KUBE_NETWORK`, `KUBE_NAMESPACE`), więc smoke test
-  uruchamia ten sam skrypt co serwer. Joby z CronJobów tworzy `kubectl create job --from=cronjob/<nazwa> --dry-run=client
-  -o json`, parametry dodaje `kubectl set env --local` (`RESTORE_MODE`, `RESTORE_SNAPSHOT`, `BACKUP_TAG=pre-restore`),
-  bez dodatkowych obiektów. Skrypt czeka na każdy Job najwyżej tyle, ile jego `activeDeadlineSeconds`. Kroki:
-  1. sprawdzenia bez zmian: `SNAPSHOT` jest wymagany (identyfikator z listy), bez `latest`; odmowa, gdy w przestrzeni
-     `shop` jest aktywny dowolny Job (`backup`, `migrate`, `initialize`, `keycloak-config`, `purge-caches`, czyszczenie
-     koszyków, inny `restore`) poza Jobem CronJoba `rate-limit-check` (sprawdzenie Redisa limiterów trwa najwyżej 60 s),
-     `queue-check` (sprawdzenie kolejek wiadomości, najwyżej 120 s) albo `order-expiry` (wygaszanie zamówień po terminie,
-     najwyżej 600 s; Job jest ich, gdy ma któryś z tych CronJobów za właściciela, nie po nazwie) albo, przy Argo CD, aplikacja `shop` ma trwającą operację synchronizacji; Job w trybie
-     `check` odmawia, gdy manifest ma migrację spoza listy klas migracji w obrazie `api` (snapshot nowszy niż wdrożona
-     wersja);
-  2. wypisuje snapshot (czas, host, tag, rewizja, liczby z manifestu) i skutki (w tym to, czy kopia `pre-restore` będzie
-     pominięta), działa dopiero po słowie `tak`;
-  3. robi kopię bieżącego stanu z tagiem `pre-restore`; jej błąd zatrzymuje `restore` bez zmian, chyba że użytkownik
-     podał `PRE_RESTORE=skip` (wypisane w kroku 2);
-  4. gdy w klastrze jest Argo CD (CRD `Application` i aplikacja `shop`), wyłącza automatyczną synchronizację `root`,
-     potem `shop` (kolejność jak w runbooku cofnięcia wersji); zapamiętuje liczby replik, wstrzymuje CronJoby
-     `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check` i `order-expiry`, czeka na Job, który wystartował po
-     sprawdzeniu z kroku 1, także na Job któregoś z trzech ostatnich (nocna kopia:
-     `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, domyślnie 7200 s; potem błąd, aplikacje działają), i skaluje do zera `api`, `worker`,
-     `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store`, `keycloak`;
-  5. Job w trybie `restore` (tylko operacje na danych): `restic restore` snapshotu na PVC `backup-work` (lustro obiektów
-     staje się stanem snapshotu); `DROP DATABASE` i `CREATE DATABASE` `shop` i `keycloak` (zakończenie połączeń,
-     właściciele jak w `10-create-databases.sh`), `pg_restore`; `rclone sync` z powrotem do bucketu `product-images`
-     (z usuwaniem obiektów spoza snapshotu); czyści Redis (sesje sklepu) i kolejki RabbitMQ (wiadomości sprzed
-     odtworzenia);
-  6. ponawia istniejące Joby bieżącej rewizji tym samym mechanizmem co `rerun`: `migrate` (snapshot starszy niż kod),
-     przywraca `keycloak` i ponawia `keycloak-config` (odtworzona baza cofa sekret klienta `store`, adresy, rejestrację,
-     `verifyEmail` i SMTP do stanu snapshotu), potem `catalog:reindex` (Job z CronJoba `restore` w trybie `reindex`,
-     obraz `api`); przywraca `api`, `worker`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store` i CronJoby (`suspend: false` jak w chartcie, który ich nie wstrzymuje, także po
-     poprzedniej próbie, która je zostawiła wstrzymane), czeka na rollout, ponawia `purge-caches`, a przy Argo CD
-     przywraca automatyczną synchronizację `root` w postaci sprzed odtworzenia (ten przywraca `shop`; gdy `root` jej nie
-     miał, zostaje wyłączona). Joba `backfill` nie ponawia;
-  7. błąd w krokach 4–6: wypisuje, na którym kroku stanął i jaki snapshot `pre-restore` powstał; nie włącza aplikacji
-     z częściowo odtworzonymi danymi; runbook opisuje dokończenie.
-
-  Ten sam cel służy odtworzeniu na żywym klastrze i na nowym serwerze po `bootstrap` z kopią klucza Sealed Secrets (te
-  same sekrety i hasła baz; dane demo z `initialize` zastępuje odtworzenie, więc `initialize.enabled: false` nie jest
-  potrzebne). `make -C infra/k8s backups KUBE_DIR=…` wypisuje snapshoty (identyfikator, czas, host, tag, rewizja) Jobem
-  w trybie `list`, tylko odczyt. Agent uruchamia `restore` wyłącznie po zgodzie użytkownika w rozmowie; `backups` sam.
 - **O5. Obserwowalność: chart `grafana/k8s-monitoring` 4.x jako aplikacja Argo CD.** Gotowe charty tylko dla platformy
   (DEPLOY, D2), jak Argo CD i Sealed Secrets: wersja chartu przypięta, obrazy z wartości domyślnych chartu (bez
   digestów, jak w aplikacji `sealed-secrets`; tag Alloy jest jawnie ten, którego oczekuje chart, żeby działał obraz
@@ -198,7 +90,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   - kolektor (zasób `Alloy` z `rbac.create: false`, konto usługi `monitoring-alloy`) ma własną ClusterRole tylko do odczytu
     (`get/list/watch`: węzły i `nodes/metrics`, usługi, endpointy, pody i `pods/log`, przestrzenie, zdarzenia,
     `PrometheusRule`), bez `secrets` i ConfigMap, oraz osobną Role w `shop` z `get/list/watch` tylko na
-    `resourceNames: [grafana-cloud, shop-exporter]`; Alloy nie czyta `shop-backup` ani `shop-secrets`;
+    `resourceNames: [grafana-cloud, shop-exporter]`; Alloy nie czyta `shop-secrets`;
   - żadna rola monitoringu nie ma `bind`, `escalate`, `impersonate`, zmian obiektów RBAC ani podzasobów `pods/exec`,
     `pods/attach`, `pods/portforward`, `pods/ephemeralcontainers`, `serviceaccounts/token` i `nodes/proxy`.
 
@@ -241,26 +133,19 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   nie dochodziły do nikogo. Konto serwisowe `shop-alloy-rules` ma rolę podstawową `None` i role: odczyt i zapis reguł,
   ustawianie statusu provisioningu, odczyt źródeł danych, tworzenie, odczyt i zapis folderów. Metryki
   z kube-state-metrics: `kube_cronjob_status_last_successful_time`, `kube_job_status_condition` (warunek `Failed`)
-  i `kube_job_owner` (Job należy do CronJoba o dokładnej nazwie, więc `backup` nie łapie `backup-verify`). Reguły:
-  - `BackupFailed`: Job CronJoba `backup` z warunkiem `Failed` (wyczerpane ponowienia), nowszy niż ostatnia udana kopia;
-    nieudany pod, po którym ponowienie się udało, nie odpala; po kolejnej udanej kopii alert gaśnie;
-  - `BackupMissing`: ostatnia udana kopia starsza niż 26 h albo brak metryki przez 30 min (`absent`; reguły ewaluuje
-    Grafana Cloud, więc alert przychodzi także, gdy serwer albo Alloy nie żyje);
-  - `BackupVerifyFailed`, `BackupVerifyMissing`: to samo dla `backup-verify`;
+  i `kube_job_owner` (Job należy do CronJoba o dokładnej nazwie). Reguły:
   - `RateLimitsOff` (`warning`, grupa `shop-rate-limits`; docs/features/abuse-limits/spec.md, L12 i D16): brak udanego
     przebiegu CronJoba `rate-limit-check` (co 5 minut: komenda API zapisuje, odczytuje i usuwa klucz kontrolny
     połączeniem limiterów) od 17 minut, czyli trzech okresów i 2 minut na start poda, albo brak jego metryki przez 30 min
-    (`cronjobMissing` z progiem jako parametrem; alerty kopii zostają przy 26 h). Jedna instancja alertu bez względu na
-    liczbę nieudanych Jobów; gaśnie po następnym udanym przebiegu. `restore` wstrzymuje CronJob, więc na czas
-    odtworzenia alert się wycisza razem z `WorkloadNotReady`;
+    (`cronjobMissing` z progiem jako parametrem). Jedna instancja alertu bez względu na
+    liczbę nieudanych Jobów; gaśnie po następnym udanym przebiegu;
   - `MessagingUnhealthy` (`warning`), `OrderExpiryFailed` (`critical`) i `OrderExpiryMissing` (`critical`), grupa
     `shop-messaging` (docs/features/async-reliability/spec.md, W9 i D4): pierwsze dwa to Job CronJoba `queue-check`
     (`app:messaging:check`: wiadomość w `failed` albo kolejka stojąca ponad 10 minut) albo `order-expiry` (wygaszanie zamówień
-    po terminie i zamykanie porzuconych płatności) z warunkiem `Failed`, nowszy niż ostatni sukces tego CronJoba, jak
-    `BackupFailed`, ale jedna instancja alertu na CronJob bez względu na liczbę nieudanych Jobów (agregacja bez `job_name`,
+    po terminie i zamykanie porzuconych płatności) z warunkiem `Failed`, nowszy niż ostatni sukces tego CronJoba;
+    po nieudanym podzie, po którym ponowienie się udało, alert nie odpala; jedna instancja alertu na CronJob bez względu na liczbę nieudanych Jobów (agregacja bez `job_name`,
     CronJob jako etykieta); gasną po następnym udanym Jobie. `OrderExpiryMissing`: brak udanego przebiegu `order-expiry` od
-    30 minut albo brak jego metryki przez 30 min (`cronjobMissing` z progiem jako parametrem). `restore` wstrzymuje oba
-    CronJoby i czeka na ich Joby;
+    30 minut albo brak jego metryki przez 30 min (`cronjobMissing` z progiem jako parametrem);
   - `NodeDiskFull`: system plików węzła (node-exporter, `node_filesystem_avail_bytes` i `node_filesystem_size_bytes`,
     bez systemów tymczasowych) zajęty w ponad 85% przez 10 min;
   - `ClusterSilent`: brak metryk z klastra przez 15 min (`absent` metryki, którą kube-state-metrics wysyła zawsze, np.
@@ -271,16 +156,15 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     oczekiwanego workloadu nie ma: szablon reguły generuje `absent` metryki każdego Deploymentu i StatefulSetu, który
     renderuje chart (lista z tego samego renderu, więc nowy workload dostaje regułę sam), przy obecnych metrykach
     klastra (`kube_node_info`), żeby cisza całego klastra była tylko `ClusterSilent`. Workload świadomie zeskalowany do
-    zera (`restore`) nie odpala części o replikach.
+    zera nie odpala części o replikach.
   - `IndexingReplicasAboveMaximum` (`warning`): przez 10 min `worker-indexing` ma więcej replik (`kube_deployment_spec_replicas`)
     niż `workers.indexing.maxReplicas` tego samego renderu chartu (repliki zmienione w locie przez `indexing-scale`, a potem
     wdrożenie obniżyło maksimum; Argo CD tych replik nie przywraca).
 
   Powiadomienia: punkt kontaktowy e-mail w Alertmanagerze Grafany, domyślny w drzewie powiadomień (krok runbooka
-  „użytkownik”). Świadomy `restore` i planowane
-  prace wyciszamy ręcznie w Grafana Cloud (silence na czas prac, procedura w runbooku), bez automatycznego mechanizmu.
+  „użytkownik”). Planowane prace wyciszamy ręcznie w Grafana Cloud (silence na czas prac, procedura w runbooku), bez automatycznego mechanizmu.
   Reguły mają testy `promtool test rules` (obraz `prom/prometheus` przypięty digestem) w `check`: każdy alert odpala
-  w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty kopii milczą też, gdy ponowienie po nieudanym podzie się
+  w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty CronJobów milczą też, gdy ponowienie po nieudanym podzie się
   udało i gdy po wczorajszym błędzie dziś jest sukces; `RateLimitsOff` milczy przy sukcesach co 5 minut, po jednym
   nieudanym przebiegu i po dwóch, gdy trzeci kończy się sukcesem z opóźnieniem do 2 minut, a odpala jedną instancją po
   17 minutach bez sukcesu i przy braku metryki przez 30 minut; `NodeDiskFull` milczy przy 85% i krótkim skoku;
@@ -319,48 +203,24 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 ## Przepływ danych
 
 ```
-CronJob backup (03:00)        Postgres (shop, keycloak) --pg_dump-->  PVC backup-work  --restic-->  R2 (repozytorium)
-                              Garage product-images --rclone sync-->
-CronJob backup-verify (05:00) R2 --restic check / dump--> tymczasowy Postgres w podzie
-Alloy (monitoring)            logi podów i zdarzenia (maskowane), metryki, PrometheusRule --> Grafana Cloud --> e-mail
-make restore SNAPSHOT=…       R2 --restic restore--> PVC backup-work --> Postgres, Garage; Joby migrate,
-                              keycloak-config, reindeks, purge-caches
+Alloy (monitoring)   logi podów i zdarzenia (maskowane), metryki, PrometheusRule --> Grafana Cloud --> e-mail
 ```
 
 ## Konfiguracja
 
-- `values.yaml` (domyślnie): `backup.enabled: false`, `backup.schedule: "0 3 * * *"`, `backup.verifySchedule: "0 5 * *
-  *"`, `backup.timeZone: Europe/Warsaw`, `backup.retention: 7d`, `backup.repository: ""`, `backup.s3Region: ""`,
-  `backup.secretName: ""`, `backup.secretValues: {}`, `backup.verifyReadData: subset`, `storage.backupWork: 25Gi`, zasoby
-  `backup`, `alerts.enabled: false`.
-- `environments/prod/values.yaml`: `backup.enabled: false`, dopóki nie ma bucketu R2 i sekretu `shop-backup` (bez nich kopia
-  padałaby co noc i włączała alerty); adres repozytorium i region (wartość przykładowa jak `global.domain`; przed włączeniem
-  kopii agent wpisuje adres bucketu według runbooka, identyfikator konta podaje użytkownik),
-  `backup.secretName: shop-backup`, `alerts.enabled: true`.
-- `environments/ci/values.yaml`: `backup.enabled: true`, repozytorium w osobnej instancji S3 smoke testu (poza
-  przestrzenią `shop`), sekret z `backup.secretValues` (`secrets.create`), `backup.verifyReadData: all`, mniejsze
-  zasoby, `alerts.enabled: false`.
+- `values.yaml` (domyślnie): `alerts.enabled: false`.
+- `environments/prod/values.yaml`: `alerts.enabled: true`.
+- `environments/ci/values.yaml`: `alerts.enabled: false`.
 
 ## Smoke test i check
 
-- `make -C infra/k8s check` dodatkowo: render `backup`, `backup-verify`, `restore` (obrazy z digestem, sekret
-  `shop-backup`, token API tylko w initContainerze identyfikatora klastra, kontenery z sekretem `shop-backup` bez
-  tokenu, limity czasu Jobów), schemat (`backup.enabled` bez repozytorium albo sekretu: błąd), render `alerts` dla
-  `prod`, `seal-secrets` dla `backup` i `grafana` (ścieżka błędu bez zapisu, drugi przebieg niczego nie pyta), manifesty
+- `make -C infra/k8s check` dodatkowo: render `alerts` dla
+  `prod`, `seal-secrets` dla `grafana` (ścieżka błędu bez zapisu, drugi przebieg niczego nie pyta), manifesty
   `prometheus-crds` i `monitoring` (`kubeconform`, fale jak w O5, `ServerSideApply` przy CRD,
   `SkipDryRunOnMissingResource` przy `monitoring`, ta sama rewizja), render chartu `k8s-monitoring` z wartościami
   z manifestu (`helm template` przypiętej wersji, `kubeconform` ze schematem `Alloy`, RBAC sekretów jak w O5),
   `promtool check rules` i `promtool test rules`, test maskowania logów (O7), budżet zasobów `shop` + `monitoring`
-  (O5); skrypty kopii i weryfikacji na atrapach `restic`, `rclone`, `pg_dump`, `pg_restore` (błąd narzędzia kończy Job
-  błędem i nie tworzy snapshotu; uszkodzone repozytorium i nieodtwarzalny dump kończą `backup-verify` błędem);
-  skrypty `restore` i `backups` na atrapie `kubectl` (odmowa bez `tak`, bez `SNAPSHOT`, przy aktywnym Jobie i trwającej
-  synchronizacji, przy snapshocie nowszym niż kod przed kopią `pre-restore` i przed skalowaniem; nieudana kopia
-  `pre-restore` bez `PRE_RESTORE=skip` niczego nie zmienia; kolejność kroków z Argo CD i bez; błąd w kroku 5 nie
-  włącza aplikacji). `selftest` wstrzykuje: repozytorium bez hasła, CronJob kopii bez `concurrencyPolicy: Forbid`,
-  skrypt kopii idący dalej po błędzie albo inicjujący repozytorium po każdym błędzie dostępu, skrypt weryfikacji idący dalej po
-  błędzie, przyjmujący snapshot w dowolnym wieku, z tymczasowym Postgresem, który nie jest sidecarem, bez certyfikatów CA restic
-  albo czytający produkcyjny Postgres, `seal-secrets` pytający ponownie o hasło restic,
-  `BackupMissing` i `RateLimitsOff` bez `absent`, `NodeDiskFull` odpalający przy dokładnie 85% i regułę ze składnią, której PromQL nie przyjmuje, `restore` bez potwierdzenia, usunięcie reguły maskowania e-maili, Role Alloy na wszystkie
+  (O5). `selftest` wstrzykuje: `RateLimitsOff` bez `absent`, `NodeDiskFull` odpalający przy dokładnie 85% i regułę ze składnią, której PromQL nie przyjmuje, usunięcie reguły maskowania e-maili, Role Alloy na wszystkie
   sekrety, przywrócony RBAC chartu operatora (ClusterRole), Role operatora ze zmianą obiektów RBAC, operator obserwujący cały
   klaster, zasób `Alloy` z własnym RBAC, usunięcie polityki dostępu do hosta albo powiązania polityki tokenów, polityka tylko
   ostrzegająca (`Warn`) albo przepuszczająca przy błędzie (`Ignore`), polityki w fali workloadów, wyjątek node-exportera po
@@ -387,23 +247,8 @@ make restore SNAPSHOT=…       R2 --restic restore--> PVC backup-work --> Postg
   `system-cluster-critical` i Service `NodePort` przechodzą; potem wszystkie pody `monitoring` powstają od nowa pod politykami
   i są gotowe (w tym node-exporter), a metryki przychodzą po tym. `MONITORING_SMOKE_BREAK=operator-cluster-role` (RBAC chartu
   operatora) i `MONITORING_SMOKE_BREAK=no-admission-policy` (bez polityk) muszą się nie udać.
-- `make -C infra/k8s smoke` dodatkowo, po sprawdzeniach i `create-admin` w fazie r1 (baza ma produkty, zamówienia z
-  `checks` i klienta z hasłem), przed fazą r2:
-  1. osobna instancja S3 (Garage z obrazu chartu) w przestrzeni `smoke-backup`, z bucketem na repozytorium;
-  2. Job z CronJoba `backup`: snapshot `nightly` z dumpami, obiektami i manifestem;
-  3. Job z CronJoba `backup-verify` (`verifyReadData: all`): sukces;
-  4. odtworzenie na pustym klastrze: usunięcie przestrzeni `shop` z PVC, instalacja od nowa, oczekiwanie na zakończenie
-     Jobów (dane demo z `initialize`), `make restore` z identyfikatorem snapshotu z kroku 2 (ścieżka bez Argo CD);
-     sprawdza: administrator z `create-admin` jest w realmie `backoffice`, logowanie klienta sklepu działa (sekret
-     klienta `store` po `keycloak-config`), liczby produktów i zamówień jak przed kopią, zdjęcie produktu przez imgproxy,
-     produkt w wyszukiwarce (reindeks), strona główna sklepu, snapshot `pre-restore` w repozytorium;
-  5. `restore` ze snapshotem z migracją nieznaną kodowi (snapshot z manifestem z dodatkową wersją) kończy się odmową bez
-     zmian danych i bez wyłączania aplikacji, także gdy trwa Job CronJoba `rate-limit-check`, a odmowa nie wstrzymuje żadnego
-     z pięciu CronJobów (`backup`, `cart-purge-expired`, `rate-limit-check`, `queue-check`, `order-expiry`); wcześniej, po
-     instalacji, Job z CronJoba `rate-limit-check` kończy się sukcesem na Redisie klastra.
-
-  Dalsze fazy (r2–r4 i generator danych demo na końcu) działają na odtworzonym klastrze. Smoke test wypisuje czas faz kopii i odtworzenia oraz szczytowe
-  zużycie dysku.
+- `make -C infra/k8s smoke`: po instalacji Job z CronJoba `rate-limit-check` kończy się sukcesem na Redisie klastra
+  (fazy smoke testu: nagłówek `infra/k8s/scripts/smoke.sh`).
 - Alloy i Grafana Cloud nie działają w smoke teście (brak kont w CI); sprawdza je `check` (render, maskowanie, reguły)
   i runbook (serwer).
 
@@ -411,52 +256,29 @@ make restore SNAPSHOT=…       R2 --restic restore--> PVC backup-work --> Postg
 
 Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 
-- **użytkownik**: Cloudflare R2 na koncie Cloudflare (bucket, token API R2 z dostępem tylko do tego bucketu), hasło
-  restic w menedżerze haseł; konto Grafana Cloud (stos w regionie UE, retencja logów 14 dni), token access policy
+- **użytkownik**: konto Grafana Cloud (stos w regionie UE, retencja logów 14 dni), token access policy
   (`metrics:write`, `logs:write`), token konta serwisowego `shop-alloy-rules`, punkt kontaktowy e-mail dla alertów.
-- **agent**: adres i region repozytorium w `environments/prod/values.yaml`, adresy i identyfikatory instancji Grafana
-  Cloud w `argocd/apps/monitoring.yaml` (PR); `seal-secrets WHAT="backup grafana"` uruchamia **użytkownik** (wartości
-  z terminala).
-- **agent**: po wdrożeniu następnego dnia sprawdza `status`: Job z CronJoba `backup` kończy się wierszem `backup: done`,
-  a `backup-verify` wierszem `backup-verify: ok`; `make backups` wypisuje snapshoty; w Grafana Cloud widać logi i metryki
-  klastra, reguły alertów są w Grafanie (Alerting → Alert rules, folder `agent/shop/…`). Do pierwszej udanej kopii `BackupMissing` odpala z `absent` (oczekiwane).
+- **agent**: adresy i identyfikatory instancji Grafana Cloud w `argocd/apps/monitoring.yaml` (PR);
+  `seal-secrets WHAT=grafana` uruchamia **użytkownik** (wartości z terminala).
+- **agent**: po wdrożeniu sprawdza w Grafana Cloud logi i metryki klastra oraz reguły alertów (Alerting → Alert rules,
+  folder `agent/shop/…`).
 - **agent**: po wdrożeniu przegląd próbki logów w Grafana Cloud pod kątem sekretów i danych klientów; znalezisko to
   nowa reguła maskowania albo wyłączenie źródła (O7).
-- **użytkownik**: przed świadomym `restore` albo planowanymi pracami wycisza alerty w Grafana Cloud (silence z
-  dopasowaniem do reguł `WorkloadNotReady` i `RateLimitsOff`, a przy `restore` także alertów kopii, na czas prac z zapasem); po pracach
-  sprawdza, że wyciszenie wygasło albo je usuwa.
-- **zgoda użytkownika**: ćwiczenie odtworzenia na serwerze (`make restore` z identyfikatorem świeżego snapshotu), wynik
-  w komentarzu do zgłoszenia; scenariusz utraty serwera: nowy VPS, `bootstrap` z kopią klucza Sealed Secrets,
-  `make backups`, `restore` snapshotu starego serwera (inny host w liście).
-- Eksploatacja: cofnięcie o więcej niż jedną wersję przez `restore`; reakcja na alerty kopii (log Joba przez `status`,
-  ponowienie Jobem z CronJoba); snapshoty starego serwera po odtworzeniu na nowym nie wygasają same
-  (`restic forget --host <stary>` po decyzji użytkownika).
+- **użytkownik**: przed planowanymi pracami wycisza alerty w Grafana Cloud (silence z dopasowaniem do reguł
+  `WorkloadNotReady` i `RateLimitsOff`, na czas prac z zapasem); po pracach sprawdza, że wyciszenie wygasło albo je usuwa.
+- **zgoda użytkownika**: scenariusz utraty serwera: nowy VPS, `bootstrap` z kopią klucza Sealed Secrets, wdrożenie
+  i `generate` (dane demo odtwarza generator).
+- Eksploatacja: reakcja na alerty CronJobów (log Joba przez `status`, ponowienie Jobem z CronJoba).
 
 ## Scenariusze błędów
 
 | Sytuacja | Zachowanie |
 |---|---|
-| R2 niedostępny albo zły klucz | Job `backup` kończy się błędem; alert `BackupFailed`; poprzednie snapshoty nietknięte |
-| Postgres albo Garage niedostępny w czasie kopii | błąd przed `restic backup`, brak niepełnego snapshotu; `BackupFailed` |
-| Pod kopii padł, ponowienie się udało | snapshot jest, alert milczy |
-| Zawieszony `pg_dump` albo `rclone` | Job przerwany po `activeDeadlineSeconds`; `BackupFailed` |
-| CronJob się nie uruchomił (węzeł wyłączony, zablokowany) | `BackupMissing` po 26 h od ostatniej kopii |
-| Serwer albo Alloy nie żyje | metryk brak, `BackupMissing` z `absent` po 30 min, `ClusterSilent` po 15 min |
-| Przerwana kopia zostawiła blokadę restic | następna kopia zdejmuje nieaktualne blokady (`restic unlock`) |
-| Kopia i weryfikacja (albo `pre-restore`) jednocześnie | druga czeka na blokadę (`--retry-lock 30m`) zamiast fałszywego błędu |
-| Uszkodzone dane w repozytorium | `backup-verify` kończy się błędem (w ciągu tygodnia przy odczycie podzbioru); `BackupVerifyFailed` |
-| Dump nie odtwarza się | `backup-verify` kończy się błędem z wyjściem `pg_restore` |
-| Nowy serwer po awarii robi nocne kopie danych demo | snapshoty mają inny host, retencja nowego klastra nie usuwa kopii starego |
-| `restore` bez `tak` albo bez `SNAPSHOT` | nic się nie zmienia, kod różny od 0 |
-| `restore` przy aktywnym Jobie w `shop` (poza Jobami `rate-limit-check`, `queue-check` i `order-expiry`) albo trwającej synchronizacji `shop` | odmowa bez zmian |
-| Snapshot nowszy niż wdrożony kod | odmowa przed potwierdzeniem, kopią `pre-restore` i skalowaniem; aplikacje działają |
-| Nieudana kopia `pre-restore` | `restore` kończy się bez zmian, chyba że `PRE_RESTORE=skip` |
-| Błąd w trakcie odtwarzania | aplikacje zostają wyłączone, komunikat z krokiem i snapshotem `pre-restore`; runbook |
-| Utrata hasła restic | kopie nie do odczytania; dlatego hasło jest też u użytkownika |
+| Serwer albo Alloy nie żyje | metryk brak, `ClusterSilent` po 15 min |
 | Dysk węzła zajęty w ponad 85% przez 10 min | `NodeDiskFull` |
 | Redis, API albo inny workload `shop` niegotowy albo usunięty przez 10 min | `WorkloadNotReady` |
 | Redis gotowy, ale nieużywalny dla API (limitery tras przepuszczają ruch) albo CronJob `rate-limit-check` wstrzymany lub usunięty | `RateLimitsOff` po 12–17 min |
-| Świadomy `restore` albo prace | alerty wyciszone ręcznie w Grafana Cloud (runbook) |
+| Planowane prace | alerty wyciszone ręcznie w Grafana Cloud (runbook) |
 | Linia logu z hasłem, tokenem, e-mailem albo IP | wartość zamaskowana w Alloy przed wysłaniem; linie Mailpita i `DETAIL` Postgresa nie wychodzą |
 | Brak kont albo błędny token Grafana Cloud | aplikacja `monitoring` `Degraded` (fala 1, po `shop`); sklep działa i się wdraża |
 | Brak CRD `PrometheusRule` przy `alerts.enabled` | synchronizacja `shop` czerwona z błędem (nie ciche zniknięcie alertów) |
@@ -465,47 +287,31 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 ## Kryteria akceptacji
 
 1. `make -C infra/k8s check` przechodzi z nowymi testami; każdy błąd z `selftest` kończy go błędem.
-2. `make -C infra/k8s smoke` przechodzi lokalnie i na `ubuntu-latest`: kopia, weryfikacja, odtworzenie na pustym
-   klastrze z wynikami jak przed kopią (także logowanie klienta), odmowa snapshotu nowszego niż kod bez wyłączania
-   aplikacji; z zapisanym czasem i zużyciem dysku.
-3. `promtool test rules`: każdy z jedenastu alertów (siedmiu przy wyłączonych kopiach) odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
-   kopii milczą przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
+2. `make -C infra/k8s smoke` przechodzi lokalnie i na `ubuntu-latest`, z zapisanym czasem i zużyciem dysku.
+3. `promtool test rules`: każdy z ośmiu alertów odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
+   CronJobów milczą przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
    i brakującym workloadzie, a milczy przy krótkiej niedostępności, zeskalowaniu do zera i ciszy klastra; reguła ma
    `absent` dla każdego Deploymentu i StatefulSetu z renderu `prod`.
 4. Test filtrowania logów (O7): żadna podłożona wartość (hasło, token, JWT, nagłówek `Authorization`, ciasteczko,
    e-mail, IP, parametry Doctrine, `DETAIL` Postgresa) nie wychodzi z Alloy ani z logów podów, ani ze zdarzeń klastra,
    linie Mailpita nie wychodzą wcale, a poziom, komunikat i kod odpowiedzi zostają.
-5. Skrypty kopii, weryfikacji, `restore` i `backups` przechodzą testy na atrapach, także na ścieżkach błędu (błąd
-   narzędzia, uszkodzone repozytorium, bez `tak`, bez `SNAPSHOT`, aktywny Job, snapshot nowszy niż kod, nieudana kopia
-   `pre-restore`, błąd Joba odtworzenia), z Argo CD i bez.
-6. Render z `backup.enabled` bez repozytorium albo sekretu kończy się błędem z nazwą wartości; `seal-secrets` dla
-   `backup` i `grafana` nie zapisuje niczego po błędzie; Alloy ma dostęp tylko do sekretu `grafana-cloud`.
-7. Lokalny `make up`, `make check`, `make test` i `make e2e` działają bez zmian (compose nie ma kopii ani Alloy).
+5. `seal-secrets` dla `grafana` nie zapisuje niczego po błędzie; Alloy ma dostęp tylko do sekretu `grafana-cloud`.
+6. Lokalny `make up`, `make check`, `make test` i `make e2e` działają bez zmian (compose nie ma Alloy).
 
 ## Ryzyka
 
-- **Kopie do usunięcia z przejętego serwera.** Klucz R2 w klastrze pozwala usunąć kopie. Ograniczenie: token tylko do
-  jednego bucketu. Kopie niezmienne (Object Lock) są poza zakresem demo; decyzja przed uruchomieniem publicznym.
 - **Maskowanie logów oparte na wzorcach.** Dane klienta w nieprzewidzianym formacie (np. imię i adres w treści
   wyjątku poza parametrami Doctrine) mogą przejść. Ograniczają to korpus testowy, przegląd próbki logów po wdrożeniu
   (runbook) i zasada wyłączania źródła do czasu poprawki.
-- **Zakres smoke testu.** Odtworzenie w smoke teście idzie bez Argo CD; wyłączanie synchronizacji sprawdzają testy na
-  atrapach, a na serwerze ćwiczenie z runbooka. Synchronizacji CRD, Alloy Operatora i `k8s-monitoring` przez Argo CD nie
-  sprawdza nic przed serwerem.
-- **Czas smoke testu.** Kopia, weryfikacja i ponowna instalacja wydłużają go o kilka minut na runnerze blisko limitów;
-  kryterium 2 to mierzy.
+- **Zakres smoke testu.** Synchronizacji CRD, Alloy Operatora i `k8s-monitoring` przez Argo CD nie sprawdza nic przed
+  serwerem.
 - **Darmowy plan Grafana Cloud** (10 tys. serii, 50 GB logów, 14 dni retencji): domyślne metryki `k8s-monitoring` mogą
   go przekroczyć; lista dozwolonych i pomiar po wdrożeniu.
 - **Budżet węzła.** Requesty `shop` w `prod` razem z Alloy, operatorem, kube-state-metrics i node-exporterem mieszczą się
   w węźle, a limity mogą go przekroczyć; `check` liczy budżet łącznie (`docs/adr/runtime-resources.md`).
-- **Skala.** `pg_dump` i weryfikacja dumpu rosną z bazą; przy docelowej skali (`docs/vision.md`) potrzebne będą kopie
-  fizyczne z WAL (PITR). Przy demo i pierwszych danych wystarcza dump.
-- **Spójność między bazami i obiektami.** Dumpy `shop` i `keycloak` oraz kopia obiektów powstają w różnych chwilach
-  (sekundy–minuty); zdjęcie dodane w tym czasie może nie mieć wiersza albo odwrotnie. Nocna pora i krótki czas kopii
-  ograniczają to; odtworzenie nie wymaga ścisłej spójności.
 - **Operator to obcy obraz z prawem tworzenia Deploymentów i Service w `monitoring`.** Polityki dopuszczania odcinają go od
-  hosta, portów węzła, `externalIPs`, klas priorytetu systemu i tokenów kont w sekretach, a RBAC od sekretów `shop-secrets`
-  i `shop-backup`, ale przejęty operator nadal może
+  hosta, portów węzła, `externalIPs`, klas priorytetu systemu i tokenów kont w sekretach, a RBAC od sekretów `shop-secrets`,
+  ale przejęty operator nadal może
   uruchomić w `monitoring` dowolny obraz z kontem usługi tej przestrzeni: z kontem Alloy czyta logi podów i zdarzenia całego
   klastra oraz token `grafana-cloud`, z kontem kube-state-metrics listę obiektów klastra (bez sekretów i ConfigMap); może też
   zatrzymać zbieranie (zmienić albo usunąć Alloy) i bez limitów przestrzeni zająć zasoby węzła. Istniejących Deploymentów

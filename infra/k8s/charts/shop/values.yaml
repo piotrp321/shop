@@ -31,8 +31,8 @@ image:
 # multi-arch index of that tag (`docker buildx imagetools inspect <name:tag>`); `make check` compares the tags with
 # compose and requires the digests.
 # `kubectl` is the image of the initContainers of the jobs initialize, purge-caches and backfill that wait for the rollout of the
-# deployments they need (api, varnish, store, worker-relay, worker, worker-notifications, worker-payments, worker-scheduled, worker-jobs, worker-indexing), and of the one that reads the identifier of the cluster for the backup.
-# `restic` and `rclone` are the tools of the backup.
+# deployments they need (api, varnish, store, worker-relay, worker, worker-notifications, worker-payments, worker-scheduled, worker-jobs, worker-indexing).
+# `rclone` is no image of a workload: apps/api/bin/upload-demo-photos takes it from here to upload the photo pool of the generator.
 images:
   postgres: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
   redis: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53
@@ -44,8 +44,6 @@ images:
   varnish: varnish:9.1.0@sha256:f97e894d90bccc585e5847e766696b7785c98046c29f76007f06d2e2c3228a4e
   alpine: alpine:3.22@sha256:bfe7ceb9f09ec0566c48fb93356e45a47a00be5a1dd14fa5b909e7709c66b034
   kubectl: registry.k8s.io/kubectl:v1.36.6@sha256:0650805141538d13ccbb6bb9e0dd647bc415bc002898357970211c4d47224396
-  # The tools of the backup (CronJob backup); compose has no counterpart, the backup is a function of the server.
-  restic: restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
   rclone: rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5
   # The runner of the scripts of load/ (CronJob load); the same tag and digest as K6_IMAGE in load/k6.sh (tests/test_load_cronjob.py
   # compares them). A new version: docker buildx imagetools inspect grafana/k6:<tag>, in both places.
@@ -185,29 +183,6 @@ demoData:
   # The seconds the pod has after TERM (the time limit, a deleted pod) to stop the generator and write its summary.
   terminationGracePeriodSeconds: 120
 
-# The nightly backup (docs/features/deploy-ops/spec.md, O1 and O2): the databases and the product images, encrypted by restic
-# into a repository in S3 (Cloudflare R2 in prod). The repository is created by the first backup.
-backup:
-  enabled: false
-  schedule: "0 3 * * *"
-  # The daily verification of the backups (CronJob backup-verify, O3), two hours after the backup.
-  verifySchedule: "0 5 * * *"
-  # What restic check reads of the data of the repository: subset (a seventh of it, the one numbered by the day of the week, so every
-  # byte is read within a week) or all (the profile ci).
-  verifyReadData: subset
-  timeZone: Europe/Warsaw
-  # restic forget --keep-within: how long the snapshots of this cluster are kept (restic durations: 7d, 2y5m7d3h).
-  retention: 7d
-  # The address of the restic repository (s3:https://<account id>.r2.cloudflarestorage.com/<bucket>); required when enabled.
-  repository: ""
-  # The region of the bucket for the S3 client (auto for Cloudflare R2).
-  s3Region: ""
-  # The Secret with RESTIC_PASSWORD, BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY: created outside the chart (a
-  # SealedSecret in prod, make -C infra/k8s seal-secrets WHAT=backup); required when enabled.
-  secretName: ""
-  # The values of that Secret when secrets.create is true (the profile ci); a Secret of the chart is created from them.
-  secretValues: {}
-
 # The alert rules (docs/features/deploy-ops/spec.md, O6): a PrometheusRule that Alloy synchronizes to Grafana Cloud. Needs the CRD of the
 # Prometheus Operator (the application prometheus-crds); without it the synchronization of the shop fails, which is wanted. Off where
 # the cluster has no CRD (the smoke test), on in prod.
@@ -222,8 +197,6 @@ storage:
   redis: 1Gi
   garageMeta: 1Gi
   garageData: 20Gi
-  # The volume of the backup: the mirror of the objects of Garage and the cache of restic.
-  backupWork: 25Gi
   # The profiles of api-profiler (Symfony Profiler and SPX), kept 48 h (make -C infra/k8s profiler, scripts/profiler.sh).
   profiler: 2Gi
 
@@ -309,8 +282,8 @@ reindex:
 # persistent connection per thread of an HTTP request, the 32 threads of the worker and classic modes of apps/api/docker/frankenphp/php-*.caddy,
 # kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 10 (worker-relay 1,
 # worker 1, worker-notifications 4, worker-payments 1, worker-scheduled 1, worker-jobs 2), worker-indexing 12 (workers.indexing.maxReplicas of prod, during make reindex),
-# the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the
-# superuser 3: 86 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 118 of 150, the margin of 32 is a job
+# the cron jobs 3, a reindex or the generator 4, the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the
+# superuser 3: 85 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 117 of 150, the margin of 33 is a job
 # that runs besides. Another
 # replica or worker adds its connections here; the sum with a rollout stays under max_connections. The processes of the connections
 # (about 2.5 MB each, 384 MB at max_connections) are in the memory of the pod below.
@@ -407,8 +380,6 @@ resources:
   varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   # varnish-otel, the sidecar of the counters of Varnish (about 10 MiB, measured without traffic).
   varnishMetrics: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
-  # The containers of the backup (pg_dump, rclone, restic).
-  backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   # The Jobs and the CronJobs that change data or run the code of the api on many rows.
   job: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } }
   # The CronJobs that only check (rate-limit-check, queue-check: 23 and 27 MiB at their peak).

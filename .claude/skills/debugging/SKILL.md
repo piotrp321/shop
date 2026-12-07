@@ -96,8 +96,8 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   zasobu, pusty `role=alert` Next.js (`e2e/CLAUDE.md`, „Skrypty agenta”). `results` znika na starcie przebiegu.
 - **`all predefined address pools have been fully subnetted`** przy starcie stosu: zbyt wiele stosów na hoście
   wyczerpało pule sieci Dockera. To bloker do zgłoszenia, nie powód do sprzątania cudzych sieci.
-- **Serwer: `kubectl logs` ma tylko koniec logu** (rotacja kubeleta); całość jest w Grafana Cloud. `BackupMissing`,
-  `BackupVerifyMissing`, `OrderExpiryMissing` i `RateLimitsOff` odpalają po pierwszym wdrożeniu reguły do pierwszego
+- **Serwer: `kubectl logs` ma tylko koniec logu** (rotacja kubeleta); całość jest w Grafana Cloud. `OrderExpiryMissing`
+  i `RateLimitsOff` odpalają po pierwszym wdrożeniu reguły do pierwszego
   udanego przebiegu: to nie awaria (runbook, 9., krok 8).
 
 ## Izolowanie testu

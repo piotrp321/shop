@@ -90,7 +90,7 @@ class RateLimitCheckTest(unittest.TestCase):
     """L12, D16 (docs/features/abuse-limits/spec.md): the CronJob that checks the Redis of the rate limiters, whose success the alert
     RateLimitsOff counts."""
 
-    CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
+    CASES = ("prod", "prod-noinit", "ci", "load")
 
     def cron(self, case):
         return by_logical(case, "CronJob")["rate-limit-check"]
@@ -103,14 +103,14 @@ class RateLimitCheckTest(unittest.TestCase):
             self.assertEqual(1, wave(cron), case)
 
     def test_it_is_never_suspended_in_prod(self):
-        for case in ("prod", "prod-backup", "prod-nobackup"):
+        for case in ("prod",):
             self.assertIn(self.cron(case)["spec"].get("suspend", False), (False,), case)
 
 
 class SitemapGenerateCronJobTest(unittest.TestCase):
     """The CronJob that writes the files of the sitemap to Garage and purges Varnish every hour, so the sitemap is at most an hour old."""
 
-    CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
+    CASES = ("prod", "prod-noinit", "ci", "load")
 
     def cron(self, case):
         return by_logical(case, "CronJob")["sitemap-generate"]
@@ -141,7 +141,7 @@ class MessagingCronJobsTest(unittest.TestCase):
     (ordering:expire-overdue, payment:close-abandoned, then ordering:anonymize-expired), whose failed Jobs and missing successes the alerts of the group
     shop-messaging count."""
 
-    CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
+    CASES = ("prod", "prod-noinit", "ci", "load")
     SPECS = {
         # name: (schedule, backoffLimit, activeDeadlineSeconds)
         "queue-check": ("*/5 * * * *", 0, 120),
@@ -160,7 +160,7 @@ class MessagingCronJobsTest(unittest.TestCase):
                 self.assertEqual(1, wave(cron), f"{case} {name}")
 
     def test_they_are_never_suspended_in_prod(self):
-        for case in ("prod", "prod-backup", "prod-nobackup"):
+        for case in ("prod",):
             for name in self.SPECS:
                 self.assertFalse(self.cron(case, name)["spec"].get("suspend", False), f"{case} {name}")
 

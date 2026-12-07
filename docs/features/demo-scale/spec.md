@@ -6,12 +6,12 @@ zmienia stanu sklepu: sklep zamyka i otwiera się osobnymi poleceniami. Generowa
 uzgadnia osobne `make -C infra/k8s accounts`. Całość to cztery polecenia: `make -C infra/k8s generate`, `accounts`,
 `close` i `open`.
 
-Etap 1 (#786) jest wydzielony z #484, które obejmuje resztę (pomiar k6 na serwerze, kopie przy dużej bazie,
+Etap 1 (#786) jest wydzielony z #484, które obejmuje resztę (pomiar k6 na serwerze,
 konfiguracja usług). Opiera się na PR #756 (CronJob `demo-data`, `LOAD_DATA`, kalibracja `medium`). Specyfikacja opisuje
 stan po tym etapie.
 
 Issues: #786
-Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-data/spec.md`, `docs/features/deploy/spec.md`, `docs/features/deploy-ops/spec.md`, `docs/adr/backups-observability.md`, `docs/vision.md`, `docs/reports`, `CLAUDE.md`
+Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-data/spec.md`, `docs/features/deploy/spec.md`, `docs/features/deploy-ops/spec.md`, `docs/adr/observability.md`, `docs/vision.md`, `docs/reports`, `CLAUDE.md`
 
 ## Cel i zakres
 
@@ -48,9 +48,9 @@ Z 2026-11-19:
   Pomiar `full` na k3d jest odłożony. Zmienia to P2 i W3 w `docs/features/demo-data/spec.md`; zostaje zasada, że
   żaden dokument, PR ani raport nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako zweryfikowanej.
 - **U2. Dwa kroki.** Najpierw `medium` na worf.pl, potem `server` po analizie wyników `medium` i osobnej zgodzie.
-- **U3. Kopie.** Kopie restic w klastrze zostają wyłączone (`backup.enabled: false`). Nie zakładamy, że automatyczna
-  kopia OVH jest aktywna, dopóki użytkownik tego nie potwierdzi; żadne zabezpieczenie z tej specyfikacji się na niej
-  nie opiera.
+- **U3. Brak kopii zapasowych.** Klaster nie robi kopii danych: dane demo odtwarza generator. Nie zakładamy, że
+  automatyczna kopia OVH jest aktywna, dopóki użytkownik tego nie potwierdzi; żadne zabezpieczenie z tej specyfikacji
+  się na niej nie opiera.
 - **U4. Niedostępność.** Sklep może być w całości niedostępny na czas generowania, o dowolnej porze; zamyka go wtedy
   użytkownik poleceniem `close`.
 - **U5. Sekret puli zdjęć** jest tymczasowy: tworzony na czas przebiegu z pliku użytkownika i usuwany po nim.
@@ -91,8 +91,8 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 - **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, a `storefront:cache:purge-all` kończy się błędem, gdy Varnish albo sklep nie odpowiada
   (`PurgeAllStorefrontCacheCommand`). Krok indeksowania generatora (`catalog:reindex --async --wait`,
   `docs/features/async-indexing/spec.md`) zapisuje paczki przez `worker-indexing`: bez jego gotowej repliki `--wait` kończy się
-  błędem po braku postępu, a krok i Job razem z nim. Dlatego wzorzec `restore` (skalowanie `api`, `worker`,
-  `worker-indexing`, `store`, `keycloak` do zera) tu nie pasuje.
+  błędem po braku postępu, a krok i Job razem z nim. Dlatego `generate` nie skaluje `api`, `worker`
+  ani `worker-indexing` do zera.
 - **Z5. Przebudowa indeksu sprząta po przerwanej.** `catalog:reindex` usuwa indeksy bez aliasu przed budową nowego
   (`ElasticsearchSearchIndexMaintenance`), więc przerwany przebieg nie zostawia trwale zajętego miejsca.
 - **Z6. `initialize` nie rusza wygenerowanych danych.** Przy niepustych produktach, cenach i stanach kończy się bez
@@ -162,7 +162,7 @@ przed uruchomieniem.
 ### Cel `make -C infra/k8s generate`
 
 `make -C infra/k8s generate PROFILE=<seed|medium|server> KUBE_DIR=<katalog>`. Łączy się z klastrem przez kubeconfig
-z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
+z `KUBE_DIR` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
 użytkownika w rozmowie, która nazywa operację, host i profil; skrypt pyta o słowo `tak`. Nie zamyka ani nie otwiera
 sklepu, nie rusza reguły `shop-closed` i nie potrzebuje adresów sondy.
 
@@ -172,7 +172,7 @@ Przebieg:
    - `PROFILE` to `seed` albo profil wpisany w CronJobie `demo-data` wdrożonej rewizji (`demoData.profile`); inny
      profil wymaga zmiany wartości i wdrożenia;
    - CronJob `demo-data` istnieje i jest zawieszony; Job `demo-data-run` nie jest aktywny ani nie działa żaden inny Job
-     (`active_jobs` z `scripts/shop-closed.sh`: przebudowa indeksu, odtworzenie, migracja albo Job ręczny nie może biec
+     (`active_jobs` z `scripts/shop-closed.sh`: przebudowa indeksu, migracja albo Job ręczny nie może biec
      pod generatorem; Joby krótkich kontroli się nie liczą);
    - gdy profil nie jest `seed`, a CronJob ma sekret puli zdjęć (`photosSecretName`): plik puli zdjęć
      (`DEMO_PHOTOS_ENV_FILE`, domyślnie `~/.config/shop/demo-photos.env`) ma cztery zmienne odczytu (brak: kod 2);
@@ -404,14 +404,12 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
     wyjściu `generate` (także INT i TERM); testy jak w `load` (brak wartości w wyjściu i linii poleceń);
   - Job k6 bez sekretów i tokenu; ruch tylko do usług przestrzeni.
 - **Stan obecny bez zmian.** Hasło administratora Keycloaka we wspólnym sekrecie stosu (#485).
-- **Poza zakresem.** Utrata serwera albo dysku: kopie restic są wyłączone (U3), a dane generatora odtwarza ponowne
-  generowanie z tym samym profilem i chwilą odniesienia; zamówienia złożone po generowaniu i zmiany z panelu nie
-  mają kopii w klastrze.
+- **Poza zakresem.** Utrata serwera albo dysku: nie ma kopii (U3), a dane generatora odtwarza ponowne
+  generowanie z tym samym profilem i chwilą odniesienia; zamówienia złożone po generowaniu i zmiany z panelu giną.
 
 ## Poza zakresem
 
 - Pomiar obciążenia k6 na serwerze (cel `measure`, zamówienia z pomiaru, wyniki): etap 2, na CronJobie `load`.
-- Kopie restic przy dużej bazie (weryfikacja bez drugiej kopii bazy, limity, R2 ponad 10 GB): #484.
 - Zmiana zasobów i ustawień Postgresa i Elasticsearcha w `prod`: po raportach z serwera.
 - Poprawki wydajności listingu, wyszukiwarki i panelu przy dużym katalogu: epiki z tablicy (#781).
 - Pomiar `full` na k3d: odłożony (U1).
@@ -466,7 +464,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 11. `make -C infra/k8s check` przechodzi; nowe przypadki selftestu kończą `check` błędem (wynik obu uruchomień
     w raporcie zadania).
 12. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
-    `generate` (a także `restore`) wymaga zgody użytkownika w rozmowie, która nazywa operację, host
+    `generate` wymaga zgody użytkownika w rozmowie, która nazywa operację, host
     i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, a `rerun` nie
     ponawia Joba generatora; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
     wdrożenia po generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako
@@ -488,7 +486,7 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   i profilu, `open` i `close` po zwykłym poleceniu z nazwą operacji i hosta; `rerun` nie ponawia Joba generatora.
 - `docs/features/deploy/spec.md` i `docs/features/deploy-ops/spec.md`: CronJoby `demo-data` i `load` w chartcie,
   zamknięcie sklepu a alerty, test dymny.
-- `docs/adr/backups-observability.md`: klaster ma jedną, tymczasową NetworkPolicy (zamknięcie sklepu).
+- `docs/adr/observability.md`: klaster ma jedną, tymczasową NetworkPolicy (zamknięcie sklepu).
 - Komentarze celów w `infra/k8s/Makefile` i nagłówki skryptów (`generate.sh`, `open.sh`, `close.sh`, `demo-data.sh`, `rerun.sh`).
 
 ## Ryzyka

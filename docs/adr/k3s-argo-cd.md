@@ -63,11 +63,9 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
 - Rollback to revert na `main` i uruchomienie wdrożenia. Awaryjnie można zsynchronizować `shop` z poprzednim snapshotem
   `deploy-images`, po wyłączeniu automatycznej synchronizacji `root` (inaczej przywraca ona `syncPolicy` aplikacji `shop`),
   a potem `shop`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`): cofnięcie
-  wersji po zmianie niezgodnej wymaga odtworzenia kopii albo danych demo.
+  wersji po zmianie niezgodnej wymaga ponownego wczytania danych demo (`make -C infra/k8s generate`).
 - Żadna retencja GHCR ani workflow nie usuwa wersji pakietów (test w `make check`).
 - Klucz prywatny Sealed Secrets jest jedyną rzeczą, której nie da się odtworzyć z repo; jego utrata oznacza nowy
-  certyfikat i ponowne zaszyfrowanie sekretów (w tym `shop-backup` z tym samym hasłem restic, bo inaczej kopie są nie do odczytania) oraz ponowne wczytanie danych albo odtworzenie z kopii.
-- Dane sklepu mają nocną, szyfrowaną kopię poza serwerem (CronJob `backup`, restic do Cloudflare R2;
-  `docs/adr/backups-observability.md`) oraz backup VPS-a od OVH. Kopie są codziennie weryfikowane, a ich błąd i brak
-  wywołują alerty (`docs/adr/backups-observability.md`); prawdziwe dane i publiczny start dopiero po ćwiczeniu odtworzenia
-  z runbooka (`infra/k8s/README.md`).
+  certyfikat i ponowne zaszyfrowanie sekretów oraz ponowne wczytanie danych.
+- Dane sklepu nie mają kopii zapasowych: to dane demo bez wartości biznesowej, a po utracie serwera albo dysku odtwarza je
+  generator (`make -C infra/k8s generate`, `docs/features/demo-data/spec.md`).

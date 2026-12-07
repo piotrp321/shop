@@ -23,7 +23,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Tożsamość | Keycloak (realmy sklepu i panelu) | `infra/keycloak` |
 | Obrazy | Garage (S3, prywatny bucket) i imgproxy | `infra/docker-compose.yml` |
 | Poczta (lokalnie) | Mailpit | `infra/docker-compose.yml` |
-| Serwer | k3s na VPS, chart Helm, Argo CD, Sealed Secrets, kopie restic do R2 | `infra/k8s` |
+| Serwer | k3s na VPS, chart Helm, Argo CD, Sealed Secrets | `infra/k8s` |
 | Obserwowalność | Grafana Cloud (Alloy: metryki, logi do Loki, zdarzenia klastra, alerty), Sentry (błędy, trace'y na żądanie) | `infra/k8s/argocd/apps/monitoring.yaml`, `docs/features/sentry` |
 | Testy i pomiary | PHPUnit, Vitest, Playwright, Lighthouse CI, k6 i `baseline.py` | `apps/*`, `e2e`, `load` |
 
@@ -38,7 +38,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Przepustowość i kolejka FrankenPHP (zajęte wątki, kolejka workera, żądania w toku, crashe) | metryki Caddy/FrankenPHP z portu 9180 w Grafana Cloud | ✅ |
 | Rozkład czasów odpowiedzi API po stronie serwera (p95, p99) | kubełki histogramu Caddy w Grafana Cloud dla odpowiedzi 2xx na GET i POST (zapytanie: skill `perf`, „Diagnostyka”); błędy i inne metody tylko suma i liczba | ✅ |
 | Czas żądań w produkcji, próbkowany, z podziałem na spany (SQL, HTTP, ES) | Sentry Performance: wyłączone (`tracesSampleRate: 0`), włączane na diagnozę | ⚠️ |
-| Ciągłe profilowanie CPU w produkcji (bez ręcznego włączania) | nie wdrażamy: Alloy `pyroscope.ebpf` nie daje nazw PHP (FrankenPHP to PHP ZTS) ani Go i wymaga dostępu do hosta (`docs/adr/backups-observability.md`, raport `docs/reports/pyroscope-ebpf-experiment-2026-12-05.md`) | ❌ |
+| Ciągłe profilowanie CPU w produkcji (bez ręcznego włączania) | nie wdrażamy: Alloy `pyroscope.ebpf` nie daje nazw PHP (FrankenPHP to PHP ZTS) ani Go i wymaga dostępu do hosta (`docs/adr/observability.md`, raport `docs/reports/pyroscope-ebpf-experiment-2026-12-05.md`) | ❌ |
 | Komendy konsoli i workery Messengera | SPX w CLI obrazu `dev` (`SPX_ENABLED=1`, worker przez ograniczone `messenger:consume`), `bin/console --profile -vvv` dla czasu i pamięci całej komendy; tylko lokalnie (skill `perf`, „Diagnostyka”) | ✅ |
 | Czas obsługi wiadomości przez handler, przepustowość workera | brak metryk per handler; widać tylko długość kolejek RabbitMQ i transportu Doctrine | ❌ |
 
@@ -127,7 +127,7 @@ albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właści
 1. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
    długość kolejki.
 2. **Próbkowane trace'y w produkcji.** SPX i Symfony Profiler odpowiadają tylko na żądanie w oknie pomiarowym,
-   a ciągłego profilowania eBPF nie wdrażamy (`docs/adr/backups-observability.md`). Zostaje stały niski sampling
+   a ciągłego profilowania eBPF nie wdrażamy (`docs/adr/observability.md`). Zostaje stały niski sampling
    trace'ów Sentry.
 3. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`) jako zamiennik
    wyłączonego `log_min_duration_statement`.

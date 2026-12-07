@@ -240,15 +240,13 @@ class Phase(unittest.TestCase):
 class Script(unittest.TestCase):
     text = SMOKE.read_text()
 
-    def test_the_phase_is_called_once_after_the_installation_checks_and_before_the_backup(self):
+    def test_the_phase_is_called_once_after_the_installation_checks_and_before_the_upgrade(self):
         calls = [m.start() for m in re.finditer(r"^ *check_messaging_failures$", self.text, re.M)]
         self.assertEqual(1, len(calls))
         self.assertGreater(calls[0], self.text.index("  check_create_admin\n"))
-        self.assertLess(calls[0], self.text.index('  log "backup"'))
+        self.assertLess(calls[0], self.text.index('  log "upgrade r2: the same code, a new revision"'))
         self.assertRegex(self.text[: calls[0]].rstrip().splitlines()[-1], r'^ *log "')
 
-    def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
-        self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-generate; do", self.text)
 
 
 class PlaceOrder(unittest.TestCase):

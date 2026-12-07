@@ -5,7 +5,7 @@ the webhooks and the grace, whose delayed ExpireUnpaidOrder did not come) and th
 orders that can no longer be paid) and `ordering:anonymize-expired` (removes the personal data of the real orders placed more than 30 days
 ago: docs/features/privacy/spec.md, P1, P6). Always all three: a failure of one does not skip the next, and the Job fails when any failed. No
 command needs RabbitMQ. The alert OrderExpiryFailed fires for a failed Job of this CronJob newer than its last success, OrderExpiryMissing when
-no run has succeeded for 30 minutes. It is in every profile and never suspended; restore.sh suspends it while it works and brings it back.
+no run has succeeded for 30 minutes. It is in every profile and never suspended.
 */ -}}
 apiVersion: batch/v1
 kind: CronJob

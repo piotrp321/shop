@@ -2,7 +2,7 @@
 # The state of the environment, read over SSH: `make -C infra/k8s status HOST=<user>@<address>`. Prints the applications of
 # Argo CD, the pods and the jobs of the namespace shop, the replicas of worker-indexing against the maximum of the chart
 # (`worker-indexing: <replicas>/<maximum>`, a WARNING above it, `?` without the annotation), and the logs of every job of the namespace that failed (the Failed
-# condition; the reaction to the alerts BackupFailed and BackupVerifyFailed): of all the pods of the job, so of every attempt
+# condition; the reaction to the alerts of a failed CronJob): of all the pods of the job, so of every attempt
 # (backoffLimit), while they exist; the containers whose log cannot be read (the ones after a failed init container never
 # started) are skipped, the log of the others is printed. Last, the state of the demo data (docs/features/demo-scale/spec.md):
 # whether the shop is closed (the NetworkPolicy shop-closed exists), the Job demo-data-run of make generate and its state, the active
