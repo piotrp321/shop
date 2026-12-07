@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { loadBillingDetails, removeBillingDetails, saveBillingDetails } from "@/api/client";
-import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm } from "@/checkout/BillingFields";
+import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "@/checkout/BillingFields";
 import { navigateTo } from "@/checkout/navigate";
 import { ScreenMain } from "@/components/ScreenLayout";
 import { BLOCKED_BUTTON } from "@/components/LockableFields";
@@ -83,6 +83,7 @@ export function BillingDetailsPage() {
   function change(patch: Partial<BillingForm>) {
     if (busy) return;
     setBilling((current) => ({ ...current, ...patch }));
+    setErrors((current) => errorsAfterChange(current, Object.keys(patch)));
   }
 
   async function run(request: () => Promise<void>) {

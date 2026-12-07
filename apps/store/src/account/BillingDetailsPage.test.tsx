@@ -121,6 +121,10 @@ describe("the billing details of the account", () => {
     expect(screen.getByText("Podaj kod pocztowy w formacie 00-000.")).toBeTruthy();
     expect(field("NIP").getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(field("NIP"));
+
+    type("NIP", "5260250274");
+    expect(screen.queryByText("NIP ma niepoprawną sumę kontrolną.")).toBeNull();
+    expect(screen.getByText("Podaj kod pocztowy w formacie 00-000.")).toBeTruthy();
   });
 
   it("locks the form while the save runs and sends it once", async () => {

@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm } from "./BillingFields";
+import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "./BillingFields";
 import { GUEST_BUYER } from "./buyer";
 import { cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
@@ -340,15 +340,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   function changeBilling(patch: Partial<Billing>) {
     if (formLocked()) return;
     setBilling((current) => ({ ...current, ...patch }));
-    // A change of the type or of the choice makes the errors of the other fields moot; a text clears its own.
-    setBillingErrors((current) => {
-      const cleared = { ...current };
-      for (const key of Object.keys(patch) as (keyof Billing)[]) {
-        if (key === "wanted" || key === "type") return {};
-        delete cleared[key];
-      }
-      return cleared;
-    });
+    setBillingErrors((current) => errorsAfterChange(current, Object.keys(patch)));
     renewKey();
   }
 

@@ -42,6 +42,17 @@ export function billingFormOf(details: BillingDetails): BillingForm {
   return { type: details.type, name: details.name, nip: details.nip ?? "", street: details.street, postalCode: details.postalCode, city: details.city };
 }
 
+/**
+ * The errors left after a change of `changed`: a change of the type (or of whether the details are wanted) makes the
+ * errors of the other fields moot; a text clears its own.
+ */
+export function errorsAfterChange(errors: Partial<Record<BillingField, string>>, changed: string[]): Partial<Record<BillingField, string>> {
+  if (changed.some((key) => key === "type" || key === "wanted")) return {};
+  const cleared = { ...errors };
+  for (const key of changed) delete cleared[key as BillingField];
+  return cleared;
+}
+
 /** What is sent: texts as typed; a person sends no NIP. */
 export function billingInputOf(billing: BillingForm): BillingDetailsInput {
   const { type, name, nip, street, postalCode, city } = billing;
