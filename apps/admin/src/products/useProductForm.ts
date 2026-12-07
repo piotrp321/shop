@@ -27,6 +27,8 @@ export interface ParameterRow {
 
 /** The fields of the product the form edits; everything in it is what the API sent or what the staff member typed. */
 export interface ProductFormData {
+  /** The code of the product: typed on creation (empty: the API gives the code of the id), never changed afterwards. */
+  code: string;
   name: string;
   slug: string;
   shortDescription: string;
@@ -65,7 +67,7 @@ export interface ProductFormOptions {
   onLateSaved?: (message: string) => void;
 }
 
-const FIELD_ROOTS = new Set(["name", "slug", "shortDescription", "brand", "description", "parameters", "mainCategoryId", "additionalCategoryIds", "taxClass", "images", "variantAxes", "variants"]);
+const FIELD_ROOTS = new Set(["code", "name", "slug", "shortDescription", "brand", "description", "parameters", "mainCategoryId", "additionalCategoryIds", "taxClass", "images", "variantAxes", "variants"]);
 
 export const MAX_AXES = 2;
 export const MAX_VARIANTS = 100;
@@ -74,6 +76,8 @@ export const MAX_PARAMETERS = 30;
 /** The version of a product changed while the staff member edited it: the draft stays. */
 export const MODIFIED_MESSAGE = "Produkt został w międzyczasie zmieniony. Twoje zmiany zostają w formularzu.";
 export const SLUG_TAKEN_MESSAGE = "Ten slug ma już inny produkt. Podaj własny slug.";
+/** What the API says of a code of the product another product has (409 `product-code-taken`). */
+export const PRODUCT_CODE_TAKEN_MESSAGE = "Ten kod ma już inny produkt. Podaj inny kod albo zostaw pole puste.";
 /** What the API says of a SKU that a variant of another product has (422 at the SKU, 409 `sku-taken`); the note of an earlier unknown creation goes with it. */
 export const SKU_TAKEN_MESSAGE = "Kod SKU jest już używany przez inny produkt.";
 export const NOT_PUBLISHABLE_MESSAGE = "Dodaj co najmniej jedno zdjęcie przed publikacją.";
@@ -86,6 +90,7 @@ export type ActionResult = "success" | "failure" | null;
 
 function emptyForm(): ProductFormData {
   return {
+    code: "",
     name: "",
     slug: "",
     shortDescription: "",
@@ -104,6 +109,7 @@ function emptyForm(): ProductFormData {
 
 function fromView(view: ProductEditView): ProductFormData {
   return {
+    code: view.code,
     name: view.name,
     slug: view.slug,
     shortDescription: view.shortDescription,
@@ -135,6 +141,7 @@ export type ProductBody = ReturnType<typeof toBody>;
 
 function toBody(form: ProductFormData) {
   return {
+    code: form.code,
     name: form.name,
     slug: form.slug,
     shortDescription: form.shortDescription,
@@ -182,6 +189,10 @@ function comparableRequestOf(form: ProductFormData): ProductBody | null {
     }
     parameters.push({ name, value });
   }
+  const code = normalizeSku(form.code);
+  if (code === null) {
+    return null;
+  }
   const variants: VariantRow[] = [];
   for (const variant of request.variants) {
     const sku = normalizeSku(variant.sku);
@@ -191,7 +202,7 @@ function comparableRequestOf(form: ProductFormData): ProductBody | null {
     }
     variants.push({ ...variant, sku, ean });
   }
-  return brand === null || description === null ? null : { ...request, brand, description, parameters, variants };
+  return brand === null || description === null ? null : { ...request, code, brand, description, parameters, variants };
 }
 
 /** The toast after the first save: a product without a price is unavailable in the shop (the price is set on the card „Ceny i stany”). */
@@ -253,7 +264,11 @@ export function useProductForm(options: ProductFormOptions) {
     version: () => view.value?.version ?? null,
     draftRequest: () => comparableRequestOf(form.value),
     draftState: () => requestOf(form.value),
-    servedRequest: (served) => requestOf(fromView(served)),
+    // A draft without a code leaves the code to the API (the code of the id), so whatever code the server has matches it.
+    servedRequest: (served) => {
+      const request = requestOf(fromView(served));
+      return request !== null && normalizeSku(form.value.code) === "" ? { ...request, code: "" } : request;
+    },
     adopt: (served) => {
       apply(served);
       clearFeedback();
@@ -455,6 +470,10 @@ export function useProductForm(options: ProductFormOptions) {
       case "slug-taken":
         addFieldError("slug", safety.withDuplicateNote(SLUG_TAKEN_MESSAGE));
         return;
+      case "product-code-taken":
+        // A taken code may be the one a creation made whose answer never came (`withDuplicateNote`, like a taken slug).
+        addFieldError("code", safety.withDuplicateNote(PRODUCT_CODE_TAKEN_MESSAGE));
+        return;
       case "sku-taken":
         variantsConflict.value = safety.withDuplicateNote(SKU_TAKEN_MESSAGE);
         return;
@@ -508,13 +527,14 @@ export function useProductForm(options: ProductFormOptions) {
 
   function save(): Promise<ActionResult> {
     const current = view.value;
-    const body = toBody(form.value);
+    // The code goes with the creation only: it never changes afterwards, so the edit does not send it.
+    const { code, ...body } = toBody(form.value);
     return perform(
       "save",
       canSave.value,
       () =>
         current === null
-          ? getApiClient().POST("/api/v1/admin/products", { body })
+          ? getApiClient().POST("/api/v1/admin/products", { body: { code, ...body } })
           : getApiClient().PUT("/api/v1/admin/products/{id}", { params: { path: { id: current.id } }, body: { version: current.version, ...body } }),
       "Produkt zapisany.",
     );

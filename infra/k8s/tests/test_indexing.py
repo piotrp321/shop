@@ -2,8 +2,8 @@
 replicas and resources from the values, and the size of the batch (SEARCH_INDEX_BATCH_SIZE) of every container with the code of
 the API. What transports it consumes and that every transport of messenger.yaml has a consumer: tests/test_workloads.py.
 
-The cases: prod, prod-indexing (prod with workers.indexing.replicas=8, its maxReplicas; that the node fits them: tests/test_workloads.py, `test_prod_fits_the_server`),
-ci, load and ci-indexing (ci with workers.indexing.replicas=4 and search.indexBatchSize=1000)."""
+The cases: prod, prod-indexing (prod with workers.indexing.replicas=12, its maxReplicas; that the node fits them: tests/test_workloads.py, `test_prod_fits_the_server`),
+ci, load and ci-indexing (ci with workers.indexing.replicas=4, rebuildReplicas=4 and search.indexBatchSize=1000)."""
 
 import re
 import unittest
@@ -11,7 +11,7 @@ import unittest
 from support import REPO, by_logical, containers, env_of, of_kind, pod_spec, quantity_bytes
 
 CASES = ("prod", "prod-indexing", "ci", "load", "ci-indexing")
-REPLICAS = {"prod": 4, "prod-indexing": 8, "ci": 1, "load": 1, "ci-indexing": 4}
+REPLICAS = {"prod": 2, "prod-indexing": 12, "ci": 1, "load": 1, "ci-indexing": 4}
 BATCH_SIZES = {"prod": "500", "prod-indexing": "500", "ci": "500", "load": "500", "ci-indexing": "1000"}
 
 
@@ -25,7 +25,7 @@ class WorkerIndexingTest(unittest.TestCase):
         for case in CASES:
             self.assertGreaterEqual(int(indexing(case)["metadata"]["annotations"]["shop/max-replicas"]), REPLICAS[case], case)
         prod_max = int(indexing("prod")["metadata"]["annotations"]["shop/max-replicas"])
-        self.assertEqual(8, prod_max)
+        self.assertEqual(12, prod_max)
         self.assertEqual(prod_max, indexing("prod-indexing")["spec"]["replicas"])
 
     def test_it_never_loses_capacity_during_an_update(self):
@@ -33,12 +33,13 @@ class WorkerIndexingTest(unittest.TestCase):
             self.assertEqual("RollingUpdate", indexing(case)["spec"]["strategy"]["type"], case)
             self.assertEqual(0, indexing(case)["spec"]["strategy"]["rollingUpdate"]["maxUnavailable"], case)
 
-    def test_prod_and_load_give_each_replica_the_memory_of_a_php_process_that_ends_at_192_megabytes(self):
-        # --memory-limit=192M ends the process after a message: the limit of the container leaves room above it, as the commands worker has.
+    def test_prod_and_load_give_each_replica_room_for_a_php_process_that_ends_at_192_megabytes_and_request_its_measured_peak(self):
+        # --memory-limit=192M ends the process after a message: the limit of the container leaves room above it, as the workers of the
+        # commands have. The request is the measured peak of a replica in a rebuild (59 MiB, prod values) with a margin.
         for case in ("prod", "load"):
             resources = containers(indexing(case))[0]["resources"]
             self.assertGreater(quantity_bytes(resources["limits"]["memory"]), 192 * 2**20, case)
-            self.assertGreaterEqual(quantity_bytes(resources["requests"]["memory"]), 192 * 2**20, case)
+            self.assertGreater(quantity_bytes(resources["requests"]["memory"]), 59 * 2**20, case)
 
 
 class BatchSizeTest(unittest.TestCase):

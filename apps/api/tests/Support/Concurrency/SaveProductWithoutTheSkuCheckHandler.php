@@ -49,6 +49,7 @@ final readonly class SaveProductWithoutTheSkuCheckHandler
         $this->products->save(
             Product::create(
                 ProductId::fromString($message->productId),
+                null,
                 ProductName::of('Produkt '.$message->slug),
                 new Slug($message->slug),
                 ShortDescription::of(''),

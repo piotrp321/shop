@@ -10,6 +10,7 @@ use App\Catalog\Domain\Product\ImageKey;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
+use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductImage;
@@ -57,6 +58,7 @@ final class StoredProducts
     ): Product {
         return Product::reconstitute(
             ProductId::fromString(self::PRODUCT_ID),
+            ProductCode::ofId(ProductId::fromString(self::PRODUCT_ID)),
             ProductName::of('Buty biegowe'),
             new Slug(self::SLUG),
             ShortDescription::of(''),
@@ -119,6 +121,7 @@ final class StoredProducts
     {
         return Product::reconstitute(
             ProductId::fromString(self::PRODUCT_ID),
+            ProductCode::ofId(ProductId::fromString(self::PRODUCT_ID)),
             ProductName::of('Buty biegowe'),
             new Slug(self::SLUG),
             ShortDescription::of(''),

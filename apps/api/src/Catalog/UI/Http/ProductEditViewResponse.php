@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\ProductEditView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'version', 'status', 'firstPublishedAt', 'name', 'slug', 'slugLocked', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
+#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'slug', 'slugLocked', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
 final readonly class ProductEditViewResponse
 {
     /**
@@ -21,6 +21,8 @@ final readonly class ProductEditViewResponse
     public function __construct(
         #[OA\Property(format: 'uuid')]
         public string $id,
+        #[OA\Property(description: 'The code of the product, its key in the files of export and import; it never changes.', example: 'NAMIOT-HALNY')]
+        public string $code,
         #[OA\Property(description: 'Version of the product: send it back with a save, a publication or a withdrawal.', example: 3)]
         public int $version,
         #[OA\Property(enum: ['draft', 'published'])]
@@ -59,6 +61,7 @@ final readonly class ProductEditViewResponse
     {
         return new self(
             $view->id,
+            $view->code,
             $view->version,
             $view->status,
             $view->firstPublishedAt?->format(\DATE_ATOM),

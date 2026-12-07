@@ -24,7 +24,7 @@ Zakres: `apps/api` (Catalog, cienka warstwa w Shared), `infra/docker-compose.yml
   paczki). Handler wczytuje dane z bazy, buduje dokumenty i zapisuje je jednym bulkiem do Elasticsearcha.
 - Rozmiar paczki (liczba elementów w jednej wiadomości) jest konfigurowalny: domyślnie ze zmiennej środowiskowej,
   nadpisywany opcją komendy.
-- Osobny transport `indexing` (RabbitMQ) i osobny worker, skalowany niezależnie od `worker` i `worker-commands`.
+- Osobny transport `indexing` (RabbitMQ) i osobny worker, skalowany niezależnie od `worker` i workerów komend.
 - Pełna przebudowa jako przebieg (`SearchRebuildRun`): producent dzieli identyfikatory na paczki i rozsyła je, rejestr
   przebiegu liczy paczki, a alias zmienia się atomowo dopiero po ostatniej udanej paczce. Błąd paczki nie przełącza
   aliasu.
@@ -180,9 +180,23 @@ IndexDocuments {
   potem `failed`. Błąd trwały (`SearchIndexError`, w tym nie zapisany dokument z bulka, nieznany typ, zła wiadomość) idzie od
   razu do `failed`. Routing: `IndexDocuments: indexing` (nie `DomainEvent`, więc poza outboxem).
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
-  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu to `workers.indexing.replicas` chartu;
-  na serwerze zmienia ją w każdej chwili, także w trakcie przebudowy, `make -C infra/k8s indexing-scale REPLICAS=<n>` do
-  `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle, ile mieści budżet węzła), a Argo CD tych replik nie
+  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu i między przebudowami to
+  `workers.indexing.replicas` chartu (prod 2). Job `make -C infra/k8s reindex` skaluje Deployment na czas pełnej przebudowy:
+  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 12, najwyżej `maxReplicas`), a natywny
+  sidecar `indexing-scale-back`, uruchomiony przed nim, w `preStop` przywraca `workers.indexing.replicas`, gdy pod Joba kończy
+  się w dowolny sposób (przebieg udany albo nieudany, `activeDeadlineSeconds`, usunięty Job). Tylko te dwa kontenery mają
+  token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
+  przebudowy zostawia repliki przebudowy: przywraca je `indexing-scale`. Decyzja właściciela z 2026-12-07: 2 repliki na co
+  dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
+  natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
+  wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
+  (`make reindex` mówi przed `tak`, żeby czekać z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
+  z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej (ręczne
+  `indexing-scale`); `make reindex` po końcu Joba sprawdza, że repliki wróciły, a inaczej kończy się błędem z poleceniem
+  `indexing-scale`. Przebudowa na końcu `make generate` (`bin/generate-demo`) nie skaluje replik: biegnie na
+  `workers.indexing.replicas` (prod 2, ok. 4 h dla 10 mln przy tempie z 2026-11-29, w limicie Joba generatora 24 h);
+  szybciej, za zgodą użytkownika, po `indexing-scale` przed `generate`. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
+  `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
   przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
   workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
   `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
@@ -194,9 +208,9 @@ IndexDocuments {
 - `FinalizeSearchRebuild` idzie własnym transportem Doctrine `indexing_finalize` (Postgres, ta sama baza, `redeliver_timeout`
   ponad najdłuższy etap finalizacji, np. 3600 s; ponowienia 1, 3, 9, 27, 81 s, potem `failed`), konsumowanym przez
   `worker-indexing` (`messenger:consume indexing_finalize indexing`, finalizacja pierwsza). **Nie** idzie przez `jobs`:
-  `worker-commands` obsługuje `payment_simulator scheduled promotions jobs` po kolei, jednym procesem, więc finalizacja
+  `worker-jobs` obsługuje łańcuchy partii, więc finalizacja
   (`verify` z `refresh` i liczeniem dokumentów oraz usunięcie indeksu 10 mln dokumentów trwają minuty, a przy błędach dłużej)
-  wstrzymałaby webhooki symulatora płatności, wygaszanie zamówień i granice promocji. Na `worker-indexing` finalizacja
+  wstrzymałaby reindeks kategorii, eksporty i importy. Na `worker-indexing` finalizacja
   nie blokuje niczego poza paczkami tej samej przebudowy, które w tym czasie już się skończyły. Obsługuje ją handler
   na `indexing.bus`: `DbalSearchRebuildRuns` wysyła ją przez `indexing.bus` w jawnej transakcji DBAL przejścia do
   `finalizing`; transport Doctrine zapisuje wiersz na tym samym połączeniu, więc wiadomość istnieje dokładnie wtedy, gdy
@@ -453,7 +467,7 @@ przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki
 | Dwie wiadomości finalizacji naraz (redelivery przy długim etapie, ręczne ponowienie) | Etapy idempotentne, przejścia statusu warunkowe; alias przełączony najwyżej raz, `succeeded` nie jest nadpisany; zbędna praca możliwa |
 | Paczka w trakcie zapisu podczas abortu | Rozliczenie bez skutku; indeks odtworzony przez ten zapis handler usuwa ponownie |
 | Kopia rozliczonej paczki zapisuje się podczas finalizacji | Te same identyfikatory, nowsza wersja; liczba dokumentów i alias bez zmian |
-| Długa finalizacja (minuty) | Obsługuje ją `worker-indexing`; `worker-commands` (webhooki, wygaszanie zamówień, promocje) jej nie widzi |
+| Długa finalizacja (minuty) | Obsługuje ją `worker-indexing`; workery komend (`worker-payments`, `worker-scheduled`, `worker-jobs`) jej nie widzą |
 | Finalizacja w `failed` (po ponowieniach) | Status zostaje etapem (np. `activating`), alias bez zmian albo już przełączony; operator ponawia wiadomość (`app:messaging:failed-retry`) |
 | Wiadomość finalizacji usunięta z `failed` | Przebieg czeka w etapie finalizacji (`abort` odmawia, tworzenie produktu też); `catalog:reindex:resume` wysyła finalizację ponownie od zapisanego etapu |
 | `verify` nie przechodzi | `failed`, nowy indeks usunięty, alias bez zmian |
@@ -493,7 +507,7 @@ przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki
 7. Wiadomość finalizacji nie ginie: nie istnieje bez zatwierdzonego przejścia statusu i istnieje po jego zatwierdzeniu.
    Przerwanie w każdym etapie finalizacji i jego ponowienie, a także dwie wiadomości finalizacji obsługiwane równocześnie,
    kończą przebieg poprawnie; alias zmienia się najwyżej raz, a `succeeded` nie jest nadpisany.
-   Finalizacja nie opóźnia wiadomości `worker-commands`. Wersja dokumentu jest czasem sprzed odczytu migawek także w paczce.
+   Finalizacja nie opóźnia wiadomości workerów komend. Wersja dokumentu jest czasem sprzed odczytu migawek także w paczce.
 8. `abort` nie usuwa indeksu aliasu, nie ściga się z finalizacją, odmawia po `finalizing`.
 9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu; wyjątek: `setup`
    przy aktywnym przebiegu, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie kończy się
@@ -584,8 +598,8 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     jest losowy odczyt z Postgresa (H1, mocno poparte, `docs/reports/async-indexing-measurement-2026-11-26.md`, pkt 6).
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
   - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
-    (bez porównania 1 i 2 replik). Prod tworzy Deployment z 4 replikami `worker-indexing`, a `indexing-scale` podnosi
-    je do `workers.indexing.maxReplicas` 8 (`infra/k8s/environments/prod/values.yaml`).
+    (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
+    `workers.indexing.rebuildReplicas` 12 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
@@ -709,7 +723,7 @@ D8, D9, D10, D13 i D15.
   `indexing`. Zmiana działu w trakcie przebudowy nie czeka więc za 20 tys. paczek przebudowy. Alternatywa: wspólna
   kolejka i W18 mierzone tylko bez przebudowy. **Rekomendacja: osobna kolejka.**
   - **Niezrealizowane.** Transportu `indexing_category` ani wiadomości `ReindexCategoryProducts` nie ma; partie
-    reindeksu kategorii zapisuje łańcuch `ReindexCategoryBatch` na `jobs` w `worker-commands` („Reindeks kategorii”).
+    reindeksu kategorii zapisuje łańcuch `ReindexCategoryBatch` na `jobs` w `worker-jobs` („Reindeks kategorii”).
   - `indexing_category` jest transportem Doctrine (Postgres), jak `indexing_finalize`. Paczka, wiersz rejestru paczki
     i następny krok łańcucha powstają więc w jednej transakcji, bez granicy RabbitMQ/Postgres.
   - Rozliczenie paczek i warunek końca produkcji powtarzają reguły przebiegu przebudowy („Przebieg i rejestr”).
@@ -722,8 +736,10 @@ D8, D9, D10, D13 i D15.
 | `worker-relay` | `outbox` (`--fetch-size` z PERF-6-7 niezrealizowane) | `workers.relay.replicas`, domyślnie 1 |
 | `worker` | `events` | `workers.events.replicas`, domyślnie 1 |
 | `worker-notifications` | `notifications` | `workers.notifications.replicas`, domyślnie 1 (`prod` i `load` 4; compose 4) |
-| `worker-commands` | `payment_simulator scheduled promotions jobs` | 1 |
-| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 4, `maxReplicas` 8) |
+| `worker-payments` | `payment_simulator` | `workers.payments.replicas`, domyślnie 1 |
+| `worker-scheduled` | `scheduled promotions` | `workers.scheduled.replicas`, domyślnie 1 |
+| `worker-jobs` | `jobs` | `workers.jobs.replicas`, domyślnie 1 (`prod` 2) |
+| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 12, `maxReplicas` 12) |
 
 - **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
   - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,
@@ -871,7 +887,7 @@ Projekt:
   - Dlatego wdrożenie z migracją wersjonowania jest jednorazowo wdrożeniem z zatrzymaniem zapisów do indeksu (krok
     runbooka „zgoda użytkownika”, dodany w PERF-6-3):
     1. przed synchronizacją zatrzymane są wszystkie procesy, które piszą do indeksu: Deploymenty `worker`,
-       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex` ani `generate`;
+       `worker-payments`, `worker-scheduled`, `worker-jobs` i `worker-indexing`; nie trwa żaden Job `reindex` ani `generate`;
     2. migracja tworzy sekwencję;
     3. procesy startują już w nowej wersji.
   - Mechanizm kroku ustala PERF-6-3 w istniejących celach `infra/k8s` i runbooku. Ten sam przestój obsługuje
@@ -966,7 +982,7 @@ Projekt:
 ### Reindeks kategorii (W18, D15)
 
 **Stan obecny.** Zmiana drzewa kategorii zakłada przebieg w `catalog_category_reindex`, a jego partie przetwarza
-szeregowy łańcuch `ReindexCategoryBatch` na transporcie `jobs` w `worker-commands` (`ReindexCategoryBatchHandler`).
+szeregowy łańcuch `ReindexCategoryBatch` na transporcie `jobs` w `worker-jobs` (`ReindexCategoryBatchHandler`).
 Każda partia to jedna transakcja `command.bus`:
 
 1. blokuje wiersz przebiegu; partia o numerze innym niż następny albo partia przebiegu zakończonego lub nieznanego
@@ -980,7 +996,7 @@ Każda partia to jedna transakcja `command.bus`:
 5. pusta strona kończy przebieg i ponownie unieważnia katalog w sklepie (`invalidateCatalog()`); błąd unieważnienia
    wycofuje zakończenie, a ponowienie partii powtarza oba kroki.
 
-Zapis do ES odbywa się w transakcji partii, więc partia zajmuje `worker-commands` na czas odczytu i `_bulk`. Błąd
+Zapis do ES odbywa się w transakcji partii, więc partia zajmuje `worker-jobs` na czas odczytu i `_bulk`. Błąd
 przejściowy ponawia transport `jobs` (1, 3, 9, 27, 81 s), potem `failed`; trwały błąd indeksu (`SearchIndexError`)
 idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks naprawia `catalog:reindex`.
 
@@ -999,7 +1015,7 @@ idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks napra
   4. przy pustej stronie ustawia `total_batches = next_batch`. Gdy `done_batches = total_batches`, kończy przebieg
      (`finished_at`) i woła `invalidateCatalog()` jak dziś.
 
-  Krok nie pisze do ES i trwa milisekundy, więc nie wstrzymuje `worker-commands`.
+  Krok nie pisze do ES i trwa milisekundy, więc nie wstrzymuje `worker-jobs`.
 - **Granica RabbitMQ/Postgres nie istnieje.** `indexing_category` jest transportem Doctrine w tej samej bazie, jak
   `indexing_finalize`. Wiadomość paczki zapisuje się na połączeniu transakcji kroku, więc paczka, wiersz rejestru,
   kursor i następny krok powstają razem albo wcale. Mechanizm jest ten sam co przy wysyłce `FinalizeSearchRebuild`
@@ -1160,7 +1176,7 @@ Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległ
    plus bezczynność workera (test `BoundedWaitBatch` z zegarem; wymuszone 30 s nigdy nie decyduje).
 6. E-maile obsługuje `notifications` także przy zaległości `events`. Klasy kierowane na
    `notifications` równają się klasom zdarzeń handlerów e-mail.
-7. Każdy transport poza `failed` ma konsumenta w compose i w chartcie. `worker-commands` konsumuje tylko swoje cztery
+7. Każdy transport poza `failed` ma konsumenta w compose i w chartcie. Workery komend konsumują tylko swoje
    transporty.
 8. Reindeks kategorii idzie paczkami na transport Doctrine `indexing_category`, wysyłanymi w transakcji kroku
    producenta, z rozliczeniem raz i jednym `invalidateCatalog()` po końcu produkcji i ostatniej paczce w każdej

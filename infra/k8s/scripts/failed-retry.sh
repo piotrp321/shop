@@ -1,6 +1,6 @@
 #!/bin/sh
 # Retries the messages of the transport `failed`: `make -C infra/k8s failed-retry HOST=<user>@<address> [ID=<id> | MAX=<n>]`, in
-# the pod of worker-commands. With ID it retries that one message (messenger:failed:retry <id> --force); without ID it runs
+# the pod of worker-scheduled. With ID it retries that one message (messenger:failed:retry <id> --force); without ID it runs
 # app:messaging:failed-retry (the oldest MAX messages, 1 to 1000, 200 by default), which prints its report: how many were
 # chosen, handled (removed), kept after an error (the old id and the new one), and whether more are left (then run it again). The
 # bulk messenger:failed:retry without an id and messenger:consume failed are blocked in the application: never called here.

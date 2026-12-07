@@ -1565,10 +1565,10 @@ export interface components {
             /** @description Only with `category-not-empty`. The products directly in the category (main or additional, drafts too), up to 1000. */
             productCount?: components["schemas"]["BoundedCountResponse"];
         };
-        /** @description A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end). */
+        /** @description A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end). */
         ProductConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/product-modified" | "tag:piotrp321.github.io,2026:shop/problems/slug-taken" | "tag:piotrp321.github.io,2026:shop/problems/sku-taken" | "tag:piotrp321.github.io,2026:shop/problems/slug-locked" | "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable" | "tag:piotrp321.github.io,2026:shop/problems/variant-locked" | "tag:piotrp321.github.io,2026:shop/problems/variant-in-use" | "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running";
+            type: "tag:piotrp321.github.io,2026:shop/problems/product-modified" | "tag:piotrp321.github.io,2026:shop/problems/slug-taken" | "tag:piotrp321.github.io,2026:shop/problems/product-code-taken" | "tag:piotrp321.github.io,2026:shop/problems/sku-taken" | "tag:piotrp321.github.io,2026:shop/problems/slug-locked" | "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable" | "tag:piotrp321.github.io,2026:shop/problems/variant-locked" | "tag:piotrp321.github.io,2026:shop/problems/variant-in-use" | "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -1730,6 +1730,12 @@ export interface components {
                  */
                 ean: string;
             }[] | null;
+            /**
+             * @description The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.
+             * @default null
+             * @example NAMIOT-HALNY
+             */
+            code: string | null;
         };
         /** @description The whole data of the product and the version it is based on. */
         UpdateProductRequest: {
@@ -2733,6 +2739,11 @@ export interface components {
         ProductListItemResponse: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description The code of the product; the search term of the list finds it exactly, whatever the case.
+             * @example NAMIOT-HALNY
+             */
+            code: string;
             /** @example Buty biegowe Trail */
             name: string;
             /** @example buty-biegowe-trail */
@@ -2814,6 +2825,11 @@ export interface components {
         ProductEditViewResponse: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description The code of the product, its key in the files of export and import; it never changes.
+             * @example NAMIOT-HALNY
+             */
+            code: string;
             /**
              * @description Version of the product: send it back with a save, a publication or a withdrawal.
              * @example 3
@@ -4385,7 +4401,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running). */
+            /** @description The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running). */
             409: {
                 headers: {
                     [name: string]: unknown;

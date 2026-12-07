@@ -476,21 +476,56 @@ services:
       retries: 3
       start_period: 10s
 
-  # The commands that wait in Postgres: the webhook deliveries of the payment simulator (before the cancellations of
-  # unpaid orders: the worker starts from the first transport after every message), the delayed ExpireUnpaidOrder, the
-  # boundaries of the promotion periods and the batches of background jobs (the reindexing of category subtrees). It
-  # does not need RabbitMQ and does not wait for it.
-  worker-commands:
+  # The commands that wait in Postgres, a worker each so that a backlog of one never delays the others
+  # (docs/features/csv-transfer/spec.md, W1); none needs RabbitMQ or waits for it. worker-payments: the webhook
+  # deliveries of the payment simulator.
+  worker-payments:
     <<: *worker
     depends_on:
       api:
         condition: service_healthy
     environment:
       <<: *api-environment
-      APP_CACHE_DIR: /tmp/cache-commands
-    command: ["bin/console", "messenger:consume", "payment_simulator", "scheduled", "promotions", "jobs", "--time-limit=86400", "--memory-limit=192M"]
+      APP_CACHE_DIR: /tmp/cache-payments
+    command: ["bin/console", "messenger:consume", "payment_simulator", "--time-limit=86400", "--memory-limit=192M"]
     healthcheck:
-      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M'"]
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume payment_simulator --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The messages delayed to a moment of a schedule: the expiry of unpaid orders and the promotion boundaries.
+  worker-scheduled:
+    <<: *worker
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-scheduled
+    command: ["bin/console", "messenger:consume", "scheduled", "promotions", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume scheduled promotions --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The batch chains of background jobs (the reindex of category subtrees, the CSV exports and imports).
+  worker-jobs:
+    <<: *worker
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-jobs
+    command: ["bin/console", "messenger:consume", "jobs", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume jobs --time-limit=86400 --memory-limit=192M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s

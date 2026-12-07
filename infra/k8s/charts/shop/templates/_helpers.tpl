@@ -148,7 +148,8 @@ tests/test_network_ready.py).
 {{/*
 An initContainer that waits for the rollout of a Deployment of this release (kubectl rollout status), so that the
 order also holds when the chart is installed without sync waves (D8) and when a Service is still answered by an old pod.
-It is the only kind of container that gets a Kubernetes API token (see shop.kubeApiAccessVolume).
+It and the two containers of the Job reindex that scale worker-indexing are the only ones with a Kubernetes API token (see
+shop.kubeApiAccessVolume).
 Parameters: root, name (the Deployment).
 */}}
 {{- define "shop.waitRollout" -}}
