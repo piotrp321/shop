@@ -549,7 +549,7 @@ class DiskRule(Case):
                     self.assertIn("not confirmed", result.stderr)
 
     def test_the_indices_of_the_search_count_as_freed(self):
-        cluster = self.cluster(**{**self.state_with(20 * GB, 0), "es": {"store_sizes": f"{2 * GB}\n{4 * GB}\n"}})
+        cluster = self.cluster(**{**self.state_with(22 * GB, 0), "es": {"store_sizes": f"{2 * GB}\n{4 * GB}\n"}})
         result = cluster.run(answer="nie\n")
         self.assertIn("not confirmed", result.stderr)
 
@@ -599,9 +599,9 @@ class DiskRule(Case):
                     self.assertIn("the disk rule needs" if refused else "not confirmed", result.stderr)
 
     def test_it_says_the_numbers_of_the_rule(self):
-        cluster = self.cluster(**self.state_with(20 * GB, 6 * GB))
+        cluster = self.cluster(**self.state_with(20 * GB, 8 * GB))
         out = cluster.run(answer="nie\n").stdout
-        for part in ("the reset frees 6.00 GB", "server-0 20.00 GB free, 26.00 GB with what the reset frees", "27.50 GB (1.1 x diskPeakGb 25"):
+        for part in ("the reset frees 8.00 GB", "server-0 20.00 GB free, 28.00 GB with what the reset frees", "27.50 GB (1.1 x diskPeakGb 25"):
             self.assertIn(part, out)
 
 
