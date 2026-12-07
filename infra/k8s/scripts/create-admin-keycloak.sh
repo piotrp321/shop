@@ -2,8 +2,9 @@
 # The part of `make -C infra/k8s create-admin` that runs in the Keycloak container (create-admin.sh pipes it to
 # `kubectl exec ... sh -s`), with the kcadm of the image and the password of the administrator from the environment of
 # the container (KC_CLI_PASSWORD, never an argument). Creates the user <login> with the e-mail <email> in the realm
-# backoffice, with the role admin and no password, and sends the e-mail with the actions UPDATE_PASSWORD and
-# CONFIGURE_TOTP (execute-actions-email, link valid 12 h). Prints no secret.
+# backoffice, with the role admin and no password, and sends the e-mail with the action UPDATE_PASSWORD
+# (execute-actions-email, link valid 12 h). Prints no secret. TOTP is not an action of the account: the login flow
+# browser-totp asks for its setup at the login, as the global requirement says.
 #
 # Usage: create-admin-keycloak.sh <login> <email>
 # Exit codes: 0 created and sent; 2 bad arguments; 3 the login or the e-mail exists (nothing changed); other: a failure
@@ -54,8 +55,8 @@ undo() {
 }
 
 kc add-roles -r "$realm" --uid "$id" --rolename admin || undo "adding the role admin"
-kc update "users/$id/execute-actions-email" -r "$realm" -q "lifespan=$lifespan" -n -b '["UPDATE_PASSWORD","CONFIGURE_TOTP"]' \
+kc update "users/$id/execute-actions-email" -r "$realm" -q "lifespan=$lifespan" -n -b '["UPDATE_PASSWORD"]' \
   || undo "sending the e-mail"
 
 echo "create-admin: the user $login was created in the realm $realm with the role admin and no password"
-echo "create-admin: $email got an e-mail with the links to set the password and to configure TOTP (valid 12 h)"
+echo "create-admin: $email got an e-mail with the link to set the password (valid 12 h); TOTP is set at the login"

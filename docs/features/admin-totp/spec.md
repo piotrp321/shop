@@ -52,7 +52,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
   zestaw w `shop.secretEnv`, nie zestaw `api` workerów, CronJobów, `restore`, `reindex` ani `api-profiler`; test
   renderu chartu). Podmiana placeholderów w Jobie (`with_secrets`) kończy się błędem, gdy w pliku realmu zostaje
   jakikolwiek placeholder zmiennej (`${NAZWA}`; klucze komunikatów Keycloaka `${role_…}` zostają), więc klient nie powstanie ze znanym z repo sekretem.
-- `create-admin` bez zmian: e-mail z akcjami „ustaw hasło” i „skonfiguruj TOTP”.
+- `create-admin`: e-mail z akcją „ustaw hasło” (`UPDATE_PASSWORD`); akcji `CONFIGURE_TOTP` nie zapisuje na koncie, TOTP konfiguruje przepływ logowania zgodnie z globalnym ustawieniem.
 
 ### Job `keycloak-config` (przy każdym uruchomieniu)
 

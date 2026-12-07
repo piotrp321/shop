@@ -750,7 +750,7 @@ def check_admin_mail(login, address):
     # exp is counted from a moment just before the token is issued: a second may pass in between.
     expect(abs(claims["exp"] - claims["iat"] - 43200) <= 2, f"the link is valid 12 h ({claims['exp'] - claims['iat']} s)")
     actions = next((value for value in claims.values() if isinstance(value, list) and "UPDATE_PASSWORD" in value), [])
-    expect(sorted(actions) == ["CONFIGURE_TOTP", "UPDATE_PASSWORD"], f"the link sets the password and configures TOTP ({actions})")
+    expect(sorted(actions) == ["UPDATE_PASSWORD"], f"the link sets the password only; TOTP is asked at the login ({actions})")
     print(json.dumps({"user": user}))
 
 
