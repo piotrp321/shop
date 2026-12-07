@@ -61,6 +61,9 @@ interface ImportJobs
     /** The upload of a job that may still be open, for the removal of its file. */
     public function uploadOf(string $id): ?string;
 
+    /** The status of a job read under the lock of its row, null for an unknown job. */
+    public function lockStatus(string $id): ?ImportStatus;
+
     /** Removes the job, its working tables and its audit. */
     public function delete(string $id): void;
 

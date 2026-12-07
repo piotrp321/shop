@@ -245,7 +245,8 @@ final readonly class ImportBatchHandler
                     }
                     $repeated = $this->jobs->repeated($id, $applier->keys($unit));
                     if ([] !== $repeated) {
-                        throw new ImportUnitRejected($repeated);
+                        // The report of the execution replaces the one of the validation (I13): its other errors stay.
+                        throw new ImportUnitRejected([...$applier->check([$unit])[0]->errors, ...$repeated]);
                     }
                     $outcome = $applier->apply($unit, $author);
                     $this->jobs->advanceUnit($id, $byteOffset, $last->number, ImportOutcome::Unchanged === $outcome ? 0 : $rows, 0, $this->leaseSeconds);

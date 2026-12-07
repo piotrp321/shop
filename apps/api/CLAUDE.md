@@ -92,7 +92,9 @@ używa `ApplicationTester` (`setAutoExit(false)`), bo `CommandTester` wyjątku n
   objecty i klasy żądań tekstów pod tą regułą wołają `Text` zamiast własnych wzorców, a same value objecty zostają
   własne dla contextu (limity, komunikaty). Pola z listy „Pola tekstowe poza regułą”
   (`docs/features/api-input-contract/spec.md`) mają własne reguły w swoich value objectach. Tekst kursora list
-  koduje i odczytuje wyłącznie `App\Shared\Domain\CursorText`.
+  koduje i odczytuje wyłącznie `App\Shared\Domain\CursorText`. Kody nadawane przez sprzedawcę (SKU, kod produktu) normalizuje i sprawdza
+  wyłącznie `App\Shared\Domain\CodeText`: Catalog w swoich value objectach, a import CSV innego modułu (ceny, stany)
+  porównuje klucze pliku tą samą regułą (`docs/features/csv-transfer/spec.md`, I6, I12).
 - Odczyt z bazy nie waliduje tekstów pod regułą `Text`: repozytoria i handlery odczytu odtwarzają je z wiersza
   nazwanym konstruktorem bez walidacji i bez przycinania (`stored()`), więc wiersz zapisany przed ostrzejszą
   regułą daje się odczytać i przetworzyć. Regułę stosuje zapis przez domenę (żądanie, seedy). Generator danych demo
@@ -164,7 +166,8 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   `DbalImportJobs`, rekordy tylko definiują schemat): ten sam lease co eksport. Partia wykonania blokuje wiersz zadania
   na czas jednej jednostki (`SELECT … FOR UPDATE` i sprawdzenie `claim_token` oraz `row_number`), a przesunięcie
   zapisuje w tej samej transakcji co skutek jednostki, więc stara kopia partii nie zastosuje jednostki drugi raz. Klucze pliku zapisuje `INSERT … ON CONFLICT DO UPDATE … RETURNING`, a błędy
-  `INSERT … ON CONFLICT DO NOTHING`, więc ponowiona partia walidacji nie liczy wiersza dwa razy
+  `INSERT … ON CONFLICT DO UPDATE` dopisujące drugą przyczynę komórki tylko raz, więc ponowiona partia walidacji nie liczy
+  wiersza dwa razy
   (`docs/features/csv-transfer/spec.md`, I11, I12).
 - Ordering, sprzedaż godzinowa (`ordering_sales_hour`) i klienci panelu (`ordering_customer`): zapis i odczyt przez DBAL
   (rekordy tylko definiują schemat). Dopisanie przyrostowe to jeden `INSERT … ON CONFLICT … DO UPDATE` w transakcji

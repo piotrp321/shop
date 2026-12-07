@@ -31,7 +31,8 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * The CSV import of prices (docs/features/csv-transfer/spec.md, I7, I9, I10): a row is a unit, `sku` names the variant
  * and `cena_brutto` its new gross in złoty. The change is SetVariantPrice by the author of the job, based on the
  * version read just before it, so it goes to the history of the price; the same gross at the current rate sends no
- * command. The descriptive columns of the export of prices are skipped, so its file comes back unchanged.
+ * command. The descriptive columns of the export of prices are skipped, so its header is accepted; a row without a SKU
+ * or a gross is an error (I9).
  */
 final readonly class PriceImportApplier implements ImportApplier
 {

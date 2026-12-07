@@ -30,6 +30,10 @@ final readonly class DbalImportJobs implements ImportJobs
     private const string COLUMNS = 'id, type, staff_id, staff_name, file_name, size, status, phase, created_at, finished_at, error, data_offset, byte_offset,
         rows, invalid_rows, created, changed, unchanged, applied_rows, failed_rows, has_report, approved_by_name, approved_at, expires_at';
 
+    /** A reason for a cell that has one already is added to it; the same reason again (a retried batch) changes nothing. */
+    private const string ADD_REASON = "ON CONFLICT (import_id, row, column_name) DO UPDATE SET reason = backoffice_import_error.reason || ' ' || EXCLUDED.reason
+             WHERE strpos(backoffice_import_error.reason, EXCLUDED.reason) = 0";
+
     public function __construct(private Connection $connection)
     {
     }
@@ -151,6 +155,13 @@ final readonly class DbalImportJobs implements ImportJobs
         $uploadId = $this->connection->fetchOne('SELECT upload_id FROM backoffice_import WHERE id = ?', [$id]);
 
         return \is_string($uploadId) ? $uploadId : null;
+    }
+
+    public function lockStatus(string $id): ?ImportStatus
+    {
+        $status = $this->connection->fetchOne('SELECT status FROM backoffice_import WHERE id = ? FOR UPDATE', [$id]);
+
+        return \is_string($status) ? ImportStatus::from($status) : null;
     }
 
     public function delete(string $id): void
@@ -362,19 +373,28 @@ final readonly class DbalImportJobs implements ImportJobs
     }
 
     /**
+     * A cell has one line of the report: a second reason of the same row and column is added to it, once.
+     *
      * @param list<ImportRowError> $errors
      */
     public function recordErrors(string $id, array $errors): void
     {
-        foreach (array_chunk($errors, 500) as $chunk) {
+        $cells = [];
+        foreach ($errors as $error) {
+            $cell = $error->row.';'.$error->column;
+            $reason = $cells[$cell][2] ?? null;
+            $cells[$cell] = [$error->row, $error->column, null === $reason || str_contains($reason, $error->reason) ? ($reason ?? $error->reason) : $reason.' '.$error->reason];
+        }
+        foreach (array_chunk(array_values($cells), 500) as $chunk) {
             $values = [];
             $parameters = [];
-            foreach ($chunk as $error) {
+            foreach ($chunk as [$row, $column, $reason]) {
                 $values[] = '(?, ?, ?, ?)';
-                array_push($parameters, $id, $error->row, $error->column, $error->reason);
+                array_push($parameters, $id, $row, $column, $reason);
             }
             $this->connection->executeStatement(
-                'INSERT INTO backoffice_import_error (import_id, row, column_name, reason) VALUES '.implode(', ', $values).' ON CONFLICT DO NOTHING',
+                'INSERT INTO backoffice_import_error (import_id, row, column_name, reason) VALUES '.implode(', ', $values).'
+                 '.self::ADD_REASON,
                 $parameters,
             );
         }
@@ -406,7 +426,7 @@ final readonly class DbalImportJobs implements ImportJobs
             "INSERT INTO backoffice_import_error (import_id, row, column_name, reason)
              SELECT import_id, row, column_name, format('Wartość %s w kolumnie %s powtarza się w wierszu %s.', value, column_name, duplicate_row)
              FROM backoffice_import_key WHERE import_id = ? AND duplicate_row IS NOT NULL
-             ON CONFLICT DO NOTHING",
+             ".self::ADD_REASON,
             [$id],
         );
         $this->connection->executeStatement(

@@ -98,6 +98,23 @@ final class ImportBatchHandlerTest extends KernelTestCase
         self::assertSame(['completed_with_errors', 3, 3], [$this->row($id)['status'], $this->row($id)['applied_rows'], $this->row($id)['failed_rows']]);
     }
 
+    public function testARowWithTwoReasonsInOneColumnReportsBothAfterTheValidationAndAfterTheExecution(): void
+    {
+        $id = $this->uploaded("n\n101\n101\n5\n");
+        $this->drain();
+        $expected = [
+            ['2', 'n', 'Liczba musi wynosić od 0 do 100. Wartość 101 w kolumnie n powtarza się w wierszu 3.'],
+            ['3', 'n', 'Liczba musi wynosić od 0 do 100. Wartość 101 w kolumnie n powtarza się w wierszu 2.'],
+        ];
+        self::assertSame($expected, $this->report($id));
+
+        $this->approve($id);
+        $this->drain();
+
+        self::assertSame([['5']], NumbersImportApplier::$applied);
+        self::assertSame($expected, $this->report($id), 'the report of the execution keeps every reason of the validation');
+    }
+
     public function testACopyOfABatchHandledAgainCountsNothingTwice(): void
     {
         $id = $this->uploaded("n\n1\n2\n3\n");
