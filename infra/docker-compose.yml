@@ -166,14 +166,9 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
       # Public browser-facing URLs (not secrets), substituted into the realm files on import.
-      # STORE_CLIENT_SECRET comes from .env.local.
+      # STORE_CLIENT_SECRET and BACKOFFICE_API_CLIENT_SECRET come from .env.local.
       ADMIN_URL: http://localhost:${ADMIN_PORT:-5173}
       STORE_URL: http://localhost:${STORE_PORT:-3000}
-      # TOTP of the panel at the import of the realm backoffice (keycloak.backofficeOtp of the chart): the login flow
-      # browser-otp (password and TOTP for everyone) or, for tests only, browser (TOTP only for an account that has it set
-      # up), and the OTP form of browser-otp: REQUIRED or, for tests only, DISABLED (no TOTP for anyone).
-      BACKOFFICE_BROWSER_FLOW: ${BACKOFFICE_BROWSER_FLOW:-browser-otp}
-      BACKOFFICE_OTP_REQUIREMENT: ${BACKOFFICE_OTP_REQUIREMENT:-REQUIRED}
     # Maps our secret name to the one Keycloak expects.
     entrypoint:
       - /bin/bash

@@ -25,7 +25,10 @@ KEYS = {
     # The cache Redis has a password of its own: its pod never learns the one of the sessions.
     ("redis-cache", "redis-cache"): {"REDIS_CACHE_PASSWORD"},
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
-    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET"},
+    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD"},
+    # Only the Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md): not the workers,
+    # CronJobs or the profiler of the same image.
+    ("api", "api"): API | {"BACKOFFICE_API_CLIENT_SECRET"},
     ("garage", "garage"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"},
     ("garage-init", "garage-init"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"} | GARAGE_KEYS,
     ("imgproxy", "wait-for-garage-init"): {"GARAGE_ADMIN_TOKEN", "GARAGE_ACCESS_KEY_ID"},

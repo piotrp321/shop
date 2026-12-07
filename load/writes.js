@@ -26,7 +26,7 @@
 //   WRITE_STALL_TOLERANCE_MS (100)     the stall of the open model that keeps the rate (lib/write-state.js, stallTolerance)
 //   WRITES_RESULT                     the file of the result (JSON), e.g. /out/writes.json
 //   SITEMAP_URL, SITEMAP_HOST         the store whose /sitemap.xml and /sitemaps/ files the sample of products is read from
-//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN   lib/admin.js
+//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, PANEL_TOKEN   lib/admin.js
 //
 // Exit code (k6): 0 a measurement at the rate whose check passed; 99 no such measurement (lib/write-state.js, runVerdict: a write
 // not sent at the rate: dropped, later than the error threshold of the generator, a window of 1 s outside the band of the rate or

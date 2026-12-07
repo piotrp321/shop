@@ -39,13 +39,11 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
 | `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
-| `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: token administratora, mieszanka z danych, k6, trzy przebiegi, raport |
+| `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: sesja konta testowego `test-admin`, mieszanka z danych, k6, trzy przebiegi, raport |
 | `panel.js` | scenariusz k6 panelu (mieszanka w modelu otwartym, wątki najgorszych przypadków, ruch sklepu dla P4) |
-| `panel_token.py` | token administratora bez przeglądarki (kod autoryzacyjny z PKCE, hasło i TOTP konta demo), z tokenem odświeżania |
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
 | `panel_report.py` | mediana przebiegów i rozrzut, werdykt względem W7, różnica z panelem i bez dla P4, obciążenie PostgreSQL |
 | `writes.js`, `writes.sh` | scenariusz zapisów: zmiany cen i przyjęcia stanu przez API panelu w modelu otwartym, świeżość indeksu (W16) i kontrola zgodności (W13); wynik: `writes.json` |
-| `admin-token.py` | token odświeżania sesji panelu konta demo lokalnego stosu (do `writes.sh`); Python na hoście, użycie w nagłówku |
 | `lib/` | konfiguracja z `ENV`, dane z publicznego API (`setup()`), przepływy, metryki, podsumowania; dla zapisów: API i sesja panelu (`admin.js`), zapytanie wariantu (`variant-query.js`), próba (`write-sample.js`), stan wariantów (`write-state.js`) |
 
 ## Scenariusze i dane
@@ -193,16 +191,21 @@ odpowiedzi.
 
 ### Token
 
-Uwierzytelnienie to sesja panelu pracownika z rolą `admin` (publiczny klient `admin` realmu `backoffice`), bez nowego konta
-i klienta. Skrypt dostaje token odświeżania w zmiennej `ADMIN_REFRESH_TOKEN` (przekazywanej do kontenera po nazwie, nigdy
-w wierszu poleceń, nie trafia do logu ani wyniku), wymienia go na tokeny dostępu i odnawia je przed wygaśnięciem. Token
-odświeżania sesji panelu wygasa po 15 min bez użycia i najpóźniej po 8 h; wylogowanie w panelu kończy sesję, a z nią przebieg
-(błąd przebiegu przy następnym odnowieniu). Zmiany zapisują się w historii pod tym pracownikiem.
+Uwierzytelnienie to sesja panelu konta testowego `test-admin` (rola `admin`, wyjątek od TOTP; `docs/features/admin-totp/spec.md`,
+T13–T14), bez kont prywatnych i bez wyłączania TOTP. Sesję daje jedno logowanie narzędzi, `e2e/support/kc_login.py staff --json`
+(publiczny klient `admin` realmu `backoffice`, kod z PKCE): plik JSON z tokenem dostępu, tokenem odświeżania i adresem
+wymiany. k6 czyta go ze ścieżki `PANEL_TOKEN` (`lib/admin.js`, `PanelSession`) i odnawia token dostępu przed wygaśnięciem.
+Plik sesji leży w katalogu tymczasowym przebiegu albo poza repo i nie trafia do wyniku ani logu. Sesja wygasa po 15 min bez użycia
+i najpóźniej po 8 h; wyłączenie kont testowych (`make -C infra/k8s test-accounts ON=0`) albo wylogowanie kończy ją, a z nią
+przebieg (błąd przy następnym odnowieniu; wydany token dostępu działa do swojego wygaśnięcia). Zmiany zapisują się w historii
+pod `test-admin`.
 
-- Lokalnie: `python3 load/admin-token.py` loguje konto demo `admin` (hasło i TOTP z `infra/keycloak/realms/backoffice.json`)
-  tak jak panel (kod z PKCE) w Keycloaku stosu z `.env` i wypisuje token odświeżania.
-- Serwer (nie ma kont demo): zaloguj się do panelu w przeglądarce, w narzędziach dewelopera (Network) otwórz odpowiedź żądania
-  `…/realms/backoffice/protocol/openid-connect/token` i skopiuj `refresh_token`. Panel trzyma tokeny tylko w pamięci karty.
+- Lokalnie: `writes.sh` i `panel.sh` logują `test-admin` same (hasło z realmu stosu, `Konto-Testowe-1`); stos musi być zasiany
+  (`make seed`).
+- Klaster: `make -C infra/k8s measure` loguje konto w initContainerze Joba (hasło `PANEL_TEST_PASSWORD` z Secretu
+  `shop-secrets`), a przebieg z hosta wobec klastra dostaje plik sesji od `make -C infra/k8s staff-token TOKEN_FILE=<plik poza
+  repo>` (hasło z Secretu, nigdy na wyjściu). Oba wymagają kont włączonych na czas okna pomiarowego
+  (`make -C infra/k8s test-accounts ON=1`, na końcu `ON=0`).
 
 ### Uruchomienie
 
@@ -213,11 +216,11 @@ osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 
 ```sh
 # lokalnie: stos compose tego checkoutu (make up, make seed), k6 w jego sieci, http://api (bez Varnisha), http://keycloak:8080 i mapa strony ze sklepu http://store:3000
-ADMIN_REFRESH_TOKEN="$(python3 load/admin-token.py)" WRITE_RATE=5 WRITE_SECONDS=30 WRITE_SAMPLE=20 \
-  WRITES_OUT=<istniejący katalog> sh load/writes.sh 2>&1 | tee <plik logu>
+WRITE_RATE=5 WRITE_SECONDS=30 WRITE_SAMPLE=20 WRITES_OUT=<istniejący katalog> sh load/writes.sh 2>&1 | tee <plik logu>
 
-# wobec serwera, wyłącznie za zgodą właściciela na ten przebieg i najpierw lokalnie
-ADMIN_REFRESH_TOKEN=<token z panelu> API_URL=https://api.<domena> KEYCLOAK_URL=https://auth.<domena> SITEMAP_URL=https://<domena> WRITE_RATE=50 \
+# wobec serwera, wyłącznie za zgodą właściciela na ten przebieg (okno pomiarowe, konta testowe włączone) i najpierw lokalnie
+make -C infra/k8s staff-token KUBE_DIR=<katalog> TOKEN_FILE=<plik poza repo>
+PANEL_TOKEN=<ten plik> API_URL=https://api.<domena> KEYCLOAK_URL=https://auth.<domena> SITEMAP_URL=https://<domena> WRITE_RATE=50 \
   WRITES_OUT=<katalog> sh load/writes.sh
 ```
 
@@ -269,7 +272,7 @@ Kody wyjścia: 0 – pomiar w zadanym tempie z kontrolą zgodności bez niezgodn
 (przyczyny wyżej), niezgodność indeksu, odrzucony zapis (4xx) albo błąd przebiegu (zapytanie poza oknem, odpowiedź z cache,
 token, którego nie da się odnowić); 107 – przebieg nie ruszył (brak albo odrzucony
 token, token pracownika bez roli `admin`, API albo Keycloak nie odpowiada, pusta albo za mała próba, zła wartość ustawienia);
-105 – przerwany; 2 – środowisko (brak Dockera, `ADMIN_REFRESH_TOKEN`, stosu albo katalogu `WRITES_OUT`). Każdy przypadek
+105 – przerwany; 2 – środowisko (brak Dockera, `PANEL_TOKEN` z `API_URL`, logowania `test-admin`, stosu albo katalogu `WRITES_OUT`). Każdy przypadek
 podaje przyczynę.
 
 ### Próba
@@ -377,9 +380,9 @@ make load-panel                                  # W7: 3 przebiegi mieszanki po 
 make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez panelu i 3 z panelem, na przemian
 ```
 
-- **Token:** `panel_token.py` loguje się jak panel i testy E2E (przepływ kodu z PKCE, klient `admin` realmu `backoffice`, hasło
-  i kod TOTP konta `admin` z danych demo; inne konto: `PANEL_USER`, `PANEL_PASSWORD`, `PANEL_TOTP_SECRET`). Token dostępu żyje
-  5 minut, więc k6 odnawia go tokenem odświeżania (każdy wirtualny użytkownik osobno); odmowa Keycloaka kończy przebieg (kod 108).
+- **Token:** sesja konta testowego `test-admin` z `kc_login.py` („Token” wyżej), logowanego przed mieszanką i przed każdym
+  przebiegiem. Token dostępu żyje 5 minut, więc k6 odnawia go tokenem odświeżania (każdy wirtualny użytkownik osobno); odmowa
+  Keycloaka kończy przebieg (kod 108).
 - **Mieszanka:** `panel_mix.py` czyta dane przez API (nazwy produktów z losowych porcji mapy strony sklepu, `--store`, liczby trafień fraz
   i kategorii z pierwszej strony list, kursory stron głębokich z `next`) i zapisuje plik `mix.json` w katalogu wyników razem
   z klasami żądań, wagami i sposobem losowania. `PANEL_MIX=<plik>` używa gotowej mieszanki, więc ta sama jest przed zmianą

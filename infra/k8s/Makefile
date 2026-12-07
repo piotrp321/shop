@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts staff-token generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -115,12 +115,33 @@ rerun:
 create-admin:
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
 
-# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
-# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
-# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
-# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-otp-remove:
-	sh scripts/otp-remove.sh "$(LOGIN)"
+# The reset of the TOTP of one account of the panel when the panel cannot do it (the only administrator lost the phone):
+# make -C infra/k8s otp-reset LOGIN=<login>. Says what it will do and asks for the word tak; then removes the OTP
+# credentials of the user in the realm backoffice and ends its sessions; the exemption from TOTP stays, so an account
+# without it sets up TOTP at its next login. No such user: exit 3 without changes. Only after the consent of the user in
+# the conversation that names the operation, the login and the host, also at night. KUBE_DIR (required), KUBE_NETWORK and
+# KUBE_NAMESPACE as for rerun.
+otp-reset:
+	sh scripts/otp-reset.sh "$(LOGIN)"
+
+# The test accounts of the panel (test-admin, test-support, test-warehouse, test-marketing; TOTP exempt, docs/features/admin-totp/spec.md):
+# make -C infra/k8s test-accounts ON=1|0 [ROTATE=1]. ON=1 enables them, ON=0 disables them and ends their sessions; nothing else
+# changes and both may run again. In prod they are enabled only during a window of measurement: ON=1 at its start, ON=0 at its
+# end, also after a measurement that was interrupted or failed; the consent to the window covers both. ROTATE=1 first sets the
+# password PANEL_TEST_PASSWORD of the Secret shop-secrets (after a new value was sealed and deployed) and asks for the word tak:
+# only after the consent of the user in the conversation that names the operation and the host. A test account missing or outside
+# the group panel-test-accounts: exit 3, nothing changed. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+test-accounts:
+	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
+# A panel session of the test account test-admin for the tools run from the host against the cluster (load/writes.sh with
+# API_URL, requests while profiling): make -C infra/k8s staff-token TOKEN_FILE=<file outside the repository>. Writes the session
+# (kc_login.py --json) with mode 0600; the password comes from the Secret shop-secrets by name, never on a command line or the
+# output. It needs the accounts enabled (test-accounts ON=1), so on the server it belongs to the window of a measurement and its
+# consent; ON=0 at the end of the window ends the session. Exit 1 when the login fails (nothing written), 2 for wrong arguments.
+# KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+staff-token:
+	TOKEN_FILE="$(TOKEN_FILE)" sh scripts/staff-token.sh
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
@@ -217,7 +238,8 @@ kubeconfig:
 
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
-# of the photo pool is left, the last log line of the newest job initialize), read over SSH:
+# of the photo pool is left, the last log line of the newest job initialize) and the test accounts of the panel (a WARNING when
+# one is enabled and no session holds ~/.shop-server-window), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
 status:
 	sh scripts/status.sh "$(HOST)"

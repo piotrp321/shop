@@ -322,11 +322,10 @@ keycloak:
   # The sender of that mail; empty: konto@<domain>.
   mailFrom: ""
   mailFromName: Worf
-  # TOTP at the login to the panel (realm backoffice), set by the job keycloak-config: required (the flow browser-otp:
-  # password and TOTP for every account) or, for tests and measurements only, conditional (the built-in flow browser:
-  # TOTP only for an account that has it set up; make -C infra/k8s otp-remove removes it from one account) or off (the
-  # OTP form of browser-otp disabled: the password only, also for an account with TOTP, whose credentials stay).
-  backofficeOtp: required
+  # Whether the test accounts of the panel (test-admin, test-support, test-warehouse, test-marketing: TOTP exempt, password
+  # PANEL_TEST_PASSWORD) are enabled when the job keycloak-config creates them; it never changes an existing one. prod: false,
+  # make -C infra/k8s test-accounts ON=1|0 enables them for a window of measurement (docs/features/admin-totp/spec.md).
+  testAccountsEnabled: true
 
 # The suspended CronJob load (docs/features/demo-scale/spec.md, "Cel make -C infra/k8s open"): its Jobs run load/smoke.js of k6 against
 # the services of the cluster (http://store:3000, http://api) once the demo data is generated, and the measurement of the load can use

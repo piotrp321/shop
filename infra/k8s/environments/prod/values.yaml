@@ -135,6 +135,9 @@ keycloak:
   javaHeap: -Xms512m -Xmx1g
   # E-mail verification, password reset and create-admin go out through Brevo.
   mail: brevo
+  # The test accounts of the panel have the role admin among them: on the public server they are enabled only for a window of
+  # measurement (make -C infra/k8s test-accounts ON=1|0).
+  testAccountsEnabled: false
 
 # Four replicas of store (the catalog): a replica renders on one event loop, so two saturate at 1.25 of the required load while the
 # node still has cores (the local 8 vCPU measurement of 2026-12-04: p95 1.7 s with two, 54 ms with four, the same CPU in total); one that

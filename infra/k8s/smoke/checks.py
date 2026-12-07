@@ -14,6 +14,13 @@ the host is involved. Usage: python - <command> [argument]
   place-order   <email>: places an order of one product as a guest with that address and prints its number (the last line)
   admin-absent  <login> <email>: no user <login> in backoffice and no e-mail to <email> (create-admin without `tak`)
   admin-mail    <login> <email>: the user of create-admin and its one e-mail with the actions in Mailpit
+  staff-login   <name>: test-admin logs in by the password alone (the login of the tools, /tmp/kc_login.py), its session kept as <name>
+  staff-not-logged-in <refused|setup>: the password login of test-admin is refused (disabled) or asks to set up TOTP
+  refresh       <name> <works|fails>: the renewal of the session <name>
+  totp-set      <true|false> <name>: the switch of the TOTP of the panel through the API, with the session <name>
+  totp-state    <REQUIRED|DISABLED> <name>: the flow of the panel, its switch in Keycloak and the API, the test accounts
+  exempt-role   <delete|default-add|default-remove>: the role totp-exempt removed, or added to or removed from the default roles
+  legacy-flow   the realm backoffice on browser-otp (a copy of browser) without browser-totp, as before this flow
 
 Every failed check raises with a message that says what was expected; the exit code is then not zero.
 """
@@ -338,8 +345,9 @@ def check_realms():
         status, _, _ = through_ingress(path, "auth")
         expect(status == 404, f"auth.{DOMAIN}{path} is not exposed (got {status})")
     token = admin_token()
-    for realm in ("shop", "backoffice"):
-        expect(admin_get(f"/{realm}/users", token) == [], f"the realm {realm} has no users (no demo accounts)")
+    expect(admin_get("/shop/users", token) == [], "the realm shop has no users (no demo accounts)")
+    logins = sorted(user["username"] for user in admin_get("/backoffice/users", token))
+    expect(logins == sorted(TEST_ACCOUNTS), f"the realm backoffice has the test accounts only, no demo accounts ({logins})")
     check_realm_settings(token)
     check_auth_bypasses()
 
@@ -572,6 +580,154 @@ def jwt_claims(token):
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
+# The panel's TOTP (docs/features/admin-totp/spec.md). The sessions of test-admin are files of this pod, so that one command logs
+# in and a later one (after a rerun of keycloak-config, make test-accounts, make otp-reset) tries to renew it.
+TEST_ACCOUNTS = ("test-admin", "test-support", "test-warehouse", "test-marketing")
+TOTP_FLOW = "browser-totp"
+EXEMPT = "totp-exempt"
+
+
+def kc_login_module():
+    """e2e/support/kc_login.py, the one login of the tools, which smoke.sh copies to /tmp of this pod."""
+    sys.path.insert(0, "/tmp")
+    import kc_login
+
+    return kc_login
+
+
+def staff_login():
+    """test-admin through the login of the panel (authorization code, the address of the panel as the redirect), by the
+    password of PANEL_TEST_PASSWORD, with the requests for auth.localhost sent to keycloak:8080, as the stage shop of measure
+    does. Returns ("session", <session>) or ("refused" | "setup" | "otp" | "error", <message>)."""
+    kc_login = kc_login_module()
+    try:
+        return "session", kc_login.staff_session(
+            f"http://auth.{DOMAIN}", f"http://admin.{DOMAIN}", "test-admin", os.environ["STAFF_PASSWORD"], KEYCLOAK
+        )
+    except kc_login.LoginError as error:
+        message = str(error)
+        if "asks for a TOTP code" in message:
+            return "otp", message
+        if "rejected the username or password" in message:
+            return "refused", message
+        if "did not return an authorization code" in message:
+            # After the password Keycloak shows a page with no TOTP code to enter: the setup of TOTP.
+            return "setup", message
+        return "error", message
+
+
+def session_file(name):
+    return f"/tmp/session-{name}.json"
+
+
+def check_staff_login(name):
+    """T3, T12: test-admin logs in by the password alone, its token has the role admin; the session is kept as <name>."""
+    outcome, session = staff_login()
+    expect(outcome == "session", f"test-admin logs in by the password alone ({outcome}: {session if outcome != 'session' else ''})")
+    roles = jwt_claims(session["access_token"]).get("realm_access", {}).get("roles", [])
+    expect("admin" in roles and EXEMPT in roles, f"the token of test-admin has the roles admin and {EXEMPT} ({roles})")
+    with open(session_file(name), "w") as file:
+        json.dump(session, file)
+
+
+def check_staff_not_logged_in(expected):
+    """refused: the account is disabled; setup: the account must set up TOTP after the password (not exempt)."""
+    outcome, message = staff_login()
+    expect(outcome == expected, f"the login of test-admin by the password ends with {expected} (got {outcome}: {message})")
+
+
+def check_refresh(name, expected):
+    """works: the session <name> is renewed; fails: Keycloak refuses to renew it (the session ended)."""
+    kc_login = kc_login_module()
+    with open(session_file(name)) as file:
+        session = json.load(file)
+    try:
+        kc_login.refresh(session, KEYCLOAK)
+        outcome = "works"
+    except kc_login.LoginError:
+        outcome = "fails"
+    expect(outcome == expected, f"the renewal of the session {name} of test-admin {expected} (it {outcome})")
+
+
+def panel_api(method, path, name, body=None):
+    with open(session_file(name)) as file:
+        token = json.load(file)["access_token"]
+    status, _, text = through_ingress(path, "api", method=method, body=body, headers={"Authorization": f"Bearer {token}"})
+    return status, text
+
+
+def check_totp_set(required, name):
+    """T1: the switch of "Ustawienia logowania" through the API, with the token of the session <name>."""
+    status, text = panel_api("PUT", "/api/v1/admin/settings/login", name, {"totpRequired": required})
+    expect(status == 200 and json.loads(text) == {"totpRequired": required}, f"the API sets totpRequired {required} ({status} {text[:200]})")
+
+
+def totp_form(token, alias):
+    """The requirement and the config of the TOTP form of the flow."""
+    executions = admin_get(f"/backoffice/authentication/flows/{urllib.parse.quote(alias)}/executions", token)
+    forms = [execution for execution in executions if execution.get("providerId") == "auth-conditional-otp-form"]
+    expect(len(forms) == 1, f"the flow {alias} has one TOTP form ({len(forms)})")
+    config = admin_get(f"/backoffice/authentication/config/{forms[0]['authenticationConfig']}", token)
+    return forms[0]["requirement"], config
+
+
+def check_totp_state(expected, name):
+    """T1, T5, T12: the flow of the panel pinned, no older flow, the switch in the state expected (REQUIRED or DISABLED) in Keycloak
+    and in the API (with the session <name>); the test accounts enabled in their group, each with totp-exempt given directly and
+    no TOTP."""
+    token = admin_token()
+    realm = admin_get("/backoffice", token)
+    expect(realm["browserFlow"] == TOTP_FLOW, f"the realm backoffice logs in through {TOTP_FLOW} ({realm['browserFlow']})")
+    aliases = sorted(flow["alias"] for flow in admin_get("/backoffice/authentication/flows", token))
+    older = [alias for alias in aliases if alias == "browser-otp" or (alias.startswith("browser-totp") and alias != TOTP_FLOW)]
+    expect(older == [], f"no older flow of the panel is left ({older})")
+    requirement, config = totp_form(token, TOTP_FLOW)
+    expect(requirement == expected, f"the TOTP form of {TOTP_FLOW} is {expected} ({requirement})")
+    expect(
+        config["alias"] == "totp-unless-exempt" and config["config"] == {"skipOtpRole": EXEMPT, "defaultOtpOutcome": "force"},
+        f"the TOTP form skips {EXEMPT} only and asks every other account ({config})",
+    )
+    status, text = panel_api("GET", "/api/v1/admin/settings/login", name)
+    expect(status == 200 and json.loads(text) == {"totpRequired": expected == "REQUIRED"}, f"the API reads the switch ({status} {text[:200]})")
+    group = admin_get("/backoffice/group-by-path/panel-test-accounts", token)
+    members = sorted(user["username"] for user in admin_get(f"/backoffice/groups/{group['id']}/members", token))
+    expect(members == sorted(TEST_ACCOUNTS), f"the group panel-test-accounts has the test accounts ({members})")
+    for login in TEST_ACCOUNTS:
+        user = backoffice_user(token, login)[0]
+        expect(user["enabled"], f"the test account {login} is enabled")
+        roles = [role["name"] for role in admin_get(f"/backoffice/users/{user['id']}/role-mappings/realm", token)]
+        expect(EXEMPT in roles and login.removeprefix("test-") in roles, f"{login} has {EXEMPT} and its role of the panel directly ({roles})")
+        types = [credential["type"] for credential in admin_get(f"/backoffice/users/{user['id']}/credentials", token)]
+        expect(types == ["password"], f"{login} has a password and no TOTP ({types})")
+
+
+def admin_send(method, path, token, body=None):
+    status, _, text = request(method, f"{KEYCLOAK}/admin/realms{path}", body=body, headers={"Authorization": f"Bearer {token}"})
+    expect(200 <= status < 300, f"Keycloak admin API {method} {path} ({status} {text[:200]})")
+
+
+def change_exempt_role(change):
+    """T5. delete: the role totp-exempt removed from the realm (the job creates it again); default-add / default-remove: the role
+    in the composite default-roles-backoffice (the job must refuse it)."""
+    token = admin_token()
+    if change == "delete":
+        admin_send("DELETE", f"/backoffice/roles/{EXEMPT}", token)
+        return
+    role = admin_get(f"/backoffice/roles/{EXEMPT}", token)
+    path = "/backoffice/roles/default-roles-backoffice/composites"
+    admin_send("POST" if change == "default-add" else "DELETE", path, token, [{"id": role["id"], "name": EXEMPT}])
+
+
+def legacy_flow():
+    """The realm as the job before this flow left it: logged in through browser-otp (a copy of the built-in browser), without
+    browser-totp."""
+    token = admin_token()
+    admin_send("POST", "/backoffice/authentication/flows/browser/copy", token, {"newName": "browser-otp"})
+    admin_send("PUT", "/backoffice", token, {"browserFlow": "browser-otp"})
+    flow = next(flow for flow in admin_get("/backoffice/authentication/flows", token) if flow["alias"] == TOTP_FLOW)
+    admin_send("DELETE", f"/backoffice/authentication/flows/{flow['id']}", token)
+
+
 def check_admin_mail(login, address):
     """The user create-admin made (role admin, no password) and its one e-mail through the SMTP set by keycloak-config."""
     token = admin_token()
@@ -747,6 +903,20 @@ def main():
         check_admin_absent(sys.argv[2], sys.argv[3])
     elif command == "admin-mail":
         check_admin_mail(sys.argv[2], sys.argv[3])
+    elif command == "staff-login":
+        check_staff_login(sys.argv[2])
+    elif command == "staff-not-logged-in":
+        check_staff_not_logged_in(sys.argv[2])
+    elif command == "refresh":
+        check_refresh(sys.argv[2], sys.argv[3])
+    elif command == "totp-set":
+        check_totp_set(sys.argv[2] == "true", sys.argv[3])
+    elif command == "totp-state":
+        check_totp_state(sys.argv[2], sys.argv[3])
+    elif command == "exempt-role":
+        change_exempt_role(sys.argv[2])
+    elif command == "legacy-flow":
+        legacy_flow()
     elif command == "compare":
         before = json.loads(sys.argv[2])
         after = snapshot()

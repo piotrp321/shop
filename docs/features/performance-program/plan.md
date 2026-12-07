@@ -27,7 +27,9 @@ w `docs/vision.md` i specyfikacjach funkcji.
 9. Wdrożenie i każde okno pomiarowe na worf.pl wymagają zgody właściciela w rozmowie; jedna zgoda na okno (host,
    czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. W oknie nocnym (23:00–10:00) sesja wdraża i otwiera
    okno pomiarowe sama (`docs/features/night-mode/spec.md`). Wdrożenie nie pociąga przebudowy indeksu, jeśli
-   zmiana jej nie wymaga.
+   zmiana jej nie wymaga. Konta testowe panelu (logowanie pomiarów i profilowania) sesja włącza na początku okna
+   (`test-accounts ON=1`) i wyłącza na końcu (`ON=0`), także po przerwanym albo nieudanym pomiarze; zgoda na okno to
+   obejmuje (`docs/features/admin-totp/spec.md`, „Konta testowe”).
 10. Celem jest wydajny i poprawnie działający sklep, nie platforma pomiarowa ani realizacja planu.
 
 ## Proces

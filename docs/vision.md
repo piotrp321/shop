@@ -88,7 +88,7 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 | Realm Keycloak | `shop` | `backoffice` |
 | Klient OIDC | `store` (Authorization Code + PKCE) | `admin` (Authorization Code + PKCE) |
 | Rejestracja | samodzielna, w sklepie | tylko zakładany przez administratora |
-| Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP) |
+| Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP); wyjątek konta i globalne wyłączenie ustawia administrator w panelu |
 | Sesja | długa (zapamiętaj mnie) | krótka, wygasa po bezczynności |
 | Role | brak (klient ma dostęp tylko do swoich danych) | `admin`, `support`, `warehouse`, `marketing` |
 | Usunięcie | samodzielnie w konsoli konta Keycloaka; dane osobowe zamówień anonimizowane po okresie przechowywania | dezaktywacja konta, historia działań zostaje |

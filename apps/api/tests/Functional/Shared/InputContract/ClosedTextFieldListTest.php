@@ -26,7 +26,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedTextFieldList::describedFields($documents);
-        self::assertCount(11, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
+        self::assertCount(12, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
         self::assertCount(65, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
         self::assertContains('POST /api/v1/orders, email', $described, 'a format outside the closed list is a text');
         self::assertNotContains('POST /api/v1/admin/discount-codes, startsAt', $described, 'date-time is outside the guard');
@@ -34,10 +34,10 @@ final class ClosedTextFieldListTest extends KernelTestCase
         self::assertNotContains('POST /api/v1/admin/products, mainCategoryId', $described, 'uuid is outside the guard');
 
         self::assertSame([], ClosedTextFieldList::violations($documents, TextRows::all(), TextFieldExceptions::all()));
-        // Each described text is covered once by a row or an exception: 55 rows of fields plus 21 excepted ones.
-        self::assertCount(55, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
+        // Each described text is covered once by a row or an exception: 56 rows of fields plus 21 excepted ones.
+        self::assertCount(56, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
         self::assertCount(21, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
-        self::assertCount(76, $described);
+        self::assertCount(77, $described);
     }
 
     public function testTheExceptionsAreTheTextsOutsideTheRuleOfTheSpec(): void

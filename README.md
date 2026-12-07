@@ -96,6 +96,8 @@ kodu QR).
 | `backoffice` | `support` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNON2XA4DPOJ2C2MBR` |
 | `backoffice` | `warehouse` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNO5QXEZLIN52XGZJR` |
 | `backoffice` | `marketing` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNNVQXE23FORUW4ZZR` |
+| `backoffice` | `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (konta testowe: wyjątek od TOTP) | `Konto-Testowe-1` | — |
+| `backoffice` | `totp-setup`, `totp-target` (E2E mechanizmu TOTP: bez TOTP i bez wyjątku) | `Konto-Testowe-1` | — |
 
 ## Komendy Makefile
 

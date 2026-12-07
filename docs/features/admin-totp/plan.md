@@ -19,10 +19,11 @@ bez osobnej zgody właściciela.
   i `browser` z dwoma `logout-all` i nieudanym pierwszym, naruszone niezmienniki, sekret klienta, błąd `kcadm`.
 - `with_secrets` kończy Joba błędem przy pozostałym `${…}`; sekret klienta w osobnym zestawie `shop.secretEnv` tylko
   dla Deploymentu `api` (test renderu).
-- `otp-reset` zamiast `otp-remove` (skrypt, Makefile, `ao-guard`, testy); krok runbooka dla błędu „przypięty
-  przepływ o złym kształcie”.
-- Lokalne stosy z istniejącym realmem: compose importuje tylko brakujący realm, więc E2E i API przed startem
-  sprawdzają przepływ `browser-totp` i proszą o `make keycloak-reset` jasnym komunikatem; wpis w opisie PR.
+- `otp-reset` zamiast `otp-remove` (skrypt, Makefile, testy); krok runbooka dla błędu „przypięty przepływ o złym
+  kształcie”.
+- Lokalne stosy z istniejącym realmem: compose importuje tylko brakujący realm, więc `make up` sprawdza przypięty
+  przepływ `browser-totp` (`make keycloak-realm-check`) i prosi o `make keycloak-reset` jasnym komunikatem; wpis
+  w opisie PR.
 - Smoke na k3d: T2–T7 przez `kcadm`, T5, migracja, ponowny Job, próba tokenu `offline_access`.
 - E2E `staff-totp`.
 - Dokumentacja: `docs/features/deploy/spec.md` (D9, tabela hostów, lista celów), `infra/k8s/README.md` (7. na nowo),
@@ -55,7 +56,7 @@ bez osobnej zgody właściciela.
 
 ## PR 4 – panel (T8, T9 w UI)
 
-- „Pracownicy” (lista, karta, sekcja „Logowanie dwuetapowe”), „Ustawienia” (przełącznik), uprawnienia
+- „Pracownicy” (lista, karta, sekcja „Logowanie dwuetapowe”), „Ustawienia logowania” (przełącznik), uprawnienia
   w `permissions.ts` i trasach, testy widoków (skill `admin-patterns`).
 - E2E zarządzania i przełącznika globalnego (szeregowo albo w smoke, `spec.md`).
 - Weryfikacja na działającym stosie (skille `qa` i `ui`), pomiar budżetu listy na liczbie kont z profilu worf.pl.
