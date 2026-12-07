@@ -345,6 +345,20 @@ zatwierdzenie z jednym magazynem: odczyt i zapis. Lokalnie to ułamek milisekund
 Host był obciążony innymi stosami (średnie obciążenie 5–7), więc wynik jest porównawczy: rząd wielkości narzutu, nie
 budżet. Zatwierdzenie nie jest gorącą ścieżką sklepu: wykonuje je pracownik przy wysyłce.
 
+**Odczyty wierszy magazynów przy 3 magazynach na wariant, 2026-12-07.** Ten sam stos `perf-server`, w transakcji
+wycofanej na końcu: schemat migracji, 101 magazynów i najgorszy przypadek generatora, czyli każdy wariant ze stanem
+w 3 magazynach (83,28 mln wierszy; wstawienie trwało 37 min pod obciążeniem hosta ok. 10–12, więc nie jest to czas
+migracji), potem `ANALYZE` i 10 losowych wariantów ze stanem. `EXPLAIN (ANALYZE, BUFFERS)`:
+
+| Odczyt | Plan | Czas |
+|---|---|---|
+| wiersze magazynów 10 wariantów (zatwierdzenie pod blokadą i plan pobrania R5) | `Index Scan` po PK `inventory_warehouse_stock`, 10 wyszukiwań, 30 wierszy | 1,0 ms (35 stron z dysku) |
+| magazyny jednego wariantu (S5) | `Index Scan` po PK, 3 wiersze | 0,02 ms |
+| strona historii z magazynem (S6) | `Index Scan` indeksu ruchów wariantu, złączenie ze 101 magazynami | 0,3 ms |
+
+Żaden odczyt nie skanuje tabeli wierszy magazynów, a koszt rośnie z liczbą wierszy wariantu (najwyżej 3 w danych demo),
+nie z rozmiarem tabeli. Wynik porównawczy (obciążony host).
+
 ### Gorące ścieżki
 
 - **Odczyty sklepu** (`GetStockLevels`, oferta, indeks), rezerwacja w `PlaceOrder` i zwolnienie (anulowanie,
