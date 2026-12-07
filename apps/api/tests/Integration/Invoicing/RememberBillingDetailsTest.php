@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Invoicing;
 
+use App\Invoicing\Application\Command\ChangeBillingDetails;
+use App\Invoicing\Application\Query\BillingDetailsView;
 use App\Invoicing\Domain\BillingProfile;
 use App\Invoicing\Domain\BillingProfileRepository;
 use App\Invoicing\Infrastructure\Messaging\RememberBillingDetailsOnPlacement;
@@ -11,6 +13,8 @@ use App\Ordering\Application\Event\OrderPlaced;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
  * The remembered billing details (docs/features/invoicing/spec.md, F4) from OrderPlaced on shop_test, rolled back after
@@ -75,6 +79,20 @@ final class RememberBillingDetailsTest extends KernelTestCase
         $this->profiles()->remember(self::CUSTOMER, BillingProfile::stored('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:00+00'));
         $this->placed($orderId);
         self::assertSame('Ewa Konto', $this->profiles()->find(self::CUSTOMER)?->name);
+    }
+
+    public function testTheAnswerOfAChangeInTheAccountIsTheStoredSetNotTheRequest(): void
+    {
+        // A write of a later moment (a concurrent change) wins over this change, so the answer shows the stored set.
+        $this->profiles()->remember(self::CUSTOMER, BillingProfile::stored('person', 'Ewa Później', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('+1 hour'));
+
+        $bus = self::getContainer()->get('command.bus');
+        \assert($bus instanceof MessageBusInterface);
+        $view = $bus->dispatch(new ChangeBillingDetails(self::CUSTOMER, 'company', 'Firma Żółw sp. z o.o.', '5260250274', 'Długa 2', '00-951', 'Kraków'))->last(HandledStamp::class)?->getResult();
+
+        self::assertInstanceOf(BillingDetailsView::class, $view);
+        self::assertSame('Ewa Później', $this->profiles()->find(self::CUSTOMER)?->name);
+        self::assertSame('Ewa Później', $view->name);
     }
 
     public function testAGuestAnOrderWithoutOtherDetailsAnOrderWithRemovedDataAndAnUnknownOneRememberNothing(): void
