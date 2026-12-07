@@ -311,7 +311,7 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
               data-testid="import-type"
               class="font-bold text-heading"
             >{{ importTypeLabel(row.type) }}</span>
-            <span class="text-xs break-words text-muted-foreground">{{ row.fileName }}</span>
+            <span class="text-xs wrap-anywhere text-muted-foreground">{{ row.fileName }}</span>
           </div>
         </template>
         <template #cell-author="{ row }">
@@ -336,7 +336,7 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
             <span
               v-if="row.error"
               data-testid="import-error"
-              class="text-xs break-words text-status-danger"
+              class="text-xs whitespace-normal wrap-anywhere text-status-danger"
             >{{ row.error }}</span>
           </div>
         </template>
