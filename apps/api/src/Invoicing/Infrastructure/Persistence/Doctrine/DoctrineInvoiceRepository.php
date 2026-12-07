@@ -18,6 +18,7 @@ use App\Invoicing\Domain\RateSummary;
 use App\Invoicing\Domain\Seller;
 use App\Invoicing\Infrastructure\Persistence\Doctrine\Record\InvoiceRecord;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 /**
  * Maps the documents to their records. The next number of a series is the highest stored one plus one, read under the
@@ -84,8 +85,18 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
 
     public function ofOrder(string $orderId): array
     {
+        // Read under the lock of the order: a document loaded earlier in this unit of work takes the stored state.
         /** @var list<InvoiceRecord> $records */
-        $records = $this->entityManager->getRepository(InvoiceRecord::class)->findBy(['orderId' => $orderId], ['issuedAt' => 'ASC', 'id' => 'ASC']);
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('invoice')
+            ->from(InvoiceRecord::class, 'invoice')
+            ->where('invoice.orderId = :orderId')
+            ->setParameter('orderId', $orderId)
+            ->orderBy('invoice.issuedAt', 'ASC')
+            ->addOrderBy('invoice.id', 'ASC')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
 
         return array_map(self::toDomain(...), $records);
     }

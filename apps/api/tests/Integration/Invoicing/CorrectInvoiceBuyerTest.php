@@ -13,6 +13,7 @@ use App\Invoicing\Domain\InvoiceModifiedConcurrently;
 use App\Invoicing\Domain\InvoiceNotCurrent;
 use App\Invoicing\Domain\InvoiceNotFound;
 use App\Invoicing\Domain\InvoiceNumber;
+use App\Invoicing\Domain\InvoiceRepository;
 use App\Ordering\Domain\InvalidBillingDetails;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -91,6 +92,18 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         self::assertCount(0, array_filter($this->documents($orderId), static fn (array $document): bool => 'zero' === $document['correction_kind']));
     }
 
+    public function testTheDocumentsAreReadFromTheDatabaseUnderTheLock(): void
+    {
+        $orderId = $this->invoicedOrder();
+        $invoice = $this->documents($orderId)[0];
+        $repository = self::getContainer()->get(InvoiceRepository::class);
+        self::assertInstanceOf(InvoiceRepository::class, $repository);
+        $repository->ofOrder($orderId);
+        $this->connection()->executeStatement('UPDATE invoicing_invoice SET version = 2 WHERE order_id = ?', [$orderId]);
+
+        $this->expectInner(InvoiceModifiedConcurrently::class, fn () => $this->correct($invoice['id'], 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa'));
+    }
+
     public function testRemovedDataAreNotCorrected(): void
     {
         $orderId = InvoicingFixture::shippedOrder($this->connection(), personalDataRemoved: true);
@@ -121,10 +134,12 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
     {
         try {
             $action();
-            self::fail(\sprintf('Expected %s.', $expected));
         } catch (\Throwable $failed) {
             self::assertInstanceOf($expected, $failed instanceof HandlerFailedException ? $failed->getPrevious() : $failed);
+
+            return;
         }
+        self::fail(\sprintf('Expected %s.', $expected));
     }
 
     /**
