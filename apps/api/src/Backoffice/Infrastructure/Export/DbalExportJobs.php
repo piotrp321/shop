@@ -47,7 +47,8 @@ final readonly class DbalExportJobs implements ExportJobs
 
     public function storageUsed(): int
     {
-        return self::int($this->connection->fetchOne('SELECT coalesce(sum(size), 0) FROM backoffice_export'));
+        // A failed or cancelled job has its upload aborted and its object deleted: its written size takes no room.
+        return self::int($this->connection->fetchOne("SELECT coalesce(sum(size), 0) FROM backoffice_export WHERE status IN ('pending', 'running', 'completed')"));
     }
 
     public function create(string $id, string $type, string $staffId, string $staffName, array $filters, array $filterLabels, string $fileName, \DateTimeImmutable $createdAt, \DateTimeImmutable $expiresAt): void

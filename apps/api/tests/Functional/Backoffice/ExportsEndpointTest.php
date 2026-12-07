@@ -128,6 +128,18 @@ final class ExportsEndpointTest extends WebTestCase
         self::assertSame('Brak miejsca na nowe eksporty. Usuń stare pliki eksportów i spróbuj ponownie.', $problem['detail']);
     }
 
+    public function testTheWrittenPartOfAFailedOrCancelledExportDoesNotTakeRoom(): void
+    {
+        $id = $this->completed(['count' => '1']);
+        $this->connection()->executeStatement("UPDATE backoffice_export SET size = 21474836480, status = 'failed' WHERE id = ?", [$id]);
+        $other = $this->completed(['count' => '1']);
+        $this->connection()->executeStatement("UPDATE backoffice_export SET size = 21474836480, status = 'cancelled' WHERE id = ?", [$other]);
+
+        $this->send('POST', self::PATH, ['type' => NumbersExportSource::TYPE, 'filters' => ['count' => '1']]);
+
+        self::assertResponseStatusCodeSame(202);
+    }
+
     public function testACompletedExportIsDownloadedByASignedAddressAndTheDownloadIsAudited(): void
     {
         $id = $this->completed(['count' => '3']);

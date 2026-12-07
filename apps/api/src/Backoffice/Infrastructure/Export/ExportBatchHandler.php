@@ -117,6 +117,15 @@ final readonly class ExportBatchHandler
         $totalRows = $claim->rows + $rows;
         $size = $claim->size + $bytes;
         if ($page->ended) {
+            // Completing the upload cannot be undone: only the copy that still holds the lease does it.
+            $state = $this->jobs->renew($id, $claim->token, $this->leaseSeconds);
+            if (LeaseState::Held !== $state) {
+                if (LeaseState::Cancelled === $state) {
+                    $this->cleanUp($id, $source, $uploadId, $cursor);
+                }
+
+                return;
+            }
             $this->files->complete($id, $uploadId, $parts);
             $state = $this->jobs->complete($id, $claim->token, $parts, $totalRows, $size);
             $source->close($cursor);
