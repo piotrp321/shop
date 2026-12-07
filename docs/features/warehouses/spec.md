@@ -128,7 +128,8 @@ Poza zakresem (dopiero osobna potrzeba):
 
 **D7. Dane demo**
 - *Rekomendacja, generator:* 100 magazynów (`MAG-001`…`MAG-100`, nazwy miast, priorytety 1–100). Wariant ze stanem
-  leży w 1 (60%), 2 (30%) albo 3 (10%) magazynach. Na profilu `server` to ok. 42 mln wierszy i ok. 5,6 GB.
+  leży w 1 (60%), 2 (30%) albo 3 (10%) magazynach. Na profilu `server` to ok. 42 mln wierszy i ok. 6,2 GB z indeksami; przyrost szczytu dysku generatora
+  od magazynów to ok. 18,4 GB (`docs/features/demo-data/spec.md`, „Przyrost od magazynów”).
 - *Rekomendacja, seed (`make seed`):* 3 magazyny, kilka produktów w dwóch.
 - Generowanie na worf.pl tylko po osobnej zgodzie (`make -C infra/k8s generate`).
 - *Odrzucone:* każdy wariant we wszystkich 100 magazynach. To ok. 3 mld wierszy i nie mieści się na serwerze.
@@ -228,7 +229,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 |---|---|---|
 | G1 | Migracja `Version20261206150000AddWarehouses` zakłada tabele magazynów i wierszy stanu, „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID) i kolumnę `warehouse_id` (null) w ruchach, bez przepisywania tabeli. Istniejących stanów nie przenosi. | testy na bazie po migracjach (`WarehousesEndpointTest`) |
 | G2 | Po wdrożeniu dane są odtwarzane (`generate` na serwerze, `make seed` lokalnie). Do tego czasu warianty ze stanem sprzed migracji nie mają wierszy magazynów, więc ich przyjęcie, korekta i wysyłka dają 500 strażnika (S1), a rezerwacja i zwolnienie działają (S8). Mechanizmu naprawy starych danych nie ma. | opis wdrożenia w PR |
-| G3 | Przed odtworzeniem danych wolne miejsce na worf.pl jest sprawdzone w Grafanie: wiersze magazynów generatora `server` to ok. 5,6 GB („Rozmiar”), zapas ≥ 10 GB. | kontrola przed odtworzeniem |
+| G3 | `diskPeakGb` profili generatora obejmuje przyrost od magazynów (`server` +18,4 GB, razem 149 GB), więc `generate` odmawia startu przy wolnym miejscu (z tym, co zwalnia reset) poniżej 1,1 × `diskPeakGb` (`server` 163,9 GB). Przed odtworzeniem wolne miejsce na worf.pl jest sprawdzone w Grafanie. | `ProfilesTest`, kontrola przed odtworzeniem |
 
 ### Panel
 
@@ -296,14 +297,15 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 - **Warunki:** PostgreSQL 18.7 (obraz projektu), 1 mln wierszy z dwoma losowymi UUID i dwiema kolumnami `int`. Zmierzony
   układ: wariant A z D3, czyli z `reserved`.
-- **Wynik:** 65 MB tabela + 63 MB PK = **134 MB na 1 mln wierszy**. Wariant B (bez `reserved`) jest najwyżej taki sam.
+- **Wynik:** 65 MB tabela + 63 MB PK = **134 MB na 1 mln wierszy**. Wariant B (bez `reserved`) jest najwyżej taki sam;
+  z indeksem `warehouse_id` 147 MB (pomiar 2026-12-07, `docs/features/demo-data/spec.md`, „Przyrost od magazynów”).
 - **`smallint` zamiast UUID magazynu:** 113 MB. Oszczędność 16% nie jest warta innego typu identyfikatora niż w całym
   projekcie.
 - Wynik rośnie liniowo z liczbą wierszy:
 
 | Dane | Wiersze magazynów | Rozmiar |
 |---|---|---|
-| generator `server` z D7 (średnio 1,5 magazynu na wariant ze stanem) | ok. 42 mln | ok. 5,6 GB |
+| generator `server` z D7 (średnio 1,5 magazynu na wariant ze stanem) | ok. 42 mln | ok. 6,2 GB |
 
 ### Pomiary
 
