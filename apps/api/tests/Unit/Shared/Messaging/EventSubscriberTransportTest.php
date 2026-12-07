@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Messaging;
 
 use App\Invoicing\Application\EventHandler\SendInvoice;
+use App\Invoicing\Infrastructure\Messaging\CorrectInvoiceOnReturn;
 use App\Invoicing\Infrastructure\Messaging\IssueInvoiceOnShipment;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
@@ -26,6 +27,7 @@ use Symfony\Component\Yaml\Yaml;
 final class EventSubscriberTransportTest extends TestCase
 {
     private const array NOTIFICATIONS = [
+        CorrectInvoiceOnReturn::class,
         IssueInvoiceOnShipment::class,
         SendInvoice::class,
         SendOrderCancelled::class,

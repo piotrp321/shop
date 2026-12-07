@@ -111,6 +111,21 @@ final class OrderPartialReturnTest extends TestCase
         $order->registerReturn(self::staff(), 'Zwrot', new \DateTimeImmutable(self::RETURNED_AT), [self::quantity(self::SHOES, $returned)]);
 
         self::assertSame($refund, $order->refund()?->amount()->amount());
+        self::assertSame($refund, $order->returnedGrossOf($order->lines()[0]), 'the refund of the line is the one of the order');
+    }
+
+    public function testTheRefundIsTheReturnedGrossOfTheLinesAndTheDeliveryOnlyWithEverything(): void
+    {
+        $partly = self::delivered(OrderExamples::paidDelivery());
+        $partly->registerReturn(self::staff(), 'Jedna para', new \DateTimeImmutable(self::RETURNED_AT), [self::quantity(self::SHOES, 1)]);
+        $fully = self::delivered(OrderExamples::paidDelivery());
+        $fully->registerReturn(self::staff(), 'Wszystko', new \DateTimeImmutable(self::RETURNED_AT));
+
+        self::assertSame([12_300, 0], array_map($partly->returnedGrossOf(...), $partly->lines()));
+        self::assertFalse($partly->isDeliveryReturned());
+        self::assertSame(array_map(static fn (OrderLine $line): int => $line->lineGross()->amount(), $fully->lines()), array_map($fully->returnedGrossOf(...), $fully->lines()));
+        self::assertTrue($fully->isDeliveryReturned());
+        self::assertFalse(self::delivered(OrderExamples::paidDelivery())->isDeliveryReturned());
     }
 
     public function testTheRefundOfAReturnIsQuotedBeforeItIsRegistered(): void

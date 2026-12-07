@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace App\Invoicing\Application\Command;
 
+use App\Invoicing\Application\InvoiceIssuance;
 use App\Invoicing\Application\Port\Clock;
 use App\Invoicing\Application\Port\InvoicedOrders;
 use App\Invoicing\Application\Port\InvoiceLocks;
 use App\Invoicing\Application\Port\InvoicingSettings;
-use App\Invoicing\Application\Port\VatBreakdowns;
-use App\Invoicing\Domain\Invoice;
-use App\Invoicing\Domain\InvoiceId;
-use App\Invoicing\Domain\InvoiceKind;
-use App\Invoicing\Domain\InvoiceLine;
-use App\Invoicing\Domain\InvoiceNumber;
 use App\Invoicing\Domain\InvoiceRepository;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -32,7 +27,7 @@ final readonly class IssueInvoiceForOrderHandler
         private InvoicedOrders $orders,
         private InvoiceRepository $invoices,
         private InvoicingSettings $settings,
-        private VatBreakdowns $breakdowns,
+        private InvoiceIssuance $issuance,
         private DomainEventPublisher $events,
         private Clock $clock,
     ) {
@@ -50,27 +45,8 @@ final readonly class IssueInvoiceForOrderHandler
         if (null === $order || null === $order->shippedAt || [] !== $this->invoices->ofOrder($orderId)) {
             return;
         }
-        $settings = $this->settings->forIssue();
-        $rates = $this->breakdowns->summarize(InvoiceLine::grossByRate($order->lines));
-        $now = $this->clock->now();
-        $series = InvoiceNumber::seriesOf(InvoiceKind::Vat, $now);
-        $this->locks->lockSeries([$series]);
 
-        $invoice = Invoice::issue(
-            InvoiceId::fromString(Uuid::v7()->toRfc4122()),
-            InvoiceNumber::of($series, $this->invoices->nextSequence($series)),
-            $order->reference,
-            $settings->seller,
-            $order->buyer(),
-            $order->email,
-            $order->lines,
-            $rates,
-            $order->shippedAt,
-            $order->paidAt,
-            $settings->ksefEnabled,
-            $now,
-        );
-        $this->invoices->add($invoice);
+        $invoice = $this->issuance->issue($order, $order->shippedAt, $this->settings->forIssue(), $this->clock->now());
         $this->events->publish(...$invoice->releaseEvents());
     }
 }

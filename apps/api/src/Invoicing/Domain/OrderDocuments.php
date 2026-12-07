@@ -34,6 +34,26 @@ final readonly class OrderDocuments
         return null;
     }
 
+    /**
+     * The buyer a new correction of the current invoice goes to: the one of its last correction of the buyer's data,
+     * else its own; none without a current invoice.
+     */
+    public function currentBuyer(): ?Buyer
+    {
+        $current = $this->current();
+        if (null === $current) {
+            return null;
+        }
+        $buyer = $current->buyer();
+        foreach ($this->documents as $document) {
+            if (CorrectionKind::Buyer === $document->correctionKind() && null !== $document->correctedInvoiceId() && $document->correctedInvoiceId()->equals($current->id())) {
+                $buyer = $document->buyer();
+            }
+        }
+
+        return $buyer;
+    }
+
     public function hasReturnCorrection(): bool
     {
         foreach ($this->documents as $document) {

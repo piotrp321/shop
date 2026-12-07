@@ -19,6 +19,7 @@ final class Invoice
     private const string TIME_ZONE = 'Europe/Warsaw';
     private const string BUYER_REASON = 'Korekta danych nabywcy';
     private const string ZERO_REASON = 'Zmiana NIP nabywcy';
+    private const string RETURN_REASON = 'Zwrot towaru';
 
     /** @var list<DomainEvent> */
     private array $events = [];
@@ -141,6 +142,90 @@ final class Invoice
             $this->buyer,
             array_map(static fn (InvoiceLine $line): InvoiceLine => $line->negated(), $this->lines),
             array_map(static fn (RateSummary $rate): RateSummary => new RateSummary($rate->rateBp, -$rate->gross, -$rate->net, -$rate->vat), $this->rates),
+            $issuedAt,
+            $ksef,
+        );
+    }
+
+    /**
+     * The gross of each rate of the returned lines that stays on this invoice after the return: what the VAT after the
+     * return is computed from (D7).
+     *
+     * @param list<InvoiceLine> $returned the returned pieces as positive lines, with the delivery when it comes back
+     *
+     * @return array<int, int> gross by rate, in the order the rates first appear in the returned lines
+     *
+     * @throws InvalidInvoice when a rate is not on this invoice or more of it comes back than it has
+     */
+    public function grossAfterReturn(array $returned): array
+    {
+        $before = [];
+        foreach ($this->rates as $rate) {
+            $before[$rate->rateBp] = $rate->gross;
+        }
+        $after = [];
+        foreach (InvoiceLine::grossByRate($returned) as $rateBp => $gross) {
+            if (!isset($before[$rateBp]) || $gross > $before[$rateBp]) {
+                throw new InvalidInvoice('A return takes back at most the gross of a rate of the invoice.');
+            }
+            $after[$rateBp] = $before[$rateBp] - $gross;
+        }
+
+        return $after;
+    }
+
+    /**
+     * The correction of the return of an order (D7): the returned lines with the opposite sign, the sum minus the
+     * refund of the order to the grosz, and per rate the VAT after the return less the VAT of this invoice, so this
+     * invoice and the correction together are one computation from the gross that stays. Also for an invoice whose
+     * personal data are removed: every return gets its correction.
+     *
+     * @param list<InvoiceLine> $returned the returned pieces as positive lines, with the delivery when it comes back
+     * @param list<RateSummary> $after    the sums of the rates of the returned lines after the return (grossAfterReturn())
+     *
+     * @throws InvalidInvoice when this is no invoice, nothing comes back, the sums after do not follow the returned
+     *                        lines or the correction is not minus the refund
+     */
+    public function correctReturn(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, array $returned, array $after, int $refund, \DateTimeImmutable $issuedAt, bool $ksef): self
+    {
+        if (InvoiceKind::Vat !== $this->kind) {
+            throw new InvalidInvoice('Only an invoice is corrected.');
+        }
+        if (!str_starts_with($number->series(), InvoiceKind::Correction->prefix().'/')) {
+            throw new InvalidInvoice('A correction is numbered in a series of corrections.');
+        }
+        if ([] === $returned) {
+            throw new InvalidInvoice('A correction of a return has the returned lines.');
+        }
+        $grossAfter = $this->grossAfterReturn($returned);
+        $given = [];
+        foreach ($after as $rate) {
+            $given[$rate->rateBp] = $rate;
+        }
+        if (array_map(static fn (RateSummary $rate): int => $rate->gross, $given) != $grossAfter || \count($given) !== \count($after)) {
+            throw new InvalidInvoice('The sums after a return are the gross that stays of each returned rate.');
+        }
+        $vatBefore = [];
+        foreach ($this->rates as $rate) {
+            $vatBefore[$rate->rateBp] = $rate->vat;
+        }
+        $rates = [];
+        foreach (InvoiceLine::grossByRate($returned) as $rateBp => $gross) {
+            $vat = $given[$rateBp]->vat - $vatBefore[$rateBp];
+            $rates[] = new RateSummary($rateBp, -$gross, -$gross - $vat, $vat);
+        }
+        if (self::sum($rates, 'gross') !== -$refund) {
+            throw new InvalidInvoice('A correction of a return is minus its refund.');
+        }
+
+        return $this->correction(
+            $id,
+            $number,
+            CorrectionKind::Return,
+            self::RETURN_REASON,
+            $buyer,
+            array_map(static fn (InvoiceLine $line): InvoiceLine => $line->negated(), $returned),
+            $rates,
             $issuedAt,
             $ksef,
         );

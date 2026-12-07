@@ -8,7 +8,8 @@ namespace App\Ordering\Application\Query;
  * An order as Invoicing copies it: amounts in grosze, rates in basis points, moments as stored. The status is the one
  * of the panel (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`). After the retention
  * (personalDataRemoved) the contact, the address and the billing details are gone: email is null, the names and the
- * address are empty and billing is null.
+ * address are empty and billing is null. After a return refundGross is the refund of the order (the returned gross of
+ * the lines and the delivery when deliveryReturned), null for an order without a return.
  */
 final readonly class OrderForInvoice
 {
@@ -39,6 +40,8 @@ final readonly class OrderForInvoice
         public array $deliveryShares,
         public int $totalGross,
         public string $currency,
+        public bool $deliveryReturned,
+        public ?int $refundGross,
     ) {
     }
 }

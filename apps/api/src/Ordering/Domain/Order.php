@@ -390,11 +390,8 @@ final class Order
         $everything = true;
         foreach ($this->lines as $line) {
             $pieces = $returned[$line->variantId()->toString()] ?? 0;
-            $ordered = $line->quantity();
-            $gross = $line->lineGross()->amount();
-            // Half up for non-negative amounts: floor(gross × pieces / ordered + 1/2), in integers.
-            $refund = $refund->add(Money::of(intdiv(2 * $gross * $pieces + $ordered, 2 * $ordered), $refund->currency()));
-            $everything = $everything && $pieces === $ordered;
+            $refund = $refund->add(Money::of(self::refundOf($line, $pieces), $refund->currency()));
+            $everything = $everything && $pieces === $line->quantity();
         }
         if ($everything && null !== $this->delivery) {
             $refund = $refund->add($this->delivery->gross());
@@ -643,6 +640,22 @@ final class Order
     }
 
     /**
+     * The part of the refund for the returned pieces of the line (returnRefund()); 0 for an order not returned.
+     */
+    public function returnedGrossOf(OrderLine $line): int
+    {
+        return self::refundOf($line, $this->returnedQuantityOf($line->variantId()));
+    }
+
+    /**
+     * Whether the refund includes the delivery: the order has one and every piece came back.
+     */
+    public function isDeliveryReturned(): bool
+    {
+        return null !== $this->delivery && $this->isReturnedInFull();
+    }
+
+    /**
      * Whether every piece of every line came back.
      */
     public function isReturnedInFull(): bool
@@ -699,6 +712,17 @@ final class Order
                 throw new InvalidOrder('A share of the delivery is at the VAT rate of a line of the order.');
             }
         }
+    }
+
+    /**
+     * The refund of these returned pieces of the line: its gross after the discount × pieces / ordered, rounded half up.
+     */
+    private static function refundOf(OrderLine $line, int $pieces): int
+    {
+        $ordered = $line->quantity();
+
+        // Half up for non-negative amounts: floor(gross × pieces / ordered + 1/2), in integers.
+        return intdiv(2 * $line->lineGross()->amount() * $pieces + $ordered, 2 * $ordered);
     }
 
     /**
