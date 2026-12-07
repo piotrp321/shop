@@ -8,9 +8,9 @@ import DeliveryMethodsView from "@/views/DeliveryMethodsView.vue";
 
 type Method = components["schemas"]["DeliveryMethodResponse"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const METHODS = "/api/v1/admin/delivery-methods";
 
@@ -42,6 +42,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"]) {
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/delivery", name: "delivery", component: empty },
       { path: "/delivery/new", name: "delivery-method-new", component: empty },
       { path: "/delivery/:id", name: "delivery-method", component: empty },
@@ -60,6 +61,8 @@ describe("DeliveryMethodsView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
   });
 
   afterEach(() => {
@@ -188,5 +191,25 @@ describe("DeliveryMethodsView", () => {
     expect(wrapper.get("[data-testid=delivery-error]").text()).toBe("Nie masz dostępu do metod dostawy.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=active-count]").exists()).toBe(false);
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"]] as const)("starts for the %s an export of the whole list, without filters", async (role) => {
+      serve([method("Kurier")]);
+      wrapper = await mountView([role]);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "delivery_methods", filters: {} } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+    });
+
+    it.each([[["support"]], [["marketing"]], [["warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+      serve([method("Kurier")]);
+      wrapper = await mountView(roles);
+
+      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    });
   });
 });
