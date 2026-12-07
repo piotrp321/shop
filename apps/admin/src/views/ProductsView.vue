@@ -5,6 +5,7 @@ import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -195,10 +196,9 @@ async function clearFilters() {
         </template>
         <template #actions>
           <CsvExportButton
-            v-if="!forbidden"
-            :download="list.exportCsv"
-            file-name="produkty.csv"
-            :total="total"
+            v-if="canExport(auth.staff, 'products') && !forbidden"
+            type="products"
+            :filters="list.exportFilters"
           />
           <Button
             v-if="canAdd"

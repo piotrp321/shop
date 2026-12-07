@@ -1,12 +1,10 @@
 # CSV-TRANSFER: asynchroniczny eksport i import CSV w panelu
 
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
-Wymagania właściciela z 2026-12-07 zastępują wcześniejsze ustalenia CSV. Dotyczy to synchronicznego eksportu
-z limitem 10 000 wierszy (`docs/features/product-csv/spec.md`, E1–E7, i `docs/features/admin-tools/spec.md`, X1–X5)
-oraz propozycji importu D1–D5 z 2026-12-06.
-
-Do czasu wdrożenia ta specyfikacja opisuje stan docelowy. Po wdrożeniu zastępuje część eksportową tamtych
-specyfikacji: `product-csv/spec.md` zostaje usunięta, a `admin-tools/spec.md` zachowuje tylko notatki.
+Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
+D1–D5 z 2026-12-06. Eksport produktów, cen, stanów i zamówień działa według tej specyfikacji; wymagania pozostałych
+gridów i importu są stanem docelowym etapów z `plan.md`. Wspólny format pliku (F1–F4) opisuje
+`docs/features/product-csv/spec.md` do etapu 8, który przenosi go tutaj.
 
 Zakres:
 - `apps/api` (Shared, Backoffice i porty modułów z gridami);
@@ -39,15 +37,10 @@ Plan prac: `plan.md`.
 - usuwanie produktów i wariantów importem;
 - import innych danych niż produkty, ceny i stany.
 
-## Stan obecny (sprawdzony w kodzie)
+## Kontekst (sprawdzony w kodzie)
 
-- **Eksport synchroniczny.** `CsvDownload::of` (`Shared/UI/Http/Csv`) buduje cały plik w żądaniu, do 10 000 wierszy
-  (`LIMIT`).
-  - Używają go: `ExportProductsController`, `ExportPricesController`, `ExportStockController`
-    i `ExportOrdersController`.
-  - Panel wywołuje eksport przyciskiem `CsvExportButton`.
-  - Format pliku (UTF-8 z BOM, `;`, CRLF, ochrona przed formułami) jest w `CsvFormat`, a strumieniowy odczyt z numerami
-    wierszy w `CsvFile`. Obie klasy zostają jako jeden mechanizm formatu (reguły F1–F4 niżej).
+- **Format pliku.** UTF-8 z BOM, `;`, CRLF i ochrona przed formułami są w `CsvFormat`, a strumieniowy odczyt
+  z numerami wierszy w `CsvFile`: jeden mechanizm formatu (reguły F1–F4 niżej).
 - **Transport `jobs`.** Ma go tylko łańcuch reindeksacji kategorii (`ReindexCategoryBatch`, partie po 500 produktów,
   zdarzenie rzadkie).
   - Konsumuje go `worker-jobs` (W1: osobny Deployment, prod 2 repliki, lokalnie 1), osobno od `worker-payments`
@@ -59,12 +52,13 @@ Plan prac: `plan.md`.
   - API używa `app.s3_client` (AsyncAws) i Flysystem (`product_images.storage`, `sitemap.storage`).
   - Buckety zakłada `garage-init`, w compose przez `infra/garage/init.sh`, w chartcie przez `files/garage-init.sh`
     (warianty `-test`).
-  - Nie ma pobierania obiektów przez API, adresów podpisanych ani retencji obiektów. Obraz to `dxflrs/garage:v2.4.0`.
+  - Pliki eksportów leżą w buckecie `exports` i wychodzą tylko adresem podpisanym (`app.s3_public_presigner`, host
+    `files.<domena>`, S1–S5). Obraz to `dxflrs/garage:v2.4.0`.
 - **Uprawnienia.**
   - Role `admin`, `support`, `warehouse` i `marketing` pochodzą z realmu `backoffice` i nie mają grup.
   - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
-  - `EXPORT_ORDERS` to `admin` i `support`. Eksport cen i stanów nie ma dziś osobnego atrybutu.
+  - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK` i `EXPORT_ORDERS` (U1, U2).
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -121,16 +115,19 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 
 | Grid (`type`) | Źródło i klucz partii | Kolumny |
 |---|---|---|
-| Produkty (`products`) | ES, PIT, `id` | jak I5 (z `kod_produktu` i `slug`), wiersz na wariant |
+| Produkty (`products`) | ES, PIT, `id`; pola produktów i wariantów z bazy partią | `kod_produktu;slug;nazwa;marka;krotki_opis;opis;status;klasa_podatkowa;kategoria_glowna;kategorie_dodatkowe;parametr_1_nazwa;parametr_1_wartosc;…;parametr_30_nazwa;parametr_30_wartosc;os_1;wartosc_1;os_2;wartosc_2;sku;ean;id_produktu;id_wariantu` (I5), wiersz na wariant; produkt bez wariantów to jeden wiersz z pustymi kolumnami wariantu |
 | Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu | `sku;produkt;wariant;cena_brutto;id_wariantu` |
-| Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
-| Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`) | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
+| Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu, bez granicy czasu (rekordy stanów nie mają chwili utworzenia) | `sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu` (sumy magazynów, `warehouses/spec.md`, D5) |
+| Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`); z filtrem zwrotów `refund_due_at, id` (termin się nie zmienia); granica czasu `placed_at` ≤ start zadania, „po terminie” względem startu | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia` |
 | Klienci (`customers`) | PG, `id` klienta, granica czasu `first_order_at` (tabela nie ma `created_at`) | kolumny listy klientów i `id_klienta` |
 | Zwroty płatności (`payment_refunds`) | PG, `created_at, id` | kolumny listy zwrotów i `id_zwrotu` |
 | Promocje (`promotions`) | PG, `id` | kolumny listy promocji i `id_promocji` |
 | Kody rabatowe (`discount_codes`) | PG, `id` | kolumny listy kodów i `id_kodu` |
 | Metody dostawy (`delivery_methods`) | PG, `id` | kolumny listy metod i `id_metody` |
 | Magazyny (`warehouses`, po #684) | PG, `id` | `kod;nazwa;priorytet;id_magazynu` |
+
+Sort grida produktów, cen i stanów jest przyjmowany i nie zmienia kolejności (klucz `id`). Brak ceny albo stanu wariantu
+to puste komórki.
 
 Dokładne nagłówki gridów z opisem „kolumny listy” dopisuje do tej tabeli PR, który dodaje ich eksport (plan, etap 3).
 Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
@@ -199,7 +196,7 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | R1 | Dwa prywatne buckety w istniejącym Garage: `exports` (gotowe eksporty) i `imports` (pliki źródłowe i raporty błędów), z wariantami `-test`. Zakłada je `garage-init` w compose i w chartcie razem z regułą CORS (S3). Klucz obiektu to id zadania, bez nazw z danych. | `make check` (test workloadów), test integracyjny na Garage |
 | R2 | Zadanie i jego pliki wygasają po roku od utworzenia (decyzja właściciela 2026-12-07, także dla plików z danymi osobowymi). Codzienny CronJob (`backoffice:transfers:purge`, wzorem `cart-purge-expired`) usuwa partiami wygasłe zadania i ich obiekty (najpierw obiekt, potem wiersz). Ten sam przebieg przerywa niekompletne uploady multipart, których `upload_id` nie należy do zadania oczekującego ani w toku (`ListMultipartUploads` w obu bucketach), i usuwa obiekty bez zadania. | `PurgeTransfersCommandTest` |
 | R3 | Ręczne usunięcie (`DELETE …/exports/{id}`, `…/imports/{id}`, autor albo administrator) usuwa plik i wpis. Zadanie w toku najpierw trzeba anulować (409). | `DeleteTransferEndpointTest` |
-| R4 | Dane osobowe:<br>- Pliki eksportów zamówień, klientów i zwrotów leżą w prywatnym buckecie i wychodzą tylko przez API z U3.<br>- Logi, Sentry i komunikaty błędów nie zawierają treści wierszy ani filtrów z frazą wyszukiwania (filtry są w bazie, nie w logach).<br>- Retencja zamówień (`docs/features/privacy/spec.md`, P1: anonimizacja po 30 dniach) nie obejmuje plików eksportu: plik z rekordem sprzed anonimizacji zostaje do wygaśnięcia albo ręcznego usunięcia. Właściciel przyjął to świadomie; `privacy/spec.md` dostaje to zdanie w etapie 3 planu. | przegląd `security`, test logów partii |
+| R4 | Dane osobowe:<br>- Pliki eksportów zamówień, klientów i zwrotów leżą w prywatnym buckecie i wychodzą tylko przez API z U3.<br>- Logi, Sentry i komunikaty błędów nie zawierają treści wierszy ani filtrów z frazą wyszukiwania (filtry są w bazie, nie w logach).<br>- Retencja zamówień (`docs/features/privacy/spec.md`, P1: anonimizacja po 30 dniach) nie obejmuje plików eksportu: plik z rekordem sprzed anonimizacji zostaje do wygaśnięcia albo ręcznego usunięcia. Właściciel przyjął to świadomie (`privacy/spec.md`, „Poza zakresem i dane poza bazą”). | przegląd `security`, test logów partii |
 | R5 | Miejsce: suma rozmiarów plików eksportów ma limit konfiguracji (`EXPORTS_STORAGE_LIMIT`, wartość i uzasadnienie w „Pomiar”; decyzja D4), sprawdzany przy zakładaniu zadania. Nowy eksport przy przekroczonym limicie to 409 z komunikatem o usunięciu starych plików. | `CreateExportEndpointTest` |
 
 ## Wymagania: wykonanie, równoległość i workery
@@ -224,7 +221,7 @@ wiersza zadania (`SELECT … FOR UPDATE`, jak przebiegi reindeksacji kategorii) 
 `INSERT … ON CONFLICT DO NOTHING` w tabeli kluczy importu.
 
 - `backoffice_export`: zadanie eksportu z polami z E8. Do tego `cursor` (jsonb), `next_batch`, `claim_token`,
-  `claimed_until`, `upload_id`, `parts` (jsonb: numer → ETag), `pit_id` i `started_at` z bazy. Indeks `(staff_id, created_at desc, id)` obsługuje zakładkę,
+  `claimed_until`, `upload_id`, `parts` (jsonb: numer → ETag; identyfikator PIT jest w `cursor` źródła) i `started_at` z bazy. Indeks `(staff_id, created_at desc, id)` obsługuje zakładkę,
   `(expires_at)` purge.
 - `backoffice_import`: zadanie importu z polami z I2–I3. Do tego `phase` (walidacja albo wykonanie), `byte_offset`,
   `row_number`, `next_batch`, liczniki i podsumowanie (jsonb).

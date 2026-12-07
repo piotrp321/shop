@@ -1,5 +1,6 @@
 #!/bin/sh
-# The job `initialize`: loads the demo data into an empty database, once.
+# The job `initialize`: sets the CORS rule of the buckets of the CSV transfers (idempotent; after garage-init, which
+# creates the buckets, so not in the job migrate of the same wave), then loads the demo data into an empty database, once.
 #
 # It reads the number of products, prices, stocks and orders (read-only queries) and decides:
 #   all four empty                      -> loads the demo data with bin/seed-demo (APP_ENV=prod: --force-reset)
@@ -9,6 +10,8 @@
 #                                          stocks mean an interrupted initialization, which needs a human decision
 # Runs in the working directory of the API image (/app).
 set -eu
+
+bin/console backoffice:transfers:setup
 
 query="SELECT concat('products=', (SELECT count(*) FROM catalog_product), ' prices=', (SELECT count(*) FROM pricing_variant_price), ' stocks=', (SELECT count(*) FROM inventory_stock_item), ' orders=', (SELECT count(*) FROM ordering_order)) AS state"
 

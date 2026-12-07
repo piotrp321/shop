@@ -1,0 +1,359 @@
+<script setup lang="ts">
+import { Ban, Download, RotateCw, Trash2 } from "lucide-vue-next";
+import { computed, nextTick, ref, useId } from "vue";
+import { toast } from "vue-sonner";
+import { canViewAllExports } from "@/auth/permissions";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import ListEmpty from "@/components/list/ListEmpty.vue";
+import ListPager from "@/components/list/ListPager.vue";
+import ListToolbar from "@/components/list/ListToolbar.vue";
+import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { type ExportJob, exportTypeLabel } from "@/csv/csvExport";
+import { type ExportActionResult, type ExportAuthor, isActive, useExportList } from "@/csv/useExportList";
+import { focusAfterAction } from "@/lib/focus";
+import { formatDateTime } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
+
+const list = useExportList();
+const { query, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+
+// Only the administrator sees the jobs of others; the API shows everyone else their own either way.
+const auth = useAuthStore();
+const seesAll = computed(() => canViewAllExports(auth.staff));
+
+const AUTHOR_OPTIONS: { value: ExportAuthor; label: string }[] = [
+  { value: "all", label: "Wszyscy" },
+  { value: "mine", label: "Moje" },
+];
+const authorFilterId = useId();
+const authorLabel = computed(() => AUTHOR_OPTIONS.find((option) => option.value === query.value.author)?.label);
+
+function selectAuthor(value: unknown): void {
+  const option = AUTHOR_OPTIONS.find((candidate) => candidate.value === value);
+  if (option !== undefined) {
+    list.setAuthor(option.value);
+  }
+}
+
+type BadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
+const STATUSES: Record<ExportJob["status"], { label: string; variant: BadgeVariant }> = {
+  pending: { label: "W kolejce", variant: "neutral" },
+  running: { label: "W toku", variant: "info" },
+  completed: { label: "Gotowy", variant: "success" },
+  failed: { label: "Błąd", variant: "danger" },
+  cancelled: { label: "Anulowany", variant: "neutral" },
+};
+
+const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
+const decimal = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
+const MEGABYTE = 1024 * 1024;
+
+function sizeOf(bytes: number): string {
+  return bytes < MEGABYTE ? `${decimal.format(bytes / 1024)} kB` : `${decimal.format(bytes / MEGABYTE)} MB`;
+}
+
+const filtersOf = (job: ExportJob) => (job.filterLabels.length > 0 ? job.filterLabels.join(", ") : "Bez filtrów");
+const rowsOf = (job: ExportJob) => (job.status === "pending" ? "—" : number.format(job.rows));
+const sizeText = (job: ExportJob) => (job.status === "pending" ? "—" : sizeOf(job.size));
+const nameOf = (job: ExportJob) => `eksport ${exportTypeLabel(job.type)} z ${formatDateTime(job.createdAt)}`;
+
+const columns: ListColumn<ExportJob>[] = [
+  { key: "type", header: "Typ", main: true },
+  { key: "author", header: "Autor", hideBelow: "lg", text: (job) => job.staffName },
+  { key: "createdAt", header: "Data", hideBelow: "md", text: (job) => formatDateTime(job.createdAt) },
+  { key: "filters", header: "Filtry", hideBelow: "lg", text: filtersOf },
+  { key: "status", header: "Status" },
+  { key: "rows", header: "Wiersze", align: "right", hideBelow: "md", text: rowsOf },
+  { key: "size", header: "Rozmiar", align: "right", hideBelow: "md", text: sizeText },
+  { key: "actions", header: "Akcje", align: "right" },
+];
+
+function actionsOf(job: ExportJob): RowAction[] {
+  const actions: RowAction[] = [];
+  if (job.status === "completed") {
+    actions.push({ key: "download", label: "Pobierz", icon: Download, testid: "export-download" });
+  }
+  if (isActive(job)) {
+    actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
+  } else {
+    actions.push({ key: "repeat", label: "Ponów", icon: RotateCw, testid: "export-repeat" });
+    actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "export-delete" });
+  }
+  return actions;
+}
+
+const header = ref<InstanceType<typeof PageHeader> | null>(null);
+const headingElement = computed(() => header.value?.heading ?? null);
+
+// What an action without a window could not do (or the list read again after it): said above the list, with the focus.
+const notice = ref<string | null>(null);
+const noticeAlert = ref<InstanceType<typeof Alert> | null>(null);
+// One action at a time: a second click while the first runs does nothing.
+const acting = ref(false);
+
+async function showNotice(message: string): Promise<void> {
+  notice.value = message;
+  await nextTick();
+  (noticeAlert.value?.$el as HTMLElement | undefined)?.focus();
+}
+
+// The file comes as an attachment (Content-Disposition of the object), so following the link downloads it and the page stays.
+function startDownload(url: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+async function afterAction(result: ExportActionResult, trigger: HTMLElement, success: string | null): Promise<void> {
+  if (result.status === "refreshed" || result.status === "failed") {
+    await showNotice(result.message);
+    return;
+  }
+  if (result.status === "download") {
+    startDownload(result.url);
+    return;
+  }
+  if (success !== null) {
+    toast.success(success);
+  }
+  await nextTick();
+  focusAfterAction(trigger, headingElement.value);
+}
+
+// ---- The confirmation of „Anuluj” and „Usuń” ------------------------------------------------------------------------
+
+const confirming = ref<{ job: ExportJob; kind: "cancel" | "delete" } | null>(null);
+const dialogOpen = ref(false);
+const dialogError = ref<string | null>(null);
+
+const dialog = computed(() => {
+  const job = confirming.value?.job;
+  const label = job ? exportTypeLabel(job.type) : "";
+  return confirming.value?.kind === "delete"
+    ? {
+        title: `Usunąć eksport „${label}”?`,
+        description: "Plik eksportu zostanie usunięty i nie będzie można go pobrać. Tego nie da się cofnąć.",
+        confirmLabel: "Usuń eksport",
+        destructive: true,
+      }
+    : {
+        title: `Anulować eksport „${label}”?`,
+        description: "Eksport zostanie przerwany, a jego plik nie powstanie. Możesz go później ponowić.",
+        confirmLabel: "Anuluj eksport",
+        destructive: false,
+      };
+});
+
+function openConfirmation(job: ExportJob, kind: "cancel" | "delete"): void {
+  confirming.value = { job, kind };
+  dialogError.value = null;
+  dialogOpen.value = true;
+}
+
+async function confirm(): Promise<void> {
+  const current = confirming.value;
+  if (current === null || acting.value) {
+    return;
+  }
+  acting.value = true;
+  dialogError.value = null;
+  const result = current.kind === "delete" ? await list.remove(current.job) : await list.cancel(current.job);
+  acting.value = false;
+  if (result.status === "refreshed" || result.status === "failed") {
+    dialogError.value = result.message;
+    return;
+  }
+  notice.value = null;
+  toast.success(current.kind === "delete" ? "Eksport usunięty." : "Eksport anulowany.");
+  dialogOpen.value = false;
+}
+
+async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Promise<void> {
+  if (key === "cancel" || key === "delete") {
+    openConfirmation(job, key);
+    return;
+  }
+  if (acting.value) {
+    return;
+  }
+  acting.value = true;
+  notice.value = null;
+  const result = key === "download" ? await list.download(job) : await list.repeat(job);
+  acting.value = false;
+  await afterAction(result, trigger, key === "repeat" ? "Eksport dodany do kolejki." : null);
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <PageHeader
+      ref="header"
+      title="Eksporty"
+      :crumbs="[{ label: 'Eksporty' }]"
+    />
+
+    <Alert
+      v-if="notice"
+      ref="noticeAlert"
+      data-testid="exports-notice"
+      tabindex="-1"
+    >
+      <AlertDescription>{{ notice }}</AlertDescription>
+    </Alert>
+
+    <Card class="gap-0 py-0">
+      <ListToolbar
+        :filtered="false"
+        :per-page="query.perPage"
+        @update:per-page="list.setPerPage"
+      >
+        <template
+          v-if="seesAll"
+          #filters
+        >
+          <div class="flex flex-col gap-1.5">
+            <Label :for="authorFilterId">
+              Autor
+            </Label>
+            <Select
+              :model-value="query.author"
+              @update:model-value="selectAuthor"
+            >
+              <SelectTrigger
+                :id="authorFilterId"
+                data-testid="export-author-filter"
+                class="w-44"
+              >
+                <SelectValue>{{ authorLabel }}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="option in AUTHOR_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </template>
+      </ListToolbar>
+
+      <DataTable
+        label="Lista eksportów"
+        :columns="columns"
+        :rows="items"
+        :row-key="(job: ExportJob) => job.id"
+        row-testid="export-row"
+        error-testid="exports-error"
+        :loading="loading"
+        :loaded="loaded"
+        :error="error"
+        :forbidden="forbidden"
+        :retry="list.retry"
+      >
+        <template #cell-type="{ row }">
+          <span
+            data-testid="export-type"
+            class="font-bold text-heading"
+          >{{ exportTypeLabel(row.type) }}</span>
+        </template>
+        <template #cell-author="{ row }">
+          <span data-testid="export-author">{{ row.staffName }}</span>
+        </template>
+        <template #cell-createdAt="{ row }">
+          <span
+            data-testid="export-created"
+            class="whitespace-nowrap"
+          >{{ formatDateTime(row.createdAt) }}</span>
+        </template>
+        <template #cell-filters="{ row }">
+          <span
+            data-testid="export-filters"
+            class="break-words"
+          >{{ filtersOf(row) }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <div class="flex min-w-0 flex-col items-start gap-1">
+            <Badge
+              data-testid="export-status"
+              :variant="STATUSES[row.status].variant"
+            >
+              {{ STATUSES[row.status].label }}
+            </Badge>
+            <span
+              v-if="row.status === 'failed' && row.error"
+              data-testid="export-error"
+              class="text-xs break-words text-status-danger"
+            >{{ row.error }}</span>
+          </div>
+        </template>
+        <template #cell-rows="{ row }">
+          <span
+            data-testid="export-rows"
+            class="whitespace-nowrap tabular-nums"
+          >{{ rowsOf(row) }}</span>
+        </template>
+        <template #cell-size="{ row }">
+          <span
+            data-testid="export-size"
+            class="whitespace-nowrap tabular-nums"
+          >{{ sizeText(row) }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <RowActions
+            :name="nameOf(row)"
+            :actions="actionsOf(row)"
+            @select="(key, trigger) => onAction(row, key, trigger)"
+          />
+        </template>
+        <template #empty>
+          <ListEmpty
+            :filtered="false"
+            :later-page="hasPrevious"
+            empty-text="Nie ma jeszcze eksportów. Dodasz je przyciskiem „Eksportuj CSV” na liście produktów, cen, stanów albo zamówień."
+          />
+        </template>
+      </DataTable>
+
+      <div
+        v-if="loaded && (items.length > 0 || hasPrevious)"
+        class="border-t border-separator px-4 py-3"
+      >
+        <ListPager
+          :has-previous="hasPrevious"
+          :has-next="hasNext"
+          :page-number="pageNumber"
+          :range="range"
+          :total="total"
+          @previous="list.goPrevious"
+          @next="list.goNext"
+        />
+      </div>
+    </Card>
+
+    <ConfirmDialog
+      v-model:open="dialogOpen"
+      :title="dialog.title"
+      :description="dialog.description"
+      :confirm-label="dialog.confirmLabel"
+      :destructive="dialog.destructive"
+      :close-on-confirm="false"
+      :busy="acting"
+      :error="dialogError"
+      :fallback-focus="headingElement"
+      @confirm="confirm"
+    />
+  </div>
+</template>

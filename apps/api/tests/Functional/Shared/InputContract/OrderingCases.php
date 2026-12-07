@@ -17,7 +17,6 @@ final class OrderingCases
 {
     private const string CUSTOMER_ORDERS = 'GET /api/v1/me/orders';
     private const string ORDERS = 'GET /api/v1/admin/orders';
-    private const string ORDERS_EXPORT = 'GET /api/v1/admin/orders/export';
     private const string CUSTOMERS = 'GET /api/v1/admin/customers';
     private const string BAD_CURSOR = 'Kursor stronicowania jest nieprawidłowy.';
 
@@ -39,18 +38,15 @@ final class OrderingCases
         yield from ValidatorRows::perPage(self::ORDERS, $staff, $none, 100);
         yield from ValidatorRows::after(self::ORDERS, $staff, $none, $orderCursor);
         yield InputCase::query(self::ORDERS, $staff, $none, 'after', 'after=abc', 'after='.$orderCursor, 'after=abc', [['after', self::BAD_CURSOR]]);
-        // The export takes the filters and the sort of the list with the same rules (docs/features/admin-tools/spec.md, X1).
-        foreach ([self::ORDERS, self::ORDERS_EXPORT] as $orders) {
-            yield InputCase::query($orders, $staff, $none, 'status', 'status[]=x', 'status=paid', 'status[]=x', [['status', ValidatorRows::TYPE]]);
-            yield InputCase::query($orders, $staff, $none, 'status', 'status=unknown', 'status=paid', 'status=unknown', [['status', 'Status zamówienia jest nieprawidłowy.']]);
-            yield ValidatorRows::ofAnotherKind($orders, $staff, $none, 'refund', 'refund=pending', 'Filtr zwrotów może mieć tylko wartość pending albo overdue.');
-            yield ValidatorRows::ofAnotherKind($orders, $staff, $none, 'q', 'q=Kowalski', 'Szukana fraza to numer zamówienia albo tekst od 3 do 100 znaków bez znaków sterujących.');
-            foreach (['placedFrom', 'placedTo'] as $date) {
-                yield ValidatorRows::ofAnotherKind($orders, $staff, $none, $date, $date.'=2026-01-15', 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.');
-            }
-            yield ValidatorRows::ofAnotherKind($orders, $staff, $none, 'sort', 'sort=-total', 'Sortowanie może mieć tylko wartość -placedAt, placedAt, -total albo total.');
-            yield ValidatorRows::ofAnotherKind($orders, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
+        yield InputCase::query(self::ORDERS, $staff, $none, 'status', 'status[]=x', 'status=paid', 'status[]=x', [['status', ValidatorRows::TYPE]]);
+        yield InputCase::query(self::ORDERS, $staff, $none, 'status', 'status=unknown', 'status=paid', 'status=unknown', [['status', 'Status zamówienia jest nieprawidłowy.']]);
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'refund', 'refund=pending', 'Filtr zwrotów może mieć tylko wartość pending albo overdue.');
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'q', 'q=Kowalski', 'Szukana fraza to numer zamówienia albo tekst od 3 do 100 znaków bez znaków sterujących.');
+        foreach (['placedFrom', 'placedTo'] as $date) {
+            yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, $date, $date.'=2026-01-15', 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.');
         }
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'sort', 'sort=-total', 'Sortowanie może mieć tylko wartość -placedAt, placedAt, -total albo total.');
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
 
         $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', 1, 1230, $now, 'kowalski jan');
         $customerCursor = BackofficeCustomerCursor::after($customer, BackofficeCustomerSort::LastOrderDescending)->encode();

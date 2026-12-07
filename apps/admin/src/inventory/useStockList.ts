@@ -5,7 +5,7 @@ import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import type { CategoryLookup } from "@/products/useProductList";
 import { type CorrectStockRequest, requestCorrection, requestReceipt, type StockChange } from "./stockChange";
-import { exportStock, fetchStockPage, type ListedStock, type StockLevelFilter, type StockListItem, stockRows } from "./stockPage";
+import { fetchStockPage, stockExportFilters, type ListedStock, type StockLevelFilter, type StockListItem, stockRows } from "./stockPage";
 
 export { type ChangeField, CONFLICT_MESSAGE, type StockChange } from "./stockChange";
 export type { StockListItem, StockRow } from "./stockPage";
@@ -205,6 +205,6 @@ export function useStockList(categories?: CategoryLookup) {
     retry: pager.retry,
     receiveStock,
     correctStock,
-    exportCsv: () => exportStock(query.value),
+    exportFilters: () => stockExportFilters(query.value),
   };
 }

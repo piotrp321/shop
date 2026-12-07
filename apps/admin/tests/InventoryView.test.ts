@@ -16,13 +16,9 @@ type StockListItem = components["schemas"]["StockListItemResponse"];
 type ListedStock = components["schemas"]["ListedStockResponse"];
 type CategoryNode = components["schemas"]["CategoryNode"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
-
-const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
-
-vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const STOCK = "/api/v1/admin/stock";
 const CATEGORIES = "/api/v1/admin/categories";
@@ -89,6 +85,7 @@ async function mountView(roles: StaffMe["roles"] = ["support"], address = "/inve
     routes: [
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
     ],
   });
   await router.push(address);
@@ -103,7 +100,8 @@ describe("InventoryView", () => {
   let wrapper: Mounted | undefined;
 
   beforeEach(() => {
-    csv.saveFile.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.get.mockReset();
   });
@@ -116,15 +114,15 @@ describe("InventoryView", () => {
   });
 
   describe("„Eksportuj CSV”", () => {
-    it("downloads the export of the API with the search, the filters and the order of the list, without paging", async () => {
+    it("starts an export with the filters of the list as the API takes them, without paging", async () => {
       serve({ pages: { "": { items: [item("Bidon")], next: null } } });
       wrapper = await mountView(["support"], "/inventory?q=tatry&sort=-name&level=low_stock");
 
       await wrapper.get("[data-testid=csv-export]").trigger("click");
       await settle();
 
-      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/stock/export", { params: { query: { level: "low_stock" } }, parseAs: "blob" });
-      expect(csv.saveFile).toHaveBeenCalledWith(expect.anything(), "stany.csv");
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "stock", filters: { level: "low_stock" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
   });
 

@@ -195,8 +195,9 @@ w tym samym PR.
 
 Wszystko **użytkownik**.
 
-1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
-   Reguła cache dla całego hosta `img.<domena>`.
+1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img`, `files` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
+   Reguła cache dla całego hosta `img.<domena>`. Reguła **Bypass cache** dla całego hosta `files.<domena>` (pliki CSV panelu
+   pod podpisanymi adresami, `docs/features/csv-transfer/spec.md`, S1, S4).
 2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
    uprawnionych adresów e-mail i, nad nią, polityką Bypass dla Everyone. Polityka Bypass jest flagą: jest = Access
    wyłączony (domyślnie), usunięta = Access działa według listy; aplikacji i listy się nie usuwa. Logowanie do panelu

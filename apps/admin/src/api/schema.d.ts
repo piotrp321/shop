@@ -24,6 +24,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CSV export jobs
+         * @description A page of the export jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.
+         */
+        get: operations["listExports"];
+        put?: never;
+        /**
+         * Start a CSV export of a grid
+         * @description Starts an asynchronous export of all the records of a grid that match its filters, without a limit of rows; the worker writes the file in batches and the job shows its progress. The filters are the grid's list query parameters with the list's rules. A staff member has at most 3 jobs pending or running; the files of all exports have a limit of room. Needs the export permission of the grid.
+         */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A CSV export job
+         * @description The job with the downloads of its file. Its author or an administrator, with the export permission of its grid.
+         */
+        get: operations["getExport"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a CSV export job
+         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.
+         */
+        delete: operations["deleteExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a CSV export job
+         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.
+         */
+        post: operations["cancelExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A signed address of the file of a CSV export
+         * @description Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an administrator, with the export permission of its grid. Only for a completed job.
+         */
+        post: operations["downloadExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/me": {
         parameters: {
             query?: never;
@@ -153,26 +241,6 @@ export interface paths {
          * @description Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. An empty `slug` derives it from the name, or keeps the slug once the product was published. The product records the staff member of the token and the time of the change.
          */
         put: operations["editProduct"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/products/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Product list as CSV
-         * @description The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.
-         */
-        get: operations["exportProducts"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -388,26 +456,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/stock/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Stock list as CSV
-         * @description The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
-         */
-        get: operations["exportStock"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/variants/{variantId}/stock/receipts": {
         parameters: {
             query?: never;
@@ -608,26 +656,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/orders/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Order list as CSV
-         * @description The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.
-         */
-        get: operations["exportOrders"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/orders/{orderId}/return-restock": {
         parameters: {
             query?: never;
@@ -789,26 +817,6 @@ export interface paths {
          * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/prices/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Price list as CSV
-         * @description The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
-         */
-        get: operations["exportPrices"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1492,6 +1500,35 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /** @description A new CSV export of a grid of the panel. */
+        CreateExportRequest: {
+            /**
+             * @description The grid: `products`, `prices`, `stock` or `orders`.
+             * @example products
+             */
+            type: string;
+            /**
+             * @description The filters and the search of the grid's list, by the names of its query parameters, every value a text (an empty object: no filter). An unknown name or a value that is not a text is a 422 at `filters.<name>`, as is a value the list refuses.
+             * @example {
+             *       "status": "published",
+             *       "q": "kurtka"
+             *     }
+             */
+            filters: {
+                [key: string]: string;
+            };
+        };
+        ExportListQuery: {
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+            /**
+             * @default all
+             * @enum {string}
+             */
+            author: "mine" | "all";
+        };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
             /**
@@ -1760,27 +1797,6 @@ export interface components {
                 ean: string;
             }[] | null;
         };
-        ProductExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "draft" | "published" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            images: "none" | null;
-        };
         BackofficeProductsQuery: {
             /** @default null */
             q: string | null;
@@ -1950,22 +1966,6 @@ export interface components {
              */
             note: string | null;
         };
-        StockExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            level: "out_of_stock" | "low_stock" | null;
-        };
         /** @description Delivered units of a product variant. */
         ReceiveStockRequest: {
             /**
@@ -2092,37 +2092,6 @@ export interface components {
              */
             note: string | null;
         };
-        OrderExportQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            refund: "pending" | "overdue" | null;
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedTo: string | null;
-            /** @default null */
-            customerId: string | null;
-        };
         /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
         RestockReturnRequest: {
             /**
@@ -2207,17 +2176,6 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
-        };
-        PriceExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
         };
         PriceHistoryQuery: {
             /** @default null */
@@ -2509,6 +2467,79 @@ export interface components {
             sales: components["schemas"]["DashboardSalesResponse"] | null;
             /** @description Null unless the staff member is an administrator. */
             system: components["schemas"]["DashboardSystemResponse"] | null;
+        };
+        /** @description A CSV export job. */
+        ExportResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The grid.
+             * @example products
+             */
+            type: string;
+            /**
+             * @description pending, running, completed, failed or cancelled.
+             * @enum {string}
+             */
+            status: "pending" | "running" | "completed" | "failed" | "cancelled";
+            /** @description The staff member who started it. */
+            staffName: string;
+            /** @description The filters as they were sent (for a new job with the same filters). */
+            filters: {
+                [key: string]: string;
+            };
+            /** @description The filters in Polish, e.g. `Status: Opublikowany`. */
+            filterLabels: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description The rows written so far (the progress), without the header. */
+            rows: number;
+            /** @description The bytes of the file written so far. */
+            size: number;
+            /** @description Why the job failed, in Polish. */
+            error: string | null;
+            /**
+             * Format: date-time
+             * @description When the job and its file are removed (a year after the creation).
+             */
+            expiresAt: string;
+            /**
+             * @description The name the file is downloaded under.
+             * @example produkty-2026-12-07-1530.csv
+             */
+            fileName: string;
+        };
+        /** @description A page of the CSV export jobs, the newest first. */
+        ExportListResponse: {
+            items: components["schemas"]["ExportResponse"][];
+            /** @description Opaque cursor of the next page (send it as `after`), null on the last page. */
+            nextCursor: string | null;
+        };
+        /** @description A download of the file of a transfer. */
+        TransferDownloadResponse: {
+            staffName: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The address the download was requested from. */
+            clientIp: string | null;
+        };
+        /** @description A CSV export job with the downloads of its file. */
+        ExportDetailsResponse: {
+            export: components["schemas"]["ExportResponse"];
+            /** @description Who downloaded the file and when, the oldest first. */
+            downloads: components["schemas"]["TransferDownloadResponse"][];
+        };
+        /** @description A signed address of the file of an export. */
+        ExportDownloadResponse: {
+            /**
+             * Format: uri
+             * @description A GET address of the file, valid for 60 seconds; the file comes as an attachment with its name.
+             */
+            url: string;
         };
         /** @description The staff member identified by the access token. */
         StaffMeResponse: {
@@ -3566,6 +3597,386 @@ export interface operations {
             };
         };
     };
+    listExports: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+                /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
+                author?: "mine" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The job, pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not export this grid (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A filter names something that does not exist, e.g. a category (problem details with a Polish `detail`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The files of the exports take all their room: old exports have to be deleted first (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The type or the filters are missing or invalid, an unknown type, or a filter the list refuses (problem details with Polish `violations` at `type` or `filters.<name>`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has 3 exports pending or running already (problem details). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDetailsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is pending or running: cancel it first (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job, cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is no longer pending or running (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDownloadResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is not completed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getStaffMe: {
         parameters: {
             query?: never;
@@ -4316,73 +4727,6 @@ export interface operations {
                 };
             };
             /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    exportProducts: {
-        parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description Only drafts or only published products. */
-                status?: "draft" | "published";
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-                /** @description `none`: only the products without images. */
-                images?: "none";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The `category` filter names a category that does not exist (problem details). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5273,71 +5617,6 @@ export interface operations {
             };
         };
     };
-    exportStock: {
-        parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-                /** @description Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400). */
-                level?: "out_of_stock" | "low_stock";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The `category` filter names a category that does not exist (problem details). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     receiveStock: {
         parameters: {
             query?: never;
@@ -6171,77 +6450,6 @@ export interface operations {
             };
         };
     };
-    exportOrders: {
-        parameters: {
-            query?: {
-                /** @description Only the orders in this status. */
-                status?: components["schemas"]["BackofficeOrderStatus"];
-                /** @description As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`. */
-                refund?: "pending" | "overdue";
-                /** @description As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount. */
-                q?: string;
-                /** @description The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included. */
-                placedFrom?: string;
-                /** @description The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`. */
-                placedTo?: string;
-                /** @description The order, as in the list. */
-                sort?: "-placedAt" | "placedAt" | "-total" | "total";
-                /** @description Only the orders of this customer, with `status` only. */
-                customerId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The staff member may not export orders (problem details). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     restockOrderReturn: {
         parameters: {
             query?: never;
@@ -7032,69 +7240,6 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    exportPrices: {
-        parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The `category` filter names a category that does not exist (problem details). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;
