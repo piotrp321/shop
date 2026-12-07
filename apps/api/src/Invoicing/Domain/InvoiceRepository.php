@@ -13,6 +13,18 @@ interface InvoiceRepository
     public function add(Invoice $invoice): void;
 
     /**
+     * The order of a document, read without loading the document: a document loaded before the lock of its order would
+     * be the one its order's documents give under the lock, with a version older than the stored one.
+     */
+    public function orderOf(InvoiceId $id): ?string;
+
+    /**
+     * Stores what changes on a stored document: its version (a correction of it) and, later, its state in KSeF.
+     * Called under the lock of its order.
+     */
+    public function save(Invoice $invoice): void;
+
+    /**
      * The documents of an order, oldest first.
      *
      * @return list<Invoice>

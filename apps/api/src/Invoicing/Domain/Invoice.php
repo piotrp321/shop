@@ -17,6 +17,8 @@ use App\Shared\Domain\Event\DomainEvent;
 final class Invoice
 {
     private const string TIME_ZONE = 'Europe/Warsaw';
+    private const string BUYER_REASON = 'Korekta danych nabywcy';
+    private const string ZERO_REASON = 'Zmiana NIP nabywcy';
 
     /** @var list<DomainEvent> */
     private array $events = [];
@@ -42,7 +44,7 @@ final class Invoice
         private readonly ?CorrectionKind $correctionKind,
         private readonly ?string $correctionReason,
         private KsefStatus $ksefStatus,
-        private readonly int $version,
+        private int $version,
     ) {
     }
 
@@ -102,6 +104,70 @@ final class Invoice
         $invoice->events[] = new InvoiceIssued($id->toString(), $order->orderId, $issuedAt);
 
         return $invoice;
+    }
+
+    /**
+     * The correction of the data of the buyer of this invoice (D7, the same NIP or a person): no amounts and the new
+     * copy of the buyer. The invoice changes its version, so a second correction from the same view is a conflict.
+     *
+     * @throws InvalidInvoice when this is no invoice, its data are removed, or the buyer is another taxpayer
+     */
+    public function correctBuyer(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, \DateTimeImmutable $issuedAt, bool $ksef): self
+    {
+        $this->assertCorrectable($number, $buyer);
+        if (!$this->isTaxpayer($buyer)) {
+            throw new InvalidInvoice('A correction of the data keeps the NIP; another NIP needs a correction to zero.');
+        }
+
+        return $this->correction($id, $number, CorrectionKind::Buyer, self::BUYER_REASON, $buyer, [], [], $issuedAt, $ksef);
+    }
+
+    /**
+     * The correction of this invoice down to zero before a new invoice to another NIP (D7): every line and sum with
+     * the opposite sign, to the buyer of this invoice.
+     *
+     * @throws InvalidInvoice when this is no invoice or its data are removed
+     */
+    public function correctToZero(InvoiceId $id, InvoiceNumber $number, \DateTimeImmutable $issuedAt, bool $ksef): self
+    {
+        $this->assertCorrectable($number, $this->buyer);
+
+        return $this->correction(
+            $id,
+            $number,
+            CorrectionKind::Zero,
+            self::ZERO_REASON,
+            $this->buyer,
+            array_map(static fn (InvoiceLine $line): InvoiceLine => $line->negated(), $this->lines),
+            array_map(static fn (RateSummary $rate): RateSummary => new RateSummary($rate->rateBp, -$rate->gross, -$rate->net, -$rate->vat), $this->rates),
+            $issuedAt,
+            $ksef,
+        );
+    }
+
+    /**
+     * The new invoice of the order after the correction to zero of this one: the same lines, sums and dates, to
+     * another buyer.
+     *
+     * @throws InvalidInvoice when the number is not of a series of invoices or the buyer is removed
+     */
+    public function reissue(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, \DateTimeImmutable $issuedAt, bool $ksef): self
+    {
+        if (!str_starts_with($number->series(), InvoiceKind::Vat->prefix().'/') || $buyer->isRemoved()) {
+            throw new InvalidInvoice('A new invoice is numbered in a series of invoices, to a buyer with data.');
+        }
+        $invoice = new self($id, InvoiceKind::Vat, $number, $this->order, $this->seller, $buyer, $this->buyerEmail, $this->lines, $this->rates, $issuedAt, $this->saleDate, $this->paidAt, null, null, null, $ksef ? KsefStatus::Queued : KsefStatus::Off, 1);
+        $invoice->events[] = new InvoiceIssued($id->toString(), $this->order->orderId, $issuedAt);
+
+        return $invoice;
+    }
+
+    /**
+     * Whether the buyer is the taxpayer of this invoice: the same NIP, or a person again.
+     */
+    public function isTaxpayer(Buyer $buyer): bool
+    {
+        return $this->buyer->nip === $buyer->nip;
     }
 
     /**
@@ -252,6 +318,43 @@ final class Invoice
     public function version(): int
     {
         return $this->version;
+    }
+
+    /**
+     * @throws InvalidInvoice
+     */
+    private function assertCorrectable(InvoiceNumber $number, Buyer $buyer): void
+    {
+        if (InvoiceKind::Vat !== $this->kind) {
+            throw new InvalidInvoice('Only an invoice is corrected.');
+        }
+        if (!str_starts_with($number->series(), InvoiceKind::Correction->prefix().'/')) {
+            throw new InvalidInvoice('A correction is numbered in a series of corrections.');
+        }
+        if ($this->buyer->isRemoved() || $buyer->isRemoved()) {
+            throw new InvalidInvoice('The data of a removed buyer are not corrected.');
+        }
+    }
+
+    /**
+     * A correction of this invoice; a correction in KSeF waits for the KSeF number of the invoice it corrects, and
+     * a correction of an invoice that never went to KSeF does not go there either.
+     *
+     * @param list<InvoiceLine> $lines
+     * @param list<RateSummary> $rates
+     */
+    private function correction(InvoiceId $id, InvoiceNumber $number, CorrectionKind $kind, string $reason, Buyer $buyer, array $lines, array $rates, \DateTimeImmutable $issuedAt, bool $ksef): self
+    {
+        $status = match (true) {
+            !$ksef, KsefStatus::Off === $this->ksefStatus => KsefStatus::Off,
+            KsefStatus::Accepted === $this->ksefStatus => KsefStatus::Queued,
+            default => KsefStatus::Waiting,
+        };
+        $correction = new self($id, InvoiceKind::Correction, $number, $this->order, $this->seller, $buyer, $this->buyerEmail, $lines, $rates, $issuedAt, $this->saleDate, $this->paidAt, $this->id, $kind, $reason, $status, 1);
+        $correction->events[] = new InvoiceIssued($id->toString(), $this->order->orderId, $issuedAt);
+        ++$this->version;
+
+        return $correction;
     }
 
     /**

@@ -67,6 +67,21 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
         $this->entityManager->flush();
     }
 
+    public function orderOf(InvoiceId $id): ?string
+    {
+        $orderId = $this->entityManager->getConnection()->fetchOne('SELECT order_id FROM invoicing_invoice WHERE id = ?', [$id->toString()]);
+
+        return \is_string($orderId) ? $orderId : null;
+    }
+
+    public function save(Invoice $invoice): void
+    {
+        $record = $this->entityManager->find(InvoiceRecord::class, $invoice->id()->toString()) ?? throw new \LogicException('Only a stored document is saved.');
+        $record->version = $invoice->version();
+        $record->ksefStatus = $invoice->ksefStatus()->value;
+        $this->entityManager->flush();
+    }
+
     public function ofOrder(string $orderId): array
     {
         /** @var list<InvoiceRecord> $records */

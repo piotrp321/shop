@@ -57,6 +57,14 @@ final readonly class InvoiceLine
     }
 
     /**
+     * The line with the opposite sign, for a correction: negative quantity, discount and gross at the same unit gross.
+     */
+    public function negated(): self
+    {
+        return new self($this->name, -$this->quantity, $this->unitGross, $this->rateBp, -$this->discount, -$this->gross);
+    }
+
+    /**
      * The gross of the lines by rate, in the order the rates first appear.
      *
      * @param list<self> $lines

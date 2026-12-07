@@ -433,7 +433,8 @@ Pliki:
 - sumy: `total_gross`, `total_net`, `total_vat`;
 - dane osobowe: `buyer_nip` (kolumna do wyszukiwania), `buyer_email` (do wysyłki), `personal_data_removed`;
 - KSeF: `ksef_status`, `ksef_reference`, `ksef_number`, `ksef_accepted_at`, `ksef_error`;
-- `version`.
+- `version`: liczy zmiany dokumentu (korekta, stan KSeF), robione pod blokadą zamówienia; korekta danych nabywcy
+  porównuje ją z wersją, którą widział pracownik, więc drugie z dwóch równoległych żądań dostaje 409.
 
 `invoicing_billing_profile`:
 - `customer_id` (klucz);
@@ -441,8 +442,8 @@ Pliki:
 - `updated_at`.
 
 Indeksy na `invoicing_invoice`:
-- unikalne `(series, sequence)` i `number`; częściowe unikalne `(order_id) WHERE kind = 'VAT'` (jedna faktura zamówienia,
-  zabezpieczenie obok blokady zamówienia);
+- unikalne `(series, sequence)` i `number` (jedna faktura bieżąca zamówienia nie ma klucza unikalnego, bo korekta do
+  zera daje nową fakturę; pilnuje jej blokada zamówienia);
 - `(order_id)`, przez który idzie też filtr numeru zamówienia (panel zamienia numer na id zapytaniem Ordering);
 - `(customer_id, order_id)`;
 - listy panelu `(issued_at, id)` i `(total_gross, id)`;
