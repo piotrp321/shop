@@ -21,7 +21,8 @@ use Doctrine\ORM\Mapping as ORM;
  * and (added NOT VALID, validated by a later migration, apps/api/CLAUDE.md) the delivery: the id and the name of the
  * method together, the tracking template only with a method, delivery_net + delivery_vat = delivery_gross (none
  * negative), a cost only with a method, the tracking number only from the shipping on, the return restock (moment,
- * staff member and lines together, the note only with them) only for returned.
+ * staff member and lines together, the note only with them) only for returned, and the returned pieces (a JSON list)
+ * only for returned.
  * No foreign key to the tables of other modules: the order keeps copies
  * (payment_id too).
  */
@@ -200,6 +201,16 @@ class OrderRecord
     #[ORM\Column(length: 500, nullable: true)]
     public ?string $refundNote = null;
 
+    /**
+     * The pieces that came back of the lines that returned any, in the order of the lines (F8 of
+     * docs/features/invoicing/spec.md); for returned only. Null for a return stored before the pieces were kept, which
+     * took the whole order back. In the row of the order, like the restock.
+     *
+     * @var list<array{variantId: string, quantity: int}>|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $returnLines = null;
+
     /** When the goods of the return were put back on the stock; with the staff member and the lines, for returned only. */
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $restockedAt = null;
@@ -221,6 +232,15 @@ class OrderRecord
      */
     #[ORM\Column(type: Types::JSONB, nullable: true)]
     public ?array $restockLines = null;
+
+    /**
+     * Other details for the invoice given at the placement (docs/features/invoicing/spec.md, D2), none without them;
+     * the retention of personal data clears them.
+     *
+     * @var array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $billingDetails = null;
 
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]

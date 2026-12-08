@@ -6,7 +6,7 @@ import { navigateTo } from "@/checkout/navigate";
 import { OrderDetailPage } from "./OrderDetailPage";
 import { detail, ORDER_ID } from "./test-support";
 
-vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn(), loadOrderInvoices: vi.fn(async () => ({ status: "ok", data: [] })) }));
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
 
 const FAILED = "Nie udało się wczytać zamówień. Spróbuj ponownie.";
@@ -191,6 +191,21 @@ describe("the order detail", () => {
     expect(screen.getByTestId("order-status").textContent).toBe(label);
     const dates = within(screen.getByRole("group", { name: "Daty zamówienia" }));
     expect(dates.getByText(text)).toBeTruthy();
+  });
+
+  it("shows the returned pieces of each line of a returned order, and none of an order not returned", async () => {
+    const [shoes, cap] = detail().lines;
+    vi.mocked(loadCustomerOrder).mockResolvedValue(
+      ok(detail({ status: "returned", returnedAt: "2026-11-09T09:00:00+00:00", lines: [{ ...shoes!, returnedQuantity: 1 }, { ...cap!, returnedQuantity: 0 }] })),
+    );
+    await renderPage();
+
+    expect(screen.getAllByTestId("line-returned").map((line) => line.textContent)).toEqual(["Zwrócono: 1 z 2 szt.", "Zwrócono: 0 z 1 szt."]);
+    cleanup();
+
+    vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail()));
+    await renderPage();
+    expect(screen.queryByTestId("line-returned")).toBeNull();
   });
 
   it("leaves out the dates the order has not reached", async () => {

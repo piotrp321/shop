@@ -78,79 +78,22 @@ spec:
               create: false
               name: grafana-cloud
               namespace: shop
-        # The metrics about the chart itself: without a list they would go to every prometheus destination, grafana-alerting too.
-        selfReporting:
-          destinations: [grafana-metrics]
-        clusterMetrics:
-          enabled: true
-          destinations: [grafana-metrics]
-          # The allowed metrics (the free plan of Grafana Cloud holds 10 thousand active series): the default list of the chart
-          # (what the Kubernetes dashboards of Grafana Cloud need) plus the metrics of the alerts (spec, O6) and of hypercare of
-          # /oncall (the image tag and owner of a pod, its readiness, the restarts; docs/features/oncall/spec.md), named here so
-          # that a change of the default list in a new version of the chart cannot take them away.
-          kube-state-metrics:
-            metricsTuning:
-              useDefaultAllowList: true
-              includeMetrics:
-                - kube_cronjob_status_last_successful_time
-                - kube_job_status_condition
-                - kube_job_owner
-                - kube_node_info
-                - kube_deployment_status_replicas_available
-                - kube_deployment_spec_replicas
-                - kube_statefulset_status_replicas_ready
-                - kube_statefulset_replicas
-                - kube_pod_container_info
-                - kube_pod_owner
-                - kube_pod_status_ready
-                - kube_pod_container_status_restarts_total
-          # The memory of a container that the kernel cannot take back (container_memory_rss, the anonymous pages) and the page cache
-          # (container_memory_cache), against which the request of a pod is chosen (docs/features/runtime-config/spec.md, Z1). They are
-          # in the default list too; named here so that a change of that list in a new version of the chart cannot take them away.
-          cadvisor:
-            metricsTuning:
-              useDefaultAllowList: true
-              includeMetrics:
-                - container_memory_rss
-                - container_memory_cache
-        hostMetrics:
-          enabled: true
-          destinations: [grafana-metrics]
-          linuxHosts:
-            enabled: true
-            metricsTuning:
-              useDefaultAllowList: true
-              includeMetrics:
-                - node_filesystem_avail_bytes
-                - node_filesystem_size_bytes
-                # The pressure stall information of the node (PSI): the time the tasks waited for the processor, for the disk and
-                # for memory (the pressure collector of node-exporter reads /proc/pressure).
-                - node_pressure_cpu_waiting_seconds_total
-                - node_pressure_io_stalled_seconds_total
-                - node_pressure_io_waiting_seconds_total
-                - node_pressure_memory_stalled_seconds_total
-                - node_pressure_memory_waiting_seconds_total
-        # The logs of the pods of every namespace, read through the Kubernetes API. The stages mask them before they leave the
-        # cluster, and the discovery rules leave out the sources that cannot be masked (spec, O7; the test runs both in Alloy).
-        podLogsViaKubernetesApi:
-          enabled: true
-          destinations: [grafana-logs]
-          # Mailpit (the addressees and the subjects of the mail) is not collected. The list of such sources is here and in
-          # tests/test_log_masking.py; a new one is a new rule, a rule per source.
-          extraDiscoveryRules: |
-            rule {
-              source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app_kubernetes_io_name"]
-              regex         = "shop;mailpit"
-              action        = "drop"
-            }
-          # One block of stages for the pods and for the events (the alias below).
-          extraLogProcessingStages: &logStages |
-              // Stages of every log line before it leaves the cluster (docs/features/deploy-ops/spec.md, O7). The same text is used for the logs
-              // of the pods and for the cluster events. A value is replaced by [REDACTED]; only the capture groups of a stage are replaced.
+            # The stages of every log line before it leaves the cluster (docs/features/deploy-ops/spec.md, O7). They sit on the destination,
+            # so every log that goes to it gets them: the logs of the pods and the cluster events (one block, nothing copied). A value is
+            # replaced by [REDACTED]; only the capture groups of a stage are replaced.
+            logProcessingStages: |
+              // Stages of every log line before it leaves the cluster (docs/features/deploy-ops/spec.md, O7).
               // A rule of the same shape is added for a new key or format, and a source that cannot be masked is dropped in extraDiscoveryRules.
               // The names of the keys: password, passwd, secret, token (access_token, refresh_token, id_token, token_id, ...), session, api_key,
               // client_secret, authorization, cookie (Set-Cookie, Proxy-Authorization, ...) and their compounds, code, code_id and code_verifier (exactly: status_code
               // stays), username.
+
+              // The line of sudo that logs the command (TTY=...; PWD=...; USER=...; COMMAND=...) holds the arguments of the command,
+              // which can carry a token or a password (a patch, a secret): only the value after COMMAND= is replaced.
+              stage.replace {
+                expression = `\bCOMMAND=(.*)$`
+                replace    = "[REDACTED]"
+              }
 
               // The lines DETAIL: and STATEMENT: of Postgres hold the values of the keys and the text of the queries.
               stage.drop {
@@ -306,10 +249,89 @@ spec:
                 expression = `\b([0-9]{1,3}(?:\.[0-9]{1,3}){3})\b`
                 replace    = "[REDACTED]"
               }
+
+        # The metrics about the chart itself: without a list they would go to every prometheus destination, grafana-alerting too.
+        selfReporting:
+          destinations: [grafana-metrics]
+        clusterMetrics:
+          enabled: true
+          destinations: [grafana-metrics]
+          # The allowed metrics (the free plan of Grafana Cloud holds 10 thousand active series): the default list of the chart
+          # (what the Kubernetes dashboards of Grafana Cloud need) plus the metrics of the alerts (spec, O6) and of hypercare of
+          # /oncall (the image tag and owner of a pod, its readiness, the restarts; docs/features/oncall/spec.md), named here so
+          # that a change of the default list in a new version of the chart cannot take them away.
+          kube-state-metrics:
+            metricsTuning:
+              useDefaultAllowList: true
+              includeMetrics:
+                - kube_cronjob_status_last_successful_time
+                - kube_job_status_condition
+                - kube_job_owner
+                - kube_node_info
+                - kube_deployment_status_replicas_available
+                - kube_deployment_spec_replicas
+                - kube_statefulset_status_replicas_ready
+                - kube_statefulset_replicas
+                - kube_pod_container_info
+                - kube_pod_owner
+                - kube_pod_status_ready
+                - kube_pod_container_status_restarts_total
+          # The memory of a container that the kernel cannot take back (container_memory_rss, the anonymous pages) and the page cache
+          # (container_memory_cache), against which the request of a pod is chosen (docs/features/runtime-config/spec.md, Z1). They are
+          # in the default list too; named here so that a change of that list in a new version of the chart cannot take them away.
+          cadvisor:
+            metricsTuning:
+              useDefaultAllowList: true
+              includeMetrics:
+                - container_memory_rss
+                - container_memory_cache
+        hostMetrics:
+          enabled: true
+          destinations: [grafana-metrics]
+          linuxHosts:
+            enabled: true
+            metricsTuning:
+              useDefaultAllowList: true
+              includeMetrics:
+                - node_filesystem_avail_bytes
+                - node_filesystem_size_bytes
+                # The pressure stall information of the node (PSI): the time the tasks waited for the processor, for the disk and
+                # for memory (the pressure collector of node-exporter reads /proc/pressure).
+                - node_pressure_cpu_waiting_seconds_total
+                - node_pressure_io_stalled_seconds_total
+                - node_pressure_io_waiting_seconds_total
+                - node_pressure_memory_stalled_seconds_total
+                - node_pressure_memory_waiting_seconds_total
+        # The logs of the pods of every namespace, read through the Kubernetes API. The stages of the destination grafana-logs mask
+        # them before they leave the cluster, and the discovery rules leave out the sources that cannot be masked (spec, O7).
+        podLogsViaKubernetesApi:
+          enabled: true
+          destinations: [grafana-logs]
+          # Mailpit (the addressees and the subjects of the mail) is not collected. The list of such sources is here and in
+          # tests/test_log_masking.py; a new one is a new rule, a rule per source.
+          extraDiscoveryRules: |
+            rule {
+              source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+              regex         = "shop;mailpit"
+              action        = "drop"
+            }
         clusterEvents:
           enabled: true
           destinations: [grafana-logs]
-          extraLogProcessingStages: *logStages
+        # The journal of the node (docs/features/deploy-ops/spec.md, O7; the drop-in of journald caps it at 200 MB). Kernel lines have
+        # no unit, so the rule is by priority: every unit keeps emergency to notice (0 to 5), and k3s, ssh, sshd and sudo keep their
+        # info lines (6) too. Debug (7) is not shipped. The stages of the destination grafana-logs mask these lines as well.
+        # (the rule keeps priority 0 to 5 of every unit: emergency to notice; the other 6 only for those four units)
+        nodeLogs:
+          enabled: true
+          destinations: [grafana-logs]
+          extraDiscoveryRules: |
+            rule {
+              source_labels = ["__journal__systemd_unit", "__journal_priority", "__journal_syslog_identifier"]
+              separator     = ";"
+              regex         = "(?:(?:k3s|ssh|sshd)\\.service;[0-6];.*|.*;[0-5];.*|.*;[0-6];sudo)"
+              action        = "keep"
+            }
         telemetryServices:
           kube-state-metrics:
             deploy: true
@@ -325,7 +347,10 @@ spec:
               limits: {cpu: 250m, memory: 128Mi}
         collectors:
           alloy:
-            presets: [deployment]
+            # A DaemonSet (nodeLogs needs one; the cluster is one node, so it is one pod), clustered because the chart requires clustering
+            # on a DaemonSet that serves the cluster-wide features (clusterMetrics). /var/log is mounted read-only (alloy.mounts.varlog):
+            # the policy monitoring-no-host-access allows that one hostPath and nothing else.
+            presets: [daemonset, clustered]
             # The image the chart expects (its pinnedImageTag), so that what runs is what the test of the masking ran: without it
             # the operator picks the Alloy of its own chart.
             image:
@@ -657,6 +682,10 @@ spec:
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]
               }
             alloy:
+              # /var/log is set here, not by the preset filesystem-log-reader, which also mounts /var/lib/docker/containers: the
+              # collector does not read that directory (the chart default of dockercontainers is false).
+              mounts:
+                varlog: true
               # The receiver of the metrics of k6 (prometheus.receive_http "k6" above), on the ClusterIP Service of Alloy.
               extraPorts:
                 - name: k6
@@ -704,6 +733,8 @@ spec:
           # which nobody in monitoring can act as) for the DaemonSet monitoring-node-exporter, which no service account of monitoring
           # may make or change. Labels are no proof. The templates of the workloads are checked too, so that a refusal comes at once
           # to whoever makes the workload. The wave -1 puts the policies before everything else of the application.
+          # The collector of the node logs (the DaemonSet monitoring-alloy, made by the operator, and its pods made by the controller of
+          # DaemonSets) may have one hostPath, /var/log, and every mount of it read-only (alloyLogs); nothing else of the host.
           - apiVersion: admissionregistration.k8s.io/v1
             kind: ValidatingAdmissionPolicy
             metadata:
@@ -762,11 +793,30 @@ spec:
                       && request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'
                       && has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.kind == 'DaemonSet'
                         && o.name == 'monitoring-node-exporter' && has(o.controller) && o.controller)
+                # The hostPath of the collector of the node logs: /var/log and nothing else of the host, read-only in every container.
+                - name: podVolumes
+                  expression: "has(variables.podSpec.volumes) ? variables.podSpec.volumes : []"
+                - name: hostPathVolumes
+                  expression: variables.podVolumes.filter(v, has(v.hostPath)).map(v, v.name)
+                - name: logsOnly
+                  expression: >-
+                    variables.hostAccess == ['hostPath']
+                    && variables.podVolumes.filter(v, has(v.hostPath)).all(v, v.hostPath.path == '/var/log')
+                    && variables.containers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m,
+                      !(m.name in variables.hostPathVolumes) || (has(m.readOnly) && m.readOnly)))
+                - name: alloyLogs
+                  expression: >-
+                    variables.logsOnly && (
+                      (request.kind.kind == 'DaemonSet' && object.metadata.name == 'monitoring-alloy'
+                        && request.userInfo.username == 'system:serviceaccount:monitoring:monitoring-alloy-operator')
+                      || (request.kind.kind == 'Pod' && request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'
+                        && has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.kind == 'DaemonSet'
+                          && o.name == 'monitoring-alloy' && has(o.controller) && o.controller)))
                 # A change of a pod that leaves its spec as it was (its metadata: a finalizer, an owner, an annotation) adds nothing.
                 - name: specUnchanged
                   expression: request.operation == 'UPDATE' && request.kind.kind == 'Pod' && object.spec == oldObject.spec
               validations:
-                - expression: variables.hostAccess.size() == 0 || variables.nodeExporter || variables.specUnchanged
+                - expression: variables.hostAccess.size() == 0 || variables.nodeExporter || variables.alloyLogs || variables.specUnchanged
                   reason: Forbidden
                   messageExpression: >-
                     request.kind.kind + ' asks for access to the host (' + variables.hostAccess.join(', ') + '): in the
@@ -868,11 +918,13 @@ spec:
                   matchLabels:
                     kubernetes.io/metadata.name: monitoring
           # The operator, in the namespace monitoring only. It reads its Alloy resource (Argo CD makes it), keeps its finalizer and
-          # status, and makes of it through the Alloy chart (presets: deployment) a Deployment, its service account and its Service,
+          # status, and makes of it through the Alloy chart (presets: daemonset) a DaemonSet, its service account and its Service,
           # all named like the resource (monitoring-alloy); it keeps its Helm releases in Secrets (their names change with each
           # release), its leader election and its events. It may create more objects of those kinds (create takes no resourceNames),
-          # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. No DaemonSet,
-          # StatefulSet, ConfigMap or pod. The namespace monitoring has no Secret of the shop.
+          # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. A DaemonSet only of its
+          # name (the collector), no StatefulSet, ConfigMap or pod. A Deployment is only read, and changed or deleted only by its name:
+          # the switch of an Alloy from a Deployment to the DaemonSet (the Helm upgrade) deletes the old Deployment of the same name.
+          # The operator makes no Deployment (create is not granted). The namespace monitoring has no Secret of the shop.
           - apiVersion: rbac.authorization.k8s.io/v1
             kind: Role
             metadata:
@@ -899,8 +951,15 @@ spec:
                 resourceNames: [monitoring-alloy]
                 verbs: [update, patch, delete]
               - apiGroups: [apps]
-                resources: [deployments]
+                resources: [daemonsets]
                 verbs: [get, list, watch, create]
+              - apiGroups: [apps]
+                resources: [daemonsets]
+                resourceNames: [monitoring-alloy]
+                verbs: [update, patch, delete]
+              - apiGroups: [apps]
+                resources: [deployments]
+                verbs: [get, list, watch]
               - apiGroups: [apps]
                 resources: [deployments]
                 resourceNames: [monitoring-alloy]

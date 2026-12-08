@@ -29,7 +29,7 @@ KUBECTL = "registry.k8s.io/kubectl:"
 NETWORK = {
     "cart-purge-expired": {"postgres"},
     "transfers-purge": {"postgres", "garage"},
-    "order-expiry": {"postgres"},
+    "order-expiry": {"postgres", "keycloak"},
     "queue-check": {"postgres"},
     "rate-limit-check": {"redis"},
     "sitemap-generate": {"postgres", "garage", "varnish"},

@@ -30,6 +30,8 @@ final class RateLimit
     public const string GUEST_CART_CREATE = 'guest_cart_create';
     public const string GUEST_CART_WRITE = 'guest_cart_write';
     public const string DISCOUNT_PREVIEW = 'discount_preview';
+    public const string INVOICE_DOWNLOAD = 'invoice_download';
+    public const string INVOICE_RESEND = 'invoice_resend';
 
     /** `guest:<address>` (ClientIp). */
     public const string BY_GUEST = 'guest';
@@ -39,4 +41,10 @@ final class RateLimit
 
     /** `<provider>:<address>`: the `provider` of the route and the address that sends its webhooks. */
     public const string BY_PROVIDER = 'provider';
+
+    /**
+     * `path:<path in lower case>`: the object of the route whoever asks, e.g. one document sent again by any staff member
+     * (a UUID in upper case is the same object).
+     */
+    public const string BY_PATH = 'path';
 }

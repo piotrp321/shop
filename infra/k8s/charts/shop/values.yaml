@@ -126,6 +126,13 @@ jobs:
   # The job `backfill` (app:backfill after the rollout) goes through the whole catalog and the orders in batches, which
   # at the target scale takes longer than the other jobs; a step stopped by the deadline starts again on a retry.
   backfillActiveDeadlineSeconds: 21600
+  # The finished Jobs of the CronJobs (queue-check, order-expiry, rate-limit-check, sitemap-generate, cart-purge-expired,
+  # transfers-purge, and the operator's reindex and load) are deleted by the TTL controller of Kubernetes this many seconds after
+  # they finish, the successful and the failed alike: a native TTL cannot keep the failed ones longer than the successful ones.
+  # The history limits of the CronJob stay. The Jobs of a version are not affected: they have no TTL (test_jobs.py), and Argo CD
+  # prunes them. The Jobs of scripts/measure.sh and the run of the demo data (demo-data-run) have the same 24 h; make open does not
+  # look at any Job.
+  cronJobTtlSecondsAfterFinished: 86400
 
 cartPurge:
   schedule: "0 * * * *"
@@ -152,7 +159,7 @@ rateLimitCheck:
 # The CronJobs of the messages (docs/features/async-reliability/spec.md, W9), every five minutes, `order-expiry` two minutes after `queue-check`
 # so that the two pods of the image of the API do not start together. queue-check runs app:messaging:check (a message in `failed` or a queue
 # that stands fail the Job; the alert MessagingUnhealthy counts the failed Jobs). order-expiry runs ordering:expire-overdue,
-# payment:close-abandoned and ordering:anonymize-expired (the alert OrderExpiryFailed counts its failed Jobs, OrderExpiryMissing fires when no run has succeeded for 30
+# payment:close-abandoned, ordering:anonymize-expired and invoicing:anonymize-expired (the alert OrderExpiryFailed counts its failed Jobs, OrderExpiryMissing fires when no run has succeeded for 30
 # minutes: six periods of this schedule, so a longer period needs a longer threshold in templates/00-alerts.yaml).
 queueCheck:
   schedule: "*/5 * * * *"
@@ -203,7 +210,7 @@ storage:
   redis: 1Gi
   garageMeta: 1Gi
   garageData: 20Gi
-  # The profiles of api-profiler (Symfony Profiler and SPX), kept 48 h (make -C infra/k8s profiler, scripts/profiler.sh).
+  # The profiles of api-profiler (Symfony Profiler and SPX), kept 24 h (make -C infra/k8s profiler, scripts/profiler.sh).
   profiler: 2Gi
 
 elasticsearch:

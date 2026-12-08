@@ -19,6 +19,7 @@ final class SeedDemoScriptTest extends TestCase
         'payment-simulator:seed-demo',
         'payment:seed-demo',
         'ordering:seed-demo',
+        'invoicing:seed-demo',
         'inventory:seed-demo',
     ];
 

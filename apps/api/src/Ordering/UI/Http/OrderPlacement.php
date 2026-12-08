@@ -52,7 +52,7 @@ final readonly class OrderPlacement
         $key = self::idempotencyKey($request);
 
         $placed = $this->commandBus
-            ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request)))
+            ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request), self::billingDetails($details->billingDetails)))
             ->last(HandledStamp::class)?->getResult();
         \assert($placed instanceof PlacedOrder);
 
@@ -74,6 +74,24 @@ final readonly class OrderPlacement
 
             return ['variantId' => $line['variantId'], 'quantity' => $line['quantity']];
         }, $value);
+    }
+
+    /**
+     * The object as validated by the payload mapping (BillingDetailsFormat): strings, `nip` a string or none; other
+     * keys are dropped.
+     *
+     * @return array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null
+     */
+    private static function billingDetails(mixed $value): ?array
+    {
+        if (null === $value) {
+            return null;
+        }
+        \assert(\is_array($value));
+        $nip = $value['nip'] ?? null;
+        \assert(\is_string($value['type']) && \is_string($value['name']) && \is_string($value['street']) && \is_string($value['postalCode']) && \is_string($value['city']) && (null === $nip || \is_string($nip)));
+
+        return ['type' => $value['type'], 'name' => $value['name'], 'nip' => $nip, 'street' => $value['street'], 'postalCode' => $value['postalCode'], 'city' => $value['city']];
     }
 
     /**

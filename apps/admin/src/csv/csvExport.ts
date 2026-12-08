@@ -59,6 +59,20 @@ export function canExportAny(staff: StaffMe | null): boolean {
   return (Object.keys(TYPES) as ExportType[]).some((type) => canExport(staff, type));
 }
 
+/** Hands a file to the browser to save under the given name (the files of an invoice). */
+export function saveFile(file: Blob, fileName: string): void {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The browser reads the address when the download starts, after this task: it is released a moment later.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** The query of a list as filters of an export: every value a text, the empty ones left out. */
 export function exportFilters(query: object): ExportFilters {
   return Object.fromEntries(

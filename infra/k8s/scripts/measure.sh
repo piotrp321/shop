@@ -434,6 +434,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -498,6 +499,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -592,6 +594,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -665,6 +668,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure-w13}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $((w13_deadline + 600))
   template:
     metadata:

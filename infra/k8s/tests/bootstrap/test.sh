@@ -97,7 +97,7 @@ data:
   tls.key: $KEY_MATERIAL
 YAML
 
-touched_files="/etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/rancher/k3s/config.yaml /var/lib/shop-bootstrap/sealed-secrets.pem"
+touched_files="/etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf /var/lib/shop-bootstrap/sealed-secrets.pem"
 clean_system() {
   for file in $touched_files; do rm -f "$file"; done
   rm -f "$fake/log" "$fake/state/"* "$bin/k3s"
@@ -160,7 +160,8 @@ if [ "$status" -eq 2 ] && nothing_changed; then ok "a key backup without the lab
 clean_system
 TLS_SAN=203.0.113.7 run "$payload"
 log="$(cat "$fake/log")"
-if ! grep -q '^systemctl' "$fake/log"; then ok "the first run does not restart a freshly installed k3s"; else fail "first restart" "$(grep systemctl "$fake/log")"; fi
+if ! grep -q '^systemctl restart k3s' "$fake/log"; then ok "the first run does not restart a freshly installed k3s"; else fail "first restart" "$(grep systemctl "$fake/log")"; fi
+if [ "$(grep -c '^systemctl restart systemd-journald$' "$fake/log")" -eq 1 ]; then ok "the first run restarts journald once for its new config"; else fail "journald restart" "$(grep systemctl "$fake/log")"; fi
 if [ "$status" -eq 0 ]; then ok "the first run ends with exit 0"; else fail "first run" "status $status: $(tail -n 15 "$fake/out")"; fi
 if grep -q 'APT::Periodic::Unattended-Upgrade "1";' /etc/apt/apt.conf.d/20auto-upgrades; then ok "automatic security updates are configured"; else fail "unattended" "missing"; fi
 if [ "$(cat /etc/sysctl.d/90-shop.conf)" = "vm.max_map_count=262144" ] && [ "$(cat "$fake/state/max_map_count")" = 262144 ]; then ok "vm.max_map_count is set now and kept in /etc/sysctl.d"; else fail "sysctl" "wrong"; fi
@@ -170,6 +171,9 @@ if   printf '%s\n' "$rules" | grep -qxF -- "$rule"; then ok "ufw: $rule"; else f
 done
 if printf '%s\n' "$rules" | grep -Eq 'allow (80|443)(/tcp)?$'; then fail "ufw" "ports 80 or 443 are opened"; else ok "ufw does not open 80 and 443 (Cloudflare and the ipAllowList guard them)"; fi
 if grep -q 'tls-san:' /etc/rancher/k3s/config.yaml && grep -q '^  - 203.0.113.7$' /etc/rancher/k3s/config.yaml; then ok "k3s config has the address of the server in tls-san"; else fail "tls-san" "$(cat /etc/rancher/k3s/config.yaml)"; fi
+if ! grep -q 'kubelet-arg' /etc/rancher/k3s/config.yaml; then ok "k3s config does not read the kubelet with kubelet-arg"; else fail "kubelet-arg" "$(cat /etc/rancher/k3s/config.yaml)"; fi
+kubelet_drop_in=/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf
+if grep -qx 'containerLogMaxSize: 50Mi' "$kubelet_drop_in" && grep -qx 'containerLogMaxFiles: 2' "$kubelet_drop_in" && grep -qx 'imageMaximumGCAge: 1h' "$kubelet_drop_in"; then ok "the kubelet drop-in keeps 50Mi x 2 of container logs and the image GC"; else fail "kubelet drop-in" "$(cat "$kubelet_drop_in")"; fi
 if [ "$(printf '%s\n' "$log" | grep -c '^installer ')" -eq 1 ] && printf '%s\n' "$log" | grep -qx "installer INSTALL_K3S_VERSION=$k3s_version"; then ok "k3s is installed once, in the pinned version $k3s_version"; else fail "installer" "$log"; fi
 if printf '%s\n' "$log" | grep -q "curl .*raw.githubusercontent.com/k3s-io/k3s/$(printf '%s' "$k3s_version" | sed 's/+/%2B/')/install.sh"; then ok "the installer comes from the tag of the release, not from a moving URL"; else fail "installer url" "$log"; fi
 order="$(printf '%s\n' "$log" | grep '^applied ' | cut -d' ' -f2)"

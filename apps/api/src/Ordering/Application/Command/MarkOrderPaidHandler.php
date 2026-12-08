@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\CustomerSummaries;
 use App\Ordering\Application\Port\SalesHours;
@@ -68,7 +69,7 @@ final readonly class MarkOrderPaidHandler
             if (null !== $customerId) {
                 $this->customers->addPayment($customerId, $order->id(), $order->totals()->gross()->amount());
             }
-            $this->events->publish(...$order->releaseEvents());
+            $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
         }
 
         return match ($result) {

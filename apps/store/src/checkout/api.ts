@@ -18,6 +18,7 @@ export const CUSTOMER_ORDER_FIELDS = [
   "deliveryMethodId",
   "expectedLines",
   "discountCode",
+  "billingDetails",
 ] as const;
 export const GUEST_ORDER_FIELDS = ["email", ...CUSTOMER_ORDER_FIELDS] as const;
 

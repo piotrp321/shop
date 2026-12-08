@@ -10,18 +10,20 @@ use App\Ordering\Domain\OrderStatusChange;
 use App\Ordering\Domain\StaffTransition;
 
 /**
- * An order as the panel shows it: the customer (null for a guest), the contact, the address, the lines and totals, the moments of the statuses, the
+ * An order as the panel shows it: the customer (null for a guest), the contact, the address, the billing details, the lines and totals, the moments of the statuses, the
  * payment, the version the next change of staff refers to, the history (oldest first), the refund and the transitions
  * the status allows (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may
  * make is for the voter), whether the status allows the tracking number to be changed, the goods of the return put
- * back on the stock and whether they wait for it (restockPending). Amounts are in grosze.
+ * back on the stock and whether they wait for it (restockPending), and the pieces that came back by variant
+ * (returnedQuantities, null for an order not returned). Amounts are in grosze.
  */
 final readonly class BackofficeOrderView
 {
     /**
      * @param list<OrderLineView>    $lines
      * @param list<StatusChangeView> $history
-     * @param list<string>           $statusTransitions values of StaffTransition
+     * @param list<string>           $statusTransitions  values of StaffTransition
+     * @param ?array<string, int>    $returnedQuantities the pieces returned by variant id, only of the lines that returned any
      */
     public function __construct(
         public string $orderId,
@@ -53,6 +55,8 @@ final readonly class BackofficeOrderView
         public bool $trackingNumberChangeable,
         public ?ReturnRestockView $restock,
         public bool $restockPending,
+        public ?BillingDetailsView $billingDetails,
+        public ?array $returnedQuantities,
     ) {
     }
 
@@ -121,6 +125,8 @@ final readonly class BackofficeOrderView
                 $restock->quantities(),
             ),
             OrderStatus::Returned === $order->status() && null === $restock,
+            BillingDetailsView::of($order->billingDetails()),
+            $order->returnedQuantities(),
         );
     }
 }

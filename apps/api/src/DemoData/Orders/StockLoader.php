@@ -61,8 +61,7 @@ final readonly class StockLoader
     ];
     /** The id of the warehouse number n (1 to 100): fixed, not from the seed, so another seed finds the same warehouses. */
     private const string WAREHOUSE_ID = "CAST('0193a000-0000-7000-9000-' || lpad(CAST(%s AS text), 12, '0') AS uuid)";
-    /** An order of the generator (alias `o`): its number index, the number less the first number, is from 0 to below the orders of the profile. */
-    private const string GENERATED = '(CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' >= 0 AND CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders)';
+    private const string GENERATED = Sql::GENERATED_ORDER;
 
     public function __construct(
         private Connection $connection,
@@ -117,7 +116,7 @@ final readonly class StockLoader
                 'CREATE TEMP TABLE demo_stock_event AS
                  SELECT x.*, sum(x.physical_delta) OVER w AS physical_running, sum(x.reserved_delta) OVER w AS reserved_running
                  FROM (
-                     SELECT e.*, '.self::uuidV7('e.occurred_at', 'k.h')." AS id
+                     SELECT e.*, '.Sql::uuidV7('e.occurred_at', 'k.h')." AS id
                      FROM (
                          SELECT variant_id, placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, quantity AS reserved_delta, reference FROM demo_stock_line
                          UNION ALL
@@ -174,7 +173,7 @@ final readonly class StockLoader
                 "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at)
                  SELECT o.id, o.variant_id, 'receipt', o.opening, 0, sum(o.opening) OVER (PARTITION BY o.variant_id ORDER BY o.id), 0, NULL, NULL, o.reference, 'seed', NULL, NULL, o.warehouse_id, CAST(:start AS timestamptz)
                  FROM (
-                     SELECT p.*, ".self::uuidV7('CAST(:start AS timestamptz)', 'k.h')." AS id
+                     SELECT p.*, ".Sql::uuidV7('CAST(:start AS timestamptz)', 'k.h')." AS id
                      FROM demo_stock_place p
                      CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':receipt:' || p.reference) AS h) k
                      WHERE p.opening > 0
@@ -219,17 +218,5 @@ final readonly class StockLoader
             "SELECT setval('ordering_order_number_seq', greatest((SELECT last_value FROM ordering_order_number_seq), CAST(? AS bigint)), true)",
             [OrderNumber::FIRST + $context->profile->orders],
         ));
-    }
-
-    /**
-     * A UUID v7 in SQL: the milliseconds of the moment and 74 bits of the 32 hexadecimal digits of the hash.
-     */
-    private static function uuidV7(string $moment, string $hash): string
-    {
-        return \sprintf(
-            "CAST(lpad(to_hex(CAST(floor(extract(epoch FROM %1\$s) * 1000) AS bigint)), 12, '0') || '7' || substr(%2\$s, 1, 3) || substr('89ab', get_byte(decode(substr(%2\$s, 4, 2), 'hex'), 0) %% 4 + 1, 1) || substr(%2\$s, 6, 3) || substr(%2\$s, 9, 12) AS uuid)",
-            $moment,
-            $hash,
-        );
     }
 }

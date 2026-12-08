@@ -23,6 +23,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       # A failed check is not retried: the next run is five minutes away and the alert counts the failed Jobs and the next success.
       backoffLimit: 0
       activeDeadlineSeconds: 120

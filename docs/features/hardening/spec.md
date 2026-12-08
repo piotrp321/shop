@@ -85,6 +85,8 @@ Subscriber `kernel.request` w `Shared\Infrastructure\Http` po firewallu czyta z 
 | `payment_start` | `POST /api/v1/orders/{id}/payments`, `POST /api/v1/me/orders/{id}/payments` | jak wyżej |
 | `payment_webhook` | `POST /api/v1/payments/webhooks/{provider}` | `<provider>:<adres>` |
 | `guest_cart_create`, `guest_cart_write`, `discount_preview` | koszyk gościa i podgląd kodu rabatowego (`docs/features/abuse-limits/spec.md`, L2, L3) | `guest:<adres>` |
+| `invoice_download` | `GET /api/v1/me/invoices/{invoiceId}/pdf` (`docs/features/invoicing/spec.md`, F13) | `customer:<sub>` |
+| `invoice_resend` | `POST /api/v1/admin/invoices/{invoiceId}/email` (`docs/features/invoicing/spec.md`, F15) | `path:<ścieżka małymi literami>`: jeden dokument, niezależnie od pracownika |
 
 - Przekroczenie: 429 (D8) przed kontrolerem, więc bez odczytu treści, sprawdzenia podpisu ani komendy.
 - Redis niedostępny: D7.

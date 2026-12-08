@@ -354,6 +354,25 @@ services:
         arguments:
             $storeUrl: '%env(STORE_URL)%'
 
+    # The once-only emails (OnceSender): one ledger per module, each in its own table.
+    App\Shared\Infrastructure\Persistence\DbalNotificationLedger:
+        autoconfigure: false
+        autowire: false
+        abstract: true
+    ordering.notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'ordering_order_notification', 'order_id']
+    invoicing.notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'invoicing_invoice_notification', 'invoice_id']
+    App\Ordering\Application\EventHandler\NotificationSender:
+        arguments:
+            $notifications: '@ordering.notification_ledger'
+    App\Invoicing\Application\EventHandler\SendInvoice:
+        arguments:
+            $notifications: '@invoicing.notification_ledger'
+    App\Invoicing\Application\Port\CustomerAccounts: '@App\Invoicing\Infrastructure\Keycloak\KeycloakCustomerAccounts'
+
     App\Catalog\Application\Sitemap\SitemapGenerator:
         arguments:
             $storeUrl: '%env(STORE_URL)%'

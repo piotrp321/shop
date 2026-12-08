@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Command\ReturnLine;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\StaffNote;
@@ -15,18 +16,13 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Body of POST /api/v1/admin/orders/{orderId}/return-restock. All keys are required. The values are taken as JSON
- * gives them and validated, never cast; the note follows the rules of StaffNote. `lines` gives at most one violation,
- * at the first wrong place: the list, an element or its field. Which variants belong to the order and how many pieces
- * it has is for the domain (422 without a field). The staff member is never part of the body, it comes from the token.
+ * gives them and validated, never cast; the note follows the rules of StaffNote and `lines` has the shape of
+ * ReturnLinesInput. Which variants belong to the order and how many pieces it has is for the domain (422 without a
+ * field). The staff member is never part of the body, it comes from the token.
  */
 #[OA\Schema(description: 'The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.', required: ['version', 'warehouseId', 'note', 'lines'])]
 final readonly class RestockReturnRequest
 {
-    private const string LINES = 'Lista pozycji musi być listą najwyżej 50 pozycji.';
-    private const string LINE = 'Pozycja musi być obiektem z wariantem i liczbą sztuk.';
-    private const string VARIANT_ID = 'Identyfikator wariantu musi być UUID.';
-    private const string QUANTITY = 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.';
-
     public function __construct(
         #[OA\Property(type: 'integer', description: 'The `version` of the order the restock is based on.', minimum: 1, example: 4)]
         #[Assert\Sequentially([
@@ -70,56 +66,17 @@ final readonly class RestockReturnRequest
     #[Assert\Callback]
     public function validateLines(ExecutionContextInterface $context): void
     {
-        $lines = $this->lines;
-        if (null === $lines) {
-            return;
-        }
-        if (!\is_array($lines) || !array_is_list($lines) || \count($lines) > Order::MAX_LINES) {
-            $context->buildViolation(self::LINES)->atPath('lines')->addViolation();
-
-            return;
-        }
-        foreach ($lines as $index => $line) {
-            $violation = self::violationOf($line);
-            if (null !== $violation) {
-                $context->buildViolation($violation[1])->atPath('lines['.$index.']'.$violation[0])->addViolation();
-
-                return;
-            }
+        $violation = null === $this->lines ? null : ReturnLinesInput::violation($this->lines);
+        if (null !== $violation) {
+            $context->buildViolation($violation[1])->atPath($violation[0])->addViolation();
         }
     }
 
     /**
-     * @return list<array{variantId: string, quantity: int}> the lines once validated
+     * @return list<ReturnLine> the lines once validated
      */
     public function lines(): array
     {
-        \assert(\is_array($this->lines) && array_is_list($this->lines));
-
-        return array_map(static function (mixed $line): array {
-            \assert(\is_array($line) && \is_string($line['variantId'] ?? null) && \is_int($line['quantity'] ?? null));
-
-            return ['variantId' => $line['variantId'], 'quantity' => $line['quantity']];
-        }, $this->lines);
-    }
-
-    /**
-     * @return array{string, string}|null the path inside the element (`''` for the element) and the message, null for none
-     */
-    private static function violationOf(mixed $line): ?array
-    {
-        if (!\is_array($line) || ([] !== $line && array_is_list($line))) {
-            return ['', self::LINE];
-        }
-        $variantId = $line['variantId'] ?? null;
-        if (!\is_string($variantId) || 1 !== preg_match('/^'.BackofficeOrderController::UUID.'$/D', $variantId)) {
-            return ['.variantId', self::VARIANT_ID];
-        }
-        $quantity = $line['quantity'] ?? null;
-        if (!\is_int($quantity) || $quantity < 0 || $quantity > OrderLine::MAX_QUANTITY) {
-            return ['.quantity', self::QUANTITY];
-        }
-
-        return null;
+        return ReturnLinesInput::lines($this->lines);
     }
 }
