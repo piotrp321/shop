@@ -53,6 +53,1090 @@
                 ]
             }
         },
+        "/api/v1/admin/exports": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "CSV export jobs",
+                "description": "A page of the export jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.",
+                "operationId": "listExports",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "description": "An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "all",
+                            "enum": [
+                                "mine",
+                                "all"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Start a CSV export of a grid",
+                "description": "Starts an asynchronous export of all the records of a grid that match its filters, without a limit of rows; the worker writes the file in batches and the job shows its progress. The filters are the grid's list query parameters with the list's rules. A staff member has at most 3 jobs pending or running; the files of all exports have a limit of room. Needs the export permission of the grid.",
+                "operationId": "createExport",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateExportRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "The job, pending.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not export this grid (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "A filter names something that does not exist, e.g. a category (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The files of the exports take all their room: old exports have to be deleted first (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The type or the filters are missing or invalid, an unknown type, or a filter the list refuses (problem details with Polish `violations` at `type` or `filters.<name>`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The staff member has 3 exports pending or running already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A CSV export job",
+                "description": "The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.",
+                "operationId": "getExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Delete a CSV export job",
+                "description": "Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.",
+                "operationId": "deleteExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is pending or running: cancel it first (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}/cancel": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Cancel a CSV export job",
+                "description": "Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.",
+                "operationId": "cancelExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job, cancelled.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is no longer pending or running (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}/download": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A signed address of the file of a CSV export",
+                "description": "Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an administrator, with the export permission of its grid. Only for a completed job.",
+                "operationId": "downloadExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The address.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportDownloadResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is not completed (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/settings/login": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Login of the staff",
+                "description": "Whether TOTP is required of the staff. Administrators only.",
+                "operationId": "getLoginSettings",
+                "responses": {
+                    "200": {
+                        "description": "The settings.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Change the login of the staff",
+                "description": "Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.",
+                "operationId": "updateLoginSettings",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginSettingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The settings after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The key is missing or not a boolean (problem details with `violations`, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Staff accounts",
+                "description": "The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.",
+                "operationId": "listStaffAccounts",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "A part of the username, of a name or of the e-mail address, without regard to case.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "maximum": 1000,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the accounts. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff/{id}": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "A staff account",
+                "description": "Administrators only.",
+                "operationId": "getStaffAccount",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccountResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff/{id}/totp-exemption": {
+            "put": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Exempt a staff account from TOTP",
+                "description": "The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.",
+                "operationId": "grantTotpExemption",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccountResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "End the exemption of a staff account from TOTP",
+                "description": "The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.",
+                "operationId": "revokeTotpExemption",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccountResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff/{id}/totp-reset": {
+            "post": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Reset the TOTP of a staff account",
+                "description": "Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.",
+                "operationId": "resetTotp",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account after the reset.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccountResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is no administrator (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/me": {
             "get": {
                 "tags": [
@@ -858,7 +1942,7 @@
                         }
                     },
                     "409": {
-                        "description": "The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
+                        "description": "The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1087,138 +2171,6 @@
                     },
                     "503": {
                         "description": "The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
-        "/api/v1/admin/products/export": {
-            "get": {
-                "tags": [
-                    "Catalog"
-                ],
-                "summary": "Product list as CSV",
-                "description": "The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportProducts",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "description": "Only drafts or only published products.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "draft",
-                                "published"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "images",
-                        "in": "query",
-                        "description": "`none`: only the products without images.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "none"
-                            ]
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2421,7 +3373,7 @@
                         }
                     },
                     "422": {
-                        "description": "The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
+                        "description": "The count is out of range, the warehouses would hold more than 1 000 000 units together, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2448,84 +3400,34 @@
                 ]
             }
         },
-        "/api/v1/admin/stock/export": {
+        "/api/v1/admin/reservations/{reservationKey}/picking-plan": {
             "get": {
                 "tags": [
                     "Inventory"
                 ],
-                "summary": "Stock list as CSV",
-                "description": "The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportStock",
+                "summary": "Picking plan of an active reservation",
+                "description": "Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The reservation key of an order is its id. Every staff member may read it.",
+                "operationId": "getPickingPlan",
                 "parameters": [
                     {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
+                        "name": "reservationKey",
+                        "in": "path",
+                        "description": "Reservation key (the order id for an order).",
+                        "required": true,
                         "schema": {
                             "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "level",
-                        "in": "query",
-                        "description": "Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "out_of_stock",
-                                "low_stock"
-                            ]
+                            "pattern": "^[A-Za-z0-9._:-]+$",
+                            "maxLength": 100
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "The CSV file.",
+                        "description": "The plan, a line per reserved variant.",
                         "content": {
-                            "text/csv": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
+                                    "$ref": "#/components/schemas/PickingPlanResponse"
                                 }
                             }
                         }
@@ -2541,7 +3443,7 @@
                         }
                     },
                     "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
+                        "description": "No such reservation, the reservation is released or committed, or the key is malformed (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2551,7 +3453,7 @@
                         }
                     },
                     "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2574,7 +3476,7 @@
                     "Inventory"
                 ],
                 "summary": "Receive stock of a product variant",
-                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
+                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
                 "operationId": "receiveStock",
                 "parameters": [
                     {
@@ -2693,7 +3595,7 @@
                         }
                     },
                     "422": {
-                        "description": "The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
+                        "description": "The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2797,6 +3699,368 @@
                     },
                     "404": {
                         "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/variants/{variantId}/stock/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Stock of a product variant in each warehouse",
+                "description": "The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.",
+                "operationId": "getVariantWarehouseStock",
+                "parameters": [
+                    {
+                        "name": "variantId",
+                        "in": "path",
+                        "description": "Variant id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The warehouses of the variant. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VariantWarehouseStockListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the warehouses",
+                "description": "Every warehouse (at most 500), by priority, then by code. Any staff role.",
+                "operationId": "listWarehouses",
+                "responses": {
+                    "200": {
+                        "description": "The warehouses.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Create a warehouse",
+                "description": "Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.",
+                "operationId": "createWarehouse",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created warehouse (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another warehouse has the code, also in another letter case (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or there are 500 warehouses already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses/{id}": {
+            "put": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Change a warehouse",
+                "description": "Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.",
+                "operationId": "changeWarehouse",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Warehouse id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The warehouse as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such warehouse, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The warehouse changed since the given version (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3430,7 +4694,7 @@
                     "Ordering"
                 ],
                 "summary": "Change the status of an order",
-                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
+                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
                 "operationId": "changeOrderStatus",
                 "parameters": [
                     {
@@ -3507,7 +4771,7 @@
                         }
                     },
                     "409": {
-                        "description": "The order changed since the given version, or its status does not allow the change (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "description": "The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3527,7 +4791,7 @@
                         }
                     },
                     "422": {
-                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), or a key is missing or of a wrong type (problem details with Polish `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3814,158 +5078,6 @@
                 ]
             }
         },
-        "/api/v1/admin/orders/export": {
-            "get": {
-                "tags": [
-                    "Ordering"
-                ],
-                "summary": "Order list as CSV",
-                "description": "The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.",
-                "operationId": "exportOrders",
-                "parameters": [
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "description": "Only the orders in this status.",
-                        "required": false,
-                        "schema": {
-                            "$ref": "#/components/schemas/BackofficeOrderStatus"
-                        }
-                    },
-                    {
-                        "name": "refund",
-                        "in": "query",
-                        "description": "As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "pending",
-                                "overdue"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 254,
-                            "minLength": 3
-                        }
-                    },
-                    {
-                        "name": "placedFrom",
-                        "in": "query",
-                        "description": "The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date",
-                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        }
-                    },
-                    {
-                        "name": "placedTo",
-                        "in": "query",
-                        "description": "The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date",
-                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "-placedAt",
-                            "enum": [
-                                "-placedAt",
-                                "placedAt",
-                                "-total",
-                                "total"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "customerId",
-                        "in": "query",
-                        "description": "Only the orders of this customer, with `status` only.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 255,
-                            "minLength": 1
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "The staff member may not export orders (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
         "/api/v1/admin/orders/{orderId}/return-restock": {
             "post": {
                 "tags": [
@@ -4069,7 +5181,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
+                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -5103,113 +6215,6 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
-        "/api/v1/admin/prices/export": {
-            "get": {
-                "tags": [
-                    "Pricing"
-                ],
-                "summary": "Price list as CSV",
-                "description": "The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportPrices",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -6821,7 +7826,7 @@
                 "type": "object"
             },
             "BackofficeOrderConflictProblem": {
-                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
+                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -6837,6 +7842,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable",
                             "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable",
                             "tag:piotrp321.github.io,2026:shop/problems/order-note-limit",
+                            "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed",
                             "about:blank"
                         ]
                     },
@@ -7266,7 +8272,7 @@
                 "type": "object"
             },
             "ProductConflictProblem": {
-                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
+                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
                 "required": [
                     "type",
                     "title",
@@ -7279,6 +8285,7 @@
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/product-modified",
                             "tag:piotrp321.github.io,2026:shop/problems/slug-taken",
+                            "tag:piotrp321.github.io,2026:shop/problems/product-code-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/sku-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/slug-locked",
                             "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable",
@@ -7300,6 +8307,98 @@
                     "detail": {
                         "description": "Polish text for the staff member.",
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "CreateExportRequest": {
+                "description": "A new CSV export of a grid of the panel.",
+                "required": [
+                    "type",
+                    "filters"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes` or `delivery_methods`.",
+                        "type": "string",
+                        "example": "products"
+                    },
+                    "filters": {
+                        "description": "The filters and the search of the grid's list, by the names of its query parameters, every value a text (an empty object: no filter). An unknown name or a value that is not a text is a 422 at `filters.<name>`, as is a value the list refuses.",
+                        "type": "object",
+                        "example": {
+                            "status": "published",
+                            "q": "kurtka"
+                        },
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "ExportListQuery": {
+                "properties": {
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    },
+                    "author": {
+                        "type": "string",
+                        "default": "all",
+                        "enum": [
+                            "mine",
+                            "all"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "LoginSettingsRequest": {
+                "description": "The login of the staff to the panel.",
+                "required": [
+                    "totpRequired"
+                ],
+                "properties": {
+                    "totpRequired": {
+                        "description": "True ends every session of the staff, also the one of this request, before and after the change.",
+                        "type": "boolean",
+                        "example": true
+                    }
+                },
+                "type": "object"
+            },
+            "StaffListQuery": {
+                "properties": {
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100,
+                        "minLength": 1
+                    },
+                    "page": {
+                        "type": "integer",
+                        "nullable": true,
+                        "default": null,
+                        "maximum": 1000,
+                        "minimum": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "nullable": true,
+                        "default": null,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -7588,6 +8687,14 @@
                         "default": null,
                         "maxItems": 100,
                         "minItems": 1
+                    },
+                    "code": {
+                        "description": "The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 40
                     }
                 },
                 "type": "object"
@@ -7794,51 +8901,6 @@
                         "default": null,
                         "maxItems": 100,
                         "minItems": 1
-                    }
-                },
-                "type": "object"
-            },
-            "ProductExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "status": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "draft",
-                            "published"
-                        ]
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
-                    },
-                    "images": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "none"
-                        ]
                     }
                 },
                 "type": "object"
@@ -8121,14 +9183,21 @@
             "CorrectStockRequest": {
                 "description": "The counted physical stock of a product variant, based on the version of the stock the staff member saw.",
                 "required": [
+                    "warehouseId",
                     "physical",
                     "version",
                     "reason",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse that was counted (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "physical": {
-                        "description": "Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.",
+                        "description": "Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.",
                         "type": "integer",
                         "example": 18,
                         "maximum": 1000000,
@@ -8161,50 +9230,20 @@
                 },
                 "type": "object"
             },
-            "StockExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
-                    },
-                    "level": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "out_of_stock",
-                            "low_stock"
-                        ]
-                    }
-                },
-                "type": "object"
-            },
             "ReceiveStockRequest": {
                 "description": "Delivered units of a product variant.",
                 "required": [
+                    "warehouseId",
                     "quantity",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse the units come into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "quantity": {
                         "description": "Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.",
                         "type": "integer",
@@ -8236,6 +9275,65 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CreateWarehouseRequest": {
+                "description": "A new warehouse.",
+                "required": [
+                    "code",
+                    "name",
+                    "priority"
+                ],
+                "properties": {
+                    "code": {
+                        "description": "1 to 20 letters A\u2013Z, digits or \"-\" (a lower-case letter is stored upper-case), unique without regard to case; it never changes.",
+                        "type": "string",
+                        "example": "WAW-1",
+                        "maxLength": 20
+                    },
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ChangeWarehouseRequest": {
+                "description": "The name and the priority of a warehouse, based on the version seen.",
+                "required": [
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    },
+                    "version": {
+                        "description": "The `version` of the warehouse the change is based on.",
+                        "type": "integer",
+                        "example": 1
                     }
                 },
                 "type": "object"
@@ -8375,7 +9473,8 @@
                     "transition",
                     "version",
                     "note",
-                    "trackingNumber"
+                    "trackingNumber",
+                    "picking"
                 ],
                 "properties": {
                     "transition": {
@@ -8409,6 +9508,39 @@
                         "example": "JJD0002-4455",
                         "nullable": true,
                         "maxLength": 40
+                    },
+                    "picking": {
+                        "description": "The picking plan of the shipment, for `ship` only (null for the other transitions): the units of every line of the order by warehouse, as the picking plan of the order gave them (`GET /api/v1/admin/reservations/{reservationKey}/picking-plan`). Each variant and warehouse at most once. A plan that no longer fits the stock (another variant or number of units than the lines, or more than a warehouse holds) is a 409 `picking-plan-changed` and nothing is changed.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "warehouseId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the order (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "warehouseId": {
+                                    "description": "The warehouse the units leave (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Units of the variant taken from the warehouse.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 1
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "nullable": true,
+                        "maxItems": 4950,
+                        "minItems": 1
                     }
                 },
                 "type": "object"
@@ -8461,74 +9593,11 @@
                 },
                 "type": "object"
             },
-            "OrderExportQuery": {
-                "properties": {
-                    "status": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "new",
-                            "paid",
-                            "shipped",
-                            "delivered",
-                            "cancelled",
-                            "returned"
-                        ]
-                    },
-                    "refund": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "pending",
-                            "overdue"
-                        ]
-                    },
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 254,
-                        "minLength": 3
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "-placedAt",
-                            "placedAt",
-                            "-total",
-                            "total"
-                        ]
-                    },
-                    "placedFrom": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "placedTo": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "customerId": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 255,
-                        "minLength": 1
-                    }
-                },
-                "type": "object"
-            },
             "RestockReturnRequest": {
                 "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
                 "required": [
                     "version",
+                    "warehouseId",
                     "note",
                     "lines"
                 ],
@@ -8539,6 +9608,12 @@
                         "example": 4,
                         "minimum": 0,
                         "exclusiveMinimum": true
+                    },
+                    "warehouseId": {
+                        "description": "The warehouse the pieces come back into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
                     },
                     "note": {
                         "description": "One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
@@ -8718,34 +9793,6 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
-                    }
-                },
-                "type": "object"
-            },
-            "PriceExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
                     }
                 },
                 "type": "object"
@@ -9373,6 +10420,298 @@
                 },
                 "type": "object"
             },
+            "ExportResponse": {
+                "description": "A CSV export job.",
+                "required": [
+                    "id",
+                    "type",
+                    "status",
+                    "staffName",
+                    "filters",
+                    "filterLabels",
+                    "createdAt",
+                    "startedAt",
+                    "finishedAt",
+                    "rows",
+                    "size",
+                    "error",
+                    "expiresAt",
+                    "fileName"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "description": "The grid.",
+                        "type": "string",
+                        "example": "products"
+                    },
+                    "status": {
+                        "description": "pending, running, completed, failed or cancelled.",
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "running",
+                            "completed",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "staffName": {
+                        "description": "The staff member who started it.",
+                        "type": "string"
+                    },
+                    "filters": {
+                        "description": "The filters as they were sent (for a new job with the same filters).",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "filterLabels": {
+                        "description": "The filters in Polish, e.g. `Status: Opublikowany`.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "rows": {
+                        "description": "The rows written so far (the progress), without the header.",
+                        "type": "integer"
+                    },
+                    "size": {
+                        "description": "The bytes of the file written so far.",
+                        "type": "integer"
+                    },
+                    "error": {
+                        "description": "Why the job failed, in Polish.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "expiresAt": {
+                        "description": "When the job and its file are removed (a year after the creation).",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "fileName": {
+                        "description": "The name the file is downloaded under.",
+                        "type": "string",
+                        "example": "produkty-2026-12-07-1530.csv"
+                    }
+                },
+                "type": "object"
+            },
+            "ExportListResponse": {
+                "description": "A page of the CSV export jobs, the newest first.",
+                "required": [
+                    "items",
+                    "nextCursor"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExportResponse"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "Opaque cursor of the next page (send it as `after`), null on the last page.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TransferDownloadResponse": {
+                "description": "A download of the file of a transfer.",
+                "required": [
+                    "staffName",
+                    "at",
+                    "clientIp"
+                ],
+                "properties": {
+                    "staffName": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "clientIp": {
+                        "description": "The address the download was requested from.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ExportDetailsResponse": {
+                "description": "A CSV export job with the downloads of its file.",
+                "required": [
+                    "export",
+                    "downloads"
+                ],
+                "properties": {
+                    "export": {
+                        "$ref": "#/components/schemas/ExportResponse"
+                    },
+                    "downloads": {
+                        "description": "Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TransferDownloadResponse"
+                        },
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ExportDownloadResponse": {
+                "description": "A signed address of the file of an export.",
+                "required": [
+                    "url"
+                ],
+                "properties": {
+                    "url": {
+                        "description": "A GET address of the file, valid for 60 seconds; the file comes as an attachment with its name.",
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "type": "object"
+            },
+            "LoginSettingsResponse": {
+                "description": "The login of the staff to the panel.",
+                "required": [
+                    "totpRequired"
+                ],
+                "properties": {
+                    "totpRequired": {
+                        "description": "Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "StaffAccountResponse": {
+                "description": "A staff account of the panel with the state of its two-step login (TOTP).",
+                "required": [
+                    "id",
+                    "username",
+                    "enabled",
+                    "roles",
+                    "totpConfigured",
+                    "totpExempt",
+                    "testAccount"
+                ],
+                "properties": {
+                    "id": {
+                        "description": "Account id (the `sub` of its tokens).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "f05dcc92-3f9f-41ba-a905-5325ece4a239"
+                    },
+                    "username": {
+                        "type": "string",
+                        "example": "jan.nowak"
+                    },
+                    "firstName": {
+                        "type": "string",
+                        "example": "Jan",
+                        "nullable": true
+                    },
+                    "lastName": {
+                        "type": "string",
+                        "example": "Nowak",
+                        "nullable": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "example": "jan.nowak@example.com",
+                        "nullable": true
+                    },
+                    "enabled": {
+                        "description": "The account may log in.",
+                        "type": "boolean"
+                    },
+                    "roles": {
+                        "description": "Staff roles, without any other realm role; empty for an account without access to the panel.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "admin",
+                                "support",
+                                "warehouse",
+                                "marketing"
+                            ]
+                        },
+                        "example": [
+                            "support"
+                        ]
+                    },
+                    "totpConfigured": {
+                        "description": "The account has a TOTP credential (an authenticator application).",
+                        "type": "boolean"
+                    },
+                    "totpExempt": {
+                        "description": "The account is exempt from TOTP: it logs in with its password only, also when TOTP is required.",
+                        "type": "boolean"
+                    },
+                    "testAccount": {
+                        "description": "A test account of the panel (the tests, the load tests and the measurements log in with it).",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "StaffListResponse": {
+                "description": "A page of the staff accounts, by username.",
+                "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "perPage"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StaffAccountResponse"
+                        }
+                    },
+                    "total": {
+                        "description": "The accounts of every page.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "StaffMeResponse": {
                 "description": "The staff member identified by the access token.",
                 "required": [
@@ -9523,6 +10862,7 @@
                 "description": "A row of the product list of the panel.",
                 "required": [
                     "id",
+                    "code",
                     "name",
                     "slug",
                     "status",
@@ -9535,6 +10875,11 @@
                     "id": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "code": {
+                        "description": "The code of the product; the search term of the list finds it exactly, whatever the case.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY"
                     },
                     "name": {
                         "type": "string",
@@ -9702,6 +11047,7 @@
                 "description": "A product as the edit form needs it, with the `version` a save is based on.",
                 "required": [
                     "id",
+                    "code",
                     "version",
                     "status",
                     "firstPublishedAt",
@@ -9724,6 +11070,11 @@
                     "id": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "code": {
+                        "description": "The code of the product, its key in the files of export and import; it never changes.",
+                        "type": "string",
+                        "example": "NAMIOT-HALNY"
                     },
                     "version": {
                         "description": "Version of the product: send it back with a save, a publication or a withdrawal.",
@@ -10151,6 +11502,26 @@
                 },
                 "type": "object"
             },
+            "WarehouseStockResponse": {
+                "description": "The physical units of a product variant in one warehouse.",
+                "required": [
+                    "warehouseId",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "physical": {
+                        "description": "Units on the shelves of the warehouse.",
+                        "type": "integer",
+                        "example": 7
+                    }
+                },
+                "type": "object"
+            },
             "StockStateResponse": {
                 "description": "The stock of a product variant after a receipt or a correction, in whole units; all computed by the API.",
                 "required": [
@@ -10160,7 +11531,8 @@
                     "available",
                     "level",
                     "version",
-                    "updatedAt"
+                    "updatedAt",
+                    "warehouse"
                 ],
                 "properties": {
                     "variantId": {
@@ -10204,6 +11576,118 @@
                         "type": "string",
                         "example": "2026-11-02T12:30:00+00:00",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The units of the variant in the warehouse of the receipt or the correction.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseStockResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanWarehouseResponse": {
+                "description": "The units of a line to take from a warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "quantity"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 2,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanLineResponse": {
+                "description": "A reserved variant and the warehouses to take it from.",
+                "required": [
+                    "variantId",
+                    "quantity",
+                    "warehouses"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "quantity": {
+                        "description": "Reserved units of the variant.",
+                        "type": "integer",
+                        "example": 5,
+                        "minimum": 1
+                    },
+                    "warehouses": {
+                        "description": "The warehouses in the order the shipment takes from them (priority, then code). Their quantities sum up to the line, unless the warehouses hold less now (then empty or short).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PickingPlanWarehouseResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanResponse": {
+                "description": "The picking plan of an active reservation, by variant id.",
+                "required": [
+                    "lines"
+                ],
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PickingPlanLineResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseRefResponse": {
+                "description": "The warehouse of a stock change.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
                     }
                 },
                 "type": "object"
@@ -10221,7 +11705,8 @@
                     "note",
                     "reference",
                     "source",
-                    "actorName"
+                    "actorName",
+                    "warehouse"
                 ],
                 "properties": {
                     "occurredAt": {
@@ -10300,6 +11785,21 @@
                         "type": "string",
                         "example": "Anna Admin",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The warehouse whose shelf changed; null for a `reservation` and a `release`.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseRefResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -10322,6 +11822,104 @@
                         "type": "string",
                         "example": "eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0",
                         "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockResponse": {
+                "description": "The physical units of a variant in a warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "physical": {
+                        "description": "Units on the shelf of the warehouse.",
+                        "type": "integer",
+                        "example": 12,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockListResponse": {
+                "description": "The warehouses a variant has units in (a row of 0 too), by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/VariantWarehouseStockResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseResponse": {
+                "description": "A warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "description": "Code, upper-case, never changes.",
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "priority": {
+                        "description": "Shipments take units by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "version": {
+                        "description": "Version, to send with a change.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseListResponse": {
+                "description": "Every warehouse, by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WarehouseResponse"
+                        }
                     }
                 },
                 "type": "object"
@@ -11274,6 +12872,10 @@
         {
             "name": "Staff",
             "description": "Staff"
+        },
+        {
+            "name": "Transfers",
+            "description": "Transfers"
         },
         {
             "name": "Catalog",

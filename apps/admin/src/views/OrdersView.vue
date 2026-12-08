@@ -4,6 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -15,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { canExportOrders } from "@/auth/permissions";
 import { ariaSortOf } from "@/composables/listSort";
 import { useAuthStore } from "@/stores/auth";
 import { type OrderStatus, STATUS_OPTIONS, statusLabel } from "@/orders/format";
@@ -25,7 +25,7 @@ import { formatDateTime, formatMoney } from "@/prices/format";
 const list = useOrderList();
 const auth = useAuthStore();
 // The export is for the roles that may have it (the API checks it again); the warehouse sees the list without it.
-const canExport = computed(() => canExportOrders(auth.staff));
+const mayExport = computed(() => canExport(auth.staff, "orders"));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
@@ -221,11 +221,9 @@ async function clearFilters() {
         </template>
         <template #actions>
           <CsvExportButton
-            v-if="canExport && !forbidden"
-            :download="list.exportCsv"
-            file-name="zamowienia.csv"
-            items="zamówień"
-            :total="total"
+            v-if="mayExport && !forbidden"
+            type="orders"
+            :filters="list.exportFilters"
           />
         </template>
       </ListToolbar>

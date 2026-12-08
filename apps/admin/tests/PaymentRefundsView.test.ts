@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { useAuthStore } from "@/stores/auth";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 
 type Item = components["schemas"]["PaymentRefundListItem"];
@@ -47,12 +47,13 @@ function serve(pages: Pages) {
 const queries = () => mocks.get.mock.calls.map((call) => (call[1] as { params: { query: unknown } }).params.query);
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(path = "/payment-refunds") {
+async function mountView(path = "/payment-refunds", roles: StaffMe["roles"] = ["support"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
@@ -61,7 +62,7 @@ async function mountView(path = "/payment-refunds") {
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
   const wrapper = mount(PaymentRefundsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -77,6 +78,7 @@ describe("PaymentRefundsView", () => {
   beforeEach(() => {
     mocks.get.mockReset();
     mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     successToast = vi.spyOn(toast, "success").mockImplementation(() => 1);
   });
 
@@ -290,6 +292,19 @@ describe("PaymentRefundsView", () => {
       expect(mocks.post).not.toHaveBeenCalled();
       expect(page().find("[data-testid=completion-dialog]").exists()).toBe(false);
       expect(document.activeElement).toBe(wrapper.get("[data-testid=complete-payment-refund]").element);
+    });
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"], ["support"]] as const)("starts for the %s an export with the state of the list, without the paging", async (role) => {
+      serve({ "completed": { items: [item("p1")] } });
+      wrapper = await mountView("/payment-refunds?state=completed&perPage=50", [role]);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "payment_refunds", filters: { state: "completed" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
   });
 });

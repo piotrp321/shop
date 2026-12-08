@@ -12,7 +12,11 @@ import { Card } from "@/components/ui/card";
 import { ariaSortOf } from "@/composables/listSort";
 import { type CustomerListItem, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, useCustomerList } from "@/customers/useCustomerList";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
+import { useAuthStore } from "@/stores/auth";
 
+const auth = useAuthStore();
 const list = useCustomerList();
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
@@ -61,7 +65,15 @@ async function clearFilters() {
         @update:sort="list.setSort"
         @submit="list.submitSearch"
         @clear="clearFilters"
-      />
+      >
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'customers') && !forbidden"
+            type="customers"
+            :filters="list.exportFilters"
+          />
+        </template>
+      </ListToolbar>
 
       <DataTable
         label="Klienci"

@@ -9,7 +9,7 @@ i ingressu; cache ISR sklepu jest tylko w pamięci, z limitem (`docs/features/pr
 nie jest częścią epiku. Każdy limit ma test prób obejścia (zasada projektu dla zadań ustawiających reguły).
 
 Issues: #332, #406, #407, #421
-Zakres: `apps/api/src/Shared/Infrastructure/Http`, `apps/api/src/Cart/Domain`, `apps/api/src/Cart/UI/Http`, `apps/api/src/Ordering`, `apps/api/src/Payment`, `apps/api/config`, `apps/api/migrations`, `apps/api/docker/frankenphp`, `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/tests`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/cart`, `apps/store/src/checkout`, `apps/store/src/api/client.ts`, `apps/store/app/api`, `infra/keycloak/realms`, `infra/k8s/charts/shop`, `infra/k8s/tests`, `infra/k8s/smoke`, `load/lib`, `e2e/tests`, `apps/api/CLAUDE.md`, `docs/features/hardening/spec.md`, `docs/features/cart/spec.md`, `docs/features/checkout/spec.md`, `docs/features/discount-codes/spec.md`, `docs/features/payment/spec.md`, `docs/features/product-page/spec.md`, `apps/api/src/Shared/UI/Console`, `infra/k8s/scripts`, `infra/k8s/README.md`, `docs/features/deploy-ops/spec.md`, `docs/features/async-reliability/spec.md`, `docs/adr/backups-observability.md`, `docs/vision.md`
+Zakres: `apps/api/src/Shared/Infrastructure/Http`, `apps/api/src/Cart/Domain`, `apps/api/src/Cart/UI/Http`, `apps/api/src/Ordering`, `apps/api/src/Payment`, `apps/api/config`, `apps/api/migrations`, `apps/api/docker/frankenphp`, `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/tests`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/cart`, `apps/store/src/checkout`, `apps/store/src/api/client.ts`, `apps/store/app/api`, `infra/keycloak/realms`, `infra/k8s/charts/shop`, `infra/k8s/tests`, `infra/k8s/smoke`, `load/lib`, `e2e/tests`, `apps/api/CLAUDE.md`, `docs/features/hardening/spec.md`, `docs/features/cart/spec.md`, `docs/features/checkout/spec.md`, `docs/features/discount-codes/spec.md`, `docs/features/payment/spec.md`, `docs/features/product-page/spec.md`, `apps/api/src/Shared/UI/Console`, `infra/k8s/scripts`, `infra/k8s/README.md`, `docs/features/deploy-ops/spec.md`, `docs/features/async-reliability/spec.md`, `docs/adr/observability.md`, `docs/vision.md`
 
 **Zależności.** HARDENING (#267): `ClientIp`, `RateLimitSubscriber`, limitery w Redisie, przekazywanie
 `CF-Connecting-IP` przez sklep i Cloudflare przed originem (`ipAllowList`). CHECKOUT, PAYMENT, DISCOUNT-CODES,
@@ -121,7 +121,7 @@ Wartości i zachowania w tabeli są decyzjami użytkownika.
 | D13 | **Błędny token bez zdarzenia Sentry i bez zrzutu logów (SA-18):** logi weryfikacji tokenu dostępu trafiają do kanału Monologa `security`, który pomija handler `sentry` i który nie uruchamia zrzutu `fingers_crossed` w `prod` (osobny handler JSON od `warning`, jak kanał `cache`). |
 | D14 | **Sklep przekazuje adres klienta w każdym wywołaniu API koszyka** (`forwardingClientIp`, jak kasa i płatność), bo L2 i L3 liczą po adresie. Bez tego w `prod` wszystkie koszyki dzieliłyby jeden limit adresu sklepu. |
 | D15 | **Pusty koszyk gościa wygasa po 1 dniu (#406):** koszyk gościa bez linii ma `expiresAt` = ostatnia zmiana + 1 dzień, z liniami 30 dni jak dziś; reguła w `Cart::touch` i przy założeniu. Usuwa go istniejące `cart:purge-expired`. |
-| D16 | **Alert wyłączonych limiterów.** Fail open limiterów ma dawać alert istniejącym monitoringiem. Reguły alertów widzą tylko metryki klastra, a `/health` API nie zależy od Redisa, więc sygnałem jest wynik CronJoba, jak przy kopiach: CronJob `rate-limit-check` co 5 minut uruchamia w obrazie i ze środowiskiem `api` komendę, która zapisuje, odczytuje i usuwa klucz kontrolny połączeniem z DSN limiterów (`default_redis_provider`, wspólny dla liczników i blokad, D1), bez warstwy fail open; błąd albo limit czasu kończy ją kodem różnym od 0, bez wyjątku i bez zdarzenia Sentry. Reguła `RateLimitsOff` w `00-alerts.yaml` odpala, gdy od 17 minut nie ma udanego przebiegu, i gaśnie po następnym udanym. Bez nowej usługi, zależności i metryk aplikacji. Alert z treści logów (pojedyncze błędy przy działającym Redisie) należy do OPS-GUARDS (#775). |
+| D16 | **Alert wyłączonych limiterów.** Fail open limiterów ma dawać alert istniejącym monitoringiem. Reguły alertów widzą tylko metryki klastra, a `/health` API nie zależy od Redisa, więc sygnałem jest wynik CronJoba: CronJob `rate-limit-check` co 5 minut uruchamia w obrazie i ze środowiskiem `api` komendę, która zapisuje, odczytuje i usuwa klucz kontrolny połączeniem z DSN limiterów (`default_redis_provider`, wspólny dla liczników i blokad, D1), bez warstwy fail open; błąd albo limit czasu kończy ją kodem różnym od 0, bez wyjątku i bez zdarzenia Sentry. Reguła `RateLimitsOff` w `00-alerts.yaml` odpala, gdy od 17 minut nie ma udanego przebiegu, i gaśnie po następnym udanym. Bez nowej usługi, zależności i metryk aplikacji. Alert z treści logów (pojedyncze błędy przy działającym Redisie) należy do OPS-GUARDS (#775). |
 
 ## Założenia wspólne limitów
 
@@ -485,22 +485,18 @@ używa hasła z tego samego sekretu, więc przechodzi).
   5 minut, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 240`, `backoffLimit: 0`,
   `activeDeadlineSeconds: 60`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`. Harmonogram
   jest w wartościach chartu, jak `cartPurge`. CronJob jest w każdym profilu chartu; compose nie ma odpowiednika
-  (funkcja serwera, jak kopie).
+  (funkcja serwera).
 - **Reguła `RateLimitsOff`** (`severity: warning`) w `00-alerts.yaml`, przy `alerts.enabled`: brak udanego przebiegu
-  `rate-limit-check` od 17 minut albo brak jego metryki przez 30 minut (`cronjobMissing` z progiem jako parametrem;
-  alerty kopii zostają przy 26 h). Jedna instancja alertu bez względu na liczbę nieudanych Jobów; gaśnie po
+  `rate-limit-check` od 17 minut albo brak jego metryki przez 30 minut (`cronjobMissing` z progiem jako parametrem).
+  Jedna instancja alertu bez względu na liczbę nieudanych Jobów; gaśnie po
   następnym udanym przebiegu. Metryka (`kube_cronjob_status_last_successful_time`) jest już na liście
   przepuszczanych. Powiadomienie idzie istniejącą drogą (reguła zarządzana przez Grafanę, punkt kontaktowy e-mail).
   Próg to trzy okresy harmonogramu i 2 minuty zapasu na start poda.
-- **Odtworzenie i generator.** `restore.sh` nie odmawia z powodu aktywnego Joba `rate-limit-check` (limit czasu
-  60 s): wstrzymuje CronJob razem z `cart-purge-expired` i `backup`, czeka na jego aktywny Job przed skalowaniem do
-  zera i przywraca go jak pozostałe, także po przerwanej próbie. Test dymny sprawdza go w pętli CronJobów odmowy
-  odtworzenia. Sprawdzenie aktywnych Jobów w `generate` (DEMO-SCALE) pomija Job `rate-limit-check`: gdy skrypt
-  generatora jest już na `main`, zmienia go ten epik (kryterium 6); w przeciwnym razie DEMO-SCALE przy scalaniu
-  z `main`.
+- **Generator.** Sprawdzenie aktywnych Jobów w `generate` (DEMO-SCALE) pomija Job `rate-limit-check` (limit czasu
+  60 s): gdy skrypt generatora jest już na `main`, zmienia go ten epik (kryterium 6); w przeciwnym razie DEMO-SCALE
+  przy scalaniu z `main`.
 - **Runbook** (`infra/k8s/README.md`): reakcja na `RateLimitsOff` (log Joba przez `status`, stan Redisa i jego
-  wolumenu) i wyciszenie razem z `WorkloadNotReady` na czas `restore` (CronJob jest wtedy wstrzymany)
-  i planowanych prac.
+  wolumenu) i wyciszenie razem z `WorkloadNotReady` na czas planowanych prac.
 
 Od początku awarii do alertu mija od 12 do 17 minut i czas ewaluacji reguły.
 
@@ -517,15 +513,12 @@ Od początku awarii do alertu mija od 12 do 17 minut i czas ewaluacji reguły.
 4. `promtool test rules`: `RateLimitsOff` milczy przy udanych przebiegach co 5 minut, po jednym nieudanym, po którym
    następny się udał, i po dwóch nieudanych, gdy trzeci kończy się sukcesem z opóźnieniem do 2 minut; odpala jedną
    instancją, gdy ostatni sukces jest starszy niż 17 minut, także przy kilku nieudanych Jobach; gaśnie po następnym
-   udanym; odpala przy braku metryki przez 30 minut. Alerty kopii zachowują próg 26 h.
+   udanym; odpala przy braku metryki przez 30 minut.
 5. Selftest (`infra/k8s/scripts/selftest.sh`) ma przypadek dla `RateLimitsOff` na wzór
-   `backup_missing_without_absent`: reguła bez gałęzi braku metryki nie przechodzi `check`.
-6. Test na atrapach (`test_restore_script.py`): `restore.sh` nie odmawia przy aktywnym Jobie `rate-limit-check`,
-   wstrzymuje CronJob, czeka na jego Job i przywraca go także po przerwanej próbie; aktywny Job innego CronJoba
-   nadal daje odmowę. Gdy `infra/k8s/scripts/generate.sh` jest na `main`: test na atrapach, że `generate` nie odmawia
-   przy aktywnym Jobie `rate-limit-check`, a przy innym aktywnym Jobie odmawia.
-7. Test dymny na k3d: Job utworzony z CronJoba `rate-limit-check` kończy się sukcesem na Redisie klastra, a odmowa
-   odtworzenia nie zależy od tego, czy Job `rate-limit-check` akurat trwa.
+   `order_expiry_missing_without_absent`: reguła bez gałęzi braku metryki nie przechodzi `check`.
+6. Gdy `infra/k8s/scripts/generate.sh` jest na `main`: test na atrapach, że `generate` nie odmawia przy aktywnym Jobie
+   `rate-limit-check`, a przy innym aktywnym Jobie odmawia.
+7. Test dymny na k3d: Job utworzony z CronJoba `rate-limit-check` kończy się sukcesem na Redisie klastra.
 8. `make -C apps/api check` i `test` oraz `make -C infra/k8s check` przechodzą.
 
 **Skutek dla klienta.** Brak. Koszt: jeden krótki pod z obrazem `api` co 5 minut.
@@ -562,7 +555,7 @@ z tabeli wybiera sklep według miejsca, jak przy kasie.
 | Awaria Redisa obejmująca mniej niż trzy przebiegi sprawdzenia (krótsza niż ok. 10 minut) albo pojedyncze błędy przy działającym Redisie | bez alertu, `warning` w logu (L12) |
 | Awaria Redisa obejmująca trzy przebiegi, zakończona przed progiem | alert odpala po jej końcu i gaśnie po następnym udanym przebiegu (L12) |
 | CronJob `rate-limit-check` wstrzymany, usunięty albo bez metryki | alert `RateLimitsOff` (L12) |
-| `restore` albo `generate` przy trwającym Jobie `rate-limit-check` | bez odmowy z tego powodu; `restore` wstrzymuje CronJob (L12) |
+| `generate` przy trwającym Jobie `rate-limit-check` | bez odmowy z tego powodu (L12) |
 | Redis nie odpowiada (połączenie albo odczyt po czasie) | żądanie bez limitu, dłuższe najwyżej o limit czasu połączenia i odczytu DSN (D1) |
 | Blokada limitera zajęta dłużej niż 300 ms | 429 (D1) |
 | Proces przerwany z blokadą limitera | klucz wolny najpóźniej po 5 s (D1) |
@@ -580,7 +573,7 @@ z tabeli wybiera sklep według miejsca, jak przy kasie.
   test konfiguracji `prod` i `dev` (`RateLimitConfigurationTest`), testy kanałów Monologa (L10).
 - Sklep: Vitest dla L4.
 - Chart: testy renderu (`infra/k8s/tests`) dla L8, L11 i L12; `promtool test rules`, selftest i test skryptu
-  odtworzenia na atrapach dla L12; test plików k6 (L6); test dymny dla L8 i L12.
+  `generate` na atrapach dla L12; test plików k6 (L6); test dymny dla L8 i L12.
 - E2E: `checkout-guest-limits.spec.ts` (L5), `request-body-limit.spec.ts` (L8), `registration.spec.ts` (L11);
   wszystkie istniejące scenariusze przechodzą na wartościach `when@dev`.
 - Każde zadanie zmieniające regułę ma w raporcie wyniki fazy RED i GREEN; zmiany konfiguracji i infrastruktury
@@ -603,8 +596,8 @@ przeczy nowemu zachowaniu:
 - `apps/api/CLAUDE.md`: limitery „bez `symfony/lock`” (L1); kolejność blokad złożenia zamówienia (L6).
 - `docs/features/hardening/spec.md`: D1 (bez `symfony/lock`), limity koszyka poza zakresem (L1–L3); D7 i ryzyko
   fail open: sygnałem jest też alert `RateLimitsOff` (L12); D16 (L5, L6).
-- `docs/features/deploy-ops/spec.md`, `docs/adr/backups-observability.md`, `docs/vision.md`: lista i liczba reguł
-  alertów; `docs/features/deploy-ops/spec.md` także CronJoby wstrzymywane przez `restore` (L12).
+- `docs/features/deploy-ops/spec.md`, `docs/adr/observability.md`, `docs/vision.md`: lista i liczba reguł
+  alertów.
 - `docs/features/async-reliability/spec.md`: liczba reguł alertów w „Stanie” i w W9 (L12).
 - `infra/k8s/README.md`: reakcja na `RateLimitsOff` i jego wyciszanie (L12).
 - `docs/features/discount-codes/spec.md`: limit podglądu poza zakresem i ryzyko zgadywania (L3); D7, kolejność blokad
@@ -637,8 +630,7 @@ przeczy nowemu zachowaniu:
 - `RateLimitsOff` sprawdza Redisa z osobnego poda z konfiguracją `api`, nie z podów `api`, co 5 minut: awaria
   obejmująca mniej niż trzy przebiegi (krótsza niż ok. 10 minut), pojedyncze błędy przy działającym Redisie i błąd
   sieci dotyczący tylko poda `api` zostają tylko w logu (alerty z logów: OPS-GUARDS, #775). Awaria niewiele dłuższa
-  może dać alert już po swoim końcu. Po pierwszym wdrożeniu alert może odpalić do pierwszego udanego przebiegu (do 5 minut), jak `BackupMissing`
-  przed pierwszą kopią.
+  może dać alert już po swoim końcu. Po pierwszym wdrożeniu alert może odpalić do pierwszego udanego przebiegu (do 5 minut).
 - Nie jest sprawdzone, czy ruch z obcej strefy Cloudflare może nieść wybrany adres klienta (SA-35, „Adres klienta”);
   zamyka to #796.
 - Polityka haseł nie wymusza zmiany słabych haseł już ustawionych.

@@ -454,10 +454,14 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `images[n].key` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `variants[n].sku` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet (`A–Z0–9-_./`, litery ASCII zapisane wielkimi) z własnym przycinaniem: T1 na wartości, jak przyszła (tabulator albo U+2028 na brzegu to naruszenie formatu, nie cicho przycięty kod), potem T2, potem format; tekst bez znaku widocznego to brak kodu (`product-data`) |
 | `variants[n].ean` | `POST /admin/products`, `PUT /admin/products/{id}` | format cyfr z cyfrą kontrolną GS1 (8, 12, 13 albo 14) z własnym przycinaniem w tej samej kolejności (T1, T2, format); liczba JSON to „Kod EAN musi być tekstem.” (`product-data`) |
+| `code` (kod produktu) | `POST /admin/products` | zamknięty alfabet SKU z jego przycinaniem i wielkimi literami; tekst bez znaku widocznego to kod z identyfikatora (`csv-transfer`, K1) |
 | `code` (kod rabatowy) | `POST /admin/discount-codes` | format z własnym przycinaniem (`discount-codes`) |
+| `code` (kod magazynu) | `POST /admin/warehouses` | zamknięty alfabet z własnym przycinaniem (`warehouses`) |
 | `trackingNumber` | `POST /admin/orders/{orderId}/status-changes`, `PUT /admin/orders/{orderId}/tracking-number` | format z własnym przycinaniem (`order-management`) |
 | `trackingUrlTemplate` | `POST /admin/delivery-methods`, `PUT /admin/delivery-methods/{id}` | format z własnym przycinaniem (`delivery`) |
 | `discountCode` (treść zamówienia) | `POST /orders`, `POST /me/orders` | tekst pusty to złożenie bez kodu, a zły kod jest odrzuceniem kodu, nie błędem wejścia |
+| `type` (typ eksportu) | `POST /admin/exports` | zamknięta lista wartości z rejestru typów eksportu (`csv-transfer`) |
+| `filters.*` (filtry eksportu) | `POST /admin/exports` | parametry listy siatki, sprawdzane regułami tej listy (`csv-transfer`, P1) |
 | `.*` (cała treść webhooka dostawcy płatności) | `POST /payments/webhooks/{provider}` | treść w formacie dostawcy, weryfikowana jego podpisem przed odczytem; adapter czyta z niej tylko identyfikatory, status albo typ, kod waluty, kwotę i czas, każde ściśle typowane, i żaden tekst wpisywany przez ludzi (`payment`) |
 
 Poza strażnikiem pól tekstowych są też parametry zapytań inne niż `q` (`path`, `option`, `chunk`, `after`,

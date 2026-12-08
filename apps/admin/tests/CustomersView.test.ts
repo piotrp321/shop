@@ -1,17 +1,19 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import CustomersView from "@/views/CustomersView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
 type CustomerList = WithOptionalTotal<components["schemas"]["BackofficeCustomerListResponse"]>;
 type CustomerListItem = components["schemas"]["BackofficeCustomerListItemResponse"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 function customer(id: string, overrides: Partial<CustomerListItem> = {}): CustomerListItem {
   return { customerId: id, email: "anna.nowak@example.com", fullName: "Anna Nowak", orderCount: 3, paidGross: 24600, currency: "PLN", lastOrderAt: "2026-11-05T12:30:00+00:00", ...overrides };
@@ -43,18 +45,22 @@ function screen(wide: boolean) {
   }));
 }
 
-async function mountView(path = "/customers") {
+async function mountView(path = "/customers", roles: StaffMe["roles"] = ["support"]) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/customers", name: "customers", component: empty },
       { path: "/customers/:customerId", name: "customer", component: empty },
     ],
   });
   await router.push(path);
-  const wrapper = mount(CustomersView, { attachTo: document.body, global: { plugins: [router] } });
+  const wrapper = mount(CustomersView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -64,6 +70,8 @@ describe("CustomersView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     screen(true);
   });
 
@@ -217,5 +225,18 @@ describe("CustomersView", () => {
 
     expect(wrapper.get("[data-testid=customer-row] [data-testid=full-name]").attributes("href")).toBe("/customers/c2");
     expect(wrapper.get("[data-testid=range]").text()).toContain("z 2");
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"], ["support"]] as const)("starts for the %s an export with the search of the list, without the sort and the paging", async (role) => {
+      serve({ items: [customer("c1")], nextCursor: null });
+      wrapper = await mountView("/customers?q=nowak&sort=name&perPage=50", [role]);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "customers", filters: { q: "nowak" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+    });
   });
 });

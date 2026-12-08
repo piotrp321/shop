@@ -44,13 +44,13 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`restore`, `generate`, `reindex`, `create-admin`, `bootstrap`),
+  zakładają konto albo zmieniają serwer (`generate`, `reindex`, `create-admin`, `bootstrap`),
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate`) profil danych.
   `open` i `close` (otwierają i zamykają sklep, nie ruszając danych) uruchamia po zwykłym poleceniu użytkownika
   w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). W trybie nocnym (23:00–10:00, skill
   `night`) zgodę na cele za zgodą, okno pomiarowe i kroki runbooka „zgoda użytkownika” zastępuje potrzeba pracy sesji;
-  bez zgody w rozmowie zostają `restore`, `generate`, `accounts`, `create-admin`, `otp-remove` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
+  bez zgody w rozmowie zostają `generate`, `accounts`, `create-admin`, `otp-reset` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
   która potrzebuje swojej zmiany albo operacji na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
@@ -92,6 +92,10 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   API; klucz podpisu nigdy nie trafia do frontów. Rozmiary obrazów są zdefiniowane w jednym miejscu: nie dodawaj
   nowego rozmiaru w komponencie, dopisz go do listy. Wyjątek (statyczne WebP strony głównej z jedną listą rozmiarów
   `apps/store/src/home/marketing-images.ts`): `apps/store/CLAUDE.md`, „Obrazy”.
+- Cache stron sklepu: wariant B, czyli HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`; wdrożenie to
+  osobne zadanie). Etap badawczy jest zamknięty. Bez wyraźnej zgody właściciela nie wracamy do ISR w Redisie, Cache
+  Components, układów hybrydowych, własnych handlerów cache Next ani łatek Next.js; nie robimy też kolejnych
+  benchmarków ani researchu wariantów.
 - Docelowa skala jest w `docs/vision.md` („Wymagania niefunkcjonalne”). Uwzględniaj ją przy istotnych decyzjach
   architektonicznych i preferuj rozwiązania, które pozwalają później skalować horyzontalnie; nie wybieraj rozwiązań,
   które z definicji się nie skalują (np. ładowanie całego katalogu do pamięci). Decyzje i kompromisy, które mogą
@@ -104,7 +108,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji
   zachowujących dane ani zgodności ze starszą wersją wyłącznie dla ciągłości działania; wybierz proste wdrożenie,
-  jeśli spełnia wymagania zadania. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
+  jeśli spełnia wymagania zadania. Zmiana struktury danych ma migrację wyłącznie schematu, bez przenoszenia,
+  synchronizacji i naprawy istniejących danych: po wdrożeniu dane demo odtwarza generator albo seed. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
   formularze) obowiązuje bez zmian. To nie jest zgoda na kasowanie danych ani wdrożenie i nie jest powodem
   przebudowy istniejącego kodu.
 
@@ -210,7 +215,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
 - Chart `infra/k8s/charts/shop` odzwierciedla compose. Zmiana usług, obrazów i ich wersji, zmiennych środowiska,
   transportów workera, sekretów w compose (`infra/scripts/init-env.sh`) i zmiana realmów Keycloaka
   (`infra/keycloak/realms`: nowy klient, rola, adres) wymaga tej samej zmiany w chartcie w tym samym PR. Co tego
-  pilnuje i kiedy (CI, lokalny `make check`, kontrola przed wdrożeniem), sekrety, digesty, kopie zapasowe, logi, realmy
+  pilnuje i kiedy (CI, lokalny `make check`, kontrola przed wdrożeniem), sekrety, digesty, logi, realmy
   w klastrze i PR-y Dependabota: `infra/k8s/CLAUDE.md`, „Chart a compose”.
 - Nie dodawaj nowych zależności bez pytania. Po `composer require` z Fleksem przejrzyj zmiany wprowadzone przez
   przepisy i usuń zbędne: sekrety w `.env`, `AGENTS.md`, pliki konfiguracji, których zadanie nie potrzebuje.

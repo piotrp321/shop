@@ -87,6 +87,13 @@ do_schema() {
     expect_failure "no domain" "/global/domain" $prod --set image.tag=$rev $digests --set global.domain=
     expect_failure "bad scheme" "/global/scheme" $prod --set image.tag=$rev $digests --set global.scheme=ftp
     expect_failure "ipAllowList without ranges" "/ipAllowList" $prod --set image.tag=$rev $digests --set 'ipAllowList.sourceRange=null'
+    # A Job of make reindex scales worker-indexing up to rebuildReplicas and back to replicas, never above maxReplicas (the budget).
+    expect_failure "rebuildReplicas above maxReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.maxReplicas=10
+    expect_failure "replicas above rebuildReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.replicas=3 --set workers.indexing.rebuildReplicas=2
+    expect_failure "more than 12 replicas of worker-indexing" "/workers/indexing/maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.maxReplicas=13
     # garage-init mounts the binary of Garage from its image (a volume of type image): stable since Kubernetes 1.36.
     expect_failure "Kubernetes 1.35" "kubeVersion" $prod --set image.tag=$rev $digests --kube-version 1.35.9
     expect_failure "secret created without values" "/secrets" -f environments/ci/values.yaml --set image.tag=$rev \
@@ -109,19 +116,6 @@ do_schema() {
     expect_failure "customerAccounts that is not a boolean" "/customerAccounts" $prod --set image.tag=$rev $digests \
       --set-string customerAccounts=false
     expect_failure "demoNotice that is not a boolean" "/demoNotice" $prod --set image.tag=$rev $digests --set-string demoNotice=true
-    # The backup (docs/features/deploy-ops/spec.md, O2): enabled, it needs the repository and the name of the Secret with its keys
-    # (prod has it off until both exist, so its cases switch it on).
-    expect_failure "backup without the repository" "/backup/repository" $prod --set image.tag=$rev $digests --set backup.enabled=true --set backup.repository=
-    expect_failure "backup without the name of its secret" "/backup/secretName" $prod --set image.tag=$rev $digests --set backup.enabled=true --set backup.secretName=
-    expect_failure "backup without the repository (ci)" "/backup/repository" -f environments/ci/values.yaml --set image.tag=$rev \
-      --set backup.repository=
-    expect_failure "backup secret created without one key" "backup.secretValues.RESTIC_PASSWORD" -f environments/ci/values.yaml \
-      --set image.tag=$rev --set backup.secretValues.RESTIC_PASSWORD=
-    expect_failure "backup retention that restic does not read" "/backup/retention" $prod --set image.tag=$rev $digests --set backup.enabled=true \
-      --set backup.retention=week
-    expect_failure "verification that reads neither a subset nor all of the data" "/backup/verifyReadData" $prod --set image.tag=$rev $digests --set backup.enabled=true \
-      --set backup.verifyReadData=most
-    expect_failure "backup that is not a boolean" "/backup/enabled" $prod --set image.tag=$rev $digests --set-string backup.enabled=true
     expect_failure "alerts that are not a boolean" "/alerts/enabled" $prod --set image.tag=$rev $digests --set-string alerts.enabled=true
     # The CronJob rate-limit-check (docs/features/abuse-limits/spec.md, L12): its schedule is a required value, like that of cartPurge.
     expect_failure "rate-limit-check without a schedule" "/rateLimitCheck/schedule" $prod --set image.tag=$rev $digests --set rateLimitCheck.schedule=
@@ -310,13 +304,13 @@ do_tests() {
 }
 
 # The alert rules (docs/features/deploy-ops/spec.md, O6): promtool checks and tests the groups of the PrometheusRule of the render of
-# prod with the backup switched on (prod-backup: all twelve alerts), which tests/alerts/prepare.py takes from the render (no copy of the
+# prod (all the alerts), which tests/alerts/prepare.py takes from the render (no copy of the
 # rules) and puts next to the scenarios of tests/alerts/alerts.test.yml.
 do_alerts() {
-  [ -f "$work/prod-backup.ndjson" ] || do_render
-  step "promtool check rules and promtool test rules on the alert rules of the prod render with the backup"
+  [ -f "$work/prod.ndjson" ] || do_render
+  step "promtool check rules and promtool test rules on the alert rules of the prod render"
   in_cache="/cache/${work##*/}"
-  py tests/alerts/prepare.py "$in_cache/prod-backup.ndjson" "$in_cache/alerts"
+  py tests/alerts/prepare.py "$in_cache/prod.ndjson" "$in_cache/alerts"
   promtool check rules "$in_cache/alerts/rules.yaml"
   promtool test rules "$in_cache/alerts/alerts.test.yml"
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Accounts;
 
+use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -29,13 +30,13 @@ final readonly class KeycloakAdminFactory
     /**
      * @throws \InvalidArgumentException without a password
      */
-    public function connect(?string $url, ?string $user, #[\SensitiveParameter] ?string $password): KeycloakAdmin
+    public function connect(?string $url, ?string $user, #[\SensitiveParameter] ?string $password): KeycloakAdminSession
     {
         $password ??= $this->password;
         if (null === $password || '' === $password) {
             throw new \InvalidArgumentException('No password of the Keycloak administrator: set KC_BOOTSTRAP_ADMIN_PASSWORD or --keycloak-password.');
         }
 
-        return new KeycloakAdmin($this->http, $url ?? $this->url, $user ?? self::DEFAULT_USER, $password);
+        return KeycloakAdminSession::administrator($this->http, $url ?? $this->url, $user ?? self::DEFAULT_USER, $password);
     }
 }

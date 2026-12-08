@@ -8,6 +8,7 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -357,7 +358,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     private function shippedOrder(?string $number = null): string
     {
         [$orderId] = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', $number));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', $number, PickingPlans::of(self::getContainer(), $orderId)));
         $this->entityManager->clear();
 
         return $orderId;
@@ -382,7 +383,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
 
     private function returned(string $orderId): void
     {
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Zwrot', 'kc-staff-1', 'anna'));
     }
 

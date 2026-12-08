@@ -8,6 +8,7 @@ use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
+use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductCreated;
 use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
@@ -70,10 +71,21 @@ final class ProductTest extends TestCase
         self::assertSame('', $variants[0]->label());
     }
 
+    public function testAProductCreatedWithoutACodeGetsTheCodeOfItsId(): void
+    {
+        self::assertSame('11111111111141118111111111111111', $this->product()->code()->value());
+    }
+
+    public function testAProductKeepsTheCodeItWasCreatedWith(): void
+    {
+        self::assertSame('BUTY-01', $this->product(ProductCode::optional('buty-01'))->code()->value());
+    }
+
     public function testReconstituteRestoresStateWithoutRecordingEvents(): void
     {
         $product = Product::reconstitute(
             ProductId::fromString('11111111-1111-4111-8111-111111111111'),
+            ProductCode::stored('SHOES-1'),
             ProductName::of('Shoes'),
             new Slug('shoes'),
             ShortDescription::of('Light'),
@@ -96,6 +108,7 @@ final class ProductTest extends TestCase
         self::assertSame(['czarny', 'biały'], array_map(static fn (ProductVariant $v): string => $v->label(), $product->variants()->toList()));
         self::assertSame([], $product->releaseEvents());
         self::assertSame('11111111-1111-4111-8111-111111111111', $product->id()->toString());
+        self::assertSame('SHOES-1', $product->code()->value());
         self::assertSame('Shoes', $product->name()->value());
         self::assertSame('shoes', $product->slug()->value());
         self::assertSame('Light', $product->shortDescription()->value());
@@ -142,10 +155,11 @@ final class ProductTest extends TestCase
         self::assertSame('', ShortDescription::of('')->value());
     }
 
-    private function product(): Product
+    private function product(?ProductCode $code = null): Product
     {
         return Product::create(
             ProductId::fromString('11111111-1111-4111-8111-111111111111'),
+            $code,
             ProductName::of('Shoes'),
             new Slug('shoes'),
             ShortDescription::of(''),

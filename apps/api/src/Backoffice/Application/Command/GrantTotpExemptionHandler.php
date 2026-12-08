@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Backoffice\Application\Command;
+
+use App\Backoffice\Application\Port\StaffAccounts;
+use App\Backoffice\Application\Staff\StaffSecurityLog;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+/**
+ * The exemption works from the next login, so no session ends.
+ */
+#[AsMessageHandler(bus: 'command.bus')]
+final readonly class GrantTotpExemptionHandler
+{
+    public function __construct(
+        private StaffAccounts $accounts,
+        private StaffSecurityLog $log,
+    ) {
+    }
+
+    public function __invoke(GrantTotpExemption $command): void
+    {
+        $this->log->record($command->actorId, 'grant_totp_exemption', $command->staffId, function () use ($command): void {
+            $this->accounts->grantTotpExemption($command->staffId);
+        });
+    }
+}

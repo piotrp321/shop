@@ -28,6 +28,16 @@ interface DeliveryMethodRepository
     public function countActive(): int;
 
     /**
+     * The methods created at or before the moment, by id after the given one, at most the limit: the pages of an export,
+     * whose key never changes while the methods are revised.
+     *
+     * @param positive-int $limit
+     *
+     * @return list<DeliveryMethod>
+     */
+    public function createdUntil(\DateTimeImmutable $until, ?DeliveryMethodId $after, int $limit): array;
+
+    /**
      * Writes a new method (version 1) or a revised one (written at its version, checked against the stored one).
      *
      * @throws DeliveryMethodNameTaken            when another method has the same name without regard to case

@@ -1,56 +1,110 @@
+import { getApiClient } from "@/api/client";
+import { problemDetail, violationsOf } from "@/api/problem";
+import type { components } from "@/api/schema";
+import {
+  canExportCustomers,
+  canExportDeliveryMethods,
+  canExportDiscountCodes,
+  canExportOrders,
+  canExportPaymentRefunds,
+  canExportPrices,
+  canExportProducts,
+  canExportPromotions,
+  canExportStock,
+} from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
+import type { StaffMe } from "@/stores/auth";
 
-/** The file of an export, or what the panel says when the API did not give it. */
-export type CsvExportResult = { file: Blob } | { error: string };
+export type ExportJob = components["schemas"]["ExportResponse"];
 
-/** The answer of the generated client to a request with `parseAs: "blob"`. */
-interface BlobAnswer {
-  data?: Blob;
-  response: Response;
+/** The grids with a CSV export (docs/features/csv-transfer/spec.md, „Gridy i kolumny”). */
+export type ExportType =
+  | "products"
+  | "prices"
+  | "stock"
+  | "orders"
+  | "customers"
+  | "payment_refunds"
+  | "promotions"
+  | "discount_codes"
+  | "delivery_methods";
+
+/** The filters of a grid by the names of its query parameters, every value a text. */
+export type ExportFilters = Record<string, string>;
+
+const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
+  products: { label: "Produkty", allowed: canExportProducts },
+  prices: { label: "Ceny", allowed: canExportPrices },
+  stock: { label: "Stany magazynowe", allowed: canExportStock },
+  orders: { label: "Zamówienia", allowed: canExportOrders },
+  customers: { label: "Klienci", allowed: canExportCustomers },
+  payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
+  promotions: { label: "Promocje", allowed: canExportPromotions },
+  discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
+  delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
+};
+
+/** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */
+export function exportTypeLabel(type: string): string {
+  return type in TYPES ? TYPES[type as ExportType].label : type;
 }
 
-function failureMessage(status: number): string {
+/** Whether the staff member may export the grid (U2); only hides the button, the API checks it. */
+export function canExport(staff: StaffMe | null, type: ExportType): boolean {
+  return TYPES[type].allowed(staff);
+}
+
+/** Whether the staff member may export any grid: the menu item and the route „Eksporty”. */
+export function canExportAny(staff: StaffMe | null): boolean {
+  return (Object.keys(TYPES) as ExportType[]).some((type) => canExport(staff, type));
+}
+
+/** The query of a list as filters of an export: every value a text, the empty ones left out. */
+export function exportFilters(query: object): ExportFilters {
+  return Object.fromEntries(
+    Object.entries(query).flatMap(([name, value]: [string, unknown]) => ((typeof value === "string" && value !== "") || typeof value === "number" ? [[name, String(value)]] : [])),
+  );
+}
+
+export const STORAGE_FULL_MESSAGE = "Pliki eksportów zajmują całe miejsce. Usuń stare eksporty.";
+export const TOO_MANY_MESSAGE = "Masz już 3 eksporty w toku. Poczekaj na ich zakończenie.";
+
+function failureMessage(status: number, body: unknown): string {
   switch (status) {
-    case 403:
-      return "Nie masz dostępu do eksportu tej listy.";
-    case 404:
-      return "Wybrana kategoria już nie istnieje. Wybierz inną.";
     case 400:
-      return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
+    case 422:
+      return violationsOf(body)[0]?.title ?? problemDetail(body) ?? `Nieprawidłowe filtry eksportu (HTTP ${status}).`;
+    case 403:
+      return "Nie masz uprawnień do eksportu tej listy.";
+    case 404:
+      return problemDetail(body) ?? "Wybrana kategoria już nie istnieje. Wybierz inną.";
+    case 409:
+      return STORAGE_FULL_MESSAGE;
+    case 429:
+      return TOO_MANY_MESSAGE;
     case 503:
       return OVERLOAD_MESSAGE;
     default:
-      return `Nie udało się pobrać pliku CSV (HTTP ${status}).`;
+      return `Nie udało się dodać eksportu (HTTP ${status}).`;
   }
 }
+
+/** How the creation of an export ended: the job, or what the panel says. */
+export type CreateExportResult = { job: ExportJob } | { error: string };
 
 /**
- * Reads the CSV export of a list (docs/features/product-csv/spec.md, „Eksport”): the request of the generated client
- * with the filters and the order of the list, `parseAs: "blob"`. The API streams the file and decides what is in it;
- * the panel only saves it.
+ * Starts the CSV export of a grid with its filters (docs/features/csv-transfer/spec.md, E1, P1): `POST /api/v1/admin/exports`.
+ * The API checks the filters with the rules of the list and answers 202 with a pending job; the file is written by the
+ * workers and downloaded from „Eksporty”.
  */
-export async function requestCsv(request: () => Promise<BlobAnswer>): Promise<CsvExportResult> {
+export async function createExport(type: string, filters: ExportFilters): Promise<CreateExportResult> {
   try {
-    const answer = await request();
-    if (answer.data) {
-      return { file: answer.data };
+    const result = await getApiClient().POST("/api/v1/admin/exports", { body: { type, filters } });
+    if (result.data) {
+      return { job: result.data };
     }
-    return { error: failureMessage(answer.response.status) };
+    return { error: failureMessage(result.response.status, result.error) };
   } catch {
-    return { error: "Nie udało się pobrać pliku CSV. Sprawdź połączenie z API." };
+    return { error: "Nie udało się dodać eksportu. Sprawdź połączenie z API." };
   }
-}
-
-/** Hands a file to the browser to save under the given name. */
-export function saveFile(file: Blob, fileName: string): void {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // The browser reads the address when the download starts, after this task: it is released a moment later.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

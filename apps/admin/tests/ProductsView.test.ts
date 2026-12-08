@@ -15,13 +15,9 @@ type ProductList = WithOptionalTotal<components["schemas"]["ProductListResponse"
 type ProductListItem = components["schemas"]["ProductListItemResponse"];
 type CategoryNode = components["schemas"]["CategoryNode"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
-
-const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
-
-vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const PRODUCTS = "/api/v1/admin/products";
 const CATEGORIES = "/api/v1/admin/categories";
@@ -34,6 +30,7 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
     name,
     slug: name.toLowerCase(),
     status: "published",
+    code: "P-1",
     mainCategory: { id: "c-sport", name: "Sport" },
     variantCount: 1,
     image: null,
@@ -80,6 +77,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"], address = "/produc
       { path: "/products/new", name: "product-new", component: empty },
       { path: "/products/:id", name: "product", component: empty },
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
     ],
   });
   await router.push(address);
@@ -101,7 +99,8 @@ describe("ProductsView", () => {
   let wrapper: Mounted | undefined;
 
   beforeEach(() => {
-    csv.saveFile.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.get.mockReset();
   });
@@ -114,15 +113,15 @@ describe("ProductsView", () => {
   });
 
   describe("„Eksportuj CSV”", () => {
-    it("downloads the export of the API with the search, the filters and the order of the list, without paging", async () => {
+    it.each([["admin"], ["marketing"], ["support"], ["warehouse"]] as const)("starts for the %s an export with the search, the filters and the order of the list, without paging", async (role) => {
       serve({ "": { items: [item("Buty")], next: null } });
-      wrapper = await mountView(["admin"], "/products?q=buty&category=c-sport&status=draft&images=none&sort=-updatedAt&perPage=50");
+      wrapper = await mountView([role], "/products?q=buty&category=c-sport&status=draft&images=none&sort=-updatedAt&perPage=50");
 
       await wrapper.get("[data-testid=csv-export]").trigger("click");
       await settle();
 
-      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/products/export", { params: { query: { q: "buty", category: "c-sport", status: "draft", images: "none", sort: "-updatedAt" } }, parseAs: "blob" });
-      expect(csv.saveFile).toHaveBeenCalledWith(expect.anything(), "produkty.csv");
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "products", filters: { q: "buty", category: "c-sport", status: "draft", images: "none", sort: "-updatedAt" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
   });
 
@@ -336,10 +335,13 @@ describe("ProductsView", () => {
       expect(main.get("[data-testid=line-category]").classes()).toContain("lg:hidden");
       expect(main.get("[data-testid=line-updated]").text()).toBe("Ostatnia zmiana: 01.11.2026, 13:30:00");
       expect(main.get("[data-testid=line-updated]").classes()).toContain("min-[900px]:hidden");
+      expect(main.get("[data-testid=line-code]").text()).toBe("Kod: P-1");
+      expect(main.get("[data-testid=line-code]").classes()).toContain("min-[900px]:hidden");
       const heads = wrapper.findAll("th");
-      expect(heads.map((head) => head.text())).toEqual(["Produkt", "Kategoria", "Warianty", "Status", "Ostatnia zmiana", "Akcje"]);
-      expect(heads[1]!.classes()).toContain("lg:table-cell");
-      expect(heads[4]!.classes()).toContain("min-[900px]:table-cell");
+      expect(heads.map((head) => head.text())).toEqual(["Produkt", "Kod", "Kategoria", "Warianty", "Status", "Ostatnia zmiana", "Akcje"]);
+      expect(heads[1]!.classes()).toContain("min-[900px]:table-cell");
+      expect(heads[2]!.classes()).toContain("lg:table-cell");
+      expect(heads[5]!.classes()).toContain("min-[900px]:table-cell");
     });
 
     it("scrolls in a region named by the list", async () => {

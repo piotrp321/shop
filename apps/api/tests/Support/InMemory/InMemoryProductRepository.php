@@ -101,6 +101,7 @@ final class InMemoryProductRepository implements ProductRepository
     {
         return Product::reconstitute(
             $product->id(),
+            $product->code(),
             $product->name(),
             $product->slug(),
             $product->shortDescription(),

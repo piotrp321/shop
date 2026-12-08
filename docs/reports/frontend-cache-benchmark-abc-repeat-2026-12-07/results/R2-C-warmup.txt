@@ -1,0 +1,28 @@
+page views/s (read + rsc) 0.00
+  elasticsearch     0.61 cores     0.0 ms/it   mem avg    2869 MiB max    2886 MiB
+  rabbitmq          0.47 cores     0.0 ms/it   mem avg     175 MiB max     233 MiB
+  store             0.36 cores     0.0 ms/it   mem avg     455 MiB max     469 MiB
+  store(all)        0.36 cores     0.0 ms/it   mem avg     455 MiB max     469 MiB
+  api               0.16 cores     0.0 ms/it   mem avg     266 MiB max     267 MiB
+  worker-indexing   0.12 cores     0.0 ms/it   mem avg    1455 MiB max    1459 MiB
+  postgres          0.09 cores     0.0 ms/it   mem avg     686 MiB max     872 MiB
+  varnish           0.05 cores     0.0 ms/it   mem avg     166 MiB max     177 MiB
+  redis-cache       0.02 cores     0.0 ms/it   mem avg      56 MiB max      70 MiB
+  redis             0.02 cores     0.0 ms/it   mem avg      13 MiB max      14 MiB
+  worker-commands   0.01 cores     0.0 ms/it   mem avg     122 MiB max     123 MiB
+  worker            0.01 cores     0.0 ms/it   mem avg     121 MiB max     121 MiB
+  worker-relay      0.01 cores     0.0 ms/it   mem avg     121 MiB max     122 MiB
+  proc store    rss first   165 last   521 max   526 MiB  heap used first    48 last   167 max   170  heap total last   336  external last   40 MiB
+  varnish: req 3869 hit 1233 miss 1984 hitpass 0 hitmiss 2 pass 652 hit/(hit+miss) 38.3%  objects 1710 bytes 38 MiB backend_req 2651
+  redis-cache: hits 460 misses 906 ratio 33.7% evicted 0 used 62 MiB
+  next cache html all          n     367  MISS  95.9%  HIT   2.5%  none-200   1.1%  STALE   0.5%
+  next cache html garage       n       4  none-200 100.0%
+  next cache html store        n     363  MISS  97.0%  HIT   2.5%  STALE   0.6%
+  next cache rsc  all          n     652  MISS  85.6%  HIT  12.0%  STALE   2.5%
+  next cache rsc  store        n     652  MISS  85.6%  HIT  12.0%  STALE   2.5%
+  varnish api    n    2782  miss/miss  58.2%  hit/hit  41.8%
+  varnish html   n     435  miss/miss  83.4%  hit/hit  16.1%  miss/hitmiss   0.5%
+  varnish rsc    n     652  miss/pass 100.0%
+  queue max depth: failed 8321, scheduled 5524, promotions 3, scheduled_due 0
+      dropped_iterations.............: 4      0.033053/s
+  k6 exit 0

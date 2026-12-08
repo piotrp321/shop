@@ -27,7 +27,7 @@ final class ListBackofficeProductsHandlerTest extends TestCase
     {
         $id = '0195f3a0-0000-7000-8000-000000000001';
         $indexed = new \DateTimeImmutable('2026-11-29 19:42:04.000000 UTC');
-        $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'Nazwa z indeksu', 'standard', $indexed)]);
+        $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'KOD', 'Nazwa z indeksu', 'standard', $indexed)]);
         $source->summaries[$id] = [
             'slug' => 'nazwa', 'status' => 'draft', 'mainCategoryId' => 'c-1', 'mainCategoryName' => 'Sport', 'variantCount' => 1,
             'imageKey' => null, 'imageAlt' => null, 'updatedAt' => new \DateTimeImmutable('2026-11-29 19:55:13.000000 UTC'),

@@ -43,6 +43,7 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
     private const string SEARCH_TEXT = "lower(o.number || E'\\x1f' || o.email || E'\\x1f' || o.full_name)";
     private const string PLACED_FROM = 'o.placed_at >= :placed_from';
     private const string PLACED_BEFORE = 'o.placed_at < :placed_before';
+    private const string PLACED_UNTIL = 'o.placed_at <= :placed_until';
     /** The condition of the partial index (customer_id, placed_at DESC, id DESC) WHERE owner_type = 'customer'. */
     private const string CUSTOMER = "o.owner_type = 'customer' AND o.customer_id = :customer_id";
     /** The sorted column of every sort, by the key of the sort, and the type of the position its cursor holds. */
@@ -134,6 +135,10 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
         if (null !== $filter->placedBefore) {
             $conditions[] = self::PLACED_BEFORE;
             $parameters['placed_before'] = $filter->placedBefore->format('Y-m-d H:i:s.uP');
+        }
+        if (null !== $filter->placedUntil) {
+            $conditions[] = self::PLACED_UNTIL;
+            $parameters['placed_until'] = $filter->placedUntil->format('Y-m-d H:i:s.uP');
         }
         if (null !== $filter->customerId) {
             $conditions[] = self::CUSTOMER;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The mix of the requests of the panel for the W7 and P4 scenarios of k6 (performance program, PERF-7), drawn from the data.
 
-Reads the data through the API (the admin API with the token of load/panel_token.py, the public API for the names of the
+Reads the data through the API (the admin API with the session of e2e/support/kc_login.py staff --json, the public API for the names of the
 products) and the sitemap of the store (the products to take the names of), so it can point at any environment, a worf.pl read included. Runs on the host (Python 3 standard library) and
 writes one JSON file: the requests of the panel by class (the lists in their sorts, deep pages, phrases by frequency, the
 categories by size, the combinations of filters, the prices and the stock, the orders and the customers with their fragments,
@@ -28,6 +28,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e" / "support"))
+import kc_login  # noqa: E402 (the one login and renewal of the tools)
 
 BOUND = 10_000
 SORTS_PRODUCTS = ["name", "-name", "-updatedAt", "updatedAt"]
@@ -101,14 +105,11 @@ class Api:
 
     def renew(self):
         """The access token lives 5 minutes, a draw lasts longer: renewed with the refresh token before it expires."""
-        body = urllib.parse.urlencode({"grant_type": "refresh_token", "client_id": "admin", "refresh_token": self.token["refresh_token"]}).encode()
         try:
-            with urllib.request.urlopen(urllib.request.Request(self.token["token_url"], data=body), timeout=30) as response:
-                fresh = json.load(response)
-        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+            self.token = kc_login.refresh(self.token)
+        except kc_login.LoginError as error:
             fail(f"the token could not be renewed at {self.token['token_url']}: {error}")
-        self.token = {**self.token, **fresh}
-        self.expires = time.time() + fresh.get("expires_in", 300)
+        self.expires = time.time() + self.token.get("expires_in", 300)
 
     def get(self, path, admin=True, timeout=120, missing_ok=False):
         """The JSON of a GET; a 404 is None when `missing_ok` (a product that vanished since the sitemap was read), any other failure ends the run."""
@@ -401,7 +402,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--api", required=True, help="the address of the API, e.g. http://localhost:8000")
     parser.add_argument("--store", required=True, help="the address of the store, whose /sitemap.xml lists the products, e.g. http://localhost:3000")
-    parser.add_argument("--token-file", required=True, help="the JSON of load/panel_token.py")
+    parser.add_argument("--token-file", required=True, help="the session of e2e/support/kc_login.py staff --json")
     parser.add_argument("--out", required=True)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--products", type=int, default=120, help="how many products to read the names of")

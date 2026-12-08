@@ -37,20 +37,9 @@ final readonly class ListBackofficeOrdersHandler
     public function __invoke(ListBackofficeOrders $query): BackofficeOrderList
     {
         $now = $this->clock->now();
-        $pendingRefunds = $query->pendingRefunds || $query->overdueRefunds;
-        // The history of a customer is read on its partial index (customer_id, placed_at DESC, id DESC) only.
-        if (null !== $query->customerId && ($pendingRefunds || null !== $query->q || null !== $query->sort || null !== $query->placedFrom || null !== $query->placedTo)) {
-            throw InvalidBackofficeOrderList::customerWithOtherFilters();
-        }
-        $sort = self::sortOf($query, $pendingRefunds);
+        $filter = self::filterOf($query, $now);
+        $sort = $filter->sort;
         $after = null === $query->after ? null : BackofficeOrderCursor::decode($query->after, $sort);
-        $term = null === $query->q ? null : OrderSearchTerm::parse($query->q);
-        $range = OrderPlacedRange::fromDays($query->placedFrom, $query->placedTo);
-        if ($pendingRefunds && !$range->isEmpty()) {
-            throw InvalidBackofficeOrderList::pendingRefundsWithDateRange();
-        }
-
-        $filter = new BackofficeOrderFilter($query->status, $pendingRefunds, $term?->number, $term?->email, $sort, $term?->fragment, $range->from, $range->before, $query->overdueRefunds ? $now : null, $query->customerId);
         $orders = $this->orders->page($filter, $after, $query->perPage + 1);
         $next = null;
         if (\count($orders) > $query->perPage) {
@@ -62,6 +51,59 @@ final readonly class ListBackofficeOrdersHandler
         }
 
         return new BackofficeOrderList(array_map(static fn (ListedOrder $order): BackofficeOrderListItem => self::item($order, $now), $orders), $next, $total);
+    }
+
+    /**
+     * The filter of the list query, its rules checked; the overdue refunds are those due before $now. The export of the
+     * list ({@see ExportOrdersHandler}) builds its filter from the same rules.
+     *
+     * @throws InvalidBackofficeOrderList see __invoke()
+     */
+    public static function filterOf(ListBackofficeOrders $query, \DateTimeImmutable $now): BackofficeOrderFilter
+    {
+        $pendingRefunds = $query->pendingRefunds || $query->overdueRefunds;
+        // The history of a customer is read on its partial index (customer_id, placed_at DESC, id DESC) only.
+        if (null !== $query->customerId && ($pendingRefunds || null !== $query->q || null !== $query->sort || null !== $query->placedFrom || null !== $query->placedTo)) {
+            throw InvalidBackofficeOrderList::customerWithOtherFilters();
+        }
+        $sort = self::sortOf($query, $pendingRefunds);
+        $term = null === $query->q ? null : OrderSearchTerm::parse($query->q);
+        $range = OrderPlacedRange::fromDays($query->placedFrom, $query->placedTo);
+        if ($pendingRefunds && !$range->isEmpty()) {
+            throw InvalidBackofficeOrderList::pendingRefundsWithDateRange();
+        }
+
+        return new BackofficeOrderFilter($query->status, $pendingRefunds, $term?->number, $term?->email, $sort, $term?->fragment, $range->from, $range->before, $query->overdueRefunds ? $now : null, $query->customerId);
+    }
+
+    /**
+     * The order as an item of the list, overdue when its refund is pending past the due date at $now.
+     */
+    public static function item(ListedOrder $order, \DateTimeImmutable $now): BackofficeOrderListItem
+    {
+        $refund = null;
+        if (null !== $order->refundAmount && null !== $order->refundDueAt) {
+            // The rule of Refund::isOverdue(): pending past the due date.
+            $refund = new BackofficeOrderListRefund(
+                $order->refundAmount,
+                $order->refundDueAt,
+                $order->refundCompletedAt,
+                null === $order->refundCompletedAt && $now > $order->refundDueAt,
+            );
+        }
+
+        return new BackofficeOrderListItem(
+            $order->orderId,
+            $order->number,
+            $order->placedAt,
+            $order->status,
+            $order->email,
+            $order->fullName,
+            $order->totalGross,
+            $order->currency,
+            $order->itemCount,
+            $refund,
+        );
     }
 
     /**
@@ -87,32 +129,5 @@ final readonly class ListBackofficeOrdersHandler
         }
 
         return $sort;
-    }
-
-    private static function item(ListedOrder $order, \DateTimeImmutable $now): BackofficeOrderListItem
-    {
-        $refund = null;
-        if (null !== $order->refundAmount && null !== $order->refundDueAt) {
-            // The rule of Refund::isOverdue(): pending past the due date.
-            $refund = new BackofficeOrderListRefund(
-                $order->refundAmount,
-                $order->refundDueAt,
-                $order->refundCompletedAt,
-                null === $order->refundCompletedAt && $now > $order->refundDueAt,
-            );
-        }
-
-        return new BackofficeOrderListItem(
-            $order->orderId,
-            $order->number,
-            $order->placedAt,
-            $order->status,
-            $order->email,
-            $order->fullName,
-            $order->totalGross,
-            $order->currency,
-            $order->itemCount,
-            $refund,
-        );
     }
 }

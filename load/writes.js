@@ -26,7 +26,7 @@
 //   WRITE_STALL_TOLERANCE_MS (100)     the stall of the open model that keeps the rate (lib/write-state.js, stallTolerance)
 //   WRITES_RESULT                     the file of the result (JSON), e.g. /out/writes.json
 //   SITEMAP_URL, SITEMAP_HOST         the store whose /sitemap.xml and /sitemaps/ files the sample of products is read from
-//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN   lib/admin.js
+//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, PANEL_TOKEN   lib/admin.js
 //
 // Exit code (k6): 0 a measurement at the rate whose check passed; 99 no such measurement (lib/write-state.js, runVerdict: a write
 // not sent at the rate: dropped, later than the error threshold of the generator, a window of 1 s outside the band of the rate or
@@ -38,6 +38,7 @@
 import http from 'k6/http';
 import { Counter, Gauge, Trend } from 'k6/metrics';
 import { PanelSession, apiParams, apiUrl, getJson } from './lib/admin.js';
+import { MAIN_WAREHOUSE_ID } from './lib/warehouses.js';
 import { number, text } from './lib/env.js';
 import { find } from './lib/variant-query.js';
 import { INDEX_DIFFERS, discoverSample } from './lib/write-sample.js';
@@ -324,7 +325,7 @@ class Run {
     const res = await http.asyncRequest(
       'POST',
       `${apiUrl}/api/v1/admin/variants/${id}/stock/receipts`,
-      JSON.stringify({ quantity: 1, note: null }),
+      JSON.stringify({ warehouseId: MAIN_WAREHOUSE_ID, quantity: 1, note: null }),
       apiParams('receipt', { Authorization: authorization, 'Content-Type': 'application/json', 'Idempotency-Key': `${this.data.runId}-${this.keys}` }, settings.writeTimeoutSeconds),
     );
     const at = Date.now();

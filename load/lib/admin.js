@@ -1,7 +1,8 @@
-// The API (public and panel) and the panel session of the writes scenario (writes.js). The session is the one of a staff member
-// logged in to the panel: its refresh token (public client `admin` of the realm backoffice) comes in ADMIN_REFRESH_TOKEN, and the
-// script exchanges it for access tokens at the token endpoint of Keycloak, in the background before every access token expires. No account
-// or client of its own (load/README.md, "Token").
+// The API (public and panel) and the panel session of the scenarios that call the API of the panel (writes.js, shop.js, panel.js).
+// The session is the one of the test account of the panel logged in by e2e/support/kc_login.py (public client `admin` of the realm
+// backoffice): PANEL_TOKEN names the file of `kc_login.py staff --json`, read once in the init context, and the script exchanges its
+// refresh token for access tokens at the token endpoint of Keycloak, in the background before every access token expires. No account or
+// client of its own (load/README.md, "Token").
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import { text } from './env.js';
@@ -21,6 +22,9 @@ const BACKGROUND_RETRY_MS = 5 * 1000;
 // Successful renewals of the access token during the run: kind background (while the token was valid) or blocking (a request
 // waited for it). The first token of the run is not counted.
 const renewals = new Counter('token_renewals');
+// The file of the session; only a script that opens a session needs it (shop.js without writes runs without one).
+const tokenFile = __ENV.PANEL_TOKEN ? __ENV.PANEL_TOKEN : null;
+const tokenText = tokenFile === null ? null : open(tokenFile);
 
 function headersFor(host, extra) {
   return host === '' ? { ...extra } : { Host: host, ...extra };
@@ -43,7 +47,7 @@ function tokensOf(res) {
   }
   if (res.status === 400 || res.status === 401) {
     throw new Error(
-      `Keycloak refused the refresh token (${res.status} ${refusal(res)}): it is not a refresh token of a panel session, it expired (15 min without use, 8 h at most) or the session was logged out; get a new one (load/README.md, "Token")`,
+      `Keycloak refused the refresh token (${res.status} ${refusal(res)}): the session of PANEL_TOKEN expired (15 min without use, 8 h at most), was logged out or its account was disabled; log in again with e2e/support/kc_login.py (load/README.md, "Token")`,
     );
   }
   if (res.status !== 200) {
@@ -68,11 +72,19 @@ function refreshRequest(refreshToken) {
 // the newest one is kept). Never logged.
 export class PanelSession {
   constructor() {
-    const refreshToken = __ENV.ADMIN_REFRESH_TOKEN;
-    if (refreshToken === undefined || refreshToken.trim() === '') {
-      throw new Error('ADMIN_REFRESH_TOKEN is required: the refresh token of a panel session of an administrator (load/README.md, "Token")');
+    if (tokenText === null) {
+      throw new Error('PANEL_TOKEN is required: the file of `e2e/support/kc_login.py staff --json` (load/README.md, "Token")');
     }
-    this.refreshToken = refreshToken.trim();
+    let session = null;
+    try {
+      session = JSON.parse(tokenText);
+    } catch (e) {
+      session = null;
+    }
+    if (session === null || typeof session.refresh_token !== 'string' || session.refresh_token === '') {
+      throw new Error(`${tokenFile} is not the output of \`kc_login.py staff --json\`: it has no refresh_token`);
+    }
+    this.refreshToken = session.refresh_token;
     this.tokens = null;
     this.renewing = null;
     this.retryAt = 0;
@@ -86,11 +98,16 @@ export class PanelSession {
     }
   }
 
-  // The Authorization header for a request of setup (synchronous).
+  // The Authorization header for a synchronous request (the setup, the requests of panel.js): renewed, waiting, in the last
+  // RENEW_BEFORE_MS of the token; a renewal of a token that existed is counted as blocking.
   authorizationSync() {
     if (this.tokens === null || this.tokens.expiresAt - Date.now() < RENEW_BEFORE_MS) {
+      const first = this.tokens === null;
       const [url, form, params] = refreshRequest(this.refreshToken);
       this.keep(tokensOf(http.post(url, form, params)));
+      if (!first) {
+        renewals.add(1, { kind: 'blocking' });
+      }
     }
     return `Bearer ${this.tokens.access}`;
   }

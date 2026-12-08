@@ -51,6 +51,11 @@ final class InMemoryBackofficeCustomerReader implements BackofficeCustomerReader
         return \array_slice($rows, 0, $limit);
     }
 
+    public function exportPage(?string $fragment, ?string $afterCustomerId, \DateTimeImmutable $firstOrderUntil, int $limit): array
+    {
+        throw new \LogicException('The export is read on PostgreSQL only.');
+    }
+
     public function count(?string $fragment, int $limit = 10_000): BoundedCount
     {
         $this->counts[] = $fragment;

@@ -24,6 +24,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CSV export jobs
+         * @description A page of the export jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.
+         */
+        get: operations["listExports"];
+        put?: never;
+        /**
+         * Start a CSV export of a grid
+         * @description Starts an asynchronous export of all the records of a grid that match its filters, without a limit of rows; the worker writes the file in batches and the job shows its progress. The filters are the grid's list query parameters with the list's rules. A staff member has at most 3 jobs pending or running; the files of all exports have a limit of room. Needs the export permission of the grid.
+         */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A CSV export job
+         * @description The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.
+         */
+        get: operations["getExport"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a CSV export job
+         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.
+         */
+        delete: operations["deleteExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a CSV export job
+         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.
+         */
+        post: operations["cancelExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A signed address of the file of a CSV export
+         * @description Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an administrator, with the export permission of its grid. Only for a completed job.
+         */
+        post: operations["downloadExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Login of the staff
+         * @description Whether TOTP is required of the staff. Administrators only.
+         */
+        get: operations["getLoginSettings"];
+        /**
+         * Change the login of the staff
+         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.
+         */
+        put: operations["updateLoginSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff accounts
+         * @description The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.
+         */
+        get: operations["listStaffAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A staff account
+         * @description Administrators only.
+         */
+        get: operations["getStaffAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/totp-exemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Exempt a staff account from TOTP
+         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.
+         */
+        put: operations["grantTotpExemption"];
+        post?: never;
+        /**
+         * End the exemption of a staff account from TOTP
+         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.
+         */
+        delete: operations["revokeTotpExemption"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/totp-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset the TOTP of a staff account
+         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.
+         */
+        post: operations["resetTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/me": {
         parameters: {
             query?: never;
@@ -153,26 +349,6 @@ export interface paths {
          * @description Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. An empty `slug` derives it from the name, or keeps the slug once the product was published. The product records the staff member of the token and the time of the change.
          */
         put: operations["editProduct"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/products/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Product list as CSV
-         * @description The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.
-         */
-        get: operations["exportProducts"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -388,7 +564,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/stock/export": {
+    "/api/v1/admin/reservations/{reservationKey}/picking-plan": {
         parameters: {
             query?: never;
             header?: never;
@@ -396,10 +572,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Stock list as CSV
-         * @description The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
+         * Picking plan of an active reservation
+         * @description Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The reservation key of an order is its id. Every staff member may read it.
          */
-        get: operations["exportStock"];
+        get: operations["getPickingPlan"];
         put?: never;
         post?: never;
         delete?: never;
@@ -419,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Receive stock of a product variant
-         * @description Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
+         * @description Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
          */
         post: operations["receiveStock"];
         delete?: never;
@@ -441,6 +617,70 @@ export interface paths {
          */
         get: operations["getStockHistory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variants/{variantId}/stock/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock of a product variant in each warehouse
+         * @description The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.
+         */
+        get: operations["getVariantWarehouseStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the warehouses
+         * @description Every warehouse (at most 500), by priority, then by code. Any staff role.
+         */
+        get: operations["listWarehouses"];
+        put?: never;
+        /**
+         * Create a warehouse
+         * @description Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.
+         */
+        post: operations["createWarehouse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a warehouse
+         * @description Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.
+         */
+        put: operations["changeWarehouse"];
         post?: never;
         delete?: never;
         options?: never;
@@ -559,7 +799,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -602,26 +842,6 @@ export interface paths {
          * @description Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/orders/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Order list as CSV
-         * @description The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.
-         */
-        get: operations["exportOrders"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -789,26 +1009,6 @@ export interface paths {
          * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/prices/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Price list as CSV
-         * @description The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
-         */
-        get: operations["exportPrices"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1327,10 +1527,10 @@ export interface components {
             /** @example Jedna para zniszczona */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -1481,16 +1681,61 @@ export interface components {
             /** @description Only with `category-not-empty`. The products directly in the category (main or additional, drafts too), up to 1000. */
             productCount?: components["schemas"]["BoundedCountResponse"];
         };
-        /** @description A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end). */
+        /** @description A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end). */
         ProductConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/product-modified" | "tag:piotrp321.github.io,2026:shop/problems/slug-taken" | "tag:piotrp321.github.io,2026:shop/problems/sku-taken" | "tag:piotrp321.github.io,2026:shop/problems/slug-locked" | "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable" | "tag:piotrp321.github.io,2026:shop/problems/variant-locked" | "tag:piotrp321.github.io,2026:shop/problems/variant-in-use" | "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running";
+            type: "tag:piotrp321.github.io,2026:shop/problems/product-modified" | "tag:piotrp321.github.io,2026:shop/problems/slug-taken" | "tag:piotrp321.github.io,2026:shop/problems/product-code-taken" | "tag:piotrp321.github.io,2026:shop/problems/sku-taken" | "tag:piotrp321.github.io,2026:shop/problems/slug-locked" | "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable" | "tag:piotrp321.github.io,2026:shop/problems/variant-locked" | "tag:piotrp321.github.io,2026:shop/problems/variant-in-use" | "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
             status: 409;
             /** @description Polish text for the staff member. */
             detail: string;
+        };
+        /** @description A new CSV export of a grid of the panel. */
+        CreateExportRequest: {
+            /**
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes` or `delivery_methods`.
+             * @example products
+             */
+            type: string;
+            /**
+             * @description The filters and the search of the grid's list, by the names of its query parameters, every value a text (an empty object: no filter). An unknown name or a value that is not a text is a 422 at `filters.<name>`, as is a value the list refuses.
+             * @example {
+             *       "status": "published",
+             *       "q": "kurtka"
+             *     }
+             */
+            filters: {
+                [key: string]: string;
+            };
+        };
+        ExportListQuery: {
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+            /**
+             * @default all
+             * @enum {string}
+             */
+            author: "mine" | "all";
+        };
+        /** @description The login of the staff to the panel. */
+        LoginSettingsRequest: {
+            /**
+             * @description True ends every session of the staff, also the one of this request, before and after the change.
+             * @example true
+             */
+            totpRequired: boolean;
+        };
+        StaffListQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            page: number | null;
+            /** @default null */
+            perPage: number | null;
         };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
@@ -1646,6 +1891,12 @@ export interface components {
                  */
                 ean: string;
             }[] | null;
+            /**
+             * @description The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.
+             * @default null
+             * @example NAMIOT-HALNY
+             */
+            code: string | null;
         };
         /** @description The whole data of the product and the version it is based on. */
         UpdateProductRequest: {
@@ -1753,27 +2004,6 @@ export interface components {
                  */
                 ean: string;
             }[] | null;
-        };
-        ProductExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "draft" | "published" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            images: "none" | null;
         };
         BackofficeProductsQuery: {
             /** @default null */
@@ -1923,7 +2153,13 @@ export interface components {
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
             /**
-             * @description Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.
+             * Format: uuid
+             * @description The warehouse that was counted (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /**
+             * @description Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.
              * @example 18
              */
             physical: number;
@@ -1944,24 +2180,14 @@ export interface components {
              */
             note: string | null;
         };
-        StockExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            level: "out_of_stock" | "low_stock" | null;
-        };
         /** @description Delivered units of a product variant. */
         ReceiveStockRequest: {
+            /**
+             * Format: uuid
+             * @description The warehouse the units come into (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
             /**
              * @description Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.
              * @example 24
@@ -1978,6 +2204,42 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        /** @description A new warehouse. */
+        CreateWarehouseRequest: {
+            /**
+             * @description 1 to 20 letters A–Z, digits or "-" (a lower-case letter is stored upper-case), unique without regard to case; it never changes.
+             * @example WAW-1
+             */
+            code: string;
+            /**
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Magazyn Warszawa
+             */
+            name: string;
+            /**
+             * @description Shipments take units from the warehouses of a variant by ascending priority, then by code.
+             * @example 10
+             */
+            priority: number;
+        };
+        /** @description The name and the priority of a warehouse, based on the version seen. */
+        ChangeWarehouseRequest: {
+            /**
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Magazyn Warszawa
+             */
+            name: string;
+            /**
+             * @description Shipments take units from the warehouses of a variant by ascending priority, then by code.
+             * @example 10
+             */
+            priority: number;
+            /**
+             * @description The `version` of the warehouse the change is based on.
+             * @example 1
+             */
+            version: number;
         };
         /** @description An internal note on an order, seen only by staff. */
         AddOrderNoteRequest: {
@@ -2059,6 +2321,21 @@ export interface components {
              * @example JJD0002-4455
              */
             trackingNumber: string | null;
+            /** @description The picking plan of the shipment, for `ship` only (null for the other transitions): the units of every line of the order by warehouse, as the picking plan of the order gave them (`GET /api/v1/admin/reservations/{reservationKey}/picking-plan`). Each variant and warehouse at most once. A plan that no longer fits the stock (another variant or number of units than the lines, or more than a warehouse holds) is a 409 `picking-plan-changed` and nothing is changed. */
+            picking: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /**
+                 * Format: uuid
+                 * @description The warehouse the units leave (any letter case).
+                 */
+                warehouseId: string;
+                /** @description Units of the variant taken from the warehouse. */
+                quantity: number;
+            }[] | null;
         };
         /** @description The tracking number of a shipped or delivered order, based on the version of the order the staff member saw. */
         ChangeTrackingNumberRequest: {
@@ -2086,37 +2363,6 @@ export interface components {
              */
             note: string | null;
         };
-        OrderExportQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            refund: "pending" | "overdue" | null;
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedTo: string | null;
-            /** @default null */
-            customerId: string | null;
-        };
         /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
         RestockReturnRequest: {
             /**
@@ -2124,6 +2370,12 @@ export interface components {
              * @example 4
              */
             version: number;
+            /**
+             * Format: uuid
+             * @description The warehouse the pieces come back into (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
             /**
              * @description One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
              * @example Jedna para zniszczona
@@ -2201,17 +2453,6 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
-        };
-        PriceExportQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
         };
         PriceHistoryQuery: {
             /** @default null */
@@ -2504,6 +2745,124 @@ export interface components {
             /** @description Null unless the staff member is an administrator. */
             system: components["schemas"]["DashboardSystemResponse"] | null;
         };
+        /** @description A CSV export job. */
+        ExportResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The grid.
+             * @example products
+             */
+            type: string;
+            /**
+             * @description pending, running, completed, failed or cancelled.
+             * @enum {string}
+             */
+            status: "pending" | "running" | "completed" | "failed" | "cancelled";
+            /** @description The staff member who started it. */
+            staffName: string;
+            /** @description The filters as they were sent (for a new job with the same filters). */
+            filters: {
+                [key: string]: string;
+            };
+            /** @description The filters in Polish, e.g. `Status: Opublikowany`. */
+            filterLabels: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description The rows written so far (the progress), without the header. */
+            rows: number;
+            /** @description The bytes of the file written so far. */
+            size: number;
+            /** @description Why the job failed, in Polish. */
+            error: string | null;
+            /**
+             * Format: date-time
+             * @description When the job and its file are removed (a year after the creation).
+             */
+            expiresAt: string;
+            /**
+             * @description The name the file is downloaded under.
+             * @example produkty-2026-12-07-1530.csv
+             */
+            fileName: string;
+        };
+        /** @description A page of the CSV export jobs, the newest first. */
+        ExportListResponse: {
+            items: components["schemas"]["ExportResponse"][];
+            /** @description Opaque cursor of the next page (send it as `after`), null on the last page. */
+            nextCursor: string | null;
+        };
+        /** @description A download of the file of a transfer. */
+        TransferDownloadResponse: {
+            staffName: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The address the download was requested from. */
+            clientIp: string | null;
+        };
+        /** @description A CSV export job with the downloads of its file. */
+        ExportDetailsResponse: {
+            export: components["schemas"]["ExportResponse"];
+            /** @description Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else. */
+            downloads: components["schemas"]["TransferDownloadResponse"][] | null;
+        };
+        /** @description A signed address of the file of an export. */
+        ExportDownloadResponse: {
+            /**
+             * Format: uri
+             * @description A GET address of the file, valid for 60 seconds; the file comes as an attachment with its name.
+             */
+            url: string;
+        };
+        /** @description The login of the staff to the panel. */
+        LoginSettingsResponse: {
+            /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
+            totpRequired: boolean;
+        };
+        /** @description A staff account of the panel with the state of its two-step login (TOTP). */
+        StaffAccountResponse: {
+            /**
+             * Format: uuid
+             * @description Account id (the `sub` of its tokens).
+             * @example f05dcc92-3f9f-41ba-a905-5325ece4a239
+             */
+            id: string;
+            /** @example jan.nowak */
+            username: string;
+            /** @example Jan */
+            firstName?: string | null;
+            /** @example Nowak */
+            lastName?: string | null;
+            /** @example jan.nowak@example.com */
+            email?: string | null;
+            /** @description The account may log in. */
+            enabled: boolean;
+            /**
+             * @description Staff roles, without any other realm role; empty for an account without access to the panel.
+             * @example [
+             *       "support"
+             *     ]
+             */
+            roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /** @description The account has a TOTP credential (an authenticator application). */
+            totpConfigured: boolean;
+            /** @description The account is exempt from TOTP: it logs in with its password only, also when TOTP is required. */
+            totpExempt: boolean;
+            /** @description A test account of the panel (the tests, the load tests and the measurements log in with it). */
+            testAccount: boolean;
+        };
+        /** @description A page of the staff accounts, by username. */
+        StaffListResponse: {
+            items: components["schemas"]["StaffAccountResponse"][];
+            /** @description The accounts of every page. */
+            total: number;
+            page: number;
+            perPage: number;
+        };
         /** @description The staff member identified by the access token. */
         StaffMeResponse: {
             /**
@@ -2580,6 +2939,11 @@ export interface components {
         ProductListItemResponse: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description The code of the product; the search term of the list finds it exactly, whatever the case.
+             * @example NAMIOT-HALNY
+             */
+            code: string;
             /** @example Buty biegowe Trail */
             name: string;
             /** @example buty-biegowe-trail */
@@ -2661,6 +3025,11 @@ export interface components {
         ProductEditViewResponse: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description The code of the product, its key in the files of export and import; it never changes.
+             * @example NAMIOT-HALNY
+             */
+            code: string;
             /**
              * @description Version of the product: send it back with a save, a publication or a withdrawal.
              * @example 3
@@ -2879,6 +3248,19 @@ export interface components {
             /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
             degraded: boolean;
         };
+        /** @description The physical units of a product variant in one warehouse. */
+        WarehouseStockResponse: {
+            /**
+             * Format: uuid
+             * @description Warehouse id (UUID).
+             */
+            warehouseId: string;
+            /**
+             * @description Units on the shelves of the warehouse.
+             * @example 7
+             */
+            physical: number;
+        };
         /** @description The stock of a product variant after a receipt or a correction, in whole units; all computed by the API. */
         StockStateResponse: {
             /**
@@ -2917,6 +3299,50 @@ export interface components {
              * @example 2026-11-02T12:30:00+00:00
              */
             updatedAt: string | null;
+            /** @description The units of the variant in the warehouse of the receipt or the correction. */
+            warehouse: components["schemas"]["WarehouseStockResponse"] | (never | null);
+        };
+        /** @description The units of a line to take from a warehouse. */
+        PickingPlanWarehouseResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /** @example 2 */
+            quantity: number;
+        };
+        /** @description A reserved variant and the warehouses to take it from. */
+        PickingPlanLineResponse: {
+            /** Format: uuid */
+            variantId: string;
+            /**
+             * @description Reserved units of the variant.
+             * @example 5
+             */
+            quantity: number;
+            /** @description The warehouses in the order the shipment takes from them (priority, then code). Their quantities sum up to the line, unless the warehouses hold less now (then empty or short). */
+            warehouses: components["schemas"]["PickingPlanWarehouseResponse"][];
+        };
+        /** @description The picking plan of an active reservation, by variant id. */
+        PickingPlanResponse: {
+            lines: components["schemas"]["PickingPlanLineResponse"][];
+        };
+        /** @description The warehouse of a stock change. */
+        WarehouseRefResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
         };
         /** @description One recorded stock change: what changed and the stock right after it, in whole units. */
         StockHistoryItemResponse: {
@@ -2978,6 +3404,8 @@ export interface components {
              * @example Anna Admin
              */
             actorName: string | null;
+            /** @description The warehouse whose shelf changed; null for a `reservation` and a `release`. */
+            warehouse: components["schemas"]["WarehouseRefResponse"] | (never | null);
         };
         /** @description A page of the stock history of a product variant, newest entry first. */
         StockHistoryResponse: {
@@ -2987,6 +3415,56 @@ export interface components {
              * @example eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0
              */
             next: string | null;
+        };
+        /** @description The physical units of a variant in a warehouse. */
+        VariantWarehouseStockResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /**
+             * @description Units on the shelf of the warehouse.
+             * @example 12
+             */
+            physical: number;
+        };
+        /** @description The warehouses a variant has units in (a row of 0 too), by priority, then by code. */
+        VariantWarehouseStockListResponse: {
+            items: components["schemas"]["VariantWarehouseStockResponse"][];
+        };
+        /** @description A warehouse. */
+        WarehouseResponse: {
+            /**
+             * Format: uuid
+             * @description Warehouse id (UUID).
+             */
+            warehouseId: string;
+            /**
+             * @description Code, upper-case, never changes.
+             * @example GLOWNY
+             */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /**
+             * @description Shipments take units by ascending priority, then by code.
+             * @example 1
+             */
+            priority: number;
+            /**
+             * @description Version, to send with a change.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description Every warehouse, by priority, then by code. */
+        WarehouseListResponse: {
+            items: components["schemas"]["WarehouseResponse"][];
         };
         /** @description The contact of the newest order of the customer. */
         BackofficeCustomerContactResponse: {
@@ -3540,6 +4018,810 @@ export interface operations {
                 };
             };
             /** @description The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listExports: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+                /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
+                author?: "mine" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The job, pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not export this grid (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A filter names something that does not exist, e.g. a category (problem details with a Polish `detail`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The files of the exports take all their room: old exports have to be deleted first (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The type or the filters are missing or invalid, an unknown type, or a filter the list refuses (problem details with Polish `violations` at `type` or `filters.<name>`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has 3 exports pending or running already (problem details). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDetailsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is pending or running: cancel it first (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job, cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is no longer pending or running (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDownloadResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such job, or one the staff member may not see (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The job is not completed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getLoginSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateLoginSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSettingsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key is missing or not a boolean (problem details with `violations`, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStaffAccounts: {
+        parameters: {
+            query?: {
+                /** @description A part of the username, of a name or of the e-mail address, without regard to case. */
+                q?: string;
+                /** @description Page number. */
+                page?: number;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the accounts. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    grantTotpExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revokeTotpExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the reset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4123,7 +5405,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running). */
+            /** @description The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4300,73 +5582,6 @@ export interface operations {
                 };
             };
             /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    exportProducts: {
-        parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description Only drafts or only published products. */
-                status?: "draft" | "published";
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-                /** @description `none`: only the products without images. */
-                images?: "none";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The `category` filter names a category that does not exist (problem details). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5237,7 +6452,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`). */
+            /** @description The count is out of range, the warehouses would hold more than 1 000 000 units together, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5257,40 +6472,25 @@ export interface operations {
             };
         };
     };
-    exportStock: {
+    getPickingPlan: {
         parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-                /** @description Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400). */
-                level?: "out_of_stock" | "low_stock";
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description Reservation key (the order id for an order). */
+                reservationKey: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The CSV file. */
+            /** @description The plan, a line per reserved variant. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["PickingPlanResponse"];
                 };
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
@@ -5302,7 +6502,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The `category` filter names a category that does not exist (problem details). */
+            /** @description No such reservation, the reservation is released or committed, or the key is malformed (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5311,7 +6511,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5413,7 +6613,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details). */
+            /** @description The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5479,6 +6679,289 @@ export interface operations {
             };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getVariantWarehouseStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Variant id (UUID). */
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses of the variant. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantWarehouseStockListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such variant, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The token has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWarehouseRequest"];
+            };
+        };
+        responses: {
+            /** @description The created warehouse (`Location` names it). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another warehouse has the code, also in another letter case (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or there are 500 warehouses already (problem details). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Warehouse id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeWarehouseRequest"];
+            };
+        };
+        responses: {
+            /** @description The warehouse as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such warehouse, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The warehouse changed since the given version (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5919,7 +7402,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The order changed since the given version, or its status does not allow the change (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            /** @description The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5937,7 +7420,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6155,77 +7638,6 @@ export interface operations {
             };
         };
     };
-    exportOrders: {
-        parameters: {
-            query?: {
-                /** @description Only the orders in this status. */
-                status?: components["schemas"]["BackofficeOrderStatus"];
-                /** @description As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`. */
-                refund?: "pending" | "overdue";
-                /** @description As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount. */
-                q?: string;
-                /** @description The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included. */
-                placedFrom?: string;
-                /** @description The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`. */
-                placedTo?: string;
-                /** @description The order, as in the list. */
-                sort?: "-placedAt" | "placedAt" | "-total" | "total";
-                /** @description Only the orders of this customer, with `status` only. */
-                customerId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The staff member may not export orders (problem details). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     restockOrderReturn: {
         parameters: {
             query?: never;
@@ -6305,7 +7717,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7016,69 +8428,6 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    exportPrices: {
-        parameters: {
-            query?: {
-                /** @description A part of the product name, 2 to 100 characters. */
-                q?: string;
-                /** @description Category id (UUID). */
-                category?: string;
-                /** @description The order of the products, as in the list. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The `category` filter names a category that does not exist (problem details). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -2,13 +2,14 @@
 # The state of the environment, read over SSH: `make -C infra/k8s status HOST=<user>@<address>`. Prints the applications of
 # Argo CD, the pods and the jobs of the namespace shop, the replicas of worker-indexing against the maximum of the chart
 # (`worker-indexing: <replicas>/<maximum>`, a WARNING above it, `?` without the annotation), and the logs of every job of the namespace that failed (the Failed
-# condition; the reaction to the alerts BackupFailed and BackupVerifyFailed): of all the pods of the job, so of every attempt
+# condition; the reaction to the alerts of a failed CronJob): of all the pods of the job, so of every attempt
 # (backoffLimit), while they exist; the containers whose log cannot be read (the ones after a failed init container never
 # started) are skipped, the log of the others is printed. Last, the state of the demo data (docs/features/demo-scale/spec.md):
 # whether the shop is closed (the NetworkPolicy shop-closed exists), the Job demo-data-run of make generate and its state, the active
 # Jobs, whether the Secret of the photo pool is left (the next make generate replaces it) and the
-# last line of the log of the newest Job initialize (its row counts; it says so when no pod of the Job is left). Changes nothing. Exit
-# code 1 when any read failed.
+# last line of the log of the newest Job initialize (its row counts; it says so when no pod of the Job is left). Then the test accounts
+# of the panel and whether each is enabled, with a WARNING when one is enabled and no session holds a window of the server
+# (~/.shop-server-window of this host). Changes nothing. Exit code 1 when any read failed.
 #
 # Usage: status.sh <user@address>      Environment: SSH_OPTS
 set -eu
@@ -157,6 +158,35 @@ if init_jobs="$(remote_root k3s kubectl -n shop get jobs -l app.kubernetes.io/na
   esac
 else
   echo "status: could not read the jobs initialize" >&2
+  failed=1
+fi
+
+# server_window_open: the file ~/.shop-server-window holds a window that has not ended. Its last "do HH:MM" is the end (the
+# rule of the skill night); a file without such an hour is a window held (the former rule), no file or an ended one is none.
+server_window_open() {
+  window="$HOME/.shop-server-window"
+  [ -e "$window" ] || return 1
+  end="$(sed -n 's/.* do \([0-9][0-9]:[0-9][0-9]\).*/\1/p' "$window" | tail -n 1)"
+  [ -n "$end" ] || return 0
+  [ "$(date +%H%M)" -le "$(printf '%s' "$end" | tr -d :)" ]
+}
+
+# The test accounts of the panel (docs/features/admin-totp/spec.md, T12): in prod enabled only during a window of measurement, which
+# its session holds in ~/.shop-server-window. Enabled without that file: a window ended without test-accounts ON=0.
+printf '\n== test accounts of the panel (enabled only during a window of measurement)\n'
+if accounts="$(remote_root k3s kubectl -n shop exec -i deploy/keycloak -c keycloak -- sh -s -- status < "$here/test-accounts-keycloak.sh")"; then
+  accounts="$(printf '%s\n' "$accounts" | grep -E '^test-[a-z]+ enabled=(true|false)$' || true)"
+  if [ -z "$accounts" ]; then
+    echo "status: could not read the test accounts of the panel" >&2
+    failed=1
+  else
+    printf '%s\n' "$accounts"
+    if printf '%s\n' "$accounts" | grep -q 'enabled=true$' && ! server_window_open; then
+      echo "WARNING: test accounts of the panel are enabled and no session holds a window of the server (~/.shop-server-window): make -C infra/k8s test-accounts ON=0 KUBE_DIR=<directory>"
+    fi
+  fi
+else
+  echo "status: could not read the test accounts of the panel" >&2
   failed=1
 fi
 exit "$failed"

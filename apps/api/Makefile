@@ -32,7 +32,7 @@ PHPUNIT_ARGS ?=
 
 # Without `--testsuite` in PHPUNIT_ARGS the suites run one after another, each in its own PHPUnit process: PHPUnit
 # keeps every test object (and the data of its data providers) until the run ends, so one process over all ~8000
-# tests peaks at about 250 MB, right at memory_limit (256 MB). With `--testsuite` (CI runs one suite per part) the
+# tests peaks at about 250 MB, near the memory_limit of the test run (512 MB, phpunit.dist.xml). With `--testsuite` (CI runs one suite per part) the
 # arguments go to a single run.
 PHPUNIT_SUITES = $(if $(findstring --testsuite,$(PHPUNIT_ARGS)),all,unit integration demo-data demo-data-orders functional)
 
@@ -44,7 +44,8 @@ PHPUNIT_SUITES = $(if $(findstring --testsuite,$(PHPUNIT_ARGS)),all,unit integra
 TEST_TABLES = catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, \
 	pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code, \
 	ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, \
-	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item, demo_data_verification
+	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, demo_data_verification, \
+	backoffice_transfer_audit, backoffice_export
 
 test: init-test warm-test-cache
 	$(foreach suite,$(PHPUNIT_SUITES),$(RUN) api bin/console dbal:run-sql --env=test 'TRUNCATE $(TEST_TABLES)' && $(RUN) api vendor/bin/phpunit $(if $(filter all,$(suite)),,--testsuite $(suite)) $(PHPUNIT_ARGS) &&) true
@@ -61,11 +62,13 @@ test-demo-smoke:
 init:
 	$(RUN) api bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 	$(RUN) api bin/console catalog:search-index:setup
+	$(RUN) api bin/console backoffice:transfers:setup
 
 # The same for the tests: shop_test schema, and the disposable test_products index created anew; `test` runs it first.
 init-test:
 	$(RUN) api bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration --env=test
 	$(RUN) api bin/console catalog:search-index:setup --recreate --env=test
+	$(RUN) api bin/console backoffice:transfers:setup --env=test
 
 # Compiles the containers of the kernels that the tests boot, so that PHPUnit only loads them. A container compiled
 # inside the test process stays in its memory (about 50 MB of loaded classes and definitions each) and, late in a long

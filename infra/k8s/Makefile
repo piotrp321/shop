@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate accounts open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts staff-token generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -19,17 +19,13 @@ check:
 # branch, runs for main cancelled, steps of deploy.yml without pipefail,
 # the two deploy branches pushed without --atomic, no check of the render before the push, a short digest accepted by
 # the images values generator, a workflow that deletes package versions, the certificate of Sealed Secrets ignored by git,
-# deploy.yml missing, a backup repository without its password, the backup CronJob without concurrencyPolicy Forbid, the
-# backup script that takes any access error for a missing repository, the verification of the
-# backups that takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
-# reaches the production Postgres, seal-secrets that asks for the backup password again, restore
-# going on without tak, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
+# deploy.yml missing, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
 # Secrets, with the RBAC of the chart of the operator, a Role of the operator that changes RBAC objects, the operator watching the whole
 # cluster, the Alloy resource making its own RBAC, with the cluster events not masked like the logs of the pods, collecting the logs of Mailpit, a chart of the monitoring
 # without a digest in monitoring-render.sh or with another one, stages that Alloy rejects, without the admission policy on the access to the
 # host or the binding of the policy on the tokens, a policy that only warns or fails open, the policies in the wave of the workloads,
 # node-exporter known by its labels, the operator with DaemonSets or changing the Deployment of kube-state-metrics, Alloy with the proxy
-# of the nodes, the token of Alloy given to a group of service accounts, BackupMissing and RateLimitsOff without the absent for a metric that is gone, NodeDiskFull
+# of the nodes, the token of Alloy given to a group of service accounts, RateLimitsOff without the absent for a metric that is gone, NodeDiskFull
 # firing at exactly 85 percent, an alert rule that PromQL cannot parse, a demo-data CronJob that is not suspended (also only in prod),
 # its script without the check of DEMO_DATA_CONFIRM, without the space guard or stopping only the generator and not its process group,
 # a load CronJob that is not suspended, a reindex CronJob that is not suspended, make reindex going on without tak, a transport of
@@ -43,12 +39,7 @@ selftest:
 
 # The smoke test on an empty k3d cluster with the production images built here (a few minutes; the first run pulls
 # the images of the services). The images of each revision are checked in the node after the import and imported again
-# when missing (scripts/import-images.sh). After create-admin it makes a backup: a Garage of its own in the namespace smoke-backup holds the
-# restic repository, a Job from the CronJob backup runs, and the snapshot nightly (both dumps, the objects, the manifest) is
-# checked; the time of that phase is printed. Then the restore on an empty cluster: the namespace shop is deleted with its volumes,
-# the chart installed again and make restore brings the snapshot back (checked: the administrator, the customer, the numbers of
-# products and orders, an image, the search, the snapshot pre-restore), and refuses a snapshot newer than the code; the later
-# phases run on the restored cluster. The last phase runs scripts/generate.sh PROFILE=small (make generate with tak; it neither closes
+# when missing (scripts/import-images.sh). The last phase runs scripts/generate.sh PROFILE=small (make generate with tak; it neither closes
 # nor opens the shop; no photo pool, no Argo CD) under traffic through the ingress that must all get 200, checks the Job demo-data-run,
 # the numbers (of the seed and of the profile) and that the rule shop-closed is absent, then runs make close and make open on their
 # own (the shop must answer closed after the first and open after the second). Between the upgrades it runs make reindex (without tak no Job; with it the
@@ -124,22 +115,33 @@ rerun:
 create-admin:
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
 
-# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
-# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
-# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
-# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-otp-remove:
-	sh scripts/otp-remove.sh "$(LOGIN)"
+# The reset of the TOTP of one account of the panel when the panel cannot do it (the only administrator lost the phone):
+# make -C infra/k8s otp-reset LOGIN=<login>. Says what it will do and asks for the word tak; then removes the OTP
+# credentials of the user in the realm backoffice and ends its sessions; the exemption from TOTP stays, so an account
+# without it sets up TOTP at its next login. No such user: exit 3 without changes. Only after the consent of the user in
+# the conversation that names the operation, the login and the host, also at night. KUBE_DIR (required), KUBE_NETWORK and
+# KUBE_NAMESPACE as for rerun.
+otp-reset:
+	sh scripts/otp-reset.sh "$(LOGIN)"
 
-# Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
-# SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD
-# is synchronizing shop, or the snapshot has a migration that the deployed code does not know; says what it will do and asks for
-# the word tak; makes a backup pre-restore first (its failure stops it without changes; PRE_RESTORE=skip makes none), stops
-# Argo CD (root, then shop), the CronJobs and api, the workers, store and keycloak, restores the data, runs migrate, keycloak-config,
-# the reindex and purge-caches again and brings everything back. A failure leaves the applications off and says at which step
-# and which pre-restore snapshot (infra/k8s/README.md). KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-restore:
-	SNAPSHOT="$(SNAPSHOT)" PRE_RESTORE="$(PRE_RESTORE)" sh scripts/restore.sh
+# The test accounts of the panel (test-admin, test-support, test-warehouse, test-marketing; TOTP exempt, docs/features/admin-totp/spec.md):
+# make -C infra/k8s test-accounts ON=1|0 [ROTATE=1]. ON=1 enables them, ON=0 disables them and ends their sessions; nothing else
+# changes and both may run again. In prod they are enabled only during a window of measurement: ON=1 at its start, ON=0 at its
+# end, also after a measurement that was interrupted or failed; the consent to the window covers both. ROTATE=1 first sets the
+# password PANEL_TEST_PASSWORD of the Secret shop-secrets (after a new value was sealed and deployed) and asks for the word tak:
+# only after the consent of the user in the conversation that names the operation and the host. A test account missing or outside
+# the group panel-test-accounts: exit 3, nothing changed. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+test-accounts:
+	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
+# A panel session of the test account test-admin for the tools run from the host against the cluster (load/writes.sh with
+# API_URL, requests while profiling): make -C infra/k8s staff-token TOKEN_FILE=<file outside the repository>. Writes the session
+# (kc_login.py --json) with mode 0600; the password comes from the Secret shop-secrets by name, never on a command line or the
+# output. It needs the accounts enabled (test-accounts ON=1), so on the server it belongs to the window of a measurement and its
+# consent; ON=0 at the end of the window ends the session. Exit 1 when the login fails (nothing written), 2 for wrong arguments.
+# KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+staff-token:
+	TOKEN_FILE="$(TOKEN_FILE)" sh scripts/staff-token.sh
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
@@ -213,17 +215,11 @@ profiler-forward:
 reindex:
 	sh scripts/reindex.sh
 
-# The snapshots of the repository of the backups (identifier, time, host, tags, revision), the oldest first; only reads:
-# make -C infra/k8s backups. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-backups:
-	sh scripts/backups.sh
-
 # Encrypts the secrets of the environment with the certificate of the controller (environments/prod/sealed-secrets.pem) into
-# environments/prod/secrets: make -C infra/k8s seal-secrets [WHAT="shop brevo tls backup grafana"]. shop: the missing keys
-# of infra/scripts/init-env.sh with random values, existing ones are never changed. brevo, tls, backup (the password of the
-# restic repository and the S3 key of its bucket: RESTIC_PASSWORD, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY) and
+# environments/prod/secrets: make -C infra/k8s seal-secrets [WHAT="shop brevo tls grafana"]. shop: the missing keys
+# of infra/scripts/init-env.sh with random values, existing ones are never changed. brevo, tls and
 # grafana (the access policy token of Grafana Cloud for Alloy: GRAFANA_CLOUD_TOKEN, the Secret grafana-cloud): asked for in the
-# terminal without echo, once (the restic password twice: different values are an error). An error writes nothing. Needs
+# terminal without echo, once. An error writes nothing. Needs
 # only Docker.
 seal-secrets:
 	sh scripts/seal-secrets.sh $(WHAT)
@@ -242,17 +238,18 @@ kubeconfig:
 
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
-# of the photo pool is left, the last log line of the newest job initialize), read over SSH:
+# of the photo pool is left, the last log line of the newest job initialize) and the test accounts of the panel (a WARNING when
+# one is enabled and no session holds an open window in ~/.shop-server-window: a window whose last "do HH:MM" has passed is none), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
 status:
 	sh scripts/status.sh "$(HOST)"
 
-# The messages of the transport failed (the statistics and the first 200: id, class, error, date), read in the pod of worker-commands
+# The messages of the transport failed (the statistics and the first 200: id, class, error, date), read in the pod of worker-scheduled
 # over SSH; only reads: make -C infra/k8s failed HOST=<user>@<address>.
 failed:
 	@sh scripts/failed.sh "$$HOST"
 
-# Retries the messages of the transport failed in the pod of worker-commands (php -d memory_limit=128M): with ID one message, without it
+# Retries the messages of the transport failed in the pod of worker-scheduled (php -d memory_limit=128M): with ID one message, without it
 # app:messaging:failed-retry (the oldest MAX, 1 to 1000, 200 by default; prints its report): make -C infra/k8s failed-retry
 # HOST=<user>@<address> [ID=<id> | MAX=<n>]. A message kept after a failed attempt has a new id. Needs the consent of the user.
 failed-retry:

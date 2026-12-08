@@ -11,6 +11,7 @@ use App\Pricing\Application\Query\InvalidPriceList;
 use App\Pricing\Application\Query\ListBackofficePrices;
 use App\Pricing\Application\Query\ListBackofficePricesHandler;
 use App\Pricing\Application\Query\PriceListItem;
+use App\Pricing\Application\Query\PriceListItems;
 use App\Pricing\Application\Query\PriceListVariant;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\PriceBreakdown;
@@ -248,7 +249,7 @@ final class ListBackofficePricesHandlerTest extends TestCase
 
     private function handler(InMemoryProductDirectory $directory): ListBackofficePricesHandler
     {
-        return new ListBackofficePricesHandler($directory, $this->prices, new PolishVatRates());
+        return new ListBackofficePricesHandler($directory, new PriceListItems($this->prices, new PolishVatRates()));
     }
 
     private function product(string $id, string $name, string $taxClass): DirectoryProduct

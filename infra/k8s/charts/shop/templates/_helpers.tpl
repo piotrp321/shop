@@ -53,10 +53,11 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
 {{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "STORE_REVALIDATE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" -}}
 {{- $sets := dict
   "api" $api
+  "api-server" (append $api "BACKOFFICE_API_CLIENT_SECRET")
   "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET" "REDIS_PASSWORD" "REDIS_CACHE_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
-  "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET")
+  "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET" "BACKOFFICE_API_CLIENT_SECRET" "PANEL_TEST_PASSWORD")
   "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
   "postgres-setup" (list "EXPORTER_DB_PASSWORD")
   "rabbitmq" (list "RABBITMQ_DEFAULT_PASS")
@@ -148,7 +149,8 @@ tests/test_network_ready.py).
 {{/*
 An initContainer that waits for the rollout of a Deployment of this release (kubectl rollout status), so that the
 order also holds when the chart is installed without sync waves (D8) and when a Service is still answered by an old pod.
-It is the only kind of container that gets a Kubernetes API token (see shop.kubeApiAccessVolume).
+It and the two containers of the Job reindex that scale worker-indexing are the only ones with a Kubernetes API token (see
+shop.kubeApiAccessVolume).
 Parameters: root, name (the Deployment).
 */}}
 {{- define "shop.waitRollout" -}}
@@ -182,64 +184,6 @@ Parameters: root, name (the Deployment).
             - path: namespace
               fieldRef:
                 fieldPath: metadata.namespace
-{{- end }}
-
-{{/*
-The initContainer of the backup pods that writes the identifier of the cluster (the UID of the namespace kube-system, the host
-of the snapshots) to the volume `cluster`: the only container of those pods with the token of the API, and with no secret.
-kube-log-runner (in the image of kubectl, which has no shell) runs kubectl and writes its output to a file.
-Parameter: the root context.
-*/}}
-{{- define "shop.clusterIdInit" -}}
-- name: cluster-id
-  image: {{ .Values.images.kubectl }}
-  command: ["/bin/kube-log-runner"]
-  args:
-    - -log-file=/cluster/id
-    - -redirect-stderr=false
-    - /bin/kubectl
-    - get
-    - namespace
-    - kube-system
-    - -o
-    - jsonpath={.metadata.uid}
-  volumeMounts:
-    - name: kube-api-access
-      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-      readOnly: true
-    - name: cluster
-      mountPath: /cluster
-  resources:
-    {{- include "shop.resources" (dict "root" . "resources" "backup") | nindent 4 }}
-{{- end }}
-
-{{/*
-The access of restic to the repository of the backups: the variables of a container of the backup pods that runs restic. The
-password and the keys come from the secret backup.secretName, which only that container reads.
-Parameter: the root context.
-*/}}
-{{- define "shop.resticRepositoryEnv" -}}
-- name: RESTIC_REPOSITORY
-  value: {{ required "backup.repository is required" .Values.backup.repository | quote }}
-- name: RESTIC_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ required "backup.secretName is required" .Values.backup.secretName }}
-      key: RESTIC_PASSWORD
-- name: AWS_ACCESS_KEY_ID
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.backup.secretName }}
-      key: BACKUP_S3_ACCESS_KEY_ID
-- name: AWS_SECRET_ACCESS_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.backup.secretName }}
-      key: BACKUP_S3_SECRET_ACCESS_KEY
-{{- if .Values.backup.s3Region }}
-- name: AWS_DEFAULT_REGION
-  value: {{ .Values.backup.s3Region | quote }}
-{{- end }}
 {{- end }}
 
 {{/*

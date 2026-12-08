@@ -10,6 +10,9 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 `docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5). Tu są wzorce
 i pułapki.
 
+Docelowo cache stron przechodzi do Varnisha (wariant B, `docs/adr/storefront-framework.md`). Do wdrożenia ISR poniżej
+się utrzymuje, ale nie rozbudowuje; zakazy bez zgody właściciela są w `apps/store/CLAUDE.md`, „Cache stron (decyzja)”.
+
 ## Gdzie jest cache
 
 - Listing, mapa strony i `robots.txt`: zasady ich cache są w `apps/store/CLAUDE.md` („Listing”, „Mapa strony

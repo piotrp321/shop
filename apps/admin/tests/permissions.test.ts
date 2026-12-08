@@ -13,11 +13,22 @@ const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
   canManageDelivery: ["admin"],
   canChangePrices: ["admin"],
   canChangeStock: ["admin", "warehouse"],
+  canManageWarehouses: ["admin", "warehouse"],
   canViewOrders: ["admin", "support", "warehouse"],
   canCompleteRefunds: ["admin", "support"],
+  canExportProducts: ["admin", "marketing", "support", "warehouse"],
+  canExportPrices: ["admin", "marketing", "support", "warehouse"],
+  canExportStock: ["admin", "marketing", "support", "warehouse"],
   canExportOrders: ["admin", "support"],
+  canExportCustomers: ["admin", "support"],
+  canExportPaymentRefunds: ["admin", "support"],
+  canExportPromotions: ["admin", "marketing"],
+  canExportDiscountCodes: ["admin", "marketing"],
+  canExportDeliveryMethods: ["admin"],
+  canViewAllExports: ["admin"],
   canViewCustomers: ["admin", "support"],
   canViewSystem: ["admin"],
+  canManageStaffSecurity: ["admin"],
 };
 const ROLES: StaffMe["roles"] = ["admin", "marketing", "support", "warehouse"];
 

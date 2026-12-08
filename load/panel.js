@@ -1,10 +1,10 @@
 // The panel of the shop under load (performance program, PERF-7): W7 (the lists, the searches and the filters of the panel at
 // the rate of its users) and P4 (the same, with the shop working next to it, to see what the panel costs the shop). The
-// requests come from a mix of the data (load/panel_mix.py), the token from load/panel_token.py; `load/panel.sh` runs both and
+// requests come from a mix of the data (load/panel_mix.py), the session of the test account from e2e/support/kc_login.py; `load/panel.sh` runs both and
 // this script; see load/README.md. Writes /out/panel.json.
 //
 //   PANEL_MIX (required)         the file of the mix (panel_mix.py), e.g. /out/mix.json
-//   PANEL_TOKEN (required)       the file of the token (panel_token.py), e.g. /out/token.json
+//   PANEL_TOKEN (required)       the file of the session (kc_login.py staff --json), e.g. /out/token.json (lib/admin.js)
 //   KEYCLOAK_URL (required)      where k6 reaches Keycloak to renew the token (5 minutes), e.g. http://keycloak:8080
 //   PANEL_RATE (5)               requests of the mix per second (the open model, as the users of the panel come); 0: no panel
 //   PANEL_SECONDS (300)          the length of the run
@@ -23,11 +23,10 @@ import { discover, pick } from './lib/data.js';
 import { baseOptions, nextIp } from './lib/http.js';
 import { record } from './lib/metrics.js';
 import { availableOf, variantsWithUnits } from './lib/stock.js';
+import { PanelSession } from './lib/admin.js';
 import { figures, reportOn, table } from './lib/summary.js';
 
 const mix = JSON.parse(open(text('PANEL_MIX')));
-const token = JSON.parse(open(text('PANEL_TOKEN')));
-const keycloak = text('KEYCLOAK_URL').replace(/\/+$/, '');
 const rate = number('PANEL_RATE', 5);
 const seconds = number('PANEL_SECONDS', 300);
 const worstVus = number('PANEL_WORST_VUS', 0);
@@ -41,9 +40,6 @@ if (listingRate > 0 && shopUrls.length < offset + Math.ceil(listingRate * second
 
 if (typeof mix.classes !== 'object' || mix.classes === null || Object.keys(mix.classes).length === 0 || typeof mix.weights !== 'object') {
   throw new Error(`${text('PANEL_MIX')} is not a mix of panel_mix.py: it has no classes of requests with weights`);
-}
-if (typeof token.refresh_token !== 'string') {
-  throw new Error(`${text('PANEL_TOKEN')} is not the output of panel_token.py: it has no refresh_token`);
 }
 const classNames = Object.keys(mix.classes);
 const classWeights = classNames.map((name) => [name, mix.weights[name]]);
@@ -86,25 +82,20 @@ if (cartRate > 0) {
 
 export const options = { ...baseOptions, scenarios, thresholds };
 
-// The state of one virtual user: the token it sends and when it expires.
+// The session of one virtual user (lib/admin.js; the file of PANEL_TOKEN is checked by its first use, in setup or the first request).
+// A refusal ends the run: measured numbers of a panel that answers 401 mean nothing.
 let session = null;
 
-// Every virtual user renews the token with the refresh token of the file when it has none or it nears its end (the access token
-// lives 5 minutes, the run longer); a refusal ends the run, as measured numbers of a panel that answers 401 mean nothing.
 function bearer() {
-  if (session === null || Date.now() > session.expires - 30000) {
-    const res = http.post(
-      `${keycloak}/realms/backoffice/protocol/openid-connect/token`,
-      { grant_type: 'refresh_token', client_id: 'admin', refresh_token: session === null ? token.refresh_token : session.refresh },
-      { tags: { name: 'token' } },
-    );
-    if (res.status !== 200) {
-      exec.test.abort(`the token could not be renewed (Keycloak answered ${res.status}); is the stack running and the login still valid?`);
+  try {
+    if (session === null) {
+      session = new PanelSession();
     }
-    const body = res.json();
-    session = { access: body.access_token, refresh: body.refresh_token, expires: Date.now() + body.expires_in * 1000 };
+    return session.authorizationSync().slice('Bearer '.length);
+  } catch (error) {
+    exec.test.abort(`the panel session failed: ${error.message}`);
   }
-  return session.access;
+  return '';
 }
 
 function panelGet(cls, path) {

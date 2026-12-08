@@ -18,13 +18,9 @@ type PriceListVariant = components["schemas"]["PriceListVariantResponse"];
 type ListedPrice = components["schemas"]["ListedPriceResponse"];
 type CategoryNode = components["schemas"]["CategoryNode"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, PUT: mocks.put }) }));
-
-const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
-
-vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, PUT: mocks.put, POST: mocks.post }) }));
 
 const PRICES = "/api/v1/admin/prices";
 const CATEGORIES = "/api/v1/admin/categories";
@@ -130,6 +126,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"], address = "/prices
     routes: [
       { path: "/prices", name: "prices", component: empty },
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
     ],
   });
   await router.push(address);
@@ -144,7 +141,8 @@ describe("PricesView", () => {
   let wrapper: Mounted | undefined;
 
   beforeEach(() => {
-    csv.saveFile.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.get.mockReset();
     mocks.put.mockReset();
@@ -158,15 +156,15 @@ describe("PricesView", () => {
   });
 
   describe("„Eksportuj CSV”", () => {
-    it("downloads the export of the API with the search, the filters and the order of the list, without paging", async () => {
+    it("starts an export with the search, the filters and the order of the list, without paging", async () => {
       serve({ pages: { "": { items: [item("Przewodnik Tatry")], next: null } } });
-      wrapper = await mountView(["admin"], "/prices?q=tatry&category=c-sport&sort=-name&perPage=25");
+      wrapper = await mountView(["marketing"], "/prices?q=tatry&category=c-sport&sort=-name&perPage=25");
 
       await wrapper.get("[data-testid=csv-export]").trigger("click");
       await settle();
 
-      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/prices/export", { params: { query: { q: "tatry", category: "c-sport", sort: "-name" } }, parseAs: "blob" });
-      expect(csv.saveFile).toHaveBeenCalledWith(expect.anything(), "ceny.csv");
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "prices", filters: { q: "tatry", category: "c-sport", sort: "-name" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
   });
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Staff\StaffAccount;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Domain\Category\Category;
@@ -30,7 +31,9 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
+use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\OriginalImages;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -73,6 +76,8 @@ final readonly class InputContractFixtures
             'productEdit' => $this->productEdit(),
             'indexedProduct' => $this->indexedProduct(),
             'variant' => $this->variant(),
+            // A warehouse at version 1 besides the main one.
+            'warehouse' => ['id' => $this->warehouse()],
             'category' => ['id' => $this->category()->id()->toString()],
             'categoryRedirect' => ['path' => $this->categoryRedirect()],
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],
@@ -84,12 +89,14 @@ final readonly class InputContractFixtures
             'customerCheckout' => $this->checkout(TestTokenFactory::CUSTOMER_ID),
             'guestOrder' => $this->guestOrder(),
             'customerOrder' => ['orderId' => OrderingFixture::order($this->entityManager->getConnection(), customerId: TestTokenFactory::CUSTOMER_ID)],
-            'paidOrder' => ['orderId' => $this->paidOrder()],
+            'paidOrder' => $this->paidOrderToShip(),
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
             'searchedCustomer' => $this->searchedCustomer(),
+            'staffDirectory' => $this->staffDirectory(),
+            'searchedStaff' => $this->searchedStaff(),
             // A payment of an unknown order paid twice: its refund is to do.
             'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -199,6 +206,17 @@ final readonly class InputContractFixtures
         return ['variantId' => $variantId, 'productId' => $productId];
     }
 
+    private function warehouse(): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-WAW', 'Magazyn testowy', 2, 1)",
+            [$id],
+        );
+
+        return $id;
+    }
+
     /**
      * A new empty root category, at version 1.
      */
@@ -304,6 +322,20 @@ final readonly class InputContractFixtures
     }
 
     /**
+     * A paid order and the variant of its one unit, which waits in the main warehouse: what the picking plan of a
+     * shipment names (docs/features/warehouses/spec.md, R6).
+     *
+     * @return array{orderId: string, variantId: string}
+     */
+    private function paidOrderToShip(): array
+    {
+        $orderId = $this->paidOrder();
+        [$picked] = PickingPlans::of($this->container(), $orderId);
+
+        return ['orderId' => $orderId, 'variantId' => $picked->variantId];
+    }
+
+    /**
      * A paid order cancelled by a staff member, with its refund pending (version 3).
      */
     private function cancelledOrder(): string
@@ -321,7 +353,7 @@ final readonly class InputContractFixtures
     private function shippedOrder(): string
     {
         $orderId = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of($this->container(), $orderId)));
         $this->entityManager->clear();
 
         return $orderId;
@@ -369,6 +401,36 @@ final readonly class InputContractFixtures
         );
 
         return ['customerId' => $customerId, 'customerName' => $name];
+    }
+
+    /**
+     * The staff accounts of the in-memory Keycloak of the tests, emptied and answering.
+     *
+     * @return array<string, string>
+     */
+    private function staffDirectory(): array
+    {
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $directory->reset();
+
+        return [];
+    }
+
+    /**
+     * A staff account of the in-memory Keycloak under a name no other account has, what the search of the staff list finds.
+     *
+     * @return array{staffId: string, staffName: string}
+     */
+    private function searchedStaff(): array
+    {
+        $this->staffDirectory();
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $id = Uuid::v4()->toRfc4122();
+        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
+
+        return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
     }
 
     private function dispatch(object $command): mixed

@@ -5,6 +5,7 @@ import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -65,6 +66,7 @@ const imagesFilterId = useId();
 // The header of the column the list is sorted by says so with aria-sort.
 const columns = computed<ListColumn<ProductListItem>[]>(() => [
   { key: "product", header: "Produkt", main: true, sort: ariaSortOf(query.value.sort, "name") },
+  { key: "code", header: "Kod", hideBelow: "md", text: (product) => product.code },
   { key: "category", header: "Kategoria", hideBelow: "lg", text: (product) => product.mainCategory.name },
   { key: "variants", header: "Warianty", align: "right" },
   { key: "status", header: "Status" },
@@ -115,8 +117,8 @@ async function clearFilters() {
       <ListToolbar
         ref="toolbar"
         v-model:search="search"
-        search-label="Szukaj po nazwie produktu"
-        search-placeholder="Szukaj po nazwie"
+        search-label="Szukaj po nazwie albo kodzie produktu"
+        search-placeholder="Szukaj po nazwie albo kodzie"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="searchHint"
         :filtered="filtered"
@@ -194,10 +196,9 @@ async function clearFilters() {
         </template>
         <template #actions>
           <CsvExportButton
-            v-if="!forbidden"
-            :download="list.exportCsv"
-            file-name="produkty.csv"
-            :total="total"
+            v-if="canExport(auth.staff, 'products') && !forbidden"
+            type="products"
+            :filters="list.exportFilters"
           />
           <Button
             v-if="canAdd"

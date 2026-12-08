@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Inventory\Application\Command;
 
 /**
- * Sets the physical stock of a variant to what a staff member counted, based on the version of the stock they saw.
+ * Sets the physical stock of a variant in a warehouse to what a staff member counted, based on the version of the
+ * stock of the variant they saw.
  */
 final readonly class CorrectStock
 {
@@ -16,6 +17,7 @@ final readonly class CorrectStock
      */
     private function __construct(
         public string $variantId,
+        public string $warehouseId,
         public int $countedPhysical,
         public ?int $expectedVersion,
         public string $reason,
@@ -29,8 +31,8 @@ final readonly class CorrectStock
      * @param string $actorId   the `sub` of the backoffice token
      * @param string $actorName the name of the staff member from the token
      */
-    public static function byStaff(string $variantId, int $countedPhysical, ?int $expectedVersion, string $reason, ?string $note, string $actorId, string $actorName): self
+    public static function byStaff(string $variantId, string $warehouseId, int $countedPhysical, ?int $expectedVersion, string $reason, ?string $note, string $actorId, string $actorName): self
     {
-        return new self($variantId, $countedPhysical, $expectedVersion, $reason, $note, $actorId, $actorName);
+        return new self($variantId, $warehouseId, $countedPhysical, $expectedVersion, $reason, $note, $actorId, $actorName);
     }
 }

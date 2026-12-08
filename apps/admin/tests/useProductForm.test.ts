@@ -24,6 +24,7 @@ const preview = { alt: "Zdjęcie", size: "thumbnail", aspectRatio: "1:1", varian
 function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
   return {
     id: "p-1",
+    code: "P-1",
     version: 3,
     status: "draft",
     firstPublishedAt: null,
@@ -166,6 +167,7 @@ describe("useProductForm", () => {
       expect(mocks.get).toHaveBeenCalledWith(PRODUCT, { params: { path: { id: "p-1" } } });
       expect(form.loaded.value).toBe(true);
       expect(form.form.value).toEqual({
+        code: "P-1",
         name: "Buty biegowe",
         slug: "buty-biegowe",
         shortDescription: "Lekkie buty.",
@@ -351,6 +353,7 @@ describe("useProductForm", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(PRODUCTS, {
         body: {
+          code: "",
           name: "Buty biegowe",
           slug: "",
           shortDescription: "",

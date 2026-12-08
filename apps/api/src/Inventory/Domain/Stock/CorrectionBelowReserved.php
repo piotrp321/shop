@@ -14,6 +14,6 @@ final class CorrectionBelowReserved extends \DomainException implements Conflict
 {
     public function __construct(public readonly int $reserved)
     {
-        parent::__construct(\sprintf('Stan fizyczny nie może być niższy niż zarezerwowany (%d szt.).', $reserved));
+        parent::__construct(\sprintf('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (%d szt.).', $reserved));
     }
 }

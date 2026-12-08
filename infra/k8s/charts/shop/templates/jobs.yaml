@@ -187,7 +187,9 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
-    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-payments") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-scheduled") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-jobs") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish" "store")) | nindent 4 }}
   containers:
@@ -255,7 +257,9 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
-    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-payments") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-scheduled") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-jobs") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres")) | nindent 4 }}
   containers:
@@ -319,6 +323,45 @@ spec:
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
               command: ["bin/console", "cart:purge-expired"]
+              env:
+                {{- include "shop.apiEnv" . | nindent 16 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
+              resources:
+                {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
+---
+{{- /* Expired CSV transfers and leftover uploads (docs/features/csv-transfer/spec.md, R2), daily. */}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: transfers-purge
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "transfers-purge") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "1" | nindent 4 }}
+spec:
+  schedule: {{ .Values.transfersPurge.schedule | quote }}
+  timeZone: {{ .Values.transfersPurge.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "shop.labels" (dict "root" . "name" "transfers-purge") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "garage")) | nindent 12 }}
+          containers:
+            - name: transfers-purge
+              image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["bin/console", "backoffice:transfers:purge"]
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
                 {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}

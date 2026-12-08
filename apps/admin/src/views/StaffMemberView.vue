@@ -1,0 +1,322 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from "vue";
+import { RouterLink, useRoute } from "vue-router";
+import { toast } from "vue-sonner";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import FormSection from "@/components/FormSection.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { roleLabel } from "@/layout/account";
+import { focusAfterAction } from "@/lib/focus";
+import { NO_VALUE } from "@/lib/personalData";
+import { accountBadges, fullNameOf, totpBadges } from "@/staff/labels";
+import { ENDS_SESSIONS, NOT_FOUND_MESSAGE, type TotpOperation, useStaffMember } from "@/staff/useStaffMember";
+import { useAuthStore } from "@/stores/auth";
+
+const route = useRoute();
+const staffId = () => String(route.params.staffId);
+const { account, loading, error, forbidden, notFound, busy, retry, run } = useStaffMember(staffId);
+const auth = useAuthStore();
+
+const header = ref<InstanceType<typeof PageHeader> | null>(null);
+const retryButton = ref<InstanceType<typeof Button> | null>(null);
+const totpSection = ref<InstanceType<typeof FormSection> | null>(null);
+
+// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
+const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
+
+const title = computed(() => {
+  if (account.value) {
+    return account.value.username;
+  }
+  if (notFound.value) {
+    return "Nie znaleziono pracownika";
+  }
+  return error.value ? "Nie udało się wczytać pracownika" : "Pracownik";
+});
+const crumbs = computed(() => [{ label: "Pracownicy", to: { name: "staff" } }, { label: account.value?.username ?? "Pracownik" }]);
+const showSkeleton = computed(() => account.value === null && loading.value && error.value === null && !notFound.value);
+const own = computed(() => account.value !== null && auth.staff?.id === account.value.id);
+
+function elementOf(target: { $el: unknown } | null): HTMLElement | undefined {
+  return (target?.$el as HTMLElement | undefined) ?? undefined;
+}
+
+// After a retry the button is gone when it worked, so the focus goes to the H1; when it failed again the button stays.
+async function retryLoad(): Promise<void> {
+  const trigger = elementOf(retryButton.value) ?? null;
+  await retry();
+  await nextTick();
+  focusAfterAction(trigger, header.value?.heading ?? null);
+}
+
+const OWN_SESSION = " To Twoje konto: bieżąca sesja też się zakończy i panel przejdzie do logowania.";
+
+/** What the dialog of each operation says (docs/features/admin-totp/spec.md, „Panel”). */
+const OPERATIONS: Record<TotpOperation, { title: (username: string) => string; description: string; confirm: string; done: string }> = {
+  grant: {
+    title: (username) => `Zwolnić ${username} z TOTP?`,
+    description:
+      "Pracownik będzie logował się samym hasłem, także gdy TOTP jest wymagane. Jego aplikacja uwierzytelniająca zostaje zapisana, rozpoczęta konfiguracja TOTP jest anulowana, a jego sesje trwają dalej.",
+    confirm: "Zwolnij z TOTP",
+    done: "Pracownik jest zwolniony z TOTP.",
+  },
+  revoke: {
+    title: (username) => `Przywrócić obowiązek TOTP dla ${username}?`,
+    description: "Pracownik znowu podlega obowiązkowi TOTP z ustawień logowania, a wszystkie jego sesje się zakończą.",
+    confirm: "Przywróć obowiązek TOTP",
+    done: "Obowiązek TOTP pracownika jest przywrócony, a jego sesje zakończone.",
+  },
+  reset: {
+    title: (username) => `Zresetować TOTP pracownika ${username}?`,
+    description:
+      "Aplikacja uwierzytelniająca pracownika zostanie usunięta, a wszystkie jego sesje się zakończą. Gdy TOTP jest wymagane, a pracownik nie ma wyjątku, przy następnym logowaniu skonfiguruje je od nowa.",
+    confirm: "Resetuj TOTP",
+    done: "TOTP pracownika jest zresetowane, a jego sesje zakończone.",
+  },
+};
+
+const pending = ref<TotpOperation | null>(null);
+const dialogOpen = ref(false);
+const dialogError = ref<string | null>(null);
+
+const dialog = computed(() => {
+  const operation = OPERATIONS[pending.value ?? "grant"];
+  const endsOwnSession = own.value && pending.value !== null && ENDS_SESSIONS.has(pending.value);
+  return {
+    title: operation.title(account.value?.username ?? ""),
+    description: endsOwnSession ? operation.description + OWN_SESSION : operation.description,
+    confirm: operation.confirm,
+  };
+});
+
+function ask(operation: TotpOperation): void {
+  pending.value = operation;
+  dialogError.value = null;
+  dialogOpen.value = true;
+}
+
+async function confirm(): Promise<void> {
+  const operation = pending.value;
+  if (operation === null || busy.value) {
+    return;
+  }
+  const endsOwnSession = own.value && ENDS_SESSIONS.has(operation);
+  dialogError.value = null;
+  const outcome = await run(operation);
+  if (!outcome.ok) {
+    dialogError.value = outcome.message;
+    // A failure may leave the operation done in part: the card shows the state of the API again.
+    void retry();
+    return;
+  }
+  dialogOpen.value = false;
+  toast.success(OPERATIONS[operation].done);
+  if (endsOwnSession) {
+    await auth.logout();
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <PageHeader
+      ref="header"
+      :title="title"
+      :crumbs="crumbs"
+    />
+
+    <Alert
+      v-if="notFound"
+      data-testid="not-found"
+      variant="destructive"
+      :class="ERROR_ALERT"
+    >
+      <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span>{{ NOT_FOUND_MESSAGE }}</span>
+        <Button
+          as-child
+          variant="outline"
+          size="sm"
+        >
+          <RouterLink
+            data-testid="to-list"
+            :to="{ name: 'staff' }"
+          >
+            Wróć do listy pracowników
+          </RouterLink>
+        </Button>
+      </AlertDescription>
+    </Alert>
+
+    <Alert
+      v-if="error"
+      data-testid="staff-member-error"
+      variant="destructive"
+      :class="ERROR_ALERT"
+    >
+      <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span>{{ error }}</span>
+        <Button
+          v-if="!forbidden"
+          ref="retryButton"
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="retry"
+          @click="retryLoad"
+        >
+          Spróbuj ponownie
+        </Button>
+      </AlertDescription>
+    </Alert>
+
+    <Skeleton
+      v-if="showSkeleton"
+      data-testid="staff-member-loading"
+      class="h-80 w-full"
+    />
+
+    <div
+      v-if="account"
+      class="grid gap-6 xl:grid-cols-2 xl:items-start"
+    >
+      <FormSection title="Konto">
+        <dl
+          data-testid="account"
+          class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+        >
+          <dt class="text-muted-foreground">
+            Login
+          </dt>
+          <dd
+            data-testid="account-username"
+            class="min-w-0 break-all"
+          >
+            {{ account.username }}
+          </dd>
+          <dt class="text-muted-foreground">
+            Imię i nazwisko
+          </dt>
+          <dd
+            data-testid="account-name"
+            class="min-w-0 break-words"
+          >
+            {{ fullNameOf(account) ?? NO_VALUE }}
+          </dd>
+          <dt class="text-muted-foreground">
+            E-mail
+          </dt>
+          <dd
+            data-testid="account-email"
+            class="min-w-0 break-all"
+          >
+            {{ account.email ?? NO_VALUE }}
+          </dd>
+          <dt class="text-muted-foreground">
+            Aktywne
+          </dt>
+          <dd
+            data-testid="account-enabled"
+            class="min-w-0"
+          >
+            {{ account.enabled ? "Tak" : "Nie" }}
+          </dd>
+          <dt class="text-muted-foreground">
+            Role
+          </dt>
+          <dd
+            data-testid="account-roles"
+            class="min-w-0"
+          >
+            {{ account.roles.length > 0 ? account.roles.map(roleLabel).join(", ") : NO_VALUE }}
+          </dd>
+        </dl>
+        <div
+          v-if="accountBadges(account).length > 0"
+          class="flex flex-wrap gap-1"
+        >
+          <Badge
+            v-for="badge in accountBadges(account)"
+            :key="badge.key"
+            :data-testid="`badge-${badge.key}`"
+            :variant="badge.variant"
+          >
+            {{ badge.label }}
+          </Badge>
+        </div>
+      </FormSection>
+
+      <FormSection
+        ref="totpSection"
+        title="Logowanie dwuetapowe"
+      >
+        <div
+          data-testid="totp-state"
+          class="flex flex-wrap gap-1"
+        >
+          <Badge
+            v-for="badge in totpBadges(account)"
+            :key="badge.key"
+            :data-testid="`badge-${badge.key}`"
+            :variant="badge.variant"
+          >
+            {{ badge.label }}
+          </Badge>
+        </div>
+        <p class="text-sm text-muted-foreground">
+          {{
+            account.totpExempt
+              ? "Pracownik loguje się samym hasłem, także gdy TOTP jest wymagane."
+              : "Pracownik podlega obowiązkowi TOTP z ustawień logowania."
+          }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            v-if="account.totpExempt"
+            type="button"
+            variant="outline"
+            data-testid="revoke-exemption"
+            @click="ask('revoke')"
+          >
+            Przywróć obowiązek TOTP
+          </Button>
+          <Button
+            v-else
+            type="button"
+            variant="outline"
+            data-testid="grant-exemption"
+            @click="ask('grant')"
+          >
+            Zwolnij z TOTP
+          </Button>
+          <Button
+            v-if="account.totpConfigured"
+            type="button"
+            variant="outline"
+            data-testid="reset-totp"
+            @click="ask('reset')"
+          >
+            Resetuj TOTP
+          </Button>
+        </div>
+      </FormSection>
+    </div>
+
+    <ConfirmDialog
+      v-model:open="dialogOpen"
+      :title="dialog.title"
+      :description="dialog.description"
+      :confirm-label="dialog.confirm"
+      destructive
+      :close-on-confirm="false"
+      :busy="busy"
+      :error="dialogError"
+      :fallback-focus="totpSection?.heading ?? null"
+      @confirm="confirm"
+    />
+  </div>
+</template>

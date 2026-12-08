@@ -13,8 +13,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Query string of GET /api/v1/admin/products/export: the filters and the sort of the product list, without its paging.
- * The rules and messages are the list's (BackofficeProductsQuery).
+ * The filters of the export of products ({@see ProductExportSource}): those of the product list, without its paging, with the
+ * list's rules and messages (BackofficeProductsQuery). The sort of the list is accepted and has no effect: the file is in
+ * the order of the id (docs/features/csv-transfer/spec.md, E6).
  */
 final readonly class ProductExportQuery
 {

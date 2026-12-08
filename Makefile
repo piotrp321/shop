@@ -24,11 +24,12 @@ RUN ?= docker compose exec
 ONESHOT := rabbitmq-init
 # Started last: the workers (relay, events, notifications, commands and indexing) need the tables that `init` creates.
 # They are recreated on every `make up`, so that they always run the code (and handler wiring) as of that moment.
-LAST := worker-relay worker worker-notifications worker-commands worker-indexing
+LAST := worker-relay worker worker-notifications worker-payments worker-scheduled worker-jobs worker-indexing
 
 up:
 	sh infra/scripts/init-env.sh
 	docker compose up -d --wait $$(docker compose config --services | grep -vx $(foreach s,$(ONESHOT) $(LAST),-e '$(s)'))
+	$(MAKE) keycloak-realm-check
 	docker compose exec -T postgres sh /docker-entrypoint-initdb.d/20-monitoring.sh
 	docker compose run --rm $(ONESHOT)
 	$(MAKE) -C apps/api init

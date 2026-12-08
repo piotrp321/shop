@@ -43,6 +43,7 @@ final readonly class ListBackofficeProductsHandler
             }
             $items[] = new BackofficeProductListItem(
                 $product->id,
+                $product->code,
                 $product->name,
                 $summary['slug'],
                 $summary['status'],

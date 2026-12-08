@@ -1,5 +1,5 @@
 """failed.sh, failed-retry.sh and failed-remove.sh (the Makefile targets that review, retry and remove the messages of the
-transport `failed`, in the pod of worker-commands over SSH) against the stub of ssh of test_server_scripts: what is sent,
+transport `failed`, in the pod of worker-scheduled over SSH) against the stub of ssh of test_server_scripts: what is sent,
 what is refused before anything runs, and that nothing but `failed-retry` and `failed-remove` ever changes a message."""
 
 import os
@@ -11,7 +11,7 @@ from support import REPO
 from test_server_scripts import ServerScripts
 
 HOST = "deploy@203.0.113.7"
-EXEC = "kubectl -n shop exec deploy/worker-commands -- php -d memory_limit=128M bin/console "
+EXEC = "kubectl -n shop exec deploy/worker-scheduled -- php -d memory_limit=128M bin/console "
 
 
 class FailedScripts(ServerScripts):

@@ -4,18 +4,25 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Search;
 
+use App\Catalog\Application\Port\ProductSnapshots;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
+use App\Catalog\Application\Query\ProductSnapshotPage;
 use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchIndexOutdated;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Product\ProductStatus;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource;
+use App\Catalog\Infrastructure\Persistence\Doctrine\ProductByCode;
 use App\Shared\Domain\BoundedCount;
+use App\Shared\Infrastructure\Export\ExportSnapshotLost;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Elastic\Elasticsearch\Client;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * The pages and the counts of the product list of the panel from the search index, on the alias `products` (drafts too;
@@ -25,23 +32,32 @@ use Elastic\Elasticsearch\Client;
  * name or the moment of its last change, and its id): the key `name_order` of the cursor is computed here from the name in
  * the cursor with the same {@see ProductNameOrder} that writes it to the index, so a cursor issued by either source works on
  * the other. The name and the moment of a row are those of the document the position was taken from, not of the database,
- * so the cursor made of the last row is that document's position even when the database has a newer name; only the tax
- * class, which the document does not hold, is read from the database (by the ids of the page).
+ * so the cursor made of the last row is that document's position even when the database has a newer name; only the code
+ * and the tax class, which the document does not hold, are read from the database (by the ids of the page).
  *
  * The index is checked against the current definition first: an index of an older one has no fields to filter and sort
  * by, and the query would silently find nothing ({@see SearchIndexOutdated}).
  *
- * It is not the port: the rows of a page for the panel come with `summaries` of the database, which the caller adds.
+ * It is not the port of the list: the rows of a page for the panel come with `summaries` of the database, which the caller
+ * adds. It is the port of the snapshots of the exports ({@see ProductSnapshots}), with the same filters: a point in time
+ * opened on the alias at the first page (after the same check of the definition), read by `[id, _shard_doc]` with
+ * `search_after`, its `keep_alive` renewed by every page; the cursor holds the id of the point in time and the sort values
+ * of the last hit. A point in time Elasticsearch no longer has (expired, closed, or its index deleted by a rebuild) answers
+ * 404, which ends the export ({@see ExportSnapshotLost}).
  */
-final readonly class ElasticsearchBackofficeProductSource
+final readonly class ElasticsearchBackofficeProductSource implements ProductSnapshots
 {
     private const int MICROSECONDS = 1_000_000;
+
+    /** How long a snapshot lives without a page: more than the longest pause between two pages of an export (a retry included). */
+    private const string KEEP_ALIVE = '5m';
 
     public function __construct(
         private Client $client,
         private string $alias,
         private ProductIndexDefinition $definition,
         private Connection $connection,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -69,7 +85,7 @@ final readonly class ElasticsearchBackofficeProductSource
             'track_total_hits' => false,
             '_source' => ['name'],
             'docvalue_fields' => ['updated_at'],
-            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages)]],
             'sort' => [[$sort->byUpdatedAt() ? 'updated_at' : 'name_order' => ['order' => $direction]], ['id' => ['order' => $direction]]],
         ];
         if (null !== $after) {
@@ -77,15 +93,15 @@ final readonly class ElasticsearchBackofficeProductSource
         }
 
         $hits = $this->hitsOf($this->search('search the product list', $body));
-        $taxClasses = $this->taxClassesOf($hits);
+        $stored = $this->storedOf($hits);
 
         $products = [];
         foreach ($hits as $id => $hit) {
-            // A product the database no longer has (the index is behind a deletion) has no tax class: it is not listed.
-            if (!isset($taxClasses[$id])) {
+            // A product the database no longer has (the index is behind a deletion) is not listed.
+            if (!isset($stored[$id])) {
                 continue;
             }
-            $products[] = new BackofficeProduct($id, $hit['name'], $taxClasses[$id], $hit['updatedAt']);
+            $products[] = new BackofficeProduct($id, $stored[$id]['code'], $hit['name'], $stored[$id]['taxClass'], $hit['updatedAt']);
         }
 
         return $products;
@@ -107,7 +123,7 @@ final readonly class ElasticsearchBackofficeProductSource
             'size' => 0,
             'track_total_hits' => $limit + 1,
             '_source' => false,
-            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages)]],
         ]);
         $total = \is_array($response['hits'] ?? null) && \is_array($response['hits']['total'] ?? null) ? ($response['hits']['total']['value'] ?? null) : null;
         if (!\is_int($total)) {
@@ -117,21 +133,100 @@ final readonly class ElasticsearchBackofficeProductSource
         return BoundedCount::ofRowsRead(min($total, $limit + 1), $limit);
     }
 
+    public function read(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages, ?array $cursor, int $limit): ProductSnapshotPage
+    {
+        if (null === $cursor) {
+            $this->assertCurrentDefinition();
+            $opened = ElasticsearchErrorClassifier::request(
+                'open a point in time of the product index',
+                fn () => $this->client->openPointInTime(['index' => $this->alias, 'keep_alive' => self::KEEP_ALIVE]),
+            )->asArray();
+            $pit = $opened['id'] ?? null;
+            if (!\is_string($pit)) {
+                throw new SearchIndexError('Elasticsearch opened a point in time without an id.');
+            }
+            $after = null;
+        } else {
+            [$pit, $after] = self::snapshotOf($cursor);
+        }
+
+        $body = [
+            'size' => $limit,
+            'track_total_hits' => false,
+            '_source' => false,
+            'query' => ['bool' => ['filter' => $this->filters($term, $categoryId, $status, $withoutImages)]],
+            'pit' => ['id' => $pit, 'keep_alive' => self::KEEP_ALIVE],
+            // `_shard_doc` makes the order total within the point in time (the id alone is unique too).
+            'sort' => [['id' => ['order' => 'asc']], ['_shard_doc' => ['order' => 'asc']]],
+        ];
+        if (null !== $after) {
+            $body['search_after'] = $after;
+        }
+        $response = ElasticsearchErrorClassifier::request('read a point in time of the product index', fn () => $this->client->search(['body' => $body]), [404, 503]);
+        $result = $response->asArray();
+        if (404 === $response->getStatusCode()) {
+            throw new ExportSnapshotLost('The point in time of the product index is gone (expired or closed).');
+        }
+        if (503 === $response->getStatusCode()) {
+            // A deleted index fails every shard of the point in time as unavailable: gone for good only when the index is.
+            if ($this->anyFailedIndexDeleted($result)) {
+                throw new ExportSnapshotLost('The index of the point in time of the product index was deleted.');
+            }
+
+            throw new SearchUnavailable('Elasticsearch rejected the request (read a point in time of the product index): 503 '.ElasticsearchErrorClassifier::describe($result['error'] ?? null));
+        }
+        $hits = \is_array($result['hits'] ?? null) ? ($result['hits']['hits'] ?? null) : null;
+        if (!\is_array($hits)) {
+            throw new SearchIndexError('Elasticsearch returned a search response without hits.');
+        }
+
+        $ids = [];
+        foreach ($hits as $hit) {
+            $id = \is_array($hit) ? ($hit['_id'] ?? null) : null;
+            $sort = \is_array($hit) ? ($hit['sort'] ?? null) : null;
+            if (!\is_string($id) || !\is_array($sort) || !array_is_list($sort)) {
+                throw new SearchIndexError('A hit of a point in time of the product index has no id or sort values.');
+            }
+            $ids[] = $id;
+            $after = $sort;
+        }
+        // Elasticsearch may answer with another id of the point in time: the next page must use it.
+        $next = \is_string($result['pit_id'] ?? null) ? $result['pit_id'] : $pit;
+
+        return new ProductSnapshotPage($ids, ['pit' => $next, 'after' => $after], \count($ids) < $limit);
+    }
+
+    public function release(array $cursor): void
+    {
+        $pit = $cursor['pit'] ?? null;
+        if (!\is_string($pit)) {
+            return;
+        }
+        try {
+            // 404: already gone (expired, closed before, or its index deleted).
+            ElasticsearchErrorClassifier::request('close a point in time of the product index', fn () => $this->client->closePointInTime(['body' => ['id' => $pit]]), [404]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('The point in time of an export could not be closed; it expires on its own.', ['exception' => $e]);
+        }
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
-    private static function filters(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
+    private function filters(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages): array
     {
         $filters = [];
         if (null !== $term) {
             // The grams of the name in lower case, one position after another: the name has the phrase as a part of it,
             // like `name ILIKE '%phrase%'` (the characters of a pattern have no meaning in either).
-            $filters[] = ['match_phrase' => ['name.ng' => ['query' => $term]]];
+            $name = ['match_phrase' => ['name.ng' => ['query' => $term]]];
+            // Or the product whose code is the term, found in the database (the index has no field of the code).
+            $codeId = ProductByCode::id($this->connection, $term);
+            $filters[] = null === $codeId ? $name : ['bool' => ['should' => [$name, ['ids' => ['values' => [$codeId]]]], 'minimum_should_match' => 1]];
         }
-        if (null !== $category) {
+        if (null !== $categoryId) {
             // The category and its subcategories: the field holds the main and the additional categories with their ancestors.
-            $ids = $category->ancestorIds();
-            $filters[] = ['term' => ['category_ancestor_ids' => $ids[array_key_last($ids)]->toString()]];
+            $filters[] = ['term' => ['category_ancestor_ids' => strtolower($categoryId)]];
         }
         if (null !== $status) {
             $filters[] = ['term' => ['status' => $status->value]];
@@ -186,21 +281,21 @@ final readonly class ElasticsearchBackofficeProductSource
     /**
      * @param array<string, mixed> $hits
      *
-     * @return array<string, string> the tax class of each product the database has, by id
+     * @return array<string, array{code: string, taxClass: string}> the code and the tax class of each product the database has, by id
      */
-    private function taxClassesOf(array $hits): array
+    private function storedOf(array $hits): array
     {
         if ([] === $hits) {
             return [];
         }
 
-        $classes = [];
-        foreach ($this->connection->fetchAllKeyValue('SELECT id, tax_class FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))', ['ids' => '{'.implode(',', array_keys($hits)).'}'], ['ids' => ParameterType::STRING]) as $id => $class) {
-            \assert(\is_string($id) && \is_string($class));
-            $classes[$id] = $class;
+        $stored = [];
+        foreach ($this->connection->fetchAllAssociative('SELECT id, code, tax_class FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))', ['ids' => '{'.implode(',', array_keys($hits)).'}'], ['ids' => ParameterType::STRING]) as $row) {
+            \assert(\is_string($row['id']) && \is_string($row['tax_class']) && (null === $row['code'] || \is_string($row['code'])));
+            $stored[$row['id']] = ['code' => DbalBackofficeProductSource::code($row['id'], $row['code']), 'taxClass' => $row['tax_class']];
         }
 
-        return $classes;
+        return $stored;
     }
 
     /**
@@ -218,6 +313,48 @@ final readonly class ElasticsearchBackofficeProductSource
                 throw new SearchIndexOutdated(\sprintf('The index "%s" was built from another index definition. Run catalog:reindex to rebuild it with the current one.', $index));
             }
         }
+    }
+
+    /**
+     * @param array<mixed> $error the answer of a failed search
+     */
+    private function anyFailedIndexDeleted(array $error): bool
+    {
+        $shards = \is_array($error['error'] ?? null) ? ($error['error']['failed_shards'] ?? null) : null;
+        foreach (\is_array($shards) ? $shards : [] as $shard) {
+            $index = \is_array($shard) ? ($shard['index'] ?? null) : null;
+            if (\is_string($index) && !ElasticsearchErrorClassifier::request('check the index of a point in time', fn () => $this->client->indices()->exists(['index' => $index]), [404])->asBool()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $cursor
+     *
+     * @return array{string, list<mixed>|null} the id of the point in time and the sort values to read after
+     */
+    private static function snapshotOf(array $cursor): array
+    {
+        $pit = $cursor['pit'] ?? null;
+        $after = $cursor['after'] ?? null;
+        if (!\is_string($pit) || '' === $pit || (null !== $after && (!\is_array($after) || !array_is_list($after)))) {
+            throw new \InvalidArgumentException('The cursor is not one of a snapshot of the product index.');
+        }
+
+        return [$pit, $after];
+    }
+
+    private static function categoryId(?CategoryPath $category): ?string
+    {
+        if (null === $category) {
+            return null;
+        }
+        $ids = $category->ancestorIds();
+
+        return $ids[array_key_last($ids)]->toString();
     }
 
     private static function microseconds(\DateTimeImmutable $moment): int

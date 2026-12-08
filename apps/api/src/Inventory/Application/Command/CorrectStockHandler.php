@@ -17,6 +17,9 @@ use App\Inventory\Domain\Stock\StockModifiedConcurrently;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Stock\VariantNotFound;
+use App\Inventory\Domain\Warehouse\UnknownWarehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Inventory\Domain\Warehouse\WarehouseRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -25,6 +28,7 @@ final readonly class CorrectStockHandler
     public function __construct(
         private StockItemRepository $stock,
         private VariantCatalog $catalog,
+        private WarehouseRepository $warehouses,
     ) {
     }
 
@@ -40,6 +44,7 @@ final readonly class CorrectStockHandler
      * @throws InvalidCorrectionReason
      * @throws InvalidStockNote
      * @throws VariantNotFound
+     * @throws UnknownWarehouse
      * @throws StockModifiedConcurrently
      * @throws InvalidStockQuantity
      * @throws CorrectionBelowReserved
@@ -53,15 +58,19 @@ final readonly class CorrectStockHandler
         if (!$this->catalog->exists($variantId)) {
             throw new VariantNotFound();
         }
+        $warehouseId = WarehouseId::fromString($command->warehouseId);
+        if (!$this->warehouses->exists($warehouseId)) {
+            throw new UnknownWarehouse();
+        }
 
-        $item = $this->stock->lockMany([$variantId])[0] ?? null;
+        $item = $this->stock->lockManyWithWarehouses([$variantId])[0] ?? null;
         if (null === $item) {
             if (null !== $command->expectedVersion) {
                 throw new StockModifiedConcurrently();
             }
             $unstored = StockItem::unstored($variantId);
-            if (!$unstored->correct($command->countedPhysical, $reason, $note, $origin)) {
-                return StockView::unstored($unstored);
+            if (!$unstored->correct($warehouseId, $command->countedPhysical, $reason, $note, $origin)) {
+                return StockView::unstored($unstored, $warehouseId);
             }
             $item = $this->stock->lockOrCreate($variantId);
             if (!self::takes($command->expectedVersion, $item)) {
@@ -71,11 +80,11 @@ final readonly class CorrectStockHandler
             throw new StockModifiedConcurrently();
         }
 
-        if ($item->correct($command->countedPhysical, $reason, $note, $origin)) {
+        if ($item->correct($warehouseId, $command->countedPhysical, $reason, $note, $origin)) {
             $this->stock->save($item);
         }
 
-        return StockView::of($item);
+        return StockView::of($item, $warehouseId);
     }
 
     /**

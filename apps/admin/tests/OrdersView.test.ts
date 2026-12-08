@@ -11,13 +11,9 @@ import type { WithOptionalTotal } from "./listPage";
 type OrderList = WithOptionalTotal<components["schemas"]["BackofficeOrderList"]>;
 type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
-
-const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
-
-vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 function order(number: string, overrides: Partial<OrderListItem> = {}): OrderListItem {
   return {
@@ -82,6 +78,7 @@ async function mountView(path = "/orders", roles: StaffMe["roles"] = ["admin"]) 
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
     ],
@@ -100,7 +97,8 @@ describe("OrdersView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
-    csv.saveFile.mockReset();
+    mocks.post.mockReset();
+    mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     screen(true);
   });
 
@@ -666,23 +664,15 @@ describe("OrdersView", () => {
   });
 
   describe("„Eksportuj CSV”", () => {
-    const EXPORT = "/api/v1/admin/orders/export";
-
-    function serveWithExport(list: OrderList) {
-      mocks.get.mockImplementation(async (path: string) =>
-        path === EXPORT ? { data: new Blob(["numer"]), response: { status: 200 } } : { data: list, response: { status: 200 } },
-      );
-    }
-
-    it.each([["admin"], ["support"]] as const)("downloads for the %s the export with the search, the filters and the order of the list, without paging", async (role) => {
-      serveWithExport({ items: [order("R-100001")], nextCursor: null });
+    it.each([["admin"], ["support"]] as const)("starts for the %s an export with the search, the filters and the order of the list, without paging", async (role) => {
+      serve({ items: [order("R-100001")], nextCursor: null });
       wrapper = await mountView("/orders?q=nowak&status=paid&placedFrom=2026-11-01&placedTo=2026-11-30&sort=placedAt&perPage=50", [role]);
 
       await wrapper.get("[data-testid=csv-export]").trigger("click");
       await flushPromises();
 
-      expect(mocks.get).toHaveBeenCalledWith(EXPORT, { params: { query: { q: "nowak", status: "paid", placedFrom: "2026-11-01", placedTo: "2026-11-30", sort: "placedAt" } }, parseAs: "blob" });
-      expect(csv.saveFile).toHaveBeenCalledWith(expect.any(Blob), "zamowienia.csv");
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "orders", filters: { q: "nowak", status: "paid", placedFrom: "2026-11-01", placedTo: "2026-11-30", sort: "placedAt" } } });
+      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
 
     it.each([[["warehouse"]], [["warehouse", "marketing"]]] as const)("is not there for %j", async (roles) => {
@@ -690,17 +680,6 @@ describe("OrdersView", () => {
       wrapper = await mountView("/orders", [...roles]);
 
       expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
-    });
-
-    it("warns before the download that a list of over 10 000 orders gives only the first ones", async () => {
-      serveWithExport({ items: [order("R-100001")], nextCursor: null, total: { value: 10000, capped: true } });
-      wrapper = await mountView();
-
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
-      await flushPromises();
-
-      expect(mocks.get).not.toHaveBeenCalledWith(EXPORT, expect.anything());
-      expect(document.body.textContent?.replace(/\s/g, " ")).toContain("Eksportować pierwsze 10 000 zamówień?");
     });
   });
 });

@@ -160,6 +160,8 @@ const { nodes: categories, error: categoriesError } = useCategoryTree();
 
 const descriptionLength = computed(() => [...data.value.shortDescription].length);
 const longDescriptionLength = computed(() => [...data.value.description].length);
+// The code is typed on creation only: the API never changes it afterwards.
+const codeReadOnly = computed(() => readOnly.value || view.value !== null);
 const slugReadOnly = computed(() => readOnly.value || (view.value?.slugLocked ?? false));
 const taxClassName = computed(() => taxClasses.value.find((taxClass) => taxClass.code === data.value.taxClass)?.name);
 const publishReasonId = useId();
@@ -388,6 +390,37 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
+                </template>
+              </FormField>
+
+              <FormField
+                control-id="product-code"
+                label="Kod produktu"
+                :errors="errorsAt('code')"
+                error-testid="error-code"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    id="product-code"
+                    v-model="data.code"
+                    data-testid="code"
+                    maxlength="40"
+                    :readonly="codeReadOnly"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+                <template
+                  v-if="view !== null"
+                  #hint
+                >
+                  <span data-testid="code-fixed-note">Kod produktu nie zmienia się po utworzeniu.</span>
+                </template>
+                <template
+                  v-else-if="!readOnly"
+                  #hint
+                >
+                  <span data-testid="code-hint">pusty: nadany automatycznie; litery A–Z, cyfry i znaki - _ . /</span>
                 </template>
               </FormField>
 

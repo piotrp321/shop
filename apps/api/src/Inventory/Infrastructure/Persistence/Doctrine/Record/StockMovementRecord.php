@@ -53,6 +53,10 @@ class StockMovementRecord
         public readonly ?string $actorName,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
         public readonly \DateTimeImmutable $occurredAt,
+        // The warehouse the units came into or out of; null for a reservation, a release and the history from before
+        // the warehouses. No foreign key: adding one would scan the whole history under the lock of the migration.
+        #[ORM\Column(type: 'guid', nullable: true)]
+        public readonly ?string $warehouseId = null,
     ) {
     }
 }
