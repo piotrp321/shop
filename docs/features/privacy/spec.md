@@ -26,7 +26,7 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
 | P3 | Kopia kontaktu klienta w `ordering_customer` pochodzi z najnowszego zamówienia klienta (`last_order_id`), więc traci dane razem z nim; liczniki i sumy klienta zostają. Kopia z nowszego zamówienia zostaje. Przebudowa modelu odczytu kopiuje wartości już zanonimizowane. Adresy klienta w panelu nie obejmują zamówień zanonimizowanych. | `DbalOrderPersonalDataTest`, `DbalCustomerReaderTest` |
 | P4 | Zamówienie bez danych osobowych (pusty e-mail, `Contact::isAnonymized`) nie dostaje e-maila o późniejszej zmianie statusu i nie zajmuje wysyłki: nie ma do kogo pisać. | `SendOrderEmailsTest` |
 | P5 | Żadne API HTTP nie ustawia, nie zmienia ani nie pokazuje flagi `demo`: nie ma jej w `openapi.json` ani `openapi-admin.json`, a `"demo": true` w treści złożenia zamówienia daje zamówienie z `false`. Flagę `true` zapisuje wyłącznie generator (`OrdersLoader`). | `DemoFlagOutsideTheApiContractTest`, `GuestOrderEndpointTest`, `OrderStepsTest`, `OrderDemoFlagMigrationTest` |
-| P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`; brak udanego przebiegu przez 30 minut daje `OrderExpiryMissing`. | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
+| P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`; brak udanego przebiegu przez 30 minut daje `OrderExpiryMissing`. Po niej `invoicing:anonymize-expired` usuwa dane nabywcy z dokumentów tych zamówień (`docs/features/invoicing/spec.md`, F19). | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
 | P7 | Partia czyta częściowy indeks `ordering_order_retention_idx (placed_at, id) WHERE NOT demo AND email <> ''`, nigdy całej tabeli: przy 10 mln zamówień demo koszt zależy od liczby zamówień rzeczywistych do anonimizacji, nie od rozmiaru tabeli. | test planu w `DbalOrderPersonalDataTest` (100 000 zamówień demo, `ANALYZE`) |
 
 ## Działanie
@@ -64,8 +64,9 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   ostatnich wiadomości i nic nie wysyła na zewnątrz. Przy prawdziwej poczcie (`brevo`) treść wysłanych e-maili jest
   poza sklepem.
 - Konta klientów (Keycloak) usuwa sam klient w konsoli konta realmu `shop` („Delete account”, link „Dane konta
-  i usunięcie konta” na `/konto/zamowienia`; `docs/vision.md`, „Uwierzytelnianie”). API nie trzyma profilu klienta:
-  zamówienia usuniętego konta i ich kopie w `ordering_customer` tracą dane osobowe tą samą retencją, 30 dni od złożenia
+  i usunięcie konta” na `/konto/zamowienia`; `docs/vision.md`, „Uwierzytelnianie”). API nie trzyma profilu klienta
+  poza zapamiętanymi danymi do faktury, które znikają razem z kontem (`invoicing:forget-deleted-accounts` w CronJobie
+  `order-expiry`, `docs/features/invoicing/spec.md`, F4): zamówienia usuniętego konta i ich kopie w `ordering_customer` tracą dane osobowe tą samą retencją, 30 dni od złożenia
   (P1), a do tego czasu widzi je tylko personel. Zamówienie w toku realizuje się dalej, a jego e-maile przychodzą
   z treścią statusu, ale link w nich prowadzi do historii konta, którego już nie ma (zamówienie klienta nie ma tokenu
   dostępu gościa). Eksport danych i usuwanie na żądanie przed upływem okresu nie są

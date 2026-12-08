@@ -5,8 +5,11 @@ import type { components } from "@/api/schema";
 import type { AuthDeps } from "@/auth/deps";
 import { testDeps } from "@/auth/test-support";
 
-/** `orderAccessToken` is there only when the request had the header `Order-Access-Token`. */
-export type ApiRequest = { method: string; path: string; search: string; authorization: string | null; orderAccessToken?: string };
+/**
+ * `orderAccessToken` is there only when the request had the header `Order-Access-Token`, `body` only when it had a
+ * body (parsed JSON).
+ */
+export type ApiRequest = { method: string; path: string; search: string; authorization: string | null; orderAccessToken?: string; body?: unknown };
 
 export const ORDER_ID = "0199a0b0-0000-7000-8000-0000000000aa";
 
@@ -24,12 +27,14 @@ export function accountTestDeps() {
         fetch: async (request) => {
           const url = new URL(request.url);
           const orderAccessToken = request.headers.get("order-access-token");
+          const text = request.body === null ? "" : await request.text();
           const call: ApiRequest = {
             method: request.method,
             path: url.pathname,
             search: url.search,
             authorization: request.headers.get("authorization"),
             ...(orderAccessToken === null ? {} : { orderAccessToken }),
+            ...(text === "" ? {} : { body: JSON.parse(text) as unknown }),
           };
           requests.push(call);
           for (const handler of handlers) {
@@ -44,9 +49,9 @@ export function accountTestDeps() {
     deps,
     sessions: setup.sessions,
     requests,
-    /** Answers `GET path` (query-less) with a fresh response. */
-    answer: (path: string, respond: (request: ApiRequest) => Response | Promise<Response>) =>
-      void handlers.push((call) => (call.method === "GET" && call.path === path ? (respond(call) as Response) : undefined)),
+    /** Answers `method path` (query-less; `GET` by default) with a fresh response. */
+    answer: (path: string, respond: (request: ApiRequest) => Response | Promise<Response>, method = "GET") =>
+      void handlers.push((call) => (call.method === method && call.path === path ? (respond(call) as Response) : undefined)),
   };
 }
 
@@ -79,8 +84,8 @@ export const detail = (overrides: Partial<OrderDetail> = {}): OrderDetail => ({
   status: "paid",
   shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
   lines: [
-    { variantId: "00000000-0000-4000-8000-000000000001", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998 },
-    { variantId: "00000000-0000-4000-8000-000000000002", productName: "Czapka", variantLabel: "", quantity: 1, unitGross: 2000, grossBeforeDiscount: 2000, discountGross: 0, lineGross: 2000 },
+    { variantId: "00000000-0000-4000-8000-000000000001", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, returnedQuantity: null },
+    { variantId: "00000000-0000-4000-8000-000000000002", productName: "Czapka", variantLabel: "", quantity: 1, unitGross: 2000, grossBeforeDiscount: 2000, discountGross: 0, lineGross: 2000, returnedQuantity: null },
   ],
   discount: null,
   // An order placed before the delivery; the totals are those of its lines.

@@ -181,6 +181,44 @@ final class GuestOrderEndpointTest extends WebTestCase
         self::assertSame(1, $this->orders());
     }
 
+    /**
+     * Other details for the invoice (docs/features/invoicing/spec.md, F1–F3): stored normalized with the order; a
+     * repeat with the same details, also written otherwise, is the same request, and other details or none are another
+     * content of the key.
+     */
+    public function testBillingDetailsAreStoredWithTheOrderAndArePartOfItsRequest(): void
+    {
+        $shoes = $this->variant(12_300, 10);
+        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
+        $billing = ['type' => 'company', 'name' => ' Firma Żółw sp. z o.o. ', 'nip' => '526-025-02-74', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków '];
+        $body = [...$this->body($cart, 12_300, [[$shoes, 1]]), 'billingDetails' => $billing];
+
+        $first = $this->place(self::PATH, $body);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertEquals(
+            ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'],
+            $this->storedBillingDetails($first['orderId']),
+        );
+        self::assertSame($first, $this->place(self::PATH, [...$body, 'billingDetails' => ['nip' => '5260250274'] + $billing]));
+        self::assertResponseStatusCodeSame(200);
+
+        $this->assertKeyReused($this->place(self::PATH, [...$body, 'billingDetails' => ['nip' => '1234563218'] + $billing]), $first);
+        $this->assertKeyReused($this->place(self::PATH, [...$body, 'billingDetails' => null]), $first);
+        self::assertSame(1, $this->orders());
+    }
+
+    public function testAnOrderWithoutBillingDetailsStoresNone(): void
+    {
+        $shoes = $this->variant(12_300, 10);
+        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
+
+        $order = $this->place(self::PATH, [...$this->body($cart, 12_300, [[$shoes, 1]]), 'billingDetails' => null]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertNull($this->storedBillingDetails($order['orderId']));
+    }
+
     public function testAnUnknownExpiredMergedOrCustomerCartIsNotFound(): void
     {
         $shoes = $this->variant(12_300, 10);

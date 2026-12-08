@@ -332,6 +332,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remembered billing details of the customer
+         * @description The one set of billing details the account keeps: written by the last order of the customer with other billing details and by the account.
+         */
+        get: operations["getBillingDetails"];
+        /**
+         * Set the remembered billing details of the customer
+         * @description Replaces the details by the rules of `billingDetails` of an order; an order placed before the change and processed after it does not undo it.
+         */
+        put: operations["changeBillingDetails"];
+        post?: never;
+        /**
+         * Remove the remembered billing details of the customer
+         * @description Idempotent: a customer without details gets 204 too. Nothing personal is kept; an order placed before the removal and processed after it does not bring the details back.
+         */
+        delete: operations["removeBillingDetails"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/orders/{orderId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices of an order of the customer
+         * @description The invoices and corrections of an order of the customer of the token, oldest first. An order without documents, an order of another customer or of a guest, an unknown order and an id that is no UUID all give an empty list.
+         */
+        get: operations["listCustomerOrderInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The PDF of a document of the customer
+         * @description The PDF of an invoice or a correction of an order of the customer of the token, as an attachment named after its number (FV-1-12-2026.pdf). Rate limited per account.
+         */
+        get: operations["getCustomerInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/orders": {
         parameters: {
             query?: never;
@@ -1119,6 +1187,33 @@ export interface components {
          * @enum {string}
          */
         CustomerOrderStatus: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned";
+        /** @description An invoice or a correction of an order of the customer (docs/features/invoicing/spec.md, F13). Amounts in grosze. */
+        CustomerInvoice: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @enum {string} */
+            kind: "invoice" | "correction";
+            /** @example FV/1/12/2026 */
+            number: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             * @example 2026-12-02T09:00:00+00:00
+             */
+            issuedAt: string;
+            /**
+             * @description The gross of the document; negative for a correction of a return.
+             * @example 12300
+             */
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * Format: uuid
+             * @description The invoice a correction corrects; null for an invoice.
+             */
+            correctedInvoiceId: string | null;
+        };
         /** @description A page of the order history of the customer. */
         CustomerOrderList: {
             items: components["schemas"]["CustomerOrderListItem"][];
@@ -1159,6 +1254,41 @@ export interface components {
             /** @description True only for a `new` order whose `paymentDeadline` has come, computed by the API; false for every other status. */
             paymentDeadlinePassed: boolean;
         };
+        /** @description A line of an order in the history of its customer, the properties of OrderLine and the returned pieces. */
+        CustomerOrderLine: {
+            /** Format: uuid */
+            variantId: string;
+            /** @example Buty szosowe Tarvik Asfalt 200 */
+            productName: string;
+            /**
+             * @description The values of the variant joined with ", "; empty for the default variant of a product without variant axes.
+             * @example czarne, 42
+             */
+            variantLabel: string;
+            quantity: number;
+            /**
+             * @description Gross price of one unit in grosze (the effective price, with a promotion if any).
+             * @example 19999
+             */
+            unitGross: number;
+            /**
+             * @description Unit gross price × quantity, in grosze, before the discount of the code.
+             * @example 39998
+             */
+            grossBeforeDiscount: number;
+            /**
+             * @description The share of the line in the discount of the code, in grosze; 0 without a code.
+             * @example 4000
+             */
+            discountGross: number;
+            /**
+             * @description The value of the line after the discount (`grossBeforeDiscount` − `discountGross`), in grosze.
+             * @example 35998
+             */
+            lineGross: number;
+            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            returnedQuantity: number | null;
+        };
         /** @description An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment. */
         CustomerOrder: {
             /** Format: uuid */
@@ -1167,7 +1297,7 @@ export interface components {
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
             shippingAddress: components["schemas"]["OrderShippingAddress"];
-            lines: components["schemas"]["OrderLine"][];
+            lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
@@ -1372,6 +1502,45 @@ export interface components {
             /** @default 24 */
             perPage: number;
         };
+        /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
+        BillingDetailsRequest: {
+            /**
+             * @description A company (with a NIP) or a person (without one).
+             * @default null
+             * @enum {string|null}
+             */
+            type: "company" | "person" | null;
+            /**
+             * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+             * @default null
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string | null;
+            /**
+             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+             * @default null
+             * @example 526-025-02-74
+             */
+            nip: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters once trimmed by the rule of texts.
+             * @default null
+             * @example ul. Długa 5/3
+             */
+            street: string | null;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @default null
+             * @example 00-950
+             */
+            postalCode: string | null;
+            /**
+             * @description City in Poland, 1 to 60 characters once trimmed by the rule of texts.
+             * @default null
+             * @example Warszawa
+             */
+            city: string | null;
+        };
         /** @description The contact and the address of an order of the cart of the customer, the total and the lines the customer saw, the delivery method chosen and the discount code applied. */
         PlaceCustomerOrderRequest: {
             /**
@@ -1425,6 +1594,42 @@ export interface components {
              * @example WITAJ10
              */
             discountCode: string | null;
+            /**
+             * @description Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.
+             * @default null
+             */
+            billingDetails: {
+                /**
+                 * @description A company (with a NIP) or a person (without one).
+                 * @enum {string}
+                 */
+                type: "company" | "person";
+                /**
+                 * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+                 * @example Firma Żółw sp. z o.o.
+                 */
+                name: string;
+                /**
+                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @example 526-025-02-74
+                 */
+                nip?: string | null;
+                /**
+                 * @description Street and number, by the rules of the shipping address.
+                 * @example ul. Długa 5/3
+                 */
+                street: string;
+                /**
+                 * @description Polish postal code NN-NNN, by the rules of the shipping address.
+                 * @example 00-950
+                 */
+                postalCode: string;
+                /**
+                 * @description City in Poland, by the rules of the shipping address.
+                 * @example Warszawa
+                 */
+                city: string;
+            } | null;
         };
         CustomerOrderListQuery: {
             /** @default null */
@@ -1496,6 +1701,42 @@ export interface components {
              * @example WITAJ10
              */
             discountCode: string | null;
+            /**
+             * @description Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.
+             * @default null
+             */
+            billingDetails: {
+                /**
+                 * @description A company (with a NIP) or a person (without one).
+                 * @enum {string}
+                 */
+                type: "company" | "person";
+                /**
+                 * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+                 * @example Firma Żółw sp. z o.o.
+                 */
+                name: string;
+                /**
+                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @example 526-025-02-74
+                 */
+                nip?: string | null;
+                /**
+                 * @description Street and number, by the rules of the shipping address.
+                 * @example ul. Długa 5/3
+                 */
+                street: string;
+                /**
+                 * @description Polish postal code NN-NNN, by the rules of the shipping address.
+                 * @example 00-950
+                 */
+                postalCode: string;
+                /**
+                 * @description City in Poland, by the rules of the shipping address.
+                 * @example Warszawa
+                 */
+                city: string;
+            } | null;
         };
         /** @description The provider the customer chose. */
         StartPaymentRequest: {
@@ -1632,6 +1873,32 @@ export interface components {
              * @example Jan Kowalski
              */
             name: string;
+        };
+        /** @description The remembered billing details of the customer, which the checkout fills its other billing details with. */
+        BillingDetailsResponse: {
+            /**
+             * @example company
+             * @enum {string}
+             */
+            type: "company" | "person";
+            /** @example Firma Żółw sp. z o.o. */
+            name: string;
+            /**
+             * @description Ten digits for a company, null for a person.
+             * @example 5260250274
+             */
+            nip: string | null;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            country: string;
         };
     };
     responses: never;
@@ -2773,6 +3040,262 @@ export interface operations {
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer has no remembered billing details (problem details with a Polish `detail`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description The details as remembered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCustomerOrderInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the order. */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The documents. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerInvoice"][];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCustomerInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document. */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.pdf */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document of the customer: unknown, an id that is no UUID, a document of another customer or of a guest (problem details, one text for every case). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many downloads of the customer (by the account): the rate limit of the PDFs. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

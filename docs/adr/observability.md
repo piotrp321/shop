@@ -77,7 +77,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   Grupa `shop-messaging` (docs/features/async-reliability/spec.md, W9, D4) widzi to, czego nie widzą metryki klastra: CronJob
   `queue-check` (co 5 minut, `app:messaging:check`: wiadomość w `failed` albo kolejka stojąca ponad 10 minut kończy Job błędem)
   daje `MessagingUnhealthy`, a CronJob `order-expiry` (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired`, wszystkie zawsze)
+  `ordering:anonymize-expired` i `invoicing:anonymize-expired`, wszystkie zawsze)
   daje `OrderExpiryFailed` i `OrderExpiryMissing` (30 minut bez udanego przebiegu). Alerty o nieudanym Jobie mają jedną instancję
   na CronJob bez względu na liczbę nieudanych Jobów (Job z `kube_job_owner` o dokładnej nazwie CronJoba, `Failed` i nowszy niż
   ostatni udany przebieg, więc nieudany pod z udanym ponowieniem go nie wywołuje), a gasną po następnym udanym. `WorkloadNotReady` ma `absent`

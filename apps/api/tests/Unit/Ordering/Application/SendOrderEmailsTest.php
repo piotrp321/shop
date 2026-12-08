@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Ordering\Application;
 
+use App\Ordering\Application\Event\OrderPlaced;
+use App\Ordering\Application\Event\OrderReturned;
+use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\EventHandler\NotificationSender;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
@@ -15,13 +18,10 @@ use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderPaid;
-use App\Ordering\Domain\OrderPlaced;
-use App\Ordering\Domain\OrderReturned;
-use App\Ordering\Domain\OrderShipped;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\StaffActor;
+use App\Tests\Support\InMemoryNotificationLedger;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
-use App\Tests\Unit\Ordering\InMemoryOrderNotifications;
 use App\Tests\Unit\Ordering\OrderExamples;
 use App\Tests\Unit\Ordering\SpyOrderConfirmationMailer;
 use App\Tests\Unit\Ordering\SpyOrderStatusMailer;
@@ -34,14 +34,14 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 /**
  * SendOrderConfirmation (OrderPlaced), SendPaymentReceived (OrderPaid), SendOrderCancelled (OrderCancelled),
  * SendOrderShipped (OrderShipped) and SendReturnReceived (OrderReturned): each email of an order goes out once, under
- * a claim of its sending (OrderNotifications), and never changes the order.
+ * a claim of its sending (NotificationLedger), and never changes the order.
  */
 final class SendOrderEmailsTest extends TestCase
 {
     private const string NOW = '2026-11-05 12:40:00+00:00';
 
     private VersionedOrders $orders;
-    private InMemoryOrderNotifications $notifications;
+    private InMemoryNotificationLedger $notifications;
     private SpyOrderConfirmationMailer $confirmationMailer;
     private SpyOrderStatusMailer $statusMailer;
     private FixedOrderingClock $clock;
@@ -50,7 +50,7 @@ final class SendOrderEmailsTest extends TestCase
     {
         $this->orders = new VersionedOrders();
         $this->orders->add(OrderExamples::placed());
-        $this->notifications = new InMemoryOrderNotifications();
+        $this->notifications = new InMemoryNotificationLedger();
         $this->confirmationMailer = new SpyOrderConfirmationMailer();
         $this->statusMailer = new SpyOrderStatusMailer();
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable(self::NOW));
@@ -80,13 +80,13 @@ final class SendOrderEmailsTest extends TestCase
         self::assertSame([$kind->value], $this->sentKinds());
         self::assertSame(OrderExamples::ORDER, $this->sentOrders()[0]->orderId);
         self::assertSame('R-100001', $this->sentOrders()[0]->number);
-        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind));
-        self::assertNull($this->notifications->claimedUntil(OrderExamples::ORDER, $kind));
+        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind->value));
+        self::assertNull($this->notifications->claimedUntil(OrderExamples::ORDER, $kind->value));
         self::assertSame([], $this->orders->saved, 'the order is not saved');
         self::assertSame($version, $this->stored()->version());
         foreach (NotificationKind::cases() as $other) {
             if ($other !== $kind) {
-                self::assertNull($this->notifications->sentAt(OrderExamples::ORDER, $other), $other->value);
+                self::assertNull($this->notifications->sentAt(OrderExamples::ORDER, $other->value), $other->value);
             }
         }
     }
@@ -102,7 +102,7 @@ final class SendOrderEmailsTest extends TestCase
         $this->handle($kind);
 
         self::assertCount(1, $this->sentKinds());
-        self::assertEquals($first, $this->notifications->sentAt(OrderExamples::ORDER, $kind));
+        self::assertEquals($first, $this->notifications->sentAt(OrderExamples::ORDER, $kind->value));
     }
 
     #[DataProvider('kinds')]
@@ -110,7 +110,7 @@ final class SendOrderEmailsTest extends TestCase
     {
         $this->changeTheOrderFor($kind);
         // Another handler claimed the sending a minute ago: its lease ends in 4 minutes.
-        $this->notifications->claim(OrderId::fromString(OrderExamples::ORDER), $kind, $this->clock->now->modify('-1 minute'));
+        $this->notifications->claim(OrderExamples::ORDER, $kind->value, $this->clock->now->modify('-1 minute'));
 
         try {
             $this->handle($kind);
@@ -121,7 +121,7 @@ final class SendOrderEmailsTest extends TestCase
         }
 
         self::assertSame([], $this->sentKinds());
-        self::assertEquals($this->clock->now->modify('+4 minutes'), $this->notifications->claimedUntil(OrderExamples::ORDER, $kind), 'the claim of the other handler stays');
+        self::assertEquals($this->clock->now->modify('+4 minutes'), $this->notifications->claimedUntil(OrderExamples::ORDER, $kind->value), 'the claim of the other handler stays');
         self::assertSame([], $this->notifications->releases);
     }
 
@@ -129,7 +129,7 @@ final class SendOrderEmailsTest extends TestCase
     public function testAClaimHeldWithAFractionOfASecondIsRetriedAfterTheLease(NotificationKind $kind): void
     {
         $this->changeTheOrderFor($kind);
-        $this->notifications->claim(OrderId::fromString(OrderExamples::ORDER), $kind, new \DateTimeImmutable('2026-11-05 12:36:00+00:00'));
+        $this->notifications->claim(OrderExamples::ORDER, $kind->value, new \DateTimeImmutable('2026-11-05 12:36:00+00:00'));
         $this->clock->now = new \DateTimeImmutable('2026-11-05 12:40:59.750+00:00');
 
         try {
@@ -146,12 +146,12 @@ final class SendOrderEmailsTest extends TestCase
     {
         $this->changeTheOrderFor($kind);
         // A handler that claimed the sending 5 minutes ago died before it marked the email sent.
-        $this->notifications->claim(OrderId::fromString(OrderExamples::ORDER), $kind, $this->clock->now->modify('-5 minutes'));
+        $this->notifications->claim(OrderExamples::ORDER, $kind->value, $this->clock->now->modify('-5 minutes'));
 
         $this->handle($kind);
 
         self::assertSame([$kind->value], $this->sentKinds());
-        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind));
+        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind->value));
     }
 
     #[DataProvider('kinds')]
@@ -166,8 +166,8 @@ final class SendOrderEmailsTest extends TestCase
         } catch (\RuntimeException $e) {
             self::assertSame('SMTP is down', $e->getMessage());
         }
-        self::assertNull($this->notifications->sentAt(OrderExamples::ORDER, $kind));
-        self::assertNull($this->notifications->claimedUntil(OrderExamples::ORDER, $kind), 'released');
+        self::assertNull($this->notifications->sentAt(OrderExamples::ORDER, $kind->value));
+        self::assertNull($this->notifications->claimedUntil(OrderExamples::ORDER, $kind->value), 'released');
         self::assertSame([$kind->value.' '.OrderExamples::ORDER], $this->notifications->releases);
 
         // The retry, one second later, sends once the transport works again.
@@ -176,7 +176,7 @@ final class SendOrderEmailsTest extends TestCase
         $this->handle($kind);
 
         self::assertSame([$kind->value], $this->sentKinds());
-        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind));
+        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, $kind->value));
     }
 
     #[DataProvider('kinds')]
@@ -249,7 +249,7 @@ final class SendOrderEmailsTest extends TestCase
         $handler($event);
 
         self::assertSame(['order_cancelled_by_staff'], array_map(static fn (array $sent): string => $sent[0], $this->statusMailer->sent), 'one email, not the one about the payment');
-        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, NotificationKind::Cancelled));
+        self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, NotificationKind::Cancelled->value));
     }
 
     public function testACancellationByStaffOfAnUnpaidOrderSendsTheEmailWithoutTheRefund(): void

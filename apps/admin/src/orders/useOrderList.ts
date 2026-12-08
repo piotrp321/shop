@@ -5,6 +5,7 @@ import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { useDayRangeFields, validDay } from "@/composables/dayRange";
 import { type OrderStatus, STATUS_OPTIONS } from "./format";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 
@@ -16,7 +17,6 @@ export const MAX_SEARCH_LENGTH = 254;
 
 export const SEARCH_HINT = "Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.";
 export const SEARCH_TOO_SHORT_HINT = "Wpisz co najmniej 3 znaki, aby wyszukać.";
-export const RANGE_ERROR = "Data „Do” nie może być wcześniejsza niż data „Od”.";
 export const RANGE_REFUND_MESSAGE = "Zwroty do wykonania nie łączą się z zakresem dat.";
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do zamówień.";
@@ -64,22 +64,6 @@ function validTerm(text: string): string | null {
   const term = text.trim();
   const length = characters(term);
   return length >= MIN_SEARCH_LENGTH && length <= MAX_SEARCH_LENGTH ? term : null;
-}
-
-/** The first and the last day the API takes. */
-const FIRST_DAY = "2000-01-01";
-const LAST_DAY = "2999-12-31";
-
-/** The day as `YYYY-MM-DD` when it is a date of 2000 to 2999 (the API takes no other), otherwise null. */
-function validDay(text: string): string | null {
-  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(text);
-  if (match === null) {
-    return null;
-  }
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const real = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  return real && year >= 2000 && year <= 2999 ? text : null;
 }
 
 function failureMessage(status: number): string {
@@ -209,14 +193,14 @@ export function useOrderList() {
   const search = ref(url.address.value.q ?? "");
 
   // The days in the fields: what was chosen, also an end before the start that is not applied (and says why).
-  const placedFromField = ref(url.query.value.placedFrom ?? "");
-  const placedToField = ref(url.query.value.placedTo ?? "");
+  const days = useDayRangeFields(() => ({ from: url.query.value.placedFrom, to: url.query.value.placedTo }));
+  const placedFromField = days.fromField;
+  const placedToField = days.toField;
 
   // The address changed from outside: it is the new truth, also for what is in the fields.
   watch(url.address, (address) => {
     search.value = address.q ?? "";
-    placedFromField.value = url.query.value.placedFrom ?? "";
-    placedToField.value = url.query.value.placedTo ?? "";
+    days.sync();
   });
 
   /** Says what the field takes; while the text is 1 or 2 characters long it says that the search needs 3. */
@@ -225,26 +209,7 @@ export function useOrderList() {
     return length > 0 && length < MIN_SEARCH_LENGTH ? SEARCH_TOO_SHORT_HINT : SEARCH_HINT;
   });
 
-  /**
-   * The day a field stands for: none when it is empty, the day when it is one, and what is applied now while it holds
-   * something that is no day the API takes. Chrome passes through such values while a year is typed (0002, 0020, 0202,
-   * then 2026), and each of them must neither clear the day nor ask for a list.
-   */
-  const dayOf = (field: string, applied: string | null) => (field === "" ? null : (validDay(field) ?? applied));
-
-  /** The days the fields stand for: what would be applied, and what the range is checked and the fields are bounded by. */
-  const fromDay = computed(() => dayOf(placedFromField.value, url.query.value.placedFrom));
-  const toDay = computed(() => dayOf(placedToField.value, url.query.value.placedTo));
-
-  const rangeError = computed(() => (fromDay.value !== null && toDay.value !== null && fromDay.value > toDay.value ? RANGE_ERROR : null));
-
-  /** `min` and `max` of the fields: the years the API takes, and the other end of the range. */
-  const dayBounds = computed(() => ({
-    fromMin: FIRST_DAY,
-    fromMax: toDay.value ?? LAST_DAY,
-    toMin: fromDay.value ?? FIRST_DAY,
-    toMax: LAST_DAY,
-  }));
+  const { fromDay, toDay, rangeError, dayBounds } = days;
   const rangeDisabled = computed(() => url.query.value.refund !== null);
   const rangeDisabledReason = computed(() => (url.query.value.refund !== null ? RANGE_REFUND_MESSAGE : null));
 

@@ -9,7 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * One email of an order (`kind`, NotificationKind): claimed for sending until `claimed_until`, sent at `sent_at`.
- * Only defines the schema: DbalOrderNotifications reads and writes the rows by DBAL. The foreign key to the order has
+ * Only defines the schema: DbalNotificationLedger (ordering.notification_ledger) reads and writes the rows by DBAL. The foreign key to the order has
  * no ON DELETE CASCADE, like the lines: orders are kept for ever. The migration adds the CHECK constraints of the
  * kinds and of a sent email without a claim.
  */

@@ -229,7 +229,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 |---|---|---|
 | G1 | Migracja `Version20261206150000AddWarehouses` zakłada tabele magazynów i wierszy stanu, „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID) i kolumnę `warehouse_id` (null) w ruchach, bez przepisywania tabeli. Istniejących stanów nie przenosi. | testy na bazie po migracjach (`WarehousesEndpointTest`) |
 | G2 | Po wdrożeniu dane są odtwarzane (`generate` na serwerze, `make seed` lokalnie). Do tego czasu warianty ze stanem sprzed migracji nie mają wierszy magazynów, więc ich przyjęcie, korekta i wysyłka dają 500 strażnika (S1), a rezerwacja i zwolnienie działają (S8). Mechanizmu naprawy starych danych nie ma. | opis wdrożenia w PR |
-| G3 | `diskPeakGb` profili generatora obejmuje przyrost od magazynów (`server` +18,4 GB, razem 149 GB), więc `generate` odmawia startu przy wolnym miejscu (z tym, co zwalnia reset) poniżej 1,1 × `diskPeakGb` (`server` 163,9 GB). Przed odtworzeniem wolne miejsce na worf.pl jest sprawdzone w Grafanie. | `ProfilesTest`, kontrola przed odtworzeniem |
+| G3 | `diskPeakGb` profili generatora obejmuje przyrost od magazynów (`server` +18,4 GB, razem z dokumentami zamówień 171 GB), więc `generate` odmawia startu przy wolnym miejscu (z tym, co zwalnia reset) poniżej 1,1 × `diskPeakGb` (`server` 188,1 GB). Przed odtworzeniem wolne miejsce na worf.pl jest sprawdzone w Grafanie. | `ProfilesTest`, kontrola przed odtworzeniem |
 
 ### Panel
 

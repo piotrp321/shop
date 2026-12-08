@@ -437,7 +437,8 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
     użytkownikowi do zwrotu (rejestru zwrotów nie ma); sam zwrotów nie wykonuje. Wiadomości z webhookami płatności ze stojącej kolejki się nie usuwa.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie, zamykania
   porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired`, zawsze wszystkie) kończy się błędem.
+  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie) kończy się błędem;
+  ostatnie pyta Keycloaka o konta klientów z zapamiętanymi danymi do faktury, więc jego niedostępność też daje ten alert.
   **Agent** czyta log nieudanego Joba `order-expiry` w sekcji „logs of the failed jobs” wyniku `status`: log wskazuje
   identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca płatności,
   baza), albo przekroczony limit czasu (duża zaległość: kolejne przebiegi ją nadrabiają i kończą pracę, bo komendy są
@@ -790,8 +791,8 @@ użytkownika w rozmowie, które nazywa operację i host.
    stosu (Elasticsearch, Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie
    sprawdza.
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset (tabele,
-   które obcina, i indeks, na który wskazuje alias `products`, bo tylko ten reset usuwa), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 27,5 GB,
-   `server` 163,9 GB (`diskPeakGb` 149 GB to szacunek, nie pomiar: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól
+   które obcina, i indeks, na który wskazuje alias `products`, bo tylko ten reset usuwa), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB,
+   `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie pomiar: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól
    treści produktów” i „Przyrost od magazynów”). `seed` nie ma wymogu. Odczytem miejsca jest kubelet. `generate` odmawia też, gdy samo wolne miejsce węzła (bez tego, co zwalnia
    reset) jest poniżej 32 GB (`demoData.minFreeGb`): poniżej tego progu Job nie wystartuje (kod 74), a strażnik w Jobie
    zatrzymuje generator, gdy wolne miejsce spadnie poniżej niego w trakcie przebiegu.

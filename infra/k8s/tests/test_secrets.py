@@ -12,7 +12,8 @@ API = {
     "VARNISH_PURGE_SECRET", "STORE_REVALIDATE_SECRET", "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
     "PAYMENT_DEMO_CARD_WEBHOOK_SECRET", "REDIS_PASSWORD",
 }
-# The step of the accounts of the generator logs in to Keycloak as its administrator.
+# The step of the accounts of the generator and the command invoicing:forget-deleted-accounts of the CronJob order-expiry log in to
+# Keycloak as its administrator.
 DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD"}
 GARAGE_KEYS = {"GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY"}
 STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "STORE_REVALIDATE_SECRET", "REDIS_PASSWORD", "REDIS_CACHE_PASSWORD"}
@@ -37,6 +38,7 @@ KEYS = {
     ("store-checkout", "store-checkout"): STORE,
     ("varnish", "varnish"): {"VARNISH_PURGE_SECRET"},
     ("demo-data", "demo-data"): DEMO_DATA,
+    ("order-expiry", "order-expiry"): DEMO_DATA,
 }
 
 

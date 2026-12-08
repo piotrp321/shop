@@ -149,6 +149,38 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\Delivery\\UI\\#'
+    - name: Configuration_Domain
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Domain\\#'
+    - name: Configuration_Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Application\\#'
+    - name: Configuration_Infrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\Infrastructure\\#'
+    - name: Configuration_UI
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Configuration\\UI\\#'
+    - name: Invoicing_Domain
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Invoicing\\Domain\\#'
+    - name: Invoicing_Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Invoicing\\Application\\#'
+    - name: Invoicing_Infrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Invoicing\\Infrastructure\\#'
+    - name: Invoicing_UI
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Invoicing\\UI\\#'
     # A fake external system, not a domain of the shop (flat module, one layer): see the ruleset.
     - name: PaymentSimulator
       collectors:
@@ -391,6 +423,8 @@ deptrac:
       - Native
       - Ordering_Domain
       - Shared_Domain
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Invoicing.
+      - Shared_Application
       - Vendor
     Ordering_Infrastructure:
       - Native
@@ -498,6 +532,77 @@ deptrac:
       - Shared_Domain
       - Shared_Infrastructure
       # The panel's controllers read their body with RequiredKeysBody (Shared_UI), see CLAUDE.md.
+      - Shared_UI
+      - Vendor
+    # Invoicing (docs/features/invoicing/spec.md, "Architektura") issues the documents of the orders. Its Domain and
+    # Application know no other context; only its Infrastructure reads the order (GetOrderForInvoice), the settings
+    # (GetShopSettings) and the split of VAT (BreakDownGross) on query.bus and subscribes to the integration events of
+    # Ordering. No context depends on Invoicing.
+    Invoicing_Domain:
+      - Native
+      - Shared_Domain
+    Invoicing_Application:
+      - Native
+      - Invoicing_Domain
+      - Shared_Domain
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Ordering.
+      - Shared_Application
+      - Vendor
+    Invoicing_Infrastructure:
+      - Native
+      - Invoicing_Application
+      - Invoicing_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Vendor
+      - Ordering_Application
+      # QueryBusBillingRules catches the refusal of Ordering's ValidateBillingDetails (InvalidBillingDetails) to keep
+      # its field for the violation of the remembered billing details.
+      - Ordering_Domain
+      - Configuration_Application
+      - Pricing_Application
+      # InvoiceVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice. Only
+      # its Application layer, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
+    Invoicing_UI:
+      - Native
+      - Invoicing_Application
+      - Invoicing_Domain
+      # The remembered billing details of the account take the owner from AuthenticatedCustomer (the `sub` of the
+      # token), the security contract of Customer.
+      - Customer_Application
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Shared_UI
+      - Vendor
+      # The controller of the customer's documents takes the customer from AuthenticatedCustomer, the security contract
+      # of Customer, as Ordering_UI.
+      - Customer_Application
+    # Configuration (docs/features/invoicing/spec.md, "Configuration") depends on no other context, like Delivery. Invoicing
+    # reads the settings through its Application layer (GetShopSettings on query.bus); ConfigurationVoter decides on the
+    # staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
+    Configuration_Domain:
+      - Native
+      - Shared_Domain
+    Configuration_Application:
+      - Native
+      - Configuration_Domain
+      - Shared_Domain
+      - Vendor
+    Configuration_Infrastructure:
+      - Native
+      - Configuration_Application
+      - Configuration_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Vendor
+      - Backoffice_Application
+    Configuration_UI:
+      - Native
+      - Configuration_Application
+      - Configuration_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
       - Shared_UI
       - Vendor
     # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the

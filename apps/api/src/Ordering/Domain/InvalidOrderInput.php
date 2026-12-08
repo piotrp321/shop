@@ -104,7 +104,7 @@ final class InvalidOrderInput extends \DomainException implements InvalidInput
 
     public static function restockQuantity(): self
     {
-        return new self('Podaj liczbę sztuk od 0 do ilości z zamówienia.');
+        return new self('Podaj liczbę sztuk od 0 do zwróconej ilości.');
     }
 
     public static function restockVariant(): self

@@ -1615,6 +1615,345 @@
                 ]
             }
         },
+        "/api/v1/me/billing-details": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Remembered billing details of the customer",
+                "description": "The one set of billing details the account keeps: written by the last order of the customer with other billing details and by the account.",
+                "operationId": "getBillingDetails",
+                "responses": {
+                    "200": {
+                        "description": "The details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BillingDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The customer has no remembered billing details (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Set the remembered billing details of the customer",
+                "description": "Replaces the details by the rules of `billingDetails` of an order; an order placed before the change and processed after it does not undo it.",
+                "operationId": "changeBillingDetails",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BillingDetailsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The details as remembered.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BillingDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rule (problem details with `violations` at the keys).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Remove the remembered billing details of the customer",
+                "description": "Idempotent: a customer without details gets 204 too. Nothing personal is kept; an order placed before the removal and processed after it does not bring the details back.",
+                "operationId": "removeBillingDetails",
+                "responses": {
+                    "204": {
+                        "description": "Removed."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/orders/{orderId}/invoices": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "Invoices of an order of the customer",
+                "description": "The invoices and corrections of an order of the customer of the token, oldest first. An order without documents, an order of another customer or of a guest, an unknown order and an id that is no UUID all give an empty list.",
+                "operationId": "listCustomerOrderInvoices",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Id of the order.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The documents. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CustomerInvoice"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/invoices/{invoiceId}/pdf": {
+            "get": {
+                "tags": [
+                    "Invoicing"
+                ],
+                "summary": "The PDF of a document of the customer",
+                "description": "The PDF of an invoice or a correction of an order of the customer of the token, as an attachment named after its number (FV-1-12-2026.pdf). Rate limited per account.",
+                "operationId": "getCustomerInvoicePdf",
+                "parameters": [
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "Id of the document.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF.",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment; filename=<number>.pdf",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such document of the customer: unknown, an id that is no UUID, a document of another customer or of a guest (problem details, one text for every case).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many downloads of the customer (by the account): the rate limit of the PDFs. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt.",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
         "/api/v1/me/orders": {
             "get": {
                 "tags": [
@@ -3970,6 +4309,59 @@
                     "returned"
                 ]
             },
+            "CustomerInvoice": {
+                "description": "An invoice or a correction of an order of the customer (docs/features/invoicing/spec.md, F13). Amounts in grosze.",
+                "required": [
+                    "invoiceId",
+                    "kind",
+                    "number",
+                    "issuedAt",
+                    "totalGross",
+                    "currency",
+                    "correctedInvoiceId"
+                ],
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "invoice",
+                            "correction"
+                        ]
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "FV/1/12/2026"
+                    },
+                    "issuedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-02T09:00:00+00:00"
+                    },
+                    "totalGross": {
+                        "description": "The gross of the document; negative for a correction of a return.",
+                        "type": "integer",
+                        "example": 12300
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "correctedInvoiceId": {
+                        "description": "The invoice a correction corrects; null for an invoice.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
             "CustomerOrderList": {
                 "description": "A page of the order history of the customer.",
                 "required": [
@@ -4051,6 +4443,68 @@
                 },
                 "type": "object"
             },
+            "CustomerOrderLine": {
+                "description": "A line of an order in the history of its customer, the properties of OrderLine and the returned pieces.",
+                "required": [
+                    "variantId",
+                    "productName",
+                    "variantLabel",
+                    "quantity",
+                    "unitGross",
+                    "grossBeforeDiscount",
+                    "discountGross",
+                    "lineGross",
+                    "returnedQuantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "productName": {
+                        "type": "string",
+                        "example": "Buty szosowe Tarvik Asfalt 200"
+                    },
+                    "variantLabel": {
+                        "description": "The values of the variant joined with \", \"; empty for the default variant of a product without variant axes.",
+                        "type": "string",
+                        "example": "czarne, 42"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1
+                    },
+                    "unitGross": {
+                        "description": "Gross price of one unit in grosze (the effective price, with a promotion if any).",
+                        "type": "integer",
+                        "example": 19999
+                    },
+                    "grossBeforeDiscount": {
+                        "description": "Unit gross price \u00d7 quantity, in grosze, before the discount of the code.",
+                        "type": "integer",
+                        "example": 39998
+                    },
+                    "discountGross": {
+                        "description": "The share of the line in the discount of the code, in grosze; 0 without a code.",
+                        "type": "integer",
+                        "example": 4000,
+                        "minimum": 0
+                    },
+                    "lineGross": {
+                        "description": "The value of the line after the discount (`grossBeforeDiscount` \u2212 `discountGross`), in grosze.",
+                        "type": "integer",
+                        "example": 35998
+                    },
+                    "returnedQuantity": {
+                        "description": "The pieces of the line that came back with the return (0 for none); null for an order not returned.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
             "CustomerOrder": {
                 "description": "An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment.",
                 "required": [
@@ -4090,7 +4544,7 @@
                     "lines": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/OrderLine"
+                            "$ref": "#/components/schemas/CustomerOrderLine"
                         }
                     },
                     "discount": {
@@ -4574,6 +5028,67 @@
                 },
                 "type": "object"
             },
+            "BillingDetailsRequest": {
+                "description": "Billing details to remember: a company with a NIP or a person without one, in Poland.",
+                "required": [
+                    "type",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "A company (with a NIP) or a person (without one).",
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "company",
+                            "person"
+                        ]
+                    },
+                    "name": {
+                        "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 200
+                    },
+                    "nip": {
+                        "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                        "type": "string",
+                        "example": "526-025-02-74",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "street": {
+                        "description": "Street and number, 1 to 100 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100
+                    },
+                    "postalCode": {
+                        "description": "Polish postal code NN-NNN.",
+                        "type": "string",
+                        "example": "00-950",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "city": {
+                        "description": "City in Poland, 1 to 60 characters once trimmed by the rule of texts.",
+                        "type": "string",
+                        "example": "Warszawa",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 60
+                    }
+                },
+                "type": "object"
+            },
             "PlaceCustomerOrderRequest": {
                 "description": "The contact and the address of an order of the cart of the customer, the total and the lines the customer saw, the delivery method chosen and the discount code applied.",
                 "required": [
@@ -4659,6 +5174,58 @@
                         "nullable": true,
                         "default": null,
                         "maxLength": 64
+                    },
+                    "billingDetails": {
+                        "description": "Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.",
+                        "required": [
+                            "type",
+                            "name",
+                            "street",
+                            "postalCode",
+                            "city"
+                        ],
+                        "properties": {
+                            "type": {
+                                "description": "A company (with a NIP) or a person (without one).",
+                                "type": "string",
+                                "enum": [
+                                    "company",
+                                    "person"
+                                ]
+                            },
+                            "name": {
+                                "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                                "type": "string",
+                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "maxLength": 200
+                            },
+                            "nip": {
+                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "type": "string",
+                                "example": "526-025-02-74",
+                                "nullable": true
+                            },
+                            "street": {
+                                "description": "Street and number, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "ul. D\u0142uga 5/3",
+                                "maxLength": 100
+                            },
+                            "postalCode": {
+                                "description": "Polish postal code NN-NNN, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "00-950"
+                            },
+                            "city": {
+                                "description": "City in Poland, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "Warszawa",
+                                "maxLength": 60
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -4780,6 +5347,58 @@
                         "nullable": true,
                         "default": null,
                         "maxLength": 64
+                    },
+                    "billingDetails": {
+                        "description": "Other details for the invoice than the contact and the shipping address (docs/features/invoicing/spec.md, D2), optional: a missing key or `null` is none, and the invoice names the contact and the address as a person. Each invalid field is a violation at `billingDetails.<field>`; a value that is no object is one at `billingDetails`. Part of the request fingerprint only when given.",
+                        "required": [
+                            "type",
+                            "name",
+                            "street",
+                            "postalCode",
+                            "city"
+                        ],
+                        "properties": {
+                            "type": {
+                                "description": "A company (with a NIP) or a person (without one).",
+                                "type": "string",
+                                "enum": [
+                                    "company",
+                                    "person"
+                                ]
+                            },
+                            "name": {
+                                "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
+                                "type": "string",
+                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "maxLength": 200
+                            },
+                            "nip": {
+                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "type": "string",
+                                "example": "526-025-02-74",
+                                "nullable": true
+                            },
+                            "street": {
+                                "description": "Street and number, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "ul. D\u0142uga 5/3",
+                                "maxLength": 100
+                            },
+                            "postalCode": {
+                                "description": "Polish postal code NN-NNN, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "00-950"
+                            },
+                            "city": {
+                                "description": "City in Poland, by the rules of the shipping address.",
+                                "type": "string",
+                                "example": "Warszawa",
+                                "maxLength": 60
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -5069,6 +5688,56 @@
                     }
                 },
                 "type": "object"
+            },
+            "BillingDetailsResponse": {
+                "description": "The remembered billing details of the customer, which the checkout fills its other billing details with.",
+                "required": [
+                    "type",
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "example": "company",
+                        "enum": [
+                            "company",
+                            "person"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o."
+                    },
+                    "nip": {
+                        "description": "Ten digits for a company, null for a person.",
+                        "type": "string",
+                        "example": "5260250274",
+                        "nullable": true
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "country": {
+                        "description": "Always PL.",
+                        "type": "string",
+                        "example": "PL"
+                    }
+                },
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -5092,6 +5761,10 @@
         {
             "name": "Customer",
             "description": "Customer"
+        },
+        {
+            "name": "Invoicing",
+            "description": "Invoicing"
         },
         {
             "name": "Ordering",

@@ -53,6 +53,21 @@ final class CustomerOrderEndpointTest extends WebTestCase
         self::assertSame([], CartFixture::lines($this->connection, $cart));
     }
 
+    /**
+     * A person as the buyer of the invoice (docs/features/invoicing/spec.md, F1): no NIP.
+     */
+    public function testACustomerGivesBillingDetailsOfAPerson(): void
+    {
+        $shoes = $this->variant(12_300, 10);
+        CartFixture::cart($this->connection, customerId: TestTokenFactory::CUSTOMER_ID, lines: [[$shoes, 1]]);
+        $billing = ['type' => 'person', 'name' => 'Ewa Wiśniewska', 'nip' => null, 'street' => 'Polna 2', 'postalCode' => '31-000', 'city' => 'Kraków'];
+
+        $order = $this->place(self::PATH, [...self::details(12_300, [[$shoes, 1]]), 'billingDetails' => $billing], token: TestTokenFactory::customer());
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertEquals($billing, $this->storedBillingDetails($order['orderId']));
+    }
+
     public function testARepeatAnswers200WithTheSameOrderAndNoSecondReservation(): void
     {
         $shoes = $this->variant(12_300, 10);

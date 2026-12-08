@@ -88,7 +88,7 @@ w innej kolejności, niż powstały:
   `tax_reconciliation` w `RefreshProductOnPriceChange`, potwierdzane przez `ack()` we wsadzie).
 - Nieistniejący już obiekt (wariant nieznany Catalogowi) to wiadomość obsłużona, nie błąd.
 - Jednorazowy skutek zewnętrzny (e-mail) zajmuj warunkowym zapisem z lease przed wysłaniem
-  (`NotificationSender::sendOnce`, `DbalOrderNotifications`); deduplikację webhooka robi
+  (`OnceSender` i `DbalNotificationLedger` w Shared); deduplikację webhooka robi
   `INSERT … ON CONFLICT DO NOTHING` (skill `persistence`, lista wyjątków).
 
 ## Wzorzec łańcucha partii (transport `jobs`)

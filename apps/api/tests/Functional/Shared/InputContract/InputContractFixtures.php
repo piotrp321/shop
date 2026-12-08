@@ -13,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
@@ -29,6 +30,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
+use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\InMemory\InMemoryStaffDirectory;
@@ -94,6 +96,7 @@ final readonly class InputContractFixtures
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
+            'invoice' => $this->invoice(),
             'searchedCustomer' => $this->searchedCustomer(),
             'staffDirectory' => $this->staffDirectory(),
             'searchedStaff' => $this->searchedStaff(),
@@ -401,6 +404,23 @@ final readonly class InputContractFixtures
         );
 
         return ['customerId' => $customerId, 'customerName' => $name];
+    }
+
+    /**
+     * The invoice of a shipped order of a person (version 1), what the panel corrects the buyer of.
+     *
+     * @return array{invoiceId: string, orderId: string}
+     */
+    private function invoice(): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $orderId = InvoicingFixture::shippedOrder($connection);
+        $this->dispatch(new IssueInvoiceForOrder($orderId));
+        $invoiceId = InvoicingFixture::invoices($connection, $orderId)[0]['id'];
+        \assert(\is_string($invoiceId));
+        $this->entityManager->clear();
+
+        return ['invoiceId' => $invoiceId, 'orderId' => $orderId];
     }
 
     /**
