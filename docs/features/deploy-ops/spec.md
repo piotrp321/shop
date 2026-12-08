@@ -52,8 +52,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
   Fale: `prometheus-crds` −3, `sealed-secrets` −2, `secrets` −1, `shop` 0, `monitoring` 1. Chart 4.x instaluje Alloy
   Operator (Deployment i CRD `collectors.grafana.com`), a kolektor jest zasobem `kind: Alloy`; operator tworzy z niego
-  Deployment Alloy (`presets: [deployment]`), więc nie ma go w renderze. Funkcje: `clusterMetrics` (kube-state-metrics,
-  kubelet, cAdvisor), `hostMetrics` (node-exporter, `linuxHosts`), `clusterEvents`, logi podów wszystkich przestrzeni (`podLogsViaKubernetesApi`). Cele
+  DaemonSet Alloy `monitoring-alloy` (`presets: [daemonset, clustered, filesystem-log-reader]`, jeden pod na jedynym węźle; klastrowany, bo chart wymaga klastrowania dla DaemonSetu z `clusterMetrics`), więc nie ma go w renderze. Funkcje: `clusterMetrics` (kube-state-metrics,
+  kubelet, cAdvisor), `hostMetrics` (node-exporter, `linuxHosts`), `clusterEvents`, logi podów wszystkich przestrzeni (`podLogsViaKubernetesApi`), logi systemowe węzła z journala (`nodeLogs`, O7). Cele
   `prometheus` (`grafana-metrics`) i `loki` (`grafana-logs`) w Grafana Cloud mają adresy i identyfikatory instancji
   w `valuesObject` manifestu `monitoring` (nie w wartościach `prod` chartu `shop`). Trzeci cel, `grafana-alerting`
   (typ `prometheus`), służy tylko regułom alertów (O6): `rules.enabled` z adresem API importu reguł Grafany stosu
@@ -66,9 +66,9 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   - Alloy Operator działa tylko w przestrzeni `monitoring` (`ownNamespaceOnly: true`, `rbac.create: false`): bez ClusterRoli,
     z jedną Role w `monitoring` i bez uprawnień do obiektów RBAC; nie czyta ani nie zmienia sekretów żadnej innej przestrzeni.
     Role: zasób `Alloy` bez tworzenia i usuwania (zakłada go Argo CD; operator czyta go, zmienia, ustawia finalizer i status),
-    Deployment, konto usługi i Service, które robi z niego chart Alloy (tworzenie dowolnych, zmiana i usuwanie tylko obiektów
+    DaemonSet, konto usługi i Service, które robi z niego chart Alloy (tworzenie dowolnych, zmiana i usuwanie tylko obiektów
     `monitoring-alloy` przez `resourceNames`, więc nie podmieni obrazu kube-state-metrics, node-exportera ani swojego), sekrety
-    z wydaniami Helm, dzierżawa lidera i zdarzenia; bez DaemonSetów, StatefulSetów, ConfigMap i podów;
+    z wydaniami Helm, dzierżawa lidera i zdarzenia; DaemonSet tylko o nazwie `monitoring-alloy`, bez StatefulSetów, ConfigMap i podów;
   - polityki dopuszczania (`ValidatingAdmissionPolicy` z powiązaniem na przestrzeń `monitoring` przez etykietę
     `kubernetes.io/metadata.name`, którą nadaje serwer API; `validationActions: [Deny]`, `failurePolicy: Fail`; fala −1
     w aplikacji, więc powstają przed operatorem i podami) obowiązują każdego, także Argo CD i administratora:
@@ -77,10 +77,10 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     wolumenem `hostPath`, `hostPort`, kontenerem `privileged` albo dodaną capability spoza listy profilu baseline Pod
     Security Standards, a także z `priorityClassName` zaczynającym się od `system-` (`system-cluster-critical`
     i `system-node-critical` są dozwolone w każdej przestrzeni i wywłaszczałyby pody sklepu; bez wyjątku, node-exporter
-    ich nie używa). Wyjątek od dostępu do hosta ma tylko node-exporter: DaemonSet `monitoring-node-exporter`, jeśli nie zmienia go konto
-    usługi z `monitoring`, i jego pody, jeśli tworzy je kontroler DaemonSetów (w k3s własne konto
+    ich nie używa). Wyjątki od dostępu do hosta mają dwa DaemonSety: `monitoring-node-exporter`, jeśli nie zmienia go konto
+    usługi z `monitoring`, i kolektor `monitoring-alloy` (DaemonSet tworzony przez operator, z jednym wolumenem `hostPath` `/var/log` tylko do odczytu, `logsOnly`), a pody obu, jeśli tworzy je kontroler DaemonSetów (w k3s własne konto
     `system:serviceaccount:kube-system:daemon-set-controller`, którym nikt w `monitoring` nie działa) z `ownerReference`
-    na ten DaemonSet; etykiety nie są wyróżnikiem. Zmiana poda bez zmiany `spec` (metadane) przechodzi.
+    na ten DaemonSet (kolektora: na `monitoring-alloy`); etykiety nie są wyróżnikiem. Zmiana poda bez zmiany `spec` (metadane) przechodzi.
     `monitoring-cluster-ip-services` odrzuca przy tworzeniu i zmianie Service typu innego niż `ClusterIP` (`NodePort`,
     `LoadBalancer` przez ServiceLB k3s otwierają port węzła z pominięciem ufw i zakazu `hostPort`; `ExternalName`) oraz
     Service z `externalIPs` (przejęcie ruchu podów klastra do tych adresów, CVE-2020-8554); wszystkie Service chartów
@@ -225,7 +225,7 @@ Alloy (monitoring)   logi podów i zdarzenia (maskowane), metryki, PrometheusRul
   sekrety, przywrócony RBAC chartu operatora (ClusterRole), Role operatora ze zmianą obiektów RBAC, operator obserwujący cały
   klaster, zasób `Alloy` z własnym RBAC, usunięcie polityki dostępu do hosta albo powiązania polityki tokenów, polityka tylko
   ostrzegająca (`Warn`) albo przepuszczająca przy błędzie (`Ignore`), polityki w fali workloadów, wyjątek node-exportera po
-  etykietach, Role operatora z DaemonSetami albo ze zmianą Deploymentu kube-state-metrics, ClusterRole Alloy z `nodes/proxy`,
+  etykietach, Role operatora z Deploymentami albo ze zmianą DaemonSetu node-exportera, ClusterRole Alloy z `nodes/proxy`,
   sekret `grafana-cloud` dla grupy kont usług, usunięcie polityki Service, polityka Service dopuszczająca `NodePort`
   albo bez sprawdzenia `externalIPs`, polityka podów bez sprawdzenia klasy priorytetu, zdarzenia klastra bez etapów maskowania, zbierany Mailpit, wersja chartu
   `k8s-monitoring` bez przypiętego sha256 albo z innym, etapy, które Alloy odrzuca.
@@ -234,9 +234,9 @@ Alloy (monitoring)   logi podów i zdarzenia (maskowane), metryki, PrometheusRul
   zamaskowaną linię poda w `shop`, zdarzenie klastra i metryki kube-state-metrics, node-exportera, kubeleta i cAdvisora, logi
   bez `forbidden`; `kubectl auth can-i` dla kont usług operatora, Alloy, kube-state-metrics i node-exportera potwierdza RBAC
   z O5 (brak sekretów `shop` i `kube-system`, `bind`, `escalate`, `impersonate`, `exec`, `attach`, `portforward`, kontenerów
-  efemerycznych i tokenów kont w `shop` i `kube-system`, `nodes/proxy`; Alloy czyta `grafana-cloud`; operator bez DaemonSetów,
+  efemerycznych i tokenów kont w `shop` i `kube-system`, `nodes/proxy`; Alloy czyta `grafana-cloud`; operator bez
   StatefulSetów, podów i tworzenia zasobów `Alloy`, zmienia tylko obiekty `monitoring-alloy`). Polityki dopuszczania:
-  żądania `--dry-run=server` jako konto operatora (Deployment z `hostPath` `/`, `hostNetwork`, `hostPID`, `hostIPC`,
+  żądania `--dry-run=server` jako konto operatora (DaemonSet z `hostPath` `/`, `hostNetwork`, `hostPID`, `hostIPC`,
   `hostPort`, `privileged`, dodaną capability, uprzywilejowanym kontenerem init, klasą priorytetu `system-cluster-critical`
   albo `system-node-critical`, etykietami node-exportera, szablonem z `ownerReference` na jego DaemonSet; Service `NodePort`,
   `LoadBalancer`, `ExternalName` i `ClusterIP` z `externalIPs`, zmiana Service `monitoring-alloy` na `NodePort` albo
@@ -263,11 +263,11 @@ i restartuje usługę tylko wtedy, gdy plik się zmienił.
   zajętości dysku usuwa je do 65%.
 - **Logi kontenerów:** ten sam drop-in: rotacja po 50 MiB, zostają 2 pliki (do 100 MiB na kontener).
 - **Logi systemowe (journald):** `SystemMaxUse=200M`, `MaxRetentionSec=7day` (`/etc/systemd/journald.conf.d/shop.conf`).
-- **Logi systemowe w Grafana Cloud:** dziennik systemowy (journal) nie jest wysyłany; decyzja otwarta. Natywne `nodeLogs`
-  chartu 4.6.0 wymaga, żeby Alloy montował `/var/log`, gdy ścieżka journala to `/var/log/journal` (walidacja chartu).
-  Wyjątek w `monitoring-no-host-access` obejmowałby wtedy cały `/var/log`, a nie tylko katalogi journald. Maskowanie
-  nie stoi na przeszkodzie: etapy są na destynacji `grafana-logs`, więc obejmują także logi journala. Retencja logów
-  w Grafana Cloud to 14 dni (plan darmowy).
+- **Logi systemowe w Grafana Cloud:** journal węzła (`nodeLogs`, chart 4.6.0) idzie przez destynację `grafana-logs`, więc
+  ma te same etapy maskowania co logi podów. Wysyłane są wpisy o priorytecie 0–5 (błąd i gorsze) wszystkich jednostek oraz
+  priorytet 6 (info) z `k3s`, `ssh`, `sshd` i `sudo`; debug (7) zostaje w journalu. Kolektor jest DaemonSetem z `/var/log`
+  montowanym tylko do odczytu (wymóg walidacji chartu: `filesystem-log-reader`); wyjątek w `monitoring-no-host-access` obejmuje
+  ten jeden wolumen w DaemonSecie `monitoring-alloy` (O5). Retencja logów w Grafana Cloud to 14 dni (plan darmowy).
 - **Joby CronJob** (`queue-check`, `order-expiry`, `rate-limit-check`, `sitemap-generate`, `cart-purge-expired`,
   `transfers-purge`, `reindex`, `load`): TTL 24 h od zakończenia, `values.yaml` `jobs.cronJobTtlSecondsAfterFinished`.
   Natywny TTL nie rozróżnia udanych i nieudanych, więc obu jest 24 h (historia CronJoba: 1 udany, 3 nieudane). Joby tworzone

@@ -311,6 +311,20 @@ spec:
         clusterEvents:
           enabled: true
           destinations: [grafana-logs]
+        # The journal of the node (docs/features/deploy-ops/spec.md, O7; the drop-in of journald caps it at 200 MB). Kernel lines have
+        # no unit, so the rule is by priority: every unit keeps emergency to notice (0 to 5), and k3s, ssh, sshd and sudo keep their
+        # info lines (6) too. Debug (7) is not shipped. The stages of the destination grafana-logs mask these lines as well.
+        # (the rule keeps priority 0 to 5 of every unit: emergency to notice; the other 6 only for those four units)
+        nodeLogs:
+          enabled: true
+          destinations: [grafana-logs]
+          extraDiscoveryRules: |
+            rule {
+              source_labels = ["__journal__systemd_unit", "__journal_priority", "__journal_syslog_identifier"]
+              separator     = ";"
+              regex         = "(?:(?:k3s|ssh|sshd)\\.service;[0-6];.*|.*;[0-5];.*|.*;[0-6];sudo)"
+              action        = "keep"
+            }
         telemetryServices:
           kube-state-metrics:
             deploy: true
@@ -326,7 +340,10 @@ spec:
               limits: {cpu: 250m, memory: 128Mi}
         collectors:
           alloy:
-            presets: [deployment]
+            # A DaemonSet (nodeLogs needs one; the cluster is one node, so it is one pod), clustered because the chart requires clustering
+            # on a DaemonSet that serves the cluster-wide features (clusterMetrics). /var/log is mounted read-only (filesystem-log-reader):
+            # the policy monitoring-no-host-access allows that one hostPath and nothing else.
+            presets: [daemonset, clustered, filesystem-log-reader]
             # The image the chart expects (its pinnedImageTag), so that what runs is what the test of the masking ran: without it
             # the operator picks the Alloy of its own chart.
             image:
@@ -705,6 +722,8 @@ spec:
           # which nobody in monitoring can act as) for the DaemonSet monitoring-node-exporter, which no service account of monitoring
           # may make or change. Labels are no proof. The templates of the workloads are checked too, so that a refusal comes at once
           # to whoever makes the workload. The wave -1 puts the policies before everything else of the application.
+          # The collector of the node logs (the DaemonSet monitoring-alloy, made by the operator, and its pods made by the controller of
+          # DaemonSets) may have one hostPath, /var/log, and every mount of it read-only (alloyLogs); nothing else of the host.
           - apiVersion: admissionregistration.k8s.io/v1
             kind: ValidatingAdmissionPolicy
             metadata:
@@ -763,11 +782,30 @@ spec:
                       && request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'
                       && has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.kind == 'DaemonSet'
                         && o.name == 'monitoring-node-exporter' && has(o.controller) && o.controller)
+                # The hostPath of the collector of the node logs: /var/log and nothing else of the host, read-only in every container.
+                - name: podVolumes
+                  expression: "has(variables.podSpec.volumes) ? variables.podSpec.volumes : []"
+                - name: hostPathVolumes
+                  expression: variables.podVolumes.filter(v, has(v.hostPath)).map(v, v.name)
+                - name: logsOnly
+                  expression: >-
+                    variables.hostAccess == ['hostPath']
+                    && variables.podVolumes.filter(v, has(v.hostPath)).all(v, v.hostPath.path == '/var/log')
+                    && variables.containers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m,
+                      !(m.name in variables.hostPathVolumes) || (has(m.readOnly) && m.readOnly)))
+                - name: alloyLogs
+                  expression: >-
+                    variables.logsOnly && (
+                      (request.kind.kind == 'DaemonSet' && object.metadata.name == 'monitoring-alloy'
+                        && request.userInfo.username == 'system:serviceaccount:monitoring:monitoring-alloy-operator')
+                      || (request.kind.kind == 'Pod' && request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'
+                        && has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.kind == 'DaemonSet'
+                          && o.name == 'monitoring-alloy' && has(o.controller) && o.controller)))
                 # A change of a pod that leaves its spec as it was (its metadata: a finalizer, an owner, an annotation) adds nothing.
                 - name: specUnchanged
                   expression: request.operation == 'UPDATE' && request.kind.kind == 'Pod' && object.spec == oldObject.spec
               validations:
-                - expression: variables.hostAccess.size() == 0 || variables.nodeExporter || variables.specUnchanged
+                - expression: variables.hostAccess.size() == 0 || variables.nodeExporter || variables.alloyLogs || variables.specUnchanged
                   reason: Forbidden
                   messageExpression: >-
                     request.kind.kind + ' asks for access to the host (' + variables.hostAccess.join(', ') + '): in the
@@ -869,11 +907,11 @@ spec:
                   matchLabels:
                     kubernetes.io/metadata.name: monitoring
           # The operator, in the namespace monitoring only. It reads its Alloy resource (Argo CD makes it), keeps its finalizer and
-          # status, and makes of it through the Alloy chart (presets: deployment) a Deployment, its service account and its Service,
+          # status, and makes of it through the Alloy chart (presets: daemonset) a DaemonSet, its service account and its Service,
           # all named like the resource (monitoring-alloy); it keeps its Helm releases in Secrets (their names change with each
           # release), its leader election and its events. It may create more objects of those kinds (create takes no resourceNames),
-          # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. No DaemonSet,
-          # StatefulSet, ConfigMap or pod. The namespace monitoring has no Secret of the shop.
+          # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. A DaemonSet only of its
+          # name (the collector), no StatefulSet, ConfigMap or pod. The namespace monitoring has no Secret of the shop.
           - apiVersion: rbac.authorization.k8s.io/v1
             kind: Role
             metadata:
@@ -900,10 +938,10 @@ spec:
                 resourceNames: [monitoring-alloy]
                 verbs: [update, patch, delete]
               - apiGroups: [apps]
-                resources: [deployments]
+                resources: [daemonsets]
                 verbs: [get, list, watch, create]
               - apiGroups: [apps]
-                resources: [deployments]
+                resources: [daemonsets]
                 resourceNames: [monitoring-alloy]
                 verbs: [update, patch, delete]
               - apiGroups: [coordination.k8s.io]

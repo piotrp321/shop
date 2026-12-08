@@ -19,14 +19,14 @@
 # CRDs of prometheus-operator-crds and the chart k8s-monitoring from the archives that scripts/monitoring-render.sh downloads and
 # checks (sha256), installed with the valuesObject of the manifest and one overlay: the addresses of the destinations, pointed at
 # the receiver (never the RBAC). Then it waits for the operator and for the Alloy it makes. The admission policies: requests made
-# with --dry-run=server, as the service account of the operator (Deployments with hostPath /, hostNetwork, hostPID, hostIPC,
+# with --dry-run=server, as the service account of the operator (DaemonSets with hostPath /, hostNetwork, hostPID, hostIPC,
 # hostPort, privileged, an added capability, a privileged init container, a priority class of the system, the labels of
 # node-exporter, a template with an ownerReference to its DaemonSet; Services of the types NodePort, LoadBalancer, ExternalName and
 # a ClusterIP with externalIPs, the Service of its Alloy changed to them; a Secret with a token of a service account) and as the
 # administrator of the cluster (pods with the labels or a forged ownerReference of node-exporter, the other kinds of workloads, an
 # ephemeral or another image in the pod of node-exporter, a pod and a CronJob with a priority class of the system, Services that
 # are not a ClusterIP or have externalIPs, the Service of kube-state-metrics changed to a LoadBalancer) are refused by the policy
-# (its name in the error, not RBAC), while a plain Deployment, a ClusterIP and a headless Service of the operator, a plain
+# (its name in the error, not RBAC), while a plain DaemonSet, a ClusterIP and a headless Service of the operator, a plain
 # ephemeral container, an Opaque Secret and, in shop, a pod with hostPath, a pod with system-cluster-critical and a NodePort
 # Service are not; then every pod of monitoring is deleted and must come back
 # ready under the policies (node-exporter among them). Then the receiver must get the line of the pod masked ([REDACTED], neither
@@ -36,8 +36,8 @@
 # Last, kubectl auth can-i for the service accounts of the operator, Alloy, kube-state-metrics and node-exporter: no Secret of shop
 # or kube-system, no bind, escalate or impersonate, no change of RBAC objects, no pod in shop, no exec, attach, port-forward,
 # ephemeral container or token of a service account in shop and kube-system, no proxy of a node; Alloy reads only the Secret
-# grafana-cloud; the operator works in monitoring, makes Deployments but no DaemonSet, StatefulSet, pod or Alloy resource, and
-# changes only the objects of its Alloy. Every mismatch is listed and fails the test. The time of each phase is
+# grafana-cloud; the operator works in monitoring, makes the DaemonSet of its Alloy but no other DaemonSet, StatefulSet, Deployment,
+# pod or Alloy resource, and changes only the objects of its Alloy. Every mismatch is listed and fails the test. The time of each phase is
 # printed; the cluster and the receiver are deleted on every exit. Needs only Docker (and the network for the images and, once, the charts).
 #
 # The tools run in containers on the Docker network of the cluster (scripts/tools.sh); the cluster is called
@@ -108,11 +108,14 @@ dump_state() {
   kubectl get pods -A -o wide >&2 || true
   echo "monitoring-smoke: the refusals of the admission policies in monitoring:" >&2
   mkc get events -o custom-columns=OBJECT:.involvedObject.name,MESSAGE:.message 2>&1 | grep -i 'denied' | tail -n 10 >&2 || true
-  for target in deployment/monitoring-alloy-operator deployment/monitoring-alloy; do
+  for target in deployment/monitoring-alloy-operator daemonset/monitoring-alloy; do
     echo "monitoring-smoke: the end of the log of $target:" >&2
     mkc logs "$target" --all-containers --tail=30 >&2 2>&1 || true
   done
 }
+
+# workload_of <name>: the workload of monitoring with that name (the collector is a DaemonSet, the rest are Deployments).
+workload_of() { if [ "$1" = monitoring-alloy ]; then echo "daemonset/$1"; else echo "deployment/$1"; fi; }
 
 # wait_for <description> <command...>: runs the command every 5 s until it succeeds, at most MONITORING_SMOKE_TIMEOUT seconds.
 wait_for() {
@@ -275,7 +278,7 @@ helm_cluster install "$release" "/cache/charts/$monitoring_archive.tgz" --namesp
 
 log "the operator and the Alloy it makes"
 wait_for "the operator is ready" ready monitoring-alloy-operator
-wait_for "the Deployment monitoring-alloy is ready" ready monitoring-alloy
+wait_for "the DaemonSet monitoring-alloy is ready" daemon_set_ready monitoring-alloy
 
 failures=0
 fail() { echo "monitoring-smoke: FAIL $1" >&2; failures=$((failures + 1)); }
@@ -372,33 +375,33 @@ if mkc get validatingadmissionpolicy "$service_policy" > /dev/null 2>&1; then
 else
   fail "there is no ValidatingAdmissionPolicy $service_policy"
 fi
-# What the operator makes (a Deployment) and could make otherwise (a Secret).
-try_workload allowed operator monitoring "a plain Deployment" \
-  Deployment plain "$plain"
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostPath /" \
-  Deployment on-root "$on_root"
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostNetwork" \
-  Deployment host-network '{"hostNetwork":true,"containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostPID" \
-  Deployment host-pid '{"hostPID":true,"containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostIPC" \
-  Deployment host-ipc '{"hostIPC":true,"containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with a hostPort" \
-  Deployment host-port '{"containers":[{"name":"c","image":"busybox","ports":[{"containerPort":80,"hostPort":80}]}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a privileged Deployment" \
-  Deployment privileged '{"containers":[{"name":"c","image":"busybox","securityContext":{"privileged":true}}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with the capability SYS_ADMIN" \
-  Deployment sys-admin '{"containers":[{"name":"c","image":"busybox","securityContext":{"capabilities":{"add":["SYS_ADMIN"]}}}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with a privileged init container" \
-  Deployment privileged-init '{"initContainers":[{"name":"i","image":"busybox","securityContext":{"privileged":true}}],"containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with the priority class system-cluster-critical" \
-  Deployment cluster-critical '{"priorityClassName":"system-cluster-critical","containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with the priority class system-node-critical" \
-  Deployment node-critical '{"priorityClassName":"system-node-critical","containers":[{"name":"c","image":"busybox"}]}'
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostPath / and the labels of node-exporter" \
-  Deployment like-node-exporter "$on_root" "$node_exporter_labels"
-try_workload "refused-by-$host_policy" operator monitoring "a Deployment with hostPath / and a template owned by the DaemonSet of node-exporter" \
-  Deployment owned-by-node-exporter "$on_root" '{"smoke":"owned"}' "$forged_owner"
+# What the operator makes (a DaemonSet) and could make otherwise (a Secret).
+try_workload allowed operator monitoring "a plain DaemonSet" \
+  DaemonSet plain "$plain"
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostPath /" \
+  DaemonSet on-root "$on_root"
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostNetwork" \
+  DaemonSet host-network '{"hostNetwork":true,"containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostPID" \
+  DaemonSet host-pid '{"hostPID":true,"containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostIPC" \
+  DaemonSet host-ipc '{"hostIPC":true,"containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with a hostPort" \
+  DaemonSet host-port '{"containers":[{"name":"c","image":"busybox","ports":[{"containerPort":80,"hostPort":80}]}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a privileged DaemonSet" \
+  DaemonSet privileged '{"containers":[{"name":"c","image":"busybox","securityContext":{"privileged":true}}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with the capability SYS_ADMIN" \
+  DaemonSet sys-admin '{"containers":[{"name":"c","image":"busybox","securityContext":{"capabilities":{"add":["SYS_ADMIN"]}}}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with a privileged init container" \
+  DaemonSet privileged-init '{"initContainers":[{"name":"i","image":"busybox","securityContext":{"privileged":true}}],"containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with the priority class system-cluster-critical" \
+  DaemonSet cluster-critical '{"priorityClassName":"system-cluster-critical","containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with the priority class system-node-critical" \
+  DaemonSet node-critical '{"priorityClassName":"system-node-critical","containers":[{"name":"c","image":"busybox"}]}'
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostPath / and the labels of node-exporter" \
+  DaemonSet like-node-exporter "$on_root" "$node_exporter_labels"
+try_workload "refused-by-$host_policy" operator monitoring "a DaemonSet with hostPath / and a template owned by the DaemonSet of node-exporter" \
+  DaemonSet owned-by-node-exporter "$on_root" '{"smoke":"owned"}' "$forged_owner"
 admission "refused-by-$token_policy" operator monitoring "a Secret with a token of the service account monitoring-alloy" <<'YAML'
 apiVersion: v1
 kind: Secret
@@ -482,14 +485,15 @@ log "every pod of monitoring again, made under the policies"
 logs_before="$KUBE_DIR/logs-before"
 mkdir -p "$logs_before"
 for target in monitoring-alloy-operator monitoring-alloy monitoring-kube-state-metrics; do
-  mkc logs "deployment/$target" --all-containers > "$logs_before/$target.log" 2>&1 || true
+  mkc logs "$(workload_of "$target")" --all-containers > "$logs_before/$target.log" 2>&1 || true
 done
 mkc delete pods --all --wait=true > /dev/null
 metrics_since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 wait_for "the DaemonSet monitoring-node-exporter is ready" daemon_set_ready monitoring-node-exporter
-for deployment in monitoring-alloy-operator monitoring-kube-state-metrics monitoring-alloy; do
+for deployment in monitoring-alloy-operator monitoring-kube-state-metrics; do
   wait_for "the Deployment $deployment is ready" ready "$deployment"
 done
+wait_for "the DaemonSet monitoring-alloy is ready" daemon_set_ready monitoring-alloy
 
 log "what the receiver gets"
 receiver_log="$KUBE_DIR/receiver.log"
@@ -514,7 +518,7 @@ grep 'integrations/kubernetes/eventhandler' "$receiver_log" | grep -m 1 -- "$mar
 if grep -qF -- "$marker_password" "$receiver_log"; then fail "the password of the pod came out of Alloy"; fi
 if grep -qF -- "$marker_email" "$receiver_log"; then fail "the e-mail address of the pod came out of Alloy"; fi
 for target in monitoring-alloy-operator monitoring-alloy monitoring-kube-state-metrics; do
-  if forbidden="$({ cat "$logs_before/$target.log"; mkc logs "deployment/$target" --all-containers 2>&1; } | grep -i 'forbidden')"; then
+  if forbidden="$({ cat "$logs_before/$target.log"; mkc logs "$(workload_of "$target")" --all-containers 2>&1; } | grep -i 'forbidden')"; then
     fail "the log of $target says forbidden:"
     printf '%s\n' "$forbidden" | head -n 10 >&2
   fi
@@ -579,18 +583,19 @@ for check in "list nodes" "get nodes --subresource=metrics" "list pods --all-nam
 done
 can no $alloy list secrets -n monitoring
 can no $alloy create deployments -n monitoring
-# The operator: in monitoring, its Alloy resource (made by Argo CD), what the Alloy chart makes of it (a Deployment, its service
+# The operator: in monitoring, its Alloy resource (made by Argo CD), what the Alloy chart makes of it (a DaemonSet, its service
 # account and Service, all named like the resource) and its Helm releases; nothing elsewhere.
 for check in "update alloys.collectors.grafana.com/$alloy -n monitoring" "update alloys.collectors.grafana.com --subresource=status -n monitoring" \
   "update alloys.collectors.grafana.com --subresource=finalizers -n monitoring" \
-  "create deployments.apps -n monitoring" "patch deployments.apps/$alloy -n monitoring" "delete deployments.apps/$alloy -n monitoring" \
   "create secrets -n monitoring" "create serviceaccounts -n monitoring" "patch serviceaccounts/$alloy -n monitoring" \
-  "create services -n monitoring" "patch services/$alloy -n monitoring" "update leases.coordination.k8s.io -n monitoring" "create events -n monitoring"; do
+  "create services -n monitoring" "patch services/$alloy -n monitoring" "update leases.coordination.k8s.io -n monitoring" "create events -n monitoring" \
+  "create daemonsets.apps -n monitoring" "patch daemonsets.apps/$alloy -n monitoring" "delete daemonsets.apps/$alloy -n monitoring"; do
   # shellcheck disable=SC2086 # the words of the check are arguments
   can yes $operator $check
 done
 for check in "list alloys.collectors.grafana.com --all-namespaces" "create alloys.collectors.grafana.com -n monitoring" \
-  "delete alloys.collectors.grafana.com/$alloy -n monitoring" "create daemonsets.apps -n monitoring" "create statefulsets.apps -n monitoring" \
+  "delete alloys.collectors.grafana.com/$alloy -n monitoring" "create statefulsets.apps -n monitoring" "create deployments.apps -n monitoring" \
+  "patch deployments.apps/$alloy -n monitoring" \
   "update daemonsets.apps/monitoring-node-exporter -n monitoring" "patch deployments.apps/monitoring-kube-state-metrics -n monitoring" \
   "update deployments.apps/$operator -n monitoring" "patch services/monitoring-kube-state-metrics -n monitoring" \
   "delete serviceaccounts/monitoring-node-exporter -n monitoring" "create configmaps -n monitoring" "create pods -n monitoring" \

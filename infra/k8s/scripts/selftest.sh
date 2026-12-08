@@ -385,7 +385,7 @@ monitoring_operator_changing_rbac() { replace_after infra/k8s/argocd/apps/monito
                 resources: [roles, rolebindings]
                 verbs: [get, list, watch, create]'; }
 monitoring_operator_on_the_whole_cluster() { replace infra/k8s/argocd/apps/monitoring.yaml 'ownNamespaceOnly: true' 'ownNamespaceOnly: false'; }
-monitoring_alloy_making_its_own_rbac() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'presets: [deployment]' 'create: false' 'create: true'; }
+monitoring_alloy_making_its_own_rbac() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'presets: [daemonset, clustered, filesystem-log-reader]' 'create: false' 'create: true'; }
 monitoring_role_on_all_secrets_of_the_shop() { replace infra/k8s/argocd/apps/monitoring.yaml 'resourceNames: [grafana-cloud, shop-exporter]' 'resourceNames: []'; }
 monitoring_without_the_stages() { replace infra/k8s/argocd/apps/monitoring.yaml 'logProcessingStages: |' 'logProcessingStages: ""'; }
 monitoring_collecting_mailpit() { replace infra/k8s/argocd/apps/monitoring.yaml 'regex         = "shop;mailpit"' 'regex         = "shop;mailpit-other"'; }
@@ -395,7 +395,7 @@ monitoring_chart_version_without_a_digest() { replace infra/k8s/argocd/apps/moni
 monitoring_chart_digest_differs() { replace infra/k8s/scripts/monitoring-render.sh 'k8s-monitoring-4.6.0) echo 082ecdce' 'k8s-monitoring-4.6.0) echo 082ecdcf'; }
 # The admission policies of monitoring (spec O5): the policy on the access to the host or the binding of the policy on the tokens
 # removed, a policy that only warns or lets a request pass when it fails, the policies in the same wave as the workloads, the
-# exception of node-exporter by its labels; the operator with a Role on DaemonSets or changing every Deployment; Alloy with the
+# exception of node-exporter by its labels; the operator changing the DaemonSet of node-exporter or with a Role on Deployments; Alloy with the
 # proxy of the nodes; the Secret of the token given to a group of service accounts; the policy on Services removed, letting a
 # NodePort through or not looking at the external IPs; the policy on pods not looking at the priority class.
 monitoring_without_the_host_policy() { drop_extra_object ValidatingAdmissionPolicy monitoring-no-host-access; }
@@ -404,8 +404,8 @@ monitoring_policy_that_warns() { replace infra/k8s/argocd/apps/monitoring.yaml '
 monitoring_policy_that_fails_open() { replace infra/k8s/argocd/apps/monitoring.yaml 'failurePolicy: Fail' 'failurePolicy: Ignore'; }
 monitoring_policy_with_the_workloads() { replace infra/k8s/argocd/apps/monitoring.yaml 'argocd.argoproj.io/sync-wave: "-1"' 'argocd.argoproj.io/sync-wave: "0"'; }
 monitoring_node_exporter_by_its_labels() { replace infra/k8s/argocd/apps/monitoring.yaml "request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'" "object.metadata.labels['app.kubernetes.io/name'] == 'node-exporter'"; }
-monitoring_operator_with_daemon_sets() { replace infra/k8s/argocd/apps/monitoring.yaml 'resources: [deployments]' 'resources: [deployments, daemonsets]'; }
-monitoring_operator_changing_every_deployment() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'resources: [deployments]' 'resourceNames: [monitoring-alloy]' 'resourceNames: [monitoring-alloy, monitoring-kube-state-metrics]'; }
+monitoring_operator_changing_the_daemon_set_of_node_exporter() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'resources: [daemonsets]' 'resourceNames: [monitoring-alloy]' 'resourceNames: [monitoring-alloy, monitoring-node-exporter]'; }
+monitoring_operator_with_deployments() { replace infra/k8s/argocd/apps/monitoring.yaml 'resources: [daemonsets]' 'resources: [daemonsets, deployments]'; }
 monitoring_alloy_with_the_proxy_of_the_nodes() { replace infra/k8s/argocd/apps/monitoring.yaml 'resources: [nodes/metrics, pods/log]' 'resources: [nodes/metrics, nodes/proxy, pods/log]'; }
 monitoring_token_for_a_group() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'name: alloy-grafana-cloud' '- kind: ServiceAccount' '- kind: Group
                 name: system:serviceaccounts:monitoring
@@ -564,9 +564,9 @@ run_case "monitoring without the binding of the policy on the tokens" "test_thre
 run_case "monitoring admission policy that only warns" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_policy_that_warns
 run_case "monitoring admission policy that fails open" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_policy_that_fails_open
 run_case "monitoring admission policy in the wave of the workloads" "test_the_policies_and_their_bindings_come_before_everything_else_of_the_application" "tests" monitoring_policy_with_the_workloads
-run_case "monitoring admission policy that knows node-exporter by its labels" "test_the_only_exception_is_node_exporter_which_the_operator_cannot_forge" "tests" monitoring_node_exporter_by_its_labels
-run_case "Alloy Operator with a Role on DaemonSets" "test_the_operator_changes_only_its_alloy_and_makes_only_deployments" "tests" monitoring_operator_with_daemon_sets
-run_case "Alloy Operator changing the Deployment of kube-state-metrics" "test_the_operator_changes_only_its_alloy_and_makes_only_deployments" "tests" monitoring_operator_changing_every_deployment
+run_case "monitoring admission policy that knows node-exporter by its labels" "test_the_exceptions_are_node_exporter_and_the_log_collector_which_the_operator_cannot_forge" "tests" monitoring_node_exporter_by_its_labels
+run_case "Alloy Operator changing the DaemonSet of node-exporter" "test_the_operator_changes_only_its_alloy_and_makes_only_its_workloads" "tests" monitoring_operator_changing_the_daemon_set_of_node_exporter
+run_case "Alloy Operator with a Role on Deployments" "test_the_operator_changes_only_its_alloy_and_makes_only_its_workloads" "tests" monitoring_operator_with_deployments
 run_case "Alloy with the proxy of the nodes" "can bind, escalate, impersonate, change RBAC objects or reach into pods, tokens and nodes" "tests=test_monitoring." monitoring_alloy_with_the_proxy_of_the_nodes
 run_case "the token of Alloy given to a group of service accounts" "not to Alloy only" "tests=test_monitoring." monitoring_token_for_a_group
 run_case "monitoring without the policy on Services" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_without_the_service_policy
