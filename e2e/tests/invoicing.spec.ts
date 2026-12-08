@@ -106,7 +106,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
 
     await test.step("the buyer gets the e-mail with the invoice as a PDF", async () => {
       const email = await waitForInvoiceEmail(customers.jan.email, number, "invoice");
-      const match = /^Faktura nr (FV\/\d{4}\/\d{2}\/\d{6}) do zamówienia (R-\d+)$/.exec(email.subject);
+      const match = /^Faktura nr (FV\/\d+\/\d{2}\/\d{4}) do zamówienia (R-\d+)$/.exec(email.subject);
       expect(match?.[2], `the subject "${email.subject}" names the order`).toBe(number);
       invoiceNumber = match?.[1] ?? "";
       expect(invoiceNumber).not.toBe("");
@@ -162,7 +162,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
 
     await test.step("the buyer gets the correction by e-mail and in the account", async () => {
       const email = await waitForInvoiceEmail(customers.jan.email, number, "correction");
-      const match = /^Faktura korygująca nr (KOR\/\d{4}\/\d{2}\/\d{6}) do zamówienia (R-\d+)$/.exec(email.subject);
+      const match = /^Faktura korygująca nr (KOR\/\d+\/\d{2}\/\d{4}) do zamówienia (R-\d+)$/.exec(email.subject);
       expect(match?.[2], `the subject "${email.subject}" names the order`).toBe(number);
       correctionNumber = match?.[1] ?? "";
       expect(correctionNumber).not.toBe("");
