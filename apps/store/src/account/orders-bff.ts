@@ -150,7 +150,7 @@ export function runOrderInvoices(request: NextRequest, deps: AccountDeps, orderI
 
 export const INVOICE_NOT_FOUND = "Nie ma takiego dokumentu.";
 
-// What the file name of the API may be: the number of the document with dashes (FV-2026-12-000001.pdf).
+// What the file name of the API may be: the number of the document with dashes (FV-1-12-2026.pdf).
 const PDF_FILE_NAME = /^[A-Za-z0-9-]{1,64}\.pdf$/;
 
 /**

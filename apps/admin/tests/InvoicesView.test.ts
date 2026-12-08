@@ -18,7 +18,7 @@ function invoice(id: string, overrides: Partial<InvoiceListItem> = {}): InvoiceL
     invoiceId: id,
     kind: "invoice",
     correctionKind: null,
-    number: "FV/2026/12/000001",
+    number: "FV/1/12/2026",
     orderId: "o1",
     orderNumber: "R-100001",
     issuedAt: "2026-12-02T10:15:00+00:00",
@@ -107,12 +107,12 @@ describe("InvoicesView", () => {
   });
 
   it("shows the document with its kind, order, buyer, gross and state in KSeF, the number leading to its card", async () => {
-    serve({ items: [invoice("i1", { kind: "correction", correctionKind: "return", number: "KOR/2026/12/000001" })], nextCursor: null, total: { value: 1, capped: false } });
+    serve({ items: [invoice("i1", { kind: "correction", correctionKind: "return", number: "KOR/1/12/2026" })], nextCursor: null, total: { value: 1, capped: false } });
     wrapper = await mountView();
 
     expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Numer", "Data wystawienia", "Zamówienie", "Nabywca", "Kwota", "KSeF"]);
     const row = wrapper.get("[data-testid=invoice-row]");
-    expect(row.get("[data-testid=invoice-number]").text()).toBe("KOR/2026/12/000001");
+    expect(row.get("[data-testid=invoice-number]").text()).toBe("KOR/1/12/2026");
     expect(row.get("[data-testid=invoice-number]").attributes("href")).toBe("/invoices/i1");
     expect(row.get("[data-testid=invoice-kind]").text()).toBe("Korekta – zwrot");
     expect(row.get("[data-testid=invoice-order]").attributes("href")).toBe("/orders/o1");

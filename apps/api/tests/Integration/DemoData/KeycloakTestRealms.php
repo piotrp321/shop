@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
-use App\DemoData\Accounts\KeycloakAdmin;
+use App\Shared\Infrastructure\Keycloak\KeycloakAdmin;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;

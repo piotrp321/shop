@@ -84,7 +84,7 @@ final class AdminInvoiceListEndpointTest extends WebTestCase
         $unknown = $this->list('q=R-999999999999');
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['items' => [], 'nextCursor' => null, 'total' => ['value' => 0, 'capped' => false]], $unknown);
-        self::assertSame([], $this->names($this->list('q=FV/2001/01/999999')));
+        self::assertSame([], $this->names($this->list('q=FV/999999/01/2001')));
     }
 
     public function testTheSortByTheTotalReadsTheWholeListOnlyWithoutFilters(): void

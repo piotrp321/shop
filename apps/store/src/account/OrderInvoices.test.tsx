@@ -15,7 +15,7 @@ const LOGIN = `/auth/login?returnTo=${encodeURIComponent(HERE)}`;
 const invoice: CustomerInvoice = {
   invoiceId: "0199a0b0-0000-7000-8000-0000000000bb",
   kind: "invoice",
-  number: "FV/2026/12/000001",
+  number: "FV/1/12/2026",
   // 09:00 UTC is 10:00 in Warsaw in December.
   issuedAt: "2026-12-02T09:00:00+00:00",
   totalGross: 12300,
@@ -26,7 +26,7 @@ const correction: CustomerInvoice = {
   ...invoice,
   invoiceId: "0199a0b0-0000-7000-8000-0000000000cc",
   kind: "correction",
-  number: "KOR/2026/12/000001",
+  number: "KOR/1/12/2026",
   totalGross: -4100,
   correctedInvoiceId: invoice.invoiceId,
 };
@@ -51,14 +51,14 @@ describe("the invoices of an order", () => {
 
     const items = within(screen.getByRole("list", { name: "Dokumenty zamówienia" })).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
-      expect.stringContaining("Faktura FV/2026/12/000001"),
-      expect.stringContaining("Faktura korygująca KOR/2026/12/000001"),
+      expect.stringContaining("Faktura FV/1/12/2026"),
+      expect.stringContaining("Faktura korygująca KOR/1/12/2026"),
     ]);
     expect(items[0].textContent).toContain("10:00");
     expect(items[0].textContent).toContain("123,00");
     expect(items[1].textContent).toContain("-41,00");
-    expect(screen.getByRole("button", { name: "Pobierz PDF: faktura FV/2026/12/000001" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pobierz PDF: faktura korygująca KOR/2026/12/000001" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pobierz PDF: faktura FV/1/12/2026" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pobierz PDF: faktura korygująca KOR/1/12/2026" })).toBeTruthy();
   });
 
   it("says when the order has no document yet", async () => {
@@ -83,11 +83,11 @@ describe("the invoices of an order", () => {
   it("saves the PDF under its file name and frees its address later", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     vi.mocked(loadOrderInvoices).mockResolvedValue({ status: "ok", data: [invoice] });
-    vi.mocked(downloadInvoicePdf).mockResolvedValue({ status: "ok", file: new Blob(["%PDF"]), fileName: "FV-2026-12-000001.pdf" });
+    vi.mocked(downloadInvoicePdf).mockResolvedValue({ status: "ok", file: new Blob(["%PDF"]), fileName: "FV-1-12-2026.pdf" });
     URL.createObjectURL = vi.fn(() => "blob:pdf");
     URL.revokeObjectURL = vi.fn();
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      expect(this.download).toBe("FV-2026-12-000001.pdf");
+      expect(this.download).toBe("FV-1-12-2026.pdf");
       expect(this.href).toBe("blob:pdf");
     });
     await renderSection();

@@ -437,7 +437,8 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
     użytkownikowi do zwrotu (rejestru zwrotów nie ma); sam zwrotów nie wykonuje. Wiadomości z webhookami płatności ze stojącej kolejki się nie usuwa.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie, zamykania
   porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired` i `invoicing:anonymize-expired`, zawsze wszystkie) kończy się błędem.
+  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie) kończy się błędem;
+  ostatnie pyta Keycloaka o konta klientów z zapamiętanymi danymi do faktury, więc jego niedostępność też daje ten alert.
   **Agent** czyta log nieudanego Joba `order-expiry` w sekcji „logs of the failed jobs” wyniku `status`: log wskazuje
   identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca płatności,
   baza), albo przekroczony limit czasu (duża zaległość: kolejne przebiegi ją nadrabiają i kończą pracę, bo komendy są

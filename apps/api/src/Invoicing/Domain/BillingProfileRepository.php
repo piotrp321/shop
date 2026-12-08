@@ -22,4 +22,13 @@ interface BillingProfileRepository
     public function rememberOrder(string $customerId, BillingProfile $profile, \DateTimeImmutable $placedAt): void;
 
     public function forget(string $customerId, \DateTimeImmutable $at): void;
+
+    /**
+     * The customers that have details, the one checked longest ago first (BillingDetailsOfDeletedAccounts).
+     *
+     * @return list<string>
+     */
+    public function leastRecentlyChecked(int $limit): array;
+
+    public function markChecked(string $customerId, \DateTimeImmutable $at): void;
 }

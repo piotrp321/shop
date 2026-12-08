@@ -40,10 +40,12 @@ final class InvoiceTest extends TestCase
         self::assertSame($series, InvoiceNumber::seriesOf($kind, new \DateTimeImmutable($issuedAt)));
     }
 
-    public function testTheNumberIsTheSeriesAndTheSequenceOfSixDigits(): void
+    public function testTheNumberIsThePrefixTheSequenceTheMonthAndTheYearWithoutLeadingZeros(): void
     {
-        self::assertSame('FV/2026/11/000042', InvoiceNumber::of('FV/2026/11', 42)->toString());
-        self::assertSame('KOR/2026/01/999999', InvoiceNumber::of('KOR/2026/01', 999_999)->toString());
+        self::assertSame('FV/42/11/2026', InvoiceNumber::of('FV/2026/11', 42)->toString());
+        self::assertSame('KOR/1/01/2026', InvoiceNumber::of('KOR/2026/01', 1)->toString());
+        self::assertSame('FV/1000000/11/2026', InvoiceNumber::of('FV/2026/11', 1_000_000)->toString(), 'no limit of six digits');
+        self::assertSame('FV/9223372036854775807/11/2026', InvoiceNumber::of('FV/2026/11', \PHP_INT_MAX)->toString());
     }
 
     /**
@@ -52,7 +54,6 @@ final class InvoiceTest extends TestCase
     public static function invalidNumbers(): iterable
     {
         yield 'sequence 0' => ['FV/2026/11', 0];
-        yield 'sequence above six digits' => ['FV/2026/11', 1_000_000];
         yield 'unknown series' => ['XX/2026/11', 1];
     }
 
@@ -74,7 +75,7 @@ final class InvoiceTest extends TestCase
         ], [new RateSummary(2_300, 25_100, 20_407, 4_693), new RateSummary(500, 4_699, 4_475, 224)]);
 
         self::assertSame(InvoiceKind::Vat, $invoice->kind());
-        self::assertSame('FV/2026/11/000007', $invoice->number()->toString());
+        self::assertSame('FV/7/11/2026', $invoice->number()->toString());
         self::assertSame(self::ORDER, $invoice->order()->orderId);
         self::assertSame(29_799, $invoice->totalGross());
         self::assertSame(20_407 + 4_475, $invoice->totalNet());

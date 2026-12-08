@@ -3695,7 +3695,7 @@
                     {
                         "name": "q",
                         "in": "query",
-                        "description": "The number of a document (FV/2026/12/000001), of an order (R-100001) or a NIP (10 digits).",
+                        "description": "The number of a document (FV/1/12/2026), of an order (R-100001) or a NIP (10 digits).",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -3937,7 +3937,7 @@
                     "Invoicing"
                 ],
                 "summary": "The PDF of a document",
-                "description": "The PDF of a document as an attachment named after its number (FV-2026-12-000001.pdf). Administrators and support only.",
+                "description": "The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Administrators and support only.",
                 "operationId": "getBackofficeInvoicePdf",
                 "parameters": [
                     {
@@ -4026,7 +4026,7 @@
                     "Invoicing"
                 ],
                 "summary": "The XML FA(3) of a document",
-                "description": "The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-2026-12-000001.xml). Administrators and support only.",
+                "description": "The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-1-12-2026.xml). Administrators and support only.",
                 "operationId": "getBackofficeInvoiceXml",
                 "parameters": [
                     {
@@ -4115,7 +4115,7 @@
                     "Invoicing"
                 ],
                 "summary": "The UPO of a document accepted in KSeF",
-                "description": "The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-2026-12-000001.xml). A document in another state of KSeF is a 409. Administrators and support only.",
+                "description": "The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Administrators and support only.",
                 "operationId": "getBackofficeInvoiceUpo",
                 "parameters": [
                     {
@@ -9140,7 +9140,7 @@
                     },
                     "number": {
                         "type": "string",
-                        "example": "FV/2026/12/000001"
+                        "example": "FV/1/12/2026"
                     },
                     "orderId": {
                         "type": "string",
@@ -9294,7 +9294,7 @@
                     },
                     "number": {
                         "type": "string",
-                        "example": "FV/2026/12/000001"
+                        "example": "FV/1/12/2026"
                     },
                     "issuedAt": {
                         "description": "RFC 3339, UTC.",
@@ -9392,7 +9392,7 @@
                     },
                     "number": {
                         "type": "string",
-                        "example": "FV/2026/12/000001"
+                        "example": "FV/1/12/2026"
                     },
                     "version": {
                         "description": "Send it as `version` of the correction of the buyer.",

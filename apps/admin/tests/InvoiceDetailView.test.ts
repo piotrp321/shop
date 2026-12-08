@@ -20,7 +20,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     invoiceId: "i1",
     kind: "invoice",
     correctionKind: null,
-    number: "FV/2026/12/000001",
+    number: "FV/1/12/2026",
     version: 3,
     orderId: "o1",
     orderNumber: "R-100001",
@@ -42,7 +42,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     ksef: { status: "accepted", reference: "REF-1", number: "5260250274-20261202-ABC", acceptedAt: "2026-12-02T10:20:00+00:00", error: null },
     // The API lists every document of the order, the shown one included.
     related: [
-      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/2026/12/000001", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
     ],
     actions: { downloadUpo: true, retryKsef: false, resendEmail: true, correctBuyer: true },
     ...overrides,
@@ -130,9 +130,9 @@ describe("InvoiceDetailView", () => {
       serve();
       wrapper = await mountView();
 
-      expect(wrapper.get("h1").text()).toBe("Faktura VAT FV/2026/12/000001");
+      expect(wrapper.get("h1").text()).toBe("Faktura VAT FV/1/12/2026");
       expect(text("ksef-status")).toBe("KSeF: Przyjęty");
-      expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Faktury.*FV\/2026\/12\/000001$/);
+      expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Faktury.*FV\/1\/12\/2026$/);
     });
 
     it("shows the parties, the lines, the rates, the totals, the order and the state in KSeF with its number", async () => {
@@ -158,19 +158,19 @@ describe("InvoiceDetailView", () => {
         card({
           kind: "correction",
           correctionKind: "zero",
-          number: "KOR/2026/12/000001",
-          corrected: { invoiceId: "i0", number: "FV/2026/12/000001" },
+          number: "KOR/1/12/2026",
+          corrected: { invoiceId: "i0", number: "FV/1/12/2026" },
           correctionReason: "Zmiana nabywcy",
           ksef: { status: "rejected", reference: "REF-2", number: null, acceptedAt: null, error: { code: 450, description: "Błędny NIP" } },
           related: [
-            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/2026/12/000001", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0" },
-            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/2026/12/000001", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0" },
+            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
           ],
         }),
       );
       wrapper = await mountView();
 
-      expect(wrapper.get("h1").text()).toBe("Korekta do zera KOR/2026/12/000001");
+      expect(wrapper.get("h1").text()).toBe("Korekta do zera KOR/1/12/2026");
       expect(text("ksef-status")).toBe("KSeF: Odrzucony");
       expect(wrapper.get("[data-testid=corrected-link]").attributes("href")).toBe("/invoices/i0");
       expect(text("correction-reason")).toBe("Zmiana nabywcy");
@@ -205,7 +205,7 @@ describe("InvoiceDetailView", () => {
       serve();
       await wrapper.get("[data-testid=retry]").trigger("click");
       await flushPromises();
-      expect(wrapper.get("h1").text()).toBe("Faktura VAT FV/2026/12/000001");
+      expect(wrapper.get("h1").text()).toBe("Faktura VAT FV/1/12/2026");
       expect(document.activeElement).toBe(wrapper.get("h1").element);
       wrapper.unmount();
 
@@ -229,9 +229,9 @@ describe("InvoiceDetailView", () => {
     });
 
     it.each([
-      ["download-pdf", "/api/v1/admin/invoices/{invoiceId}/pdf", "FV-2026-12-000001.pdf"],
-      ["download-xml", "/api/v1/admin/invoices/{invoiceId}/xml", "FV-2026-12-000001.xml"],
-      ["download-upo", "/api/v1/admin/invoices/{invoiceId}/upo", "UPO-FV-2026-12-000001.xml"],
+      ["download-pdf", "/api/v1/admin/invoices/{invoiceId}/pdf", "FV-1-12-2026.pdf"],
+      ["download-xml", "/api/v1/admin/invoices/{invoiceId}/xml", "FV-1-12-2026.xml"],
+      ["download-upo", "/api/v1/admin/invoices/{invoiceId}/upo", "UPO-FV-1-12-2026.xml"],
     ])("%s reads the file as a blob and saves it under the name of the API", async (button, path, name) => {
       serve();
       wrapper = await mountView();
@@ -264,7 +264,7 @@ describe("InvoiceDetailView", () => {
       wrapper.get<HTMLButtonElement>("[data-testid=resend-email]").element.focus();
       await wrapper.get("[data-testid=resend-email]").trigger("click");
       await flushPromises();
-      expect(document.body.textContent).toContain("Wysłać ponownie FV/2026/12/000001?");
+      expect(document.body.textContent).toContain("Wysłać ponownie FV/1/12/2026?");
       bodyButton("Wyślij e-mail")!.click();
       await flushPromises();
     }
@@ -301,7 +301,7 @@ describe("InvoiceDetailView", () => {
       mocks.post.mockResolvedValue(answer);
       await wrapper.get("[data-testid=retry-ksef]").trigger("click");
       await flushPromises();
-      expect(document.body.textContent).toContain("Wysłać ponownie FV/2026/12/000001 do KSeF?");
+      expect(document.body.textContent).toContain("Wysłać ponownie FV/1/12/2026 do KSeF?");
       serve(card({ ksef: { status: "queued", reference: null, number: null, acceptedAt: null, error: null }, actions: { downloadUpo: false, retryKsef: false, resendEmail: true, correctBuyer: true } }));
       bodyButton("Ponów wysyłkę do KSeF")!.click();
       await flushPromises();
@@ -363,7 +363,7 @@ describe("InvoiceDetailView", () => {
       mocks.post.mockReturnValue(request.promise);
       inBody("[data-testid=buyer-correction-submit]")!.click();
       await flushPromises();
-      const other = card({ invoiceId: "i9", number: "FV/2026/12/000009" });
+      const other = card({ invoiceId: "i9", number: "FV/9/12/2026" });
       mocks.get.mockImplementation(async (_path: string, options: { params: { path: { invoiceId: string } } }) =>
         options.params.path.invoiceId === "i9" ? { data: structuredClone(other), response: { status: 200 } } : { data: card(), response: { status: 200 } },
       );
@@ -373,7 +373,7 @@ describe("InvoiceDetailView", () => {
       request.resolve({ data: card({ version: 4 }), response: { status: 201 } });
       await flushPromises();
 
-      expect(wrapper!.get("h1").text()).toBe("Faktura VAT FV/2026/12/000009");
+      expect(wrapper!.get("h1").text()).toBe("Faktura VAT FV/9/12/2026");
     });
 
     it("opens filled with the buyer of the document, focused on the name, the NIP only for a company", async () => {
@@ -397,9 +397,9 @@ describe("InvoiceDetailView", () => {
       const answer = card({
         version: 4,
         related: [
-          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/2026/12/000001", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
-          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/2026/12/000001", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1" },
-          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2026/12/000002", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null },
+          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1" },
+          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null },
         ],
       });
       mocks.post.mockResolvedValue({ data: answer, response: { status: 201 } });
@@ -411,7 +411,7 @@ describe("InvoiceDetailView", () => {
         body: { version: 3, type: "company", name: "Nowak Sp. z o.o.", nip: "7010001454", street: "Długa 1", postalCode: "00-950", city: "Warszawa" },
       });
       expect(inBody("[data-testid=buyer-correction-dialog]")).toBeNull();
-      expect(wrapper!.findAll("[data-testid=related-document]").map((item) => item.get("a").text())).toEqual(["KOR/2026/12/000001", "FV/2026/12/000002"]);
+      expect(wrapper!.findAll("[data-testid=related-document]").map((item) => item.get("a").text())).toEqual(["KOR/1/12/2026", "FV/2/12/2026"]);
       expect(successToast).toHaveBeenCalledWith("Korekta wystawiona. Nowe dokumenty są w „Dokumentach powiązanych”.");
       expect(cardReads()).toBe(1);
       expect(document.activeElement).toBe(wrapper!.get("[data-testid=correct-buyer]").element);

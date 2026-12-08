@@ -20,9 +20,7 @@ use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -93,26 +91,6 @@ final class InvoiceStepTest extends KernelTestCase
         self::assertSame($issued->number()->toString(), $this->text($connection->fetchOne('SELECT number FROM invoicing_invoice WHERE order_id = ?', [$orderId])));
         self::assertGreaterThan(1, $this->int($connection->fetchOne('SELECT count(*) FROM invoicing_invoice WHERE series = ?', [$issued->number()->series()])));
         $this->assertNumbersWithoutAGap($connection);
-    }
-
-    public function testTheStepRefusesASeriesThatWouldPassItsLastNumberAndWritesNothing(): void
-    {
-        $this->generatedSteps();
-        $this->succeeds('demo-data:order-numbers');
-        $this->succeeds('demo-data:orders');
-        $orderId = $this->text($this->connection()->fetchOne('SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY shipped_at DESC, id LIMIT 1 OFFSET 20'));
-        $issued = $this->issueBeforeTheStep($orderId, InvoicesLoader::MAX_SEQUENCE);
-
-        // ApplicationTester: the command throws, and the console turns it into the exit code.
-        $application = new Application(self::$kernel ?? self::bootKernel());
-        $application->setAutoExit(false);
-        $tester = new ApplicationTester($application);
-        $tester->run(['command' => 'demo-data:invoices', '--demo-profile' => 'small', '--anchor' => self::ANCHOR]);
-
-        self::assertSame(1, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString($issued->number()->series(), $tester->getDisplay());
-
-        self::assertSame(1, $this->int($this->connection()->fetchOne('SELECT count(*) FROM invoicing_invoice')), 'The refused step wrote nothing.');
     }
 
     public function testTheDocumentsAreTheOnesInvoicingIssuesForTheSameOrder(): void
@@ -194,11 +172,9 @@ final class InvoiceStepTest extends KernelTestCase
 
     public function testTheStepTakesTheLockOfASeriesThatInvoicingTakesAndItsLastNumber(): void
     {
-        self::assertSame('FV/2026/11/999999', InvoiceNumber::of('FV/2026/11', InvoicesLoader::MAX_SEQUENCE)->toString());
-        try {
-            InvoiceNumber::of('FV/2026/11', InvoicesLoader::MAX_SEQUENCE + 1);
-            self::fail('Invoicing numbers past the last number of the step.');
-        } catch (\InvalidArgumentException) {
+        foreach ([['FV/2026/11', 7], ['KOR/2025/01', 1_234_567], ['FV/2024/12', \PHP_INT_MAX]] as [$series, $sequence]) {
+            $sql = \sprintf("SELECT %s FROM (SELECT '%s' AS series, CAST(%d AS bigint) AS sequence) s", InvoicesLoader::number('series', 'sequence'), $series, $sequence);
+            self::assertSame(InvoiceNumber::of($series, $sequence)->toString(), $this->connection()->fetchOne($sql), 'the number of the step is the number of Invoicing');
         }
         /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
         $params = $this->connection()->getParams();
@@ -254,9 +230,9 @@ final class InvoiceStepTest extends KernelTestCase
     private function assertNumbersWithoutAGap(Connection $connection): void
     {
         self::assertSame([], $connection->fetchAllAssociative(
-            "SELECT series, count(*), min(sequence), max(sequence) FROM invoicing_invoice GROUP BY series
+            'SELECT series, count(*), min(sequence), max(sequence) FROM invoicing_invoice GROUP BY series
              HAVING count(*) <> max(sequence) OR min(sequence) <> 1 OR count(DISTINCT sequence) <> count(*)
-                 OR bool_or(number <> series || '/' || lpad(sequence::text, 6, '0'))
+                 OR bool_or(number <> '.InvoicesLoader::number('series', 'sequence').")
                  OR bool_or(series <> CASE kind WHEN 'VAT' THEN 'FV' ELSE 'KOR' END || '/' || to_char(issued_at AT TIME ZONE 'Europe/Warsaw', 'YYYY/MM'))",
         ));
     }

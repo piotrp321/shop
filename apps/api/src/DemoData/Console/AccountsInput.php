@@ -7,6 +7,7 @@ namespace App\DemoData\Console;
 use App\DemoData\Accounts\AccountDirectory;
 use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\KeycloakAdminFactory;
+use App\DemoData\Accounts\KeycloakRealmDirectory;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Accounts\TargetAccounts;
 use App\DemoData\Profile\RunContext;
@@ -62,8 +63,8 @@ final class AccountsInput
         $generator = new AccountGenerator($context->namespace, $people);
 
         return [
-            [$this->backofficeRealm, $admin->realm($this->backofficeRealm), new TargetAccounts($generator, true, $staff)],
-            [$this->shopRealm, $admin->realm($this->shopRealm), new TargetAccounts($generator, false, $customers)],
+            [$this->backofficeRealm, new KeycloakRealmDirectory($admin, $this->backofficeRealm), new TargetAccounts($generator, true, $staff)],
+            [$this->shopRealm, new KeycloakRealmDirectory($admin, $this->shopRealm), new TargetAccounts($generator, false, $customers)],
         ];
     }
 }

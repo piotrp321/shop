@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Accounts;
 
+use App\Shared\Infrastructure\Keycloak\KeycloakAdmin;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 

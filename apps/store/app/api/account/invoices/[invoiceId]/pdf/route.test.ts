@@ -29,7 +29,7 @@ const signedIn = async (accessToken = "access-9") => {
   return { id, cookie: signedSessionCookie(id) };
 };
 
-const pdf = (disposition = "attachment; filename=FV-2026-12-000001.pdf") =>
+const pdf = (disposition = "attachment; filename=FV-1-12-2026.pdf") =>
   new Response(new TextEncoder().encode("%PDF-1.7 demo"), {
     headers: { "Content-Type": "application/pdf", "Content-Disposition": disposition, "Cache-Control": "private, no-store" },
   });
@@ -43,7 +43,7 @@ describe("GET /api/account/invoices/[invoiceId]/pdf", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/pdf");
-    expect(response.headers.get("content-disposition")).toBe('attachment; filename="FV-2026-12-000001.pdf"');
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="FV-1-12-2026.pdf"');
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(new TextDecoder().decode(await response.arrayBuffer())).toBe("%PDF-1.7 demo");
     expect(setup.requests).toEqual([{ method: "GET", path: PATH, search: "", authorization: "Bearer access-9" }]);

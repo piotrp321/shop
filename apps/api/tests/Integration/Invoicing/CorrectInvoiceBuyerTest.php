@@ -44,7 +44,7 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         self::assertSame('buyer', $correction['correction_kind']);
         self::assertSame($invoice['id'], $correction['corrected_invoice_id']);
         self::assertIsInt($correction['sequence']);
-        self::assertSame(\sprintf('%s/%06d', InvoiceNumber::seriesOf(InvoiceKind::Correction, new \DateTimeImmutable()), $correction['sequence']), $correction['number']);
+        self::assertSame(InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Correction, new \DateTimeImmutable()), $correction['sequence'])->toString(), $correction['number']);
         self::assertEquals(['type' => 'company', 'name' => 'Firma Żółw S.A.', 'nip' => '5260250274', 'street' => 'Krótka 3', 'postalCode' => '00-952', 'city' => 'Kraków', 'country' => 'PL'], $correction['buyer']);
         self::assertSame([[], [], 0], [$correction['lines'], $correction['rates'], $correction['total_gross']]);
         self::assertSame('waiting', $correction['ksef_status']);

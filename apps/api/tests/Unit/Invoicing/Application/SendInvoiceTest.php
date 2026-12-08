@@ -49,7 +49,7 @@ final class SendInvoiceTest extends TestCase
         $handler(self::event());
         $handler(self::event());
 
-        self::assertSame([['FV/2026/11/000007', 'jan@example.com', 'PDF FV-2026-11-000007.pdf']], $this->mailer->sent);
+        self::assertSame([['FV/7/11/2026', 'jan@example.com', 'PDF FV-7-11-2026.pdf']], $this->mailer->sent);
         self::assertNotNull($this->ledger->sentAt(self::ID, SendInvoice::KIND));
     }
 

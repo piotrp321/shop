@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\DemoData;
 
-use App\DemoData\Accounts\KeycloakAdmin;
 use App\DemoData\Accounts\KeycloakRealmDirectory;
+use App\Shared\Infrastructure\Keycloak\KeycloakAdmin;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -58,6 +58,6 @@ final class KeycloakRealmDirectoryTest extends TestCase
         $token = new MockResponse('{"access_token":"t","expires_in":300}', ['response_headers' => ['content-type: application/json']]);
         $admin = new KeycloakAdmin(new MockHttpClient([$token, $answer]), 'http://keycloak.test', 'admin', 'secret');
 
-        return $admin->realm('shop');
+        return new KeycloakRealmDirectory($admin, 'shop');
     }
 }

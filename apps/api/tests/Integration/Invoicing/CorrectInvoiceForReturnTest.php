@@ -44,7 +44,7 @@ final class CorrectInvoiceForReturnTest extends KernelTestCase
         self::assertSame('Zwrot towaru', $correction['correction_reason']);
         self::assertSame($series, $correction['series']);
         self::assertIsInt($correction['sequence']);
-        self::assertSame(\sprintf('%s/%06d', $series, $correction['sequence']), $correction['number']);
+        self::assertSame(InvoiceNumber::of($series, $correction['sequence'])->toString(), $correction['number']);
         self::assertSame($invoice['id'], $correction['corrected_invoice_id']);
         self::assertSame($invoice['buyer'], $correction['buyer']);
         self::assertSame($invoice['sale_date'], $correction['sale_date']);
