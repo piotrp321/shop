@@ -373,7 +373,8 @@
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "REDIS_CACHE_PASSWORD"
+              "REDIS_CACHE_PASSWORD",
+              "BACKOFFICE_API_CLIENT_SECRET"
             ],
             "additionalProperties": {
               "type": "string",
@@ -696,7 +697,7 @@
         "mail",
         "mailFrom",
         "mailFromName",
-        "backofficeOtp"
+        "testAccountsEnabled"
       ],
       "properties": {
         "javaHeap": {
@@ -718,14 +719,9 @@
           "type": "string",
           "minLength": 1
         },
-        "backofficeOtp": {
-          "type": "string",
-          "enum": [
-            "required",
-            "conditional",
-            "off"
-          ],
-          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
+        "testAccountsEnabled": {
+          "type": "boolean",
+          "description": "Whether the test accounts of the panel are enabled when the job keycloak-config creates them (false in prod: make test-accounts ON=1 for a window of measurement)."
         }
       }
     },

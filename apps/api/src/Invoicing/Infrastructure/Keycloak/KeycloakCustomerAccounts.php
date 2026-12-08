@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Invoicing\Infrastructure\Keycloak;
 
 use App\Invoicing\Application\Port\CustomerAccounts;
-use App\Shared\Infrastructure\Keycloak\KeycloakAdmin;
+use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -20,7 +20,7 @@ final class KeycloakCustomerAccounts implements CustomerAccounts
 {
     private const string REALM = 'shop';
 
-    private ?KeycloakAdmin $admin = null;
+    private ?KeycloakAdminSession $admin = null;
 
     public function __construct(
         private readonly HttpClientInterface $http,
@@ -37,7 +37,7 @@ final class KeycloakCustomerAccounts implements CustomerAccounts
         if (null === $this->password || '' === $this->password) {
             throw new \RuntimeException('No password of the Keycloak administrator: set KC_BOOTSTRAP_ADMIN_PASSWORD.');
         }
-        $this->admin ??= new KeycloakAdmin($this->http, $this->url, 'admin', $this->password);
+        $this->admin ??= KeycloakAdminSession::administrator($this->http, $this->url, 'admin', $this->password);
 
         try {
             $status = $this->admin->request('GET', '/'.self::REALM.'/users/'.rawurlencode($customerId))->getStatusCode();

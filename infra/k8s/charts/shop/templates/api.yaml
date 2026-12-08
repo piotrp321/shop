@@ -132,7 +132,8 @@ env:
     value: {{ .Values.api.phpMode | quote }}
   # The rate limits count by the address of this header (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
-  {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}
+  # Only the Deployment api manages the staff accounts in Keycloak (the client backoffice-api, docs/features/admin-totp).
+  {{- include "shop.secretEnv" (dict "root" . "set" "api-server") | nindent 2 }}
 ports:
   - name: http
     containerPort: 80

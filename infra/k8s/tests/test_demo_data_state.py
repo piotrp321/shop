@@ -27,7 +27,9 @@ class StatusDemoData(ServerScripts):
 
     def test_the_reads_only_read(self):
         self.status(STUB_CLOSED=CLOSED)
-        reads = self.calls()[5:]
+        # The last call reads the test accounts of the panel in the Keycloak container (tests/test_server_scripts.py).
+        reads = self.calls()[5:-1]
+        self.assertIn("exec -i deploy/keycloak -c keycloak -- sh -s -- status", self.calls()[-1])
         self.assertEqual(6, len(reads), reads)
         for call in reads:
             call = call.split("k3s kubectl", 1)[1]

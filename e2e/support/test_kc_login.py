@@ -167,19 +167,21 @@ class CurlCookieJarTest(unittest.TestCase):
 
 
 class AccountsTest(unittest.TestCase):
-    def test_demo_accounts_match_e2e_support(self):
+    def test_accounts_match_e2e_support(self):
         with open(os.path.join(REPO, "e2e", "support", "accounts.ts"), encoding="utf-8") as handle:
             source = handle.read()
         staff_password = re.search(r'staffPassword = "([^"]+)"', source).group(1)
+        test_password = re.search(r'testAccountPassword = "([^"]+)"', source).group(1)
         customer_password = re.search(r'customerPassword = "([^"]+)"', source).group(1)
-        for name, username, secret in re.findall(
-            r'(\w+): \{ username: "([^"]+)", password: staffPassword, totpSecret: "([^"]+)" \}', source
-        ):
-            self.assertEqual(kc_login.STAFF[name], (username, staff_password, secret))
-        for name, email in re.findall(r'(\w+): \{ email: "([^"]+)", password: customerPassword \}', source):
-            self.assertEqual(kc_login.CUSTOMERS[name], (email, customer_password))
-        self.assertEqual(len(kc_login.STAFF), 4)
-        self.assertEqual(len(kc_login.CUSTOMERS), 2)
+        demo = re.findall(r'\{ username: "([^"]+)", password: staffPassword, totpSecret: "([^"]+)" \}', source)
+        tests = re.findall(r'\{ username: "(test-[^"]+)", password: testAccountPassword \}', source)
+        expected = {username: (username, staff_password, secret) for username, secret in demo}
+        expected.update({username: (username, test_password, None) for username in tests})
+        self.assertEqual(kc_login.STAFF, expected)
+        self.assertEqual((len(demo), len(tests)), (4, 4))
+        customers = re.findall(r'(\w+): \{ email: "([^"]+)", password: customerPassword \}', source)
+        self.assertEqual(kc_login.CUSTOMERS, {name: (email, customer_password) for name, email in customers})
+        self.assertEqual(len(customers), 2)
 
 
 class CliErrorTest(unittest.TestCase):

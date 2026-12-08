@@ -53,7 +53,7 @@ docs/adr/agent-security.md             bez zmian
 docs/features/<funkcja>/               specyfikacja i plan proporcjonalnie do zadania
 docs/reports/                          historia: research, audyty, pomiary, wyniki EVALS 2.0
 docs/experiments/                      historia: audyty agentów ASH 1.0 i AO, przypadki EVALS 2.0
-e2e/support/kc_login.py                token pracownika i sesja klienta do ręcznych żądań na stosie
+e2e/support/kc_login.py                logowanie narzędzi: token i sesja pracownika, sesja klienta
 tools/agent-security, tools/rulesets   bez zmian
 .github/                               bez zmian, w tym `scripts/ci-wait.sh`
 ~/.claude/CLAUDE.md                    język i czas polski (Europe/Warsaw) w komunikacji
