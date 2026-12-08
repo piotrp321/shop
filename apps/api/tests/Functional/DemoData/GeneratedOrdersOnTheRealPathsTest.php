@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\DemoData;
 
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
+use App\Invoicing\Domain\InvoiceNumber;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
 use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -79,7 +80,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         $bus = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $bus);
         $bus->dispatch(new IssueInvoiceForOrder($this->text($paid[0]['id'])));
-        self::assertSame($series.'/'.str_pad((string) ($last + 1), 6, '0', \STR_PAD_LEFT), $this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE order_id = ? AND kind = 'VAT'", [$this->text($paid[0]['id'])]));
+        self::assertSame(InvoiceNumber::of($series, $last + 1)->toString(), $this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE order_id = ? AND kind = 'VAT'", [$this->text($paid[0]['id'])]));
 
         $reservedBefore = $this->reservedOf($this->text($paid[1]['id']));
         $cancelled = $this->post('/api/v1/admin/orders/'.$this->text($paid[1]['id']).'/status-changes', ['transition' => 'cancel', 'version' => $this->int($paid[1]['version']), 'note' => 'Klient zrezygnował', 'trackingNumber' => null, 'picking' => null, 'lines' => null], TestTokenFactory::staff(['support']));

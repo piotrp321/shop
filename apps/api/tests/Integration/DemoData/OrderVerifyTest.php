@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\DemoData\Orders\InvoicesLoader;
 use App\Ordering\Domain\OrderNumber;
 use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -99,7 +100,7 @@ final class OrderVerifyTest extends KernelTestCase
     {
         $this->allSteps();
         $series = $this->text($this->connection()->fetchOne("SELECT series FROM invoicing_invoice WHERE kind = 'VAT' GROUP BY series HAVING count(*) > 3 ORDER BY series LIMIT 1"));
-        $this->connection()->executeStatement("UPDATE invoicing_invoice SET sequence = sequence + 1, number = series || '/' || lpad((sequence + 1)::text, 6, '0') WHERE series = ? AND sequence = (SELECT max(sequence) FROM invoicing_invoice WHERE series = ?)", [$series, $series]);
+        $this->connection()->executeStatement('UPDATE invoicing_invoice SET sequence = sequence + 1, number = '.InvoicesLoader::number('series', '(sequence + 1)').' WHERE series = ? AND sequence = (SELECT max(sequence) FROM invoicing_invoice WHERE series = ?)', [$series, $series]);
 
         $this->assertViolation('A series of documents has a gap, a repeated number or a number not of its series and sequence (series): '.$series);
     }

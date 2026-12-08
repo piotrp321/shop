@@ -230,9 +230,9 @@ final class InvoiceStepTest extends KernelTestCase
     private function assertNumbersWithoutAGap(Connection $connection): void
     {
         self::assertSame([], $connection->fetchAllAssociative(
-            "SELECT series, count(*), min(sequence), max(sequence) FROM invoicing_invoice GROUP BY series
+            'SELECT series, count(*), min(sequence), max(sequence) FROM invoicing_invoice GROUP BY series
              HAVING count(*) <> max(sequence) OR min(sequence) <> 1 OR count(DISTINCT sequence) <> count(*)
-                 OR bool_or(number <> series || '/' || lpad(sequence::text, 6, '0'))
+                 OR bool_or(number <> '.InvoicesLoader::number('series', 'sequence').")
                  OR bool_or(series <> CASE kind WHEN 'VAT' THEN 'FV' ELSE 'KOR' END || '/' || to_char(issued_at AT TIME ZONE 'Europe/Warsaw', 'YYYY/MM'))",
         ));
     }
