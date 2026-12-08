@@ -28,7 +28,7 @@ final readonly class InvoiceListQuery
     public const array SORTS = ['-issuedAt', 'issuedAt', '-total', 'total'];
     public const string BAD_SORT = 'Sortowanie może mieć tylko wartość -issuedAt, issuedAt, -total albo total.';
     public const string SORT_EXCLUDES = 'Sortowanie po kwocie łączy się z filtrami typu, statusu KSeF i dat tylko przy wyszukiwaniu.';
-    public const string BAD_TERM = 'Szukaj po pełnym numerze dokumentu (FV/2026/12/000001), numerze zamówienia (R-100001) albo NIP (10 cyfr).';
+    public const string BAD_TERM = 'Szukaj po pełnym numerze dokumentu (FV/1/12/2026), numerze zamówienia (R-100001) albo NIP (10 cyfr).';
     public const string BAD_DAY = 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.';
     public const string INVERTED_RANGE = 'Data „Do” nie może być wcześniejsza niż data „Od”.';
     /** Longer than any cursor the API hands out (a sort, a moment and a UUID in JSON and base64url). */

@@ -14,7 +14,7 @@ export type InvoiceListItem = components["schemas"]["BackofficeInvoiceListItem"]
 /** The longest search the field takes; the API decides whether it is a number of a document, of an order or a NIP. */
 export const MAX_SEARCH_LENGTH = 64;
 
-export const SEARCH_HINT = "Pełny numer dokumentu (FV/2026/12/000001), numer zamówienia (R-100001) albo NIP. Enter wyszukuje.";
+export const SEARCH_HINT = "Pełny numer dokumentu (FV/1/12/2026), numer zamówienia (R-100001) albo NIP. Enter wyszukuje.";
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do faktur.";
 export const EMPTY_MESSAGE = "Nie ma jeszcze faktur.";

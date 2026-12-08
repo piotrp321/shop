@@ -1689,7 +1689,7 @@ describe("OrderDetailView", () => {
       invoiceId: "i-1",
       kind: "invoice",
       correctionKind: null,
-      number: "FV/2026/12/000001",
+      number: "FV/1/12/2026",
       issuedAt: "2026-12-02T10:15:00+00:00",
       totalGross: 39998,
       currency: "PLN",
@@ -1704,13 +1704,13 @@ describe("OrderDetailView", () => {
     });
 
     it.each([["admin"], ["support"]] as StaffMe["roles"][])("lists the documents of the order for %s, each leading to its card", async (role) => {
-      invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/2026/12/000001", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
+      invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
       serve(order());
       wrapper = await mountView("o-1", [role]);
 
       expect(mocks.get).toHaveBeenCalledWith(INVOICES, { params: { path: { orderId: "o-1" } } });
       const rows = wrapper.findAll("[data-testid=order-invoice]");
-      expect(rows.map((row) => row.get("[data-testid=order-invoice-link]").text())).toEqual(["FV/2026/12/000001", "KOR/2026/12/000001"]);
+      expect(rows.map((row) => row.get("[data-testid=order-invoice-link]").text())).toEqual(["FV/1/12/2026", "KOR/1/12/2026"]);
       expect(rows[1]!.get("[data-testid=order-invoice-link]").attributes("href")).toBe("/invoices/i-2");
       expect(rows[1]!.text()).toContain("Korekta – zwrot");
       expect(rows[1]!.text()).toContain("KSeF: W kolejce");

@@ -35,10 +35,10 @@ class InvoiceRecord
     #[ORM\Column(length: 12)]
     public string $series;
 
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::BIGINT)]
     public int $sequence;
 
-    #[ORM\Column(length: 19)]
+    #[ORM\Column(length: 32)]
     public string $number;
 
     #[ORM\Column(type: Types::GUID)]

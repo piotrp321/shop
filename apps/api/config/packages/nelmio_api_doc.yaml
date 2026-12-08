@@ -806,7 +806,7 @@ nelmio_api_doc:
                                     enum: [invoice, correction]
                                 number:
                                     type: string
-                                    example: FV/2026/12/000001
+                                    example: FV/1/12/2026
                                 issuedAt:
                                     type: string
                                     format: date-time
@@ -2084,7 +2084,7 @@ nelmio_api_doc:
                                     $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
                                 number:
                                     type: string
-                                    example: FV/2026/12/000001
+                                    example: FV/1/12/2026
                                 orderId:
                                     type: string
                                     format: uuid
@@ -2175,7 +2175,7 @@ nelmio_api_doc:
                                     $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
                                 number:
                                     type: string
-                                    example: FV/2026/12/000001
+                                    example: FV/1/12/2026
                                 issuedAt:
                                     type: string
                                     format: date-time
@@ -2223,7 +2223,7 @@ nelmio_api_doc:
                                     $ref: '#/components/schemas/BackofficeInvoiceCorrectionKind'
                                 number:
                                     type: string
-                                    example: FV/2026/12/000001
+                                    example: FV/1/12/2026
                                 version:
                                     type: integer
                                     description: Send it as `version` of the correction of the buyer.

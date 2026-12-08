@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DemoData\Verify;
 
 use App\DemoData\Copy\Sql;
+use App\DemoData\Orders\InvoicesLoader;
 use App\DemoData\Profile\RunContext;
 use Doctrine\DBAL\Connection;
 
@@ -43,10 +44,10 @@ final readonly class InvoicesVerifier
                    AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.correction_kind = 'return' AND c.total_gross = -o.refund_amount)
                  ORDER BY o.number", $parameters),
             ...$this->listed('A series of documents has a gap, a repeated number or a number not of its series and sequence (series)',
-                "SELECT series, count(*) OVER () FROM invoicing_invoice GROUP BY series
+                'SELECT series, count(*) OVER () FROM invoicing_invoice GROUP BY series
                  HAVING count(*) <> max(sequence) OR min(sequence) <> 1 OR count(DISTINCT sequence) <> count(*)
-                     OR bool_or(number <> series || '/' || lpad(sequence::text, 6, '0'))
-                 ORDER BY series", []),
+                     OR bool_or(number <> '.InvoicesLoader::number('series', 'sequence').')
+                 ORDER BY series', []),
         ];
     }
 

@@ -72,7 +72,7 @@ final readonly class BackofficeInvoiceController
             .'pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.',
         tags: ['Invoicing'],
         parameters: [
-            new OA\Parameter(name: 'q', in: 'query', required: false, description: 'The number of a document (FV/2026/12/000001), of an order (R-100001) or a NIP (10 digits).', schema: new OA\Schema(type: 'string', maxLength: 64)),
+            new OA\Parameter(name: 'q', in: 'query', required: false, description: 'The number of a document (FV/1/12/2026), of an order (R-100001) or a NIP (10 digits).', schema: new OA\Schema(type: 'string', maxLength: 64)),
             new OA\Parameter(name: 'kind', in: 'query', required: false, description: 'Invoices or corrections only.', schema: new OA\Schema(type: 'string', enum: InvoiceListQuery::KINDS)),
             new OA\Parameter(name: 'ksefStatus', in: 'query', required: false, description: 'The state in KSeF.', schema: new OA\Schema(type: 'string', enum: InvoiceListQuery::KSEF_STATUSES)),
             new OA\Parameter(name: 'issuedFrom', in: 'query', required: false, description: 'The first day of the issue (Europe/Warsaw).', schema: new OA\Schema(type: 'string', format: 'date')),
@@ -127,7 +127,7 @@ final readonly class BackofficeInvoiceController
     #[OA\Get(
         operationId: 'getBackofficeInvoicePdf',
         summary: 'The PDF of a document',
-        description: 'The PDF of a document as an attachment named after its number (FV-2026-12-000001.pdf). Administrators and support only.',
+        description: 'The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Administrators and support only.',
         tags: ['Invoicing'],
         parameters: [new OA\Parameter(name: 'invoiceId', in: 'path', required: true, description: 'Id of the document (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -150,7 +150,7 @@ final readonly class BackofficeInvoiceController
         operationId: 'getBackofficeInvoiceXml',
         summary: 'The XML FA(3) of a document',
         description: 'The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an '
-            .'attachment named after its number (FV-2026-12-000001.xml). Administrators and support only.',
+            .'attachment named after its number (FV-1-12-2026.xml). Administrators and support only.',
         tags: ['Invoicing'],
         parameters: [new OA\Parameter(name: 'invoiceId', in: 'path', required: true, description: 'Id of the document (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -173,7 +173,7 @@ final readonly class BackofficeInvoiceController
         operationId: 'getBackofficeInvoiceUpo',
         summary: 'The UPO of a document accepted in KSeF',
         description: 'The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment '
-            .'(UPO-FV-2026-12-000001.xml). A document in another state of KSeF is a 409. Administrators and support only.',
+            .'(UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Administrators and support only.',
         tags: ['Invoicing'],
         parameters: [new OA\Parameter(name: 'invoiceId', in: 'path', required: true, description: 'Id of the document (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [

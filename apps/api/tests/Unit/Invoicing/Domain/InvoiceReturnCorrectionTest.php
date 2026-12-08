@@ -52,7 +52,7 @@ final class InvoiceReturnCorrectionTest extends TestCase
         self::assertSame(CorrectionKind::Return, $correction->correctionKind());
         self::assertSame('Zwrot towaru', $correction->correctionReason());
         self::assertTrue($invoice->id()->equals($correction->correctedInvoiceId() ?? throw new \LogicException()));
-        self::assertSame('KOR/2026/11/000003', $correction->number()->toString());
+        self::assertSame('KOR/3/11/2026', $correction->number()->toString());
         self::assertEquals([InvoiceLine::stored('Buty, 42', -1, 12_300, 2_300, -250, -12_050)], $correction->lines());
         // Before: 26 150 at 23 % (VAT 4 890). After: 14 100 (VAT 2 637). The difference: −2 253.
         self::assertEquals([new RateSummary(2_300, -12_050, -9_797, -2_253)], $correction->rates());

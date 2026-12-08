@@ -112,7 +112,7 @@ final class Fa3XmlTest extends TestCase
         $xpath = self::xpath((new Fa3Xml())->of(self::correction($invoice, CorrectionKind::Buyer, 'Korekta danych nabywcy', $buyer, [], []), $invoice));
 
         self::assertSame($invoice->ksef()?->number?->toString(), self::text($xpath, '/f:Faktura/f:Fa/f:DaneFaKorygowanej/f:NrKSeFFaKorygowanej'));
-        self::assertSame('FV/2026/11/000007', self::text($xpath, '/f:Faktura/f:Fa/f:DaneFaKorygowanej/f:NrFaKorygowanej'));
+        self::assertSame('FV/7/11/2026', self::text($xpath, '/f:Faktura/f:Fa/f:DaneFaKorygowanej/f:NrFaKorygowanej'));
         self::assertSame('2026-11-06', self::text($xpath, '/f:Faktura/f:Fa/f:DaneFaKorygowanej/f:DataWystFaKorygowanej'));
         self::assertSame('Firma Testowa sp. z o.o.', self::text($xpath, '/f:Faktura/f:Fa/f:Podmiot2K/f:DaneIdentyfikacyjne/f:Nazwa'));
         self::assertSame('Firma Nowa sp. z o.o.', self::text($xpath, '/f:Faktura/f:Podmiot2/f:DaneIdentyfikacyjne/f:Nazwa'));

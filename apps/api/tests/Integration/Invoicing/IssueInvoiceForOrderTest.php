@@ -43,7 +43,7 @@ final class IssueInvoiceForOrderTest extends KernelTestCase
         self::assertSame('VAT', $invoice['kind']);
         self::assertSame($series, $invoice['series']);
         self::assertIsInt($invoice['sequence']);
-        self::assertSame(\sprintf('%s/%06d', $series, $invoice['sequence']), $invoice['number']);
+        self::assertSame(InvoiceNumber::of($series, $invoice['sequence'])->toString(), $invoice['number']);
         self::assertSame('2026-11-07', $invoice['sale_date'], 'the day of the shipment in Warsaw');
         self::assertEquals(['name' => 'Sklep Demo sp. z o.o.', 'nip' => '1234563218', 'street' => 'ul. Przykładowa 1', 'postalCode' => '00-001', 'city' => 'Warszawa', 'country' => 'PL'], $invoice['seller']);
         self::assertEquals(['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'Długa 2', 'postalCode' => '00-951', 'city' => 'Kraków', 'country' => 'PL'], $invoice['buyer']);

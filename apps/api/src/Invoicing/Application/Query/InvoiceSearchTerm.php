@@ -8,7 +8,7 @@ use App\Shared\Domain\Text;
 
 /**
  * What the search of the invoice list finds (docs/features/invoicing/spec.md, F14): the exact number of a document
- * (`FV/2026/12/000001`, `KOR/…`), the number of an order (`R-100001`) or a NIP (ten digits, spaces and dashes
+ * (`FV/1/12/2026`, `KOR/…`), the number of an order (`R-100001`) or a NIP (ten digits, spaces and dashes
  * between them allowed). Any letter case of the prefixes. Anything else is no term: the list does not search by a
  * fragment.
  */
@@ -18,7 +18,7 @@ final readonly class InvoiceSearchTerm
     public const string ORDER = 'order';
     public const string NIP = 'nip';
 
-    private const string DOCUMENT_PATTERN = '/^(FV|KOR)\/[0-9]{4}\/[0-9]{2}\/[0-9]{6}$/Di';
+    private const string DOCUMENT_PATTERN = '/^(FV|KOR)\/[1-9][0-9]{0,18}\/(0[1-9]|1[0-2])\/[0-9]{4}$/Di';
     private const string ORDER_PATTERN = '/^R-[1-9][0-9]{5,17}$/Di';
     private const string NIP_PATTERN = '/^[0-9]{10}$/D';
     /** Longer than any term this class accepts. */

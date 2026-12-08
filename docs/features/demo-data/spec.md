@@ -425,8 +425,8 @@ i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia prz
 dokumenty każdej serii, bierze blokady serii (`pg_advisory_xact_lock(0x494E, crc32(seria))` w porządku alfabetycznym,
 jak `PostgresInvoiceLocks`) i numeruje dokumenty serii `row_number()` w kolejności wystawienia, za największym numerem
 serii. Dokument wystawiony w działającym sklepie w trakcie czeka na krok i bierze następny numer, więc w serii nie ma
-luki ani powtórzenia. Seria, która przekroczyłaby 999999, kończy krok kodem 1 przed zapisem (profil `full` przekracza
-ją w miesiącach szczytu i przed użyciem wymaga decyzji o formacie numeru, `docs/features/invoicing/spec.md`, D14). Ponowne uruchomienie pomija zamówienia z dokumentami. Identyfikatory to UUID v7 chwili
+luki ani powtórzenia. Numer nie ma limitu (`FV/N/MM/RRRR`, `BIGINT`), więc profil `full` też dostaje ciągłą numerację
+(`docs/features/invoicing/spec.md`, D4). Ponowne uruchomienie pomija zamówienia z dokumentami. Identyfikatory to UUID v7 chwili
 wystawienia z bitami z md5 ziarna, rodzaju i zamówienia.
 
 ### Spójność (sprawdzenie po załadowaniu)

@@ -23,7 +23,7 @@ final readonly class InvoiceDocument
     }
 
     /**
-     * The name of the PDF file: the number with dashes for the slashes, e.g. FV-2026-12-000001.pdf.
+     * The name of the PDF file: the number with dashes for the slashes, e.g. FV-1-12-2026.pdf.
      */
     public function fileName(): string
     {

@@ -29,7 +29,7 @@ const signedIn = async (accessToken = "access-9") => {
 const invoice = {
   invoiceId: "0199a0b0-0000-7000-8000-0000000000bb",
   kind: "invoice",
-  number: "FV/2026/12/000001",
+  number: "FV/1/12/2026",
   issuedAt: "2026-12-02T09:00:00+00:00",
   totalGross: 12300,
   currency: "PLN",

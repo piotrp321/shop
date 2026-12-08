@@ -43,6 +43,6 @@ final class InvoicingCases
 
     private static function listed(): BackofficeInvoiceListItem
     {
-        return new BackofficeInvoiceListItem(Uuid::v4()->toRfc4122(), InvoiceKind::Vat, null, 'FV/2026/12/000001', Uuid::v4()->toRfc4122(), 'R-100001', new \DateTimeImmutable(), 1_230, 'Anna Kowalska', null, false, KsefStatus::Queued);
+        return new BackofficeInvoiceListItem(Uuid::v4()->toRfc4122(), InvoiceKind::Vat, null, 'FV/1/12/2026', Uuid::v4()->toRfc4122(), 'R-100001', new \DateTimeImmutable(), 1_230, 'Anna Kowalska', null, false, KsefStatus::Queued);
     }
 }

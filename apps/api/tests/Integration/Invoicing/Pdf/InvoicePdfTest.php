@@ -31,7 +31,7 @@ final class InvoicePdfTest extends KernelTestCase
 
         foreach ([
             'Dokument demonstracyjny – nie jest fakturą VAT',
-            'FAKTURA nr FV/2026/11/000007',
+            'FAKTURA nr FV/7/11/2026',
             'Data wystawienia:</td><td>2026-11-06',
             'Data sprzedaży:</td><td>2026-11-06',
             'Data zapłaty:</td><td>2026-11-05',
@@ -70,8 +70,8 @@ final class InvoicePdfTest extends KernelTestCase
 
         $html = $this->pdf()->html(new InvoiceDocument($zero, $invoice));
 
-        self::assertStringContainsString('FAKTURA KORYGUJĄCA nr KOR/2026/12/000001', $html);
-        self::assertStringContainsString('Faktura korygowana: nr FV/2026/11/000007 z dnia 2026-11-06', $html);
+        self::assertStringContainsString('FAKTURA KORYGUJĄCA nr KOR/1/12/2026', $html);
+        self::assertStringContainsString('Faktura korygowana: nr FV/7/11/2026 z dnia 2026-11-06', $html);
         self::assertStringContainsString('Przyczyna korekty: Zmiana NIP nabywcy', $html);
         self::assertStringContainsString('-2 szt.', $html);
         self::assertStringContainsString('-23,60 zł', $html);

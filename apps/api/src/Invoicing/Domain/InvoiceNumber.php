@@ -6,12 +6,11 @@ namespace App\Invoicing\Domain;
 
 /**
  * The number of a document (docs/features/invoicing/spec.md, D4): its series, the prefix of its kind and the year and
- * month of its issue in Warsaw (`FV/2026/11`, `KOR/2026/11`), and its place in the series, 1 to 999999, written with
- * six digits.
+ * month of its issue in Warsaw (`FV/2026/11`, `KOR/2026/11`), and its place in the series, from 1 (a 64-bit integer),
+ * written as `FV/<place>/<month>/<year>` (`FV/1/11/2026`), without leading zeros.
  */
 final readonly class InvoiceNumber
 {
-    public const int MAX_SEQUENCE = 999_999;
     private const string TIME_ZONE = 'Europe/Warsaw';
     private const string SERIES = '#^(FV|KOR)/[0-9]{4}/(0[1-9]|1[0-2])$#D';
 
@@ -29,8 +28,8 @@ final readonly class InvoiceNumber
      */
     public static function of(string $series, int $sequence): self
     {
-        if (1 !== preg_match(self::SERIES, $series) || $sequence < 1 || $sequence > self::MAX_SEQUENCE) {
-            throw new \InvalidArgumentException('A number is a series FV/YYYY/MM or KOR/YYYY/MM and a sequence of 1 to 999999.');
+        if (1 !== preg_match(self::SERIES, $series) || $sequence < 1) {
+            throw new \InvalidArgumentException('A number is a series FV/YYYY/MM or KOR/YYYY/MM and a sequence from 1.');
         }
 
         return new self($series, $sequence);
@@ -48,6 +47,8 @@ final readonly class InvoiceNumber
 
     public function toString(): string
     {
-        return \sprintf('%s/%06d', $this->series, $this->sequence);
+        [$prefix, $year, $month] = explode('/', $this->series);
+
+        return \sprintf('%s/%d/%s/%s', $prefix, $this->sequence, $month, $year);
     }
 }

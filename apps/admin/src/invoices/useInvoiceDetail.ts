@@ -40,7 +40,7 @@ function loadFailureMessage(status: number): string {
   return status === 403 ? FORBIDDEN_MESSAGE : `Nie udało się pobrać dokumentu (HTTP ${status}).`;
 }
 
-/** The name the API gives the file (`FV-2026-12-000001.pdf`, `UPO-FV-2026-12-000001.xml`). */
+/** The name the API gives the file (`FV-1-12-2026.pdf`, `UPO-FV-1-12-2026.xml`). */
 export function fileNameOf(number: string, file: InvoiceFile): string {
   const base = number.replaceAll("/", "-");
   return file === "upo" ? `UPO-${base}.xml` : `${base}.${file}`;

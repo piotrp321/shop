@@ -128,8 +128,10 @@ Ręcznego wystawiania wcześniej nie ma. Anulowanie jest możliwe tylko przed wy
 Założenie do potwierdzenia przez księgową przed prawdziwą sprzedażą: zapłata w jednym miesiącu i wysyłka
 w następnym daje jedną fakturę przy wysyłce. Ściśle art. 106b ust. 1 pkt 4 wymagałby faktury zaliczkowej.
 
-**D4. Numeracja: `FV/RRRR/MM/NNNNNN` i `KOR/RRRR/MM/NNNNNN`.** Numeracja jest ciągła w serii, a seria to typ i miesiąc
-daty wystawienia (Europe/Warsaw).
+**D4. Numeracja: `FV/N/MM/RRRR` i `KOR/N/MM/RRRR`** (np. `FV/1/12/2026`). `N` to kolejny numer w serii od 1, bez zer
+wiodących i bez limitu (`BIGINT`). Numeracja jest ciągła w serii, a seria to typ i miesiąc daty wystawienia
+(Europe/Warsaw); liczniki faktur i korekt są niezależne i zaczynają się od 1 w każdym miesiącu. Seria w bazie ma postać
+`FV/RRRR/MM` (klucz blokady i unikalności), numer jest budowany z serii i numeru w serii.
 
 Jak powstaje numer:
 - kolejny numer to `max + 1` w serii;
@@ -310,9 +312,7 @@ Reset danych demo czyści tabele faktur:
 Seed lokalny (`make seed`) nie ma zamówień, więc nie ma też dokumentów. Lokalne dokumenty daje `make seed-scale
 PROFILE=small`; korekty częściowe i korekty danych nabywcy powstają w panelu i mają testy funkcjonalne.
 
-Seria, która przekroczyłaby 999999 (D4), kończy krok generatora błędem przed zapisem. Profil `full` (50 mln zamówień)
-przekracza ją w miesiącach szczytu, więc przed jego użyciem potrzebna jest decyzja o formacie numeru; serwer demo
-używa profilu `server`, który się mieści.
+Numer nie ma limitu (D4), więc wszystkie profile, także `full` (50 mln zamówień), dostają ciągłą numerację.
 
 ## Architektura
 
@@ -559,11 +559,11 @@ Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt
 | F2 | `billingDetails` wchodzi do odcisku żądania tylko wtedy, gdy jest podane; zamówienia bez niego mają ten sam odcisk co przed zmianą. | `RequestFingerprintTest` |
 | F3 | Kasa: pole „Inne dane do faktury”, przełącznik „Firma / Osoba prywatna” i pola zależne od typu. Klient z kontem ma pola wypełnione zapamiętanymi danymi. Błędy z API są przy polach, a fokus trafia na pierwsze błędne pole. Działa z klawiatury i na 375 px. BFF przekazuje pole (`GUEST_ORDER_FIELDS`, `CUSTOMER_ORDER_FIELDS`). | `CheckoutPage.test.tsx`, testy BFF, E2E kasy |
 | F4 | Zapamiętane dane do faktury: zamówienie klienta z `billingDetails` zapisuje je na koncie. `GET`, `PUT` i `DELETE /api/v1/me/billing-details` pozwalają je czytać, zmieniać i usuwać, z walidacją F1 przez zapytanie Orderingu `ValidateBillingDetails` (422 z pierwszym złym polem; `PUT` zwraca zapisane dane, `DELETE` jest idempotentne, `GET` bez danych to 404). Strona konta ma formularz. Cudze dane są niedostępne, bo klucz to `sub` tokenu. | `RememberBillingDetailsTest`, `BillingDetailsEndpointTest`, `BillingDetailsPage.test.tsx`, `billing-details/route.test.ts` |
-| F5 | Przejście w `shipped` wystawia jedną fakturę `VAT` o numerze `FV/RRRR/MM/NNNNNN`, z kopią sprzedawcy z ustawień, nabywcy (D2), pozycji, dostawy i podsumowania (D6). Powtórzona wiadomość nie daje drugiej faktury. Zamówienie z usuniętymi danymi dostaje fakturę z „Dane usunięte” i bez e-maila. | `InvoiceTest`, `IssueInvoiceForOrderTest`, test na kernelu `test_messaging` |
+| F5 | Przejście w `shipped` wystawia jedną fakturę `VAT` o numerze `FV/N/MM/RRRR`, z kopią sprzedawcy z ustawień, nabywcy (D2), pozycji, dostawy i podsumowania (D6). Powtórzona wiadomość nie daje drugiej faktury. Zamówienie z usuniętymi danymi dostaje fakturę z „Dane usunięte” i bez e-maila. | `InvoiceTest`, `IssueInvoiceForOrderTest`, test na kernelu `test_messaging` |
 | F6 | Suma brutto faktury równa się sumie brutto zamówienia dla każdej kombinacji stawek, rabatów, promocji i dostawy. Netto i VAT per stawka są liczone funkcją Pricing. Przypadki graniczne: 1 gr, pozycja z rabatem do 0, dwie stawki z dostawą dzieloną, reszta groszowa. | `InvoiceAmountsTest` (testy tablicowe) |
 | F7 | N równoległych wystawień w jednej serii daje numery 1..N bez luk i duplikatów. Wycofana transakcja nie zużywa numeru. Seria zaczyna się od 1 w każdym miesiącu i typie. | `InvoiceNumberingConcurrencyTest` (PostgreSQL, ≥ 20 procesów) |
 | F8 | Zwrot częściowy w Ordering. Okno zwrotu przyjmuje ilości (0 do zamówionej, co najmniej jedna > 0; złe dają 422). Kwota zwrotu to wartość zwróconych pozycji, a dostawa wraca tylko przy zwrocie wszystkiego. Przyjęcie na stan jest ograniczone do zwróconych ilości. `lines: null` oznacza zwrot całości jak dziś. | testy `Order`, `ChangeOrderStatusEndpointTest`, `ReturnQuoteEndpointTest`, testy okna w panelu |
-| F9 | Zwrot daje korektę `KOR/RRRR/MM/NNNNNN` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
+| F9 | Zwrot daje korektę `KOR/N/MM/RRRR` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
 | F10 | Korekta danych nabywcy w panelu (formularz jak w kasie) według reguł dokumentów zamówienia: ten sam NIP daje korektę danych, zmiana NIP daje korektę do zera i nową fakturę. Dwa równoległe żądania dają jeden wynik i 409. | `CorrectInvoiceBuyerTest`, test współbieżności, `AdminInvoiceEndpointTest` |
 | F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, E2E `invoicing.spec.ts` (kasa z danymi firmy, wysyłka, e-mail z PDF, pobranie w koncie, zwrot częściowy, korekta, status KSeF), Mailpit w QA |
 | F12 | PDF zawiera elementy z art. 106e ust. 1 (numer, daty, sprzedawca, nabywca, NIP, pozycje, ilość, cena, rabat, wartość, stawka, podsumowanie per stawka, należność). Korekta dodatkowo: „FAKTURA KORYGUJĄCA”, numer i data faktury korygowanej, przyczyna, a dla korekty danych dane przed i po. PDF ma polskie znaki i oznaczenie demo. Tekst z `<script>`, `<img>` i `&` renderuje się jako tekst. | `InvoicePdfTest` (HTML szablonu i PDF z czcionką DejaVu) |

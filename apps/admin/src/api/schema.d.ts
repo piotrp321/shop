@@ -653,7 +653,7 @@ export interface paths {
         };
         /**
          * The PDF of a document
-         * @description The PDF of a document as an attachment named after its number (FV-2026-12-000001.pdf). Administrators and support only.
+         * @description The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Administrators and support only.
          */
         get: operations["getBackofficeInvoicePdf"];
         put?: never;
@@ -673,7 +673,7 @@ export interface paths {
         };
         /**
          * The XML FA(3) of a document
-         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-2026-12-000001.xml). Administrators and support only.
+         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-1-12-2026.xml). Administrators and support only.
          */
         get: operations["getBackofficeInvoiceXml"];
         put?: never;
@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * The UPO of a document accepted in KSeF
-         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-2026-12-000001.xml). A document in another state of KSeF is a 409. Administrators and support only.
+         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Administrators and support only.
          */
         get: operations["getBackofficeInvoiceUpo"];
         put?: never;
@@ -1873,7 +1873,7 @@ export interface components {
             invoiceId: string;
             kind: components["schemas"]["BackofficeInvoiceKind"];
             correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
-            /** @example FV/2026/12/000001 */
+            /** @example FV/1/12/2026 */
             number: string;
             /** Format: uuid */
             orderId: string;
@@ -1940,7 +1940,7 @@ export interface components {
             invoiceId: string;
             kind: components["schemas"]["BackofficeInvoiceKind"];
             correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
-            /** @example FV/2026/12/000001 */
+            /** @example FV/1/12/2026 */
             number: string;
             /**
              * Format: date-time
@@ -1972,7 +1972,7 @@ export interface components {
             invoiceId: string;
             kind: components["schemas"]["BackofficeInvoiceKind"];
             correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
-            /** @example FV/2026/12/000001 */
+            /** @example FV/1/12/2026 */
             number: string;
             /**
              * @description Send it as `version` of the correction of the buyer.
@@ -7174,7 +7174,7 @@ export interface operations {
     listBackofficeInvoices: {
         parameters: {
             query?: {
-                /** @description The number of a document (FV/2026/12/000001), of an order (R-100001) or a NIP (10 digits). */
+                /** @description The number of a document (FV/1/12/2026), of an order (R-100001) or a NIP (10 digits). */
                 q?: string;
                 /** @description Invoices or corrections only. */
                 kind?: "invoice" | "correction";

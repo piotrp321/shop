@@ -70,7 +70,7 @@ final readonly class CustomerInvoiceController
         operationId: 'getCustomerInvoicePdf',
         summary: 'The PDF of a document of the customer',
         description: 'The PDF of an invoice or a correction of an order of the customer of the token, as an attachment named after its number '
-            .'(FV-2026-12-000001.pdf). Rate limited per account.',
+            .'(FV-1-12-2026.pdf). Rate limited per account.',
         tags: ['Invoicing'],
         parameters: [
             new OA\Parameter(name: 'invoiceId', in: 'path', required: true, description: 'Id of the document.', schema: new OA\Schema(type: 'string', format: 'uuid')),
