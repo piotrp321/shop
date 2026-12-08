@@ -36,6 +36,8 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
+        '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',
+        '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',
         '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
         '/api/v1/admin/warehouses' => 'the warehouses: their export is stage 8 of docs/features/csv-transfer/plan.md',
     ];
