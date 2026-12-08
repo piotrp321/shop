@@ -111,7 +111,7 @@ trap on_signal HUP INT TERM
 # The Job scales worker-indexing to workers.indexing.rebuildReplicas (the argument of its init container indexing-scale-up) and back
 # when it ends (charts/shop/templates/reindex.yaml).
 # Both numbers in one reading: "--replicas=<up> --replicas=<back>".
-scale_args="$(kubectl -n "$namespace" get cronjob "$cronjob" -o 'jsonpath={.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-up")].args[2]} {.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[2]}')" ||
+scale_args="$(kubectl -n "$namespace" get cronjob "$cronjob" -o 'jsonpath={.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-up")].args[2]} {.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[3]}')" ||
   refuse "cannot read the CronJob $cronjob of the namespace $namespace (is the cluster reachable?)"
 # shellcheck disable=SC2086 # two words
 set -- $scale_args
