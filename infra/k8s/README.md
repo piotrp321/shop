@@ -577,7 +577,7 @@ bez ClusterRoli; RBAC operatora i kolektora jest w `extraObjects` manifestu, nie
 manifestu odrzucają w `monitoring` pody z dostępem do hosta (poza node-exporterem) albo z klasą priorytetu `system-*`, Service
 inne niż `ClusterIP` albo z `externalIPs` i sekrety z tokenami kont, także żądania administratora; `kubectl debug` poda
 node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-no-ingress`, nie wpuszcza żadnego poda do diagnostycznego `api-profiler`
-(tymczasowa `shop-closed` zamyka sklep (`make close`, sekcja 11), np. na czas generowania danych i pomiarów, i wpuszcza wtedy pody przestrzeni
+(tymczasowa `shop-closed` zamyka sklep (`make close`, sekcja 11), np. na czas pomiarów, i wpuszcza wtedy pody przestrzeni
 `shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
 uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
 `docs/adr/observability.md`).
@@ -612,7 +612,7 @@ dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. os
 5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `store`, `admin`,
    `keycloak`, `postgres`, `imgproxy` i zdarzenia klastra) pod kątem sekretów i danych klientów: haseł, tokenów, nagłówków,
    ciasteczek, adresów e-mail i IP, imion i adresów w treści wyjątków. Znalezisko to nowa reguła maskowania w
-   `extraLogProcessingStages` manifestu `monitoring` z wierszem w korpusie `infra/k8s/tests/log-corpus` albo wyłączenie źródła w
+   `destinations.grafana-logs.logProcessingStages` manifestu `monitoring` z wierszem w korpusie `infra/k8s/tests/log-corpus` albo wyłączenie źródła w
    `extraDiscoveryRules` (PR); do czasu poprawki źródło jest wyłączone.
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu Grafana Cloud
    odrzuca nadmiar, a agent zawęża listę metryk w manifeście.
@@ -683,7 +683,7 @@ organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem
 6. **użytkownik** (z agentem) – po wdrożeniu przegląd próbki zdarzeń w Sentry (Issues i Performance każdego z trzech projektów,
    także zdarzenie z przeglądarki) pod kątem danych osobowych i tajnych: adresów e-mail, imion i adresów w treści wyjątków,
    tokenów, ciasteczek, nagłówków, treści formularzy, query stringów w adresach, parametrów SQL i identyfikatora koszyka gościa.
-   Znalezisko to nowy wzorzec w filtrze zdarzeń aplikacji i w maskowaniu Alloy (`extraLogProcessingStages`) w jednym PR (agent) albo
+   Znalezisko to nowy wzorzec w filtrze zdarzeń aplikacji i w maskowaniu Alloy (`destinations.grafana-logs.logProcessingStages`) w jednym PR (agent) albo
    wyłączenie źródła (usunięcie DSN z `values.yaml` aplikacji); do czasu poprawki zdarzenia z tym formatem usuwa się w Sentry.
 7. **użytkownik** – po pierwszym miesiącu sprawdza zużycie limitów darmowego planu (Usage Stats); przy przekroczeniu Sentry gubi zdarzenia do
    końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia w jego ustawieniach, poza

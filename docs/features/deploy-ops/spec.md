@@ -176,7 +176,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   Joba generatora zatrzymuje generator przy 32 GB wolnego, tuż przed progiem `NodeDiskFull` (85% zajętego miejsca), więc
   generowanie normalnie go nie wywołuje; ewentualne wyciszenie alertów na czas przebiegu robi ręcznie użytkownik.
 - **O7. Logi bez sekretów i danych klientów.** Alloy przetwarza każdą linię przed wysłaniem: te same etapy
-  (`extraLogProcessingStages`) dla logów podów i zdarzeń klastra (`clusterEvents`), reguły odkrywania
+  (`destinations.grafana-logs.logProcessingStages`, jeden blok na destynacji, przez którą idą logi podów i zdarzeń
+  klastra), reguły odkrywania
   (`extraDiscoveryRules`) w `valuesObject` aplikacji `monitoring`, jedno źródło reguł. Zasady:
   - maskowanie we wszystkich źródłach (zamiana na `[REDACTED]`): wartości nagłówków `Authorization`, `Cookie`,
     `Set-Cookie`; tokeny `Bearer` i JWT (`eyJ…`); wartości kluczy JSON, logfmt i parametrów zapytań, których nazwa
@@ -262,24 +263,26 @@ i restartuje usługę tylko wtedy, gdy plik się zmienił.
   zajętości dysku usuwa je do 65%.
 - **Logi kontenerów:** ten sam drop-in: rotacja po 50 MiB, zostają 2 pliki (do 100 MiB na kontener).
 - **Logi systemowe (journald):** `SystemMaxUse=200M`, `MaxRetentionSec=7day` (`/etc/systemd/journald.conf.d/shop.conf`).
-- **Logi systemowe w Grafana Cloud:** dziennik systemowy (journal) nie jest jeszcze wysyłany. Alloy czyta logi podów
-  i zdarzeń klastra, a etapy maskowania są w module `pod_logs` chartu `k8s-monitoring`, którego nie da się adresować z zewnątrz
-  (moduł jest w `declare`). Źródło journal wymaga tych samych etapów, więc przed wysyłką trzeba wybrać: kopię bloku etapów
-  z testem równości (odstępstwo od zasady „klocek istnieje raz”) albo inne rozwiązanie. Host ma tylko logi
-  na swoim dysku (journald, poniżej). Retencja logów w Grafana Cloud to 14 dni (plan darmowy).
+- **Logi systemowe w Grafana Cloud:** dziennik systemowy (journal) nie jest wysyłany; decyzja otwarta. Natywne `nodeLogs`
+  chartu 4.6.0 wymaga, żeby Alloy montował `/var/log`, gdy ścieżka journala to `/var/log/journal` (walidacja chartu).
+  Wyjątek w `monitoring-no-host-access` obejmowałby wtedy cały `/var/log`, a nie tylko katalogi journald. Maskowanie
+  nie stoi na przeszkodzie: etapy są na destynacji `grafana-logs`, więc obejmują także logi journala. Retencja logów
+  w Grafana Cloud to 14 dni (plan darmowy).
 - **Joby CronJob** (`queue-check`, `order-expiry`, `rate-limit-check`, `sitemap-generate`, `cart-purge-expired`,
   `transfers-purge`, `reindex`, `load`): TTL 24 h od zakończenia, `values.yaml` `jobs.cronJobTtlSecondsAfterFinished`.
   Natywny TTL nie rozróżnia udanych i nieudanych, więc obu jest 24 h (historia CronJoba: 1 udany, 3 nieudane). Joby tworzone
   przez `kubectl create job --from=cronjob/…` dziedziczą TTL z szablonu.
-- **Job `demo-data-run` bez TTL:** `make open` otwiera sklep tylko przy ukończonym Jobie `demo-data-run`, a `make generate`
-  usuwa go przed nowym przebiegiem; TTL usunąłby go wcześniej i zablokował otwarcie.
+- **Job `demo-data-run`:** TTL 24 h jak pozostałe Joby operatora (`charts/shop/templates/demo-data.yaml`). `make generate`
+  usuwa zakończony Job przed nowym przebiegiem. `make open` i `make close` nie zależą od żadnego Joba i nie wymagają,
+  żeby sklep był zamknięty na czas generowania: generator działa na otwartym sklepie, a jego błędy są widoczne dla klientów.
 - **Joby operatora spoza CronJoba:** Joby pomiarów (`scripts/measure.sh`, `ttlSecondsAfterFinished: 86400`).
 - **Joby wersji** (`jobs.yaml`, `shop.job`: `garage-init`, `migrate`, `keycloak-config`, `initialize`, `purge-caches`,
   `backfill`) nie mają TTL (`test_jobs.py`): zarządza nimi Argo CD, a kolejna rewizja usuwa stare.
 - **Aktywne Joby** nie są usuwane przez TTL; TTL liczy się od zakończenia.
 - **Surowe wyniki i profile:** profile `api-profiler` (PVC `api-profiler-profiles`) są trzymane 24 h; `ON=1` i `ON=0`
-  usuwają starsze (zatrzymany pod nic nie usuwa, więc starszy profil odchodzi przy następnym `ON`). Surowe wyniki pomiarów i
-  `load` zapisuje operator w katalogu poza repo na swoim hoście; serwer ich nie przechowuje.
+  usuwają starsze (zatrzymany pod nic nie usuwa, więc starszy profil odchodzi przy następnym `ON`). Surowe wyniki pomiarów
+  i `load` zapisuje operator na swoim komputerze, poza zakresem tej zmiany (sprzątanie dotyczy wyłącznie worf.pl);
+  serwer ich nie przechowuje.
 - **Pliki tymczasowe:** skrypty operatora (`mktemp`) usuwają katalog po zakończeniu. Pliki systemowe na serwerze sprząta
   `systemd-tmpfiles`, bez zmian.
 

@@ -387,7 +387,7 @@ monitoring_operator_changing_rbac() { replace_after infra/k8s/argocd/apps/monito
 monitoring_operator_on_the_whole_cluster() { replace infra/k8s/argocd/apps/monitoring.yaml 'ownNamespaceOnly: true' 'ownNamespaceOnly: false'; }
 monitoring_alloy_making_its_own_rbac() { replace_after infra/k8s/argocd/apps/monitoring.yaml 'presets: [deployment]' 'create: false' 'create: true'; }
 monitoring_role_on_all_secrets_of_the_shop() { replace infra/k8s/argocd/apps/monitoring.yaml 'resourceNames: [grafana-cloud, shop-exporter]' 'resourceNames: []'; }
-monitoring_events_without_the_stages() { replace infra/k8s/argocd/apps/monitoring.yaml 'extraLogProcessingStages: *logStages' 'extraLogProcessingStages: ""'; }
+monitoring_without_the_stages() { replace infra/k8s/argocd/apps/monitoring.yaml 'logProcessingStages: |' 'logProcessingStages: ""'; }
 monitoring_collecting_mailpit() { replace infra/k8s/argocd/apps/monitoring.yaml 'regex         = "shop;mailpit"' 'regex         = "shop;mailpit-other"'; }
 # The render of the monitoring: a chart version that has no digest in monitoring-render.sh, an archive with another digest, stages
 # that Alloy does not accept.
@@ -546,7 +546,7 @@ run_case "Alloy Operator with a Role that changes RBAC objects" "can bind, escal
 run_case "Alloy Operator watching the whole cluster" "test_the_operator_watches_only_its_own_namespace" "tests" monitoring_operator_on_the_whole_cluster
 run_case "Alloy resource making its own RBAC" "the Alloy resource makes its own RBAC" "tests=test_monitoring." monitoring_alloy_making_its_own_rbac
 run_case "Role of Alloy on all Secrets of the shop" "the Role does not name exactly the Secrets of Alloy" "tests=test_monitoring." monitoring_role_on_all_secrets_of_the_shop
-run_case "cluster events without the stages that mask" "do not get the same stages" "tests=test_log_masking." monitoring_events_without_the_stages
+run_case "the destination without the stages that mask" "the logs are not masked" "tests=test_log_masking." monitoring_without_the_stages
 run_case "monitoring collecting Mailpit" "test_the_rules_drop_exactly_the_disabled_sources_of_the_shop" "tests" monitoring_collecting_mailpit
 run_case "monitoring chart version without a pinned digest" "has no sha256 in scripts/monitoring-render.sh" "render" monitoring_chart_version_without_a_digest
 run_case "monitoring chart archive with another digest" "of scripts/monitoring-render.sh" "render" monitoring_chart_digest_differs

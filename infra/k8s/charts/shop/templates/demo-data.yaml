@@ -42,6 +42,9 @@ spec:
     spec:
       # A failed run is reported, never repeated: the generator deletes the data first, so a second run would hide where the first stopped.
       backoffLimit: 0
+      # Finished runs are removed after 24 h like the other operator Jobs; make generate deletes the finished one before a new run,
+      # and make open does not look at it (it needs no completed Job).
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       activeDeadlineSeconds: {{ required (printf "demoData.activeDeadlineSeconds.%s is required" $profile) (index .Values.demoData.activeDeadlineSeconds $profile) }}
       template:
         metadata:

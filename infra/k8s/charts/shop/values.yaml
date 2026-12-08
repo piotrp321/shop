@@ -130,8 +130,8 @@ jobs:
   # transfers-purge, and the operator's reindex and load) are deleted by the TTL controller of Kubernetes this many seconds after
   # they finish, the successful and the failed alike: a native TTL cannot keep the failed ones longer than the successful ones.
   # The history limits of the CronJob stay. The Jobs of a version are not affected: they have no TTL (test_jobs.py), and Argo CD
-  # prunes them. The Jobs of scripts/measure.sh have the same 24 h in their spec. demo-data has no TTL: make open refuses to open
-  # the shop without its finished Job demo-data-run (test_demo_data.py).
+  # prunes them. The Jobs of scripts/measure.sh and the run of the demo data (demo-data-run) have the same 24 h; make open does not
+  # look at any Job.
   cronJobTtlSecondsAfterFinished: 86400
 
 cartPurge:
