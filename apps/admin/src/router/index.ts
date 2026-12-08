@@ -277,7 +277,6 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               }
               return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
-            },
           },
           { path: ":pathMatch(.*)*", redirect: "/" },
         ],
