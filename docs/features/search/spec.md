@@ -597,7 +597,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 
 ## Infrastruktura
 
-- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.4.10` i
+- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.6.0` i
   `elasticsearch-plugin install --batch analysis-stempel`. Usługa `elasticsearch` jest budowana z tego pliku (`build`),
   w CI też. Wtyczkę pokazuje `elasticsearch-plugin list` w kontenerze, a `_analyze` z `polish_stem` daje ten sam token
   dla „kurtki” i „kurtka” (`ProductIndexDefinitionTest`).
