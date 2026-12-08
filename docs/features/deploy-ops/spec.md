@@ -267,7 +267,7 @@ i restartuje usługę tylko wtedy, gdy plik się zmienił.
 - **Logi systemowe (journald):** `SystemMaxUse=200M`, `MaxRetentionSec=7day` (`/etc/systemd/journald.conf.d/shop.conf`).
 - **Logi systemowe w Grafana Cloud:** journal węzła (`nodeLogs`, chart 4.6.0) idzie przez destynację `grafana-logs`, więc
   ma te same etapy maskowania co logi podów. Wysyłane są wpisy o priorytecie 0–5 (błąd i gorsze) wszystkich jednostek oraz
-  priorytet 6 (info) z `k3s`, `ssh`, `sshd` i `sudo`; debug (7) zostaje w journalu. Kolektor jest DaemonSetem z `/var/log` (bez montażu `/var/lib/docker/containers`, który dokłada preset)
+  priorytet 6 (info) z `k3s`, `ssh`, `sshd` i `sudo`; debug (7) zostaje w journalu. Wartość po `COMMAND=` w wpisach sudo (argumenty polecenia) jest zastępowana przez `[REDACTED]`. Kolektor jest DaemonSetem z `/var/log` (bez montażu `/var/lib/docker/containers`, który dokłada preset)
   montowanym tylko do odczytu (wymóg walidacji chartu: `alloy.mounts.varlog`); wyjątek w `monitoring-no-host-access` obejmuje
   ten jeden wolumen w DaemonSecie `monitoring-alloy` (O5). Retencja logów w Grafana Cloud to 14 dni (plan darmowy).
 - **Joby CronJob** (`queue-check`, `order-expiry`, `rate-limit-check`, `sitemap-generate`, `cart-purge-expired`,

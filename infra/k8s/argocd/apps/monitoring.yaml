@@ -88,6 +88,13 @@ spec:
               // client_secret, authorization, cookie (Set-Cookie, Proxy-Authorization, ...) and their compounds, code, code_id and code_verifier (exactly: status_code
               // stays), username.
 
+              // The line of sudo that logs the command (TTY=...; PWD=...; USER=...; COMMAND=...) holds the arguments of the command,
+              // which can carry a token or a password (a patch, a secret): only the value after COMMAND= is replaced.
+              stage.replace {
+                expression = `\bCOMMAND=(.*)$`
+                replace    = "[REDACTED]"
+              }
+
               // The lines DETAIL: and STATEMENT: of Postgres hold the values of the keys and the text of the queries.
               stage.drop {
                 expression          = `(?:^|\]\s)\s*(?:DETAIL|STATEMENT):`
