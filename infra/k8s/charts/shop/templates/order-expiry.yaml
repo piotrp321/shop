@@ -24,6 +24,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       # One more try of the whole Job (the commands are idempotent); the deadline ends a run that is far behind, the next one goes on.
       backoffLimit: 1
       activeDeadlineSeconds: 600

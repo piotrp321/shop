@@ -160,7 +160,8 @@ if [ "$status" -eq 2 ] && nothing_changed; then ok "a key backup without the lab
 clean_system
 TLS_SAN=203.0.113.7 run "$payload"
 log="$(cat "$fake/log")"
-if ! grep -q '^systemctl' "$fake/log"; then ok "the first run does not restart a freshly installed k3s"; else fail "first restart" "$(grep systemctl "$fake/log")"; fi
+if ! grep -q '^systemctl restart k3s' "$fake/log"; then ok "the first run does not restart a freshly installed k3s"; else fail "first restart" "$(grep systemctl "$fake/log")"; fi
+if [ "$(grep -c '^systemctl restart systemd-journald$' "$fake/log")" -eq 1 ]; then ok "the first run restarts journald once for its new config"; else fail "journald restart" "$(grep systemctl "$fake/log")"; fi
 if [ "$status" -eq 0 ]; then ok "the first run ends with exit 0"; else fail "first run" "status $status: $(tail -n 15 "$fake/out")"; fi
 if grep -q 'APT::Periodic::Unattended-Upgrade "1";' /etc/apt/apt.conf.d/20auto-upgrades; then ok "automatic security updates are configured"; else fail "unattended" "missing"; fi
 if [ "$(cat /etc/sysctl.d/90-shop.conf)" = "vm.max_map_count=262144" ] && [ "$(cat "$fake/state/max_map_count")" = 262144 ]; then ok "vm.max_map_count is set now and kept in /etc/sysctl.d"; else fail "sysctl" "wrong"; fi

@@ -126,6 +126,12 @@ jobs:
   # The job `backfill` (app:backfill after the rollout) goes through the whole catalog and the orders in batches, which
   # at the target scale takes longer than the other jobs; a step stopped by the deadline starts again on a retry.
   backfillActiveDeadlineSeconds: 21600
+  # The finished Jobs of the CronJobs (queue-check, order-expiry, rate-limit-check, sitemap-generate, cart-purge-expired,
+  # transfers-purge) are deleted by the TTL controller of Kubernetes this many seconds after they finish, the successful and
+  # the failed alike: a native TTL cannot keep the failed ones longer than the successful ones. The successful ones are kept
+  # 24 h instead of 1 h (a Job object is small; the logs of a pod stay within the rotation of the kubelet). The history limits
+  # of the CronJob stay. The Jobs of a version are not affected: they have no TTL (test_jobs.py), and Argo CD prunes them.
+  cronJobTtlSecondsAfterFinished: 86400
 
 cartPurge:
   schedule: "0 * * * *"

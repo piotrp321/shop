@@ -252,6 +252,22 @@ Alloy (monitoring)   logi podów i zdarzenia (maskowane), metryki, PrometheusRul
 - Alloy i Grafana Cloud nie działają w smoke teście (brak kont w CI); sprawdza je `check` (render, maskowanie, reguły)
   i runbook (serwer).
 
+## Retencja na serwerze
+
+Serwer ma ograniczony dysk, więc sprzątanie jest natywne i wersjonowane w repo; `server-bootstrap.sh` zapisuje konfigurację
+i restartuje usługę tylko wtedy, gdy plik się zmienił.
+
+- **Obrazy kontenerów:** kubelet k3s (`/etc/rancher/k3s/kubelet.config`, wskazany przez `kubelet-arg` w `config.yaml`)
+  usuwa nieużywane obrazy po godzinie, a przy 75% zajętości dysku usuwa je do 65%.
+- **Logi kontenerów:** kubelet rotuje log kontenera po 5 MiB, zostają 2 pliki (do 10 MiB na kontener).
+- **Logi systemowe (journald):** `SystemMaxUse=200M`, `MaxRetentionSec=7day` (`/etc/systemd/journald.conf.d/shop.conf`).
+- **Joby CronJob** (`queue-check`, `order-expiry`, `rate-limit-check`, `sitemap-generate`, `cart-purge-expired`,
+  `transfers-purge`): TTL 24 h od zakończenia, `values.yaml` `jobs.cronJobTtlSecondsAfterFinished`. Natywny TTL nie
+  rozróżnia udanych i nieudanych, więc obu jest 24 h (historia CronJoba: 1 udany, 3 nieudane). Joby wersji nie mają TTL
+  (`test_jobs.py`): usuwa je Argo CD przy kolejnej rewizji.
+- **Pliki tymczasowe:** skrypty operatora (`mktemp`) usuwają katalog po zakończeniu; pliki wyników pomiarów zapisuje
+  operator na swoim hoście, nie na serwerze. Pliki systemowe na serwerze sprząta `systemd-tmpfiles`, bez zmian.
+
 ## Runbook (`infra/k8s/README.md`)
 
 Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:

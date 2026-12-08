@@ -13,7 +13,7 @@
 # controller's differs, the script stops before it applies the root application).
 #
 # Before any change it checks: root, Ubuntu 26.04, the k3s version, the payload. Then: packages, automatic security
-# updates, vm.max_map_count, the firewall (ufw: SSH and the API of k3s), k3s, Argo CD (the Helm controller of k3s installs
+# updates, vm.max_map_count, the firewall (ufw: SSH and the API of k3s), journald, k3s (with the kubelet config: image and log retention), Argo CD (the Helm controller of k3s installs
 # the pinned chart), the key of Sealed Secrets (from the backup, when given), the Sealed Secrets controller (the same
 # Application the root adopts later), the certificate of the controller written to /var/lib/shop-bootstrap/ for
 # bootstrap.sh to copy to the repository, and the root application of Argo CD.
@@ -145,10 +145,36 @@ ufw allow from 10.43.0.0/16 to any
 ufw --force enable
 
 # ---------------------------------------------------------------------------------------------------------------
+log "journald: the system logs keep at most 200 MB and seven days"
+# ---------------------------------------------------------------------------------------------------------------
+write_if_different /etc/systemd/journald.conf.d/shop.conf 644 << 'EOF4'
+[Journal]
+SystemMaxUse=200M
+MaxRetentionSec=7day
+EOF4
+if [ "$written" = 1 ]; then
+  systemctl restart systemd-journald
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
 log "k3s $k3s_version"
 # ---------------------------------------------------------------------------------------------------------------
+# The kubelet of k3s reads this file (kubelet-arg below): the garbage collection of unused images and the rotation of the
+# container logs (docs/features/deploy-ops/spec.md, "Retencja na serwerze").
+write_if_different /etc/rancher/k3s/kubelet.config 600 << 'EOF3'
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+imageMaximumGCAge: 1h
+imageGCHighThresholdPercent: 75
+imageGCLowThresholdPercent: 65
+containerLogMaxSize: 5Mi
+containerLogMaxFiles: 2
+EOF3
+kubelet_config_written="$written"
 write_if_different /etc/rancher/k3s/config.yaml 600 << EOF2
 write-kubeconfig-mode: "0600"
+kubelet-arg:
+  - "config=/etc/rancher/k3s/kubelet.config"
 ${TLS_SAN:+tls-san:
   - $TLS_SAN}
 EOF2
@@ -160,8 +186,8 @@ if command -v k3s > /dev/null 2>&1; then
 fi
 if [ "$installed" = "$wanted" ]; then
   echo "k3s $k3s_version is installed"
-  if [ "$k3s_config_written" = 1 ]; then
-    # k3s reads its config only at start. (A fresh install or an upgrade by the installer starts k3s with the new config.)
+  if [ "$k3s_config_written" = 1 ] || [ "$kubelet_config_written" = 1 ]; then
+    # k3s and its kubelet read their config only at start. (A fresh install or an upgrade by the installer starts k3s with the new config.)
     echo "the config of k3s changed: restarting k3s"
     systemctl restart k3s
   fi
