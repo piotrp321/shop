@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace App\DemoData\Accounts;
+namespace App\Shared\Infrastructure\Keycloak;
 
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * A session of the administrator of Keycloak (the admin REST API): the token comes from the realm master with the
+ * A session of the administrator of Keycloak (the admin REST API; the demo data accounts and the cleanup of the billing
+ * details of deleted accounts use it): the token comes from the realm master with the
  * client admin-cli and the login and password of the administrator, and is taken anew shortly before it expires (the
  * token of master lives a minute, an import of a million accounts many). The password never leaves this class, and no
  * message carries it.
@@ -29,14 +30,6 @@ final class KeycloakAdmin
         #[\SensitiveParameter]
         private readonly string $password,
     ) {
-    }
-
-    /**
-     * A directory of the accounts of one realm.
-     */
-    public function realm(string $realm): KeycloakRealmDirectory
-    {
-        return new KeycloakRealmDirectory($this, $realm);
     }
 
     /**

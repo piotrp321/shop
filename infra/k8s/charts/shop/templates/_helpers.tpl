@@ -54,6 +54,7 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
 {{- $sets := dict
   "api" $api
   "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
+  "order-expiry" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET" "REDIS_PASSWORD" "REDIS_CACHE_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET")

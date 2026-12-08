@@ -50,14 +50,27 @@ final readonly class DbalBillingProfiles implements BillingProfileRepository
         $this->write($customerId, null, $at, '<=');
     }
 
+    public function leastRecentlyChecked(int $limit): array
+    {
+        /** @var list<string> $ids */
+        $ids = $this->connection->fetchFirstColumn('SELECT customer_id FROM invoicing_billing_profile WHERE type IS NOT NULL ORDER BY checked_at, customer_id LIMIT ?', [$limit]);
+
+        return $ids;
+    }
+
+    public function markChecked(string $customerId, \DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement('UPDATE invoicing_billing_profile SET checked_at = :at WHERE customer_id = :customer', ['at' => $at, 'customer' => $customerId], ['at' => Types::DATETIMETZ_IMMUTABLE]);
+    }
+
     /**
      * @param '<'|'<=' $older how the moment of the row compares to the write that replaces it
      */
     private function write(string $customerId, ?BillingProfile $profile, \DateTimeImmutable $at, string $older): void
     {
         $this->connection->executeStatement(
-            'INSERT INTO invoicing_billing_profile AS p (customer_id, type, name, nip, street, postal_code, city, updated_at)
-             VALUES (:customer, :type, :name, :nip, :street, :postal_code, :city, :at)
+            'INSERT INTO invoicing_billing_profile AS p (customer_id, type, name, nip, street, postal_code, city, updated_at, checked_at)
+             VALUES (:customer, :type, :name, :nip, :street, :postal_code, :city, :at, :at)
              ON CONFLICT (customer_id) DO UPDATE SET type = EXCLUDED.type, name = EXCLUDED.name, nip = EXCLUDED.nip, street = EXCLUDED.street,
                  postal_code = EXCLUDED.postal_code, city = EXCLUDED.city, updated_at = EXCLUDED.updated_at
              WHERE p.updated_at '.$older.' EXCLUDED.updated_at',

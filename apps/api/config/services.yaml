@@ -371,6 +371,7 @@ services:
     App\Invoicing\Application\EventHandler\SendInvoice:
         arguments:
             $notifications: '@invoicing.notification_ledger'
+    App\Invoicing\Application\Port\CustomerAccounts: '@App\Invoicing\Infrastructure\Keycloak\KeycloakCustomerAccounts'
 
     App\Catalog\Application\Sitemap\SitemapGenerator:
         arguments:

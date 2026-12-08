@@ -6,6 +6,7 @@ namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\AccountReconciler;
+use App\DemoData\Accounts\KeycloakRealmDirectory;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Accounts\TargetAccounts;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
@@ -116,7 +117,7 @@ final class AccountsStepTest extends KernelTestCase
             $expected = array_map($target->id(...), $target->count > 0 ? range(1, $target->count) : []);
             sort($expected);
             self::assertSame($expected, $this->memberIds($realm), $realm);
-            self::assertSame([], new AccountReconciler(pageSize: 2)->differences($this->realms->admin->realm($realm), $target), $realm);
+            self::assertSame([], new AccountReconciler(pageSize: 2)->differences(new KeycloakRealmDirectory($this->realms->admin, $realm), $target), $realm);
         }
     }
 
@@ -217,8 +218,8 @@ final class AccountsStepTest extends KernelTestCase
             file_put_contents($copy.'/first-names.yaml', str_replace("  PIOTR: 682516\n", '', $firstNames));
             $generator = $this->generator($other, new PersonDictionaries($copy));
             $reconciler = new AccountReconciler(pageSize: 2, batchSize: 3, streams: 4);
-            $shop = $reconciler->reconcile($this->realms->admin->realm($this->realms->shop), new TargetAccounts($generator, false, 4));
-            $backoffice = $reconciler->reconcile($this->realms->admin->realm($this->realms->backoffice), new TargetAccounts($generator, true, 2));
+            $shop = $reconciler->reconcile(new KeycloakRealmDirectory($this->realms->admin, $this->realms->shop), new TargetAccounts($generator, false, 4));
+            $backoffice = $reconciler->reconcile(new KeycloakRealmDirectory($this->realms->admin, $this->realms->backoffice), new TargetAccounts($generator, true, 2));
 
             self::assertSame([4, 4, [], 2, 2, []], [$shop->deleted, $shop->imported, $shop->conflicts, $backoffice->deleted, $backoffice->imported, $backoffice->conflicts]);
             $this->assertExactlyTheTarget(4, 2, $generator);
@@ -251,7 +252,7 @@ final class AccountsStepTest extends KernelTestCase
         $target = new TargetAccounts($this->generator(), false, 8);
         $reconciler = new AccountReconciler(pageSize: 2, batchSize: 3, streams: 1);
         try {
-            $reconciler->reconcile(KeycloakTestRealms::admin($http)->realm($this->realms->shop), $target);
+            $reconciler->reconcile(new KeycloakRealmDirectory(KeycloakTestRealms::admin($http), $this->realms->shop), $target);
             self::fail('The step was not interrupted.');
         } catch (\RuntimeException) {
         }

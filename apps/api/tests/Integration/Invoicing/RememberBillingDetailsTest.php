@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Invoicing;
 
+use App\Invoicing\Application\BillingDetailsOfDeletedAccounts;
 use App\Invoicing\Application\Command\ChangeBillingDetails;
+use App\Invoicing\Application\Port\Clock;
+use App\Invoicing\Application\Port\CustomerAccounts;
 use App\Invoicing\Application\Query\BillingDetailsView;
 use App\Invoicing\Domain\BillingProfile;
 use App\Invoicing\Domain\BillingProfileRepository;
@@ -19,7 +22,9 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 /**
  * The remembered billing details (docs/features/invoicing/spec.md, F4) from OrderPlaced on shop_test, rolled back after
  * each test: an order of a customer with other billing details remembers them, the last order wins, a repeat writes the
- * same, and an order processed late does not undo a newer order or a change or removal in the account.
+ * same, and an order processed late does not undo a newer order or a change or removal in the account. The details of
+ * an account that Keycloak no longer has are removed by BillingDetailsOfDeletedAccounts and an OrderPlaced processed
+ * after that does not bring them back.
  */
 final class RememberBillingDetailsTest extends KernelTestCase
 {
@@ -81,6 +86,35 @@ final class RememberBillingDetailsTest extends KernelTestCase
         self::assertSame('Ewa Konto', $this->profiles()->find(self::CUSTOMER)?->name);
     }
 
+    public function testTheDetailsOfADeletedAccountAreRemovedAndALateOrderDoesNotBringThemBack(): void
+    {
+        $orderId = $this->order(self::COMPANY, '2026-12-01 10:00:00+00');
+        $this->placed($orderId);
+        self::assertNotNull($this->profiles()->find(self::CUSTOMER));
+        self::assertSame([self::CUSTOMER], array_intersect([self::CUSTOMER], $this->profiles()->leastRecentlyChecked(1000000)));
+
+        $removed = $this->cleanup(exists: false)->forgetDeleted(1000000);
+
+        self::assertGreaterThanOrEqual(1, $removed);
+        self::assertNull($this->profiles()->find(self::CUSTOMER));
+        self::assertNotContains(self::CUSTOMER, $this->profiles()->leastRecentlyChecked(1000000), 'an emptied row is not asked about again');
+        $this->placed($orderId);
+        $this->placed($this->order(self::PERSON, '2026-12-01 10:00:05+00'));
+        self::assertNull($this->profiles()->find(self::CUSTOMER), 'an order processed late does not recreate the details');
+        self::assertSame([null, null, null, null, null, null], array_values(array_diff_key($this->rows()[0], ['customer_id' => true, 'updated_at' => true])));
+    }
+
+    public function testTheDetailsOfAnExistingAccountStayAndAreAskedAboutLast(): void
+    {
+        $this->placed($this->order(self::COMPANY, '2026-12-01 10:00:00+00'));
+
+        $this->cleanup(exists: true)->forgetDeleted(1000000);
+
+        self::assertNotNull($this->profiles()->find(self::CUSTOMER));
+        $ids = $this->profiles()->leastRecentlyChecked(1000000);
+        self::assertSame(self::CUSTOMER, end($ids), 'the account asked about just now goes to the end');
+    }
+
     public function testTheAnswerOfAChangeInTheAccountIsTheStoredSetNotTheRequest(): void
     {
         // A write of a later moment (a concurrent change) wins over this change, so the answer shows the stored set.
@@ -119,6 +153,28 @@ final class RememberBillingDetailsTest extends KernelTestCase
         $connection->executeStatement('UPDATE ordering_order SET billing_details = CAST(? AS jsonb) WHERE id = ?', [$billingDetails, $orderId]);
 
         return $orderId;
+    }
+
+    private function cleanup(bool $exists): BillingDetailsOfDeletedAccounts
+    {
+        $accounts = new class($exists) implements CustomerAccounts {
+            public function __construct(private readonly bool $exists)
+            {
+            }
+
+            public function exists(string $customerId): bool
+            {
+                return $this->exists;
+            }
+        };
+        $clock = new class implements Clock {
+            public function now(): \DateTimeImmutable
+            {
+                return new \DateTimeImmutable();
+            }
+        };
+
+        return new BillingDetailsOfDeletedAccounts($this->profiles(), $accounts, $clock);
     }
 
     private function placed(string $orderId): void
