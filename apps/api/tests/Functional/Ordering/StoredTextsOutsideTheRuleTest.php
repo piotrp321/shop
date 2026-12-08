@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Ordering;
 
 use App\Ordering\Application\Command\ExpireUnpaidOrder;
+use App\Ordering\Application\Event\OrderPlaced;
+use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderPaid;
-use App\Ordering\Domain\OrderPlaced;
-use App\Ordering\Domain\OrderShipped;
 use App\Tests\Functional\Payment\PaymentEndpointTestTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\PickingPlans;
@@ -62,7 +62,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $this->pay($orderId);
         $this->handle(new OrderPaid($orderId, new \DateTimeImmutable()));
 
-        $this->client->request('POST', '/api/v1/admin/orders/'.$orderId.'/status-changes', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::admin()], content: json_encode(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => PickingPlans::body(self::getContainer(), $orderId)], \JSON_THROW_ON_ERROR));
+        $this->client->request('POST', '/api/v1/admin/orders/'.$orderId.'/status-changes', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::admin()], content: json_encode(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => PickingPlans::body(self::getContainer(), $orderId), 'lines' => null], \JSON_THROW_ON_ERROR));
         self::assertResponseStatusCodeSame(200);
         $this->handle(new OrderShipped($orderId, new \DateTimeImmutable()));
 

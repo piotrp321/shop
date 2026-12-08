@@ -174,7 +174,7 @@ Kolejki i filtr poziomu stanu liczą się w Inventory, bez złączeń z tabelami
   bez dostawy, `OrderTotals::goodsGross()`; przebudowa sumuje `total_gross - delivery_gross`) tylko przy wyniku `paid`
   (`alreadyPaid` i odmowy nic nie dopisują), więc każde zamówienie liczy się raz, a wycofany webhook wycofuje też
   licznik. Jawny wyjątek od persystencji przez rekordy ORM, zapisany w `apps/api/CLAUDE.md` (jak
-  `DbalOrderNotifications`). Odczyt sumuje najwyżej 2 × 720 godzin × 16 wierszy. Przebudowę godzin wspiera częściowy
+  `DbalNotificationLedger`). Odczyt sumuje najwyżej 2 × 720 godzin × 16 wierszy. Przebudowę godzin wspiera częściowy
   indeks `ordering_order (paid_at) WHERE paid_at IS NOT NULL`.
 - `ordering:read-models:rebuild` (komenda Ordering, idempotentna) przebudowuje `ordering_sales_hour` godzina po
   godzinie i `ordering_customer` partiami klientów z zamówień, z blokadą wierszy docelowych przed liczeniem (sekcja

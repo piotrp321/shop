@@ -2,9 +2,12 @@
 The safety net of the expiry of unpaid orders (docs/features/async-reliability/spec.md, W5, W6, W9, D1, D5): a CronJob that runs, in the
 image and the environment of the API every five minutes, `ordering:expire-overdue` (cancels the new orders past their deadline, the window of
 the webhooks and the grace, whose delayed ExpireUnpaidOrder did not come) and then `payment:close-abandoned` (closes the pending payments of
-orders that can no longer be paid) and `ordering:anonymize-expired` (removes the personal data of the real orders placed more than 30 days
-ago: docs/features/privacy/spec.md, P1, P6). Always all three: a failure of one does not skip the next, and the Job fails when any failed. No
-command needs RabbitMQ. The alert OrderExpiryFailed fires for a failed Job of this CronJob newer than its last success, OrderExpiryMissing when
+orders that can no longer be paid), `ordering:anonymize-expired` (removes the personal data of the real orders placed more than 30 days
+ago: docs/features/privacy/spec.md, P1, P6) and `invoicing:anonymize-expired` (the data of the buyer on the documents of those orders:
+docs/features/invoicing/spec.md, D10, F19) and `invoicing:forget-deleted-accounts` (the remembered billing details of the customers whose
+account Keycloak no longer has: F4; it asks the admin API of Keycloak about a batch of customers per run with the login admin and the key
+KC_BOOTSTRAP_ADMIN_PASSWORD, so a Keycloak that does not answer fails the Job, which the next run repeats). Always all five: a failure of one does
+not skip the next, and the Job fails when any failed. No command needs RabbitMQ. The alert OrderExpiryFailed fires for a failed Job of this CronJob newer than its last success, OrderExpiryMissing when
 no run has succeeded for 30 minutes. It is in every profile and never suspended.
 */ -}}
 apiVersion: batch/v1
@@ -36,7 +39,7 @@ spec:
           enableServiceLinks: false
           automountServiceAccountToken: false
           initContainers:
-            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "keycloak")) | nindent 12 }}
           containers:
             - name: order-expiry
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
@@ -49,9 +52,11 @@ spec:
                   bin/console ordering:expire-overdue || failed=1
                   bin/console payment:close-abandoned || failed=1
                   bin/console ordering:anonymize-expired || failed=1
+                  bin/console invoicing:anonymize-expired || failed=1
+                  bin/console invoicing:forget-deleted-accounts || failed=1
                   exit "$failed"
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
-                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "order-expiry") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}

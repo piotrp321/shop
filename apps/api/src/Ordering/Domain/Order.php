@@ -24,8 +24,10 @@ use App\Shared\Domain\Event\DomainEvent;
  * order by its access token, a customer by the id.
  *
  * Staff take an order on (cancel, ship, deliver, registerReturn) only as the table of OrderStatus allows. A
- * cancellation of a paid order by staff and a return create the refund of the gross total with the delivery (P13), due
- * REFUND_TIME later, which staff then mark completed. Every change of the status appends an entry to the history, which is never rewritten.
+ * cancellation of a paid order by staff creates the refund of the gross total with the delivery (P13); a return keeps
+ * the returned quantities of the lines and creates the refund of their value, with the delivery only when everything
+ * comes back (returnRefund(), D7 of docs/features/invoicing/spec.md). The refund is due REFUND_TIME later, and staff
+ * then mark it completed. Every change of the status appends an entry to the history, which is never rewritten.
  */
 final class Order
 {
@@ -40,6 +42,8 @@ final class Order
     /**
      * @param list<OrderLine>         $lines
      * @param list<OrderStatusChange> $history
+     * @param ?array<string, int>     $returnedQuantities the pieces returned by variant id, of the lines that returned any,
+     *                                                    in the order of the lines; null until the return
      */
     private function __construct(
         private readonly OrderId $id,
@@ -69,16 +73,19 @@ final class Order
         private readonly int $version,
         private ?TrackingNumber $trackingNumber,
         private ?ReturnRestock $restock,
+        private readonly ?BillingDetails $billingDetails,
+        private ?array $returnedQuantities,
     ) {
     }
 
     /**
      * A new order in the status new, to be paid by PAYMENT_TIME from now; records OrderPlaced.
      *
-     * @param ?AccessToken    $accessToken of a guest order; a customer order has none
-     * @param list<OrderLine> $lines       in the order of the cart
-     * @param ?OrderDiscount  $discount    the code the order was placed with, if any
-     * @param OrderDelivery   $delivery    the chosen method and its cost; every new order has one (P19)
+     * @param ?AccessToken    $accessToken    of a guest order; a customer order has none
+     * @param list<OrderLine> $lines          in the order of the cart
+     * @param ?OrderDiscount  $discount       the code the order was placed with, if any
+     * @param OrderDelivery   $delivery       the chosen method and its cost; every new order has one (P19)
+     * @param ?BillingDetails $billingDetails other details for the invoice than the contact and the address, if given
      *
      * @throws InvalidOrder no line, more than MAX_LINES, a variant twice, a guest order without a token or
      *                      a customer order with one, line discounts that do not add up to the discount, a share
@@ -97,6 +104,7 @@ final class Order
         IdempotencyKey $idempotencyKey,
         RequestFingerprint $requestFingerprint,
         \DateTimeImmutable $now,
+        ?BillingDetails $billingDetails = null,
     ): self {
         self::assertLines($lines);
         self::assertDiscount($lines, $discount);
@@ -105,7 +113,7 @@ final class Order
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null, $billingDetails, null);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -114,11 +122,14 @@ final class Order
     /**
      * The order as stored, without events. The lines keep their stored values; nothing is computed anew.
      *
-     * @param list<OrderLine>         $lines          in their positions
-     * @param ?OrderDelivery          $delivery       null for an order placed before the delivery (P17)
-     * @param list<OrderStatusChange> $history        oldest first
-     * @param ?TrackingNumber         $trackingNumber the number of the shipment, if staff wrote one
-     * @param ?ReturnRestock          $restock        the goods of the return put back on the stock, if they were
+     * @param list<OrderLine>         $lines              in their positions
+     * @param ?OrderDelivery          $delivery           null for an order placed before the delivery (P17)
+     * @param list<OrderStatusChange> $history            oldest first
+     * @param ?TrackingNumber         $trackingNumber     the number of the shipment, if staff wrote one
+     * @param ?ReturnRestock          $restock            the goods of the return put back on the stock, if they were
+     * @param ?array<string, int>     $returnedQuantities the pieces returned by variant id; null for an order not
+     *                                                    returned, and for one returned before partial returns, which
+     *                                                    is a return of every piece
      */
     public static function reconstitute(
         OrderId $id,
@@ -147,8 +158,14 @@ final class Order
         int $version,
         ?TrackingNumber $trackingNumber = null,
         ?ReturnRestock $restock = null,
+        ?BillingDetails $billingDetails = null,
+        ?array $returnedQuantities = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock);
+        if (OrderStatus::Returned === $status && null === $returnedQuantities) {
+            $returnedQuantities = self::returnedOf($lines, null);
+        }
+
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock, $billingDetails, $returnedQuantities);
     }
 
     /**
@@ -330,21 +347,57 @@ final class Order
     }
 
     /**
-     * A staff member received the shipped (undelivered, came back) or delivered order back, with a note; its refund
-     * is due. Records OrderReturned. The goods do not go back on the stock by themselves.
+     * A staff member received the goods of the shipped (undelivered, came back) or delivered order back, with a note:
+     * the given pieces of its lines (a line left out returns none), or every piece without $quantities. The returned
+     * quantities are kept and the refund of returnRefund() is due. Once per order. Records OrderReturned. The goods do
+     * not go back on the stock by themselves.
+     *
+     * @param list<ReturnedQuantity>|null $quantities null for the whole order
      *
      * @throws InvalidOrderInput         no note, or one breaking the rules of StaffNote
      * @throws OrderTransitionNotAllowed
+     * @throws InvalidReturnQuantities
      */
-    public function registerReturn(StaffActor $staff, ?string $note, \DateTimeImmutable $now): void
+    public function registerReturn(StaffActor $staff, ?string $note, \DateTimeImmutable $now, ?array $quantities = null): void
     {
         $note = StaffNote::required($note);
-        $this->assertAllowed(StaffTransition::Return);
+        $refund = $this->returnRefund($quantities);
 
         $this->changeStatus(OrderStatus::Returned, $now, StatusActor::staff($staff), $note);
         $this->returnedAt = $now;
-        $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
+        $this->returnedQuantities = self::returnedOf($this->lines, $quantities);
+        $this->refund = Refund::due($refund, $now->modify(self::REFUND_TIME));
         $this->events[] = new OrderReturned($this->id->toString(), $now);
+    }
+
+    /**
+     * What a return of these pieces of the lines (every piece without $quantities) would refund, without registering
+     * it (D7 of docs/features/invoicing/spec.md): the gross of each line after the discount × returned / ordered,
+     * rounded half up (the full quantity is the full value), and the delivery only when every piece of every line comes
+     * back.
+     *
+     * @param list<ReturnedQuantity>|null $quantities null for the whole order
+     *
+     * @throws OrderTransitionNotAllowed the status does not allow a return
+     * @throws InvalidReturnQuantities
+     */
+    public function returnRefund(?array $quantities): Money
+    {
+        $this->assertAllowed(StaffTransition::Return);
+        $returned = self::returnedOf($this->lines, $quantities);
+
+        $refund = Money::zero($this->totals->currency());
+        $everything = true;
+        foreach ($this->lines as $line) {
+            $pieces = $returned[$line->variantId()->toString()] ?? 0;
+            $refund = $refund->add(Money::of(self::refundOf($line, $pieces), $refund->currency()));
+            $everything = $everything && $pieces === $line->quantity();
+        }
+        if ($everything && null !== $this->delivery) {
+            $refund = $refund->add($this->delivery->gross());
+        }
+
+        return $refund;
     }
 
     /**
@@ -364,15 +417,15 @@ final class Order
     }
 
     /**
-     * A staff member put the goods of the returned order back on the stock: how many pieces of each line are fit for
-     * sale (a line left out takes none; none at all closes the return too). Once per order; the status, the history
-     * and the lines stay, and no event is recorded (the stock itself is received by the caller).
+     * A staff member put the goods of the returned order back on the stock: how many of the returned pieces of each
+     * line are fit for sale (a line left out takes none; none at all closes the return too). Once per order; the
+     * status, the history and the lines stay, and no event is recorded (the stock itself is received by the caller).
      *
      * @param list<ReturnedQuantity> $quantities
      *
      * @throws ReturnNotRestockable the order is not returned, or its goods were put back already
-     * @throws InvalidOrderInput    a variant of no line or twice, a quantity below 0 or over the line, a note breaking
-     *                              the rules of StaffNote
+     * @throws InvalidOrderInput    a variant of no line or twice, a quantity below 0 or over the returned pieces of the
+     *                              line, a note breaking the rules of StaffNote
      */
     public function restockReturn(StaffActor $staff, array $quantities, ?string $note, \DateTimeImmutable $now): void
     {
@@ -382,7 +435,7 @@ final class Order
         $note = StaffNote::optional($note);
         $ordered = [];
         foreach ($this->lines as $line) {
-            $ordered[$line->variantId()->toString()] = $line->quantity();
+            $ordered[$line->variantId()->toString()] = $this->returnedQuantityOf($line->variantId());
         }
         $given = [];
         foreach ($quantities as $quantity) {
@@ -453,6 +506,14 @@ final class Order
     public function shippingAddress(): ShippingAddress
     {
         return $this->shippingAddress;
+    }
+
+    /**
+     * Other details for the invoice, given at the placement; null means the invoice names the contact and the address.
+     */
+    public function billingDetails(): ?BillingDetails
+    {
+        return $this->billingDetails;
     }
 
     /**
@@ -561,6 +622,47 @@ final class Order
         return $this->restock;
     }
 
+    /**
+     * @return ?array<string, int> the pieces returned by variant id, only of the lines that returned any, in the order
+     *                             of the lines; null for an order not returned
+     */
+    public function returnedQuantities(): ?array
+    {
+        return $this->returnedQuantities;
+    }
+
+    /**
+     * The pieces of the line of the variant that came back; 0 for an order not returned.
+     */
+    public function returnedQuantityOf(VariantId $variantId): int
+    {
+        return $this->returnedQuantities[$variantId->toString()] ?? 0;
+    }
+
+    /**
+     * The part of the refund for the returned pieces of the line (returnRefund()); 0 for an order not returned.
+     */
+    public function returnedGrossOf(OrderLine $line): int
+    {
+        return self::refundOf($line, $this->returnedQuantityOf($line->variantId()));
+    }
+
+    /**
+     * Whether the refund includes the delivery: the order has one and every piece came back.
+     */
+    public function isDeliveryReturned(): bool
+    {
+        return null !== $this->delivery && $this->isReturnedInFull();
+    }
+
+    /**
+     * Whether every piece of every line came back.
+     */
+    public function isReturnedInFull(): bool
+    {
+        return null !== $this->returnedQuantities && $this->returnedQuantities === self::returnedOf($this->lines, null);
+    }
+
     public function version(): int
     {
         return $this->version;
@@ -610,6 +712,64 @@ final class Order
                 throw new InvalidOrder('A share of the delivery is at the VAT rate of a line of the order.');
             }
         }
+    }
+
+    /**
+     * The refund of these returned pieces of the line: its gross after the discount × pieces / ordered, rounded half up.
+     */
+    private static function refundOf(OrderLine $line, int $pieces): int
+    {
+        $ordered = $line->quantity();
+
+        // Half up for non-negative amounts: floor(gross × pieces / ordered + 1/2), in integers.
+        return intdiv(2 * $line->lineGross()->amount() * $pieces + $ordered, 2 * $ordered);
+    }
+
+    /**
+     * The returned pieces by variant id of the lines that returned any, in the order of the lines: the given ones, or
+     * every piece without $quantities.
+     *
+     * @param list<OrderLine>             $lines
+     * @param list<ReturnedQuantity>|null $quantities
+     *
+     * @return array<string, int>
+     *
+     * @throws InvalidReturnQuantities a variant of no line or twice, a quantity below 0 or over the line, no piece at all
+     */
+    private static function returnedOf(array $lines, ?array $quantities): array
+    {
+        $ordered = [];
+        foreach ($lines as $line) {
+            $ordered[$line->variantId()->toString()] = $line->quantity();
+        }
+        if (null === $quantities) {
+            return $ordered;
+        }
+        $given = [];
+        foreach ($quantities as $index => $quantity) {
+            $variantId = $quantity->variantId->toString();
+            if (!\array_key_exists($variantId, $ordered)) {
+                throw InvalidReturnQuantities::unknownVariant($index);
+            }
+            if (\array_key_exists($variantId, $given)) {
+                throw InvalidReturnQuantities::repeatedVariant($index);
+            }
+            if ($quantity->quantity < 0 || $quantity->quantity > $ordered[$variantId]) {
+                throw InvalidReturnQuantities::quantity($index);
+            }
+            $given[$variantId] = $quantity->quantity;
+        }
+        $returned = [];
+        foreach (array_keys($ordered) as $variantId) {
+            if (($given[$variantId] ?? 0) > 0) {
+                $returned[$variantId] = $given[$variantId];
+            }
+        }
+        if ([] === $returned) {
+            throw InvalidReturnQuantities::nothingReturned();
+        }
+
+        return $returned;
     }
 
     /**

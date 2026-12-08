@@ -72,6 +72,22 @@ framework:
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
             cache_pool: cache.rate_limits
+        # The PDF of a document of the customer's orders, per account (customer:<sub>): a PDF costs CPU of the API
+        # (docs/features/invoicing/spec.md, F13).
+        invoice_download:
+            policy: sliding_window
+            limit: 60
+            interval: '15 minutes'
+            lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
+        # A document sent to its buyer again from the panel, per document (path:<path>) whoever sends it: the email
+        # goes to the buyer's inbox (docs/features/invoicing/spec.md, F15).
+        invoice_resend:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'
+            lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
 
 # The compose stack and the E2E tests: every request of the store comes from the one address of its container.
 when@dev:
@@ -83,6 +99,8 @@ when@dev:
             guest_cart_create: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
             guest_cart_write: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
             discount_preview: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            invoice_download: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            invoice_resend: { policy: sliding_window, limit: 10000, interval: '1 hour', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
 
 # Small limits for the tests of the limits, above the requests of a kind that any other test makes from one address.
 # Their state is in memory, kept as long as the kernel of one test (an array pool would not do: the kernel resets it
@@ -97,6 +115,8 @@ when@test: &test
             guest_cart_create: { policy: sliding_window, limit: 10, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }
             guest_cart_write: { policy: sliding_window, limit: 30, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }
             discount_preview: { policy: sliding_window, limit: 20, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }
+            invoice_download: { policy: sliding_window, limit: 5, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }
+            invoice_resend: { policy: sliding_window, limit: 2, interval: '1 hour', lock_factory: null, storage_service: rate_limiter.test_storage }
     services:
         rate_limiter.test_storage:
             class: Symfony\Component\RateLimiter\Storage\InMemoryStorage

@@ -7,6 +7,7 @@ namespace App\Ordering\UI\Http;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\StaffTransition;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -49,7 +50,9 @@ final class ChangeOrderStatusController
         description: 'Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, '
             .'for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is '
             .'released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is '
-            .'due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel '
+            .'due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is '
+            .'the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back '
+            .'(`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel '
             .'and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: '
             .'an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The '
             .'history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, '
@@ -67,7 +70,7 @@ final class ChangeOrderStatusController
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), or a key is missing or of a wrong type (problem details with Polish `violations`).'),
+            new ProblemResponse(422, 'The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
@@ -85,7 +88,11 @@ final class ChangeOrderStatusController
             throw new AccessDeniedException();
         }
 
-        $order = $this->handle(new ChangeOrderStatus($orderId, $transition, $change->version, $change->note, $staffMember->id(), $staffMember->username(), $change->trackingNumber, $change->picking()));
+        try {
+            $order = $this->handle(new ChangeOrderStatus($orderId, $transition, $change->version, $change->note, $staffMember->id(), $staffMember->username(), $change->trackingNumber, $change->picking(), $change->lines()));
+        } catch (InvalidReturnQuantities $refused) {
+            throw ReturnLinesInput::unprocessable($change, $refused);
+        }
         \assert($order instanceof BackofficeOrderView);
 
         return $this->responder->respond($order);

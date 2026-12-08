@@ -12369,6 +12369,9 @@
         "translation": {
             "$ref": "#/$defs/nodes/translation"
         },
+        "twig": {
+            "$ref": "#/$defs/nodes/twig"
+        },
         "type_info": {
             "$ref": "#/$defs/nodes/type_info"
         },
@@ -12618,6 +12621,9 @@
                 "translation": {
                     "$ref": "#/$defs/nodes/translation"
                 },
+                "twig": {
+                    "$ref": "#/$defs/nodes/twig"
+                },
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"
                 },
@@ -12702,6 +12708,9 @@
                 "translation": {
                     "$ref": "#/$defs/nodes/translation"
                 },
+                "twig": {
+                    "$ref": "#/$defs/nodes/twig"
+                },
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"
                 },
@@ -12781,6 +12790,9 @@
                 },
                 "translation": {
                     "$ref": "#/$defs/nodes/translation"
+                },
+                "twig": {
+                    "$ref": "#/$defs/nodes/twig"
                 },
                 "type_info": {
                     "$ref": "#/$defs/nodes/type_info"

@@ -67,6 +67,10 @@ pola kontraktu, `buyer` nigdy do API, przyczyna 409 tylko z `type`) są w `apps/
   potem `GET /api/v1/me/orders` albo `/api/v1/me/orders/{orderId}`. Strony `/konto/zamowienia` (`OrdersPage`)
   i `/konto/zamowienia/[orderId]` (`OrderDetailPage`) ładują dane w przeglądarce przez `loadCustomerOrders`
   i `loadCustomerOrder` z `src/api/client.ts`.
+- Faktury zamówienia: `GET /api/account/orders/[orderId]/invoices` (lista, id spoza UUID to pusta lista) i
+  `GET /api/account/invoices/[invoiceId]/pdf` (`runInvoicePdf`: plik z API, `parseAs: "arrayBuffer"`, nazwa pliku tylko
+  z liter, cyfr i myślników, 429 z `Retry-After`). Sekcja `OrderInvoices` pobiera PDF przez `fetch` i zapisuje go
+  linkiem z `download`, żeby błąd (limit, 404, koniec sesji) pokazać przy dokumencie zamiast surowej odpowiedzi.
 - Zamówienie gościa: `GET /api/orders/[orderId]` (`runGuestOrderRead`, bez sesji) przekazuje nagłówek
   `Order-Access-Token` do `GET /api/v1/orders/{orderId}`. Strona `/zamowienie/[orderId]` (`GuestOrderPage`) czyta
   token z fragmentu adresu i woła BFF przez `loadGuestOrder`; treść pokazuje wspólny `OrderContent`.

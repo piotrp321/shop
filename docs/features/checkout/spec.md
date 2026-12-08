@@ -187,7 +187,7 @@ serwowane.
 
 ## Złożenie zamówienia (`PlaceOrder`)
 
-Komenda `PlaceOrder(cartRef, contact, address, deliveryMethodId, expectedTotalGross, expectedLines, idempotencyKey, discountCode | null, clientAddress)` na
+Komenda `PlaceOrder(cartRef, contact, address, deliveryMethodId, expectedTotalGross, expectedLines, idempotencyKey, discountCode | null, clientAddress, billingDetails | null)` na
 `command.bus` (kod normalizuje `DiscountCodeText`; pusty albo biały to brak kodu; `expectedLines` to lista
 `{variantId, quantity}`, z której handler buduje `ExpectedLines` przed pierwszym portem), gdzie `cartRef`
 to `guest(cartId)` albo `customer(customerId)`; wynik `PlacedOrder {order: OrderView, replayed: bool}`. Jedna
@@ -346,7 +346,7 @@ Ceny i kwoty liczy wyłącznie serwer:
   i bez transakcji wokół SMTP:
   - odczyt zamówienia; nieznane zamówienie: `UnrecoverableMessageHandlingException` (jak `IndexProduct`), bez
     zajęcia wysyłki;
-  - zajęcie wysyłki rodzaju `confirmation` w tabeli powiadomień (port `OrderNotifications`, lease 5 min): e-mail już
+  - zajęcie wysyłki rodzaju `confirmation` w tabeli powiadomień (port `NotificationLedger` z Shared, lease 5 min): e-mail już
     wysłany: nic (odbiorca idempotentny); wysyłkę trzyma inny handler: ponowienie sekundę po końcu jego lease;
   - inaczej port `OrderConfirmationMailer::send(OrderView)`, potem znacznik wysyłki w tabeli powiadomień. Zamówienie
     i jego wersja się nie zmieniają. Szczegóły: `docs/features/order-management/spec.md`, „Znaczniki wysyłki poza
@@ -399,8 +399,8 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 
 | Endpoint | Sukces | Błędy |
 |---|---|---|
-| `POST /api/v1/orders` (gość), nagłówek `Idempotency-Key`, body `{cartId, email, fullName, phone, street, postalCode, city, expectedTotalGross, deliveryMethodId, expectedLines: [{variantId, quantity}], discountCode?}` | 201 `OrderView` (z `delivery: {methodName, gross}`), nagłówek `Location` nieobecny (bez odczytu zamówienia); 200 powtórzenie z tym samym kluczem i treścią (bez drugiego użycia kodu) | 400 brak lub zły klucz, zły JSON; 401 niepoprawny token; 404 koszyk; 409 z `type` przyczyny (`CartEmpty`, `CartContentChanged` (`cart-changed`, odpowiedź tylko z `type` i `detail`, bez rozszerzeń), `GuestOrderTooLarge` tylko dla gościa, `CartNotOrderable`, `InsufficientStockForOrder`, `OrderTotalChanged`, `IdempotencyKeyReused`, `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` z rozszerzeniem `minimumOrderGross`, `delivery-method-unavailable`; schemat OpenAPI `OrderConflictProblem` z `enum` wartości `type`); 415; 422; 503 (token wysłany, klucze wystawcy niedostępne) |
-| `POST /api/v1/me/orders` (klient), nagłówek `Idempotency-Key`, body `{fullName, phone, street, postalCode, city, expectedTotalGross, deliveryMethodId, expectedLines: [{variantId, quantity}], discountCode?}` | jak wyżej; e-mail z tokena | 401 (bez tokena, token `backoffice`), 503 (klucze wystawcy niedostępne), pozostałe jak wyżej bez 404 |
+| `POST /api/v1/orders` (gość), nagłówek `Idempotency-Key`, body `{cartId, email, fullName, phone, street, postalCode, city, expectedTotalGross, deliveryMethodId, expectedLines: [{variantId, quantity}], discountCode?, billingDetails?}` | 201 `OrderView` (z `delivery: {methodName, gross}`), nagłówek `Location` nieobecny (bez odczytu zamówienia); 200 powtórzenie z tym samym kluczem i treścią (bez drugiego użycia kodu) | 400 brak lub zły klucz, zły JSON; 401 niepoprawny token; 404 koszyk; 409 z `type` przyczyny (`CartEmpty`, `CartContentChanged` (`cart-changed`, odpowiedź tylko z `type` i `detail`, bez rozszerzeń), `GuestOrderTooLarge` tylko dla gościa, `CartNotOrderable`, `InsufficientStockForOrder`, `OrderTotalChanged`, `IdempotencyKeyReused`, `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` z rozszerzeniem `minimumOrderGross`, `delivery-method-unavailable`; schemat OpenAPI `OrderConflictProblem` z `enum` wartości `type`); 415; 422; 503 (token wysłany, klucze wystawcy niedostępne) |
+| `POST /api/v1/me/orders` (klient), nagłówek `Idempotency-Key`, body `{fullName, phone, street, postalCode, city, expectedTotalGross, deliveryMethodId, expectedLines: [{variantId, quantity}], discountCode?, billingDetails?}` | jak wyżej; e-mail z tokena | 401 (bez tokena, token `backoffice`), 503 (klucze wystawcy niedostępne), pozostałe jak wyżej bez 404 |
 
 `OrderView`:
 
@@ -454,6 +454,9 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | `expectedLines[n].quantity` | brak, nie liczba całkowita (tekst, ułamek, także `2.0`, `true`), 0, ujemna, > 99 | Nieprawidłowa lista pozycji zamówienia. Odśwież stronę. |
 
 - `discountCode` jest opcjonalny: brak klucza, `null`, `""` i same białe znaki to złożenie bez kodu.
+- `billingDetails` (inne dane do faktury) jest opcjonalny: brak klucza i `null` to złożenie bez nich. Pola, reguły
+  i komunikaty naruszeń (`billingDetails.<pole>`, wartość niebędąca obiektem przy `billingDetails`):
+  `docs/features/invoicing/spec.md`, D2, D12, F1–F3.
 - `expectedLines` daje najwyżej jedno naruszenie (ograniczenie `ExpectedLinesFormat`): pierwszy zły element, a w nim
   pierwsze złe pole. Kolejność elementów nie ma znaczenia. UUID spoza wersji (nil, max) jest poprawnym elementem: daje
   409 `cart-changed`, bo koszyk go nie ma. Pusty obiekt `{}` to element bez `variantId`.
@@ -476,6 +479,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   składania zamówienia.
 - Body może nieść `discountCode` (zastosowany kod; `CUSTOMER_ORDER_FIELDS` w `src/checkout/api.ts` przepuszcza go jak
   pola formularza do API, które go waliduje i normalizuje: `docs/features/discount-codes/spec.md`).
+- Body może nieść `billingDetails` (inne dane do faktury); `CUSTOMER_ORDER_FIELDS` przepuszcza je do API bez zmian.
 - Body niesie `expectedLines` (linie pokazanego podsumowania, P2a); `CUSTOMER_ORDER_FIELDS` przepuszcza je do API bez
   zmian, także wartość, której API nie przyjmie (wtedy 422 API).
 - Body niesie `buyer`: kupującego, którego pokazała kasa (`"guest"` przy polu e-mail albo znacznik konta z
@@ -547,7 +551,10 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   opcji, bez wyboru zamiast obu kwot „Wybierz sposób dostawy”), formularz (P4, P5), grupa radiowa „Sposób dostawy”
   (`fieldset` z `legend`, opcje `cart.delivery.options`: nazwa, opis, koszt albo „Darmowa”, „Do darmowej dostawy
   brakuje Y zł”, nigdy razem z „Darmowa”; wymagany wybór; bez sekcji przy `delivery: null`; szczegóły:
-  `docs/features/delivery/spec.md`, W10; stany: akapit „Dostawa w kasie” niżej), grupa radiowa „Sposób płatności” (dostawcy z API, wymagany wybór, bez domyślnego), przycisk
+  `docs/features/delivery/spec.md`, W10; stany: akapit „Dostawa w kasie” niżej), pole wyboru „Inne dane do faktury”
+  (zaznaczone pokazuje grupę „Dane do faktury”: „Firma” albo „Osoba prywatna”, domyślnie firma, nazwa albo imię
+  i nazwisko, NIP tylko dla firmy, adres; bez zaznaczenia żądanie nie ma `billingDetails`; błędy `billingDetails.<pole>`
+  są przy polach grupy, po polach kontaktu w kolejności fokusu; `docs/features/invoicing/spec.md`, F3), grupa radiowa „Sposób płatności” (dostawcy z API, wymagany wybór, bez domyślnego), przycisk
   „Zamawiam z obowiązkiem zapłaty” (P9). Gość: pole
   e-mail i link „Zaloguj się” (`/auth/login?returnTo=/checkout`), który pokazuje się dopiero po odczycie
   przełączników wdrożenia (`useSiteSwitches`, `/api/site`) i tylko przy `customerAccounts: true`; błąd odczytu daje stan

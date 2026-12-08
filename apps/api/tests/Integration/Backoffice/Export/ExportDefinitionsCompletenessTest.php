@@ -34,8 +34,10 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/categories' => 'the category tree (the spec: no export)',
         '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
+        '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
+        '/api/v1/admin/shop-settings' => 'the settings of the shop (one object, not a list)',
         '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
         '/api/v1/admin/warehouses' => 'the warehouses: their export is stage 8 of docs/features/csv-transfer/plan.md',
     ];

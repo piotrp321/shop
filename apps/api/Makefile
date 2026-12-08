@@ -44,7 +44,7 @@ PHPUNIT_SUITES = $(if $(findstring --testsuite,$(PHPUNIT_ARGS)),all,unit integra
 TEST_TABLES = catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, \
 	pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code, \
 	ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, \
-	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, demo_data_verification, \
+	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, demo_data_verification, \
 	backoffice_transfer_audit, backoffice_export
 
 test: init-test warm-test-cache
@@ -75,12 +75,14 @@ init-test:
 # run that already holds the memory of thousands of tests, exceeds memory_limit: `make test` then failed after
 # `var/cache/test*` was removed. PHPUnit runs with APP_DEBUG=0 (phpunit.dist.xml), so `test` and `test_messaging` are
 # warmed without debug; `test_oidc` is booted with debug by the tests (`'debug' => true`), which is the console default.
-# `test_redis_pool` is built by a test kernel class and is compiled by its own (early) tests; it is removed here, as
-# without debug a compiled container is never checked against config/.
+# `test_redis_pool` is built by a test kernel class and is compiled by its own (early) tests; it is removed here. Without
+# debug a compiled container is never checked against config/ (cache:warmup keeps it as it is), so `test` and
+# `test_messaging` are compiled anew: after a change of branch or a rebase the tests would otherwise run the handlers
+# and routing of the old code.
 warm-test-cache:
 	$(RUN) api rm -rf var/cache/test_redis_pool
-	$(RUN) api env APP_DEBUG=0 bin/console cache:warmup --env=test
-	$(RUN) api env APP_DEBUG=0 bin/console cache:warmup --env=test_messaging
+	$(RUN) api env APP_DEBUG=0 bin/console cache:clear --env=test
+	$(RUN) api env APP_DEBUG=0 bin/console cache:clear --env=test_messaging
 	$(RUN) api env APP_DEBUG=1 bin/console cache:warmup --env=test_oidc
 
 test-unit:

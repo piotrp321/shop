@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ correction ? 'Faktura korygująca' : 'Faktura' }} {{ number }}</title>
+    <style>
+        @page { margin: 18mm 14mm; }
+        body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; color: #111; }
+        h1 { font-size: 15pt; margin: 0 0 2mm; }
+        .demo { border: 1px solid #b00; color: #b00; padding: 2mm; margin-bottom: 4mm; text-align: center; font-weight: bold; }
+        .meta td { padding: 0 6mm 1mm 0; }
+        .parties { width: 100%; margin: 4mm 0; table-layout: fixed; }
+        .parties td { width: 50%; vertical-align: top; padding-right: 4mm; word-wrap: break-word; overflow-wrap: anywhere; }
+        .label { color: #555; font-size: 8pt; text-transform: uppercase; }
+        table.items { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+        table.items th, table.items td { border: 1px solid #999; padding: 1mm 1.5mm; }
+        table.items th { background: #eee; font-weight: bold; }
+        .num { text-align: right; white-space: nowrap; }
+        .total { font-size: 11pt; font-weight: bold; margin-top: 4mm; }
+        .correction { border: 1px solid #999; padding: 2mm; margin: 3mm 0; }
+        .footer { margin-top: 8mm; color: #555; font-size: 8pt; }
+    </style>
+</head>
+<body>
+<div class="demo">Dokument demonstracyjny – nie jest fakturą VAT</div>
+
+<h1>{{ correction ? 'FAKTURA KORYGUJĄCA' : 'FAKTURA' }} nr {{ number }}</h1>
+<table class="meta">
+    <tr><td>Data wystawienia:</td><td>{{ issuedAt }}</td></tr>
+    <tr><td>Data sprzedaży:</td><td>{{ saleDate }}</td></tr>
+    {% if paidAt is not null %}<tr><td>Data zapłaty:</td><td>{{ paidAt }}</td></tr>{% endif %}
+    <tr><td>Zamówienie:</td><td>{{ orderNumber }}</td></tr>
+</table>
+
+{% if corrected is not null %}
+<div class="correction">
+    <div>Faktura korygowana: nr {{ corrected.number }} z dnia {{ corrected.issuedAt }}</div>
+    <div>Przyczyna korekty: {{ reason }}</div>
+</div>
+{% endif %}
+
+<table class="parties">
+    <tr>
+        <td>
+            <div class="label">Sprzedawca</div>
+            <div>{{ seller.name }}</div>
+            <div>{{ seller.address }}</div>
+            <div>NIP: {{ seller.nip }}</div>
+        </td>
+        <td>
+            {% if buyerCorrection and corrected is not null %}
+            <div class="label">Nabywca – dane przed korektą</div>
+            {{ _self.buyer(corrected.buyer) }}
+            <div class="label" style="margin-top: 2mm">Nabywca – dane po korekcie</div>
+            {% else %}
+            <div class="label">Nabywca</div>
+            {% endif %}
+            {{ _self.buyer(buyer) }}
+        </td>
+    </tr>
+</table>
+
+{% if lines is not empty %}
+<table class="items">
+    <thead>
+    <tr>
+        <th>Lp.</th>
+        <th>Nazwa</th>
+        <th class="num">Ilość</th>
+        <th class="num">Cena jedn. brutto</th>
+        <th class="num">Rabat</th>
+        <th class="num">Wartość brutto</th>
+        <th class="num">Stawka VAT</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for line in lines %}
+    <tr>
+        <td class="num">{{ loop.index }}</td>
+        <td>{{ line.name }}</td>
+        <td class="num">{{ line.quantity }} szt.</td>
+        <td class="num">{{ line.unitGross }}</td>
+        <td class="num">{{ line.discount }}</td>
+        <td class="num">{{ line.gross }}</td>
+        <td class="num">{{ line.rate }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+<table class="items">
+    <thead>
+    <tr>
+        <th>Stawka VAT</th>
+        <th class="num">Wartość netto</th>
+        <th class="num">Kwota VAT</th>
+        <th class="num">Wartość brutto</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for rate in rates %}
+    <tr>
+        <td>{{ rate.rate }}</td>
+        <td class="num">{{ rate.net }}</td>
+        <td class="num">{{ rate.vat }}</td>
+        <td class="num">{{ rate.gross }}</td>
+    </tr>
+    {% endfor %}
+    <tr>
+        <th>Razem</th>
+        <th class="num">{{ totalNet }}</th>
+        <th class="num">{{ totalVat }}</th>
+        <th class="num">{{ totalGross }}</th>
+    </tr>
+    </tbody>
+</table>
+
+<div class="total">
+    {% if correction %}Kwota korekty brutto: {{ totalGross }}{% else %}Należność: {{ totalGross }}{% if paidAt is not null %} (zapłacono){% endif %}{% endif %}
+</div>
+
+<div class="footer">Dokument demonstracyjny – nie jest fakturą VAT. Sprzedawca i sprzedaż są fikcyjne.</div>
+</body>
+</html>
+
+{% macro buyer(buyer) %}
+    {% if buyer.removed %}
+        <div>Dane usunięte</div>
+    {% else %}
+        <div>{{ buyer.name }}</div>
+        <div>{{ buyer.address }}</div>
+        {% if buyer.nip is not null %}<div>NIP: {{ buyer.nip }}</div>{% endif %}
+    {% endif %}
+{% endmacro %}

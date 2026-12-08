@@ -275,6 +275,23 @@ describe("POST /api/checkout as a guest", () => {
     ]);
   });
 
+  it("passes the billing details to the API as they came, for a guest and for a customer", async () => {
+    const billing = { type: "company", name: "Firma", nip: "526-025-02-74", street: "Długa 1", postalCode: "00-950", city: "Warszawa" };
+    setup.answer("POST", GUEST_ORDERS, () => Response.json(orderView(), { status: 201 }));
+    setup.answer("POST", GUEST_PAYMENTS, () => Response.json(paymentView(), { status: 201 }));
+    await checkout({ cookie: signedCartCookie(GUEST_CART_ID), body: { ...GUEST_FORM, billingDetails: billing } });
+    const { cookie } = await signedIn();
+    setup.answer("POST", CUSTOMER_ORDERS, () => Response.json(orderView({ accessToken: null }), { status: 201 }));
+    setup.answer("POST", CUSTOMER_PAYMENTS, () => Response.json(paymentView(), { status: 201 }));
+    await checkout({ cookie, body: { ...CUSTOMER_FORM, billingDetails: null } });
+
+    const orders = orderCalls().filter((call) => call.path === GUEST_ORDERS || call.path === CUSTOMER_ORDERS);
+    expect(orders.map((call) => call.body)).toEqual([
+      { cartId: GUEST_CART_ID, ...GUEST_ORDER, billingDetails: billing },
+      { ...CUSTOMER_ORDER, billingDetails: null },
+    ]);
+  });
+
   it("passes the delivery method to the API for a guest and for a customer and drops the other unknown keys", async () => {
     setup.answer("POST", GUEST_ORDERS, () => Response.json(orderView(), { status: 201 }));
     setup.answer("POST", GUEST_PAYMENTS, () => Response.json(paymentView(), { status: 201 }));

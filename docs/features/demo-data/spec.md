@@ -53,8 +53,8 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
   Zostaje pełny zakres danych, wszystkie indeksy PostgreSQL i historia magazynowa; bez nowych warstw, pamięci podręcznych
   i mechanizmów.
 - **D3.** Zamówienia biegną równolegle z produktami i cenami tylko wtedy, gdy pomiar lokalny potwierdza korzyść.
-- **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 149 GB (było 114 GB), próg miejsca 1,25 ×
-  `diskPeakGb` to 186,25 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
+- **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 171 GB (z dokumentami zamówień i magazynami),
+  próg miejsca 1,25 × `diskPeakGb` to 213,75 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
 
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
@@ -291,6 +291,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
   `catalog_product` `ANALYZE` kroku 8. Wpisy ukończonych kroków w dzienniku `app:backfill` zostają z poprzednich
   przebiegów (reset ich nie kasuje), więc Job `backfill` następnego wdrożenia nie przelicza wygenerowanych danych.
+  9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
+     „Dokumenty”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
@@ -298,7 +300,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
   (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
-  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
+  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
@@ -331,8 +333,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
   i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
-  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL) i sekwencję `ordering_order_number_seq` (krok 7,
-  `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
+  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
+  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
 ### Treść produktów i kody wariantów (krok 1)
@@ -403,6 +405,30 @@ z trwającej generacji ma rezerwację ze sklepu i zostaje nietknięte):
   > 0 (jak `inventory:seed-demo`), więc rekord stanu (z `product_id`) ma każdy wariant, także bez zamówień: kolejki
   i filtr poziomu stanów pulpitu czytają tylko rekordy stanów.
 
+### Dokumenty
+
+Krok 9 (`demo-data:invoices`; `docs/features/invoicing/spec.md`, D14) to SQL po załadowaniu zamówień, w jednej
+transakcji, tylko dla zamówień generatora (zakres numerów jak w kroku 6, `demo`) wysłanych (także dostarczonych
+i zwróconych), które nie mają jeszcze dokumentu:
+- faktura każdego takiego zamówienia: wystawiona w chwili wysyłki, z datą sprzedaży (dzień wysyłki w Warszawie),
+  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienia generatora nie mają innych danych do
+  faktury), linią na linię zamówienia i sumami według stawek w kolejności pierwszego wystąpienia; netto sumy liczy
+  reguła `PriceBreakdown` (połówki w górę, na liczbach całkowitych);
+- korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
+  i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
+- `demo`, KSeF `off`, bez zdarzeń i e-maili.
+Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (porównuje je z agregatem `InvoiceStepTest`;
+korekta z wynikiem korekty do zera, czyli zwrotu całości).
+
+Numeracja: seria to rodzaj i miesiąc wystawienia w Warszawie. Krok najpierw robi `ANALYZE` zamówień, linii
+i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach), liczy
+dokumenty każdej serii, bierze blokady serii (`pg_advisory_xact_lock(0x494E, crc32(seria))` w porządku alfabetycznym,
+jak `PostgresInvoiceLocks`) i numeruje dokumenty serii `row_number()` w kolejności wystawienia, za największym numerem
+serii. Dokument wystawiony w działającym sklepie w trakcie czeka na krok i bierze następny numer, więc w serii nie ma
+luki ani powtórzenia. Numer nie ma limitu (`FV/N/MM/RRRR`, `BIGINT`), więc profil `full` też dostaje ciągłą numerację
+(`docs/features/invoicing/spec.md`, D4). Ponowne uruchomienie pomija zamówienia z dokumentami. Identyfikatory to UUID v7 chwili
+wystawienia z bitami z md5 ziarna, rodzaju i zamówienia.
+
 ### Spójność (sprawdzenie po załadowaniu)
 
 `demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) sprawdza kompletność danych i spójność między
@@ -427,7 +453,10 @@ kodem 1 i listą naruszeń, gdy:
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
-  być dowolnego klienta).
+  być dowolnego klienta);
+- zamówienie generatora wysłane do chwili odniesienia nie ma jednej faktury swojej sumy, zwrócone nie ma korekty zwrotu,
+  która oddaje zwrot, albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
+  (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie
 warianty w `small`, w większych jeden na `produkty / 300000`; pozostałe sprawdzenia są pełne.
@@ -609,10 +638,10 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   się kodem 2. Każdy odczyt trafia do `space.log` w wynikach (pierwszy wiersz to odczyt sprzed startu), a na końcu
   przebiegu plik dostaje podsumowanie z najmniejszym wolnym miejscem i zużyciem względem pierwszego odczytu (szczytowe
   zużycie dysku, z którego uaktualnia się `diskPeakGb`). Próbniki pamięci i CPU (`top.log`, `node-stats.log`) działają
-  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 25 GB, `server` 149 GB i `full` 287 GB. Każda to suma szczytu przebiegu `medium`
+  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 28 GB, `server` 171 GB i `full` 366 GB. Każda to suma szczytu przebiegu `medium`
   z 2026-11-19 bez pól treści produktów (20,52 GB zmierzone; `server` i `full` jego ekstrapolacja, rachunek w „Wyniki
-  przebiegu `medium`”), szacunku przyrostu od tych pól i indeksu SKU („Rozmiar i czas pól treści produktów”) i przyrostu od
-  magazynów („Przyrost od magazynów”). Wszystkie
+  przebiegu `medium`”), szacunku przyrostu od tych pól i indeksu SKU i dokumentów zamówień zmierzonych na `medium`
+  („Rozmiar i czas pól treści produktów”) i przyrostu od magazynów („Przyrost od magazynów”). Wszystkie
   trzy są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora.
 - **Uśpienie komputera.** Gdy komputer się usypia, VM Dockera staje razem z nim, a czasy i przepustowość pomiaru są
   bezwartościowe, choć nic w wynikach tego nie pokazuje. Dlatego na macOS cel przez cały przebieg blokuje uśpienie
@@ -739,10 +768,12 @@ rozmiar tabel po nim (tabele po kroku to część rachunku, nie szczyt). Przyros
 | tabele i indeksy wariantów, w tym indeks SKU | +70 B × warianty (3,009 na produkt; pomiar 2) | 0,21 GB | 2,10 GB | 2,10 GB |
 | WAL nowych kolumn i indeksu SKU | zapis kroku produktów 8,93 → 10,84 GB na `medium` (+1,91 GB), ale na dysku WAL trzyma `max_wal_size` (1 GB, chart go nie zmienia, bez archiwizacji WAL), więc szczytu nie zwiększa; zawiera go stały narzut 10,31 GB | 0 | 0 | 0 |
 | **przyrost szczytu** | | **1,79 GB** | **17,85 GB** | **17,85 GB** |
+| dokumenty zamówień (krok 9): tabela z indeksami | 1 455 B na dokument (pomiar `medium` 2026-12-07: 977 681 dokumentów, 1,42 GB), dokumenty to 93,7% zamówień (faktury) i 4,2% (korekty) | 1,42 GB | 14,24 GB | 71,2 GB |
+| dokumenty zamówień: WAL kroku | jedna transakcja; `medium` zapisał 1,92 GB WAL, poniżej `max_wal_size` (8 GB, `infra/postgres/postgresql.conf`), więc cały zostaje do punktu kontrolnego; większy profil najwyżej `max_wal_size` | 1,92 GB | 8 GB | 8 GB |
 | szczyt bez pól treści | tabela „Ekstrapolacja `server` i `full`” wyżej | 20,52 GB | 112,4 GB | 249,7 GB |
-| razem bez magazynów | | 22,3 GB | 130,25 GB | 267,55 GB |
+| razem bez magazynów | | 25,64 GB | 152,49 GB | 346,75 GB |
 | przyrost od magazynów | „Przyrost od magazynów” niżej | 1,84 GB | 18,37 GB | 18,52 GB |
-| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **24,14 → 25 GB** | **148,62 → 149 GB** | **286,07 → 287 GB** |
+| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **27,48 → 28 GB** | **170,86 → 171 GB** | **365,27 → 366 GB** |
 
 Wszystkie trzy wartości `diskPeakGb` są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora: przyrost tabel
 pochodzi z pomiaru `medium` skalowanego liniowo, a WAL to założenie. Sumy w tabeli wyżej (przyrost szczytu i `diskPeakGb`)
@@ -751,7 +782,7 @@ powstały z rachunku, który liczył jeszcze drugą kopię przyrostu wiersza pro
 produktu), więc te wartości są teraz górną granicą; nie przeliczono ich po zmianie. Założenie o WAL
 (przyrost 0): `max_wal_size` jest limitem miękkim, więc przy zapisie większym o 21% WAL może go chwilowo przekroczyć;
 nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25 strażnika miejsca. Strażnik wolnego
-miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 31,25 GB, dla `server` 186,25 GB, dla `full` 358,75 GB.
+miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 35 GB, dla `server` 213,75 GB, dla `full` 457,5 GB.
 
 **Przyrost od magazynów (pomiar 2026-12-07).** Generator kładzie stan wariantu w 1, 2 albo 3 ze 100 magazynów (średnio
 1,5; `docs/features/warehouses/spec.md`, D7). Pomiar: PostgreSQL 18 projektu, po 1 mln wierszy w kopiach tabel
@@ -933,7 +964,7 @@ Hipotezy z analizy kodu do sprawdzenia pomiarem (P2), z miejscami w kodzie:
 - Pobieranie zdjęć z Wikimedia Commons (tylko CC0 1.0 i domena publiczna) bez klucza API, przez publiczne API Commons
   z limitami zapytań i nagłówkiem `User-Agent`, potrzebne tylko do wyboru nowej puli (sekcja „Zdjęcia”).
 - (część 2) Przebieg `LOAD_DATA=medium` w zadaniu: Docker na komputerze użytkownika z co najmniej 10 CPU, 20 GiB pamięci
-  (wymagania `load`) i około 32 GB wolnego miejsca (1,25 × `diskPeakGb` `medium`, W2) w VM i na dysku komputera; przebieg `medium` z 2026-11-19
+  (wymagania `load`) i około 35 GB wolnego miejsca (1,25 × `diskPeakGb` `medium`, W2) w VM i na dysku komputera; przebieg `medium` z 2026-11-19
   miał 16 CPU, 31 GiB pamięci, w VM około 894 GB i na dysku komputera około 185 GB wolnego.
 
 ## Po epiku
@@ -942,6 +973,6 @@ Kroki sesji za zgodą użytkownika, nie zadania AO:
 1. Dane w skali na serwerze demo: `generate PROFILE=medium`, po analizie `PROFILE=server`
    (`docs/features/demo-scale/spec.md`, „Przebieg na serwerze”).
 2. Pomiar `full` (W3) na k3d jest odłożony: `make -C infra/k8s load LOAD_DATA=full` na komputerze użytkownika, raport
-   w `docs/reports/`. Cel sam odmówi startu bez zapasu miejsca (W2): przy `diskPeakGb` `full` równym 287 GB
-   (szacunek) potrzeba około 359 GB wolnego na dysku komputera, a przy przebiegu `medium` 2026-11-19 wolne było
+   w `docs/reports/`. Cel sam odmówi startu bez zapasu miejsca (W2): przy `diskPeakGb` `full` równym 366 GB
+   (szacunek) potrzeba około 458 GB wolnego na dysku komputera, a przy przebiegu `medium` 2026-11-19 wolne było
    około 185 GB, więc przed pomiarem `full` trzeba zwolnić miejsce albo wskazać inny dysk.

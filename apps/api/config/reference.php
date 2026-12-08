@@ -2127,6 +2127,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     nelmio_api_doc?: NelmioApiDocConfig,
  *     security?: SecurityConfig,
  *     sentry?: SentryConfig,
+ *     twig?: TwigConfig,
  *     "when@dev"?: array{
  *         imports?: ImportsConfig,
  *         parameters?: ParametersConfig,
@@ -2185,6 +2186,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         nelmio_api_doc?: NelmioApiDocConfig,
  *         security?: SecurityConfig,
  *         sentry?: SentryConfig,
+ *         twig?: TwigConfig,
  *     },
  *     "when@profiler"?: array{
  *         imports?: ImportsConfig,
@@ -2245,6 +2247,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         nelmio_api_doc?: NelmioApiDocConfig,
  *         security?: SecurityConfig,
  *         sentry?: SentryConfig,
+ *         twig?: TwigConfig,
  *     },
  *     "when@test_messaging"?: array{
  *         imports?: ImportsConfig,
@@ -2275,6 +2278,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         nelmio_api_doc?: NelmioApiDocConfig,
  *         security?: SecurityConfig,
  *         sentry?: SentryConfig,
+ *         twig?: TwigConfig,
  *     },
  *     "when@test_oidc"?: array{
  *         imports?: ImportsConfig,
@@ -2303,6 +2307,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         nelmio_api_doc?: NelmioApiDocConfig,
  *         security?: SecurityConfig,
  *         sentry?: SentryConfig,
+ *         twig?: TwigConfig,
  *     },
  *     ...<string, ExtensionType|array{ // extra keys must follow the when@%env% pattern or match an extension alias
  *         imports?: ImportsConfig,

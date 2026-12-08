@@ -13,7 +13,7 @@ use Doctrine\DBAL\ParameterType;
  * Anonymizes a batch of real orders in one statement (an explicit exception from the persistence through records,
  * apps/api/CLAUDE.md, like the purge of carts): the candidates come from the partial index ordering_order_retention_idx
  * (the real orders that still have personal data), oldest first, locked FOR UPDATE SKIP LOCKED, so an order a staff
- * command holds waits for the next run instead of blocking it. Each order gets ANONYMIZED in every personal field,
+ * command holds waits for the next run instead of blocking it. Each order gets ANONYMIZED in every personal field, loses its billing details,
  * ANONYMIZED_FINGERPRINT as the fingerprint of its request and its version raised, so a command that read it before
  * (OrderRecord with #[ORM\Version]) ends in a version conflict instead of writing the data back. The condition repeats
  * the predicate of the index as a literal (Contact::ANONYMIZED is the empty text): the planner uses a partial index only
@@ -52,7 +52,7 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
                 ), orders AS (
                     UPDATE ordering_order o
                     SET email = :anonymized, full_name = :anonymized, phone = :anonymized, street = :anonymized,
-                        postal_code = :anonymized, city = :anonymized, request_fingerprint = :fingerprint, version = o.version + 1
+                        postal_code = :anonymized, city = :anonymized, billing_details = NULL, request_fingerprint = :fingerprint, version = o.version + 1
                     FROM batch WHERE o.id = batch.id
                     RETURNING o.id, o.customer_id
                 ), customers AS (

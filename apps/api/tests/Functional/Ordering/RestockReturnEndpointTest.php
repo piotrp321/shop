@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Ordering;
 
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
+use App\Ordering\Application\Command\ReturnLine;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
@@ -176,7 +177,7 @@ final class RestockReturnEndpointTest extends WebTestCase
      */
     public static function quantitiesTheOrderRefuses(): iterable
     {
-        $range = 'Podaj liczbę sztuk od 0 do ilości z zamówienia.';
+        $range = 'Podaj liczbę sztuk od 0 do zwróconej ilości.';
         $foreign = 'Ten wariant nie należy do zamówienia.';
         yield 'more pieces than ordered' => [[['variantId' => '{variant}', 'quantity' => 3]], $range];
         yield 'a variant outside the order' => [[['variantId' => self::OTHER_VARIANT, 'quantity' => 1]], $foreign];
@@ -201,6 +202,23 @@ final class RestockReturnEndpointTest extends WebTestCase
         $this->assertProblem(422, $problem);
         self::assertSame($detail, $problem['detail'] ?? null);
         $this->assertNothingRestocked($orderId, $variant);
+    }
+
+    public function testAPartialReturnRestocksAtMostItsReturnedPieces(): void
+    {
+        [$orderId, $variant] = $this->paidOrder();
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Wróciła jedna para', 'kc-staff-1', 'anna', returnLines: [new ReturnLine($variant, 1)]));
+        $this->entityManager->clear();
+
+        $problem = $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['warehouse']));
+        $this->assertProblem(422, $problem);
+        self::assertSame('Podaj liczbę sztuk od 0 do zwróconej ilości.', $problem['detail'] ?? null);
+        $this->assertNothingRestocked($orderId, $variant);
+
+        $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse']));
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([4, 0], OrderingFixture::stock($this->connection, $variant), 'the returned piece is back on the stock');
     }
 
     /**

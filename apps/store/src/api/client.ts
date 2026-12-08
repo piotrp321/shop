@@ -255,6 +255,7 @@ export type CustomerOrderList = components["schemas"]["CustomerOrderList"];
 export type CustomerOrderListItem = components["schemas"]["CustomerOrderListItem"];
 export type CustomerOrder = components["schemas"]["CustomerOrder"];
 export type CustomerOrderStatus = components["schemas"]["CustomerOrderStatus"];
+export type CustomerInvoice = components["schemas"]["CustomerInvoice"];
 
 /** Why a call to the store's order history endpoints did not give data: `unauthorized` is a session that is over. */
 export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthorized" | "not_found" | "failed" };
@@ -288,6 +289,40 @@ export const loadCustomerOrders = (after?: string) =>
 /** For the browser: one order of the customer from the store's `/api/account/orders/<id>`. Never rejects. */
 export const loadCustomerOrder = (orderId: string) => callAccount<CustomerOrder>(`/api/account/orders/${encodeURIComponent(orderId)}`);
 
+/** For the browser: the invoices and corrections of an order of the customer from the store's BFF. Never rejects. */
+export const loadOrderInvoices = (orderId: string) =>
+  callAccount<CustomerInvoice[]>(`/api/account/orders/${encodeURIComponent(orderId)}/invoices`);
+
+/** Why a PDF of a document was not given: `rate_limited` is the download limit of the account. */
+export type InvoicePdfResult = { status: "ok"; file: Blob; fileName: string } | { status: "unauthorized" | "not_found" | "rate_limited" | "failed" };
+
+/** For the browser: the PDF of a document of the customer from the store's BFF, with its file name. Never rejects. */
+export async function downloadInvoicePdf(invoiceId: string): Promise<InvoicePdfResult> {
+  try {
+    const response = await fetch(`/api/account/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    switch (response.status) {
+      case 200: {
+        const fileName = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "dokument.pdf";
+        return { status: "ok", file: await response.blob(), fileName };
+      }
+      case 401:
+        return { status: "unauthorized" };
+      case 404:
+        return { status: "not_found" };
+      case 429:
+        return { status: "rate_limited" };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /**
  * For the browser: an order of a guest from the store's `/api/orders/<id>`, by the access token of the link of its
  * status page (sent in a header, never in the address). The BFF never answers 401. Never rejects.
@@ -320,13 +355,80 @@ export type PlaceOrderInput = {
   /** The discount code the customer applied in the checkout, as typed; the API judges it. Absent without a code. */
   discountCode?: string;
   /**
+   * Other details for the invoice than the contact and the address, as typed; the API judges them. Absent when the
+   * customer did not ask for other ones, so the request is the one of the time before them.
+   */
+  billingDetails?: BillingDetailsInput;
+  /**
    * The buyer the checkout shows: `"guest"` with the e-mail field, else `buyer` of the session read that gave the address
    * of the account shown. The BFF compares it with the session of the order and never passes it to the API.
    */
   buyer: string;
 };
 
+export type BillingDetailsInput = {
+  type: "company" | "person";
+  name: string;
+  /** Only a company has one. */
+  nip?: string;
+  street: string;
+  postalCode: string;
+  city: string;
+};
+
 export type OrderViolation = NonNullable<components["schemas"]["Problem"]["violations"]>[number];
+
+/** The remembered billing details of the signed-in customer, as the API gives them. */
+export type BillingDetails = components["schemas"]["BillingDetailsResponse"];
+
+/** For the browser: the remembered billing details from the store's `/api/account/billing-details`; `not_found` is none. Never rejects. */
+export const loadBillingDetails = () => callAccount<BillingDetails>("/api/account/billing-details");
+
+/** How a save of the billing details ended; `detail` and `violations` are the Polish texts of the API. */
+export type SaveBillingDetailsResult =
+  | { status: "ok"; data: BillingDetails }
+  | { status: "invalid"; detail?: string; violations: OrderViolation[] }
+  | { status: "unauthorized" | "failed" };
+
+/** For the browser: saves the billing details through the store's `/api/account/billing-details`. Never rejects. */
+export async function saveBillingDetails(input: BillingDetailsInput): Promise<SaveBillingDetailsResult> {
+  try {
+    const response = await fetch("/api/account/billing-details", {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => null)) as { detail?: unknown; violations?: unknown } | null;
+    switch (response.status) {
+      case 200:
+        return body === null ? { status: "failed" } : { status: "ok", data: body as BillingDetails };
+      case 401:
+        return { status: "unauthorized" };
+      case 422:
+        return {
+          status: "invalid",
+          detail: typeof body?.detail === "string" ? body.detail : undefined,
+          violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [],
+        };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** For the browser: forgets the billing details through the store's `/api/account/billing-details`. Never rejects. */
+export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthorized" | "failed" }> {
+  try {
+    const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
 
 /**
  * How a call to the store's `/api/checkout` ended. `detail` and `violations` are the Polish texts of the API. The cause

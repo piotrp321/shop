@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering\Mail;
 
-use App\Ordering\Application\Port\OrderNotifications;
+use App\Shared\Application\Notification\NotificationLedger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\Dsn;
@@ -12,7 +12,7 @@ use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 
 /**
- * A sending of an email ends well within the lease of its claim (OrderNotifications::LEASE), so a claim never expires
+ * A sending of an email ends well within the lease of its claim (NotificationLedger::LEASE), so a claim never expires
  * while its holder is still talking to the SMTP server. The timeout bounds each read and write of the socket; sending
  * one email takes about seven exchanges (connect, greeting, EHLO, MAIL FROM, RCPT TO, DATA, the message), so ten
  * timeouts bound a sending. Checked on the mailer of the container, configured by MAILER_DSN of the environment
@@ -54,6 +54,6 @@ final class SmtpTimeoutWithinTheLeaseTest extends KernelTestCase
 
     private static function leaseSeconds(): int
     {
-        return new \DateTimeImmutable('@0')->modify(OrderNotifications::LEASE)->getTimestamp();
+        return new \DateTimeImmutable('@0')->modify(NotificationLedger::LEASE)->getTimestamp();
     }
 }
