@@ -32,7 +32,7 @@ PHPUNIT_ARGS ?=
 
 # Without `--testsuite` in PHPUNIT_ARGS the suites run one after another, each in its own PHPUnit process: PHPUnit
 # keeps every test object (and the data of its data providers) until the run ends, so one process over all ~8000
-# tests peaks at about 250 MB, right at memory_limit (256 MB). With `--testsuite` (CI runs one suite per part) the
+# tests peaks at about 250 MB, near the memory_limit of the test run (512 MB, phpunit.dist.xml). With `--testsuite` (CI runs one suite per part) the
 # arguments go to a single run.
 PHPUNIT_SUITES = $(if $(findstring --testsuite,$(PHPUNIT_ARGS)),all,unit integration demo-data demo-data-orders functional)
 

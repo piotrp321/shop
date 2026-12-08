@@ -14,7 +14,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   domyślna chartu dla pulpitów Kubernetes plus metryki alertów, pamięć nieodzyskiwalna i cache kontenerów
   `container_memory_rss` i `container_memory_cache` oraz `node_pressure_*` węzła), żeby zmieścić się w 10 tys. serii planu. CRD Prometheusa
   (`prometheus-operator-crds`) to osobna aplikacja w pierwszej fali, tylko CRD bez operatora, `ServerSideApply`. Chart
-  instaluje Alloy Operator, a kolektor jest zasobem `Alloy` (jedna replika: klaster ma jeden węzeł). Obraz Alloy jest
+  instaluje Alloy Operator, a kolektor jest zasobem `Alloy` (jeden pod na DaemonSecie: klaster ma jeden węzeł). Obraz Alloy jest
   przypięty tagiem, który wskazuje chart, więc działa ten, na którym biegnie test maskowania. Brak konta albo zły token
   zostawia `Degraded` tylko `monitoring`; sklep się wdraża.
 - **Metryki baz: dwa eksportery Alloy, każdy z listą dozwolonych metryk i nazw etykiet** (`collectors.alloy.extraConfig` manifestu
@@ -37,9 +37,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   i cAdvisora, usługi, endpointy, pody i ich logi, przestrzenie, zdarzenia, `PrometheusRule`), a osobna Role w `shop` daje
   dostęp tylko do tych dwóch sekretów (`resourceNames`); kube-state-metrics nie zbiera metryk sekretów.
 - **Alloy Operator działa tylko w przestrzeni `monitoring`** (`ownNamespaceOnly`, `WATCH_NAMESPACE`), bez ClusterRoli: jego
-  uprawnienia to jedna Role w `monitoring` (zasób `Alloy` bez tworzenia i usuwania, bo zakłada go Argo CD; Deployment, konto
+  uprawnienia to jedna Role w `monitoring` (zasób `Alloy` bez tworzenia i usuwania, bo zakłada go Argo CD; DaemonSet, konto
   usługi i Service, które robi z niego chart Alloy, przy czym zmienia i usuwa tylko obiekty `monitoring-alloy`; sekrety
-  z wydaniami Helm kolektora, dzierżawa lidera, zdarzenia; bez DaemonSetów, StatefulSetów, ConfigMap i podów), bez żadnych
+  z wydaniami Helm kolektora, dzierżawa lidera, zdarzenia; Deployment tylko odczytywany i zmieniany albo usuwany o nazwie `monitoring-alloy` (stary Deployment przy przejściu na DaemonSet); DaemonSet tylko o nazwie `monitoring-alloy`, bez tworzenia Deploymentów, StatefulSetów, ConfigMap i podów), bez żadnych
   uprawnień do obiektów RBAC.
   Dlatego zasób `Alloy` nie tworzy RBAC (`rbac.create: false`), a ClusterRole kolektora i jej powiązanie są w `extraObjects`
   manifestu. Domyślny RBAC chartu operatora (ClusterRole z pełnym dostępem do sekretów klastra oraz `bind` i `escalate`, żeby
@@ -58,9 +58,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   hosta (`hostNetwork`, `hostPID`, `hostIPC`, `hostPath`, `hostPort`, `privileged`, capability spoza profilu baseline) albo
   z `priorityClassName` zaczynającym się od `system-`, `monitoring-cluster-ip-services` Service innego typu niż `ClusterIP`
   (także `ExternalName`) albo z `externalIPs`, a `monitoring-no-service-account-tokens` sekret z tokenem konta. Wszystkie
-  Service chartów są `ClusterIP`. Node-exporter potrzebuje hosta, więc ma jedyny wyjątek, rozpoznawany po tym, kto tworzy pody: kontroler
+  Service chartów są `ClusterIP`. Node-exporter i kolektor logów węzła potrzebują hosta, więc mają wyjątek, rozpoznawany po tym, kto tworzy pody: kontroler
   DaemonSetów (w k3s ma własne konto w `kube-system`) dla DaemonSetu `monitoring-node-exporter`, którego żadne konto
-  `monitoring` nie może zmienić; etykiet ani `ownerReference` ustawionych przez kogoś innego polityka nie uznaje. Wbudowany
+  `monitoring` nie może zmienić, albo dla DaemonSetu `monitoring-alloy` z jednym `hostPath` `/var/log` tylko do odczytu, który tworzy operator (`alloyLogs`); etykiet ani `ownerReference` ustawionych przez kogoś innego polityka nie uznaje. Wbudowany
   Pod Security Admission nie wystarcza: poziom przestrzeni nie ma wyjątku dla jednego DaemonSetu, a wyjątki po użytkowniku są
   w konfiguracji serwera API, poza Helm i Argo CD. `check` pilnuje polityk w renderze, `monitoring-smoke` wysyła w k3d żądania,
   które muszą odrzucić, i odtwarza pody `monitoring` pod nimi.
@@ -87,8 +87,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   reguły napisane w Grafana Cloud ręcznie: poza repo, bez testów i bez przeglądu. Brak CRD przy `alerts.enabled` daje błąd
   synchronizacji, a nie ciche zniknięcie reguł. Powiadomienia to punkt kontaktowy e-mail w Grafana Cloud, a świadome
   prace wyciszane są ręcznie (runbook); alerty z treści logów są poza zakresem.
-- **Logi są maskowane w Alloy przed wysłaniem, jedną listą etapów** (`extraLogProcessingStages`, blok w manifeście
-  `monitoring` użyty dla logów podów i zdarzeń klastra): hasła, tokeny, JWT, `Bearer`, nagłówki `Authorization` i ciasteczka,
+- **Logi są maskowane w Alloy przed wysłaniem, jedną listą etapów** (`destinations.grafana-logs.logProcessingStages`, blok w manifeście
+  `monitoring` na destynacji, przez którą idą logi podów i zdarzeń klastra): hasła, tokeny, JWT, `Bearer`, nagłówki `Authorization` i ciasteczka,
   klucze z listy (JSON, logfmt, zapytania URL), adresy e-mail i IP, parametry zapytań Doctrine; linie `DETAIL` i
   `STATEMENT` Postgresa są odrzucane, a w głównym komunikacie błędu Postgresa (np. `invalid input syntax for type uuid: "…"`,
   `"…" is out of range for type real`, `time zone "…" not recognized`; także w komunikacie Doctrine w logu API, gdzie cudzysłowy są
@@ -156,8 +156,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   (tworzenia nie da się ograniczyć do nazw), więc pośrednio ma prawa kolektora (odczyt podów, ich logów i zdarzeń całego
   klastra, token `grafana-cloud`, którym wyśle dane dokądkolwiek) i kube-state-metrics (lista obiektów klastra bez sekretów
   i ConfigMap). Może zatrzymać zbieranie (zmienić albo usunąć Alloy) i, bez limitów zasobów przestrzeni, zająć węzeł.
-  Istniejących Deploymentów kube-state-metrics i swojego ani DaemonSetu `monitoring-node-exporter` nie zmieni (`resourceNames`,
-  bez uprawnień do DaemonSetów). Nie dostanie się do hosta ani do tokenów kont przez sekrety, nie otworzy portu węzła, nie
+  Nie zmieni Deploymentu kube-state-metrics ani DaemonSetu `monitoring-node-exporter` (`resourceNames`).
+  Zmieni tylko swoje obiekty `monitoring-alloy`; DaemonSet z `/var/log` może utworzyć tylko pod tą nazwą, więc jego odczyt logów węzła daje mu tylko to, co zmiana zasobu `Alloy`. Nie dostanie się do hosta poza `/var/log` ani do tokenów kont przez sekrety, nie otworzy portu węzła, nie
   przejmie ruchu przez `externalIPs` i nie wywłaszczy podów sklepu klasą priorytetu systemu (polityki dopuszczania) i nie
   czyta sekretu `shop-secrets` (RBAC); kolektor też nie.
 - Klaster nie ma stałej NetworkPolicy, więc każdy pod sięga po sieci do każdej usługi każdej przestrzeni. Jedyna reguła to

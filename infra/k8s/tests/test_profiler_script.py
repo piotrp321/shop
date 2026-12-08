@@ -1,4 +1,4 @@
-"""scripts/profiler.sh: the profiles of api-profiler are kept 48 h on its volume, also after ON=0; CLEAN=1 deletes them all; a wrong
+"""scripts/profiler.sh: the profiles of api-profiler are kept 24 h on its volume, also after ON=0; CLEAN=1 deletes them all; a wrong
 CLEAN changes nothing. docker is a stub that plays kubectl and logs its calls."""
 
 import os
@@ -45,9 +45,9 @@ class Profiler(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 deletions = self.deletions(calls)
                 self.assertEqual(1, len(deletions), calls)
-                self.assertTrue(deletions[0].endswith(" -mindepth 1 -mmin +2880 -delete"), deletions[0])
+                self.assertTrue(deletions[0].endswith(" -mindepth 1 -mmin +1440 -delete"), deletions[0])
         result, calls = self.run_script("0")
-        self.assertIn("profiles of the last 48 h stay", result.stdout)
+        self.assertIn("profiles of the last 24 h stay", result.stdout)
         self.assertTrue(any(" scale deployment/api-profiler --replicas=0" in call for call in calls))
 
     def test_clean_deletes_every_profile(self):
