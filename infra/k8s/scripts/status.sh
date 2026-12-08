@@ -111,7 +111,7 @@ if states="$(remote_root k3s kubectl -n shop get jobs -o "jsonpath='$states_path
     $1 == "demo-data-run" { run = "running"; for (i = 2; i <= NF; i++) if ($i == "Complete" || $i == "Failed") run = $i }
     NF { done = 0; for (i = 2; i <= NF; i++) if ($i == "Complete" || $i == "Failed") done = 1; if (!done) active = active " " $1 }
     END {
-      print "demo-data-run: " (run == "" ? "none (make generate never ran)" : run)
+      print "demo-data-run: " (run == "" ? "none (no run, or its Job is older than 24 h)" : run)
       print "active jobs:" (active == "" ? " none" : active)
     }'
 else

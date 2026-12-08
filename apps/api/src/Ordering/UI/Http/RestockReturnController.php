@@ -6,7 +6,6 @@ namespace App\Ordering\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Ordering\Application\Command\RestockReturn;
-use App\Ordering\Application\Command\RestockReturnLine;
 use App\Ordering\Application\Port\ReturnedWarehouseMissing;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -86,7 +85,7 @@ final class RestockReturnController
                 $orderId,
                 $restock->version,
                 $restock->warehouseId,
-                array_map(static fn (array $line): RestockReturnLine => new RestockReturnLine($line['variantId'], $line['quantity']), $restock->lines()),
+                $restock->lines(),
                 $restock->note,
                 $staffMember->id(),
                 $staffMember->username(),

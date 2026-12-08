@@ -307,6 +307,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       backoffLimit: 1
       template:
         metadata:
@@ -346,6 +347,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       backoffLimit: 1
       template:
         metadata:

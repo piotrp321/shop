@@ -152,13 +152,13 @@ final class TrackingNumberRequestsTest extends TestCase
     }
 
     /**
-     * A change of the status with a picking plan of one unit for a shipment and none for another transition, so the
-     * plan is valid and only the field under test can be wrong.
+     * A change of the status with a picking plan of one unit for a shipment and none for another transition, and the
+     * whole order for a return, so the plan and the lines are valid and only the field under test can be wrong.
      */
     private static function request(string $transition, int $version, mixed $note, mixed $trackingNumber): ChangeOrderStatusRequest
     {
         $picking = 'ship' === $transition ? [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'warehouseId' => '0193a000-0000-7000-8000-000000000001', 'quantity' => 1]] : null;
 
-        return new ChangeOrderStatusRequest($transition, $version, $note, $trackingNumber, $picking);
+        return new ChangeOrderStatusRequest($transition, $version, $note, $trackingNumber, $picking, null);
     }
 }

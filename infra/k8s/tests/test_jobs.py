@@ -138,7 +138,7 @@ class SitemapGenerateCronJobTest(unittest.TestCase):
 
 class MessagingCronJobsTest(unittest.TestCase):
     """W9 (docs/features/async-reliability/spec.md): the CronJobs queue-check (app:messaging:check) and order-expiry
-    (ordering:expire-overdue, payment:close-abandoned, then ordering:anonymize-expired), whose failed Jobs and missing successes the alerts of the group
+    (ordering:expire-overdue, payment:close-abandoned, ordering:anonymize-expired, invoicing:anonymize-expired, then invoicing:forget-deleted-accounts), whose failed Jobs and missing successes the alerts of the group
     shop-messaging count."""
 
     CASES = ("prod", "prod-noinit", "ci", "load")
@@ -182,7 +182,7 @@ class MessagingCronJobsTest(unittest.TestCase):
 
 
 class OrderExpiryScriptTest(unittest.TestCase):
-    """The container of order-expiry runs the three commands in order, always all of them, and fails when any did: the script of the rendered
+    """The container of order-expiry runs the five commands in order, always all of them, and fails when any did: the script of the rendered
     CronJob runs against a stub of bin/console that logs its calls and fails the commands it is told to."""
 
     STUB = """#!/bin/sh
@@ -204,7 +204,7 @@ exit 0
                                     env={"PATH": "/usr/bin:/bin", "STUB_LOG": str(log), "STUB_FAIL": fail})
             return result.returncode, (log.read_text().split() if log.exists() else [])
 
-    ALL = ["ordering:expire-overdue", "payment:close-abandoned", "ordering:anonymize-expired"]
+    ALL = ["ordering:expire-overdue", "payment:close-abandoned", "ordering:anonymize-expired", "invoicing:anonymize-expired", "invoicing:forget-deleted-accounts"]
 
     def test_the_commands_run_in_order_and_success_is_exit_0(self):
         self.assertEqual((0, self.ALL), self.run_script())

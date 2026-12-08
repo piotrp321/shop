@@ -188,7 +188,7 @@ measure:
 
 # Starts (ON=1) or stops (ON=0) the diagnostic API api-profiler of the cluster: the code of the deployed revision with the Symfony
 # Profiler and SPX, no traffic of the shop, reached only through profiler-forward. make -C infra/k8s profiler ON=1 KUBE_DIR=<directory>.
-# The profiles stay 48 h on its volume; CLEAN=1 (with ON=1 or ON=0) deletes them all.
+# The profiles stay 24 h on its volume; CLEAN=1 (with ON=1 or ON=0) deletes them all.
 # Only after the consent of the user in the conversation that names the operation and the host. The header of scripts/profiler.sh.
 profiler:
 	PROFILER_CLEAN="$(CLEAN)" sh scripts/profiler.sh "$(ON)"

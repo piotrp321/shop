@@ -60,6 +60,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   Opis: `docs/features/admin-screens/spec.md` („Zamówienia”) i `docs/features/order-management/spec.md`.
 - `src/payment-refunds/` – zwroty płatności Payment (`/payment-refunds`, menu Zamówienia › Zwroty płatności). Opis:
   `docs/features/payment/spec.md`, „Zwroty płatności w panelu”.
+- `src/invoices/` – faktury i korekty (menu Zamówienia › Faktury, sekcja „Faktury” karty zamówienia). Przyciski akcji
+  karty to wyłącznie `actions` z API. Opis: `docs/features/invoicing/spec.md`, „Ekrany panelu”.
 - `src/customers/` – klienci. Klient to konto sklepu z co najmniej jednym
   zamówieniem (docs/features/admin-features/spec.md, sekcja 5).
 - `src/promotions/` – promocje (menu „Promocje”). Czasy są wpisywane i pokazywane w `Europe/Warsaw` (pole
@@ -68,6 +70,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   („Promocje i kody rabatowe”) i `docs/features/promotions/spec.md`.
 - `src/discount-codes/` – kody rabatowe (menu „Kody rabatowe”). Opis:
   `docs/features/admin-screens/spec.md` („Promocje i kody rabatowe”) i `docs/features/discount-codes/spec.md`.
+- `src/settings/` – „Ustawienia sklepu” (`/settings`, `ShopSettingsView`, menu System › Ustawienia sklepu, tylko `admin`):
+  jeden obiekt ustawień z wersją, zapis według standardu formularza. Opis: `docs/features/invoicing/spec.md`, „Configuration”.
 - `src/staff/` – pracownicy i ustawienia logowania (`/staff`, `/settings/login`, menu System, tylko `admin`). Stan TOTP,
   wyjątki i globalny obowiązek są w Keycloaku, panel pokazuje odpowiedź API. Opis: `docs/features/admin-totp/spec.md`.
 - `src/components/ui/` – komponenty shadcn-vue na Reka UI:

@@ -7,15 +7,14 @@ namespace App\Tests\Integration\Ordering;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
+use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Application\OrderConfirmationText;
 use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\View\OrderView;
-use App\Ordering\Domain\OrderId;
-use App\Ordering\Domain\OrderPlaced;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderConfirmationMailer;
-use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderNotifications;
 use App\Ordering\Infrastructure\SystemClock;
+use App\Shared\Infrastructure\Persistence\DbalNotificationLedger;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
 use App\Tests\Integration\Ordering\Mail\ToggleableOrderConfirmationMailer;
@@ -179,7 +178,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $order = $this->place();
         // Another handler claimed the sending of the confirmation and died before it marked the email sent; its lease
         // ends in 1 second.
-        new DbalOrderNotifications($this->connection())->claim(OrderId::fromString($order->orderId), NotificationKind::Confirmation, $clock->now->modify('-5 minutes')->modify('+1 second'));
+        new DbalNotificationLedger($this->connection(), 'ordering_order_notification', 'order_id')->claim($order->orderId, NotificationKind::Confirmation->value, $clock->now->modify('-5 minutes')->modify('+1 second'));
 
         $this->consumeOutboxAndNotifications();
 

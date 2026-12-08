@@ -12,7 +12,7 @@ namespace App\Ordering\Application\Command;
 final readonly class RestockReturn
 {
     /**
-     * @param list<RestockReturnLine> $lines
+     * @param list<ReturnLine> $lines
      */
     public function __construct(
         public string $orderId,

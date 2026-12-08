@@ -73,7 +73,7 @@ serwera” i „Smoke test i check”).
 - Logi i metryki klastra trafiają do Grafana Cloud przez Alloy (aplikacja Argo CD `monitoring`, chart `k8s-monitoring`
   przypięty wersją, adresy i identyfikatory instancji w `argocd/apps/monitoring.yaml`, token w sekrecie `grafana-cloud`
   z `seal-secrets WHAT=grafana`; aktualizacja chartu: runbook, sekcja 9). Logi są maskowane w Alloy (jeden blok etapów
-  dla logów podów i zdarzeń), a źródło, którego nie da się zamaskować, nie jest zbierane (Mailpit: `extraDiscoveryRules`);
+  na destynacji `grafana-logs`, przez którą idą logi podów i zdarzeń), a źródło, którego nie da się zamaskować, nie jest zbierane (Mailpit: `extraDiscoveryRules`);
   nowa usługa z danymi klientów albo sekretami w logach dostaje regułę maskowania i wiersz w korpusie
   `infra/k8s/tests/log-corpus` w tym samym PR. Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter`
   (`docs/features/deploy-ops/spec.md`, O5 i O7, `docs/adr/observability.md`). Lista dozwolonych metryk w tym

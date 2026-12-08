@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { navigateTo } from "@/checkout/navigate";
 import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_LABELS } from "./order-format";
+import { OrderInvoices } from "./OrderInvoices";
 import { OrderPaymentNote } from "./OrderPaymentNote";
 import { SignedOut } from "./SignedOut";
 
@@ -44,7 +45,8 @@ function stateOf(result: AccountResult<CustomerOrder>): State {
 
 /**
  * One order of the signed-in customer: its lines (valued before the discount of the code, which has its own line),
- * delivery (the method and its cost, an order placed before the delivery has none), totals (after the discount and with
+ * delivery (the method and its cost, an order placed before the delivery has none), the returned pieces of each line
+ * of a returned order, totals (after the discount and with
  * the delivery), address, the shipment (the tracking number with its link, only once staff wrote a number) and the
  * dates of its statuses, all as the API gives them. Rendered in the browser from the store's `/api/account/orders/<id>`. A session that is missing or over
  * takes the customer to the login, which brings them back to this order.
@@ -90,6 +92,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
       ) : null}
       {order ? <OrderContent order={order} /> : null}
+      {order ? <OrderInvoices orderId={order.orderId} returnTo={here} /> : null}
       {state.kind !== "loading" && state.kind !== "signed_out" ? (
         <Button asChild variant="link" className="self-start px-0 underline">
           <Link href={HISTORY_PATH}>Wróć do zamówień</Link>
@@ -124,6 +127,11 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
                   <span className="text-sm text-muted-foreground">
                     {line.quantity} × <span data-testid="unit-price">{formatPrice(line.unitGross, order.totals.currency)}</span>
                   </span>
+                  {line.returnedQuantity === null ? null : (
+                    <span data-testid="line-returned" className="text-sm text-muted-foreground">
+                      Zwrócono: {line.returnedQuantity} z {line.quantity} szt.
+                    </span>
+                  )}
                 </div>
                 <span data-testid="line-total" className="font-semibold">
                   {formatPrice(line.grossBeforeDiscount, order.totals.currency)}

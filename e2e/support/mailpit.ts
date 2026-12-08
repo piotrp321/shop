@@ -61,3 +61,48 @@ export async function waitForOrderEmail(
   }
   throw new Error(`No ${kind} e-mail to ${to} for ${number} arrived in Mailpit within ${TIMEOUT_MS / 1000} s`);
 }
+
+/** A PDF attachment of an e-mail: its file name, content type and the first bytes read as text. */
+export interface PdfAttachment {
+  fileName: string;
+  contentType: string;
+  /** The first five bytes of the file as text; a PDF starts with "%PDF-". */
+  header: string;
+}
+
+/**
+ * Waits (up to 30 s) for the e-mail with an invoice (`invoice`: "Faktura nr … do zamówienia …") or a correction
+ * (`correction`: "Faktura korygująca nr … do zamówienia …") of the order `number` to `to`, and returns its subject, its
+ * text and the attachment (docs/features/invoicing/spec.md, F11). The attachment is fetched from Mailpit, so its
+ * content type and bytes are the ones the buyer gets.
+ */
+export async function waitForInvoiceEmail(
+  to: string,
+  number: string,
+  kind: "invoice" | "correction",
+): Promise<{ subject: string; text: string; attachments: PdfAttachment[] }> {
+  const prefix = kind === "invoice" ? "Faktura nr" : "Faktura korygująca nr";
+  const query = `to:"${to}" subject:"${prefix}" subject:"do zamówienia ${number}"`;
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const found = await getJson<{ messages: { ID: string }[] }>(`/api/v1/search?query=${encodeURIComponent(query)}`);
+    const first = found.messages[0];
+    if (first) {
+      const message = await getJson<{ Subject: string; Text: string; Attachments: { PartID: string; FileName: string; ContentType: string }[] }>(
+        `/api/v1/message/${first.ID}`,
+      );
+      const attachments: PdfAttachment[] = [];
+      for (const attachment of message.Attachments) {
+        const response = await fetch(`${urls.mailpit}/api/v1/message/${first.ID}/part/${attachment.PartID}`);
+        if (!response.ok) {
+          throw new Error(`Mailpit attachment ${attachment.FileName} answered ${response.status}`);
+        }
+        const header = new TextDecoder().decode((await response.arrayBuffer()).slice(0, 5));
+        attachments.push({ fileName: attachment.FileName, contentType: attachment.ContentType, header });
+      }
+      return { subject: message.Subject, text: message.Text, attachments };
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`No ${kind} e-mail to ${to} for ${number} arrived in Mailpit within ${TIMEOUT_MS / 1000} s`);
+}

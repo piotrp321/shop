@@ -70,11 +70,11 @@ class CronJobTest(unittest.TestCase):
             self.assertEqual("demo-data", labels.get("app.kubernetes.io/name"), case)
 
     def test_the_job_of_a_run_stays_until_the_next_make_generate_deletes_it(self):
-        """make open opens the shop only after the Job demo-data-run completed, and make generate deletes that Job of the run before
-        right before its new Job: no ttlSecondsAfterFinished may delete it earlier (make open would refuse) or keep a stale one."""
+        """The Job demo-data-run gets the TTL of the other operator Jobs (24 h): make generate deletes the finished one before a new run,
+        and make open does not need it (it has no precondition)."""
         for case in ALL_CASES:
             spec = demo_data(case)["spec"]
-            self.assertNotIn("ttlSecondsAfterFinished", spec["jobTemplate"]["spec"], case)
+            self.assertEqual(86400, spec["jobTemplate"]["spec"].get("ttlSecondsAfterFinished"), case)
             # The CronJob keeps its newest Job that completed: the only Job demo-data-run of a run.
             self.assertGreaterEqual(spec["successfulJobsHistoryLimit"], 1, case)
 

@@ -88,7 +88,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Trasy są w `app/`, a komponenty, BFF i ładowanie danych obszaru w `src/<obszar>/` (`account`, `auth`, `cart`,
   `catalog`, `checkout`, `home`, `observability`, `seo`).
 - `src/api/` – `client.ts` (jedyne miejsce rozmowy z API i jedyne miejsce wywołań `/auth/session`, `/api/cart/*`,
-  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/orders/*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
+  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/account/billing-details`, `/api/orders/*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
   `schema.d.ts` (nie edytuj ręcznie).
 - `src/home/` – strona główna w stanie domyślnym listingu (patrz „Strona główna `/`”): `HomeIntro` (`Hero`
   i `DepartmentTiles`), `home-content.ts` (tekst hero i przypisanie zdjęć do działów po slugu kategorii głównej),
@@ -311,8 +311,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `CF-Connecting-IP` od Cloudflare). Wartość idzie bez zmian: API bierze ją tylko jako jeden poprawny adres IP
   (`docs/features/hardening/spec.md`, D2).
 - Do API trafiają tylko pola kontraktu (`pickFields` w `src/checkout/api.ts`: gość `email`, `fullName`, `phone`,
-  `street`, `postalCode`, `city`, `expectedTotalGross`, `deliveryMethodId`, `expectedLines`, `discountCode`, klient bez
-  `email`), z wartościami, jakie przysłała przeglądarka: sprawdza je API. `cartId` pochodzi wyłącznie z ciasteczka;
+  `street`, `postalCode`, `city`, `expectedTotalGross`, `deliveryMethodId`, `expectedLines`, `discountCode`,
+  `billingDetails`, klient bez `email`), z wartościami, jakie przysłała przeglądarka: sprawdza je API. `cartId` pochodzi wyłącznie z ciasteczka;
   ceny i inne pola przeglądarki są pomijane. Pozycje i ilości (`expectedLines`, linie podsumowania pokazanego w kasie)
   API tylko porównuje z koszykiem; zamówienie powstaje z koszyka (`docs/features/checkout/spec.md`, P2a).
 - Pole `buyer` (kupujący pokazany w kasie: `"guest"` z `src/checkout/buyer.ts` przy polu e-mail albo znacznik z

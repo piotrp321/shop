@@ -281,8 +281,9 @@ def disk_peak_gb(profile):
 
 
 def kib(gb):
-    """The KiB of df -k that hold gb GB (10^9 bytes), rounded up."""
-    return math.ceil(gb * 1_000_000_000 / 1024)
+    """The KiB of df -k that hold gb GB (10^9 bytes), rounded up; the bytes are rounded to a whole number first, as the script
+    counts them, so that the noise of a float (28 * 0.1 = 2.8000000000000003) does not add a KiB."""
+    return math.ceil(round(gb * 1_000_000_000) / 1024)
 
 
 def process_alive(pid):
