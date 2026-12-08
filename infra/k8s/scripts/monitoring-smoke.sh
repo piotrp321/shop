@@ -589,13 +589,13 @@ for check in "update alloys.collectors.grafana.com/$alloy -n monitoring" "update
   "update alloys.collectors.grafana.com --subresource=finalizers -n monitoring" \
   "create secrets -n monitoring" "create serviceaccounts -n monitoring" "patch serviceaccounts/$alloy -n monitoring" \
   "create services -n monitoring" "patch services/$alloy -n monitoring" "update leases.coordination.k8s.io -n monitoring" "create events -n monitoring" \
-  "create daemonsets.apps -n monitoring" "patch daemonsets.apps/$alloy -n monitoring" "delete daemonsets.apps/$alloy -n monitoring"; do
+  "create daemonsets.apps -n monitoring" "patch daemonsets.apps/$alloy -n monitoring" "delete daemonsets.apps/$alloy -n monitoring" \
+  "get deployments.apps/$alloy -n monitoring" "patch deployments.apps/$alloy -n monitoring" "delete deployments.apps/$alloy -n monitoring"; do
   # shellcheck disable=SC2086 # the words of the check are arguments
   can yes $operator $check
 done
 for check in "list alloys.collectors.grafana.com --all-namespaces" "create alloys.collectors.grafana.com -n monitoring" \
   "delete alloys.collectors.grafana.com/$alloy -n monitoring" "create statefulsets.apps -n monitoring" "create deployments.apps -n monitoring" \
-  "patch deployments.apps/$alloy -n monitoring" \
   "update daemonsets.apps/monitoring-node-exporter -n monitoring" "patch deployments.apps/monitoring-kube-state-metrics -n monitoring" \
   "update deployments.apps/$operator -n monitoring" "patch services/monitoring-kube-state-metrics -n monitoring" \
   "delete serviceaccounts/monitoring-node-exporter -n monitoring" "create configmaps -n monitoring" "create pods -n monitoring" \

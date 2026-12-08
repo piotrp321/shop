@@ -39,7 +39,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
 - **Alloy Operator działa tylko w przestrzeni `monitoring`** (`ownNamespaceOnly`, `WATCH_NAMESPACE`), bez ClusterRoli: jego
   uprawnienia to jedna Role w `monitoring` (zasób `Alloy` bez tworzenia i usuwania, bo zakłada go Argo CD; DaemonSet, konto
   usługi i Service, które robi z niego chart Alloy, przy czym zmienia i usuwa tylko obiekty `monitoring-alloy`; sekrety
-  z wydaniami Helm kolektora, dzierżawa lidera, zdarzenia; DaemonSet tylko o nazwie `monitoring-alloy`, bez StatefulSetów, ConfigMap i podów), bez żadnych
+  z wydaniami Helm kolektora, dzierżawa lidera, zdarzenia; Deployment tylko odczytywany i zmieniany albo usuwany o nazwie `monitoring-alloy` (stary Deployment przy przejściu na DaemonSet); DaemonSet tylko o nazwie `monitoring-alloy`, bez tworzenia Deploymentów, StatefulSetów, ConfigMap i podów), bez żadnych
   uprawnień do obiektów RBAC.
   Dlatego zasób `Alloy` nie tworzy RBAC (`rbac.create: false`), a ClusterRole kolektora i jej powiązanie są w `extraObjects`
   manifestu. Domyślny RBAC chartu operatora (ClusterRole z pełnym dostępem do sekretów klastra oraz `bind` i `escalate`, żeby

@@ -391,10 +391,11 @@ class Rbac(unittest.TestCase):
 
     def test_the_operator_changes_only_its_alloy_and_makes_only_its_workloads(self):
         # Argo CD makes the Alloy resource; the operator reads it, keeps its finalizer and status, and makes of it, through the Alloy
-        # chart (presets: daemonset, clustered, filesystem-log-reader), a DaemonSet (the collector), its service account and its
+        # chart (presets: daemonset, clustered), a DaemonSet (the collector), its service account and its
         # Service, all named like the resource, and keeps its Helm releases (Secrets of changing names). It may create other objects
         # of those kinds (create cannot be limited to a name), but change and delete only those of its Alloy: not kube-state-metrics,
-        # node-exporter or itself. No Deployment, no StatefulSet, no ConfigMap, no pod.
+        # node-exporter or itself. A Deployment is read, and changed or deleted only by the name of its Alloy (the Deployment of the
+        # release before the switch to the DaemonSet is deleted by the Helm upgrade), but not created. No StatefulSet, ConfigMap, pod.
         alloy = name(of_kind("monitoring", "Alloy")[0])
         operator_role = [r for r in of_kind("monitoring", "Role") if name(r) == OPERATOR["name"]]
         self.assertEqual(1, len(operator_role))
@@ -412,6 +413,8 @@ class Rbac(unittest.TestCase):
             ("", ["serviceaccounts", "services"], ["update", "patch", "delete"], [alloy]),
             ("apps", ["daemonsets"], ["get", "list", "watch", "create"], [None]),
             ("apps", ["daemonsets"], ["update", "patch", "delete"], [alloy]),
+            ("apps", ["deployments"], ["get", "list", "watch"], [None]),
+            ("apps", ["deployments"], ["update", "patch", "delete"], [alloy]),
             ("coordination.k8s.io", ["leases"], ["get", "list", "watch", "create", "update", "patch", "delete"], [None]),
             ("", ["events"], ["create", "patch"], [None]),
         ):
@@ -533,9 +536,12 @@ class AdmissionPolicies(unittest.TestCase):
                 self.assertLessEqual(added, BASELINE_CAPABILITIES, part)
             self.assertFalse(alloy["spec"].get("controller", {}).get("hostNetwork"))
             self.assertFalse(any("hostPath" in v for v in alloy["spec"].get("controller", {}).get("volumes", {}).get("extra", [])))
-            # The node logs: the collector is a clustered DaemonSet that mounts /var/log (the hostPath of the preset filesystem-log-reader).
+            # The node logs: the collector is a clustered DaemonSet that mounts /var/log (alloy.mounts.varlog) and not
+            # /var/lib/docker/containers.
             self.assertEqual("daemonset", alloy["spec"].get("controller", {}).get("type"))
             self.assertIs(True, alloy["spec"].get("alloy", {}).get("mounts", {}).get("varlog"))
+            # Not in the render: the chart default (false) applies, so the key is absent.
+            self.assertFalse(alloy["spec"].get("alloy", {}).get("mounts", {}).get("dockercontainers"))
 
     def test_no_pod_and_no_template_of_a_pod_gets_a_priority_class_of_the_system(self):
         # system-cluster-critical and system-node-critical are allowed in every namespace: a pod of monitoring with one would

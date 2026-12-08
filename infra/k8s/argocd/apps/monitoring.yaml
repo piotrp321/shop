@@ -341,9 +341,9 @@ spec:
         collectors:
           alloy:
             # A DaemonSet (nodeLogs needs one; the cluster is one node, so it is one pod), clustered because the chart requires clustering
-            # on a DaemonSet that serves the cluster-wide features (clusterMetrics). /var/log is mounted read-only (filesystem-log-reader):
+            # on a DaemonSet that serves the cluster-wide features (clusterMetrics). /var/log is mounted read-only (alloy.mounts.varlog):
             # the policy monitoring-no-host-access allows that one hostPath and nothing else.
-            presets: [daemonset, clustered, filesystem-log-reader]
+            presets: [daemonset, clustered]
             # The image the chart expects (its pinnedImageTag), so that what runs is what the test of the masking ran: without it
             # the operator picks the Alloy of its own chart.
             image:
@@ -675,6 +675,10 @@ spec:
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]
               }
             alloy:
+              # /var/log is set here, not by the preset filesystem-log-reader, which also mounts /var/lib/docker/containers: the
+              # collector does not read that directory (the chart default of dockercontainers is false).
+              mounts:
+                varlog: true
               # The receiver of the metrics of k6 (prometheus.receive_http "k6" above), on the ClusterIP Service of Alloy.
               extraPorts:
                 - name: k6
@@ -911,7 +915,9 @@ spec:
           # all named like the resource (monitoring-alloy); it keeps its Helm releases in Secrets (their names change with each
           # release), its leader election and its events. It may create more objects of those kinds (create takes no resourceNames),
           # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. A DaemonSet only of its
-          # name (the collector), no StatefulSet, ConfigMap or pod. The namespace monitoring has no Secret of the shop.
+          # name (the collector), no StatefulSet, ConfigMap or pod. A Deployment is only read, and changed or deleted only by its name:
+          # the switch of an Alloy from a Deployment to the DaemonSet (the Helm upgrade) deletes the old Deployment of the same name.
+          # The operator makes no Deployment (create is not granted). The namespace monitoring has no Secret of the shop.
           - apiVersion: rbac.authorization.k8s.io/v1
             kind: Role
             metadata:
@@ -942,6 +948,13 @@ spec:
                 verbs: [get, list, watch, create]
               - apiGroups: [apps]
                 resources: [daemonsets]
+                resourceNames: [monitoring-alloy]
+                verbs: [update, patch, delete]
+              - apiGroups: [apps]
+                resources: [deployments]
+                verbs: [get, list, watch]
+              - apiGroups: [apps]
+                resources: [deployments]
                 resourceNames: [monitoring-alloy]
                 verbs: [update, patch, delete]
               - apiGroups: [coordination.k8s.io]
