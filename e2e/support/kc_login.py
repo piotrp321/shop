@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Logs a demo account in to the local stack the way a browser does (Python standard library only).
+"""Logs a staff member or a demo customer in the way a browser does (Python standard library only): the one login of the tools.
 
-staff:    authorization code + PKCE S256 with the public client `admin` of the realm `backoffice` (password, then
-          the TOTP code of the demo secret); prints the access token for `Authorization: Bearer` on /api/v1/admin.
+staff:    authorization code + PKCE S256 with the public client `admin` of the realm `backoffice`: the password, and the TOTP
+          code of the demo secret only when Keycloak asks for one (the test accounts `test-*` have the role totp-exempt and
+          never get the OTP step). Prints the access token for `Authorization: Bearer` on /api/v1/admin, or with --json the
+          session: access and refresh token, their lifetimes and the token endpoint (`refresh()` renews it). The password is
+          the one of the local realm file unless STAFF_PASSWORD is set (the cluster: the Secret key PANEL_TEST_PASSWORD).
+          --keycloak-via sends every request for the Keycloak address to another one with the Host header of the first: a
+          pod of the cluster reaches http://keycloak:8080, while the pages of Keycloak point at its public address.
 customer: logs in through the store (`/auth/login` -> Keycloak realm `shop` -> `/auth/callback`, which also merges
           the guest cart of `store_cart`); loads and saves a Netscape cookie jar shared with `curl -b/-c`.
 
-Use `localhost` (not 127.0.0.1) for Keycloak, the panel and the store: Keycloak's hostname is `localhost`, and its
-login form posts to that host with cookies set for it; a mismatch makes Keycloak answer 400.
-Each login uses one TOTP code; a code already used in the current 30 s window is rejected once, then the login
-waits for the next window. A wrong password is never retried (brute force protection of both realms).
+Used by: load/panel.sh and load/panel_mix.py, load/writes.sh, the stage shop of infra/k8s/scripts/measure.sh (in a Job),
+make -C infra/k8s staff-token (a session of the server for writes.sh and the profiling), and by hand for requests to the API.
+Use `localhost` (not 127.0.0.1) for Keycloak, the panel and the store of the stack: Keycloak's hostname is `localhost`, and
+its login form posts to that host with cookies set for it; a mismatch makes Keycloak answer 400.
+Each login with TOTP uses one code; a code already used in the current 30 s window is rejected once, then the login
+waits for the next window. A wrong password is never retried (brute force protection of both realms). The password and
+the tokens are never written to the standard error.
 """
 
 from __future__ import annotations
@@ -19,6 +27,7 @@ import base64
 import hashlib
 import hmac
 import html
+import json
 import http.cookiejar
 import os
 import re
@@ -31,12 +40,17 @@ import urllib.request
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-# Demo accounts of the imported realms; the same values as e2e/support/accounts.ts (checked by the tests).
+# Accounts of the imported realms; the same values as e2e/support/accounts.ts (checked by the tests). The demo accounts have
+# TOTP (the raw demo secret), the test accounts are exempt from it; in the cluster only the test accounts exist.
 STAFF = {
     "admin": ("admin", "Pracownik-Demo-1", "demo-totp-admin-0001"),
     "support": ("support", "Pracownik-Demo-1", "demo-totp-support-01"),
     "warehouse": ("warehouse", "Pracownik-Demo-1", "demo-totp-warehouse1"),
     "marketing": ("marketing", "Pracownik-Demo-1", "demo-totp-marketing1"),
+    "test-admin": ("test-admin", "Konto-Testowe-1", None),
+    "test-support": ("test-support", "Konto-Testowe-1", None),
+    "test-warehouse": ("test-warehouse", "Konto-Testowe-1", None),
+    "test-marketing": ("test-marketing", "Konto-Testowe-1", None),
 }
 CUSTOMERS = {
     "jan": ("jan.kowalski@example.com", "Klient-Demo-1"),
@@ -72,6 +86,11 @@ def pkce_pair() -> tuple[str, str]:
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return verifier, challenge
+
+
+def origin(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 @dataclass
@@ -164,26 +183,40 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class _LocalhostIsSecure(http.cookiejar.DefaultCookiePolicy):
     """Sends `Secure` cookies to http://localhost like browsers and curl do (Keycloak marks its session cookies
-    `Secure`; without them the login form POST is answered 400 `cookie_not_found`)."""
+    `Secure`; without them the login form POST is answered 400 `cookie_not_found`), and to the --keycloak-via host, which
+    stands for the public https address of Keycloak."""
+
+    def __init__(self, secure_hosts=()):
+        super().__init__()
+        self.secure_hosts = {"localhost", "127.0.0.1", *secure_hosts}
 
     def return_ok_secure(self, cookie, request):
         host = urllib.parse.urlparse(request.get_full_url()).hostname
-        return host in ("localhost", "127.0.0.1") or super().return_ok_secure(cookie, request)
+        return host in self.secure_hosts or super().return_ok_secure(cookie, request)
 
 
 class Browser:
-    """Cookie-keeping HTTP client that follows redirects by hand and stops at a given URL prefix."""
+    """Cookie-keeping HTTP client that follows redirects by hand and stops at a given URL prefix. With `via`, a request
+    for the origin `public` goes to the origin `via` with the Host header of `public` (the cookies are kept for `via`)."""
 
-    def __init__(self, jar: http.cookiejar.CookieJar):
-        jar.set_policy(_LocalhostIsSecure())
+    def __init__(self, jar: http.cookiejar.CookieJar, public: str | None = None, via: str | None = None):
+        self.public = origin(public) if public and via else None
+        self.via = origin(via) if public and via else None
+        jar.set_policy(_LocalhostIsSecure([urllib.parse.urlparse(self.via).hostname] if self.via else []))
         self.jar = jar
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _NoRedirect)
+
+    def _target(self, url: str) -> tuple[str, dict]:
+        if self.public and origin(url) == self.public:
+            return self.via + url[len(self.public):], {"Host": urllib.parse.urlparse(self.public).netloc}
+        return url, {}
 
     def request(self, url: str, data: dict | None = None, stop_at: str | None = None) -> tuple[str, str]:
         """Returns (final URL, body); follows up to 10 redirects, but not into a URL starting with `stop_at`."""
         body = urllib.parse.urlencode(data).encode() if data is not None else None
         for _ in range(10):
-            request = urllib.request.Request(url, data=body)
+            target, headers = self._target(url)
+            request = urllib.request.Request(target, data=body, headers=headers)
             if body is not None:
                 request.add_header("Content-Type", "application/x-www-form-urlencoded")
             try:
@@ -228,8 +261,10 @@ def keycloak_login(browser: Browser, url: str, page: str, username: str, passwor
     raise LoginError("Keycloak rejected the TOTP code twice")
 
 
-def staff_token(keycloak: str, admin: str, account: str) -> str:
-    username, password, secret = STAFF[account]
+def staff_session(keycloak: str, admin: str, account: str, password: str | None = None,
+                  keycloak_via: str | None = None) -> dict:
+    """Logs `account` in; returns the token response with `token_url` (the token endpoint at the address `keycloak`)."""
+    username, default_password, secret = STAFF[account]
     redirect_uri = admin.rstrip("/") + "/"
     verifier, challenge = pkce_pair()
     realm = keycloak.rstrip("/") + "/realms/backoffice/protocol/openid-connect"
@@ -238,20 +273,40 @@ def staff_token(keycloak: str, admin: str, account: str) -> str:
         "state": secrets.token_urlsafe(16), "nonce": secrets.token_urlsafe(16),
         "code_challenge": challenge, "code_challenge_method": "S256",
     })
-    browser = Browser(http.cookiejar.CookieJar())
+    browser = Browser(http.cookiejar.CookieJar(), keycloak, keycloak_via)
     url, page = browser.request(f"{realm}/auth?{query}", stop_at=redirect_uri)
-    url, _ = keycloak_login(browser, url, page, username, password, secret, stop_at=redirect_uri)
+    url, _ = keycloak_login(browser, url, page, username, password or default_password, secret, stop_at=redirect_uri)
     code = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("code", [None])[0]
     if not url.startswith(redirect_uri) or code is None:
         raise LoginError(f"Keycloak did not return an authorization code (ended at {url.split('?')[0]})")
-    _, token = browser.request(f"{realm}/token", {
+    _, answer = browser.request(f"{realm}/token", {
         "grant_type": "authorization_code", "client_id": "admin", "code": code,
         "redirect_uri": redirect_uri, "code_verifier": verifier,
     })
-    match = re.search(r'"access_token"\s*:\s*"([^"]+)"', token)
-    if match is None:
-        raise LoginError("token response without access_token")
-    return match.group(1)
+    return {**_tokens(answer), "token_url": f"{realm}/token"}
+
+
+def _tokens(answer: str) -> dict:
+    try:
+        body = json.loads(answer)
+    except ValueError:
+        raise LoginError("the token endpoint did not answer JSON") from None
+    if not isinstance(body, dict) or not body.get("access_token") or not body.get("refresh_token"):
+        raise LoginError("token response without access_token or refresh_token")
+    return {key: body[key] for key in ("access_token", "refresh_token", "expires_in", "refresh_expires_in") if key in body}
+
+
+def refresh(session: dict, keycloak_via: str | None = None) -> dict:
+    """The session renewed with its refresh token (the access token lives 5 minutes). A refusal (the session ended: 15 min
+    without use, 8 h at most, logged out) is a LoginError that says so."""
+    browser = Browser(http.cookiejar.CookieJar(), session["token_url"], keycloak_via)
+    try:
+        _, answer = browser.request(session["token_url"], {
+            "grant_type": "refresh_token", "client_id": "admin", "refresh_token": session["refresh_token"],
+        })
+    except LoginError as error:
+        raise LoginError(f"Keycloak refused to renew the session ({error}): log in again") from None
+    return {**session, **_tokens(answer)}
 
 
 def customer_login(store: str, account: str, cookie_jar: str) -> None:
@@ -272,10 +327,12 @@ def customer_login(store: str, account: str, cookie_jar: str) -> None:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    staff = commands.add_parser("staff", help="print an access token of the realm backoffice")
-    staff.add_argument("--keycloak", required=True, help="http://localhost:<KEYCLOAK_PORT>")
-    staff.add_argument("--admin", required=True, help="http://localhost:<ADMIN_PORT> (redirect_uri of client admin)")
-    staff.add_argument("--account", default="admin", choices=sorted(STAFF))
+    staff = commands.add_parser("staff", help="log a staff member in to the realm backoffice")
+    staff.add_argument("--keycloak", required=True, help="the address of Keycloak, e.g. http://localhost:<KEYCLOAK_PORT>")
+    staff.add_argument("--admin", required=True, help="the address of the panel (redirect_uri of client admin)")
+    staff.add_argument("--account", default="test-admin", choices=sorted(STAFF))
+    staff.add_argument("--json", action="store_true", help="print the session (tokens, lifetimes, token endpoint) as JSON")
+    staff.add_argument("--keycloak-via", help="send the requests for --keycloak to this address, e.g. http://keycloak:8080")
     customer = commands.add_parser("customer", help="log in through the store into a curl cookie jar")
     customer.add_argument("--store", required=True, help="http://localhost:<STORE_PORT>")
     customer.add_argument("--cookie-jar", required=True, help="Netscape cookie file, read if present and written")
@@ -283,7 +340,9 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "staff":
-            print(staff_token(args.keycloak, args.admin, args.account))
+            session = staff_session(args.keycloak, args.admin, args.account, os.environ.get("STAFF_PASSWORD") or None,
+                                    args.keycloak_via)
+            print(json.dumps(session) if args.json else session["access_token"])
         else:
             customer_login(args.store, args.account, args.cookie_jar)
     except LoginError as error:

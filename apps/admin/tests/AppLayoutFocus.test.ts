@@ -41,6 +41,8 @@ const routes = [
       { path: "payment-refunds", name: "payment-refunds", component: page("Zwroty płatności") },
       { path: "invoices", name: "invoices", component: page("Faktury") },
       { path: "exports", name: "exports", component: page("Eksporty") },
+      { path: "staff", name: "staff", component: page("Pracownicy") },
+      { path: "settings/login", name: "login-settings", component: page("Ustawienia logowania") },
       // A screen whose H1 has no tabindex of its own.
       { path: "orders", name: "orders", component: { template: "<div><h1>Zamówienia</h1></div>" } },
       { path: "customers", name: "customers", component: { template: "<div><h1>Klienci</h1></div>" } },

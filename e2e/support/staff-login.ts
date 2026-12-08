@@ -1,9 +1,9 @@
 import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
-import { staff } from "./accounts";
 import { totp } from "./totp";
 import { urls } from "./urls";
 
-type StaffAccount = (typeof staff)[keyof typeof staff];
+/** A test account (password only: the role totp-exempt) or a demo account with its raw TOTP secret (e2e/support/accounts.ts). */
+type StaffAccount = { readonly username: string; readonly password: string; readonly totpSecret?: string };
 
 const OTP_PERIOD_MS = 30_000;
 const REALM_COOKIE_PATH = "/realms/backoffice";
@@ -54,9 +54,9 @@ async function openWithSession(page: Page, cookies: Cookies, account: StaffAccou
 }
 
 /**
- * Opens the panel and logs in on the Keycloak page of the `backoffice` realm with the password and the TOTP code
- * of the fixed demo secret. Keycloak accepts a code once, so a second login of the same account within the same
- * 30 s window (e.g. two consecutive `make e2e` runs) is rejected: then the login waits for the next window and
+ * Opens the panel and logs in on the Keycloak page of the `backoffice` realm: a test account with the password only, a demo
+ * account also with the TOTP code of its fixed secret. Keycloak accepts a code once, so a second login of the same demo account
+ * within the same 30 s window (e.g. two consecutive `make e2e` runs) is rejected: then the login waits for the next window and
  * submits the new code. The first login of an account in a worker keeps its Keycloak session cookies; the later ones reuse
  * them and skip the form (a session that is gone shows the form, and the login goes on as the first one).
  */
@@ -68,9 +68,27 @@ export async function loginStaff(page: Page, account: StaffAccount): Promise<voi
   await page.locator("#password").fill(account.password);
   await page.locator("#kc-login").click();
 
+  if (account.totpSecret === undefined) {
+    await page.waitForURL(/^http:\/\/localhost:\d+\/(?!realms\/)/, { timeout: 15_000 }).catch((error: unknown) => {
+      throw new Error(`Keycloak did not open the panel for '${account.username}' with the password only (wrong password, the account disabled or without totp-exempt)`, { cause: error });
+    });
+  } else if (!(await submitTotp(page, account.totpSecret))) {
+    await expect(page.getByRole("heading", { name: "Pulpit" }), "the panel opens after the OTP step").toBeVisible();
+    return;
+  }
+  const cookies = (await page.context().cookies()).filter((cookie) => cookie.path.startsWith(REALM_COOKIE_PATH));
+  if (cookies.length > 0) sessions.set(account.username, cookies);
+}
+
+/**
+ * Submits the current TOTP code of `rawSecret` on the OTP form of Keycloak and resolves true when the browser leaves Keycloak
+ * for the panel. Keycloak accepts a code once, so a code used a moment ago (another login of the account in the same 30 s window)
+ * is rejected: then it waits for the next window and submits the new code, once.
+ */
+export async function submitTotp(page: Page, rawSecret: string): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const rejection = page.locator("#input-error-otp");
-    await page.locator("#otp").fill(await totp(account.totpSecret));
+    await page.locator("#otp").fill(await totp(rawSecret));
     // On a retry the previous rejection is still in the DOM; drop it so only a new rejection can resolve the race below.
     await rejection.evaluateAll((elements) => elements.forEach((element) => element.remove()));
     await page.locator("#kc-login").click();
@@ -79,15 +97,11 @@ export async function loginStaff(page: Page, account: StaffAccount): Promise<voi
       page.waitForURL(/^http:\/\/localhost:\d+\/(?!realms\/)/, { timeout: 15_000 }).then(() => true),
       rejection.waitFor({ timeout: 15_000 }).then(() => false),
     ]);
-    if (accepted) {
-      const cookies = (await page.context().cookies()).filter((cookie) => cookie.path.startsWith(REALM_COOKIE_PATH));
-      if (cookies.length > 0) sessions.set(account.username, cookies);
-      return;
-    }
+    if (accepted) return true;
     // Rejected (reused code): the next code differs only in the next window.
     await page.waitForTimeout(OTP_PERIOD_MS - (Date.now() % OTP_PERIOD_MS) + 200);
   }
-  await expect(page.getByRole("heading", { name: "Pulpit" }), "the panel opens after the OTP step").toBeVisible();
+  return false;
 }
 
 /**

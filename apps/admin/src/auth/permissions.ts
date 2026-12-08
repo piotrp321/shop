@@ -29,6 +29,7 @@ const ALLOWED = {
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
+  manageStaffSecurity: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
 
 function allows(staff: StaffMe | null, permission: keyof typeof ALLOWED): boolean {
@@ -69,3 +70,5 @@ export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff
 export const canManageInvoices = (staff: StaffMe | null): boolean => allows(staff, "manageInvoices");
 /** „Stan systemu”. */
 export const canViewSystem = (staff: StaffMe | null): boolean => allows(staff, "viewSystem");
+/** „Pracownicy” and „Ustawienia logowania”: the staff accounts, their TOTP and the global requirement of TOTP (docs/features/admin-totp/spec.md, T9). */
+export const canManageStaffSecurity = (staff: StaffMe | null): boolean => allows(staff, "manageStaffSecurity");

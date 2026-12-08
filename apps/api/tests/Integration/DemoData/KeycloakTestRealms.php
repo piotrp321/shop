@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
-use App\Shared\Infrastructure\Keycloak\KeycloakAdmin;
+use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -22,7 +22,7 @@ final class KeycloakTestRealms
 
     public readonly string $shop;
     public readonly string $backoffice;
-    public readonly KeycloakAdmin $admin;
+    public readonly KeycloakAdminSession $admin;
 
     public function __construct(?HttpClientInterface $http = null)
     {
@@ -70,12 +70,12 @@ final class KeycloakTestRealms
     /**
      * A session of the administrator of the stack over the given client.
      */
-    public static function admin(?HttpClientInterface $http = null): KeycloakAdmin
+    public static function admin(?HttpClientInterface $http = null): KeycloakAdminSession
     {
         $password = getenv('KC_BOOTSTRAP_ADMIN_PASSWORD');
         \assert(\is_string($password) && '' !== $password, 'KC_BOOTSTRAP_ADMIN_PASSWORD is not set.');
 
-        return new KeycloakAdmin($http ?? HttpClient::create(), self::url(), 'admin', $password);
+        return KeycloakAdminSession::administrator($http ?? HttpClient::create(), self::url(), 'admin', $password);
     }
 
     public function delete(): void

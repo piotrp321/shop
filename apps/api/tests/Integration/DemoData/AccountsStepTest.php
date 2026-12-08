@@ -335,7 +335,7 @@ final class AccountsStepTest extends KernelTestCase
     public static function refusals(): iterable
     {
         yield 'Keycloak does not answer' => [['--keycloak-url' => 'http://127.0.0.1:9'], 'Keycloak at http://127.0.0.1:9 does not answer'];
-        yield 'a wrong password' => [['--keycloak-password' => 'not-the-password'], 'refused the login of the administrator admin (HTTP 4'];
+        yield 'a wrong password' => [['--keycloak-password' => 'not-the-password'], 'refused the token of the administrator admin (HTTP 4'];
         yield 'an empty password' => [['--keycloak-password' => ''], 'No password of the Keycloak administrator'];
         yield 'no batch' => [['--batch-size' => 0], '--batch-size and --streams have to be at least 1'];
         yield 'one realm for both' => [['--backoffice-realm' => 'same', '--shop-realm' => 'same'], 'two different names'];

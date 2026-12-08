@@ -27,7 +27,7 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
   Makefile”: `KUBE_DIR` na jedną operację, `reindex` nie w trakcie wdrożenia, gotowa replika `worker-indexing`, pełna
   weryfikacja W13 przed pierwszym i po ostatnim pomiarze okna, wyłączenie diagnostyki na końcu okna). Pomiar: skill
   `perf` (sprawdzenie obciążenia hosta, przebieg spod obciążenia jest porównawczy).
-- Nie wolno bez zgody w rozmowie: `generate`, `accounts`, `create-admin`, `otp-remove`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
+- Nie wolno bez zgody w rozmowie: `generate`, `accounts`, `create-admin`, `otp-reset`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
   rulesetów (`--admin`, API, przeglądarka), merge bez wymaganych zielonych checków, merge cudzych PR-ów i hotfixów.
   Przed krokiem, który usuwa albo zastępuje dane demo, raport mówi jednym zdaniem, co zniknie i ile trwa odtworzenie.
 
@@ -134,7 +134,8 @@ Ręcznie wersji nie cofasz.
 
 Pomiary, diagnostyka, przebudowa indeksu, otwarcie albo zamknięcie sklepu i inne operacje spoza wyjątków, których
 potrzebuje zadanie sesji, z zasadami celów i skillem `perf`. Każdą operację (cel, parametry, czas startu i końca, wynik)
-dopisz do kopii raportu. Na końcu okna: diagnostyka wyłączona (`profiler ON=0`, `search-slowlog ON=0`), Joby i `KUBE_DIR`
+dopisz do kopii raportu. Na końcu okna: diagnostyka wyłączona (`profiler ON=0`, `search-slowlog ON=0`), konta testowe
+panelu wyłączone (`test-accounts ON=0`, także po przerwanym pomiarze), Joby i `KUBE_DIR`
 usunięte, sklep w stanie, w jakim go zastałeś, chyba że zadanie wymagało zmiany (wtedy raport to podaje), plik okna
 serwera usunięty.
 
@@ -148,7 +149,8 @@ Gdy kończysz nocną pracę, najpóźniej o 10:00: ostatnia aktualizacja i powia
 i linkiem. Wcześniej powiadamiasz tylko o awarii serwera (krok 5). Gdy publikacja albo powiadomienie się nie uda, podaj
 ścieżkę kopii w `~/.shop-night/`. Sekcje:
 
-1. Podsumowanie: co sesja zrobiła w nocy i po co, stan worf.pl rano (rewizja, sklep otwarty czy zamknięty, zdrowie).
+1. Podsumowanie: co sesja zrobiła w nocy i po co, stan worf.pl rano (rewizja, sklep otwarty czy zamknięty, zdrowie,
+   konta testowe panelu wyłączone według `status`; włączone bez zajętego okna sesja wyłącza i podaje).
 2. Zmergowane PR-y: numer i link, tytuł, wynik przeglądu.
 3. Promocja: kandydat, wynik `checks` i `e2e`, merge commit, synchronizacja, zmiany innych sesji w kandydacie.
 4. Wdrożenia i kontrola: link do przebiegu, wynik każdego sprawdzenia.

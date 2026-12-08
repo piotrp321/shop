@@ -472,6 +472,17 @@ services:
         arguments:
             $stalledAfterSeconds: '%app.messaging.stalled_after_seconds%'
 
+    # The staff module reaches the admin REST API of the realm backoffice as the service account of the client
+    # backoffice-api (docs/features/admin-totp/spec.md, "API"). Without the secret Keycloak refuses the token: a 503.
+    app.backoffice.keycloak_session:
+        class: App\Shared\Infrastructure\Keycloak\KeycloakAdminSession
+        factory: ['App\Shared\Infrastructure\Keycloak\KeycloakAdminSession', 'serviceAccount']
+        arguments: ['@http_client', '%env(KEYCLOAK_INTERNAL_URL)%', 'backoffice', 'backoffice-api', '%env(string:default::BACKOFFICE_API_CLIENT_SECRET)%']
+    App\Backoffice\Infrastructure\Staff\KeycloakRealmApi:
+        arguments: ['@app.backoffice.keycloak_session', 'backoffice']
+    App\Backoffice\Application\Port\StaffAccounts: '@App\Backoffice\Infrastructure\Staff\KeycloakStaffAccounts'
+    App\Backoffice\Application\Port\LoginPolicy: '@App\Backoffice\Infrastructure\Staff\KeycloakLoginPolicy'
+
     App\Backoffice\Application\Port\CatalogStatistics: '@App\Backoffice\Infrastructure\QueryBusCatalogStatistics'
     App\Backoffice\Application\Port\SystemHealth: '@App\Backoffice\Infrastructure\ProbingSystemHealth'
     App\Backoffice\Application\Port\MessagingStatistics: '@App\Backoffice\Infrastructure\MessagingStatisticsAdapter'
@@ -708,6 +719,12 @@ when@test: &test
         App\Backoffice\Application\Port\SystemHealth:
             alias: App\Backoffice\Infrastructure\ProbingSystemHealth
             public: true
+        # The staff module never reaches the Keycloak of the stack in the functional tests (its realm backoffice is shared
+        # with the panel and E2E): the adapters have their integration test on a temporary realm (KeycloakStaffDirectoryTest).
+        App\Tests\Support\InMemory\InMemoryStaffDirectory:
+            public: true
+        App\Backoffice\Application\Port\StaffAccounts: '@App\Tests\Support\InMemory\InMemoryStaffDirectory'
+        App\Backoffice\Application\Port\LoginPolicy: '@App\Tests\Support\InMemory\InMemoryStaffDirectory'
         # The probes are fetched one by one by ProbesTest.
         test.App\Shared\Infrastructure\Health\Probe\PostgresProbe:
             alias: App\Shared\Infrastructure\Health\Probe\PostgresProbe
