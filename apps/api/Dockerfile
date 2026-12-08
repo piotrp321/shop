@@ -15,7 +15,9 @@ FROM dunglas/frankenphp:1.14.1-php8.5.13-trixie@sha256:5d79780df5aabf790f6812481
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).
-RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp
+# mbstring: native, so Symfony's polyfill-mbstring is replaced in composer.json (the image has it already; listed here
+# so that the image guarantees it).
+RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp mbstring
 
 # phpredis, pinned to the release candidate 6.4.0RC1: the first release with persistent connections in a ZTS build
 # (FrankenPHP), which the one connection per thread of the rate limiters needs; the heap corruption reproduced on 6.3.0
