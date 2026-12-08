@@ -132,7 +132,7 @@ describe("InvoiceDetailView", () => {
 
       expect(wrapper.get("h1").text()).toBe("Faktura VAT FV/1/12/2026");
       expect(text("ksef-status")).toBe("KSeF: Przyjęty");
-      expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Faktury.*FV\/2026\/12\/000001$/);
+      expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Faktury.*FV\/1\/12\/2026$/);
     });
 
     it("shows the parties, the lines, the rates, the totals, the order and the state in KSeF with its number", async () => {
