@@ -9,7 +9,7 @@ default: make -C infra/k8s profiler ON=1 starts one and ON=0 stops it; Argo CD l
 in argocd/apps/shop.yaml), so a deployment does not stop a running one. No worker, no migration, no CronJob: it waits for the
 migrations of its revision like api and only answers requests. The profiles (they hold the headers of the requests, the bearer
 tokens included, and the serialized responses with personal data; the environment of the process with the secrets of the shop is
-taken out of them by the API, ProfiledRequestWithoutEnvironment) are on a volume of their own and kept 48 h, also while the pod is
+taken out of them by the API, ProfiledRequestWithoutEnvironment) are on a volume of their own and kept 24 h, also while the pod is
 stopped: make profiler ON=1 and ON=0 delete the older ones, CLEAN=1 all of them. The heavy collectors run only for a request with the query parameter _profile (or the SPX cookie), and the pod never
 takes traffic of a measurement, so they do not touch the results.
 */ -}}

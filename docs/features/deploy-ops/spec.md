@@ -257,16 +257,31 @@ Alloy (monitoring)   logi podów i zdarzenia (maskowane), metryki, PrometheusRul
 Serwer ma ograniczony dysk, więc sprzątanie jest natywne i wersjonowane w repo; `server-bootstrap.sh` zapisuje konfigurację
 i restartuje usługę tylko wtedy, gdy plik się zmienił.
 
-- **Obrazy kontenerów:** kubelet k3s (`/etc/rancher/k3s/kubelet.config`, wskazany przez `kubelet-arg` w `config.yaml`)
-  usuwa nieużywane obrazy po godzinie, a przy 75% zajętości dysku usuwa je do 65%.
-- **Logi kontenerów:** kubelet rotuje log kontenera po 5 MiB, zostają 2 pliki (do 10 MiB na kontener).
+- **Obrazy kontenerów:** kubelet k3s czyta drop-in `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf`
+  (zalecane przez dokumentację k3s miejsce; k3s v1.32 i nowsze). Usuwa nieużywane obrazy po godzinie, a przy 75%
+  zajętości dysku usuwa je do 65%.
+- **Logi kontenerów:** ten sam drop-in: rotacja po 50 MiB, zostają 2 pliki (do 100 MiB na kontener).
 - **Logi systemowe (journald):** `SystemMaxUse=200M`, `MaxRetentionSec=7day` (`/etc/systemd/journald.conf.d/shop.conf`).
+- **Logi systemowe w Grafana Cloud:** dziennik systemowy (journal) nie jest jeszcze wysyłany. Alloy czyta logi podów
+  i zdarzeń klastra, a etapy maskowania są w module `pod_logs` chartu `k8s-monitoring`, którego nie da się adresować z zewnątrz
+  (moduł jest w `declare`). Źródło journal wymaga tych samych etapów, więc przed wysyłką trzeba wybrać: kopię bloku etapów
+  z testem równości (odstępstwo od zasady „klocek istnieje raz”) albo inne rozwiązanie. Host ma tylko logi
+  na swoim dysku (journald, poniżej). Retencja logów w Grafana Cloud to 14 dni (plan darmowy).
 - **Joby CronJob** (`queue-check`, `order-expiry`, `rate-limit-check`, `sitemap-generate`, `cart-purge-expired`,
-  `transfers-purge`): TTL 24 h od zakończenia, `values.yaml` `jobs.cronJobTtlSecondsAfterFinished`. Natywny TTL nie
-  rozróżnia udanych i nieudanych, więc obu jest 24 h (historia CronJoba: 1 udany, 3 nieudane). Joby wersji nie mają TTL
-  (`test_jobs.py`): usuwa je Argo CD przy kolejnej rewizji.
-- **Pliki tymczasowe:** skrypty operatora (`mktemp`) usuwają katalog po zakończeniu; pliki wyników pomiarów zapisuje
-  operator na swoim hoście, nie na serwerze. Pliki systemowe na serwerze sprząta `systemd-tmpfiles`, bez zmian.
+  `transfers-purge`, `reindex`, `load`): TTL 24 h od zakończenia, `values.yaml` `jobs.cronJobTtlSecondsAfterFinished`.
+  Natywny TTL nie rozróżnia udanych i nieudanych, więc obu jest 24 h (historia CronJoba: 1 udany, 3 nieudane). Joby tworzone
+  przez `kubectl create job --from=cronjob/…` dziedziczą TTL z szablonu.
+- **Job `demo-data-run` bez TTL:** `make open` otwiera sklep tylko przy ukończonym Jobie `demo-data-run`, a `make generate`
+  usuwa go przed nowym przebiegiem; TTL usunąłby go wcześniej i zablokował otwarcie.
+- **Joby operatora spoza CronJoba:** Joby pomiarów (`scripts/measure.sh`, `ttlSecondsAfterFinished: 86400`).
+- **Joby wersji** (`jobs.yaml`, `shop.job`: `garage-init`, `migrate`, `keycloak-config`, `initialize`, `purge-caches`,
+  `backfill`) nie mają TTL (`test_jobs.py`): zarządza nimi Argo CD, a kolejna rewizja usuwa stare.
+- **Aktywne Joby** nie są usuwane przez TTL; TTL liczy się od zakończenia.
+- **Surowe wyniki i profile:** profile `api-profiler` (PVC `api-profiler-profiles`) są trzymane 24 h; `ON=1` i `ON=0`
+  usuwają starsze (zatrzymany pod nic nie usuwa, więc starszy profil odchodzi przy następnym `ON`). Surowe wyniki pomiarów i
+  `load` zapisuje operator w katalogu poza repo na swoim hoście; serwer ich nie przechowuje.
+- **Pliki tymczasowe:** skrypty operatora (`mktemp`) usuwają katalog po zakończeniu. Pliki systemowe na serwerze sprząta
+  `systemd-tmpfiles`, bez zmian.
 
 ## Runbook (`infra/k8s/README.md`)
 

@@ -11,8 +11,8 @@
 # ON changes the cluster (a pod with up to 1 CPU and 1 GiB); the agent runs it only after the consent of the user in the
 # conversation that names the operation and the host. The profiles hold tokens and the serialized data of the responses (personal
 # data of customers too; the environment of the process, with the secrets, is taken out by ProfiledRequestWithoutEnvironment of the
-# API), so they are kept 48 h on the volume of the pod (PVC api-profiler-profiles, storage.profiler), also while it is stopped:
-# ON=1 and ON=0 delete those older than 48 h (a stopped pod deletes nothing, so an older profile goes at the next ON), and
+# API), so they are kept 24 h on the volume of the pod (PVC api-profiler-profiles, storage.profiler), also while it is stopped:
+# ON=1 and ON=0 delete those older than 24 h (a stopped pod deletes nothing, so an older profile goes at the next ON), and
 # CLEAN=1 with ON=1 or ON=0 deletes them all (ON=1 CLEAN=1 also empties a volume left by a stopped pod). The API, /_profiler and
 # SPX answer only the pod itself (DIAGNOSTIC_FROM; /health answers the probes), where the forward arrives.
 #
@@ -38,8 +38,8 @@ port="${PROFILER_PORT:-8098}"
 timeout="${PROFILER_TIMEOUT:-300}"
 clean="${PROFILER_CLEAN:-}"
 case "$clean" in "" | 0 | 1) ;; *) echo "profiler: CLEAN is 1 or empty, got '$clean'" >&2; exit 2 ;; esac
-# The profiles to delete: those past the retention of 48 h, or all of them with CLEAN=1.
-older="-mmin +2880"
+# The profiles to delete: those past the retention of 24 h, or all of them with CLEAN=1.
+older="-mmin +1440"
 [ "$clean" != 1 ] || older=
 for n in "$port" "$timeout"; do
   case "$n" in "" | *[!0-9]* | 0*) echo "profiler: not a positive number: $n" >&2; exit 2 ;; esac
@@ -74,7 +74,7 @@ case "$action" in
     elif [ "$clean" = 1 ]; then
       echo "profiler: every profile deleted, api-profiler stopped"
     else
-      echo "profiler: api-profiler stopped; the profiles of the last 48 h stay on its volume (ON=0 CLEAN=1 deletes them all)"
+      echo "profiler: api-profiler stopped; the profiles of the last 24 h stay on its volume (ON=0 CLEAN=1 deletes them all)"
     fi
     ;;
   forward)

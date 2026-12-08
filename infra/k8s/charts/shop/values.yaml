@@ -127,10 +127,11 @@ jobs:
   # at the target scale takes longer than the other jobs; a step stopped by the deadline starts again on a retry.
   backfillActiveDeadlineSeconds: 21600
   # The finished Jobs of the CronJobs (queue-check, order-expiry, rate-limit-check, sitemap-generate, cart-purge-expired,
-  # transfers-purge) are deleted by the TTL controller of Kubernetes this many seconds after they finish, the successful and
-  # the failed alike: a native TTL cannot keep the failed ones longer than the successful ones. The successful ones are kept
-  # 24 h instead of 1 h (a Job object is small; the logs of a pod stay within the rotation of the kubelet). The history limits
-  # of the CronJob stay. The Jobs of a version are not affected: they have no TTL (test_jobs.py), and Argo CD prunes them.
+  # transfers-purge, and the operator's reindex and load) are deleted by the TTL controller of Kubernetes this many seconds after
+  # they finish, the successful and the failed alike: a native TTL cannot keep the failed ones longer than the successful ones.
+  # The history limits of the CronJob stay. The Jobs of a version are not affected: they have no TTL (test_jobs.py), and Argo CD
+  # prunes them. The Jobs of scripts/measure.sh have the same 24 h in their spec. demo-data has no TTL: make open refuses to open
+  # the shop without its finished Job demo-data-run (test_demo_data.py).
   cronJobTtlSecondsAfterFinished: 86400
 
 cartPurge:
@@ -209,7 +210,7 @@ storage:
   redis: 1Gi
   garageMeta: 1Gi
   garageData: 20Gi
-  # The profiles of api-profiler (Symfony Profiler and SPX), kept 48 h (make -C infra/k8s profiler, scripts/profiler.sh).
+  # The profiles of api-profiler (Symfony Profiler and SPX), kept 24 h (make -C infra/k8s profiler, scripts/profiler.sh).
   profiler: 2Gi
 
 elasticsearch:

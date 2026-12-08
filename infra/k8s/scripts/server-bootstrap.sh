@@ -159,22 +159,23 @@ fi
 # ---------------------------------------------------------------------------------------------------------------
 log "k3s $k3s_version"
 # ---------------------------------------------------------------------------------------------------------------
-# The kubelet of k3s reads this file (kubelet-arg below): the garbage collection of unused images and the rotation of the
-# container logs (docs/features/deploy-ops/spec.md, "Retencja na serwerze").
-write_if_different /etc/rancher/k3s/kubelet.config 600 << 'EOF3'
+# The kubelet of k3s reads every drop-in in this directory (the recommended place in the k3s documentation, for k3s v1.32
+# and later): the garbage collection of unused images and the rotation of the container logs
+# (docs/features/deploy-ops/spec.md, "Retencja na serwerze"). The file of the previous version, outside this directory
+# and read through kubelet-arg, is removed.
+write_if_different /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf 644 << 'EOF3'
 apiVersion: kubelet.config.k8s.io/v1beta1
 kind: KubeletConfiguration
 imageMaximumGCAge: 1h
 imageGCHighThresholdPercent: 75
 imageGCLowThresholdPercent: 65
-containerLogMaxSize: 5Mi
+containerLogMaxSize: 50Mi
 containerLogMaxFiles: 2
 EOF3
 kubelet_config_written="$written"
+rm -f /etc/rancher/k3s/kubelet.config
 write_if_different /etc/rancher/k3s/config.yaml 600 << EOF2
 write-kubeconfig-mode: "0600"
-kubelet-arg:
-  - "config=/etc/rancher/k3s/kubelet.config"
 ${TLS_SAN:+tls-san:
   - $TLS_SAN}
 EOF2

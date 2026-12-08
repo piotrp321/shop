@@ -27,6 +27,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       activeDeadlineSeconds: {{ .Values.load.activeDeadlineSeconds }}
       template:
         metadata:
