@@ -352,7 +352,7 @@ final class InputContractTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $placeholders = [];
-        foreach (new InputContractFixtures($entityManager)->build($fixture) as $name => $value) {
+        foreach (new InputContractFixtures($entityManager, self::getContainer())->build($fixture) as $name => $value) {
             $placeholders['{'.$name.'}'] = $value;
         }
 

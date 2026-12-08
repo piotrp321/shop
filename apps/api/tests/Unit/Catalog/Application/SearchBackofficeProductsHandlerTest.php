@@ -163,6 +163,6 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
 
     private static function product(int $n): BackofficeProduct
     {
-        return new BackofficeProduct(\sprintf('00000000-0000-4000-8000-%012d', $n), 'Produkt '.$n, 'standard', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'));
+        return new BackofficeProduct(\sprintf('00000000-0000-4000-8000-%012d', $n), 'KOD', 'Produkt '.$n, 'standard', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'));
     }
 }

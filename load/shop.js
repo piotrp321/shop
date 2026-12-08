@@ -23,7 +23,7 @@
 // The proof that the rate was held is dropped_iterations == 0 of every scenario (a threshold in every profile with thresholds).
 // W13 (the consistency of the data) is checked after the run by its own commands (the stage shop of infra/k8s/scripts/measure.sh).
 //
-//   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, ADMIN_REFRESH_TOKEN (writes and freshness; load/README.md "Token")
+//   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, PANEL_TOKEN (the file of the panel session for the writes and the freshness; load/README.md "Token")
 //   DISCOVER_PRODUCTS (60), DISCOVER_CHUNK_COUNT, DISCOVER_CHUNKS   the products of the run (lib/data.js); the pools below need
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
 //   POOL_FILE                      the pool of the product pages and the search phrases written by load/pool.js (without it: the
@@ -42,6 +42,7 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { number, text, apiUrl } from './lib/config.js';
+import { MAIN_WAREHOUSE_ID } from './lib/warehouses.js';
 import { categoryFacets, discover, pick, pickWeighted } from './lib/data.js';
 import { cart, category, checkout, PAGE_FLOWS, product, search } from './lib/flows.js';
 import { apiParams, PanelSession } from './lib/admin.js';
@@ -423,7 +424,7 @@ function receipt(variant) {
   receipts += 1;
   const res = http.post(
     `${apiUrl}/api/v1/admin/variants/${variant.variantId}/stock/receipts`,
-    JSON.stringify({ quantity: 1, note: null }),
+    JSON.stringify({ warehouseId: MAIN_WAREHOUSE_ID, quantity: 1, note: null }),
     params('receipt', 'write', { Authorization: authorization(), 'Content-Type': 'application/json', 'Idempotency-Key': `load-${exec.vu.idInTest}-${receipts}-${Date.now()}` }),
   );
   record(res, tagsOf('receipt', 'write'));

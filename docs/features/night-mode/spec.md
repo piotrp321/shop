@@ -83,7 +83,7 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
 - Nie używa bypassu rulesetów (`--admin`, API, przeglądarka) i nie merguje niczego bez wymaganych zielonych checków.
 - Nie merguje cudzych PR-ów do `develop` ani hotfixów do `main`.
 - Bez zgody właściciela w rozmowie nie uruchamia celów, które usuwają albo zastępują dane demo, zakładają konta albo
-  zmieniają sam serwer: `restore`, `generate`, `accounts`, `create-admin`, `otp-remove`, `bootstrap`. Dane profilu
+  zmieniają sam serwer: `generate`, `accounts`, `create-admin`, `otp-reset`, `bootstrap`. Dane profilu
   `server` (10 mln produktów) generują się ok. doby. Kroków runbooka „użytkownik” nie wykonuje nigdy.
 - Nie zmienia ustawień GitHuba (środowiska, rulesety, sekrety) ani rozmiaru i konfiguracji VPS-a.
 - Nie czyta treści z GitHuba z pominięciem bramki pochodzenia.

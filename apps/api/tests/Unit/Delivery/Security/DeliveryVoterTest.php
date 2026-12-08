@@ -38,9 +38,10 @@ final class DeliveryVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testOnlyAnAdministratorManagesDeliveryMethods(array $roles, int $expected): void
+    public function testOnlyAnAdministratorManagesAndExportsDeliveryMethods(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles)));
+        self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), DeliveryAttributes::EXPORT_DELIVERY_METHODS));
     }
 
     public function testACustomerIsDenied(): void
@@ -60,8 +61,8 @@ final class DeliveryVoterTest extends TestCase
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, new DeliveryVoter()->vote($token, null, ['MANAGE_DISCOUNT_CODES']));
     }
 
-    private function vote(UserInterface $user): int
+    private function vote(UserInterface $user, string $attribute = DeliveryAttributes::MANAGE_DELIVERY_METHODS): int
     {
-        return new DeliveryVoter()->vote(new UsernamePasswordToken($user, 'main', $user->getRoles()), null, [DeliveryAttributes::MANAGE_DELIVERY_METHODS]);
+        return new DeliveryVoter()->vote(new UsernamePasswordToken($user, 'main', $user->getRoles()), null, [$attribute]);
     }
 }

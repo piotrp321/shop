@@ -10,17 +10,23 @@ SERVICES = ("postgres", "redis", "elasticsearch", "rabbitmq", "garage", "mailpit
 METRICS = {"postgres": 5432, "redis": 6379, "elasticsearch": 9200, "rabbitmq": 15692}
 # The clients that are not pods of the image of the api.
 OTHERS = {
-    "postgres": {"keycloak", "backup"},
+    "postgres": {"keycloak"},
     "redis": {"store", "store-checkout"},
     "elasticsearch": {"smoke-tools"},
     "rabbitmq": set(),
-    "garage": {"garage", "garage-init", "imgproxy", "backup", "smoke-backup-tools"},
+    "garage": {"garage", "garage-init", "imgproxy"},
     "mailpit": {"keycloak", "smoke-tools"},
 }
-SMOKE = {"smoke-tools", "smoke-backup-tools"}
+SMOKE = {"smoke-tools"}
 # The pod of the image of the api that scripts/measure.sh creates (W13): a client of every service, as the pods of the chart.
 SCRIPT_API = {"perf-measure-w13"}
-CASES = ("prod", "prod-backup", "ci", "load")
+CASES = ("prod", "ci", "load")
+
+
+def from_namespace(rule):
+    """The namespace a rule admits pods of, or None for a rule of this namespace."""
+    selector = rule["from"][0].get("namespaceSelector")
+    return selector["matchLabels"]["kubernetes.io/metadata.name"] if selector else None
 
 
 def policies(case):
@@ -77,7 +83,7 @@ class NetworkPoliciesTest(unittest.TestCase):
     def test_only_alloy_reads_the_metrics_port_and_nothing_else(self):
         for case in CASES:
             for service in SERVICES:
-                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if "ports" in r and "namespaceSelector" in r["from"][0]]
+                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if from_namespace(r) == "monitoring"]
                 if service not in METRICS:
                     self.assertEqual([], rules, f"{case} {service}")
                     continue
@@ -108,6 +114,21 @@ class NetworkPoliciesTest(unittest.TestCase):
     def test_the_panel_varnish_and_mailpit_are_clients_of_nothing(self):
         for service in SERVICES:
             self.assertFalse({"admin", "varnish", "mailpit", "load"} & clients(policies("ci")[f"{service}-clients"]), service)
+
+    def test_only_traefik_reaches_the_s3_api_of_garage_from_outside_the_namespace(self):
+        # S1 of docs/features/csv-transfer/spec.md: the host files.<domain> is the S3 API of Garage; nothing else of kube-system.
+        for case in CASES:
+            for service in SERVICES:
+                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if from_namespace(r) == "kube-system"]
+                if service != "garage":
+                    self.assertEqual([], rules, f"{case} {service}")
+                    continue
+                (rule,) = rules
+                self.assertEqual([{"protocol": "TCP", "port": 3900}], rule["ports"], case)
+                (peer,) = rule["from"]
+                self.assertEqual({"app.kubernetes.io/name": "traefik"}, peer["podSelector"]["matchLabels"], case)
+            others = [r for p in policies(case).values() for r in p["spec"].get("ingress", []) if from_namespace(r) not in (None, "monitoring", "kube-system")]
+            self.assertEqual([], others, case)
 
 
 if __name__ == "__main__":

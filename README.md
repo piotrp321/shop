@@ -40,6 +40,7 @@ Adresy przy domyślnych portach:
 | http://localhost:8000/health | API (`/health`) | `API_PORT` |
 | http://localhost:8080 | Keycloak | `KEYCLOAK_PORT` |
 | http://localhost:8081 | imgproxy (adresy zdjęć podpisuje API) | `IMGPROXY_PORT` |
+| http://localhost:3900 | Garage S3 (pobieranie eksportów CSV przez podpisane adresy z API) | `FILES_PORT` |
 | http://localhost:8025 | Mailpit (e-maile z Keycloak i potwierdzenia zamówień z API) | `MAILPIT_PORT` |
 | http://localhost:15672 | RabbitMQ, panel zarządzania | `RABBITMQ_MANAGEMENT_PORT` |
 
@@ -60,6 +61,7 @@ ADMIN_PORT=5273
 API_PORT=8100
 KEYCLOAK_PORT=8180
 IMGPROXY_PORT=8181
+FILES_PORT=4000
 MAILPIT_PORT=8125
 RABBITMQ_MANAGEMENT_PORT=15772
 ```
@@ -78,9 +80,9 @@ założone w sklepie i zmiany z konsoli Keycloak).
 
 ### Zmiana kodu handlerów
 
-Workery (konsumenci kolejek: `worker-relay` przekazuje outbox do RabbitMQ, `worker` obsługuje zdarzenia, `worker-notifications` e-maile zamówień, `worker-commands` komendy czekające w Postgresie, `worker-indexing` paczki przebudowy indeksu wyszukiwarki) ładują
+Workery (konsumenci kolejek: `worker-relay` przekazuje outbox do RabbitMQ, `worker` obsługuje zdarzenia, `worker-notifications` e-maile zamówień, `worker-payments` webhooki symulatora płatności, `worker-scheduled` wiadomości z harmonogramu (wygaszanie zamówień, granice promocji), `worker-jobs` zadania w tle (łańcuchy partii), `worker-indexing` paczki przebudowy indeksu wyszukiwarki) ładują
 kod i konfigurację handlerów przy starcie. Po zmianie kodu handlerów albo ich konfiguracji uruchom je od nowa:
-`docker compose restart worker-relay worker worker-notifications worker-commands worker-indexing` (`make up` też tworzy je od nowa).
+`docker compose restart worker-relay worker worker-notifications worker-payments worker-scheduled worker-jobs worker-indexing` (`make up` też tworzy je od nowa).
 
 ## Konta demo
 
@@ -96,6 +98,8 @@ kodu QR).
 | `backoffice` | `support` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNON2XA4DPOJ2C2MBR` |
 | `backoffice` | `warehouse` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNO5QXEZLIN52XGZJR` |
 | `backoffice` | `marketing` | `Pracownik-Demo-1` | `MRSW23ZNORXXI4BNNVQXE23FORUW4ZZR` |
+| `backoffice` | `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (konta testowe: wyjątek od TOTP) | `Konto-Testowe-1` | — |
+| `backoffice` | `totp-setup`, `totp-target` (E2E mechanizmu TOTP: bez TOTP i bez wyjątku) | `Konto-Testowe-1` | — |
 
 ## Komendy Makefile
 

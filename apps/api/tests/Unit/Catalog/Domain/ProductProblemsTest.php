@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Domain;
 
 use App\Catalog\Domain\Product\ImageNotFound;
+use App\Catalog\Domain\Product\ProductCodeAlreadyTaken;
 use App\Catalog\Domain\Product\ProductModifiedConcurrently;
 use App\Catalog\Domain\Product\ProductNotPublishable;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
@@ -36,6 +37,7 @@ final class ProductProblemsTest extends TestCase
     public static function conflicts(): iterable
     {
         yield 'slug taken' => [static fn (): \Throwable => new SlugAlreadyTaken(), 'slug-taken', 'Ten slug ma już inny produkt. Podaj własny slug.'];
+        yield 'product code taken' => [static fn (): \Throwable => new ProductCodeAlreadyTaken(), 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.'];
         yield 'sku taken' => [static fn (): \Throwable => new SkuAlreadyTaken(), 'sku-taken', 'Kod SKU jest już używany przez inny produkt.'];
         yield 'slug locked' => [static fn (): \Throwable => new SlugLocked(), 'slug-locked', 'Slug produktu nie może się zmienić po pierwszej publikacji.'];
         yield 'product modified' => [

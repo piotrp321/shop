@@ -21,10 +21,12 @@ final class PaymentVoter extends Voter
 {
     public const string MANAGE_PAYMENT_REFUNDS = 'MANAGE_PAYMENT_REFUNDS';
     public const string VIEW_ORDER_PAYMENTS = 'VIEW_ORDER_PAYMENTS';
+    public const string EXPORT_PAYMENT_REFUNDS = 'EXPORT_PAYMENT_REFUNDS';
 
     private const array ROLES = [
         self::MANAGE_PAYMENT_REFUNDS => ['admin', 'support'],
         self::VIEW_ORDER_PAYMENTS => ['admin', 'support', 'warehouse'],
+        self::EXPORT_PAYMENT_REFUNDS => ['admin', 'support'],
     ];
 
     protected function supports(string $attribute, mixed $subject): bool

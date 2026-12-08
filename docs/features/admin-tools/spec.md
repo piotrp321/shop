@@ -1,7 +1,7 @@
-# ADMIN-TOOLS: notatki wewnętrzne zamówień i eksport CSV zamówień
+# ADMIN-TOOLS: notatki wewnętrzne zamówień
 
-Issue: #586 (zawężenie 2026-12-06: punkty 1 i 4). Eksport produktów, cen i stanów oraz wspólny mechanizm CSV:
-`docs/features/product-csv/spec.md` (#772). Zakres: `apps/api` (Ordering), `apps/admin`, `e2e`, ta specyfikacja.
+Issue: #586 (zawężenie 2026-12-06: punkty 1 i 4). Eksport CSV zamówień (punkt 4) i pozostałych list panelu:
+`docs/features/csv-transfer/spec.md`. Zakres: `apps/api` (Ordering), `apps/admin`, `e2e`, ta specyfikacja.
 
 ## Notatki wewnętrzne zamówienia
 
@@ -36,38 +36,3 @@ notatek). Klucz obcy do `ordering_order` bez `ON DELETE CASCADE`
 Odczyt: szczegóły zamówienia (`BackofficeOrderResponder`, zapytanie `ListOrderNotes`) czytają notatki zamówienia jednym
 zapytaniem po indeksie: najwyżej 500 wierszy po najwyżej 2000 znaków, czyli do 1 mln znaków (ok. 1 MB polskiego tekstu,
 do 4 MB w najgorszym przypadku) w odpowiedzi.
-
-## Eksport CSV zamówień
-
-| # | Wymaganie | Sprawdza |
-|---|---|---|
-| X1 | `GET /api/v1/admin/orders/export` przyjmuje filtry i sort listy zamówień (`status`, `refund`, `q`, `placedFrom`, `placedTo`, `sort`, `customerId`) z tymi samymi regułami łączenia i komunikatami (400 jako JSON przed początkiem pliku), bez stronicowania. | `ExportOrdersEndpointTest`, `InputContractTest`, `TextContractTest` |
-| X2 | Eksport wymaga roli `admin` albo `support` (atrybut votera `EXPORT_ORDERS`); magazyn i marketing dostają 403. | `ExportOrdersEndpointTest`, `AdminRouteAccessTest` |
-| X3 | Plik `zamowienia.csv` wspólnym mechanizmem (`CsvDownload`: UTF-8 z BOM, `;`, CRLF, ochrona przed formułami, cały plik przed pierwszym bajtem odpowiedzi, błąd dowolnej strony to błąd żądania). Kolumny: `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia`; chwile w czasie polskim `RRRR-MM-DD GG:MM:SS`, kwoty w złotych z przecinkiem, status polską nazwą panelu. Wiersze w kolejności listy. | `ExportOrdersEndpointTest` |
-| X4 | Najwyżej 10 000 zamówień (`CsvDownload::LIMIT`, tyle liczy licznik listy), czytanych stronami po 1000 zapytaniem listy (czytelnik listy z miejscami drogich list panelu, `statement_timeout` 3 s na zapytanie, trasa poza `long_routes`). Panel ostrzega przed pobraniem, gdy licznik listy pokazuje „ponad 10 000”. | `ExportOrdersEndpointTest`, `CsvDownloadTest`, `OrdersView.test.ts` |
-| X5 | Panel: „Eksportuj CSV” na liście zamówień (tylko dla ról z X2, według `GET /me`) z filtrami, wyszukiwaniem i sortem z adresu listy, tym samym komponentem co listy produktów (`CsvExportButton`). | `OrdersView.test.ts`, `e2e/tests/order-notes.spec.ts` |
-
-### Limit wierszy i czas
-
-Zgłoszenie dopuszcza 100 000 wierszy tylko po pomiarze, który mieści się w budżecie czasu z zapasem względem
-ograniczeń proxy (Cloudflare 100 s), Traefika i limitów PHP (`max_execution_time` 30 s pod FrankenPHP) oraz w budżecie
-pamięci. Eksport buduje cały plik przed odpowiedzią (`docs/features/product-csv/spec.md`, E2, E6), więc twardym
-ograniczeniem jest `max_execution_time`, a każda strona to zapytanie listy z limitem 3 s. Przy 100 000 wierszy byłoby
-to 100 zapytań listy: przy wyszukiwaniu fragmentu (każda strona szuka od nowa wszystkich pasujących) czas rośnie
-z kwadratem liczby stron i nie mieści się w 30 s na danych serwera (10 mln zamówień). Limit jest więc zmniejszony do
-10 000 (10 stron), tyle co licznik listy. Pomiar lokalny: sekcja „Pomiar”.
-
-### Pomiar
-
-Lokalnie, 2026-12-06, profil `small` generatora (5000 zamówień), stos `dev` w trybie worker, konto support. Przebieg
-**porównawczy**: na hoście działało jednocześnie pięć innych stosów, więc liczby nie są wynikiem pomiaru wydajności.
-
-| Eksport | Wiersze | Plik | Czas żądania (curl, 3 przebiegi) | Szczyt pamięci (osobne jądro, pierwsze żądanie) |
-| --- | --- | --- | --- | --- |
-| bez filtra | 5000 | 762 kB | 71 / 33 / 33 ms | 30 MB |
-| `q=anna` (fragment) | 213 | 32 kB | 23 / 6 / 5 ms | 30 MB |
-| `sort=-total` | 5000 | 762 kB | 45 / 40 / 40 ms | 34 MB |
-
-Pamięć zależy od strony (1000 zamówień), nie od pliku: plik powstaje w `php://temp`, który powyżej 2 MB pisze na dysk.
-Plik 10 000 zamówień ma około 1,5 MB. Koszt jednej strony na 10 mln zamówień ogranicza `statement_timeout` (503
-z `Retry-After`) jak w liście; ten sam rodzaj zapytania czyta lista panelu.

@@ -1,0 +1,48 @@
+page views/s (read + rsc) 24.95
+  elasticsearch     1.31 cores    52.4 ms/it   mem avg    8029 MiB max    8218 MiB
+  store             0.89 cores    35.7 ms/it   mem avg    1646 MiB max    1700 MiB
+  store(all)        0.89 cores    35.7 ms/it   mem avg    1646 MiB max    1700 MiB
+  rabbitmq          0.48 cores    19.2 ms/it   mem avg     282 MiB max     354 MiB
+  api               0.40 cores    16.0 ms/it   mem avg     634 MiB max     636 MiB
+  postgres          0.20 cores     8.0 ms/it   mem avg    6687 MiB max    7151 MiB
+  worker-indexing   0.13 cores     5.4 ms/it   mem avg    1482 MiB max    1486 MiB
+  varnish           0.09 cores     3.8 ms/it   mem avg     485 MiB max     538 MiB
+  redis             0.02 cores     1.0 ms/it   mem avg      60 MiB max      60 MiB
+  worker-commands   0.01 cores     0.5 ms/it   mem avg     138 MiB max     139 MiB
+  worker-relay      0.01 cores     0.5 ms/it   mem avg     147 MiB max     147 MiB
+  worker            0.01 cores     0.4 ms/it   mem avg      53 MiB max      54 MiB
+  proc store    rss first   620 last   689 max   689 MiB  heap used first   201 last   200 max   243  heap total last   421  external last   74 MiB
+  varnish: req 16513 hit 7259 miss 6558 hitpass 0 hitmiss 0 pass 2689 hit/(hit+miss) 52.5%  objects 14384 bytes 278 MiB backend_req 9314
+  next cache html -            n       1  none-- 100.0%
+  next cache html all          n    1300  MISS  99.9%  none--   0.1%
+  next cache html store        n    1299  MISS 100.0%
+  next cache rsc  all          n    2690  MISS 100.0%
+  next cache rsc  store        n    2690  MISS 100.0%
+  varnish api    n   11932  hit/hit  55.9%  miss/miss  44.1%
+  varnish html   n    1892  miss/miss  68.2%  hit/hit  31.4%  miss/synth   0.4%
+  varnish rsc    n    2690  miss/pass 100.0%
+  queue max depth: failed 8321, scheduled 4178, promotions 3, scheduled_due 0
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  step 0 (10/s)         579       19.3     13.4     180.2    256      0%       0      0      0%
+  step 1 (20/s)         1165      38.83    18.6     239.8    499.4    0%       0      0      0%
+  step 2 (30/s)         1729      57.63    18.6     187.8    312.4    0%       0      0      0%
+  step 3 (40/s)         2347      78.23    31.6     326.5    565.9    0%       0      0      0%
+  step 4 (50/s)         2869      95.63    185      1188.3   1523.2   0%       0      0      0%
+  step 5 (60/s)         924       30.8     634.4    2865     4827.9   0%       0      0      0%
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  read                  1859      10.33    69.5     1521.2   2419.7   0%       0      0      0%
+  rsc                   2632      14.62    172.7    1751.7   2678.1   0%       0      0      0%
+  cart                  1490      8.28     42.9     573.3    917.4    0%       0      0      0%
+  home                  474       2.63     29.1     902.3    2165.1   0%       0      0      0%
+  category              838       4.66     183.1    1970.7   2828.2   0%       0      0      0%
+  category_filtered     146       0.81     269.9    2015.3   2663.6   0%       0      0      0%
+  product               1735      9.64     79.6     1411.9   1986.9   0%       0      0      0%
+  search                1067      5.93     155.1    1770.2   2483.2   0%       0      0      0%
+  search_filtered       231       1.28     299.1    2146.8   2392.7   0%       0      0      0%
+  cart_add              499       2.77     54.4     567.4    817.8    0%       0      0      -
+  cart_read             496       2.76     26.1     359.6    600.5    0%       0      0      -
+  cart_page             495       2.75     40.1     772.7    1115     0%       0      0      0%
+  page_site             1818      10.1     6.9      124.9    1013.4   0%       0      0      -
+  page_cart_summary     1814      10.08    9.2      212.9    1513.5   0%       0      0      -
+  saturated: step 5 (p95); max sustained 49.83 iterations/s; steady rate 34; dropped iterations 54
+  k6 exit 99

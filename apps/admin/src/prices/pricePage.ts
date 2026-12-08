@@ -2,7 +2,7 @@ import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { ProductSort } from "@/composables/listSort";
 import type { PageRequest, PageResult } from "@/composables/useCursorPager";
-import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type PriceListItem = components["schemas"]["PriceListItemResponse"];
 export type ListedPrice = components["schemas"]["ListedPriceResponse"];
@@ -69,10 +69,9 @@ function priceFilters(query: PriceQuery): PriceFilters {
   return filters;
 }
 
-/** The CSV file of the price list with the search, the category and the order of `query` (docs/features/product-csv/spec.md, E1). */
-export function exportPrices(query: PriceQuery): Promise<CsvExportResult> {
-  const filters = priceFilters(query);
-  return requestCsv(() => getApiClient().GET("/api/v1/admin/prices/export", { params: { query: filters }, parseAs: "blob" }));
+/** The filters of the export of the price list: the search, the category and the order of `query` (docs/features/csv-transfer/spec.md, P1). */
+export function priceExportFilters(query: PriceQuery): ExportFilters {
+  return exportFilters(priceFilters(query));
 }
 
 /**

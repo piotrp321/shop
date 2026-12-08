@@ -5,6 +5,7 @@ import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type PaymentRefundItem = components["schemas"]["PaymentRefundListItem"];
 export type RefundState = "pending" | "completed";
@@ -129,7 +130,13 @@ export function usePaymentRefundList() {
     }
   }
 
+  /** The filters of „Eksportuj CSV”: the state of the list, without the paging. */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters({ state: url.query.value.state });
+  }
+
   return {
+    exportFilters: filtersOfExport,
     query: url.query,
     state,
     saving,

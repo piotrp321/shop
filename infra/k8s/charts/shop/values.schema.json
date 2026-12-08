@@ -22,7 +22,6 @@
     "jobs",
     "demoData",
     "load",
-    "backup",
     "alerts",
     "cartPurge",
     "sitemapGenerate",
@@ -180,7 +179,6 @@
         "varnish",
         "alpine",
         "kubectl",
-        "restic",
         "rclone",
         "k6"
       ]
@@ -375,7 +373,8 @@
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "REDIS_CACHE_PASSWORD"
+              "REDIS_CACHE_PASSWORD",
+              "BACKOFFICE_API_CLIENT_SECRET"
             ],
             "additionalProperties": {
               "type": "string",
@@ -559,88 +558,6 @@
         }
       }
     },
-    "backup": {
-      "type": "object",
-      "required": [
-        "enabled",
-        "schedule",
-        "verifySchedule",
-        "verifyReadData",
-        "timeZone",
-        "retention",
-        "repository",
-        "s3Region",
-        "secretName"
-      ],
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "schedule": {
-          "type": "string",
-          "minLength": 1
-        },
-        "verifySchedule": {
-          "type": "string",
-          "minLength": 1
-        },
-        "verifyReadData": {
-          "enum": [
-            "subset",
-            "all"
-          ],
-          "description": "What restic check reads in the verification: subset (the seventh of the data numbered by the day of the week) or all."
-        },
-        "timeZone": {
-          "type": "string",
-          "minLength": 1
-        },
-        "retention": {
-          "type": "string",
-          "pattern": "^([0-9]+[ymdh])+$",
-          "description": "restic duration for forget --keep-within, e.g. 7d."
-        },
-        "repository": {
-          "type": "string",
-          "description": "The restic repository (s3:https://<host>/<bucket>); required when enabled."
-        },
-        "s3Region": {
-          "type": "string"
-        },
-        "secretName": {
-          "type": "string",
-          "description": "The Secret with RESTIC_PASSWORD, BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY; required when enabled."
-        },
-        "secretValues": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "if": {
-        "properties": {
-          "enabled": {
-            "const": true
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "repository": {
-            "type": "string",
-            "minLength": 1
-          },
-          "secretName": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
-      }
-    },
     "cartPurge": {
       "type": "object",
       "required": [
@@ -731,7 +648,6 @@
         "redis",
         "garageMeta",
         "garageData",
-        "backupWork",
         "profiler"
       ]
     },
@@ -781,7 +697,7 @@
         "mail",
         "mailFrom",
         "mailFromName",
-        "backofficeOtp"
+        "testAccountsEnabled"
       ],
       "properties": {
         "javaHeap": {
@@ -803,14 +719,9 @@
           "type": "string",
           "minLength": 1
         },
-        "backofficeOtp": {
-          "type": "string",
-          "enum": [
-            "required",
-            "conditional",
-            "off"
-          ],
-          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
+        "testAccountsEnabled": {
+          "type": "boolean",
+          "description": "Whether the test accounts of the panel are enabled when the job keycloak-config creates them (false in prod: make test-accounts ON=1 for a window of measurement)."
         }
       }
     },
@@ -829,14 +740,15 @@
         "workerRelay",
         "worker",
         "workerNotifications",
-        "workerCommands",
+        "workerPayments",
+        "workerScheduled",
+        "workerJobs",
         "workerIndexing",
         "store",
         "storeCheckout",
         "admin",
         "imgproxy",
         "varnish",
-        "backup",
         "job",
         "check",
         "init",
@@ -877,7 +789,13 @@
         "workerNotifications": {
           "$ref": "#/definitions/resources"
         },
-        "workerCommands": {
+        "workerPayments": {
+          "$ref": "#/definitions/resources"
+        },
+        "workerScheduled": {
+          "$ref": "#/definitions/resources"
+        },
+        "workerJobs": {
           "$ref": "#/definitions/resources"
         },
         "store": {
@@ -893,9 +811,6 @@
           "$ref": "#/definitions/resources"
         },
         "varnish": {
-          "$ref": "#/definitions/resources"
-        },
-        "backup": {
           "$ref": "#/definitions/resources"
         },
         "job": {
@@ -1031,6 +946,9 @@
         "relay",
         "events",
         "notifications",
+        "payments",
+        "scheduled",
+        "jobs",
         "indexing"
       ],
       "properties": {
@@ -1076,24 +994,73 @@
             }
           }
         },
+        "payments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-payments (the webhook deliveries of the payment simulator)."
+            }
+          }
+        },
+        "scheduled": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-scheduled (the delayed expiry of unpaid orders and the promotion boundaries)."
+            }
+          }
+        },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-jobs (the batch chains of background jobs: category reindex, CSV exports and imports); each runs one batch at a time."
+            }
+          }
+        },
         "indexing": {
           "type": "object",
           "additionalProperties": false,
           "required": [
             "replicas",
+            "rebuildReplicas",
             "maxReplicas"
           ],
           "properties": {
             "replicas": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 16,
-              "description": "The replicas of the Deployment worker-indexing when it is created (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+              "maximum": 12,
+              "description": "The replicas of the Deployment worker-indexing when it is created and after every Job of make reindex (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+            },
+            "rebuildReplicas": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "The replicas of worker-indexing while a Job of make reindex runs (the parallelism of a full rebuild): the Job scales the Deployment to them at its start and back to replicas at its end or failure. Between replicas and maxReplicas."
             },
             "maxReplicas": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 16,
+              "maximum": 12,
               "description": "The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas): what the budget of the node fits."
             }
           }

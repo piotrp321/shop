@@ -54,12 +54,12 @@ są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Do
 | `mailpit` | Mailpit | SMTP dla realmu `shop` (weryfikacja e-mail, reset hasła) | `/readyz` |
 | `api` | własny obraz FrankenPHP, PHP 8.5, target `dev` (z SPX) | HTTP API | `GET /health` |
 | `worker` | obraz z tego samego Dockerfile i targetu co `api`, własny katalog cache (`APP_CACHE_DIR=/tmp/cache`) | `messenger:consume events --time-limit=86400 --memory-limit=192M`: zdarzenia RabbitMQ (relay outboxa: `worker-relay`, e-maile: `worker-notifications`) | proces konsumenta działa |
-| `worker-commands` | ten sam obraz co `worker` i `api`, własny katalog cache, zależy tylko od `api` (nie czeka na RabbitMQ) | `messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M`: komendy czekające w Postgresie | proces konsumenta działa |
+| `worker-payments`, `worker-scheduled`, `worker-jobs` | ten sam obraz co `worker` i `api`, własne katalogi cache, zależą tylko od `api` (nie czekają na RabbitMQ) | `messenger:consume` odpowiednio `payment_simulator`, `scheduled promotions` i `jobs` z `--time-limit=86400 --memory-limit=192M`: komendy czekające w Postgresie | proces konsumenta działa |
 | `store` | Node 24, `next dev` | sklep | `GET /` |
 | `admin` | Node 24, `vite dev` | panel | `GET /` |
 | `e2e` | obraz Playwright, profil `e2e` | testy E2E i pomiar Lighthouse, uruchamiany tylko przez `make e2e` i `make lighthouse` | — |
 
-Aplikacje zależą od usług przez `depends_on: condition: service_healthy`. `make up` używa `docker compose up -d --wait` dla wszystkich usług poza `rabbitmq-init`, `worker` i `worker-commands`. Potem uruchamia `rabbitmq-init` przez `docker compose run --rm` (`up --wait` traktuje zakończoną usługę jednorazową, na którą nic nie czeka, jako błąd), krok inicjalizacji (niżej) i dopiero na końcu `worker` i `worker-commands`, bo bez migracji nie ma tabel transportów. Workery są tworzone od nowa przy każdym `make up` (`--force-recreate`), więc działają na kodzie i konfiguracji skompilowanych przez `init`. Każdy ma własny katalog cache poza bind mountem: gdy `api` przebudowuje kontener DI we wspólnym `var/cache` (po zmianie kodu), usuwa pliki, które długo działający worker wczytuje leniwie, a worker kończy się błędem na pierwszej wiadomości, której nie przetworzy przed `redeliver_timeout` (300 s).
+Aplikacje zależą od usług przez `depends_on: condition: service_healthy`. `make up` używa `docker compose up -d --wait` dla wszystkich usług poza `rabbitmq-init` i workerami. Potem uruchamia `rabbitmq-init` przez `docker compose run --rm` (`up --wait` traktuje zakończoną usługę jednorazową, na którą nic nie czeka, jako błąd), krok inicjalizacji (niżej) i dopiero na końcu workery (`LAST` w `Makefile`), bo bez migracji nie ma tabel transportów. Workery są tworzone od nowa przy każdym `make up` (`--force-recreate`), więc działają na kodzie i konfiguracji skompilowanych przez `init`. Każdy ma własny katalog cache poza bind mountem: gdy `api` przebudowuje kontener DI we wspólnym `var/cache` (po zmianie kodu), usuwa pliki, które długo działający worker wczytuje leniwie, a worker kończy się błędem na pierwszej wiadomości, której nie przetworzy przed `redeliver_timeout` (300 s).
 
 Obraz API zawiera rozszerzenia `pdo_pgsql`, `amqp`, `redis`, `intl`, `opcache`, `pcntl` (worker kończy bieżącą
 wiadomość i zatrzymuje się na SIGTERM), a target `dev` dodatkowo SPX.
@@ -170,7 +170,7 @@ są placeholderami podstawianymi przez Keycloak z env.
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
-| 2FA | brak | własny browser flow z formularzem OTP jako krok wymaganym; polityka TOTP: SHA1, 6 cyfr, 30 s; nowe konto dostaje wymaganą akcję `CONFIGURE_TOTP`; przełączniki przy imporcie realmu, `BACKOFFICE_BROWSER_FLOW` (`browser`: TOTP tylko od konta, które je ma) i `BACKOFFICE_OTP_REQUIREMENT` (`DISABLED`: bez TOTP dla nikogo), są tylko na czas testów |
+| 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
 | Brute force detection | włączone | włączone |
 | Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |

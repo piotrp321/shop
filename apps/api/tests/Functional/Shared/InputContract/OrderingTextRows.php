@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Domain\OrderNote;
 
 /**
@@ -187,9 +188,10 @@ final class OrderingTextRows
         $staff = InputCase::STAFF;
         $statusChange = 'POST /api/v1/admin/orders/{orderId}/status-changes';
         $history = TextRow::column('SELECT note FROM ordering_order_status_change WHERE order_id = :id ORDER BY position DESC LIMIT 1', ['id' => '{orderId}']);
-        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null];
+        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => null];
+        $shipment = ['picking' => [['variantId' => '{variantId}', 'warehouseId' => Warehouse::MAIN_ID, 'quantity' => 1]]] + $change;
 
-        yield TextRow::optional($statusChange, $staff, 'paidOrder', 'note', 'Kurier DPD', $change,
+        yield TextRow::optional($statusChange, $staff, 'paidOrder', 'note', 'Kurier DPD', $shipment,
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);
         yield TextRow::required($statusChange, $staff, 'paidOrder', 'note', 'Brak towaru', ['transition' => 'cancel'] + $change,
             empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);
@@ -198,7 +200,7 @@ final class OrderingTextRows
         yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'cancelledOrder', 'note', 'Przelew wysłany', ['version' => 3, 'note' => null],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT refund_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
-        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'note' => null, 'lines' => []],
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT restock_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
         // An internal note, several lines allowed (docs/features/admin-tools/spec.md, N2); the last one added.
@@ -219,9 +221,6 @@ final class OrderingTextRows
 
         yield TextRow::phrase('GET /api/v1/admin/orders', $staff, 'searchedOrder', 'Wierzbięta', $orders, $orders,
             phrase: '{orderName}', record: '{orderId}', items: 'items', id: 'orderId', count: 'total.value');
-        // A CSV file: the items are its rows and the record is the id of the order of a row (TextContractTest).
-        yield TextRow::phrase('GET /api/v1/admin/orders/export', $staff, 'searchedOrder', 'Wierzbięta', $orders, $orders,
-            phrase: '{orderName}', record: '{orderId}', items: 'rows', id: 'id_zamowienia', count: null);
         yield TextRow::phrase('GET /api/v1/admin/customers', $staff, 'searchedCustomer', 'Szczęsna', $customers, $customers,
             phrase: '{customerName}', record: '{customerId}', items: 'items', id: 'customerId', count: 'total.value');
     }

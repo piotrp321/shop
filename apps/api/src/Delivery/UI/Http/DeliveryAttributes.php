@@ -10,4 +10,5 @@ namespace App\Delivery\UI\Http;
 final class DeliveryAttributes
 {
     public const string MANAGE_DELIVERY_METHODS = 'MANAGE_DELIVERY_METHODS';
+    public const string EXPORT_DELIVERY_METHODS = 'EXPORT_DELIVERY_METHODS';
 }

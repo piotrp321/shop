@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { staff } from "../support/accounts";
-import { downloadCsv } from "../support/csv";
+import { exportCsv } from "../support/csv";
 import { ensurePaidOrder, openPanelAs } from "../support/panel-orders";
 import { urls } from "../support/urls";
 
-// The internal notes of an order and the CSV export of the list of orders (docs/features/admin-tools/spec.md, N7, X5).
+// The internal notes of an order and the CSV export of the list of orders (docs/features/admin-tools/spec.md, N7;
+// docs/features/csv-transfer/spec.md, P1).
 // The order is a paid one the stack has (a stack without one gets it from Jan); the test only adds a note to it.
 
 test("support adds an internal note to an order, sees it on the timeline after a reload, and exports the order found by its number", async ({ browser }) => {
@@ -35,8 +36,8 @@ test("support adds an internal note to an order, sees it on the timeline after a
 
     await page.goto(`${urls.admin}/orders?q=${encodeURIComponent(number)}`);
     await expect(page.getByTestId("order-row")).toHaveCount(1);
-    const { name, lines } = await downloadCsv(page);
-    expect(name).toBe("zamowienia.csv");
+    const { name, lines } = await exportCsv(page);
+    expect(name).toMatch(/^zamowienia-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
     expect(lines[0]).toBe("numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;zwrot_wykonany;id_zamowienia");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toMatch(new RegExp(`^${number};"?\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"?;Opłacone;`));

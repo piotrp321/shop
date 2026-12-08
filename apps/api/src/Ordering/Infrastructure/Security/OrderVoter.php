@@ -33,6 +33,7 @@ final class OrderVoter extends Voter
     public const string VIEW_SALES = 'VIEW_SALES';
     public const string VIEW_CUSTOMERS = 'VIEW_CUSTOMERS';
     public const string EXPORT_ORDERS = 'EXPORT_ORDERS';
+    public const string EXPORT_CUSTOMERS = 'EXPORT_CUSTOMERS';
 
     private const array VIEWERS = ['admin', 'support', 'warehouse'];
     private const array SHIPPERS = ['admin', 'warehouse'];
@@ -42,7 +43,7 @@ final class OrderVoter extends Voter
     protected function supports(string $attribute, mixed $subject): bool
     {
         return match ($attribute) {
-            self::VIEW_ORDERS, self::COMPLETE_REFUND, self::CHANGE_TRACKING_NUMBER, self::RESTOCK_RETURN, self::VIEW_PENDING_PAYMENTS, self::VIEW_SALES, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS => null === $subject,
+            self::VIEW_ORDERS, self::COMPLETE_REFUND, self::CHANGE_TRACKING_NUMBER, self::RESTOCK_RETURN, self::VIEW_PENDING_PAYMENTS, self::VIEW_SALES, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS, self::EXPORT_CUSTOMERS => null === $subject,
             self::CHANGE_ORDER_STATUS => $subject instanceof StaffTransition,
             default => false,
         };
@@ -58,7 +59,7 @@ final class OrderVoter extends Voter
         $roles = match ($attribute) {
             self::VIEW_ORDERS => self::VIEWERS,
             self::CHANGE_TRACKING_NUMBER, self::RESTOCK_RETURN => self::SHIPPERS,
-            self::COMPLETE_REFUND, self::VIEW_PENDING_PAYMENTS, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS => self::CUSTOMER_SERVICE,
+            self::COMPLETE_REFUND, self::VIEW_PENDING_PAYMENTS, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS, self::EXPORT_CUSTOMERS => self::CUSTOMER_SERVICE,
             self::VIEW_SALES => self::SALES_VIEWERS,
             self::CHANGE_ORDER_STATUS => match ($subject) {
                 StaffTransition::Ship, StaffTransition::Deliver => self::SHIPPERS,

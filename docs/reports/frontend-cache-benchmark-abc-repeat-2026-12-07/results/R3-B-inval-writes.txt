@@ -1,0 +1,7 @@
+verdict: a measurement at the rate, the index consistent
+sample 40 variants; changes made 7309 (3665 prices, 3644 receipts, 40.61/s), sent 7309, refused 0, unanswered 0, dropped 0, late 0
+send lag of the open model: p50 1 ms, p95 3 ms, p99 5 ms, p99.9 10 ms, max 53 ms (error threshold of the generator 1000 ms); buckets le_1 4703, le_5 2440, le_20 55, le_100 2, le_1000 0, gt_1000 0
+freshness:
+freshness of the price: 105 samples, p50 5093 ms, p95 7170 ms, p99 8065 ms, max 8370 ms, timeouts 0
+freshness of the availability: 4 samples, p50 4711 ms, p95 6774 ms, max 6880 ms, timeouts 0
+consistency: 0 mismatches (0 price, 0 availability), 0 variants checked against several states, consistent after 13.161 s, run errors 0

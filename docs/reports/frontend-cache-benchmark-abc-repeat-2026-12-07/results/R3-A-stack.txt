@@ -1,0 +1,8 @@
+8c2aa218 feat(load): filters, sort and pages of listings from their own facets (#1243)
+store STORE_MODE=production
+store STORE_ISR_CACHE=
+varnish VARNISH_SIZE=256M
+redis-cache Up About a minute (healthy)
+store Up About a minute (healthy)
+varnish Up About a minute (healthy)
+scheduled due before the runs: 2

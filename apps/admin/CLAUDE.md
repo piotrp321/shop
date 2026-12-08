@@ -68,6 +68,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   („Promocje i kody rabatowe”) i `docs/features/promotions/spec.md`.
 - `src/discount-codes/` – kody rabatowe (menu „Kody rabatowe”). Opis:
   `docs/features/admin-screens/spec.md` („Promocje i kody rabatowe”) i `docs/features/discount-codes/spec.md`.
+- `src/staff/` – pracownicy i ustawienia logowania (`/staff`, `/settings/login`, menu System, tylko `admin`). Stan TOTP,
+  wyjątki i globalny obowiązek są w Keycloaku, panel pokazuje odpowiedź API. Opis: `docs/features/admin-totp/spec.md`.
 - `src/components/ui/` – komponenty shadcn-vue na Reka UI:
   nasz kod, tylko na tokenach, z polskimi nazwami dostępnymi („Zamknij”).
 - `src/components/` – własne komponenty, gdy `ui/` nie ma odpowiednika. `PageHeader` (H1 i okruszki) używają wszystkie

@@ -10,9 +10,11 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Command\ReservationNotFound;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\CatalogVariant;
+use App\Ordering\Application\Port\PickedQuantity;
 use App\Ordering\Application\Port\QuotedCodeRejection;
 use App\Ordering\Domain\DiscountCodeRejected;
 use App\Ordering\Domain\InsufficientStockForOrder;
@@ -264,8 +266,9 @@ final class BusAdaptersTest extends KernelTestCase
         $orderId = OrderId::fromString(Uuid::v7()->toRfc4122());
         $this->reservations()->reserve($orderId, [new CartLineToOrder(VariantId::fromString($a), 3)]);
 
-        $this->reservations()->commit($orderId);
-        $this->reservations()->commit($orderId);
+        $picking = [new PickedQuantity($a, Warehouse::MAIN_ID, 3)];
+        $this->reservations()->commit($orderId, $picking);
+        $this->reservations()->commit($orderId, $picking);
 
         self::assertSame([2, 0], OrderingFixture::stock($this->connection, $a), 'the units leave the shelf once');
         self::assertSame('committed', $this->connection->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId->toString()]));
@@ -276,7 +279,7 @@ final class BusAdaptersTest extends KernelTestCase
             $this->addToAssertionCount(1);
         }
         try {
-            $this->reservations()->commit(OrderId::fromString(Uuid::v7()->toRfc4122()));
+            $this->reservations()->commit(OrderId::fromString(Uuid::v7()->toRfc4122()), $picking);
             self::fail('Expected ReservationNotFound.');
         } catch (ReservationNotFound) {
             $this->addToAssertionCount(1);

@@ -1,0 +1,38 @@
+# B/ramp-rsc06
+page views/s (read + rsc) 20.59
+  elasticsearch     1.15 cores    55.9 ms/it   mem avg    3593 MiB max    3686 MiB
+  store             0.80 cores    38.9 ms/it   mem avg     716 MiB max     771 MiB
+  rabbitmq          0.42 cores    20.5 ms/it   mem avg     167 MiB max     169 MiB
+  api               0.36 cores    17.6 ms/it   mem avg     378 MiB max     380 MiB
+  postgres          0.22 cores    10.8 ms/it   mem avg    1566 MiB max    1616 MiB
+  worker-indexing   0.14 cores     6.6 ms/it   mem avg    1439 MiB max    1446 MiB
+  varnish           0.07 cores     3.4 ms/it   mem avg     408 MiB max     445 MiB
+  worker-commands   0.06 cores     3.1 ms/it   mem avg     124 MiB max     124 MiB
+  worker-relay      0.04 cores     2.0 ms/it   mem avg     169 MiB max     176 MiB
+  redis             0.02 cores     1.2 ms/it   mem avg      38 MiB max      38 MiB
+  worker            0.02 cores     1.0 ms/it   mem avg     144 MiB max     147 MiB
+  varnish: req 11603 hit 5181 miss 4550 hitpass 0 hitmiss 0 pass 1865 hit/(hit+miss) 53.2%  purges 0 obj purged 0 objects 12684 bytes 246 MiB backend_req 6463
+  queue max depth: failed 8295, promotions 3, scheduled 6980, scheduled_due 8, outbox 10
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  step 0 (10/s)         579       19.3     16.6     121.8    203.2    0%       0      0      0%
+  step 1 (20/s)         1165      38.83    16.9     141      311.3    0%       0      0      0%
+  step 2 (30/s)         1729      57.63    21.8     178.4    458.4    0%       0      0      0%
+  step 3 (40/s)         2347      78.23    30.5     271.7    437.8    0%       0      0      0%
+  step 4 (50/s)         842       28.07    267.4    2219     3193.9   0.12%    0      0      0%
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  read                  1268      8.45     49       1102.6   1890     0%       0      0      0%
+  rsc                   1821      12.14    73.9     1428     2438.7   0%       0      0      0%
+  cart                  1079      7.19     28.6     362.3    737.8    0.09%    0      0      0%
+  home                  326       2.17     26.5     714.7    1708.7   0%       0      0      0%
+  category              565       3.77     90.9     1548.7   2403.2   0%       0      0      0%
+  category_filtered     103       0.69     134.4    2105     2902.7   0%       0      0      0%
+  product               1206      8.04     47       1273.2   1649.8   0%       0      0      0%
+  search                719       4.79     89.5     1315.9   1941.8   0%       0      0      0%
+  search_filtered       170       1.13     160.2    1513.1   2409.8   0%       0      0      0%
+  cart_add              361       2.41     38.5     380      770.4    0.28%    0      0      -
+  cart_read             360       2.4      18.6     301.4    442.8    0%       0      0      -
+  cart_page             358       2.39     24.1     368.6    953.1    0%       0      0      0%
+  page_site             1249      8.33     3.2      63       654.2    0%       0      0      -
+  page_cart_summary     1245      8.3      4.6      67.5     1228.9   0%       0      0      -
+  saturated: step 4 (p95); max sustained 39.83 iterations/s; steady rate 27; dropped iterations 9
+  k6 exit 99

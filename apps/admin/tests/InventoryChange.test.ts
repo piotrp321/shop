@@ -21,6 +21,10 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mo
 const STOCK = "/api/v1/admin/stock";
 const RECEIPTS = "/api/v1/admin/variants/{variantId}/stock/receipts";
 const CORRECTIONS = "/api/v1/admin/variants/{variantId}/stock/corrections";
+const WAREHOUSES = "/api/v1/admin/warehouses";
+const VARIANT_WAREHOUSES = "/api/v1/admin/variants/{variantId}/stock/warehouses";
+const MAIN = "0193a000-0000-7000-8000-000000000001";
+const ONE_WAREHOUSE = [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 }];
 
 function stock(overrides: Partial<ListedStock> = {}): ListedStock {
   return { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00", ...overrides };
@@ -44,15 +48,25 @@ function state(overrides: Partial<StockState> = {}): StockState {
     level: "in_stock",
     version: 4,
     updatedAt: "2026-11-02T13:00:00+00:00",
+    warehouse: null,
     ...overrides,
   };
 }
 
-/** Answers the stock list; `list(after)` is read on every request, so a test can change what the next reload brings. */
+/**
+ * Answers the stock list; `list(after)` is read on every request, so a test can change what the next reload brings. There
+ * is one warehouse, which holds the whole physical stock of a variant (the dialogs choose it at once).
+ */
 function serve(list: (after: string | undefined) => StockList) {
-  mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) =>
-    path === STOCK ? { data: list(options?.params?.query?.after), response: { status: 200 } } : { data: [], response: { status: 200 } },
-  );
+  mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) => {
+    if (path === WAREHOUSES) {
+      return { data: { items: ONE_WAREHOUSE }, response: { status: 200 } };
+    }
+    if (path === VARIANT_WAREHOUSES) {
+      return { data: { items: [] }, response: { status: 200 } };
+    }
+    return path === STOCK ? { data: list(options?.params?.query?.after), response: { status: 200 } } : { data: [], response: { status: 200 } };
+  });
 }
 
 function stockQueries(): Record<string, unknown>[] {
@@ -168,7 +182,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, {
         params: { path: { variantId: "var-A" }, header: { "Idempotency-Key": "11111111-1111-4111-8111-111111111111" } },
-        body: { quantity: 5, note: "Dostawa" },
+        body: { warehouseId: MAIN, quantity: 5, note: "Dostawa" },
       });
     });
 
@@ -376,7 +390,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "v-green" } },
-        body: { physical: 6, reason: "inventory_count", note: null, version: 7 },
+        body: { warehouseId: MAIN, physical: 6, reason: "inventory_count", note: null, version: 7 },
       });
       expect([physicalOfRow(0), physicalOfRow(1)]).toEqual(["6", "10"]);
     });
@@ -392,7 +406,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "var-A" } },
-        body: { physical: 15, reason: "damage", note: "Pęknięte opakowania", version: 3 },
+        body: { warehouseId: MAIN, physical: 15, reason: "damage", note: "Pęknięte opakowania", version: 3 },
       });
     });
 
@@ -452,7 +466,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillCorrection("15", "loss");
       await submitCorrection();
 
-      expect(mocks.post.mock.calls[0]![1].body).toEqual({ physical: 15, reason: "loss", note: null, version: 3 });
+      expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: MAIN, physical: 15, reason: "loss", note: null, version: 3 });
     });
 
     it("shows the stock the API answered with in the row and closes", async () => {
@@ -688,7 +702,7 @@ describe("InventoryView: receipts and corrections", () => {
   });
 
   describe("after a save", () => {
-    it("says so in a toast with the quantity, the product and the variant, and gives the focus back to „Przyjęcie” of the row", async () => {
+    it("says so in a toast with the quantity, the warehouse code, the product and the variant, and gives the focus back to „Przyjęcie” of the row", async () => {
       serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }, { variantId: "v-o", label: "pomarańczowy", stock: stock(), matchesLevel: false }] })], next: null }));
       wrapper = await mountView();
       answer(201, state({ variantId: "v-o", physical: 20 }));
@@ -697,12 +711,12 @@ describe("InventoryView: receipts and corrections", () => {
       await fillReceipt("10");
       await submitReceipt();
 
-      expect(successToast).toHaveBeenCalledWith("Przyjęto 10 szt.: Namiot / pomarańczowy");
+      expect(successToast).toHaveBeenCalledWith("Przyjęto 10 szt. do magazynu GLOWNY: Namiot / pomarańczowy");
       expect(page().find("[data-testid=receive-dialog]").exists()).toBe(false);
       expect(document.activeElement).toBe(page().findAll("[data-testid=receive-stock]")[1]!.element);
     });
 
-    it("says a correction in a toast with the product and the variant, and gives the focus back to „Korekta” of the row", async () => {
+    it("says a correction in a toast with the warehouse code, the product and the variant, and gives the focus back to „Korekta” of the row", async () => {
       serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }] })], next: null }));
       wrapper = await mountView();
       answer(200, state({ variantId: "v-g", physical: 8 }));
@@ -711,7 +725,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillCorrection("8");
       await submitCorrection();
 
-      expect(successToast).toHaveBeenCalledWith("Stan skorygowany: Namiot / zielony");
+      expect(successToast).toHaveBeenCalledWith("Stan skorygowany w magazynie GLOWNY: Namiot / zielony");
       expect(document.activeElement).toBe(page().get("[data-testid=correct-stock]").element);
     });
 
@@ -724,7 +738,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillReceipt("5");
       await submitReceipt();
 
-      expect(successToast).toHaveBeenCalledWith("Przyjęto 5 szt.: A");
+      expect(successToast).toHaveBeenCalledWith("Przyjęto 5 szt. do magazynu GLOWNY: A");
     });
 
     it("keeps the new stock in the row while the list is refreshed afterwards", async () => {

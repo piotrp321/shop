@@ -45,13 +45,6 @@ def secret_ref(entry):
 STORE_DEPLOYMENTS = ("store", "store-checkout")
 
 
-def otp_form(data):
-    """The OTP form of the flow browser-otp in the realm file backoffice.json of the rendered data."""
-    flows = json.loads(data["backoffice.json"])["authenticationFlows"]
-    executions = next(flow for flow in flows if flow["alias"] == "browser-otp forms")["authenticationExecutions"]
-    return next(execution for execution in executions if execution.get("authenticator") == "auth-otp-form")
-
-
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
         # Both Deployments of the store image: `/api/site`, which reads them, is served by store-checkout (overload-protection R6).
@@ -75,7 +68,7 @@ class OrderMailTest(unittest.TestCase):
         for case, (_, _, order_mail, _) in SWITCHES.items():
             found = self.mailer_containers(case)
             workloads = {key.split("/")[0] for key in found}
-            self.assertLessEqual({"api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}, workloads, case)
+            self.assertLessEqual({"api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "cart-purge-expired", "transfers-purge", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}, workloads, case)
             for key, container in found.items():
                 entries = container["env"]
                 env = env_of(container)
@@ -123,37 +116,19 @@ class RealmSettingsTest(unittest.TestCase):
                 case,
             )
 
-    def test_the_backoffice_realm_gets_only_the_password_policy_the_smtp_and_the_login_flow_with_totp(self):
+    def test_the_backoffice_realm_gets_only_the_password_policy_and_the_smtp(self):
+        # The login flow is not a setting: the job pins browser-totp when it is ready (docs/features/admin-totp/spec.md).
         for case, (_, _, _, keycloak_mail) in SWITCHES.items():
             settings = json.loads(realm_data(case)["backoffice.settings.json"])
             self.assertEqual(
                 {
                     "passwordPolicy": json.loads((REALMS / "backoffice.json").read_text())["passwordPolicy"],
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
-                    "browserFlow": "browser-otp",
                 },
                 settings,
                 case,
             )
-            self.assertEqual("browser-otp", json.loads(realm_data(case)["backoffice.json"])["browserFlow"], case)
-            self.assertEqual({"requirement": "REQUIRED"}, json.loads(realm_data(case)["backoffice.otp-form.json"]), case)
-            self.assertEqual("REQUIRED", otp_form(realm_data(case))["requirement"], case)
-
-    def test_backoffice_otp_conditional_takes_the_built_in_flow_with_totp_only_for_the_accounts_that_have_it(self):
-        data = realm_data("ci-otp-conditional")
-        self.assertEqual("browser", json.loads(data["backoffice.settings.json"])["browserFlow"])
-        self.assertEqual("browser", json.loads(data["backoffice.json"])["browserFlow"])
-        self.assertNotIn("browserFlow", json.loads(data["shop.settings.json"]))
-        # The flow of the mode required stays in the realm, so that the way back is only the value.
-        self.assertIn("browser-otp", [flow["alias"] for flow in json.loads(data["backoffice.json"])["authenticationFlows"]])
-        self.assertEqual({"requirement": "REQUIRED"}, json.loads(data["backoffice.otp-form.json"]))
-
-    def test_backoffice_otp_off_disables_the_otp_form_of_browser_otp_for_every_account(self):
-        data = realm_data("ci-otp-off")
-        self.assertEqual("browser-otp", json.loads(data["backoffice.settings.json"])["browserFlow"])
-        self.assertEqual({"requirement": "DISABLED"}, json.loads(data["backoffice.otp-form.json"]))
-        self.assertEqual("DISABLED", otp_form(data)["requirement"])
-        self.assertNotIn("shop.otp-form.json", data)
+            self.assertEqual("browser-totp", json.loads(realm_data(case)["backoffice.json"])["browserFlow"], case)
 
     def test_the_clients_get_their_addresses_from_the_domain_and_the_store_its_secret(self):
         for case, store, admin in (
@@ -178,8 +153,14 @@ class RealmSettingsTest(unittest.TestCase):
                 case,
             )
             self.assertEqual(
+                {"secret": "${BACKOFFICE_API_CLIENT_SECRET}", "redirectUris": [], "webOrigins": [], "serviceAccountsEnabled": True},
+                json.loads(data["backoffice.client.backoffice-api.json"]),
+                case,
+            )
+            self.assertEqual(
                 {"shop.json", "backoffice.json", "shop.settings.json", "backoffice.settings.json", "shop.client.store.json",
-                 "backoffice.client.admin.json", "backoffice.otp-form.json", "shop.localization.pl.json"},
+                 "backoffice.client.admin.json", "backoffice.client.backoffice-api.json", "shop.localization.pl.json"}
+                | {f"backoffice.test-account.test-{role}.json" for role in ("admin", "support", "warehouse", "marketing")},
                 set(data),
                 case,
             )

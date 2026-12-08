@@ -17,7 +17,8 @@ use Doctrine\DBAL\ParameterType;
 /**
  * The list of discount codes straight from the tables, along the index (created_at DESC, id) with a keyset cursor;
  * the status is a condition on the flag and the period at now, the prefix a LIKE on the stored (upper-case) text. The
- * active usages are counted per code of the page along their partial index.
+ * active usages are counted per code of the page along their partial index. The export reads by the primary key, only
+ * the codes created at or before the start of the job.
  */
 final readonly class DbalDiscountCodeReader implements DiscountCodeReader
 {
@@ -31,21 +32,54 @@ final readonly class DbalDiscountCodeReader implements DiscountCodeReader
     {
         [$conditions, $parameters] = self::filter($status, $codePrefix, $now);
         $parameters['limit'] = $limit;
-        $types = ['limit' => ParameterType::INTEGER];
         if (null !== $after) {
             $conditions[] = '(c.created_at < CAST(:afterCreatedAt AS timestamptz) OR (c.created_at = CAST(:afterCreatedAt AS timestamptz) AND c.id > CAST(:afterId AS uuid)))';
             $parameters['afterCreatedAt'] = $after->createdAt->format(self::MOMENT);
             $parameters['afterId'] = $after->id;
         }
 
+        return $this->rows($conditions, $parameters, 'c.created_at DESC, c.id');
+    }
+
+    public function exportPage(?DiscountCodeStatus $status, ?string $codePrefix, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    {
+        [$conditions, $parameters] = self::filter($status, $codePrefix, $startedAt);
+        $conditions[] = 'c.created_at <= CAST(:startedAt AS timestamptz)';
+        $parameters['startedAt'] = $startedAt->format(self::MOMENT);
+        $parameters['limit'] = $limit;
+        if (null !== $afterId) {
+            $conditions[] = 'c.id > CAST(:afterId AS uuid)';
+            $parameters['afterId'] = $afterId;
+        }
+
+        return $this->rows($conditions, $parameters, 'c.id');
+    }
+
+    public function count(?DiscountCodeStatus $status, ?string $codePrefix, \DateTimeImmutable $now): BoundedCount
+    {
+        [$conditions, $parameters] = self::filter($status, $codePrefix, $now);
+
+        return $this->counter->count('pricing_discount_code c', $conditions, $parameters);
+    }
+
+    /**
+     * The codes of the conditions in the order, with their active usages counted; the parameters hold the limit.
+     *
+     * @param list<string>         $conditions
+     * @param array<string, mixed> $parameters
+     *
+     * @return list<ListedDiscountCode>
+     */
+    private function rows(array $conditions, array $parameters, string $order): array
+    {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT c.id, c.code, c.kind, c.percent_off, c.amount_gross, c.minimum_order_gross, c.starts_at, c.ends_at, c.usage_limit, c.enabled, c.version, c.created_at, '
             .'(SELECT count(*) FROM pricing_discount_code_usage u WHERE u.code_id = c.id AND u.released_at IS NULL) AS active_uses '
             .'FROM pricing_discount_code c'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
-            .' ORDER BY c.created_at DESC, c.id LIMIT :limit',
+            .' ORDER BY '.$order.' LIMIT :limit',
             $parameters,
-            $types,
+            ['limit' => ParameterType::INTEGER],
         );
 
         return array_map(static function (array $row): ListedDiscountCode {
@@ -70,13 +104,6 @@ final readonly class DbalDiscountCodeReader implements DiscountCodeReader
                 new \DateTimeImmutable($row['created_at'])->setTimezone($utc),
             );
         }, $rows);
-    }
-
-    public function count(?DiscountCodeStatus $status, ?string $codePrefix, \DateTimeImmutable $now): BoundedCount
-    {
-        [$conditions, $parameters] = self::filter($status, $codePrefix, $now);
-
-        return $this->counter->count('pricing_discount_code c', $conditions, $parameters);
     }
 
     /**

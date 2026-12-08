@@ -2,13 +2,13 @@
 shop-closed (the shop is closed), the Job demo-data-run of make generate, the active Jobs, a Secret of the photo pool that is left
 (make generate deletes it on every exit it can catch and replaces one that a KILL left) and the label app.kubernetes.io/name: demo-data of the Job of the generator.
 status runs against the stub of ssh of test_server_scripts.py, rerun against the stub of kubectl of
-test_restore_script.py; the refusals change nothing, a failing read is an error."""
+cluster_stub.py; the refusals change nothing, a failing read is an error."""
 
 import json
 import tempfile
 import unittest
 
-from test_restore_script import RERUN, ClusterStub, initial_state
+from cluster_stub import RERUN, ClusterStub, initial_state
 from test_server_scripts import ServerScripts
 
 HOST = "deploy@203.0.113.7"
@@ -27,7 +27,9 @@ class StatusDemoData(ServerScripts):
 
     def test_the_reads_only_read(self):
         self.status(STUB_CLOSED=CLOSED)
-        reads = self.calls()[5:]
+        # The last call reads the test accounts of the panel in the Keycloak container (tests/test_server_scripts.py).
+        reads = self.calls()[5:-1]
+        self.assertIn("exec -i deploy/keycloak -c keycloak -- sh -s -- status", self.calls()[-1])
         self.assertEqual(6, len(reads), reads)
         for call in reads:
             call = call.split("k3s kubectl", 1)[1]

@@ -19,6 +19,8 @@ import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type DiscountCodeListItem, type Disco
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
 import { useAuthStore } from "@/stores/auth";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 
 const list = useDiscountCodeList();
 const { search, searchHint, query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
@@ -110,11 +112,16 @@ async function clearFilters() {
             </Select>
           </div>
         </template>
-        <template
-          v-if="canAdd"
-          #actions
-        >
-          <Button as-child>
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'discount_codes') && !forbidden"
+            type="discount_codes"
+            :filters="list.exportFilters"
+          />
+          <Button
+            v-if="canAdd"
+            as-child
+          >
             <RouterLink
               data-testid="add-discount-code"
               :to="{ name: 'discount-code-new' }"

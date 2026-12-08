@@ -51,7 +51,7 @@ final class CreateProductController
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
-            new ProblemResponse(409, 'The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
+            new ProblemResponse(409, 'The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).'),
             new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
@@ -96,6 +96,7 @@ final class CreateProductController
                 $variants,
                 ProductStatus::Draft,
                 $staffMember->id(),
+                $product->code(),
             ));
         } catch (\Throwable $cause) {
             throw ProductWriteFailures::translate($cause, $product);

@@ -166,14 +166,9 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
       # Public browser-facing URLs (not secrets), substituted into the realm files on import.
-      # STORE_CLIENT_SECRET comes from .env.local.
+      # STORE_CLIENT_SECRET and BACKOFFICE_API_CLIENT_SECRET come from .env.local.
       ADMIN_URL: http://localhost:${ADMIN_PORT:-5173}
       STORE_URL: http://localhost:${STORE_PORT:-3000}
-      # TOTP of the panel at the import of the realm backoffice (keycloak.backofficeOtp of the chart): the login flow
-      # browser-otp (password and TOTP for everyone) or, for tests only, browser (TOTP only for an account that has it set
-      # up), and the OTP form of browser-otp: REQUIRED or, for tests only, DISABLED (no TOTP for anyone).
-      BACKOFFICE_BROWSER_FLOW: ${BACKOFFICE_BROWSER_FLOW:-browser-otp}
-      BACKOFFICE_OTP_REQUIREMENT: ${BACKOFFICE_OTP_REQUIREMENT:-REQUIRED}
     # Maps our secret name to the one Keycloak expects.
     entrypoint:
       - /bin/bash
@@ -208,6 +203,9 @@ services:
       - ./infra/garage/garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
+    # The S3 API for the browser: presigned export downloads (docs/features/csv-transfer/spec.md).
+    ports:
+      - "127.0.0.1:${FILES_PORT:-3900}:3900"
     healthcheck:
       # The image has no shell or curl. `garage status` checks that the daemon answers RPC; the admin
       # /health endpoint reports 503 until the layout is applied by garage-init.
@@ -304,6 +302,8 @@ services:
       GARAGE_S3_ENDPOINT: http://garage:3900
       IMAGES_BUCKET: product-images
       IMGPROXY_PUBLIC_URL: http://localhost:${IMGPROXY_PORT:-8081}
+      # Presigned export downloads: the browser-facing Garage S3 URL (not a secret).
+      GARAGE_S3_PUBLIC_URL: http://localhost:${FILES_PORT:-3900}
       # RabbitMQ connection (not secrets); the password is RABBITMQ_DEFAULT_PASS from .env.local.
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: shop
@@ -476,21 +476,56 @@ services:
       retries: 3
       start_period: 10s
 
-  # The commands that wait in Postgres: the webhook deliveries of the payment simulator (before the cancellations of
-  # unpaid orders: the worker starts from the first transport after every message), the delayed ExpireUnpaidOrder, the
-  # boundaries of the promotion periods and the batches of background jobs (the reindexing of category subtrees). It
-  # does not need RabbitMQ and does not wait for it.
-  worker-commands:
+  # The commands that wait in Postgres, a worker each so that a backlog of one never delays the others
+  # (docs/features/csv-transfer/spec.md, W1); none needs RabbitMQ or waits for it. worker-payments: the webhook
+  # deliveries of the payment simulator.
+  worker-payments:
     <<: *worker
     depends_on:
       api:
         condition: service_healthy
     environment:
       <<: *api-environment
-      APP_CACHE_DIR: /tmp/cache-commands
-    command: ["bin/console", "messenger:consume", "payment_simulator", "scheduled", "promotions", "jobs", "--time-limit=86400", "--memory-limit=192M"]
+      APP_CACHE_DIR: /tmp/cache-payments
+    command: ["bin/console", "messenger:consume", "payment_simulator", "--time-limit=86400", "--memory-limit=192M"]
     healthcheck:
-      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M'"]
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume payment_simulator --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The messages delayed to a moment of a schedule: the expiry of unpaid orders and the promotion boundaries.
+  worker-scheduled:
+    <<: *worker
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-scheduled
+    command: ["bin/console", "messenger:consume", "scheduled", "promotions", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume scheduled promotions --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The batch chains of background jobs (the reindex of category subtrees, the CSV exports and imports).
+  worker-jobs:
+    <<: *worker
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-jobs
+    command: ["bin/console", "messenger:consume", "jobs", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume jobs --time-limit=86400 --memory-limit=192M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s
@@ -673,6 +708,7 @@ services:
       API_PORT: ${API_PORT:-8000}
       KEYCLOAK_PORT: ${KEYCLOAK_PORT:-8080}
       IMGPROXY_PORT: ${IMGPROXY_PORT:-8081}
+      FILES_PORT: ${FILES_PORT:-3900}
     volumes:
       # Tests and configuration are read-only; dependencies are in the image, results go to the host.
       - ./e2e/tests:/app/tests:ro

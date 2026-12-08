@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Backoffice\Export;
+
+use App\Backoffice\Application\Export\ExportTypes;
+use App\Tests\Support\Export\NumbersExportSource;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Routing\RouterInterface;
+
+/**
+ * E1 of docs/features/csv-transfer/spec.md: every list of the panel has an export. The lists are the GET routes of the panel
+ * API without a parameter in the path, taken from the router; each is a grid with its export type or one of the routes
+ * that are not grids, named with the reason. A new list without an export, or without a line here, fails.
+ */
+final class ExportDefinitionsCompletenessTest extends KernelTestCase
+{
+    /** The grids and their export types. */
+    private const array GRIDS = [
+        '/api/v1/admin/products' => 'products',
+        '/api/v1/admin/prices' => 'prices',
+        '/api/v1/admin/stock' => 'stock',
+        '/api/v1/admin/orders' => 'orders',
+        '/api/v1/admin/customers' => 'customers',
+        '/api/v1/admin/payment-refunds' => 'payment_refunds',
+        '/api/v1/admin/promotions' => 'promotions',
+        '/api/v1/admin/discount-codes' => 'discount_codes',
+        '/api/v1/admin/delivery-methods' => 'delivery_methods',
+    ];
+
+    /** The GET routes of the panel that are not grids. */
+    private const array NOT_GRIDS = [
+        '/api/v1/admin/categories' => 'the category tree (the spec: no export)',
+        '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
+        '/api/v1/admin/exports' => 'the jobs of the exports themselves',
+        '/api/v1/admin/me' => 'the signed-in staff member',
+        '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
+        '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',
+        '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',
+        '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
+        '/api/v1/admin/warehouses' => 'the warehouses: their export is stage 8 of docs/features/csv-transfer/plan.md',
+    ];
+
+    public function testEveryListOfThePanelIsAGridWithAnExportOrNamedAsNotAGrid(): void
+    {
+        $router = self::getContainer()->get('router');
+        self::assertInstanceOf(RouterInterface::class, $router);
+        $lists = [];
+        foreach ($router->getRouteCollection()->all() as $route) {
+            $path = $route->getPath();
+            $methods = $route->getMethods();
+            if (str_starts_with($path, '/api/v1/admin/') && !str_contains($path, '{') && ([] === $methods || \in_array('GET', $methods, true))) {
+                $lists[] = $path;
+            }
+        }
+        sort($lists);
+
+        $known = array_keys(self::GRIDS + self::NOT_GRIDS);
+        sort($known);
+        self::assertSame($known, $lists, 'A GET route of the panel is neither a grid with an export nor named as not a grid.');
+    }
+
+    public function testEachGridHasItsExportTypeAndNoTypeIsWithoutAGrid(): void
+    {
+        $types = self::getContainer()->get(ExportTypes::class);
+        self::assertInstanceOf(ExportTypes::class, $types);
+        $registered = array_values(array_diff($types->types(), [NumbersExportSource::TYPE]));
+        sort($registered);
+
+        $expected = array_values(self::GRIDS);
+        sort($expected);
+        self::assertSame($expected, $registered);
+    }
+}

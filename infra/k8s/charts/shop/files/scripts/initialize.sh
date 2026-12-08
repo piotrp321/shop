@@ -1,14 +1,17 @@
 #!/bin/sh
-# The job `initialize`: loads the demo data into an empty database, once.
+# The job `initialize`: sets the CORS rule of the buckets of the CSV transfers (idempotent; after garage-init, which
+# creates the buckets, so not in the job migrate of the same wave), then loads the demo data into an empty database, once.
 #
 # It reads the number of products, prices, stocks and orders (read-only queries) and decides:
-#   all four empty                      -> loads the demo data with bin/seed-demo (APP_ENV=prod: --force-reset)
+#   all four empty                      -> loads the demo data with bin/seed-demo (with --force-reset: the seeds refuse in prod without it)
 #   products, prices and stocks present -> nothing to do (orders do not matter: there are none after a seed)
 #   anything else                       -> fails with the state and changes nothing: an empty catalog with orders or
 #                                          prices would lose them to the reset of the seed; products without prices or
 #                                          stocks mean an interrupted initialization, which needs a human decision
 # Runs in the working directory of the API image (/app).
 set -eu
+
+bin/console backoffice:transfers:setup
 
 query="SELECT concat('products=', (SELECT count(*) FROM catalog_product), ' prices=', (SELECT count(*) FROM pricing_variant_price), ' stocks=', (SELECT count(*) FROM inventory_stock_item), ' orders=', (SELECT count(*) FROM ordering_order)) AS state"
 
@@ -26,7 +29,7 @@ orders="$(echo "$state" | sed 's/.*orders=\([0-9]*\).*/\1/')"
 
 if [ "$products" -eq 0 ] && [ "$prices" -eq 0 ] && [ "$stocks" -eq 0 ] && [ "$orders" -eq 0 ]; then
   echo "initialize: the database is empty ($state), loading the demo data"
-  exec bin/seed-demo
+  exec bin/seed-demo --force-reset
 fi
 
 if [ "$products" -gt 0 ] && [ "$prices" -gt 0 ] && [ "$stocks" -gt 0 ]; then

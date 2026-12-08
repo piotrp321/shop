@@ -37,9 +37,10 @@ final class DiscountCodeVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testOnlyAnAdministratorAndMarketingMayChangeDiscountCodes(array $roles, int $expected): void
+    public function testOnlyAnAdministratorAndMarketingMayChangeAndExportDiscountCodes(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles)));
+        self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), DiscountCodeAttributes::EXPORT_DISCOUNT_CODES));
     }
 
     public function testACustomerIsDenied(): void
@@ -59,8 +60,8 @@ final class DiscountCodeVoterTest extends TestCase
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, new DiscountCodeVoter()->vote($token, null, ['MANAGE_PROMOTIONS']));
     }
 
-    private function vote(UserInterface $user): int
+    private function vote(UserInterface $user, string $attribute = DiscountCodeAttributes::MANAGE_DISCOUNT_CODES): int
     {
-        return new DiscountCodeVoter()->vote(new UsernamePasswordToken($user, 'main', $user->getRoles()), null, [DiscountCodeAttributes::MANAGE_DISCOUNT_CODES]);
+        return new DiscountCodeVoter()->vote(new UsernamePasswordToken($user, 'main', $user->getRoles()), null, [$attribute]);
     }
 }

@@ -113,7 +113,7 @@ function onAction(key: string, row: CategoryRow, trigger: HTMLElement) {
 
 function submitForm(input: CategoryInput): Promise<CategoryOutcome> {
   const current = formPanel.value!;
-  return current.kind === "edit" ? screen.revise(current.row.id, input) : screen.create({ ...input, parentId: current.parent?.id ?? null });
+  return current.kind === "edit" ? screen.revise(current.row.id, current.row.version, input) : screen.create({ ...input, parentId: current.parent?.id ?? null });
 }
 
 function onFormSaved(outcome: Extract<CategoryOutcome, { status: "saved" }>) {

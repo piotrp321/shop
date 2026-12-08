@@ -101,10 +101,52 @@ const RETURN_RESTOCK = "/api/v1/admin/orders/{orderId}/return-restock";
 // What the payments of the order answer; each test starts with none and may change it before the order loads.
 let paymentsAnswer: () => Promise<unknown> = async () => ({ data: { items: [] }, response: { status: 200 } });
 
-/** The answer of the order; the payments of the order answer `paymentsAnswer`. */
+const PICKING_PLAN = "/api/v1/admin/reservations/{reservationKey}/picking-plan";
+const WAREHOUSES = "/api/v1/admin/warehouses";
+const MAIN = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 };
+const POZNAN = { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", priority: 2, version: 1 };
+// The picking plan of a paid order: one line from two warehouses (docs/features/warehouses/spec.md, R5).
+const PLAN_LINES = [
+  {
+    variantId: "v-1",
+    quantity: 2,
+    warehouses: [
+      { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", quantity: 1 },
+      { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", quantity: 1 },
+    ],
+  },
+];
+const PICKING = [
+  { variantId: "v-1", warehouseId: "w-main", quantity: 1 },
+  { variantId: "v-1", warehouseId: "w-poz", quantity: 1 },
+];
+let planAnswer: () => Promise<unknown> = async () => ({ data: { lines: PLAN_LINES }, response: { status: 200 } });
+const warehousesAnswer = async () => ({ data: { items: [MAIN, POZNAN] }, response: { status: 200 } });
+
+/** The answer of the order; the payments, the picking plan and the warehouses answer their own functions. */
 function serve(data: BackofficeOrder | number) {
   const answer = typeof data === "number" ? { data: undefined, response: { status: data } } : { data, response: { status: 200 } };
-  mocks.get.mockImplementation(async (path: string) => (path === PAYMENTS ? paymentsAnswer() : answer));
+  mocks.get.mockImplementation(async (path: string) => {
+    switch (path) {
+      case PAYMENTS:
+        return paymentsAnswer();
+      case PICKING_PLAN:
+        return planAnswer();
+      case WAREHOUSES:
+        return warehousesAnswer();
+      default:
+        return answer;
+    }
+  });
+}
+
+function servePlan(answer: number | "pending" | typeof PLAN_LINES) {
+  planAnswer = async () => {
+    if (answer === "pending") {
+      return new Promise(() => {});
+    }
+    return typeof answer === "number" ? { data: undefined, response: { status: answer } } : { data: { lines: answer }, response: { status: 200 } };
+  };
 }
 
 function servePayments(answer: OrderPayment[] | number | "pending") {
@@ -150,6 +192,7 @@ describe("OrderDetailView", () => {
     mocks.post.mockReset();
     mocks.put.mockReset();
     servePayments([]);
+    servePlan(PLAN_LINES);
     successToast = vi.spyOn(toast, "success").mockImplementation(() => 1);
   });
 
@@ -225,7 +268,7 @@ describe("OrderDetailView", () => {
 
     const names = (id: string) => wrapper!.get(`[data-testid=${id}]`).findAll("h2").map((element) => element.text());
     expect(names("order-side")).toEqual(["Akcje", "Klient", "Adres dostawy", "Płatność"]);
-    expect(names("order-main")).toEqual(["Pozycje", "Historia", "Płatności"]);
+    expect(names("order-main")).toEqual(["Pozycje", "Kompletacja", "Historia", "Płatności"]);
   });
 
   it("shows the contact with a mailto link and a link to the other orders of the customer", async () => {
@@ -631,7 +674,7 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(STATUS_CHANGES, {
         params: { path: { orderId: "o-1" } },
-        body: { transition: "ship", version: 2, note: null, trackingNumber: "JJD0002-4455" },
+        body: { transition: "ship", version: 2, note: null, trackingNumber: "JJD0002-4455", picking: PICKING },
       });
       expect(text("tracking-number")).toBe("JJD0002-4455");
       expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy): 19,99 zł");
@@ -950,7 +993,7 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(STATUS_CHANGES, {
         params: { path: { orderId: "o-1" } },
-        body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null },
+        body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null, picking: PICKING },
       });
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);
       expect(text("status")).toBe("Wysłane");
@@ -1149,6 +1192,115 @@ describe("OrderDetailView", () => {
 
   // docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie zapisu”: while a change is sent, the window it was
   // sent from stays open and takes no input.
+  describe("the picking plan", () => {
+    it("shows, for a paid order, the warehouses each line is taken from", async () => {
+      serve(order());
+      wrapper = await mountView();
+
+      expect(mocks.get).toHaveBeenCalledWith(PICKING_PLAN, { params: { path: { reservationKey: "o-1" } } });
+      const line = wrapper.get("[data-testid=picking-plan-line]");
+      expect(line.text().replace(/\s+/g, " ")).toContain("Buty szosowe Tarvik Asfalt 200 (czarne, 42) – 2 szt.");
+      expect(wrapper.findAll("[data-testid=picking-plan-warehouse]").map((part) => part.text().replace(/\s+/g, " "))).toEqual([
+        "GLOWNY — Magazyn główny: 1 szt.",
+        "POZNAN — Poznań: 1 szt.",
+      ]);
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeUndefined();
+    });
+
+    it("says that a line is in no warehouse", async () => {
+      servePlan([{ variantId: "v-1", quantity: 2, warehouses: [] }]);
+      serve(order());
+      wrapper = await mountView();
+
+      expect(text("picking-plan-empty")).toBe("Brak w magazynach.");
+    });
+
+    it("is not there, and not read, for an order that is not paid", async () => {
+      serve(order({ status: "shipped", allowedTransitions: ["deliver"] }));
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=picking-plan]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.some(([path]) => path === PICKING_PLAN)).toBe(false);
+    });
+
+    it("blocks the shipment while the plan is read", async () => {
+      servePlan("pending");
+      serve(order());
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=picking-plan-loading]").exists()).toBe(true);
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=action-cancel]").attributes("disabled")).toBeUndefined();
+    });
+
+    it("blocks the shipment after a failed read and reads again with „Spróbuj ponownie”", async () => {
+      servePlan(503);
+      serve(order());
+      wrapper = await mountView();
+      expect(text("picking-plan-error")).toContain("Nie udało się pobrać planu kompletacji (HTTP 503).");
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeDefined();
+
+      servePlan(PLAN_LINES);
+      await wrapper.get("[data-testid=picking-plan-retry]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.find("[data-testid=picking-plan-error]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeUndefined();
+    });
+
+    it("says the plan changed when the API refuses it, and reads the order and the plan again", async () => {
+      serve(order());
+      wrapper = await mountView();
+      const planReads = () => mocks.get.mock.calls.filter(([path]) => path === PICKING_PLAN).length;
+      const readsBefore = planReads();
+      mocks.post.mockResolvedValue({
+        data: undefined,
+        error: { type: "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed", status: 409, detail: "Plan kompletacji się zmienił. Odśwież zamówienie." },
+        response: { status: 409 },
+      });
+
+      await wrapper.get("[data-testid=action-ship]").trigger("click");
+      await flushPromises();
+      await page().get("[data-testid=change-dialog] [data-testid=change-submit]").trigger("click");
+      await flushPromises();
+
+      expect(text("conflict")).toBe("Plan kompletacji się zmienił. Wczytaliśmy aktualny plan – sprawdź go i wyślij ponownie.");
+      expect(planReads()).toBeGreaterThan(readsBefore);
+    });
+
+    it("blocks the shipment with the old plan while the plan is read again after the conflict", async () => {
+      serve(order());
+      wrapper = await mountView();
+      mocks.post.mockResolvedValue({
+        data: undefined,
+        error: { type: "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed", status: 409, detail: "Plan kompletacji się zmienił. Odśwież zamówienie." },
+        response: { status: 409 },
+      });
+      servePlan("pending");
+
+      await wrapper.get("[data-testid=action-ship]").trigger("click");
+      await flushPromises();
+      await page().get("[data-testid=change-dialog] [data-testid=change-submit]").trigger("click");
+      await flushPromises();
+
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeDefined();
+    });
+
+    it("„Spróbuj ponownie” leaves the focus on the heading of the plan, not on the body", async () => {
+      servePlan(503);
+      serve(order());
+      wrapper = await mountView();
+      servePlan(PLAN_LINES);
+
+      const retry = wrapper.get("[data-testid=picking-plan-retry]");
+      (retry.element as HTMLElement).focus();
+      await retry.trigger("click");
+      await flushPromises();
+
+      expect(document.activeElement?.textContent?.trim()).toBe("Kompletacja");
+    });
+  });
+
   describe("a save in flight", () => {
     interface SaveWindow {
       name: string;
@@ -1580,6 +1732,54 @@ describe("OrderDetailView", () => {
       await flushPromises();
     }
 
+    it("has the required field „Magazyn” with the first warehouse by priority", async () => {
+      serve(returned());
+      wrapper = await mountView();
+
+      await openRestock();
+
+      const field = page().get("[data-testid=change-dialog] #restock-warehouse");
+      expect(field.attributes("aria-required")).toBe("true");
+      expect((field.element as HTMLInputElement).value).toBe("GLOWNY — Magazyn główny");
+    });
+
+    it("sends nothing without a warehouse when the warehouses could not be read", async () => {
+      serve(returned());
+      const served = mocks.get.getMockImplementation()!;
+      mocks.get.mockImplementation(async (path: string, ...rest: unknown[]) =>
+        path === WAREHOUSES ? { data: undefined, response: { status: 503 } } : served(path, ...rest),
+      );
+      wrapper = await mountView();
+
+      await openRestock();
+      expect(page().get("[data-testid=change-dialog] [data-testid=restock-warehouses-error]").text()).toContain("Nie udało się pobrać magazynów (HTTP 503).");
+      await dialog("change-submit").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).not.toHaveBeenCalled();
+      expect(dialog("restock-warehouse-error").text()).toBe("Wybierz magazyn, na który wraca towar.");
+      expect(document.activeElement).toBe(page().get("[data-testid=change-dialog] #restock-warehouse").element);
+    });
+
+    it("„Spróbuj ponownie” of the warehouses moves the focus to the field „Magazyn”, not to the body", async () => {
+      serve(returned());
+      const served = mocks.get.getMockImplementation()!;
+      let failing = true;
+      mocks.get.mockImplementation(async (path: string, ...rest: unknown[]) =>
+        path === WAREHOUSES && failing ? { data: undefined, response: { status: 503 } } : served(path, ...rest),
+      );
+      wrapper = await mountView();
+      await openRestock();
+      failing = false;
+
+      const retry = page().get("[data-testid=change-dialog] [data-testid=restock-warehouses-error] button");
+      (retry.element as HTMLElement).focus();
+      await retry.trigger("click");
+      await flushPromises();
+
+      expect(document.activeElement).toBe(page().get("[data-testid=change-dialog] #restock-warehouse").element);
+    });
+
     it("offers „Przyjmij towar na stan” only when the API allows it, also as the only action", async () => {
       serve(returned());
       wrapper = await mountView();
@@ -1627,7 +1827,7 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RETURN_RESTOCK, {
         params: { path: { orderId: "o-1" } },
-        body: { version: 4, note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
+        body: { version: 4, warehouseId: "w-main", note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
       });
       expect(successToast).toHaveBeenCalledWith("Towar przyjęty na stan.");
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);

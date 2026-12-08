@@ -10,6 +10,9 @@ responses of the store, which are streamed. The cart, the checkout, the login an
 (docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The photo upload has its own ingress with the larger limit: the path is
 `Exact`, so a longer path, another case and a different prefix get the limit of the host. The sitemap (`/sitemap.xml`, `/sitemaps/`) goes to Varnish, which serves the files from Garage without the store. Every ingress has the middlewares
 of the policy of every host (allow list, HSTS, noindex): a path with its own ingress is not a way around them.
+The host `files` is the S3 API of Garage for the CSV files of the panel (docs/features/csv-transfer/spec.md, S1–S6): every
+request there is signed by the API for one object and 60 s, without buffering (a part of an upload and a download are
+streamed); the admin port of Garage is not exposed.
 */ -}}
 {{- $middlewares := list }}
 {{- if .Values.ipAllowList.enabled }}{{- $middlewares = append $middlewares (printf "%s-ipallowlist@kubernetescrd" .Release.Namespace) }}{{- end }}
@@ -26,7 +29,8 @@ of the policy of every host (allow list, HSTS, noindex): a path with its own ing
   (dict "name" "api" "sub" "api" "service" "api" "port" 80 "paths" (list "/") "buffering" "buffering")
   (dict "name" "api-upload" "sub" "api" "service" "api" "port" 80 "paths" (list "/api/v1/admin/product-images") "pathType" "Exact" "buffering" "buffering-upload")
   (dict "name" "auth" "sub" "auth" "service" "keycloak" "port" 8080 "paths" (list "/realms/shop/" "/realms/backoffice/" "/resources/"))
-  (dict "name" "img" "sub" "img" "service" "imgproxy" "port" 8080 "paths" (list "/")) }}
+  (dict "name" "img" "sub" "img" "service" "imgproxy" "port" 8080 "paths" (list "/"))
+  (dict "name" "files" "sub" "files" "service" "garage" "port" 3900 "paths" (list "/")) }}
 {{- range $index, $host := $hosts }}
 {{- $hostMiddlewares := $middlewares }}
 {{- if $host.buffering }}{{- $hostMiddlewares = append $hostMiddlewares (printf "%s-%s@kubernetescrd" $.Release.Namespace $host.buffering) }}{{- end }}

@@ -9,7 +9,7 @@ use App\Pricing\Domain\DiscountCode\DiscountCodeStatus;
 use App\Shared\Domain\BoundedCount;
 
 /**
- * The discount codes for the list of the panel, newest first.
+ * The discount codes for the list of the panel, newest first, and for its export.
  */
 interface DiscountCodeReader
 {
@@ -29,4 +29,15 @@ interface DiscountCodeReader
      * @param string|null             $codePrefix only the codes whose text starts with it (A–Z, 0–9 and the dash)
      */
     public function count(?DiscountCodeStatus $status, ?string $codePrefix, \DateTimeImmutable $now): BoundedCount;
+
+    /**
+     * The codes of the export of the list: by id, created at or before the start of the job, in the status at it.
+     *
+     * @param DiscountCodeStatus|null $status     only the codes in this status at the start
+     * @param string|null             $codePrefix only the codes whose text starts with it (A–Z, 0–9 and the dash)
+     * @param string|null             $afterId    the id of the last code of the previous page
+     *
+     * @return list<ListedDiscountCode> ordered by id, after $afterId; at most $limit
+     */
+    public function exportPage(?DiscountCodeStatus $status, ?string $codePrefix, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array;
 }

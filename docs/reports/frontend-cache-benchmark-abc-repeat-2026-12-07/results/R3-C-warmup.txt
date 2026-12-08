@@ -1,0 +1,28 @@
+page views/s (read + rsc) 0.00
+  elasticsearch     0.65 cores     0.0 ms/it   mem avg    2916 MiB max    2927 MiB
+  rabbitmq          0.58 cores     0.0 ms/it   mem avg     164 MiB max     227 MiB
+  store             0.41 cores     0.0 ms/it   mem avg     448 MiB max     453 MiB
+  store(all)        0.41 cores     0.0 ms/it   mem avg     448 MiB max     453 MiB
+  api               0.17 cores     0.0 ms/it   mem avg     447 MiB max     452 MiB
+  worker-indexing   0.14 cores     0.0 ms/it   mem avg    1451 MiB max    1454 MiB
+  postgres          0.10 cores     0.0 ms/it   mem avg     712 MiB max     897 MiB
+  varnish           0.06 cores     0.0 ms/it   mem avg     169 MiB max     180 MiB
+  redis-cache       0.02 cores     0.0 ms/it   mem avg      57 MiB max      70 MiB
+  redis             0.02 cores     0.0 ms/it   mem avg      14 MiB max      14 MiB
+  worker-commands   0.01 cores     0.0 ms/it   mem avg     121 MiB max     121 MiB
+  worker            0.01 cores     0.0 ms/it   mem avg     123 MiB max     124 MiB
+  worker-relay      0.01 cores     0.0 ms/it   mem avg     121 MiB max     121 MiB
+  proc store    rss first   161 last   505 max   509 MiB  heap used first    45 last   102 max   173  heap total last   303  external last   22 MiB
+  varnish: req 3863 hit 1220 miss 1988 hitpass 0 hitmiss 2 pass 651 hit/(hit+miss) 38.0%  objects 1698 bytes 37 MiB backend_req 2651
+  redis-cache: hits 456 misses 906 ratio 33.5% evicted 0 used 62 MiB
+  next cache html all          n     366  MISS  95.9%  HIT   2.7%  none-200   1.1%  none-500   0.3%
+  next cache html garage       n       4  none-200 100.0%
+  next cache html store        n     362  MISS  97.0%  HIT   2.8%  none-500   0.3%
+  next cache rsc  all          n     651  MISS  85.1%  HIT  12.0%  STALE   2.3%  none-500   0.6%
+  next cache rsc  store        n     651  MISS  85.1%  HIT  12.0%  STALE   2.3%  none-500   0.6%
+  varnish api    n    2774  miss/miss  58.5%  hit/hit  41.5%  miss/hitmiss   0.0%
+  varnish html   n     438  miss/miss  83.1%  hit/hit  15.8%  miss/synth   0.9%  miss/hitmiss   0.2%
+  varnish rsc    n     651  miss/pass 100.0%
+  queue max depth: scheduled_due 0, failed 8350, scheduled 3587, promotions 3
+      dropped_iterations.............: 7      0.057833/s
+  k6 exit 0

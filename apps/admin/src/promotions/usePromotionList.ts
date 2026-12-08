@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { STATUS_FILTER_OPTIONS } from "./format";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type PromotionListItem = components["schemas"]["PromotionListItemResponse"];
 export type PromotionStatus = PromotionListItem["status"];
@@ -93,7 +94,13 @@ export function usePromotionList() {
     url.clear();
   }
 
+  /** The filters of „Eksportuj CSV”: the status of the list, without the paging. */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters({ status: url.query.value.status });
+  }
+
   return {
+    exportFilters: filtersOfExport,
     query: url.query,
     filtered,
     items: pager.items,

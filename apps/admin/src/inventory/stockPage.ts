@@ -2,7 +2,7 @@ import { getApiClient } from "@/api/client";
 import type { components, operations } from "@/api/schema";
 import type { ProductSort } from "@/composables/listSort";
 import type { PageRequest, PageResult } from "@/composables/useCursorPager";
-import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type StockListItem = components["schemas"]["StockListItemResponse"];
 export type ListedStock = components["schemas"]["ListedStockResponse"];
@@ -79,10 +79,9 @@ function stockFilters(query: StockQuery): StockFilters {
   return filters;
 }
 
-/** The CSV file of the stock list with the filters and the order of `query` (docs/features/product-csv/spec.md, E1). */
-export function exportStock(query: StockQuery): Promise<CsvExportResult> {
-  const filters = stockFilters(query);
-  return requestCsv(() => getApiClient().GET("/api/v1/admin/stock/export", { params: { query: filters }, parseAs: "blob" }));
+/** The filters of the export of the stock list: the filters and the order of `query` (docs/features/csv-transfer/spec.md, P1). */
+export function stockExportFilters(query: StockQuery): ExportFilters {
+  return exportFilters(stockFilters(query));
 }
 
 /**

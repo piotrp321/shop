@@ -39,18 +39,15 @@ render() {
   render prod-domain prod --set image.tag=$rev1 $digests --set global.domain=other.example.net
   render prod-indexable prod --set image.tag=$rev1 $digests --set noindex=false
   render prod-noinit prod --set image.tag=$rev1 $digests --set initialize.enabled=false
-  # The backup is off in prod until its repository and secret exist (README.md, section 2): its tests render it switched on.
-  render prod-backup prod --set image.tag=$rev1 $digests --set backup.enabled=true
-  render prod-nobackup prod --set image.tag=$rev1 $digests --set backup.enabled=false
   render prod-noalerts prod --set image.tag=$rev1 $digests --set alerts.enabled=false
-  render prod-verify-schedule prod --set image.tag=$rev1 $digests --set backup.enabled=true --set backup.verifySchedule='30 6 * * 1'
   # The switches of D10, one at a time against the profile (tests/test_switches.py).
   render prod-noaccounts prod --set image.tag=$rev1 $digests --set customerAccounts=false
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
   # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.
-  # The four replicas of worker-indexing of the criterion of the rebuild: the node still fits them (tests/test_workloads.py, tests/test_indexing.py).
-  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=8
+  # worker-indexing at maxReplicas of prod (12, the replicas a Job of make reindex sets): the node fits them in every scenario but a
+  # deployment (tests/test_workloads.py, tests/test_indexing.py).
+  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=12
   render prod-demo-data-medium prod --set image.tag=$rev1 $digests --set demoData.profile=medium
 }
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,
@@ -68,14 +65,11 @@ render ci-rev2 ci --set image.tag=$rev2
 # of the API.
 render ci-refresh ci --set image.tag=$rev1 --set elasticsearch.refreshInterval=500ms
 # The replicas of worker-indexing and the size of the batch of the search rebuild from the values (tests/test_indexing.py).
-render ci-indexing ci --set image.tag=$rev1 --set workers.indexing.replicas=4 --set search.indexBatchSize=1000
+render ci-indexing ci --set image.tag=$rev1 --set workers.indexing.replicas=4 --set workers.indexing.rebuildReplicas=4 --set search.indexBatchSize=1000
 # The alerts on a profile that has other workloads than prod (Mailpit): the rule follows the render (tests/test_alerts.py).
 render ci-alerts ci --set image.tag=$rev1 --set alerts.enabled=true
 render ci-accounts ci --set image.tag=$rev1 --set customerAccounts=true
 render ci-keycloak-brevo ci --set image.tag=$rev1 --set keycloak.mail=brevo --set brevo.secretName=smoke-brevo
-# TOTP of the panel only for the accounts that have it set up (tests/test_switches.py).
-render ci-otp-conditional ci --set image.tag=$rev1 --set keycloak.backofficeOtp=conditional
-render ci-otp-off ci --set image.tag=$rev1 --set keycloak.backofficeOtp=off
 # The header of the client address without the allow list, confirmed (the profile of the measurement, tests/test_client_ip.py).
 render ci-client-ip ci --set image.tag=$rev1 --set clientIpHeader=CF-Connecting-IP --set clientIpHeaderWithoutAllowList=true
 # The CronJob demo-data (tests/test_demo_data.py): ci with the switch off, the profile medium with an anchor, the secret of the photo

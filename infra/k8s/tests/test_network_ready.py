@@ -11,7 +11,7 @@ of that name exposes, from a pod that the policy of the service admits, and runs
 a rollout. The script: against stubs of nc, date and sleep, it goes on once every service connected, retries a refused one every
 0.2 s and fails with the service it could not reach once 60 s passed.
 
-The cases: prod, prod-backup (the backup switched on), ci and load."""
+The cases: prod, ci and load."""
 
 import os
 import pathlib
@@ -21,20 +21,19 @@ import unittest
 
 from support import REPO, by_logical, of_kind, pod_spec
 
-CASES = ("prod", "prod-backup", "ci", "load")
+CASES = ("prod", "ci", "load")
 SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/network-ready.sh"
 KUBECTL = "registry.k8s.io/kubectl:"
 
 # Job or CronJob -> the services its containers connect to.
 NETWORK = {
     "cart-purge-expired": {"postgres"},
+    "transfers-purge": {"postgres", "garage"},
     "order-expiry": {"postgres"},
     "queue-check": {"postgres"},
     "rate-limit-check": {"redis"},
     "sitemap-generate": {"postgres", "garage", "varnish"},
     "reindex": {"postgres", "elasticsearch", "rabbitmq"},
-    "backup": {"postgres", "garage"},
-    "restore": {"postgres", "garage", "redis", "rabbitmq", "elasticsearch"},
     "demo-data": {"postgres", "elasticsearch", "garage", "keycloak"},
     "initialize": {"postgres", "elasticsearch", "garage", "varnish", "store"},
     "purge-caches": {"varnish", "store"},
@@ -47,7 +46,6 @@ EXEMPT = {
     "migrate": "wait-for-postgres and wait-for-elasticsearch retry until they answer",
     "keycloak-config": "wait-for-keycloak retries until Keycloak answers",
     "load": "api-reachable retries until the API answers",
-    "backup-verify": "its Postgres is a sidecar on 127.0.0.1 and restic reaches R2 outside the cluster",
 }
 RETRYING_WAITS = {"garage-init": "wait-for-garage", "migrate": "wait-for-postgres", "keycloak-config": "wait-for-keycloak", "load": "api-reachable"}
 

@@ -5,6 +5,7 @@ import { type SortOption, sortParam } from "@/composables/listSort";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type CustomerListItem = components["schemas"]["BackofficeCustomerListItemResponse"];
 
@@ -171,7 +172,13 @@ export function useCustomerList() {
     url.clear();
   }
 
+  /** The filters of „Eksportuj CSV”: the search of the list; the sort is not one (the export reads by the id of the customer). */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters({ q: url.query.value.q });
+  }
+
   return {
+    exportFilters: filtersOfExport,
     search,
     searchHint,
     query: url.query,

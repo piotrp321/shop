@@ -49,14 +49,14 @@ final readonly class DbalProductDetailsSource implements ProductDetailsSource
             'shortDescription' => $product['short_description'],
             'brand' => $product['brand'],
             'description' => $product['description'],
-            'parameters' => self::parameters($product['parameters']),
+            'parameters' => ProductJsonColumns::parameters($product['parameters']),
             'breadcrumb' => $this->breadcrumb(CategoryPath::fromString($product['path'])),
             'images' => self::images($product['images']),
-            'axes' => self::strings($product['variant_axes']),
+            'axes' => ProductJsonColumns::strings($product['variant_axes']),
             'variants' => array_map(static function (array $variant): array {
                 \assert(\is_string($variant['id']) && (null === $variant['sku'] || \is_string($variant['sku'])) && (null === $variant['ean'] || \is_string($variant['ean'])));
 
-                return ['id' => $variant['id'], 'values' => self::strings($variant['option_values']), 'sku' => $variant['sku'] ?? '', 'ean' => $variant['ean'] ?? ''];
+                return ['id' => $variant['id'], 'values' => ProductJsonColumns::strings($variant['option_values']), 'sku' => $variant['sku'] ?? '', 'ean' => $variant['ean'] ?? ''];
             }, $variants),
             'published' => $product['published'],
         ];
@@ -94,31 +94,5 @@ final readonly class DbalProductDetailsSource implements ProductDetailsSource
 
         /** @var list<array{key: string, alt: string}> $images */
         return array_map(static fn (array $image): array => ['key' => $image['key'], 'alt' => $image['alt']], $images);
-    }
-
-    /**
-     * @return list<array{name: string, value: string}>
-     */
-    private static function parameters(mixed $json): array
-    {
-        \assert(\is_string($json));
-        $parameters = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
-        \assert(\is_array($parameters) && array_is_list($parameters));
-
-        /** @var list<array{name: string, value: string}> $parameters */
-        return array_map(static fn (array $parameter): array => ['name' => $parameter['name'], 'value' => $parameter['value']], $parameters);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function strings(mixed $json): array
-    {
-        \assert(\is_string($json));
-        $values = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
-        \assert(\is_array($values) && array_is_list($values));
-
-        /** @var list<string> $values */
-        return $values;
     }
 }

@@ -8,6 +8,7 @@ use App\Shared\Domain\Exception\Conflict;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
 use App\Shared\Domain\Exception\ProblemException;
+use App\Shared\Domain\Exception\TooManyRequests;
 use App\Shared\Domain\Exception\Unavailable;
 use App\Shared\Infrastructure\Http\ExceptionStatus;
 use App\Shared\Infrastructure\Http\ProblemDetailsSubscriber;
@@ -64,6 +65,7 @@ final class ExceptionStatusTest extends TestCase
         yield 'Conflict' => [new class('Taken.') extends \RuntimeException implements Conflict {}, 409];
         yield 'InvalidInput' => [new class('Wrong.') extends \RuntimeException implements InvalidInput {}, 422];
         yield 'a bare ProblemException' => [new class('Wrong.') extends \RuntimeException implements ProblemException {}, 422];
+        yield 'TooManyRequests' => [new class('Too many.') extends \RuntimeException implements TooManyRequests {}, 429];
         yield 'Unavailable' => [new class('Down.') extends \RuntimeException implements Unavailable {}, 503];
         yield 'a validation failure' => [$validation, 400];
         yield 'a validation failure of a request payload' => [new UnprocessableEntityHttpException('', $validation), 422];
