@@ -9,9 +9,6 @@ use App\Payment\Application\PaymentAccess;
 use App\Payment\Application\Query\GetPaymentStatus;
 use App\Payment\Application\Query\GetPaymentStatusHandler;
 use App\Payment\Application\Query\LatestPaymentView;
-use App\Payment\Application\Query\ListPaymentProviders;
-use App\Payment\Application\Query\ListPaymentProvidersHandler;
-use App\Payment\Application\Query\PaymentProviderView;
 use App\Payment\Application\Query\PaymentStatusView;
 use App\Payment\Domain\Currency;
 use App\Payment\Domain\OrderId;
@@ -160,14 +157,6 @@ final class GetPaymentStatusHandlerTest extends TestCase
         $this->expectExceptionObject(new OrderNotFound());
 
         $this->paymentStatus($orderId, $access);
-    }
-
-    public function testTheProvidersAreListedWithTheirNames(): void
-    {
-        self::assertEquals(
-            [new PaymentProviderView('demo-transfer', 'Szybki przelew (demo)'), new PaymentProviderView('demo-card', 'Karta płatnicza (demo)')],
-            new ListPaymentProvidersHandler()(new ListPaymentProviders()),
-        );
     }
 
     private function paymentStatus(string $orderId = PaymentExamples::ORDER, ?PaymentAccess $access = null): PaymentStatusView

@@ -81,6 +81,19 @@ final class ProductEditTest extends TestCase
         ));
     }
 
+    public function testAnEditAndAPublicationOfOneUnitOfWorkRecordOneChangeWithTheSlugAfterBoth(): void
+    {
+        $product = StoredProducts::product();
+
+        $this->edit($product, slug: 'buty-trailowe');
+        $product->publish(new \DateTimeImmutable(self::NOW));
+
+        $events = $product->releaseEvents();
+        self::assertCount(1, $events);
+        self::assertInstanceOf(ProductChanged::class, $events[0]);
+        self::assertSame('buty-trailowe', $events[0]->slug);
+    }
+
     public function testEditRemovesTheContentWhenTheNewValuesAreEmpty(): void
     {
         $product = StoredProducts::product(brand: 'Hallen', description: 'Opis', parameters: [['name' => 'Waga', 'value' => '1 kg']]);

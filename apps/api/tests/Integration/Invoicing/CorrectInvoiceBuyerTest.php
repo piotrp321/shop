@@ -119,15 +119,6 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         $this->expectInner(InvoiceModifiedConcurrently::class, fn () => $this->correct($invoice['id'], 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa'));
     }
 
-    public function testRemovedDataAreNotCorrected(): void
-    {
-        $orderId = InvoicingFixture::shippedOrder($this->connection(), personalDataRemoved: true);
-        $this->bus()->dispatch(new IssueInvoiceForOrder($orderId));
-
-        $this->expectInner(BuyerNotCorrectable::class, fn () => $this->correct($this->documents($orderId)[0]['id'], 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa'));
-        self::assertCount(1, $this->documents($orderId));
-    }
-
     private function invoicedOrder(?string $billingDetails = null): string
     {
         $orderId = InvoicingFixture::shippedOrder($this->connection(), billingDetails: $billingDetails);

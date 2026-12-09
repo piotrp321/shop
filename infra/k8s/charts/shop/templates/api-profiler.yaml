@@ -5,8 +5,9 @@ someone profiles on demand. It serves no traffic of the shop: no Service, no Ing
 while the shop is open (the policy shop-closed of a closed shop lets every pod of the namespace in, and the node is let in always),
 so the API, the Symfony Profiler and SPX answer only the pod itself, /health aside (DIAGNOSTIC_FROM in Caddy, the address check of
 SPX): the way in is kubectl port-forward (make -C infra/k8s profiler-forward), which arrives as 127.0.0.1. No replicas by
-default: make -C infra/k8s profiler ON=1 starts one and ON=0 stops it; Argo CD leaves the replicas to the cluster (ignoreDifferences
-in argocd/apps/shop.yaml), so a deployment does not stop a running one. No worker, no migration, no CronJob: it waits for the
+default: make -C infra/k8s profiler ON=1 starts one and ON=0 stops it. Rendered only with the digest of the image profiler
+(image.digests.profiler), which only a deployment with the input profiler builds (.github/workflows/deploy.yml): the next ordinary
+deployment prunes the Deployment and the volume with its profiles. No worker, no migration, no CronJob: it waits for the
 migrations of its revision like api and only answers requests. The profiles (they hold the headers of the requests, the bearer
 tokens included, and the serialized responses with personal data; the environment of the process with the secrets of the shop is
 taken out of them by the API, ProfiledRequestWithoutEnvironment) are on a volume of their own and kept 24 h, also while the pod is
@@ -51,6 +52,7 @@ volumeMounts:
   resources:
     {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
 {{- end }}
+{{- if .Values.image.digests.profiler }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -88,3 +90,4 @@ spec:
   "initContainers" (include "shop.apiProfiler.init" .)
   "container" (include "shop.apiProfiler.container" .)
   "volumes" "- name: profiles\n  persistentVolumeClaim:\n    claimName: api-profiler-profiles") }}
+{{- end }}

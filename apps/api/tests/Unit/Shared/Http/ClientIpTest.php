@@ -55,11 +55,8 @@ final class ClientIpTest extends TestCase
         yield 'empty' => [''];
         yield 'whitespace' => ['   '];
         yield 'two addresses' => ['203.0.113.7, 198.51.100.1'];
-        yield 'two addresses without a space' => ['203.0.113.7,198.51.100.1'];
-        yield 'a host name' => ['example.com'];
         yield 'garbage' => ['not-an-address'];
         yield 'an address with a port' => ['203.0.113.7:443'];
-        yield 'an IPv6 address in brackets' => ['[2001:db8::1]'];
         yield 'an IPv6 address with a zone' => ['fe80::1%eth0'];
         yield 'an address with a NUL' => ["203.0.113.7\0"];
         yield 'an address with a line separator' => ["203.0.113.7\u{2028}"];

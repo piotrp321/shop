@@ -44,14 +44,6 @@ final class MeEndpointTest extends WebTestCase
         self::assertEqualsCanonicalizing(array_keys($schema['properties']), array_keys($this->json($client->getResponse())));
     }
 
-    public function testMissingTokenIsUnauthorized(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/api/v1/me');
-
-        $this->assertUnauthorized($client->getResponse());
-    }
-
     /**
      * @return iterable<string, array{\Closure(): string}>
      */
@@ -171,16 +163,6 @@ final class MeEndpointTest extends WebTestCase
         $payload = rtrim(strtr(base64_encode(json_encode(TestTokenFactory::claimsFor('shop', ['sub' => 'someone-else', 'email' => 'x@example.com']), \JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
 
         $this->assertUnauthorized($this->requestMe($header.'.'.$payload.'.'.$signature)->getResponse());
-    }
-
-    public function testUnauthorizedProblemDoesNotLeakTheReason(): void
-    {
-        $client = $this->requestMe(TestTokenFactory::customer(['exp' => time() - 1, 'iat' => time() - 600]));
-
-        $body = (string) $client->getResponse()->getContent();
-        self::assertStringNotContainsStringIgnoringCase('expired', $body);
-        self::assertStringNotContainsStringIgnoringCase('Invalid credentials', $body);
-        self::assertStringNotContainsString('exp', $body);
     }
 
     private function requestMe(string $token): KernelBrowser

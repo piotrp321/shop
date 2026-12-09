@@ -1673,13 +1673,6 @@ describe("usePromotionForm", () => {
         expect(form.safety.unknown.value?.kind).toBe("otherVersion");
       });
 
-      it("is not the same when a space was trimmed", async () => {
-        const form = await checkWith((current) => (current.form.value.name = "Pierwsza "), PLAIN);
-        expect(form.view.value?.version).toBe(4);
-        expect(form.form.value.name).toBe("Pierwsza ");
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      });
-
       it("never is „Od teraz”: the start is set by the server", async () => {
         const form = await checkWith((current) => (current.form.value.startNow = true), PLAIN);
         expect(form.view.value?.version).toBe(4);

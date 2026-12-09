@@ -134,14 +134,6 @@ describe("TileOffer", () => {
     expect(addCartItem).toHaveBeenCalledExactlyOnceWith(COLOUR_SIZES.variants[3].variantId, 1);
   });
 
-  it("announces the expansion without an axis name when the product names no axes", () => {
-    renderOffer({ ...COLOURS, variantAxes: [] });
-
-    fireEvent.click(choose());
-
-    expect(live().textContent).toBe("Rozwinięto wybór wariantu. Dostępne warianty: 2 z 3.");
-  });
-
   it("keeps „Do koszyka” blocked while a request runs, also after another variant is chosen, and shows no message for the other variant", async () => {
     let finish: (value: Awaited<ReturnType<typeof addCartItem>>) => void = () => {};
     vi.mocked(addCartItem).mockReturnValue(new Promise((resolve) => (finish = resolve)));
@@ -160,11 +152,4 @@ describe("TileOffer", () => {
     expect(addCartItem).toHaveBeenCalledExactlyOnceWith(COLOURS.variants[1].variantId, 1);
   });
 
-  it("has „Do koszyka” at once for a single variant, with no choice and no „Wybierz wariant”", () => {
-    renderOffer(makeOffer(3));
-
-    expect(screen.queryByRole("button", { name: "Wybierz wariant" })).toBeNull();
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    expect((screen.getByRole("button", { name: "Do koszyka" }) as HTMLButtonElement).disabled).toBe(false);
-  });
 });

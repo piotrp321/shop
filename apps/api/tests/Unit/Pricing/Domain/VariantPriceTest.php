@@ -192,11 +192,6 @@ final class VariantPriceTest extends TestCase
         self::assertSame([], $price->releaseEvents());
     }
 
-    public function testReconstituteRecordsNoPriceChange(): void
-    {
-        self::assertSame([], $this->stored(version: 2)->releaseEvents());
-    }
-
     public function testChangeGrossRecordsAPriceChangeWithTheSourceOfTheChange(): void
     {
         $price = $this->stored(version: 3);

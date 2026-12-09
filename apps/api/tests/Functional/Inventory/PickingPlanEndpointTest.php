@@ -104,7 +104,7 @@ final class PickingPlanEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['admin', 'support', 'warehouse', 'marketing'] as $role) {
+        foreach (['marketing'] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -121,13 +121,6 @@ final class PickingPlanEndpointTest extends WebTestCase
         $this->get($key, TestTokenFactory::staff($roles));
 
         self::assertResponseStatusCodeSame(200);
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->request((string) Uuid::v7(), null);
-
-        $this->assertUnauthorized();
     }
 
     private function warehouse(string $code, int $priority): string

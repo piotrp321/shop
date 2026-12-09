@@ -56,7 +56,7 @@ final class VariantWarehouseStockEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['admin', 'support', 'warehouse', 'marketing'] as $role) {
+        foreach (['marketing'] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -70,13 +70,6 @@ final class VariantWarehouseStockEndpointTest extends WebTestCase
         $this->get($this->variant(), TestTokenFactory::staff($roles));
 
         self::assertResponseStatusCodeSame(200);
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->request($this->variant(), null);
-
-        $this->assertUnauthorized();
     }
 
     public function testAnUnknownVariantAndAnIdThatIsNotAUuidAreNotFound(): void

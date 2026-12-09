@@ -6,7 +6,8 @@ nelmio_cors:
         allow_methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
         # sentry-trace and baggage: the panel continues its Sentry trace in the API (docs/features/sentry/spec.md, D7).
         allow_headers: ['Content-Type', 'Authorization', 'Idempotency-Key', 'sentry-trace', 'baggage']
-        expose_headers: []
+        # The panel saves an attachment (the template of an import) under the name the API gives it.
+        expose_headers: ['Content-Disposition']
         max_age: 3600
     paths:
         '^/api/v1':

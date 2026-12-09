@@ -16,8 +16,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Judges the queues of the database the way the dashboard does (spec: docs/features/async-reliability/spec.md, W7, W9):
  * `failed` is not empty, or a queue stands (its oldest ready message waits longer than app.messaging.stalled_after_seconds).
  * It prints one line for `failed` and one for every queue, never the content of a message, and reads only the database,
- * so it works while RabbitMQ is down. The CronJob queue-check of the chart runs it every five minutes, and the alert
- * MessagingUnhealthy fires when a Job fails.
+ * so it works while RabbitMQ is down. An operator runs it on demand.
  *
  * A failed read is an exit code and a reason in the output, not an exception: the console would report it to Sentry on
  * every run of a failing database (like rate-limit:check).

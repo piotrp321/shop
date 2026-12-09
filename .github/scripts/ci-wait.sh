@@ -7,7 +7,8 @@
 #   <commit>             the full SHA (40 hex): the head of the pull request, or the merge commit on main with
 #                        --event push
 #   --event              pull_request (default), push, or workflow_dispatch (a manual run, `gh workflow run ci.yml --ref <branch>`)
-#   --workflow           the workflow file (default ci.yml)
+#   --workflow           the workflow file. Default: for pull_request any workflow (a pull request runs quick.yml
+#                        when its base is develop and ci.yml when it is main, never both), otherwise ci.yml
 #   --register-timeout   seconds to wait for the run to show up (default 300)
 #   --interval           seconds between two looks (default 10)
 # Prints one line `ci-wait: <conclusion> sha=<commit> run=<id> <url>` and, for a run that is not green, a line
@@ -27,7 +28,7 @@ usage() {
 }
 
 event=pull_request
-workflow=ci.yml
+workflow=""
 timeout=300
 interval=10
 sha=""
@@ -64,13 +65,15 @@ for number in "$timeout" "$interval"; do
     esac
 done
 
+[ -n "$workflow" ] || [ "$event" = pull_request ] || workflow=ci.yml
+
 # The newest run of the workflow for this commit and event, or nothing. The waited time is counted in intervals, not
 # read from the clock, so the limit does not depend on how long gh takes.
 waited=0
 run=""
 error=""
 while :; do
-    if answer="$(gh run list --workflow "$workflow" --commit "$sha" --event "$event" --limit 20 \
+    if answer="$(gh run list ${workflow:+--workflow} ${workflow:+"$workflow"} --commit "$sha" --event "$event" --limit 20 \
             --json databaseId,createdAt -q 'sort_by(.createdAt) | last | .databaseId // empty' 2>&1)"; then
         error=""
         run="$answer"

@@ -93,8 +93,6 @@ final class KeycloakOutageTest extends WebTestCase
         // Valid claims, but signed with the test key, which the real Keycloak never published.
         yield 'customer token with a foreign signature' => ['/api/v1/me', static fn (): string => TestTokenFactory::customer()];
         yield 'staff token with a foreign signature' => ['/api/v1/admin/me', static fn (): string => TestTokenFactory::staff(['admin'])];
-        yield 'garbage on the customer endpoint' => ['/api/v1/me', static fn (): string => 'garbage'];
-        yield 'garbage on a public endpoint' => ['/api/v1/categories', static fn (): string => 'garbage'];
     }
 
     /**

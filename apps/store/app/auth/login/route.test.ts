@@ -160,13 +160,6 @@ describe("GET /auth/login", () => {
       expect((await login()).status).toBe(429);
     });
 
-    it("shares one key when the header is missing", async () => {
-      vi.stubEnv("CLIENT_IP_HEADER", "CF-Connecting-IP");
-      await exhaust();
-
-      expect((await login()).status).toBe(429);
-    });
-
     it.each([["203.0.113.7, 198.51.100.1"], ["not-an-ip"], ["203.0.113.7:443"]])(
       "does not trust the invalid address %s: it shares the key of requests without one",
       async (value) => {

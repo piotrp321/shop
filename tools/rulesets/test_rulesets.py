@@ -1,8 +1,8 @@
 """Structure tests of the repository rulesets in this directory (offline, standard library only).
 
 The files are request bodies of `POST /repos/{owner}/{repo}/rulesets`. GitHub applies the bypass list of a ruleset to
-all of its rules, so the deploy branches (`deploy` and `deploy-images`, the snapshots Argo CD tracks) are protected by
-two rulesets, both covering exactly these two refs: `deploy` (deletion and non-fast-forward, no bypass
+all of its rules, so the deploy branch (`deploy-images`, the snapshots Argo CD tracks) is protected by
+two rulesets, both covering exactly this ref: `deploy` (deletion and non-fast-forward, no bypass
 actor at all) and `deploy-push` (the rules `creation` and `update`, whose only bypass actor is the deploy key, so
 nobody else can create the branch on any commit). The tests also try the
 ways of weakening them: a bypass actor in the ruleset with the unconditional rules, another actor type, a mode other
@@ -36,7 +36,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNCONDITIONAL = {"deletion", "non_fast_forward"}
-DEPLOY_REFS = ["refs/heads/deploy", "refs/heads/deploy-images"]
+DEPLOY_REFS = ["refs/heads/deploy-images"]
 MERGE_RULES = ["pull_request", "required_status_checks"]
 # The rules of the merge ruleset of each branch ruleset: epic branches have no automatic CI, so no required check there.
 MERGE_RULES_BY_BASE = {"main": MERGE_RULES, "develop": MERGE_RULES, "epic": ["pull_request"]}
@@ -275,7 +275,6 @@ class AttemptsToWeakenThem(unittest.TestCase):
             ["refs/heads/deploy*"],
             ["~DEFAULT_BRANCH"],
             ["refs/heads/deploy"],
-            ["refs/heads/deploy-images"],
             ["refs/heads/deploy-images", "refs/heads/deploy"],
             ["refs/heads/deploy", "refs/heads/deploy-images", "refs/heads/main"],
             ["refs/heads/deploy", "refs/heads/main"],

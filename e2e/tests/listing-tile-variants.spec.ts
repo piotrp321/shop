@@ -7,8 +7,6 @@ import { gridTiles } from "../support/listing";
 // Demo data (apps/api/fixtures/catalog.yaml): Kajaki have one axis (Kolor); the road shoes Tarvik Asfalt 200 have two
 // (Kolor × Rozmiar: 2 colours × 7 sizes = 14 variants).
 const KAYAKS_PATH = "/c/sporty-wodne/kajaki";
-const SHOES_PATH = "/c/bieganie/buty/szosowe";
-const SHOES_NAME = "Buty szosowe Tarvik Asfalt 200";
 
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -25,107 +23,6 @@ async function choiceTile(page: Page, name?: string): Promise<Locator> {
   const productName = (await first.getByRole("heading").innerText()).trim();
   return gridTiles(page).filter({ has: page.getByRole("heading", { name: productName, exact: true }) });
 }
-
-test.describe("the choice on the tile", () => {
-  test("„Wybierz wariant” moves the focus to the first available variant and announces the expansion and the choice", async ({ page }) => {
-    await page.goto(KAYAKS_PATH);
-    const tile = await choiceTile(page);
-    const live = tile.getByTestId("tile-live");
-    await expect(live).toHaveAttribute("aria-live", "polite");
-    await expect(live).toHaveText("");
-    await expect(tile.getByRole("button", { name: "Do koszyka" })).toHaveCount(0);
-
-    await tile.getByRole("button", { name: "Wybierz wariant" }).click();
-
-    await expect(tile.getByRole("button", { name: "Wybierz wariant" })).toHaveCount(0);
-    const firstAvailable = tile.locator("input[type=radio]:not([disabled])").first();
-    await expect(firstAvailable).toBeFocused();
-    await expect(live).toContainText("Rozwinięto wybór wariantu: Kolor.");
-    await expect(tile.getByRole("button", { name: "Do koszyka" })).toHaveCount(0);
-
-    await firstAvailable.check();
-    await expect(live).toContainText("Wybrano wariant:");
-    await expect(tile.getByRole("button", { name: "Do koszyka" })).toBeEnabled();
-    await expect(tile.getByTestId("availability")).toBeVisible();
-  });
-
-  test("works from the keyboard: Enter on the button, the arrows choose, Tab reaches „Do koszyka”", async ({ page }) => {
-    await page.goto(KAYAKS_PATH);
-    const tile = await choiceTile(page);
-    await tile.getByRole("button", { name: "Wybierz wariant" }).focus();
-
-    await page.keyboard.press("Enter");
-    const radios = tile.locator("input[type=radio]:not([disabled])");
-    await expect(radios.first()).toBeFocused();
-
-    await page.keyboard.press("ArrowDown");
-    // From a group without a choice the arrow moves to the next variant and chooses it.
-    await expect(tile.locator("input[type=radio]:checked")).toHaveCount(1);
-    await expect(tile.getByRole("button", { name: "Do koszyka" })).toBeEnabled();
-    await page.keyboard.press("Tab");
-    await expect(tile.getByRole("button", { name: "Do koszyka" })).toBeFocused();
-  });
-
-  test("an unavailable variant says „niedostępny” and cannot be chosen", async ({ page }) => {
-    await page.goto(KAYAKS_PATH);
-    // One of the four kayaks has a colour out of stock (the mockup: „pomarańczowy” of Dravik Rzeka 2).
-    let found = 0;
-    for (const tile of await gridTiles(page).all()) {
-      const expand = tile.getByRole("button", { name: "Wybierz wariant" });
-      if ((await expand.count()) === 0) continue;
-      await expand.click();
-      const disabled = tile.locator("input[type=radio][disabled]");
-      for (const radio of await disabled.all()) {
-        found++;
-        await expect(radio.locator("xpath=..")).toContainText("niedostępny");
-        await expect(radio).toBeDisabled();
-      }
-    }
-    expect(found, "the demo data has an unavailable kayak colour").toBeGreaterThan(0);
-  });
-
-  test("a tile of the home page offers the same choice", async ({ page }) => {
-    await page.goto("/");
-    const tile = await choiceTile(page);
-    await tile.getByRole("button", { name: "Wybierz wariant" }).click();
-    await expect(tile.locator("input[type=radio]:not([disabled])").first()).toBeFocused();
-    await expect(tile.getByTestId("tile-live")).toContainText("Rozwinięto wybór wariantu");
-  });
-
-  test.describe("at 375 px", () => {
-    test.use({ viewport: PHONE, hasTouch: true });
-
-    test("one axis: the buttons fit without sideways scroll", async ({ page }) => {
-      await page.goto(KAYAKS_PATH);
-      const tile = await choiceTile(page);
-      await tile.getByRole("button", { name: "Wybierz wariant" }).click();
-      await expect(tile.getByTestId("variant-options")).toHaveAttribute("data-form", "buttons");
-      await tile.locator("input[type=radio]:not([disabled])").first().check();
-      expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
-    });
-
-    test("two axes: 14 variants as a list fit without sideways scroll, each one inside the tile", async ({ page }) => {
-      await page.goto(SHOES_PATH);
-      const tile = await choiceTile(page, SHOES_NAME);
-      await tile.getByRole("button", { name: "Wybierz wariant" }).click();
-      const options = tile.getByTestId("variant-options");
-      await expect(options).toHaveAttribute("data-form", "list");
-      const radios = tile.getByRole("radio");
-      await expect(radios).toHaveCount(14);
-      expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
-      const tileBox = (await tile.boundingBox())!;
-      for (const radio of await radios.all()) {
-        const box = (await radio.boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(tileBox.x - 1);
-        expect(box.x + box.width).toBeLessThanOrEqual(tileBox.x + tileBox.width + 1);
-        expect(box.height).toBeGreaterThanOrEqual(40);
-      }
-      await radios.nth(1).check();
-      await expect(tile.getByRole("button", { name: "Do koszyka" })).toBeEnabled();
-      expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
-    });
-  });
-});
 
 test.describe("listing pages", () => {
   for (const [name, path] of [

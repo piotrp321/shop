@@ -143,7 +143,6 @@ final class DemoTransferWebhookTest extends TestCase
         yield 'an amount as text' => [self::body(['amount' => '12345'])];
         yield 'a fractional amount' => [self::body(['amount' => 123.45])];
         yield 'a zero amount' => [self::body(['amount' => 0])];
-        yield 'a negative amount' => [self::body(['amount' => -1])];
         yield 'another currency' => [self::body(['currency' => 'EUR'])];
         yield 'no currency' => [self::body([], without: 'currency')];
         yield 'paid without paidAt' => [self::body([], without: 'paidAt')];

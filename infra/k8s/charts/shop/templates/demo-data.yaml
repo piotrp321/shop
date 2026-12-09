@@ -36,7 +36,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     metadata:
-      # On the Job itself: make rerun refuses a Job with app.kubernetes.io/name demo-data (it would repeat DEMO_DATA_CONFIRM).
+      # On the Job itself, so that kubectl get jobs -l app.kubernetes.io/name=demo-data lists the Jobs of the generator.
       labels:
         {{- include "shop.labels" (dict "root" . "name" "demo-data") | nindent 8 }}
     spec:

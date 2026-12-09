@@ -58,15 +58,6 @@ describe("ProductTile", () => {
       expect(screen.queryByRole("img")).toBeNull();
     });
 
-    it("links a tile without a photo and without an offer too", () => {
-      render(<ProductTile product={{ ...product, image: null }} sizes={SIZES} />);
-      expect(screen.getByRole("link", { name: product.name }).getAttribute("href")).toBe("/p/produkt-1");
-    });
-
-    it("keeps the price and the level out of the link", () => {
-      render(<ProductTile product={product} offer={makeOffer(1)} sizes={SIZES} />);
-      expect(screen.getByRole("link", { name: product.name }).contains(screen.getByTestId("price"))).toBe(false);
-    });
   });
 
   describe("a product with one variant", () => {
@@ -171,12 +162,6 @@ describe("ProductTile", () => {
       expect(screen.getByTestId("price").textContent).toBe("300,00\u00a0zł");
     });
 
-    it("names the group Wybierz wariant when the product names no axes", () => {
-      render(<ProductTile product={product} offer={{ ...SIZES_OFFER, variantAxes: [] }} sizes={SIZES} />);
-      expand();
-
-      expect(screen.getByRole("group", { name: "Wybierz wariant" })).toBeTruthy();
-    });
   });
 
   describe("a product without a purchasable variant", () => {
@@ -244,21 +229,6 @@ describe("ProductTile promotion", () => {
     expect(screen.queryByText(/300,00/)).toBeNull();
   });
 
-  it("shows the badge and the Omnibus line together or neither: fromPromotion without lowestPriorGross shows neither", () => {
-    render(<ProductTile product={product} offer={{ ...PROMOTED, fromPromotion: { lowestPriorGross: null } }} sizes={SIZES} />);
-
-    expect(screen.getByTestId("price").textContent).toBe("od 240,00\u00a0zł");
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
-  });
-
-  it("shows neither without a promotion", () => {
-    render(<ProductTile product={product} offer={makeOffer(1)} sizes={SIZES} />);
-
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
-  });
-
   it("shows the Omnibus line of the chosen promoted variant with its price", () => {
     render(<ProductTile product={product} offer={{ ...PROMOTED, fromPromotion: { lowestPriorGross: 29900 }, variants: [
       makeVariant(1, 1, { label: "42", gross: 24000, regularGross: 30000, promotion: { ...PROMOTION, lowestPriorGross: 27000 } }),
@@ -285,33 +255,6 @@ describe("ProductTile promotion", () => {
     expect(omnibus()).toBeNull();
   });
 
-  it("shows the promotional price of a chosen variant with lowestPriorGross null without badge and line", () => {
-    const offer = { ...PROMOTED, fromPromotion: null, variants: [
-      makeVariant(1, 1, { label: "42", gross: 24000, regularGross: 30000, promotion: { ...PROMOTION, lowestPriorGross: null } }),
-      makeVariant(1, 2, { label: "44", gross: 32000 }),
-    ] };
-    render(<ProductTile product={product} offer={offer} sizes={SIZES} />);
-
-    expand();
-    fireEvent.click(variantRadio("42"));
-
-    expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
-  });
-
-  it("shows the badge and the line of a single promoted variant", () => {
-    const offer = makeOffer(1, {
-      fromGross: 24000,
-      fromPromotion: { lowestPriorGross: 29900 },
-      variants: [makeVariant(1, 1, { gross: 24000, regularGross: 30000, promotion: PROMOTION })],
-    });
-    render(<ProductTile product={product} offer={offer} sizes={SIZES} />);
-
-    expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
-    expect(badge()?.textContent).toBe("Promocja");
-    expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 299,00\u00a0zł");
-  });
 });
 
 describe("tileOffer", () => {

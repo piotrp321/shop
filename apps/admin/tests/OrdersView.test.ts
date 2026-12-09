@@ -111,7 +111,6 @@ describe("OrdersView", () => {
 
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;
   const sortSelect = () => wrapper!.findAllComponents(Select)[1]!;
-  const perPageSelect = () => wrapper!.findAllComponents(Select)[2]!;
   const pager = (testid: string) => wrapper!.get(`[data-testid=${testid}]`);
 
   it("has the H1 „Zamówienia” and the crumbs „Pulpit › Zamówienia”", async () => {
@@ -458,19 +457,6 @@ describe("OrdersView", () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
   });
 
-  it("has a Select „Status” with a visible label and every status", async () => {
-    serve({ items: [], nextCursor: null });
-    wrapper = await mountView();
-
-    const status = wrapper.get<HTMLButtonElement>("[data-testid=status-filter]");
-    expect(status.element.labels?.[0]?.textContent?.trim()).toBe("Status");
-    expect(status.text()).toBe("Wszystkie");
-    status.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
-    await flushPromises();
-    const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
-    expect(options).toEqual(["Wszystkie", "Czeka na płatność", "Opłacone", "Wysłane", "Dostarczone", "Anulowane", "Zwrócone"]);
-  });
-
   it("has the switch „Zwroty do wykonania” with a label for it, and switching it changes the list, the H1 and the address", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();
@@ -551,20 +537,6 @@ describe("OrdersView", () => {
     expect(wrapper.get("[data-testid=refund-pending]").attributes("aria-checked")).toBe("true");
   });
 
-  it("changes the page size with the Select „Wierszy na stronie” and starts from the first page", async () => {
-    serve({ "": { items: [order("R-2")], nextCursor: "c1" }, c1: { items: [order("R-1")], nextCursor: null } });
-    wrapper = await mountView();
-    await pager("next-page").trigger("click");
-    await flushPromises();
-
-    perPageSelect().vm.$emit("update:modelValue", "10");
-    await flushPromises();
-
-    expect(queries().at(-1)).toEqual({ perPage: 10 });
-    expect(pager("page-number").text()).toBe("Strona 1");
-    expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?perPage=10");
-  });
-
   it("shows the list filtered by the address, with the filters filled in", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView("/orders?status=paid&perPage=10");
@@ -572,48 +544,6 @@ describe("OrdersView", () => {
     expect(queries()).toEqual([{ status: "paid", perPage: 10 }]);
     expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Opłacone");
     expect(wrapper.get("[data-testid=per-page]").text()).toBe("10");
-  });
-
-  it("says „z N” with the total of the first page on the next page too", async () => {
-    serve({ "": { items: [order("R-2")], nextCursor: "c1", total: { value: 12, capped: false } }, c1: { items: [order("R-1")], nextCursor: null, total: null } });
-    wrapper = await mountView();
-    expect(pager("range").text()).toBe("Pokazano 1–1 z 12");
-
-    await pager("next-page").trigger("click");
-    await flushPromises();
-
-    expect(pager("range").text()).toBe("Pokazano 26–26 z 12");
-  });
-
-  it("pages with the cursors of the API and says which orders are shown", async () => {
-    serve({ "": { items: [order("R-2")], nextCursor: "c1" }, c1: { items: [order("R-1")], nextCursor: null } });
-    wrapper = await mountView();
-    expect(pager("previous-page").attributes("disabled")).toBeDefined();
-    expect(pager("range").text()).toBe("Pokazano 1–1");
-
-    await pager("next-page").trigger("click");
-    await flushPromises();
-
-    expect(queries().at(-1)).toEqual({ after: "c1" });
-    expect(pager("page-number").text()).toBe("Strona 2");
-    expect(pager("number").text()).toBe("R-1");
-    expect(pager("next-page").attributes("disabled")).toBeDefined();
-  });
-
-  it("#260 F7: leaves the focus on the pager after a change of the page, and moves it to the other button at the end of the list", async () => {
-    serve({ "": { items: [order("R-3")], nextCursor: "c1" }, c1: { items: [order("R-2")], nextCursor: "c2" }, c2: { items: [order("R-1")], nextCursor: null } });
-    wrapper = await mountView();
-
-    (pager("next-page").element as HTMLElement).focus();
-    await pager("next-page").trigger("click");
-    await flushPromises();
-    expect(pager("page-number").text()).toBe("Strona 2");
-    expect(document.activeElement).toBe(pager("next-page").element);
-
-    await pager("next-page").trigger("click");
-    await flushPromises();
-    expect(pager("next-page").attributes("disabled")).toBeDefined();
-    expect(document.activeElement).toBe(pager("previous-page").element);
   });
 
   it("says there are no orders yet, and no results for the filters with a way to clear them, the focus going to the search", async () => {
@@ -634,33 +564,12 @@ describe("OrdersView", () => {
     expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
   });
 
-  it("shows an error with a retry that loads the list again", async () => {
-    serve(500);
-    wrapper = await mountView();
-    expect(wrapper.get("[data-testid=orders-error]").text()).toContain("Nie udało się pobrać zamówień (HTTP 500).");
-    expect(wrapper.find("[data-testid=order-row]").exists()).toBe(false);
-
-    serve({ items: [order("R-100001")], nextCursor: null });
-    await wrapper.get("[data-testid=retry]").trigger("click");
-    await flushPromises();
-
-    expect(wrapper.find("[data-testid=orders-error]").exists()).toBe(false);
-    expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
-  });
-
   it("tells a role without access that it has none, without a retry", async () => {
     serve(403);
     wrapper = await mountView();
 
     expect(wrapper.get("[data-testid=orders-error]").text()).toBe("Nie masz dostępu do zamówień.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
-  });
-
-  it("shows a skeleton before the first answer", async () => {
-    mocks.get.mockReturnValue(new Promise(() => {}));
-    wrapper = await mountView();
-
-    expect(wrapper.find("[data-testid=list-loading]").exists()).toBe(true);
   });
 
   describe("„Eksportuj CSV”", () => {

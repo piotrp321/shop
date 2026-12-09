@@ -318,7 +318,8 @@ def check_session(grafana, session_id, summary, epic):
             ok = abs(ratio - 1) <= TOLERANCE
             checks.append(('tokeny: %s' % source, 'ok' if ok else 'fail',
                            'telemetria %d, transkrypt %d (%.0f%%)' % (have, want, 100 * ratio)))
-    models = {m for m, _ in expected}
+    # A model without tokens (`<synthetic>`: messages the app writes itself, such as a usage limit) has no value.
+    models = {m for (m, _), count in expected.items() if count > 0}
     missing = sorted(m for m in models if number(cost, model=m) <= 0)
     checks.append(('model i wartość', 'fail' if missing else 'info',
                    'brak wartości dla: %s' % ', '.join(missing) if missing else

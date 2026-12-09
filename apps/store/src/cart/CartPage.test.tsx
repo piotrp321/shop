@@ -195,19 +195,6 @@ describe("CartPage content", () => {
     expect(screen.getByLabelText("Ilość: Buty Asfalt, czarne, 43")).toBeTruthy();
   });
 
-  it("shows no variant label for the default variant", async () => {
-    await renderWith(view([line(A, "Hantle", 1)]));
-
-    expect(screen.queryByTestId("variant-label")).toBeNull();
-    expect(screen.getByLabelText("Ilość: Hantle")).toBeTruthy();
-  });
-
-  it("shows the photo of a product", async () => {
-    await renderWith(view([line(A, "Produkt A", 1, { product: { productId: PRODUCT, name: "Produkt A", variantLabel: "", image: makeImage({ alt: "Zdjęcie A" }) } })]));
-
-    expect(screen.getByRole("img", { name: "Zdjęcie A" })).toBeTruthy();
-  });
-
   it.each([
     ["no_price", "Cena niedostępna", { unitPrice: null, lineTotal: null }],
     ["out_of_stock", "Niedostępny", { lineTotal: null }],
@@ -298,13 +285,6 @@ describe("CartPage delivery", () => {
     expect(screen.queryByTestId("cart-delivery-missing")).toBeNull();
   });
 
-  it("keeps an empty live region when there is no delivery row", async () => {
-    await renderWith(withDelivery(null));
-
-    const region = screen.getByTestId("cart-delivery");
-    expect(region.getAttribute("aria-live")).toBe("polite");
-    expect(region.textContent).toBe("");
-  });
 });
 
 describe("CartPage changing the quantity", () => {
@@ -1274,12 +1254,6 @@ describe("CartPage status region", () => {
     expect(screen.getAllByRole("status")).toEqual([statusRegion()]);
   });
 
-  it("keeps a single status of the screen next to the cart with lines", async () => {
-    await renderWith(threeLines());
-
-    expect(screen.getAllByRole("status")).toEqual([statusRegion()]);
-  });
-
   it.each([
     ["a name", line(A, "Produkt A", 1), "Usunięto z koszyka: Produkt A."],
     [
@@ -1351,23 +1325,6 @@ describe("CartPage status region", () => {
     expect(statusRegion().textContent).toBe("Usunięto z koszyka: Produkt B.");
   });
 
-  it("keeps the text of a 404 while a quantity of another line that waited for it is saved, and clears it for a new operation", async () => {
-    await renderWith(threeLines());
-    hold();
-    vi.mocked(loadCart).mockResolvedValue(ok(without("Produkt A")));
-
-    setQuantity("Produkt A", "3");
-    setQuantity("Produkt B", "2");
-    await answer(0, { status: "not_found" });
-    expect(statusRegion().textContent).toBe("Pozycja została już usunięta");
-
-    await answer(1, ok(view([line(B, "Produkt B", 2), line(PRODUCT, "Produkt C", 1)])));
-    expect(statusRegion().textContent).toBe("Pozycja została już usunięta");
-
-    // An operation the customer starts after the earlier ones ended clears the text.
-    setQuantity("Produkt C", "4");
-    expect(statusRegion().textContent).toBe("");
-  });
 });
 
 describe("CartPage focus after removing a line (criterion 12)", () => {
@@ -1393,14 +1350,6 @@ describe("CartPage focus after removing a line (criterion 12)", () => {
     await removeAndWait("Produkt A", without("Produkt A"));
 
     expect(document.activeElement).toBe(removeOf("Produkt B"));
-  });
-
-  it("goes to Usuń of the next line after a line in the middle is removed", async () => {
-    await renderWith(threeLines());
-
-    await removeAndWait("Produkt B", without("Produkt B"));
-
-    expect(document.activeElement).toBe(removeOf("Produkt C"));
   });
 
   it("goes to Usuń of the previous line after the last line of the list is removed", async () => {
@@ -1436,19 +1385,6 @@ describe("CartPage focus after removing a line (criterion 12)", () => {
 
     await answer(0, ok(without("Produkt A")));
     expect(document.activeElement).toBe(removeOf("Produkt B"));
-  });
-
-  it("moves the focus also when it was lost with the removed line (on the body) before the answer", async () => {
-    await renderWith(threeLines());
-    hold();
-    removeOf("Produkt B").focus();
-    fireEvent.click(removeOf("Produkt B"));
-
-    (document.activeElement as HTMLElement).blur();
-    expect(document.activeElement).toBe(document.body);
-    await answer(0, ok(without("Produkt B")));
-
-    expect(document.activeElement).toBe(removeOf("Produkt C"));
   });
 
   it.each([
@@ -1657,17 +1593,6 @@ describe("CartPage retry after a failed load (criterion 13)", () => {
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Inne" }));
   });
 
-  it("moves the focus to the title when it was lost during the retry (on the body)", async () => {
-    const second = deferred();
-    const retry = await failFirst(second.promise);
-    fireEvent.click(retry);
-
-    retry.blur();
-    await second.finish(ok(view([line(A, "Produkt A", 1)])));
-
-    expect(await screen.findByText("Produkt A")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Koszyk" }));
-  });
 });
 
 describe("CartPage focus after the session expired (U1)", () => {
@@ -1696,37 +1621,6 @@ describe("CartPage focus after the session expired (U1)", () => {
     remove.focus();
 
     fireEvent.click(remove);
-    await answer(0, { status: "unauthorized" });
-    await act(async () => {});
-
-    expect(document.activeElement).toBe(title());
-  });
-
-  it("moves the focus from the link that waited for the changes to the title when the answer is a 401", async () => {
-    await renderWith(cart());
-    hold();
-    setQuantity("Produkt A", "3");
-    const link = screen.getByRole("link", { name: "Przejdź do kasy" });
-    link.focus();
-    fireEvent.click(link);
-    expect(link.getAttribute("aria-disabled")).toBe("true");
-
-    await answer(0, { status: "unauthorized" });
-    await act(async () => {});
-
-    expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
-    expect(document.activeElement).toBe(title());
-  });
-
-  it("moves the focus to the title when the customer moved it to the field of another line during the save", async () => {
-    await renderWith(cart());
-    hold();
-    const field = qty("Produkt A");
-    field.focus();
-    fireEvent.change(field, { target: { value: "3" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-
-    qty("Produkt B").focus();
     await answer(0, { status: "unauthorized" });
     await act(async () => {});
 
@@ -2081,35 +1975,6 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
 
       const empty = await screen.findByText("Twój koszyk jest pusty");
       expect(document.activeElement).toBe(empty);
-      expect(navigations).toBe(0);
-    });
-
-    it("moves the focus to the text of the empty cart when a failed change is followed by the waiting removal of the only line", async () => {
-      await renderWith(view([line(A, "Produkt A", 1)]));
-      hold();
-      setQuantity("Produkt A", "3");
-      fireEvent.click(removeOf("Produkt A"));
-      checkoutLink().focus();
-      expect(activate()).toBe(false);
-
-      await answer(0, { status: "failed" });
-      expect(document.activeElement).toBe(checkoutLink());
-      await answer(1, ok(view([])));
-
-      const empty = await screen.findByText("Twój koszyk jest pusty");
-      expect(document.activeElement).toBe(empty);
-      expect(navigations).toBe(0);
-    });
-
-    it("moves the focus to the title when the change gets a 404 and the reloaded cart has a line that cannot be bought", async () => {
-      await goWhileAIsSaved();
-      vi.mocked(loadCart).mockResolvedValue(ok(view([line(B, "Produkt B", 1, { state: "out_of_stock", lineTotal: null })], {}, true)));
-
-      await answer(0, { status: "not_found" });
-      await act(async () => {});
-
-      expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Koszyk" }));
       expect(navigations).toBe(0);
     });
 

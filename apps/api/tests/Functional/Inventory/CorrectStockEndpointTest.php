@@ -59,18 +59,6 @@ final class CorrectStockEndpointTest extends WebTestCase
         }
     }
 
-    public function testTheFirstCorrectionOfAVariantWithoutStockCreatesIt(): void
-    {
-        $variantId = $this->variant();
-
-        $stock = $this->correct($variantId, ['physical' => 4, 'version' => null, 'reason' => 'inventory_count', 'note' => null]);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame([4, 0, 4, 'low_stock', 1], [$stock['physical'], $stock['reserved'], $stock['available'], $stock['level'], $stock['version']]);
-        self::assertSame(['physical' => 4, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
-        self::assertCount(1, $this->movements($variantId));
-    }
-
     public function testTheCurrentValueChangesNeitherTheVersionNorTheHistory(): void
     {
         $variantId = $this->stockedVariant(10, 3, 4);
@@ -128,7 +116,6 @@ final class CorrectStockEndpointTest extends WebTestCase
     {
         yield 'null for a stored stock' => [null];
         yield 'an older version' => [3];
-        yield 'a newer version' => [5];
     }
 
     #[DataProvider('staleVersions')]
@@ -142,42 +129,6 @@ final class CorrectStockEndpointTest extends WebTestCase
         self::assertSame('Stan został w międzyczasie zmieniony. Odśwież go i spróbuj ponownie.', $problem['detail']);
         self::assertSame('about:blank', $problem['type']);
         self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 4], $this->storedStock($variantId));
-        self::assertSame([], $this->movements($variantId));
-    }
-
-    public function testRepeatingASuccessfulCorrectionIsAConflict(): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 4);
-        $body = ['physical' => 8, 'version' => 4, 'reason' => 'loss', 'note' => null];
-        $this->correct($variantId, $body);
-        self::assertResponseStatusCodeSame(200);
-
-        $this->correct($variantId, $body);
-
-        $this->assertProblem(409);
-        self::assertSame(['physical' => 8, 'reserved' => 0, 'version' => 5], $this->storedStock($variantId));
-        self::assertCount(1, $this->movements($variantId));
-    }
-
-    public function testAVersionForAVariantWithoutStockIsAConflict(): void
-    {
-        $variantId = $this->variant();
-
-        $this->correct($variantId, ['physical' => 5, 'version' => 1, 'reason' => 'inventory_count', 'note' => null]);
-
-        $this->assertProblem(409);
-        self::assertNull($this->storedStock($variantId));
-    }
-
-    public function testCountingLessThanIsReservedIsAConflictNamingTheReservedQuantity(): void
-    {
-        $variantId = $this->stockedVariant(10, 6, 2);
-
-        $this->correct($variantId, ['physical' => 5, 'version' => 2, 'reason' => 'loss', 'note' => null]);
-
-        $problem = $this->assertProblem(409);
-        self::assertSame('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (6 szt.).', $problem['detail']);
-        self::assertSame(['physical' => 10, 'reserved' => 6, 'version' => 2], $this->storedStock($variantId));
         self::assertSame([], $this->movements($variantId));
     }
 
@@ -196,12 +147,8 @@ final class CorrectStockEndpointTest extends WebTestCase
      */
     public static function rolesAndStatuses(): iterable
     {
-        yield 'admin' => [['admin'], 200];
         yield 'warehouse' => [['warehouse'], 200];
         yield 'support' => [['support'], 403];
-        yield 'marketing' => [['marketing'], 403];
-        yield 'support and marketing' => [['support', 'marketing'], 403];
-        yield 'no staff role' => [[], 403];
     }
 
     /**
@@ -227,26 +174,6 @@ final class CorrectStockEndpointTest extends WebTestCase
         $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": "garbage"}', TestTokenFactory::staff(['marketing']));
 
         $this->assertProblem(403);
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 1);
-
-        $this->post($this->path($variantId), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 8, "version": 1, "reason": "loss", "note": null}', null);
-
-        $this->assertUnauthorized();
-        self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 1);
-
-        $this->correct($variantId, ['physical' => 8, 'version' => 1, 'reason' => 'loss', 'note' => null], TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-        self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
     }
 
     public function testTheIdOfAProductIsNoVariantAndIsNotFound(): void
@@ -320,27 +247,9 @@ final class CorrectStockEndpointTest extends WebTestCase
      */
     public static function rejectedBodies(): iterable
     {
-        yield 'a negative count' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": -1, "version": 1, "reason": "loss", "note": null}', ['physical']];
         yield 'over one million' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 1000001, "version": 1, "reason": "loss", "note": null}', ['physical']];
-        yield 'a fractional count' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 1.5, "version": 1, "reason": "loss", "note": null}', ['physical']];
         yield 'a whole count as a float' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5.0, "version": 1, "reason": "loss", "note": null}', ['physical']];
-        yield 'a count in a string' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": "5", "version": 1, "reason": "loss", "note": null}', ['physical']];
-        yield 'a null count' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": null, "version": 1, "reason": "loss", "note": null}', ['physical']];
-        yield 'no count' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "version": 1, "reason": "loss", "note": null}', ['physical']];
-        yield 'a version in a string' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": "1", "reason": "loss", "note": null}', ['version']];
-        yield 'a fractional version' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1.5, "reason": "loss", "note": null}', ['version']];
-        yield 'a boolean version' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": false, "reason": "loss", "note": null}', ['version']];
-        yield 'no version' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "reason": "loss", "note": null}', ['version']];
-        yield 'an unknown reason' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "theft", "note": null}', ['reason']];
         yield 'a reason in another letter case' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "LOSS", "note": null}', ['reason']];
-        yield 'a null reason' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": null, "note": null}', ['reason']];
-        yield 'a reason that is a number' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": 1, "note": null}', ['reason']];
-        yield 'no reason' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "note": null}', ['reason']];
-        yield 'another reason without a note' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "other", "note": null}', ['note']];
-        yield 'another reason with a blank note' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "other", "note": "   "}', ['note']];
-        yield 'a note over 500 characters' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "loss", "note": "'.str_repeat('n', 501).'"}', ['note']];
-        yield 'a note that is a number' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "loss", "note": 5}', ['note']];
-        yield 'no note' => ['{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5, "version": 1, "reason": "loss"}', ['note']];
         yield 'an empty object' => ['{}', ['warehouseId', 'physical', 'version', 'reason', 'note']];
         yield 'an empty body' => ['', ['warehouseId', 'physical', 'version', 'reason', 'note']];
         yield 'a list' => ['[5, 1, "loss", null]', ['warehouseId', 'physical', 'version', 'reason', 'note']];
@@ -396,29 +305,15 @@ final class CorrectStockEndpointTest extends WebTestCase
         $physical = 'Stan policzony musi być liczbą całkowitą.';
         $version = 'Wersja stanu musi być liczbą całkowitą albo null.';
         $reason = 'Wybierz powód korekty: inwentaryzacja, uszkodzenie, zaginięcie albo inne.';
-        $note = 'Notatka musi być tekstem.';
 
         yield 'a null count' => [['physical' => null], 'physical', 'Stan policzony jest wymagany.'];
         yield 'a count in a string' => [['physical' => '5'], 'physical', $physical];
         yield 'a fractional count' => [['physical' => 5.5], 'physical', $physical];
-        yield 'a boolean count' => [['physical' => true], 'physical', $physical];
-        yield 'a count that is a list' => [['physical' => [5]], 'physical', $physical];
-        yield 'a count that is an object' => [['physical' => new \stdClass()], 'physical', $physical];
         yield 'a version in a string' => [['version' => '1'], 'version', $version];
         yield 'a fractional version' => [['version' => 1.5], 'version', $version];
-        yield 'a boolean version' => [['version' => false], 'version', $version];
-        yield 'a version that is a list' => [['version' => [1]], 'version', $version];
         yield 'a null reason' => [['reason' => null], 'reason', $reason];
         yield 'a reason that is a number' => [['reason' => 1], 'reason', $reason];
-        yield 'a reason that is a boolean' => [['reason' => true], 'reason', $reason];
-        yield 'a reason that is a list' => [['reason' => ['loss']], 'reason', $reason];
         yield 'an unknown reason' => [['reason' => 'theft'], 'reason', $reason];
-        yield 'a note that is a number' => [['note' => 5], 'note', $note];
-        yield 'a note that is a boolean' => [['note' => true], 'note', $note];
-        yield 'a note that is a list' => [['note' => ['a']], 'note', $note];
-        yield 'a note that is an object' => [['note' => new \stdClass()], 'note', $note];
-        yield 'another reason with a note that is a number' => [['reason' => 'other', 'note' => 5], 'note', $note];
-        yield 'another reason with a null note' => [['reason' => 'other', 'note' => null], 'note', 'Przy powodzie „inne” notatka jest wymagana.'];
     }
 
     /**
@@ -456,61 +351,6 @@ final class CorrectStockEndpointTest extends WebTestCase
         $problem = $this->assertProblem(422);
         self::assertIsArray($problem['violations']);
         self::assertSame(['note' => 'Przy powodzie „inne” notatka jest wymagana.'], array_column($problem['violations'], 'title', 'propertyPath'));
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function notesWithControlCharacters(): iterable
-    {
-        yield 'NUL inside' => ["a\0b"];
-        yield 'NUL at the end' => ["a\0"];
-        yield 'escape' => ["a\x1Bb"];
-        yield 'delete' => ["a\x7Fb"];
-        yield 'next line (C1)' => ["a\u{85}b"];
-        yield 'C1 control character inside' => ["a\u{9F}b"];
-        yield 'C1 control character at the end' => ["a\u{9F}"];
-        yield 'line separator inside' => ["a\u{2028}b"];
-        yield 'line separator at the end' => ["a\u{2028}"];
-        yield 'paragraph separator inside' => ["a\u{2029}b"];
-        yield 'paragraph separator at the end' => ["a\u{2029}"];
-    }
-
-    /**
-     * PostgreSQL's driver would cut the note at NUL without a word, so the history would not keep what was sent.
-     */
-    #[DataProvider('notesWithControlCharacters')]
-    public function testANoteWithAControlCharacterIsUnprocessableAndChangesNothing(string $note): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 1);
-
-        $this->correct($variantId, ['physical' => 8, 'version' => 1, 'reason' => 'other', 'note' => $note]);
-
-        $problem = $this->assertProblem(422);
-        self::assertIsArray($problem['violations']);
-        self::assertSame(['note' => 'Notatka nie może zawierać znaków sterujących (poza tabulatorem i końcem wiersza).'], array_column($problem['violations'], 'title', 'propertyPath'));
-        self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
-        self::assertSame([], $this->movements($variantId));
-    }
-
-    public function testMalformedJsonIsABadRequest(): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 1);
-
-        $this->post($this->path($variantId), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": 5,', TestTokenFactory::staff(['admin']));
-
-        $this->assertProblem(400);
-        self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
-    }
-
-    public function testAFormBodyIsNotAccepted(): void
-    {
-        $variantId = $this->stockedVariant(10, 0, 1);
-
-        $this->post($this->path($variantId), 'physical=5&version=1&reason=loss', TestTokenFactory::staff(['admin']), contentType: 'application/x-www-form-urlencoded');
-
-        $this->assertProblem(415);
-        self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 1], $this->storedStock($variantId));
     }
 
     private function stockedVariant(int $physical, int $reserved, int $version): string

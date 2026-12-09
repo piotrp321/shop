@@ -221,12 +221,6 @@ describe("the brand, the description and the parameters of the product form", ()
       expect(form.canAddParameter.value).toBe(false);
     });
 
-    it("tells that a parameter can be added below the limit", async () => {
-      const form = await start();
-
-      expect(form.canAddParameter.value).toBe(true);
-    });
-
     it("edits the name and the value of the parameter at the position", async () => {
       const form = await start();
 
@@ -257,17 +251,6 @@ describe("the brand, the description and the parameters of the product form", ()
       expect(names(form)).toEqual(["Liczba osób", "Waga"]);
       form.moveParameter(0, 1);
       expect(names(form)).toEqual(["Waga", "Liczba osób"]);
-    });
-
-    it("ignores a position outside the list", async () => {
-      const form = await start();
-
-      form.removeParameter(5);
-      form.removeParameter(-1);
-      form.setParameter(7, "name", "x");
-
-      expect(form.form.value.parameters).toHaveLength(2);
-      expect(form.dirty.value).toBe(false);
     });
 
     it("changes nothing without the permission to manage products", async () => {

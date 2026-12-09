@@ -65,14 +65,6 @@ trait SimulatorEndpointTestTrait
         return [$row['status'], (bool) $row['decided']];
     }
 
-    private function countTransactions(): int
-    {
-        $count = $this->connection()->fetchOne('SELECT count(*) FROM payment_simulator_transaction');
-        self::assertIsInt($count);
-
-        return $count;
-    }
-
     private function env(string $name): string
     {
         $value = getenv($name);

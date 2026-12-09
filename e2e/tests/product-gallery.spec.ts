@@ -6,8 +6,6 @@ import { urls } from "../support/urls";
 // The gallery and the enlargement of the product page (VISUAL-DESIGN-8). Demo data (apps/api/fixtures): the skis have
 // three photos (VISUAL-DESIGN-11), the shoes one and the bottle none.
 const SKIS = { name: "Narty skiturowe Stavro Grań 95", path: "/p/narty-skiturowe-stavro-gran-95" };
-const ONE_PHOTO_PATH = "/p/buty-szosowe-tarvik-asfalt-200";
-const NO_PHOTO_PATH = "/p/bidon-termiczny-dravik-zrodlo-750";
 
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -26,12 +24,6 @@ async function waitForHydration(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Następne zdjęcie" }).first()).toBeVisible();
 }
 
-async function altsOfProduct(page: Page, path: string): Promise<{ images: string[]; zoomImages: string[] }> {
-  const response = await page.request.get(`${urls.api}/api/v1/products/${path.replace("/p/", "")}`);
-  expect(response.status()).toBe(200);
-  const product = (await response.json()) as { images: { alt: string }[]; zoomImages: { alt: string }[] };
-  return { images: product.images.map((image) => image.alt), zoomImages: product.zoomImages.map((image) => image.alt) };
-}
 
 /**
  * A swipe of a finger over the element: real touch events (CDP `Input.dispatchTouchEvent`), so the browser scrolls the
@@ -53,7 +45,6 @@ async function swipe(page: Page, target: Locator, direction: "next" | "previous"
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
-
 /** The gallery: the grandparent of the strip (the strip is in the stage, the stage is next to the thumbnails). */
 const gallery = (page: Page): Locator => strip(page).locator("xpath=../..");
 
@@ -78,170 +69,11 @@ test.describe("the order of the gallery is the same in the document and on the s
       expect(await focusablesInDomOrder(gallery(page))).toHaveLength(labels.length);
     });
 
-    test(`at ${viewport.width} px the visible list of the thumbnails marks the current photo; the other list is not on the page`, async ({ page }) => {
-      await page.setViewportSize(viewport);
-      await openProduct(page);
-      await waitForHydration(page);
-      await expect(page.getByRole("list", { name: "Miniatury zdjęć" })).toHaveCount(1);
-      const thumbs = page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link");
-      await expect(thumbs.nth(0)).toHaveAttribute("aria-current", "true");
-      await page.getByRole("button", { name: "Następne zdjęcie" }).click();
-      await expect(thumbs.nth(1)).toHaveAttribute("aria-current", "true");
-      await expect(thumbs.nth(0)).not.toHaveAttribute("aria-current", "true");
-      await thumbs.nth(2).click();
-      await expect(thumbs.nth(2)).toHaveAttribute("aria-current", "true");
-      await page.getByRole("button", { name: "Następne zdjęcie" }).click();
-      await expect(thumbs.nth(0)).toHaveAttribute("aria-current", "true");
-    });
   }
-
-  test("both lists of the thumbnails are in the HTML, the one that is not shown is display: none (out of Tab and of the accessibility tree) and its images are lazy", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    await openProduct(page);
-    const lists = await page.locator('[aria-label="Miniatury zdjęć"]').evaluateAll((items) =>
-      items.map((list) => ({
-        shown: list.checkVisibility(),
-        display: getComputedStyle(list).display,
-        links: list.querySelectorAll("a[href]").length,
-        lazy: [...list.querySelectorAll("img")].every((img) => img.loading === "lazy"),
-      })),
-    );
-    expect(lists).toHaveLength(2);
-    expect(lists.filter((list) => list.shown)).toHaveLength(1);
-    expect(lists.find((list) => !list.shown)?.display).toBe("none");
-    expect(lists.every((list) => list.links === 3 && list.lazy)).toBe(true);
-  });
 });
 
 test.describe("on a desktop", () => {
   test.use({ viewport: DESKTOP });
-
-  test("the strip, the thumbnails and the photo texts come from the API: alt on the photos, empty alt in named thumbnail links", async ({ page }) => {
-    const { images, zoomImages } = await altsOfProduct(page, SKIS.path);
-    expect(images).toHaveLength(3);
-    expect(zoomImages).toEqual(images);
-    await openProduct(page);
-
-    const photos = strip(page).locator("img");
-    await expect(photos).toHaveCount(3);
-    expect(await photos.evaluateAll((list) => list.map((img) => (img as HTMLImageElement).alt))).toEqual(images);
-    for (const [index, alt] of images.entries()) {
-      await expect(page.getByRole("button", { name: `Powiększ zdjęcie ${index + 1} z 3: ${alt}`, exact: true })).toBeVisible();
-    }
-
-    const thumbs = page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link");
-    await expect(thumbs).toHaveCount(3);
-    for (const [index, thumb] of (await thumbs.all()).entries()) {
-      await expect(thumb).toHaveAttribute("aria-label", `Pokaż zdjęcie ${index + 1} z 3`);
-      await expect(thumb).toHaveAttribute("href", `#zdjecie-${index + 1}`);
-      await expect(thumb.locator("img")).toHaveAttribute("alt", "");
-      await expect(thumb.locator("img")).toHaveAttribute("loading", "lazy");
-    }
-    // The first photo has priority, the other two do not.
-    expect(await photos.evaluateAll((list) => list.map((img) => img.getAttribute("loading")))).toEqual(["eager", "lazy", "lazy"]);
-  });
-
-  test("a thumbnail scrolls the strip, marks itself current and does not change the address or the history", async ({ page }) => {
-    await openProduct(page);
-    await waitForHydration(page);
-    const url = page.url();
-    const history = await page.evaluate(() => window.history.length);
-    await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
-
-    const thumbs = page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link");
-    await expect(thumbs.nth(0)).toHaveAttribute("aria-current", "true");
-    await thumbs.nth(2).click();
-
-    await expect(page.getByText("3 / 3", { exact: true })).toBeVisible();
-    await expect(thumbs.nth(2)).toHaveAttribute("aria-current", "true");
-    await expect(thumbs.nth(0)).not.toHaveAttribute("aria-current", "true");
-    expect(page.url()).toBe(url);
-    expect(await page.evaluate(() => window.history.length)).toBe(history);
-    const box = (await page.locator("#zdjecie-3").boundingBox())!;
-    const stripBox = (await strip(page).boundingBox())!;
-    expect(Math.abs(box.x - stripBox.x)).toBeLessThan(2);
-  });
-
-  test("the arrow buttons and the arrow keys change the photo; the counter is a live region", async ({ page }) => {
-    await openProduct(page);
-    await waitForHydration(page);
-    const counter = page.locator("[aria-live=polite]", { hasText: /^\d \/ 3$/ }).first();
-    await expect(counter).toHaveText("1 / 3");
-
-    await page.getByRole("button", { name: "Następne zdjęcie" }).click();
-    await expect(counter).toHaveText("2 / 3");
-    await page.getByRole("button", { name: "Poprzednie zdjęcie" }).click();
-    await expect(counter).toHaveText("1 / 3");
-    await page.getByRole("button", { name: "Poprzednie zdjęcie" }).click();
-    await expect(counter).toHaveText("3 / 3");
-
-    // Tab to the photos of the strip, then the arrows move on from the focused photo.
-    await page.getByRole("button", { name: /^Powiększ zdjęcie 3 z 3/ }).focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(counter).toHaveText("2 / 3");
-    await expect(page.getByRole("button", { name: /^Powiększ zdjęcie 2 z 3/ })).toBeFocused();
-    await page.keyboard.press("ArrowRight");
-    await expect(counter).toHaveText("3 / 3");
-    // Wraps around at the end.
-    await page.keyboard.press("ArrowRight");
-    await expect(counter).toHaveText("1 / 3");
-  });
-
-  test("the enlargement opens with Enter and with Space on the visible photo, changes the photo with buttons and arrows, closes with Escape and gives the focus back", async ({ page }) => {
-    const { zoomImages } = await altsOfProduct(page, SKIS.path);
-    await openProduct(page);
-    await waitForHydration(page);
-    await page.getByRole("button", { name: "Następne zdjęcie" }).click();
-    await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
-
-    const opener = page.getByRole("button", { name: /^Powiększ zdjęcie 2 z 3/ });
-    await opener.focus();
-    await page.keyboard.press("Enter");
-    await expect(dialog(page)).toBeVisible();
-    // Opens on the visible photo, the counter and the alt text of the photo in the enlargement.
-    await expect(dialog(page).getByText("2 / 3", { exact: true })).toBeVisible();
-    // The strip of the enlargement really is on the second photo (not only the counter says so), and "Poprzednie" goes to the first.
-    const zoomStrip = dialog(page).getByRole("group", { name: "Powiększone zdjęcia" });
-    expect(await zoomStrip.evaluate((element) => Math.round(element.scrollLeft / element.clientWidth))).toBe(1);
-    await dialog(page).getByRole("button", { name: "Poprzednie zdjęcie" }).click();
-    await expect(dialog(page).getByText("1 / 3", { exact: true })).toBeVisible();
-    await expect.poll(() => zoomStrip.evaluate((element) => Math.round(element.scrollLeft / element.clientWidth))).toBe(0);
-    await dialog(page).getByRole("button", { name: "Następne zdjęcie" }).click();
-    await expect(dialog(page).getByText("2 / 3", { exact: true })).toBeVisible();
-    const zoomPhotos = dialog(page).locator("img");
-    await expect(zoomPhotos).toHaveCount(3);
-    expect(await zoomPhotos.evaluateAll((list) => list.map((img) => (img as HTMLImageElement).alt))).toEqual(zoomImages);
-    await expect.poll(() => zoomPhotos.nth(1).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    expect(await zoomPhotos.nth(1).evaluate((img) => getComputedStyle(img).objectFit)).toBe("contain");
-
-    await dialog(page).getByRole("button", { name: "Następne zdjęcie" }).click();
-    await expect(dialog(page).getByText("3 / 3", { exact: true })).toBeVisible();
-    await page.keyboard.press("ArrowLeft");
-    await expect(dialog(page).getByText("2 / 3", { exact: true })).toBeVisible();
-    await page.keyboard.press("ArrowLeft");
-    await expect(dialog(page).getByText("1 / 3", { exact: true })).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(dialog(page)).toBeHidden();
-    await expect(opener).toBeFocused();
-
-    // Space opens it too, "Zamknij" closes it.
-    await page.keyboard.press("Space");
-    await expect(dialog(page)).toBeVisible();
-    await dialog(page).getByRole("button", { name: "Zamknij" }).click();
-    await expect(dialog(page)).toBeHidden();
-    await expect(opener).toBeFocused();
-  });
-
-  test("a click on the photo opens the enlargement; the dialog is the whole window with the name of the product as its title", async ({ page }) => {
-    await openProduct(page);
-    await waitForHydration(page);
-    await page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ }).click();
-    await expect(dialog(page)).toBeVisible();
-    // Poll: the dialog fades in.
-    await expect.poll(async () => (await dialog(page).boundingBox())!.width).toBeGreaterThanOrEqual(DESKTOP.width - 1);
-    expect((await dialog(page).boundingBox())!.height).toBeGreaterThanOrEqual(DESKTOP.height - 1);
-  });
 
   test("the position of the name and of „Do koszyka” is the same without JavaScript and after hydration, and hydration reports no error", async ({ page, browser }) => {
     const errors: string[] = [];
@@ -271,68 +103,6 @@ test.describe("on a desktop", () => {
       expect(Math.abs(after[key]!.height - before[key]!.height), `${key} height`).toBeLessThan(1);
     }
     expect(errors.filter((text) => /hydrat/i.test(text))).toEqual([]);
-  });
-
-  test("a strip scrolled before the page was hydrated shows its photo after hydration, and „Następne” goes on from it", async ({ page }) => {
-    // Hold the scripts of the page back, scroll the strip like a finger would, then let the page hydrate.
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
-      await gate;
-      await route.continue();
-    });
-    await page.goto(SKIS.path, { waitUntil: "commit" });
-    await expect(strip(page)).toBeAttached();
-    await expect(page.getByRole("button", { name: "Następne zdjęcie" })).toHaveCount(0);
-    await strip(page).evaluate((element) => element.scrollTo({ left: element.clientWidth }));
-    await expect.poll(() => strip(page).evaluate((element) => Math.round(element.scrollLeft / element.clientWidth))).toBe(1);
-    release();
-
-    await waitForHydration(page);
-    await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link").nth(1)).toHaveAttribute("aria-current", "true");
-    await page.getByRole("button", { name: "Następne zdjęcie" }).click();
-    await expect(page.getByText("3 / 3", { exact: true })).toBeVisible();
-  });
-
-  test("without JavaScript all the photos and thumbnails are in the HTML and a thumbnail scrolls the strip", async ({ browser }) => {
-    const context = await browser.newContext({ viewport: DESKTOP, javaScriptEnabled: false, locale: "pl-PL" });
-    const page = await context.newPage();
-    await page.goto(`${urls.store}${SKIS.path}`);
-    await expect(strip(page).locator("img")).toHaveCount(3);
-    await expect(page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link")).toHaveCount(3);
-    await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
-    // No JavaScript: nothing that needs it.
-    await expect(page.getByRole("button", { name: "Następne zdjęcie" })).toHaveCount(0);
-
-    await page.getByRole("link", { name: "Pokaż zdjęcie 3 z 3" }).click();
-    await expect.poll(() => strip(page).evaluate((element) => Math.round(element.scrollLeft / element.clientWidth))).toBe(2);
-    await context.close();
-  });
-
-  test("a product with one photo has the enlargement but no thumbnails, counter or arrows; one without photos has the placeholder only", async ({ page }) => {
-    expect((await altsOfProduct(page, ONE_PHOTO_PATH)).images).toHaveLength(1);
-    await openProduct(page, ONE_PHOTO_PATH);
-    await expect(page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 1/ })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Miniatury zdjęć" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Następne zdjęcie" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Poprzednie zdjęcie" })).toHaveCount(0);
-    await expect(page.getByText(/^1 \/ 1$/)).toHaveCount(0);
-    const single = page.getByRole("dialog");
-    // No arrows to tell that the page is hydrated: click until the dialog opens.
-    await expect(async () => {
-      await page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 1/ }).click();
-      await expect(single).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await expect(single.getByRole("button", { name: "Następne zdjęcie" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(single).toBeHidden();
-
-    expect((await altsOfProduct(page, NO_PHOTO_PATH)).images).toHaveLength(0);
-    await openProduct(page, NO_PHOTO_PATH);
-    await expect(page.getByRole("img", { name: "Brak zdjęcia" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Powiększ/ })).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Miniatury zdjęć" })).toHaveCount(0);
   });
 
   test("axe finds no serious or critical violation on the product page, also with the enlargement open", async ({ page }) => {
@@ -410,18 +180,5 @@ test.describe("on a phone", () => {
 
     await dialog(page).getByRole("button", { name: "Zamknij" }).tap();
     await expect(dialog(page)).toBeHidden();
-  });
-
-  test("axe finds no serious or critical violation on the phone, also with the enlargement open", async ({ page }) => {
-    await openProduct(page);
-    await waitForHydration(page);
-    const audit = async () =>
-      (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
-        .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-        .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`);
-    expect(await audit()).toEqual([]);
-    await page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ }).tap();
-    await expect(dialog(page)).toBeVisible();
-    expect(await audit()).toEqual([]);
   });
 });

@@ -6,8 +6,6 @@
 #   k3d, kubectl: tools talking to Docker (k3d) and to a k3d cluster over its Docker network (kubectl)
 #   promtool: the rules of the alerts (check rules, test rules) in the image of Prometheus, files under /cache
 #   ALLOY_IMAGE: Grafana Alloy, for the test of the log masking (scripts/masking.sh), run there with docker run
-#   browser_dom: the DOM of a page after its scripts ran, in headless Chromium on the Docker network of a cluster
-#   browser_console: the console messages of the same page load (the CSP violations among them)
 
 TOOLS_REPO="${REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 
@@ -38,17 +36,6 @@ ALLOY_IMAGE="${ALLOY_IMAGE:-grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53
 # digest here (docker buildx imagetools inspect prom/prometheus:<tag>).
 PROMETHEUS_IMAGE="${PROMETHEUS_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06}"
 CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.18.0}"
-# The browser of the smoke test: the Chromium of the image the E2E tests are built on (e2e/Dockerfile, the same tag and digest).
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f}"
-
-# The arguments of helm that make the profile ci pull the images of the registry named in an images values file (the
-# revision and the digests, scripts/images-values.sh) instead of the local ones: the profile ci names a local registry and
-# never pulls. smoke.sh installs r1 with them (SMOKE_VALUES) and render.sh renders the same case, so the test of the render
-# sees what the smoke test deploys.
-smoke_pull_args() {
-  printf '%s %s' "--set image.registry=$(sed -n 's/^  registry: //p' "$TOOLS_REPO/infra/k8s/charts/shop/values.yaml" | head -n 1)" \
-    "--set image.pullPolicy=IfNotPresent"
-}
 
 # Downloaded schemas of kubeconform; survives between runs.
 TOOLS_CACHE="${TOOLS_CACHE:-${TMPDIR:-/tmp}/shop-k8s-cache}"
@@ -73,9 +60,9 @@ without_symlink_notes() {
 helm() {
   without_symlink_notes tools_run -e HELM_CACHE_HOME=/tmp -e HELM_CONFIG_HOME=/tmp -e HELM_DATA_HOME=/tmp "$HELM_IMAGE" "$@"
 }
-# helm against a cluster: on its Docker network, with its kubeconfig (KUBE_NETWORK and KUBE_DIR, see kubectl below).
+# helm against a cluster: on its Docker network, with its kubeconfig (KUBE_NETWORK and KUBECONFIG, see kubectl below).
 helm_cluster() {
-  without_symlink_notes tools_run --network "$KUBE_NETWORK" -v "$KUBE_DIR:/kube:ro" -e KUBECONFIG=/kube/config \
+  without_symlink_notes tools_run --network "$KUBE_NETWORK" -v "$KUBECONFIG:/kube/config:ro" -e KUBECONFIG=/kube/config \
     -e HELM_CACHE_HOME=/tmp -e HELM_CONFIG_HOME=/tmp -e HELM_DATA_HOME=/tmp "$HELM_IMAGE" "$@"
 }
 kubeconform() { tools_run "$KUBECONFORM_IMAGE" -cache /cache "$@"; }
@@ -90,39 +77,25 @@ promtool() { tools_run --entrypoint promtool "$PROMETHEUS_IMAGE" "$@"; }
 # Python without third-party packages; -I ignores the environment and the current directory.
 py() { tools_run "$PYTHON_IMAGE" python -I "$@"; }
 
-# k3d talks to the Docker daemon through its socket. K3D_MOUNT (<host dir>:<dir in the container>[:ro]), when set, mounts
-# a directory with a file the command reads (the registries file of the smoke test).
-k3d() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ${K3D_MOUNT:+-v "$K3D_MOUNT"} "$K3D_IMAGE" "$@"; }
-# kubectl reaches the cluster by the name of its server container, on the Docker network of the cluster.
-# KUBE_NETWORK and KUBE_DIR (the directory with the file `config`) are set by smoke.sh; rerun.sh takes them from the
-# environment (KUBE_NETWORK defaults to host, KUBE_DIR to ~/.kube).
+# k3d talks to the Docker daemon through its socket.
+k3d() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$K3D_IMAGE" "$@"; }
+# kubectl in a container with the standard kubeconfig: KUBECONFIG (one file, default ~/.kube/config) mounted read-only, on the
+# Docker network KUBE_NETWORK (default host; smoke.sh and load.sh set both for their k3d cluster).
+KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
+KUBE_NETWORK="${KUBE_NETWORK:-host}"
 kubectl() {
-  docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$KUBE_NETWORK" -v "$KUBE_DIR:/kube:ro" \
+  docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$KUBE_NETWORK" -v "$KUBECONFIG:/kube/config:ro" \
     -e KUBECONFIG=/kube/config "$KUBECTL_IMAGE" "$@"
 }
-# browser_dom <proxy> <url>: prints the DOM of the page once its scripts and requests are done (--virtual-time-budget).
-# Every request, also to *.localhost, goes through the HTTP proxy <proxy> (Traefik of the cluster), which routes by host.
-browser_dom() {
-  # shellcheck disable=SC2016 # expanded by the shell of the container
-  docker run --rm --network "$KUBE_NETWORK" "$PLAYWRIGHT_IMAGE" sh -c '
-    chrome="$(ls /ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell | head -n 1)"
-    exec "$chrome" --no-sandbox --disable-gpu --proxy-server="$1" --proxy-bypass-list="<-loopback>" \
-      --virtual-time-budget=30000 --dump-dom "$2" 2>/dev/null' browser "$@"
-}
-# browser_console <proxy> <url>: loads the page like browser_dom and prints its console messages, one per line, with the
-# prefix of Chromium (`[pid:tid:time:INFO:CONSOLE:line] "message", source: url`): errors, warnings and the violations of
-# the Content Security Policy ("Refused to ..." and "Executing inline script violates ..."). No messages is success with
-# no output; a failure of docker or of Chromium is its non-zero status (the end of the Chromium log goes to stderr).
-browser_console() {
-  # shellcheck disable=SC2016 # expanded by the shell of the container
-  docker run --rm --network "$KUBE_NETWORK" "$PLAYWRIGHT_IMAGE" sh -c '
-    chrome="$(ls /ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell | head -n 1)"
-    log="$(mktemp)"
-    "$chrome" --no-sandbox --disable-gpu --proxy-server="$1" --proxy-bypass-list="<-loopback>" --enable-logging=stderr --v=0 \
-      --virtual-time-budget=30000 --dump-dom "$2" 2>"$log" >/dev/null
-    status=$?
-    if [ "$status" -ne 0 ]; then tail -n 5 "$log" >&2; exit "$status"; fi
-    grep ":CONSOLE" "$log" || true' browser "$@"
+# Ends the script (exit 2) when the kubeconfig is not one existing file with an absolute path (it is mounted into the container
+# of kubectl, so a list of files or a relative path cannot be used): require_kubeconfig <name of the script>.
+require_kubeconfig() {
+  case "$KUBECONFIG" in
+    /*:* | *:/*) echo "$1: KUBECONFIG names several files ($KUBECONFIG); set it to one" >&2; exit 2 ;;
+    /*) ;;
+    *) echo "$1: KUBECONFIG must be an absolute path, got $KUBECONFIG" >&2; exit 2 ;;
+  esac
+  [ -f "$KUBECONFIG" ] || { echo "$1: no kubeconfig at $KUBECONFIG (set KUBECONFIG)" >&2; exit 2; }
 }
 
 # forward_network: the Docker network of a port-forward (sets $forward_network). With KUBE_NETWORK host a network of its own, made here

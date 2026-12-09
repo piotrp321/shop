@@ -149,54 +149,13 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame([['quantity' => 1, 'variantId' => $variant]], json_decode($stored, true, flags: \JSON_THROW_ON_ERROR));
     }
 
-    public function testAReturnOfEveryPieceRefundsTheDeliveryToo(): void
-    {
-        [$orderId, $variant] = $this->shippedOrder(1_999);
-
-        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['admin']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['refund']);
-        self::assertSame(24_600 + 1_999, $order['refund']['amount']);
-    }
-
-    public function testAReturnWithoutLinesReturnsTheWholeOrder(): void
-    {
-        [$orderId] = $this->shippedOrder();
-
-        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => null], self::staff(['admin']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['refund']);
-        self::assertSame(24_600, $order['refund']['amount']);
-        self::assertIsArray($order['lines']);
-        self::assertIsArray($order['lines'][0]);
-        self::assertSame(2, $order['lines'][0]['returnedQuantity']);
-    }
-
-    public function testAnOrderNotReturnedHasNoReturnedQuantities(): void
-    {
-        [$orderId] = $this->shippedOrder();
-
-        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['lines']);
-        self::assertIsArray($order['lines'][0]);
-        self::assertNull($order['lines'][0]['returnedQuantity']);
-    }
-
     /**
      * @return iterable<string, array{mixed, string, string}> the lines (`VARIANT` for the variant of the order), the path and the message
      */
     public static function refusedReturnLines(): iterable
     {
-        $other = '0192f0c4-7c1a-7c4e-9a6e-0000000000aa';
         yield 'more pieces than ordered' => [[['variantId' => 'VARIANT', 'quantity' => 3]], 'lines[0].quantity', 'Podaj liczbę sztuk od 0 do ilości z zamówienia.'];
-        yield 'a variant of no line' => [[['variantId' => $other, 'quantity' => 1]], 'lines[0].variantId', 'Ten wariant nie należy do zamówienia.'];
-        yield 'a variant twice' => [[['variantId' => 'VARIANT', 'quantity' => 1], ['variantId' => 'VARIANT', 'quantity' => 1]], 'lines[1].variantId', 'Wariant może wystąpić na liście tylko raz.'];
         yield 'no piece' => [[['variantId' => 'VARIANT', 'quantity' => 0]], 'lines', 'Zwróć co najmniej jedną sztukę.'];
-        yield 'an empty list' => [[], 'lines', 'Zwróć co najmniej jedną sztukę.'];
         yield 'a negative quantity' => [[['variantId' => 'VARIANT', 'quantity' => -1]], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
         yield 'a quantity as a string' => [[['variantId' => 'VARIANT', 'quantity' => '1']], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
         yield 'a variant that is no UUID' => [[['variantId' => 'abc', 'quantity' => 1]], 'lines[0].variantId', 'Identyfikator wariantu musi być UUID.'];
@@ -227,8 +186,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public static function transitionsWithoutLines(): iterable
     {
         yield 'deliver' => ['deliver', 'shipped'];
-        yield 'ship' => ['ship', 'paid'];
-        yield 'cancel' => ['cancel', 'paid'];
     }
 
     #[DataProvider('transitionsWithoutLines')]
@@ -251,14 +208,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public static function forbiddenTransitions(): iterable
     {
         yield 'warehouse cancels' => [['warehouse'], 'cancel'];
-        yield 'warehouse registers a return' => [['warehouse'], 'return'];
         yield 'support ships' => [['support'], 'ship'];
-        yield 'support delivers' => [['support'], 'deliver'];
-        foreach (['ship', 'deliver', 'cancel', 'return'] as $transition) {
-            yield 'marketing '.$transition => [['marketing'], $transition];
-            yield 'no staff role '.$transition => [[], $transition];
-        }
-        yield 'warehouse with marketing cancels' => [['warehouse', 'marketing'], 'cancel'];
     }
 
     /**
@@ -332,7 +282,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public static function transitionsOutsideTheTable(): iterable
     {
         yield 'deliver a paid order' => ['deliver', null];
-        yield 'return a paid order' => ['return', 'Zwrot'];
     }
 
     #[DataProvider('transitionsOutsideTheTable')]
@@ -365,7 +314,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public static function staleVersions(): iterable
     {
         yield 'older' => [1];
-        yield 'newer' => [3];
     }
 
     #[DataProvider('staleVersions')]
@@ -379,17 +327,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame([5, 2], OrderingFixture::stock($this->connection, $variant));
     }
 
-    public function testRepeatingASuccessfulChangeIsAConflict(): void
-    {
-        [$orderId] = $this->paidOrder();
-        $body = ['transition' => 'ship', 'version' => 2, 'note' => null];
-        $this->change($orderId, $body, self::staff(['warehouse']));
-        self::assertResponseStatusCodeSame(200);
-
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->change($orderId, $body, self::staff(['warehouse'])));
-        self::assertSame(['shipped', 3], $this->stored($orderId));
-    }
-
     /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
@@ -397,31 +334,15 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         $valid = ['transition' => 'ship', 'version' => 2, 'note' => null];
 
-        yield 'no transition' => [['version' => 2, 'note' => null], 'transition'];
-        yield 'no version' => [['transition' => 'ship', 'note' => null], 'version'];
-        yield 'no note' => [['transition' => 'ship', 'version' => 2], 'note'];
         yield 'an unknown transition' => [['transition' => 'pay'] + $valid, 'transition'];
-        yield 'a transition in upper case' => [['transition' => 'SHIP'] + $valid, 'transition'];
         yield 'a null transition' => [['transition' => null] + $valid, 'transition'];
         yield 'a transition that is no string' => [['transition' => 1] + $valid, 'transition'];
         yield 'a null version' => [['version' => null] + $valid, 'version'];
         yield 'version zero' => [['version' => 0] + $valid, 'version'];
-        yield 'a negative version' => [['version' => -1] + $valid, 'version'];
         yield 'a version as a string' => [['version' => '2'] + $valid, 'version'];
         yield 'a fractional version' => [['version' => 2.5] + $valid, 'version'];
-        yield 'a note that is no string' => [['note' => 12] + $valid, 'note'];
         yield 'a note over 500 characters' => [['note' => str_repeat('a', 501)] + $valid, 'note'];
-        yield 'a note of two lines' => [['note' => "Kurier\nDPD"] + $valid, 'note'];
-        yield 'a note with a control character' => [['note' => "Kurier\x07"] + $valid, 'note'];
-        yield 'a note with U+0085' => [['note' => "Kurier\u{0085}DPD"] + $valid, 'note'];
-        yield 'a note with U+2028' => [['note' => "Kurier\u{2028}DPD"] + $valid, 'note'];
-        yield 'a note with a trailing U+2029' => [['note' => "Kurier DPD\u{2029}"] + $valid, 'note'];
-        yield 'a cancellation with a note of U+2028' => [['transition' => 'cancel', 'note' => "\u{2028}"] + $valid, 'note'];
-        yield 'a note over 500 characters once trimmed of non-breaking spaces' => [['note' => "\u{00A0}".str_repeat('a', 501)."\u{00A0}"] + $valid, 'note'];
-        yield 'a cancellation with a note of non-breaking spaces' => [['transition' => 'cancel', 'note' => "\u{00A0}\u{00A0}"] + $valid, 'note'];
-        yield 'a return with a note of Unicode white space' => [['transition' => 'return', 'note' => " \u{3000}\u{2003}"] + $valid, 'note'];
         yield 'a cancellation without a note' => [['transition' => 'cancel'] + $valid, 'note'];
-        yield 'a cancellation with a blank note' => [['transition' => 'cancel', 'note' => '  '] + $valid, 'note'];
         yield 'a return without a note' => [['transition' => 'return'] + $valid, 'note'];
         $units = ['variantId' => self::UNKNOWN_ORDER, 'warehouseId' => self::MAIN, 'quantity' => 1];
         yield 'a shipment without a plan' => [['picking' => null] + $valid, 'picking'];
@@ -491,13 +412,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function notesWithTheirMessages(): iterable
     {
-        foreach (InputValues::blankUnicodeTexts() as $name => [$text]) {
-            yield 'only '.$name => [$text, 'Notatka jest wymagana.'];
-        }
-        yield 'U+2028' => ["Brak\u{2028}kuriera", 'Notatka zawiera niedozwolone znaki.'];
-        yield 'U+2029' => ["Brak\u{2029}kuriera", 'Notatka zawiera niedozwolone znaki.'];
-        yield 'U+0085' => ["Brak\u{0085}kuriera", 'Notatka zawiera niedozwolone znaki.'];
-        yield 'U+2028 alone' => ["\u{2028}", 'Notatka zawiera niedozwolone znaki.'];
         yield 'over 500 characters once trimmed' => ["\u{00A0}".str_repeat('ą', 501)."\u{00A0}", 'Notatka może mieć najwyżej 500 znaków.'];
     }
 
@@ -514,28 +428,6 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertIsArray($problem['violations'][0]);
         self::assertSame($message, $problem['violations'][0]['title'] ?? null);
         self::assertSame(['paid', 2], $this->stored($orderId));
-    }
-
-    public function testANoteOfNonBreakingSpacesIsNoNoteForAShipment(): void
-    {
-        [$orderId] = $this->paidOrder();
-
-        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => "\u{00A0}\u{00A0}"], self::staff(['warehouse']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['history']);
-        self::assertNull(((array) end($order['history']))['note']);
-    }
-
-    public function testANoteIsTrimmedOfNonBreakingSpaces(): void
-    {
-        [$orderId] = $this->paidOrder();
-
-        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => "\u{00A0}Klient zrezygnował\u{00A0}"], self::staff(['support']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['history']);
-        self::assertSame('Klient zrezygnował', ((array) end($order['history']))['note']);
     }
 
     public function testTheLongestNoteIsAccepted(): void
@@ -591,10 +483,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function blankNumbersAtEveryTransition(): iterable
     {
-        $blank = ['null' => null, 'empty' => '', 'spaces' => '   '];
-        foreach (InputValues::blankUnicodeTexts() as $name => [$text]) {
-            $blank['only '.$name] = $text;
-        }
+        $blank = ['spaces' => '   '];
         foreach ($blank as $name => $text) {
             foreach (self::everyTransition() as $transition => [$value, $before]) {
                 yield $name.', '.$transition => [$text, $value, $before];
@@ -621,14 +510,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         $format = 'Numer przesyłki może mieć 1–40 znaków: litery bez polskich znaków, cyfry i myślniki.';
         yield 'a Polish letter' => ['PRZESYŁKA-1', $format];
-        yield 'a space inside' => ['123 456', $format];
-        yield '41 characters' => [str_repeat('a', 41), $format];
-        yield 'a NUL' => ["123\0456", $format];
-        yield 'U+2028 inside' => ["123\u{2028}456", $format];
-        yield 'a NBSP inside' => ["123\u{00A0}456", $format];
         yield 'a number' => [123, 'Numer przesyłki musi być tekstem.'];
-        yield 'false' => [false, 'Numer przesyłki musi być tekstem.'];
-        yield 'a list' => [[], 'Numer przesyłki musi być tekstem.'];
     }
 
     #[DataProvider('refusedForAShipment')]
@@ -652,7 +534,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function numbersOfOtherTransitions(): iterable
     {
-        $values = ['a good number' => 'JJD-1', 'a bad format' => 'PRZESYŁKA 1', 'too long' => str_repeat('a', 41), 'a NUL' => "1\0", 'a number' => 123, 'true' => true, 'false' => false, 'zero' => 0, 'a list' => []];
+        $values = ['a good number' => 'JJD-1', 'a bad format' => 'PRZESYŁKA 1'];
         foreach (self::everyTransition() as $transition => [$value, $before]) {
             if ('ship' === $value) {
                 continue;

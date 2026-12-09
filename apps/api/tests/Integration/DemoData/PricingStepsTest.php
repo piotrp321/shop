@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
-use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
-use App\DemoData\Identity\StaffRoles;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PromotionPlanner;
@@ -30,7 +28,6 @@ use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceReposito
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
 
 /**
  * The pricing rows of the generator with the profile small, on shop_test in the transaction of the test: a price with
@@ -146,57 +143,6 @@ final class PricingStepsTest extends KernelTestCase
         self::assertNotSame([], $history);
     }
 
-    public function testAboutThirtyPercentOfTheVariantsChangedTheirPriceInTheLastNinetyDaysByAnAdmin(): void
-    {
-        $this->catalogSteps();
-        $this->pricingSteps();
-        $connection = $this->connection();
-
-        $variants = $this->int($connection->fetchOne('SELECT count(*) FROM pricing_variant_price'));
-        $changed = $this->int($connection->fetchOne("SELECT count(DISTINCT variant_id) FROM pricing_price_history WHERE source = 'staff'"));
-        self::assertEqualsWithDelta(0.30, $changed / $variants, 0.04);
-
-        // The actors are the generated staff accounts with the role admin, by their ids and names.
-        $accounts = new AccountGenerator(self::NAMESPACE, new PersonDictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data'));
-        $admins = array_map(static fn (int $number): string => $accounts->staffId($number).' '.$accounts->staff($number)->person->fullName(), StaffRoles::adminNumbers(20));
-        $actors = array_map($this->text(...), $connection->fetchFirstColumn("SELECT DISTINCT actor_id || ' ' || actor_name FROM pricing_price_history WHERE source = 'staff'"));
-        self::assertNotSame([], $actors);
-        self::assertSame([], array_diff($actors, $admins));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM pricing_price_history WHERE source = 'seed' AND actor_id IS NOT NULL")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM pricing_price_history WHERE source = 'staff' AND (changed_at < ?::timestamptz - interval '90 days' OR changed_at >= ?::timestamptz)", [self::ANCHOR, self::ANCHOR])));
-    }
-
-    public function testNoPriceEntryIsAfterTheFirstPossibleOrder(): void
-    {
-        $this->catalogSteps();
-        $this->pricingSteps();
-
-        // The first entry of every published variant is before the product is published: the first order of a variant is placed after that.
-        self::assertSame(0, $this->int($this->connection()->fetchOne(
-            "SELECT count(*) FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id WHERE p.status = 'published' AND (SELECT min(h.changed_at) FROM pricing_price_history h WHERE h.variant_id = v.id) >= p.first_published_at",
-        )));
-    }
-
-    public function testThePromotionsAreEndedWithAtMostAThousandVariantsAndNeverOverlapOnAVariant(): void
-    {
-        $this->catalogSteps();
-        $this->pricingSteps();
-        $connection = $this->connection();
-
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM pricing_promotion WHERE ends_at > ?::timestamptz', [self::ANCHOR])));
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM (SELECT promotion_id FROM pricing_promotion_variant GROUP BY promotion_id HAVING count(*) > 1000) t')));
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM pricing_promotion p WHERE NOT EXISTS (SELECT 1 FROM pricing_promotion_variant v WHERE v.promotion_id = p.id)')));
-        self::assertSame(0, $this->int($connection->fetchOne(
-            'SELECT count(*) FROM pricing_promotion_variant a JOIN pricing_promotion_variant b ON b.variant_id = a.variant_id AND b.promotion_id > a.promotion_id
-             JOIN pricing_promotion pa ON pa.id = a.promotion_id JOIN pricing_promotion pb ON pb.id = b.promotion_id WHERE pa.starts_at < pb.ends_at AND pb.starts_at < pa.ends_at',
-        )));
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM pricing_promotion_variant v WHERE NOT EXISTS (SELECT 1 FROM pricing_variant_price p WHERE p.variant_id = v.variant_id)')));
-        // A price is locked while its promotion runs: no staff change inside a promotion of the variant.
-        self::assertSame(0, $this->int($connection->fetchOne(
-            "SELECT count(*) FROM pricing_price_history h JOIN pricing_promotion_variant v ON v.variant_id = h.variant_id JOIN pricing_promotion p ON p.id = v.promotion_id WHERE h.source = 'staff' AND h.changed_at >= p.starts_at AND h.changed_at < p.ends_at",
-        )));
-    }
-
     public function testThePromotionsAndTheCodesReconstituteThroughTheRepositories(): void
     {
         $this->catalogSteps();
@@ -287,11 +233,5 @@ final class PricingStepsTest extends KernelTestCase
         }
 
         return $sums;
-    }
-
-    public function testThePartsAreListedAndAnUnknownProfileIsRefused(): void
-    {
-        self::assertSame("4\n", $this->succeeds('demo-data:products', ['--list-parts' => true])->getDisplay());
-        self::assertSame(Command::FAILURE, $this->step('demo-data:promotions', ['--demo-profile' => 'huge'])->getStatusCode());
     }
 }

@@ -31,6 +31,14 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
         );
     }
 
+    public function page(?WarehouseId $after, int $limit): array
+    {
+        $sql = 'SELECT '.self::COLUMNS.' FROM inventory_warehouse '.(null === $after ? '' : 'WHERE id > :after ').'ORDER BY id LIMIT :limit';
+        $params = null === $after ? ['limit' => $limit] : ['after' => $after->toString(), 'limit' => $limit];
+
+        return array_map(self::fromRow(...), $this->connection->fetchAllAssociative($sql, $params));
+    }
+
     public function find(WarehouseId $id): ?WarehouseSummary
     {
         $row = $this->connection->fetchAssociative('SELECT '.self::COLUMNS.' FROM inventory_warehouse WHERE id = :id', ['id' => $id->toString()]);
@@ -54,6 +62,27 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
 
             return new VariantWarehouseStock(new WarehouseRef($row['id'], $row['code'], $row['name']), $row['physical']);
         }, $rows);
+    }
+
+    /**
+     * One read by the primary key of the rows (variant_id first).
+     */
+    public function unitsOf(array $variantIds): array
+    {
+        if ([] === $variantIds) {
+            return [];
+        }
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT variant_id, warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}'],
+        );
+        $units = [];
+        foreach ($rows as $row) {
+            \assert(\is_string($row['variant_id']) && \is_string($row['warehouse_id']) && \is_int($row['physical']));
+            $units[$row['variant_id']][$row['warehouse_id']] = $row['physical'];
+        }
+
+        return $units;
     }
 
     /**

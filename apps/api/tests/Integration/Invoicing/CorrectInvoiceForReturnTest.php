@@ -7,57 +7,22 @@ namespace App\Tests\Integration\Invoicing;
 use App\Invoicing\Application\Command\CorrectInvoiceBuyer;
 use App\Invoicing\Application\Command\CorrectInvoiceForReturn;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
-use App\Invoicing\Domain\InvoiceIssued;
-use App\Invoicing\Domain\InvoiceKind;
-use App\Invoicing\Domain\InvoiceNumber;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\Connection;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * The correction of a return through command.bus on shop_test, rolled back after each test (F9): the returned pieces
  * registered by Ordering's own command, then a KOR of the current invoice with the reason, the returned lines, the sum
- * minus the refund to the grosz and the VAT by rate after D7; the rules of the documents of an order with the return
- * before the shipment, a repeat and the invoice after a correction of its buyer.
+ * minus the refund to the grosz and the VAT by rate after D7; the rules of the documents of an order with the invoice
+ * after a correction of its buyer. The return before the shipment and a repeat: CorrectInvoiceOnReturnFlowTest and
+ * InvoiceNumberingConcurrencyTest.
  */
 final class CorrectInvoiceForReturnTest extends KernelTestCase
 {
     private const array LINES = [['quantity' => 2, 'unitGross' => 12_300, 'rateBp' => 2_300, 'discount' => 500], ['quantity' => 1, 'unitGross' => 2_100, 'rateBp' => 500]];
     private const array DELIVERY = [['rateBp' => 2_300, 'gross' => 1_500], ['rateBp' => 500, 'gross' => 499]];
-
-    public function testAPartialReturnGivesACorrectionOfTheReturnedPiecesEqualToMinusTheRefund(): void
-    {
-        $connection = $this->connection();
-        $orderId = InvoicingFixture::shippedOrder($connection, self::LINES, self::DELIVERY);
-        $this->dispatch(new IssueInvoiceForOrder($orderId));
-        $this->dispatch(InvoicingFixture::returnOf($connection, $orderId, [0 => 1]));
-
-        $this->dispatch(new CorrectInvoiceForReturn($orderId));
-
-        [$invoice, $correction] = InvoicingFixture::invoices($connection, $orderId);
-        $series = InvoiceNumber::seriesOf(InvoiceKind::Correction, new \DateTimeImmutable());
-        self::assertSame('KOR', $correction['kind']);
-        self::assertSame('return', $correction['correction_kind']);
-        self::assertSame('Zwrot towaru', $correction['correction_reason']);
-        self::assertSame($series, $correction['series']);
-        self::assertIsInt($correction['sequence']);
-        self::assertSame(InvoiceNumber::of($series, $correction['sequence'])->toString(), $correction['number']);
-        self::assertSame($invoice['id'], $correction['corrected_invoice_id']);
-        self::assertSame($invoice['buyer'], $correction['buyer']);
-        self::assertSame($invoice['sale_date'], $correction['sale_date']);
-        // One of two pieces of 24 100 after the code: 12 050; the delivery stays, as not everything came back.
-        self::assertEquals([['name' => 'Produkt 1, Standard', 'quantity' => -1, 'unitGross' => 12_300, 'rateBp' => 2_300, 'discount' => -250, 'gross' => -12_050]], $correction['lines']);
-        // 23 %: 25 600 (VAT 4 787) before, 13 550 (VAT 2 534) after.
-        self::assertEquals([['rateBp' => 2_300, 'gross' => -12_050, 'net' => -9_797, 'vat' => -2_253]], $correction['rates']);
-        self::assertSame([-12_050, -9_797, -2_253], [$correction['total_gross'], $correction['total_net'], $correction['total_vat']]);
-        self::assertSame(-$this->refund($orderId), $correction['total_gross']);
-        self::assertSame('waiting', $correction['ksef_status'], 'the invoice has no KSeF number yet');
-        self::assertSame(2, $connection->fetchOne('SELECT version FROM invoicing_invoice WHERE id = ?', [$invoice['id']]));
-        self::assertSame(2, $this->issuedEvents($orderId));
-    }
 
     public function testAFullReturnCorrectsEveryLineWithTheDeliveryDownToZero(): void
     {
@@ -79,49 +44,6 @@ final class CorrectInvoiceForReturnTest extends KernelTestCase
         self::assertSame(OrderingFixture::count($connection, 'SELECT total_gross FROM ordering_order WHERE id = ?', [$orderId]), $this->refund($orderId));
     }
 
-    /**
-     * @return iterable<string, array{bool}>
-     */
-    public static function eventOrders(): iterable
-    {
-        yield 'the shipment handled first' => [true];
-        yield 'the return handled before the shipment' => [false];
-    }
-
-    #[DataProvider('eventOrders')]
-    public function testBothOrdersOfTheEventsGiveOneInvoiceAndOneCorrection(bool $shipmentFirst): void
-    {
-        $connection = $this->connection();
-        $orderId = InvoicingFixture::shippedOrder($connection, self::LINES, self::DELIVERY);
-        $this->dispatch(InvoicingFixture::returnOf($connection, $orderId, [1 => 1]));
-
-        $commands = [new IssueInvoiceForOrder($orderId), new CorrectInvoiceForReturn($orderId)];
-        foreach ($shipmentFirst ? $commands : array_reverse($commands) as $command) {
-            $this->dispatch($command);
-        }
-
-        $documents = InvoicingFixture::invoices($connection, $orderId);
-        self::assertSame(['VAT', 'KOR'], array_column($documents, 'kind'));
-        self::assertSame(OrderingFixture::count($connection, 'SELECT total_gross FROM ordering_order WHERE id = ?', [$orderId]), $documents[0]['total_gross']);
-        self::assertSame($documents[0]['id'], $documents[1]['corrected_invoice_id']);
-        self::assertSame(-2_100, $documents[1]['total_gross']);
-        self::assertSame(-$this->refund($orderId), $documents[1]['total_gross']);
-        self::assertSame(2, $this->issuedEvents($orderId));
-    }
-
-    public function testARepeatCorrectsNothingMore(): void
-    {
-        $connection = $this->connection();
-        $orderId = InvoicingFixture::shippedOrder($connection);
-        $this->dispatch(InvoicingFixture::returnOf($connection, $orderId));
-
-        $this->dispatch(new CorrectInvoiceForReturn($orderId));
-        $this->dispatch(new CorrectInvoiceForReturn(strtoupper($orderId)));
-
-        self::assertSame(['VAT', 'KOR'], array_column(InvoicingFixture::invoices($connection, $orderId), 'kind'));
-        self::assertSame(2, $this->issuedEvents($orderId));
-    }
-
     public function testAnOrderNotReturnedOrUnknownGetsNothing(): void
     {
         $connection = $this->connection();
@@ -132,21 +54,6 @@ final class CorrectInvoiceForReturnTest extends KernelTestCase
         $this->dispatch(new CorrectInvoiceForReturn('not-a-uuid'));
 
         self::assertSame([], InvoicingFixture::invoices($connection, $orderId));
-    }
-
-    public function testAnOrderWithRemovedPersonalDataGetsItsCorrectionWithoutABuyerOrEmail(): void
-    {
-        $connection = $this->connection();
-        $orderId = InvoicingFixture::shippedOrder($connection, personalDataRemoved: true);
-        $this->dispatch(InvoicingFixture::returnOf($connection, $orderId));
-
-        $this->dispatch(new CorrectInvoiceForReturn($orderId));
-
-        $correction = InvoicingFixture::invoices($connection, $orderId)[1];
-        self::assertIsArray($correction['buyer']);
-        self::assertSame('removed', $correction['buyer']['type'] ?? null);
-        self::assertTrue($correction['personal_data_removed']);
-        self::assertNull($correction['buyer_email']);
     }
 
     public function testTheCorrectionGoesToTheBuyerOfTheLastCorrectionOfTheData(): void
@@ -197,25 +104,6 @@ final class CorrectInvoiceForReturnTest extends KernelTestCase
         $bus = self::getContainer()->get('command.bus');
         \assert($bus instanceof MessageBusInterface);
         $bus->dispatch($command);
-    }
-
-    /**
-     * The documents InvoiceIssued of the order announced in the outbox (in memory in the test kernel); each event is
-     * stored there once for `events` and once for `notifications`.
-     */
-    private function issuedEvents(string $orderId): int
-    {
-        $outbox = self::getContainer()->get('messenger.transport.outbox');
-        \assert($outbox instanceof InMemoryTransport);
-        $ids = [];
-        foreach ($outbox->getSent() as $envelope) {
-            $event = $envelope->getMessage();
-            if ($event instanceof InvoiceIssued && $event->orderId === $orderId) {
-                $ids[$event->invoiceId] = true;
-            }
-        }
-
-        return \count($ids);
     }
 
     private function connection(): Connection

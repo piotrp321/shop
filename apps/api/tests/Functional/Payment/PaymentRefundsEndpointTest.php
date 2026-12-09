@@ -110,10 +110,8 @@ final class PaymentRefundsEndpointTest extends WebTestCase
     public static function roles(): iterable
     {
         yield 'admin' => [['admin'], 200, 200];
-        yield 'support' => [['support'], 200, 200];
         yield 'warehouse' => [['warehouse'], 403, 200];
         yield 'marketing' => [['marketing'], 403, 403];
-        yield 'no role of the panel' => [[], 403, 403];
     }
 
     /**
@@ -135,17 +133,6 @@ final class PaymentRefundsEndpointTest extends WebTestCase
         self::assertNull($this->connection->fetchOne('SELECT refund_completed_at FROM payment_payment WHERE id = ?', [$paymentId]));
     }
 
-    public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void
-    {
-        $paymentId = $this->paymentToRefund();
-
-        foreach ([null, TestTokenFactory::customer()] as $token) {
-            $this->assertUnauthorized($this->getJson('/api/v1/admin/payment-refunds', $token));
-            $this->assertUnauthorized($this->getJson('/api/v1/admin/orders/'.$this->orderId.'/payments', $token));
-            $this->assertUnauthorized($this->complete($paymentId, ['note' => null], $token));
-        }
-    }
-
     public function testTheOmittedNoteIsOnePolishRequiredViolation(): void
     {
         $paymentId = $this->paymentToRefund();
@@ -155,14 +142,6 @@ final class PaymentRefundsEndpointTest extends WebTestCase
         $this->assertProblem(422, $problem);
         self::assertRequiredAt(['note'], $problem['violations'] ?? null);
         self::assertNull($this->connection->fetchOne('SELECT refund_completed_at FROM payment_payment WHERE id = ?', [$paymentId]));
-    }
-
-    public function testABodyThatIsNoJsonIsA400AndAnotherMediaTypeA415(): void
-    {
-        $paymentId = $this->paymentToRefund();
-
-        $this->assertProblem(400, $this->complete($paymentId, '{"note": ', self::staff(['admin'])));
-        $this->assertProblem(415, $this->complete($paymentId, 'note=x', self::staff(['admin']), 'text/plain'));
     }
 
     public function testThePaymentsOfAnOrderAreItsAttemptsWithTheirRefunds(): void

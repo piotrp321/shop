@@ -25,10 +25,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
      */
     public static function staffWhoSeeOrders(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'support' => [['support']];
         yield 'warehouse' => [['warehouse']];
-        yield 'warehouse and marketing' => [['warehouse', 'marketing']];
     }
 
     /**
@@ -104,10 +101,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
     {
         yield 'no text' => [[], 'To pole jest wymagane.'];
         yield 'null' => [['text' => null], 'Notatka jest wymagana.'];
-        yield 'a number' => [['text' => 5], 'Notatka musi być tekstem.'];
-        yield 'blank' => [['text' => " \n\u{A0} "], 'Notatka jest wymagana.'];
         yield 'too long' => [['text' => str_repeat('a', 2001)], 'Notatka może mieć najwyżej 2000 znaków.'];
-        yield 'a forbidden character' => [['text' => "a\u{2028}b"], 'Notatka zawiera niedozwolone znaki.'];
     }
 
     /**

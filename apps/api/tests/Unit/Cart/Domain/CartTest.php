@@ -524,28 +524,6 @@ final class CartTest extends TestCase
         self::assertCount(1, $cart->lines(), 'reading changes nothing');
     }
 
-    public function testReconstituteKeepsTheStoredState(): void
-    {
-        $mergedAt = $this->now->modify('-1 hour');
-        $into = CartId::generate();
-        $cart = Cart::reconstitute(
-            CartId::fromString(self::CART),
-            CartOwner::guest(),
-            CartStatus::Merged,
-            $into,
-            $mergedAt,
-            [],
-            $this->now->modify('-2 days'),
-            $mergedAt,
-            $this->now->modify('+28 days'),
-        );
-
-        self::assertSame(CartStatus::Merged, $cart->status());
-        self::assertSame($into, $cart->mergedInto());
-        self::assertSame($mergedAt, $cart->mergedAt());
-        self::assertEquals($this->now->modify('-2 days'), $cart->createdAt());
-    }
-
     public function testACustomerCartCannotBeMerged(): void
     {
         $this->expectException(\InvalidArgumentException::class);

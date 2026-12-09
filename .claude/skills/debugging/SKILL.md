@@ -27,11 +27,11 @@ jednego czynnika.
 - **Wolno.** SPX i zapytania: skill `perf`.
 - **CI czerwone.** `.github/scripts/ci-wait.sh <sha>` wypisuje czerwone joby, log: `gh run view <run> --log-failed`.
   Kod 3 skryptu to brak przebiegu, zwykle konflikt PR z bazą. Zakres liczy `scope.sh`, więc część jobów bywa celowo
-  pominięta. Czerwony `e2e shard 4` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
+  pominięta. Czerwony `e2e shard 2` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
   „ci-after-e2e: failed: …”). Czerwony kandydat `promote/*` naprawia się przez PR do `develop` i nowego kandydata
   (`docs/features/ci/spec.md`). Test zielony po ponowieniu to zgłoszenie `flaky`, nie nieszkodliwość.
-- **Serwer demo.** Wdrożona jest gałąź `deploy`, nie `main` (`git log -1 origin/deploy`). Potem
-  `make -C infra/k8s status HOST=…` i `failed HOST=…`. Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
+- **Serwer demo.** Wdrożoną rewizję podaje `release` z `https://api.<domena>/health`. Potem
+  `make -C infra/k8s status HOST=…`, `kubectl -n shop get pods` i ekran „Stan systemu” panelu (`failed`). Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
   Błędy: Sentry, środowisko `demo` (trace'y domyślnie wyłączone: `sentry.tracesSampleRate` w
   `infra/k8s/environments/prod/values.yaml`; zdarzenie ma tag `correlation_id`, 4xx tam nie trafiają). Dostęp do Sentry
   i Grafany ma właściciel: poproś go o dane. Alerty: runbook `infra/k8s/README.md`, 7. i 9.
@@ -63,8 +63,7 @@ jednego czynnika.
   pusty `role=alert` Next.js (`e2e/CLAUDE.md`).
 - **`all predefined address pools have been fully subnetted`:** za dużo stosów na hoście wyczerpało pule sieci Dockera.
   Zgłoś bloker, nie sprzątaj cudzych sieci.
-- **Serwer:** `kubectl logs` ma tylko koniec logu (rotacja), całość w Grafana Cloud. `OrderExpiryMissing` i
-  `RateLimitsOff` po pierwszym wdrożeniu reguły to nie awaria (runbook, 9., krok 8).
+- **Serwer:** `kubectl logs` ma tylko koniec logu (rotacja), całość w Grafana Cloud.
 
 ## Izolowanie testu
 
@@ -72,7 +71,7 @@ jednego czynnika.
   `demo-data`, `demo-data-orders`, `functional`); jednostkowe `make -C apps/api test-unit PHPUNIT_ARGS='--filter …'`.
 - Sklep i panel nie przyjmują filtra pliku (`make -C apps/store test`, `apps/admin test`); sklep bez integracyjnych:
   `test-unit`.
-- E2E: część CI odtwarza `STORE_MODE=production make e2e E2E_SHARD=<i>/4 E2E_SHARD_WEIGHTS=<wagi>`, wagi z kroku
+- E2E: część CI odtwarza `STORE_MODE=production make e2e E2E_SHARD=<i>/2 E2E_SHARD_WEIGHTS=<wagi>`, wagi z kroku
   `make e2e` w `.github/workflows/ci.yml`; bez nich lokalna część ma inne pliki. Pojedynczy przypadek: `make e2e-agent`
   z `E2E_ARGS`. Test zielony sam, czerwony w zestawie, zależy od stanu innego pliku (`e2e/CLAUDE.md`, „CI”).
 
@@ -80,5 +79,5 @@ jednego czynnika.
 
 - Nie osłabiaj, nie pomijaj ani nie usuwaj testu, żeby przeszedł; ponowienie nie jest naprawą.
 - Nie usuwaj zasobów Dockera spoza swojego projektu Compose (`prune`, `docker rm`, `docker network rm`), także zatrzymanych.
-- Operacje na serwerze: tylko według `infra/k8s/CLAUDE.md`, „Cele Makefile”.
+- Operacje na serwerze: według `infra/k8s/CLAUDE.md`, „Serwer”.
 - Nie wypisuj tokenów, haseł ani wartości z `.env.local` do raportu.

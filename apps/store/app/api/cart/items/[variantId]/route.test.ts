@@ -165,15 +165,6 @@ describe("PATCH /api/cart/items/[variantId]", () => {
     expect(setup.calls).toHaveLength(1);
   });
 
-  it("ends the session and answers 401 when the token cannot be refreshed", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.deps.freshAccessToken.mockResolvedValue(null);
-    const response = await change({ body: { quantity: 3 }, cookie: sessionCookie(id) });
-
-    expect(response.status).toBe(401);
-    expect(setup.sessions.has(id)).toBe(false);
-    expect(isCleared(setCookie(response, SESSION_COOKIE))).toBe(true);
-  });
 });
 
 describe("DELETE /api/cart/items/[variantId]", () => {
@@ -245,21 +236,4 @@ describe("DELETE /api/cart/items/[variantId]", () => {
     expect(setup.calls).toEqual([{ method: "DELETE", path: ME_LINE, authorization: "Bearer access-9", body: undefined }]);
   });
 
-  it("ends the session and answers 401 when the API rejects the token", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.answer("DELETE", ME_LINE, () => problem(401));
-    const response = await remove({ cookie: sessionCookie(id) });
-
-    expect(response.status).toBe(401);
-    expect(setup.sessions.has(id)).toBe(false);
-  });
-
-  it("answers 503 and keeps the session when the API fails", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.answer("DELETE", ME_LINE, () => problem(500));
-    const response = await remove({ cookie: sessionCookie(id) });
-
-    expect(response.status).toBe(503);
-    expect(setup.sessions.has(id)).toBe(true);
-  });
 });

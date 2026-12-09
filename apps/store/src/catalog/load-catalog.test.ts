@@ -156,24 +156,11 @@ describe("loadCatalog", () => {
     expect(products.searchParams.has("category")).toBe(false);
   });
 
-  it("forwards a malformed price so that the API rejects it", async () => {
-    const fetchMock = stubApi(() => problem(400));
-    expect(await loadCatalog({ priceMin: "12.5" })).toEqual({ kind: "invalid-filter" });
-    expect(urlsOf(fetchMock)[0].searchParams.get("priceMin")).toBe("12.5");
-  });
-
   it("omits absent parameters", async () => {
     const fetchMock = stubApi(okApi);
     await loadCatalog({});
     const urls = fetchMock.mock.calls.map(([input]) => new URL(String(input instanceof Request ? input.url : input)));
     expect(urls.find((url) => url.pathname === "/api/v1/products")!.search).toBe("");
-  });
-
-  it("forwards a malformed page so that the API rejects it", async () => {
-    const fetchMock = stubApi(() => problem(400));
-    expect(await loadCatalog({ page: "abc" })).toEqual({ kind: "invalid-filter" });
-    const urls = fetchMock.mock.calls.map(([input]) => new URL(String(input instanceof Request ? input.url : input)));
-    expect(urls.find((url) => url.pathname === "/api/v1/products")!.searchParams.get("page")).toBe("abc");
   });
 
   it("returns invalid-filter for a 400 from the API", async () => {

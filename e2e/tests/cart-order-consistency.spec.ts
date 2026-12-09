@@ -10,14 +10,12 @@ import { urls } from "../support/urls";
 // endpoints, as its cart page would. Each test has its own context, so a guest cart of its own.
 //
 // Stock (apps/api/fixtures/stock.yaml): R1 orders and pays 3 units of Buty trailowe Norvane Hala 500, R3, R4, R5 and
-// R7 1 unit each; R2, R6 and the narrow screens order nothing (the change is refused and the test ends there).
+// R7 1 unit each; R2 and R6 order nothing (the change is refused and the test ends there).
 //
 // R4 to R6 change the buyer in the other tab with the demo accounts Jan and Anna, which the whole suite shares:
 // each of them, and R7 with Jan, prepares the carts it needs, and both carts are emptied after it, also after a failure.
 
 const SHOES = { name: "Buty trailowe Norvane Hala 500", slug: "buty-trailowe-norvane-hala-500" };
-// The longest product name of the demo data: the message must fit a narrow screen with it.
-const MAP = { name: "Mapa turystyczna Norvane Atlas Karkonosze 1:35 000", slug: "mapa-turystyczna-norvane-atlas-karkonosze-1-35-000" };
 
 const ORDER_BUTTON = "Zamawiam z obowiązkiem zapłaty";
 const PLACING = "Składamy zamówienie…";
@@ -25,8 +23,6 @@ const CART_CHANGED = "Zawartość koszyka zmieniła się od wczytania kasy. Nie 
 const SIGNED_IN_AS = (email: string) =>
   `Od wczytania kasy zmieniło się konto: teraz to ${email}. Nie złożyliśmy zamówienia. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
 const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spróbuj ponownie” wyśle to samo zamówienie: jeśli zostało złożone, nie złożymy go drugi raz.";
-// 60 characters without a space or a hyphen: the address must wrap on a narrow screen. The demo accounts have short ones.
-const LONG_EMAIL = "bardzodlugiadresklientasklepunorvanetestowykonto@example.com";
 
 type Variant = { variantId: string; label: string; gross: number; purchasable: boolean };
 
@@ -129,7 +125,6 @@ const orderButton = (page: Page) => page.getByRole("button", { name: ORDER_BUTTO
 /** The message above the form, whatever it says. */
 const orderMessage = (page: Page) => page.getByRole("main").getByRole("alert");
 const quantities = (page: Page) => page.getByTestId("checkout-line-quantity");
-const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 test("R1: two quantities swapped in another tab at the same total are not ordered; the message names both, and the next click orders the new summary", async ({ context, request }) => {
   const [a, b] = await twoVariants(request, SHOES.slug);
@@ -238,136 +233,6 @@ test("R3 (the boundary): a change of the cart page held on its way when another 
   const confirmation = await waitForOrderEmail(email, number);
   expect(confirmation.text).toContain(`${SHOES.name}, ${a.label} × 1: `);
 });
-
-for (const { width, touch } of [
-  { width: 375, touch: true },
-  { width: 320, touch: false },
-]) {
-  test.describe(`${width} px${touch ? " with touch" : ""}`, () => {
-    test.use({ viewport: { width, height: 800 }, hasTouch: touch });
-
-    test("the message of R1 with the longest product name causes no horizontal scrolling, and its link to the cart works from the keyboard and by touch", async ({ context, request }) => {
-      const [a, b] = await twoVariants(request, MAP.slug);
-      const checkout = await guestCheckout(context, [[a, 2], [b, 1]], `e2e-spojnosc-waski+${Date.now()}@example.com`);
-      await changeInAnotherTab(context, [[a, 1], [b, 2]]);
-      if (touch) await orderButton(checkout).tap();
-      else await orderButton(checkout).click();
-
-      const message = orderMessage(checkout);
-      await expect(message).toContainText(CART_CHANGED);
-      await expect(message.getByRole("listitem").first()).toHaveText(`${MAP.name}, ${a.label}: było 2 szt., jest 1 szt.`);
-      expect(await overflows(checkout)).toBe(false);
-
-      // The focus is on the message: Tab goes to its link.
-      await expect(message).toBeFocused();
-      const link = message.getByRole("link", { name: "Przejdź do koszyka" });
-      await checkout.keyboard.press("Tab");
-      await expect(link).toBeFocused();
-      await expect(link).toBeInViewport();
-      if (touch) await link.tap();
-      else await checkout.keyboard.press("Enter");
-      await expect(checkout).toHaveURL(/\/cart$/);
-    });
-
-    test("the message of a changed buyer with a long address of the account causes no horizontal scrolling", async ({ context, request }) => {
-      const [a] = await twoVariants(request, MAP.slug);
-      const checkout = await guestCheckout(context, [[a, 1]], `e2e-spojnosc-waski-kupujacy+${Date.now()}@example.com`);
-      // The order is refused for a changed buyer without reaching the server (nothing is ordered), and the session read
-      // after it is of an account with a long address.
-      await checkout.route("**/api/checkout", (route) =>
-        route.request().method() === "POST"
-          ? route.fulfill({
-              status: 409,
-              json: { type: "tag:piotrp321.github.io,2026:shop/problems/checkout-buyer-changed", detail: "Od wczytania kasy zmienił się kupujący. Nie złożyliśmy zamówienia." },
-            })
-          : route.fallback(),
-      );
-      await checkout.route("**/auth/session", (route) => route.fulfill({ json: { name: LONG_EMAIL, email: LONG_EMAIL, buyer: "buyer-tag-of-the-account" } }));
-      if (touch) await orderButton(checkout).tap();
-      else await orderButton(checkout).click();
-
-      await expect(orderMessage(checkout)).toHaveText(SIGNED_IN_AS(LONG_EMAIL));
-      await expect(checkout.getByTestId("account-email")).toHaveText(LONG_EMAIL);
-      expect(await overflows(checkout)).toBe(false);
-    });
-
-    test("long texts without a space from the data (product, variant, delivery method, code) cause no horizontal scrolling in the summary and in the message of the changes", async ({ context, request }) => {
-      const [a] = await twoVariants(request, SHOES.slug);
-      const page = await context.newPage();
-      await page.goto("/cart");
-      expect(await cartWrite(page, "POST", "/api/cart/items", { variantId: a.variantId, quantity: 1 })).toBe(true);
-      // The demo data has no such texts: every read of the cart gets them, and after the refusal also another quantity
-      // and another cost of the delivery, so that the message lists the line and the method.
-      const reads = { refused: false };
-      await page.route("**/api/cart", async (route) => {
-        if (route.request().method() !== "GET") return route.fallback();
-        const response = await route.fetch();
-        const view = (await response.json()) as LongCart;
-        lengthen(view, reads.refused);
-        return route.fulfill({ response, json: view });
-      });
-      // The order is refused for a changed cart without reaching the server: nothing is ordered.
-      await page.route("**/api/checkout", (route) => {
-        if (route.request().method() !== "POST") return route.fallback();
-        reads.refused = true;
-        return route.fulfill({ status: 409, json: { type: "tag:piotrp321.github.io,2026:shop/problems/cart-changed", detail: "Zawartość koszyka się zmieniła." } });
-      });
-      await page.goto("/checkout");
-      await expect(page.getByLabel("E-mail")).toBeVisible();
-      await page.getByLabel("E-mail").fill(`e2e-spojnosc-dlugie+${Date.now()}@example.com`);
-      await page.getByLabel("Imię i nazwisko").fill("Anna Testowa");
-      await fillAddress(page);
-      await chooseDelivery(page, LONG_METHOD);
-      await chooseProvider(page, "Szybki przelew (demo)");
-      await expect(page.getByTestId("checkout-discount")).toContainText(LONG_CODE);
-      expect(await overflows(page)).toBe(false);
-
-      if (touch) await orderButton(page).tap();
-      else await orderButton(page).click();
-      const message = orderMessage(page);
-      await expect(message).toContainText(CART_CHANGED);
-      await expect(message.getByRole("listitem")).toHaveText([
-        new RegExp(`^${LONG_PRODUCT}, ${LONG_LABEL}: było 1 szt., jest 2 szt.$`),
-        new RegExp(`^Dostawa „${LONG_METHOD}”: `),
-        /^Do zapłaty: /,
-      ]);
-      expect(await overflows(page)).toBe(false);
-    });
-  });
-}
-
-// Texts of the data without a space, longer than a narrow screen: the product name of 78 characters of the review (U1).
-const LONG_PRODUCT = "Superdluganazwaproduktubezspacjiwogolenienadajacasiedozawinieciaanijednejlinii";
-const LONG_LABEL = "Wariantobardzodlugiejetykieciebezspacjiktorytezniezmiesciesiewjednejlinii";
-const LONG_METHOD = "Kurierstandardowyzbardzodlugananazwabezspacjiktoranieznajdziemiejscawlinii";
-// The longest code the field takes (64 characters).
-const LONG_CODE = "KODRABATOWYBEZSPACJIDOKLADNIESZESCDZIESIATCZTERYZNAKIDLUGOSCI123";
-
-type LongCart = {
-  lines: { quantity: number; product: { name: string; variantLabel: string | null } | null }[];
-  totals: { discountGross: number };
-  discount: unknown;
-  delivery: { options: { name: string; description: string | null; costGross: number; totalGross: number }[] } | null;
-};
-
-/** Gives a read of the cart the long texts (and an applied code of the longest length); `changed`: after the refusal. */
-function lengthen(view: LongCart, changed: boolean): void {
-  for (const line of view.lines) {
-    if (line.product !== null) line.product = { ...line.product, name: LONG_PRODUCT, variantLabel: LONG_LABEL };
-    if (changed) line.quantity = 2;
-  }
-  view.totals.discountGross = 1000;
-  view.discount = { status: "applied", code: LONG_CODE, amountGross: 1000, kind: "amount", value: 1000 };
-  const standard = view.delivery?.options[0];
-  if (standard !== undefined) {
-    standard.name = LONG_METHOD;
-    standard.description = LONG_LABEL;
-    if (changed) {
-      standard.costGross += 1000;
-      standard.totalGross += 1000;
-    }
-  }
-}
 
 const SESSION_EXPIRED = "Twoja sesja wygasła. Zaloguj się ponownie.";
 

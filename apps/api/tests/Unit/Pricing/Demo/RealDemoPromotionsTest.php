@@ -32,7 +32,7 @@ final class RealDemoPromotionsTest extends TestCase
         'buty-szosowe-tarvik-asfalt-200',
         'elektrolity-w-tabletkach-lumora-nawodnienie-20',
     ];
-    /** The category whose price range e2e/tests/listing-filters.spec.ts checks, with its subcategories. */
+    /** The category that e2e/tests/listing-filters.spec.ts filters by colour and size, with its subcategories. */
     private const string E2E_CATEGORY = 'bieganie/buty';
 
     private DemoCatalog $catalog;

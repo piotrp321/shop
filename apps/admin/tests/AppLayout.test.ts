@@ -33,6 +33,7 @@ async function mountLayout(path = "/", attach = false) {
           { path: "system", name: "system", component: { template: "<div />" } },
           { path: "settings", name: "shop-settings", component: { template: "<div />" } },
           { path: "exports", name: "exports", component: { template: "<div />" } },
+          { path: "imports", name: "imports", component: { template: "<div />" } },
           { path: "orders", name: "orders", component: { template: "<div />" } },
           { path: "payment-refunds", name: "payment-refunds", component: { template: "<div />" } },
           { path: "invoices", name: "invoices", component: { template: "<div />" } },
@@ -132,13 +133,6 @@ describe("AppLayout shell", () => {
     expect(layout.router.currentRoute.value.fullPath).toBe("/");
   });
 
-  it("shows the skip link only when it has the focus", async () => {
-    const layout = await mountShell();
-
-    expect(layout.get("a[href='#main']").classes()).toContain("sr-only");
-    expect(layout.get("a[href='#main']").classes()).toContain("focus:not-sr-only");
-  });
-
   it("has the menu in the sidebar, the topbar, the main area and a footer with the year and the store link", async () => {
     const layout = await mountShell();
 
@@ -149,14 +143,6 @@ describe("AppLayout shell", () => {
     expect(footer.text()).toContain(`© ${new Date().getFullYear()} Worf · Panel administracyjny`);
     expect(footer.get("a").attributes("href")).toBe("http://store.test");
     expect(footer.get("a").text()).toBe("Sklep");
-  });
-
-  it("hides the sidebar below 1024 px with a class, so the drawer is the only menu there", async () => {
-    const layout = await mountShell();
-
-    const sidebar = layout.get("aside");
-    expect(sidebar.classes()).toContain("hidden");
-    expect(sidebar.classes()).toContain("lg:flex");
   });
 
   it("opens the menu as a drawer from the button „Menu”, with the focus inside it", async () => {

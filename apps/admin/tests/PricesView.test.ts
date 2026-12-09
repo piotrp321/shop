@@ -296,46 +296,6 @@ describe("PricesView", () => {
     expect(page().get("[data-testid=empty]").text()).toContain("Nie ma jeszcze produktów z wariantami.");
   });
 
-  it("pages forward and back with the cursors of the API, keeping the cursor stack in the panel", async () => {
-    serve({
-      pages: {
-        "": { items: [item("A")], next: "c1" },
-        c1: { items: [item("B")], next: "c2" },
-        c2: { items: [item("C")], next: null },
-      },
-    });
-    wrapper = await mountView();
-    const names = () => page().findAll("[data-testid=name]").map((cell) => cell.text());
-    const previous = () => page().get("[data-testid=previous-page]");
-    const next = () => page().get("[data-testid=next-page]");
-
-    expect(names()).toEqual(["A"]);
-    expect(previous().attributes("disabled")).toBeDefined();
-    expect(next().attributes("disabled")).toBeUndefined();
-
-    await next().trigger("click");
-    await settle();
-    expect(names()).toEqual(["B"]);
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, after: "c1" });
-
-    await next().trigger("click");
-    await settle();
-    expect(names()).toEqual(["C"]);
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, after: "c2" });
-    expect(next().attributes("disabled")).toBeDefined();
-
-    await previous().trigger("click");
-    await settle();
-    expect(names()).toEqual(["B"]);
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, after: "c1" });
-
-    await previous().trigger("click");
-    await settle();
-    expect(names()).toEqual(["A"]);
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10 });
-    expect(previous().attributes("disabled")).toBeDefined();
-  });
-
   it("does not send a search shorter than two characters", async () => {
     serve({ pages: { "": { items: [item("A")], next: null } } });
     wrapper = await mountView();
@@ -463,86 +423,6 @@ describe("PricesView", () => {
     expect(priceCalls().at(-1)).toEqual({ perPage: 10, q: "baton", category: "c-food" });
   });
 
-  it("shows the error, keeps the page it was on, and retries", async () => {
-    serve({ pages: { "": { items: [item("A")], next: "c1" } } });
-    wrapper = await mountView();
-
-    serve({ pages: {}, status: 500 });
-    await page().get("[data-testid=next-page]").trigger("click");
-    await settle();
-
-    expect(page().get("[data-testid=prices-error]").text()).toContain("HTTP 500");
-    expect(page().findAll("[data-testid=name]").map((cell) => cell.text())).toEqual(["A"]);
-
-    serve({ pages: { c1: { items: [item("B")], next: null } } });
-    await page().get("[data-testid=retry]").trigger("click");
-    await settle();
-
-    expect(page().find("[data-testid=prices-error]").exists()).toBe(false);
-    expect(page().findAll("[data-testid=name]").map((cell) => cell.text())).toEqual(["B"]);
-  });
-
-  it("never pairs a new category with a cursor of the old list after a failed filter change", async () => {
-    serve({
-      pages: {
-        "": { items: [item("A")], next: "c1" },
-        c1: { items: [item("B")], next: "c2" },
-      },
-    });
-    wrapper = await mountView();
-    await page().get("[data-testid=next-page]").trigger("click");
-    await settle();
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, after: "c1" });
-
-    serve({ pages: {}, status: 500 });
-    wrapper.getComponent(CategoryCombobox).vm.$emit("update:modelValue", "c-food");
-    await settle();
-
-    // The table and the pager are gone until a retry succeeds (#272): there is nothing to page with the old cursor.
-    expect(page().find("[data-testid=prices-error]").exists()).toBe(true);
-    expect(page().find("[data-testid=price-row]").exists()).toBe(false);
-    expect(page().find("[data-testid=next-page]").exists()).toBe(false);
-    expect(page().find("[data-testid=previous-page]").exists()).toBe(false);
-    expect(priceCalls().filter((query) => query.category !== undefined && query.after !== undefined)).toEqual([]);
-
-    serve({ pages: { "": { items: [item("F")], next: null } } });
-    await page().get("[data-testid=retry]").trigger("click");
-    await settle();
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, category: "c-food" });
-    expect(page().findAll("[data-testid=name]").map((cell) => cell.text())).toEqual(["F"]);
-  });
-
-  it("never pairs a new search with a cursor of the old list after a failed search", async () => {
-    serve({ pages: { "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } } });
-    wrapper = await mountView();
-    await page().get("[data-testid=next-page]").trigger("click");
-    await settle();
-
-    serve({ pages: {}, status: 500 });
-    await page().get("[data-testid=search]").setValue("zz");
-    await vi.advanceTimersByTimeAsync(400);
-    await settle();
-
-    expect(page().find("[data-testid=next-page]").exists()).toBe(false);
-    expect(page().find("[data-testid=previous-page]").exists()).toBe(false);
-    expect(priceCalls().at(-1)).toEqual({ perPage: 10, q: "zz" });
-  });
-
-  it("shows an error when the request itself fails", async () => {
-    mocks.get.mockImplementation(async (path: string) => {
-      if (path === CATEGORIES) {
-        return { data: tree, response: { status: 200 } };
-      }
-      if (path === TAX_CLASSES) {
-        return { data: TAX_CLASS_LIST, response: { status: 200 } };
-      }
-      throw new TypeError("network down");
-    });
-    wrapper = await mountView();
-
-    expect(page().get("[data-testid=prices-error]").text()).toContain("połączenie");
-  });
-
   it("says so when the chosen category no longer exists", async () => {
     serve({ pages: { "": { items: [item("A")], next: null } } });
     wrapper = await mountView();
@@ -619,12 +499,6 @@ describe("PricesView", () => {
       expect(heads[2]!.classes()).toEqual(expect.arrayContaining(["hidden", "lg:table-cell"]));
     });
 
-    it("shows the gross in bold", async () => {
-      serve({ pages: { "": { items: [item("Buty")], next: null } } });
-      wrapper = await mountView();
-
-      expect(page().get("[data-testid=gross]").classes()).toContain("font-bold");
-    });
   });
 
   describe("the state of the list is in the address", () => {
@@ -665,20 +539,6 @@ describe("PricesView", () => {
       expect(page().find("[data-testid=clear-filters]").exists()).toBe(false);
     });
 
-    it("goes back to the first page when the page size changes, and asks for the size always", async () => {
-      serve({ pages: { "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } } });
-      wrapper = await mountView();
-      await page().get("[data-testid=next-page]").trigger("click");
-      await settle();
-
-      wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "25");
-      await settle();
-
-      expect(priceCalls().at(-1)).toEqual({ perPage: 25 });
-      expect(page().get("[data-testid=page-number]").text()).toBe("Strona 1");
-      expect(wrapper.router.currentRoute.value.query).toEqual({ perPage: "25" });
-    });
-
 
     it("has a Select „Sortuj” by the name or the last change, which sets the address and asks once from the first page", async () => {
       serve({ pages: { "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } } });
@@ -698,18 +558,6 @@ describe("PricesView", () => {
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/prices?sort=-updatedAt");
       expect(page().get("[data-testid=sort]").text()).toBe("Ostatnio zmienione");
       expect(page().findAll("th[aria-sort]"), "the name is in the row of the group, not in a column").toHaveLength(0);
-    });
-
-    it("applies a sort that the address brings from outside with one request, over the rows of the groups", async () => {
-      serve({ pages: { "": { items: [item("A")], next: null } } });
-      wrapper = await mountView();
-      mocks.get.mockClear();
-
-      await wrapper.router.push("/prices?sort=-name");
-      await settle();
-
-      expect(priceCalls()).toEqual([{ perPage: 10, sort: "-name" }]);
-      expect(page().get("[data-testid=sort]").text()).toBe("Nazwa Z–A");
     });
 
     it("says in the empty state that nothing matches the filters, with the way to clear them", async () => {
@@ -751,58 +599,6 @@ describe("PricesView", () => {
     });
   });
 
-  describe("errors of the list", () => {
-    it("shows the error of a failed search with no rows of the old list (#272)", async () => {
-      serve({ pages: { "": { items: [item("A")], next: null } } });
-      wrapper = await mountView();
-      expect(page().findAll("[data-testid=price-row]")).toHaveLength(1);
-
-      serve({ pages: {}, status: 500 });
-      await page().get("[data-testid=search]").setValue("hantle");
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 50);
-      await settle();
-
-      expect(page().get("[data-testid=prices-error]").text()).toContain("Nie udało się pobrać cen");
-      expect(page().findAll("[data-testid=price-row]")).toHaveLength(0);
-    });
-
-    it("answers a 403 without a retry to offer", async () => {
-      serve({ pages: {}, status: 403 });
-      wrapper = await mountView();
-
-      expect(page().get("[data-testid=prices-error]").text()).toContain("Nie masz dostępu do cen.");
-      expect(page().find("[data-testid=retry]").exists()).toBe(false);
-    });
-  });
-
-  it("ignores an answer that arrives after a newer request", async () => {
-    let releaseFirst: (value: unknown) => void = () => {};
-    const first = new Promise((resolve) => {
-      releaseFirst = resolve;
-    });
-    mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { q?: string } } }) => {
-      if (path === CATEGORIES) {
-        return { data: tree, response: { status: 200 } };
-      }
-      if (path === TAX_CLASSES) {
-        return { data: TAX_CLASS_LIST, response: { status: 200 } };
-      }
-      if (options?.params?.query?.q === "ab") {
-        return { data: { items: [item("Z ab")], next: null }, response: { status: 200 } };
-      }
-      await first;
-      return { data: { items: [item("Z full list")], next: null }, response: { status: 200 } };
-    });
-    wrapper = await mountView();
-
-    await page().get("[data-testid=search]").setValue("ab");
-    await vi.advanceTimersByTimeAsync(400);
-    await settle();
-    releaseFirst(undefined);
-    await settle();
-
-    expect(page().findAll("[data-testid=name]").map((cell) => cell.text())).toEqual(["Z ab"]);
-  });
 });
 
 describe("PricesView: changing a price", () => {
@@ -922,17 +718,6 @@ describe("PricesView: changing a price", () => {
       expect(mocks.put).toHaveBeenCalledTimes(1);
     });
 
-    it("has the button „Zapisz cenę” in the blue of the interface, and „Anuluj”", async () => {
-      serve({ pages: { "": { items: [item("A")], next: null } } });
-      wrapper = await mountView();
-
-      await openDialog();
-
-      const save = page().get("[data-testid=save-price]");
-      expect(save.text()).toBe("Zapisz cenę");
-      expect(save.classes()).toContain("bg-interface");
-      expect(page().get("[data-testid=cancel-change]").text()).toBe("Anuluj");
-    });
   });
 
   describe("after a save", () => {

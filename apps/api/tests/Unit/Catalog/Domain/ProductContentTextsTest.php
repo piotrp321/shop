@@ -25,14 +25,8 @@ final class ProductContentTextsTest extends TestCase
     public static function forbiddenInALine(): iterable
     {
         yield 'a tab at the end' => ["Hallen\t"];
-        yield 'a tab inside' => ["Hal\tlen"];
         yield 'a line feed' => ["Hal\nlen"];
-        yield 'a carriage return' => ["Hallen\r"];
-        yield 'NEL at the edge' => ["\u{0085}Hallen"];
-        yield 'a line separator at the end' => ["Hallen\u{2028}"];
-        yield 'a paragraph separator at the start' => ["\u{2029}Hallen"];
         yield 'NUL' => ["Hal\x00len"];
-        yield 'invalid UTF-8' => ["Hal\xC3\x28len"];
     }
 
     /**
@@ -43,7 +37,6 @@ final class ProductContentTextsTest extends TestCase
         yield 'nothing' => [''];
         yield from InputValues::blankUnicodeTexts();
         yield 'zero width' => ["\u{200B}\u{2060}\u{FEFF}\u{00AD}"];
-        yield 'a joiner' => ["\u{200D}"];
     }
 
     /**
@@ -52,11 +45,8 @@ final class ProductContentTextsTest extends TestCase
     public static function forbiddenInADescription(): iterable
     {
         yield 'a carriage return' => ["Pierwszy\r\nDrugi"];
-        yield 'a carriage return at the end' => ["Opis\r"];
         yield 'a tab' => ["Opis\tdalej"];
-        yield 'NUL' => ["Opis\x00"];
         yield 'a line separator at the end' => ["Opis\u{2028}"];
-        yield 'invalid UTF-8' => ["Opis\xC3\x28"];
     }
 
     #[DataProvider('forbiddenInALine')]

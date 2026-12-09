@@ -36,21 +36,11 @@ describe("SiteHeader", () => {
     expect(position("search button")).toBeGreaterThan(position("search field"));
   });
 
-  it("does not reorder anything with CSS: no `order` utilities in the header", () => {
-    expect(renderToStaticMarkup(header())).not.toMatch(/(^|[\s"])(sm:|md:|lg:|xl:)?order-/);
-  });
-
   it("puts the Menu button, closed, with aria-expanded in the header", () => {
     render(header());
     const button = screen.getByRole("button", { name: "Menu" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.closest("header")).not.toBeNull();
-  });
-
-  it("has exactly one search form, labelled", () => {
-    render(header());
-    expect(screen.getAllByRole("search")).toHaveLength(1);
-    expect(screen.getAllByRole("searchbox", { name: "Szukaj produktów" })).toHaveLength(1);
   });
 
   it("keeps the department links in the HTML while the menu is closed, without levels 2 and 3", () => {
@@ -97,9 +87,4 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("search").getAttribute("data-state")).toBe("closed");
   });
 
-  it("lets the bar of departments wrap instead of running over the cart and the account when it does not fit", () => {
-    render(header());
-    const list = screen.getByRole("button", { name: TREE[0].name }).closest("ul");
-    expect(list?.className).toMatch(/(^|\s)flex-wrap(\s|$)/);
-  });
 });

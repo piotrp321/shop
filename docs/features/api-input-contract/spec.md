@@ -463,6 +463,9 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `q` (fraza listy faktur) | `GET /admin/invoices` | zamknięty format, nigdy fragment: pełny numer dokumentu, numer zamówienia albo NIP; T1 na wartości, jak przyszła, potem T2, potem format (`invoicing`, F14) |
 | `type` (typ eksportu) | `POST /admin/exports` | zamknięta lista wartości z rejestru typów eksportu (`csv-transfer`) |
 | `filters.*` (filtry eksportu) | `POST /admin/exports` | parametry listy siatki, sprawdzane regułami tej listy (`csv-transfer`, P1) |
+| `type` (typ importu) | `POST /admin/imports` | zamknięta lista wartości z rejestru typów importu (`csv-transfer`) |
+| `parts[n].sha256` | `POST /admin/imports/{id}/parts` | format: 44 znaki base64 sumy SHA-256 części, podpisanej w adresie części (`csv-transfer`, I1) |
+| `parts[n].etag` | `POST /admin/imports/{id}/complete` | ETag nadany części przez magazyn plików i przez niego porównywany przy złożeniu pliku; zły to 422 części, nie tekst wpisywany przez ludzi (`csv-transfer`) |
 | `.*` (cała treść webhooka dostawcy płatności) | `POST /payments/webhooks/{provider}` | treść w formacie dostawcy, weryfikowana jego podpisem przed odczytem; adapter czyta z niej tylko identyfikatory, status albo typ, kod waluty, kwotę i czas, każde ściśle typowane, i żaden tekst wpisywany przez ludzi (`payment`) |
 
 Poza strażnikiem pól tekstowych są też parametry zapytań inne niż `q` (`path`, `option`, `chunk`, `after`,

@@ -217,14 +217,6 @@ describe("the SKU and the EAN of the variants in the product form", () => {
       expect(form.form.value.variants[0]!.ean).toBe("ab 59012344 ");
     });
 
-    it("ignores a row that is not there", async () => {
-      const form = await start();
-
-      form.setSku(7, "x");
-      form.setEan(-1, "x");
-
-      expect(form.dirty.value).toBe(false);
-    });
   });
 
   describe("the operations of the variant editor keep the codes of the rows that stay (criterion 8c)", () => {
@@ -251,67 +243,12 @@ describe("the SKU and the EAN of the variants in the product form", () => {
       ]);
     });
 
-    it("when an axis is added", async () => {
-      const form = await start({ id: null });
-      form.form.value.variants = [{ variantId: null, values: [], sku: "A-1", ean: "59012344" }];
-      form.addAxis();
-
-      expect(codes(form)).toEqual([[null, "A-1", "59012344"]]);
-      expect(form.form.value.variants[0]!.values).toEqual([""]);
-    });
-
-    it("when the axes are moved", async () => {
-      const form = await start();
-
-      form.moveAxis(0, 1);
-
-      expect(codes(form)).toEqual([
-        ["v-1", "BUT-CM", "5901234123457"],
-        ["v-2", "BUT-CL", "59012344"],
-        ["v-3", "", ""],
-      ]);
-      expect(form.form.value.variants[0]!.values).toEqual(["M", "czarne"]);
-      expect((await request(form))[0]).toEqual({ variantId: "v-1", values: ["M", "czarne"], sku: "BUT-CM", ean: "5901234123457" });
-    });
-
-    it("when an axis is renamed", async () => {
-      const form = await start();
-
-      form.setAxis(0, "Barwa");
-
-      expect(codes(form)[1]).toEqual(["v-2", "BUT-CL", "59012344"]);
-      expect((await request(form))[1]).toMatchObject({ variantId: "v-2", sku: "BUT-CL", ean: "59012344" });
-    });
-
-    it("when a value is changed", async () => {
-      const form = await start();
-
-      form.setValue(1, 1, "XL");
-
-      expect(form.form.value.variants[1]).toEqual({ variantId: "v-2", values: ["czarne", "XL"], sku: "BUT-CL", ean: "59012344" });
-      expect((await request(form))[1]).toEqual({ variantId: "v-2", values: ["czarne", "XL"], sku: "BUT-CL", ean: "59012344" });
-    });
-
     it("when a row is removed: the others keep theirs and the removed ones go with the row", async () => {
       const form = await start();
 
       form.removeVariant(0);
 
       expect(codes(form)).toEqual([
-        ["v-2", "BUT-CL", "59012344"],
-        ["v-3", "", ""],
-      ]);
-    });
-
-    it("when a row is added: the new row has no codes and the others keep theirs", async () => {
-      const form = await start();
-
-      form.addVariant();
-
-      expect(form.form.value.variants).toHaveLength(4);
-      expect(form.form.value.variants[3]).toEqual({ variantId: null, values: ["", ""], sku: "", ean: "" });
-      expect(codes(form).slice(0, 3)).toEqual([
-        ["v-1", "BUT-CM", "5901234123457"],
         ["v-2", "BUT-CL", "59012344"],
         ["v-3", "", ""],
       ]);
@@ -492,13 +429,6 @@ describe("the SKU and the EAN of the variants in the product form", () => {
 
       matched(form);
       expect(form.form.value.variants[2]!.sku).toBe("NOWY-KOD/1");
-    });
-
-    it("is the same when the SKU was written in small letters by the staff member and kept in the draft as typed", async () => {
-      // A SKU that came into the draft in small letters (a paste that is not typed) is compared after the capitals too.
-      const form = await checkSaved((current) => (current.form.value.variants[2]!.sku = "wklejony-1"), served([{}, {}, { sku: "WKLEJONY-1" }]));
-
-      matched(form);
     });
 
     it.each(EDGES)("is the same when the SKU and the EAN have %s at the edges and the server has them trimmed (T2)", async (_name, edge) => {

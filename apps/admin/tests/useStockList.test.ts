@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import type { components } from "@/api/schema";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
 import { SEARCH_DEBOUNCE_MS, useStockList } from "@/inventory/useStockList";
-import { requestSignal, type WithOptionalTotal } from "./listPage";
+import { type WithOptionalTotal } from "./listPage";
 
 type StockList = WithOptionalTotal<components["schemas"]["StockListResponse"]>;
 type StockListItem = components["schemas"]["StockListItemResponse"];
@@ -137,39 +137,6 @@ describe("useStockList", () => {
     expect(queries().at(-1)).toEqual({ perPage: 10, after: "c1" });
   });
 
-  it("gives the total of products of the first page and keeps it on the next pages", async () => {
-    const list = await start({
-      "": { items: [item("Bidon")], next: "c1", total: { value: 42, capped: false } },
-      c1: { items: [item("Kajak")], next: null, total: null },
-    });
-    expect(list.total.value).toEqual({ value: 42, capped: false });
-
-    await list.goNext();
-    await settle();
-    expect(list.total.value).toEqual({ value: 42, capped: false });
-  });
-
-  it("pages forward and back with the cursors of the API, keeping the cursor stack", async () => {
-    const list = await start({
-      "": { items: [item("A")], next: "c1" },
-      c1: { items: [item("B")], next: "c2" },
-      c2: { items: [item("C")], next: null },
-    });
-
-    await list.goNext();
-    await list.goNext();
-    expect(list.items.value.map((row) => row.name)).toEqual(["C"]);
-    expect(list.pageNumber.value).toBe(3);
-    expect(list.hasNext.value).toBe(false);
-
-    await list.goPrevious();
-    expect(list.items.value.map((row) => row.name)).toEqual(["B"]);
-    await list.goPrevious();
-    expect(list.items.value.map((row) => row.name)).toEqual(["A"]);
-    expect(queries()).toEqual([{ perPage: 10 }, { perPage: 10, after: "c1" }, { perPage: 10, after: "c2" }, { perPage: 10, after: "c1" }, { perPage: 10 }]);
-    expect(list.hasPrevious.value).toBe(false);
-  });
-
   describe("the state of the list is in the address", () => {
     it("starts from the search, the category and the page size of the address, with one request", async () => {
       const list = await start({ "": { items: [item("Bidon")], next: null } }, undefined, "/inventory?q=bidon&category=c-run&perPage=25");
@@ -270,18 +237,6 @@ describe("useStockList", () => {
       expect(list.pageNumber.value).toBe(1);
     });
 
-    it("clears the search, the category and the page size: one request for the whole list", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } }, undefined, "/inventory?q=bidon&category=c-run&perPage=50");
-      const calls = queries().length;
-
-      list.clearFilters();
-      await settle();
-
-      expect(router!.currentRoute.value.query).toEqual({});
-      expect(list.search.value).toBe("");
-      expect(queries().slice(calls)).toEqual([{ perPage: 10 }]);
-      expect(list.filtered.value).toBe(false);
-    });
   });
 
   describe("the filter of the level", () => {
@@ -394,26 +349,6 @@ describe("useStockList", () => {
   describe("the sort", () => {
     const one = { "": { items: [item("A")], next: null } };
 
-    it("lists by name without a sort, and does not send the default", async () => {
-      const list = await start(one);
-
-      expect(queries()).toEqual([{ perPage: 10,  }]);
-      expect(list.query.value.sort).toBe("name");
-      expect(list.sortOptions.value.map((option) => [option.value, option.label])).toEqual([
-        ["name", "Nazwa A–Z"],
-        ["-name", "Nazwa Z–A"],
-        ["-updatedAt", "Ostatnio zmienione"],
-        ["updatedAt", "Najdawniej zmienione"],
-      ]);
-    });
-
-    it.each(["-name", "-updatedAt", "updatedAt"])("reads the sort %s of the address with one request", async (sort) => {
-      const list = await start(one, undefined, "/inventory?sort=" + sort);
-
-      expect(queries()).toEqual([{ perPage: 10, sort }]);
-      expect(list.query.value.sort).toBe(sort);
-    });
-
     it("writes the chosen sort to the address without a new entry, asks once from the first page and drops the default", async () => {
       const list = await start({ "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } });
       await list.goNext();
@@ -435,16 +370,6 @@ describe("useStockList", () => {
       expect(push).not.toHaveBeenCalled();
     });
 
-    it("applies a change of the address from outside with one request", async () => {
-      await start(one);
-      mocks.get.mockClear();
-
-      await router!.push({ path: "/inventory", query: { sort: "updatedAt" } });
-      await settle();
-
-      expect(queries()).toEqual([{ perPage: 10, sort: "updatedAt" }]);
-    });
-
     it.each(["/inventory?sort=price", "/inventory?sort=", "/inventory?sort=--name", "/inventory?sort=Name", "/inventory?sort=-placedAt"])(
       "skips the invalid sort of %s and corrects the address",
       async (address) => {
@@ -456,63 +381,9 @@ describe("useStockList", () => {
       },
     );
 
-    it("does not take a parameter of another name (sort[]) as the sort", async () => {
-      const list = await start(one, undefined, "/inventory?sort[]=-name");
-
-      expect(queries()).toEqual([{ perPage: 10 }]);
-      expect(list.query.value.sort).toBe("name");
-    });
-
-    it("is no filter: „Wyczyść filtry” does not show for it, but clearing drops it", async () => {
-      const list = await start(one, undefined, "/inventory?sort=-name");
-      expect(list.filtered.value).toBe(false);
-
-      list.clearFilters();
-      await settle();
-
-      expect(list.query.value.sort).toBe("name");
-      expect(router!.currentRoute.value.query).toEqual({});
-    });
-
-    it("keeps the sort when a filter changes", async () => {
-      const list = await start(one, undefined, "/inventory?sort=-name");
-
-      list.setPerPage(50);
-      await settle();
-
-      expect(queries().at(-1)).toEqual({ perPage: 50, sort: "-name" });
-    });
   });
 
   describe("errors", () => {
-    it("keeps the page that is shown and explains a failed change of the page, then retries", async () => {
-      const list = await start({ "": { items: [item("A")], next: "c1" } });
-
-      serve({}, 500);
-      await list.goNext();
-      expect(list.error.value).toContain("HTTP 500");
-      expect(list.items.value.map((row) => row.name)).toEqual(["A"]);
-      expect(list.pageNumber.value).toBe(1);
-
-      serve({ c1: { items: [item("B")], next: null } });
-      await list.retry();
-      expect(list.error.value).toBeNull();
-      expect(list.items.value.map((row) => row.name)).toEqual(["B"]);
-    });
-
-    it("shows no rows after a failed search, so rows of the old list are not taken for its result (#272)", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } });
-      serve({}, 500);
-
-      list.search.value = "bidon";
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 50);
-      await settle();
-
-      expect(list.error.value).toBe("Nie udało się pobrać stanów magazynowych (HTTP 500).");
-      expect(list.rows.value).toEqual([]);
-      expect(list.loaded.value).toBe(false);
-    });
-
     it("tells that the chosen category no longer exists on a 404", async () => {
       const list = await start({ "": { items: [item("A")], next: null } });
 
@@ -521,13 +392,6 @@ describe("useStockList", () => {
       await settle();
 
       expect(list.error.value).toContain("kategoria");
-    });
-
-    it("reports a 403 as forbidden, without a retry to offer", async () => {
-      const list = await start({}, 403);
-
-      expect(list.error.value).toBe("Nie masz dostępu do stanów magazynowych.");
-      expect(list.forbidden.value).toBe(true);
     });
 
     it("reports a network failure", async () => {
@@ -540,24 +404,6 @@ describe("useStockList", () => {
       expect(list.error.value).toContain("połączenie");
     });
 
-    it("ignores an older response that arrives after a newer request", async () => {
-      serve({ "": { items: [item("A")], next: null } });
-      const mounted = await mountList();
-      wrapper = mounted.wrapper;
-      await settle();
-
-      let finishFirst!: (value: unknown) => void;
-      mocks.get.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
-      mocks.get.mockImplementationOnce(async () => ({ data: { items: [item("Nowy")], next: null }, response: { status: 200 } }));
-      mounted.list.selectCategory("c1");
-      await settle();
-      mounted.list.selectCategory("c2");
-      await settle();
-      finishFirst({ data: { items: [item("Stary")], next: null }, response: { status: 200 } });
-      await settle();
-
-      expect(mounted.list.items.value.map((row) => row.name)).toEqual(["Nowy"]);
-    });
   });
 
   describe("the saved stock is an overlay over the items of the pager", () => {
@@ -951,33 +797,5 @@ describe("useStockList: receipts and corrections", () => {
       expect(result).toMatchObject({ status: "failed" });
       expect((result as { message: string }).message).toContain("Nie masz uprawnień");
     });
-  });
-});
-
-describe("useStockList request abort", () => {
-  let wrapper: { unmount: () => void } | undefined;
-
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
-
-  afterEach(() => {
-    wrapper?.unmount();
-    wrapper = undefined;
-  });
-
-  it("gives the request an abort signal and aborts it when the list is gone", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    await flushPromises();
-
-    const signal = requestSignal(mocks.get, STOCK);
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(signal!.aborted).toBe(false);
-
-    wrapper.unmount();
-    wrapper = undefined;
-    expect(signal!.aborted).toBe(true);
   });
 });

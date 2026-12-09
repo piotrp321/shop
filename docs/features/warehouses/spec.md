@@ -33,7 +33,6 @@ Poza zakresem (dopiero osobna potrzeba):
 - dostępność per magazyn w sklepie;
 - filtr listy stanów i kolejek pulpitu po magazynie;
 - usuwanie i wyłączanie magazynu;
-- import CSV stanów (drugi etap #772: dostanie kolumnę magazynu, gdy powstanie).
 
 ## Kontekst w kodzie
 
@@ -116,9 +115,9 @@ Poza zakresem (dopiero osobna potrzeba):
 - *Rekomendacja:* sklep i API sklepu bez zmian. Oferta, koszyk i indeks czytają sumy (`GetStockLevels`). Liczba sztuk
   ani magazyny nie są zwracane.
 - Panel: lista stanów pokazuje sumy jak dziś. Nowe okno „Magazyny” wariantu pokazuje stan fizyczny w każdym
-  magazynie. Eksport CSV stanów zostaje przy sumach.
-- *Odrzucone:* kolumny per magazyn na liście albo w CSV. Przy 100 magazynach są nieczytelne, a odczyt rośnie
-  100-krotnie.
+  magazynie. Eksport CSV stanów ma wiersz na SKU i magazyn w formacie importu stanów (decyzja właściciela
+  2026-12-09, `csv-transfer/spec.md`), więc plik wraca do importu; liczba wierszy rośnie z liczbą magazynów.
+- *Odrzucone:* kolumny per magazyn na liście albo w CSV. Przy 100 magazynach są nieczytelne.
 
 **D6. Magazyn przyjęcia zwrotu**
 - *Rekomendacja:* pracownik wybiera magazyn w oknie przyjęcia zwrotu, domyślnie pierwszy według priorytetu.

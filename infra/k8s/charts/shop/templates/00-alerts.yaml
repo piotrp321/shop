@@ -1,5 +1,5 @@
 {{- /*
-The alert rules (docs/features/deploy-ops/spec.md, O6): a PrometheusRule that Alloy synchronizes to the ruler of Grafana Cloud. The
+The alert rules of real failures (docs/features/deploy-ops/spec.md, O6): a PrometheusRule that Alloy synchronizes to the ruler of Grafana Cloud. The
 metrics are those of kube-state-metrics and node-exporter that argocd/apps/monitoring.yaml lets through. Only where `alerts.enabled`:
 the CRD of the Prometheus Operator is installed by the application prometheus-crds, and a cluster without it must fail the
 synchronization (a visible error), not lose the rules quietly, so there is no test of the API versions of the cluster here.
@@ -29,8 +29,8 @@ min_over_time(
   label_replace(vector(0), "namespace", "{{ .ns }}", "", "")
 )
 {{- end }}
-{{- /* The same, but one instance of the alert per CronJob however many Jobs have failed (a message that stays in `failed` makes every run
-of queue-check fail, so a new failed Job comes every five minutes): the Jobs are aggregated away and the CronJob is a label. */}}
+{{- /* The same, but one instance of the alert per CronJob however many Jobs have failed: the Jobs are aggregated away and the
+CronJob is a label. */}}
 {{- define "shop.alerts.cronjobFailedOnce" -}}
 label_replace(
   max by (namespace) (
@@ -38,17 +38,6 @@ label_replace(
   ),
   "cronjob", "{{ .cronjob }}", "", ""
 )
-{{- end }}
-{{- /* The last success of the CronJob is older than `.threshold` (seconds, an expression such as 30 * 60), or its metric has not been there
-for 30 minutes. Like the other
-comparisons below it takes the maximum over the series of one object: two series that differ only in a label such as instance (a new
-pod of kube-state-metrics next to the old one) would otherwise be a many-to-many match or an alert twice. */}}
-{{- define "shop.alerts.cronjobMissing" -}}
-(
-  time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="{{ .ns }}", cronjob="{{ .cronjob }}"}) > {{ .threshold }}
-)
-or
-absent_over_time(kube_cronjob_status_last_successful_time{namespace="{{ .ns }}", cronjob="{{ .cronjob }}"}[30m])
 {{- end }}
 {{- if .Values.alerts.enabled }}
 {{- $ns := .Release.Namespace }}
@@ -64,33 +53,8 @@ metadata:
     {{- include "shop.wave" "1" | nindent 4 }}
 spec:
   groups:
-    - name: shop-rate-limits
+    - name: shop-orders
       rules:
-        # The limiters of the routes fail open when their Redis is unusable (docs/features/hardening/spec.md, D7), which the probes do not
-        # see (a Redis that answers ping but refuses writes, a network that does not reach it). The CronJob rate-limit-check writes a key
-        # every five minutes (docs/features/abuse-limits/spec.md, L12): 17 minutes without a success are three periods of the schedule and
-        # two minutes for the start of a pod. One alert, however many Jobs have failed (the expression does not look at Jobs); it goes out
-        # at the next success.
-        - alert: RateLimitsOff
-          expr: |-
-            {{- include "shop.alerts.cronjobMissing" (dict "ns" $ns "cronjob" "rate-limit-check" "threshold" "17 * 60") | nindent 12 }}
-          labels:
-            severity: warning
-          annotations:
-            summary: "Limity żądań są wyłączone: Redis limiterów nie przyjmuje zapisu"
-            description: "Od 17 minut nie ma udanego sprawdzenia Redisa limiterów (CronJob rate-limit-check) albo brak jego metryki od 30 minut: limity tras przepuszczają ruch bez ograniczeń. Sprawdź log Joba (make -C infra/k8s status) oraz stan Redisa i jego wolumenu. Runbook: Eksploatacja."
-    - name: shop-messaging
-      rules:
-        # A Job of queue-check that failed (a message in the transport `failed`, or a queue that has stood for ten minutes) and no success after
-        # it (docs/features/async-reliability/spec.md, W9, D4). One alert, however many Jobs have failed; it goes out at the next success.
-        - alert: MessagingUnhealthy
-          expr: |-
-            {{- include "shop.alerts.cronjobFailedOnce" (dict "ns" $ns "cronjob" "queue-check") | nindent 12 }}
-          labels:
-            severity: warning
-          annotations:
-            summary: "Wiadomości w kolejkach utknęły albo się nie powiodły"
-            description: "Job z CronJoba queue-check zakończył się błędem i po nim nie ma udanego sprawdzenia: wiadomość jest w transporcie failed albo kolejka stoi dłużej niż 10 minut. Sprawdź ekran „Stan systemu” w panelu i make -C infra/k8s failed, ponów albo usuń wiadomość według runbooka (Eksploatacja); log Joba: make -C infra/k8s status. Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
         # A Job of order-expiry that failed (an order or a payment that could not be handled) and no success after it.
         - alert: OrderExpiryFailed
           expr: |-
@@ -99,17 +63,7 @@ spec:
             severity: critical
           annotations:
             summary: "Wygaszanie zamówień po terminie nie powiodło się"
-            description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (make -C infra/k8s status), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
-        # No success of order-expiry (every 5 minutes) for 30 minutes (six periods), or its metric gone for 30 minutes: the CronJob is suspended
-        # (by hand), gone, or its Jobs do not start; the failures of its Jobs are OrderExpiryFailed.
-        - alert: OrderExpiryMissing
-          expr: |-
-            {{- include "shop.alerts.cronjobMissing" (dict "ns" $ns "cronjob" "order-expiry" "threshold" "30 * 60") | nindent 12 }}
-          labels:
-            severity: critical
-          annotations:
-            summary: "Brak udanego wygaszania zamówień po terminie"
-            description: "Ostatni udany przebieg CronJoba order-expiry jest starszy niż 30 minut albo brak jego metryki od 30 minut (CronJob wstrzymany ręcznie, usunięty, serwer albo Alloy nie działa). Sprawdź make -C infra/k8s status i pole suspend CronJoba. Runbook: Eksploatacja."
+            description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (kubectl -n shop logs job/<job>), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
     - name: shop-cluster
       rules:
         # A used file system of the node: more than 85% (less than 15% available) for 10 minutes; the temporary and virtual file
@@ -175,18 +129,5 @@ spec:
             severity: critical
           annotations:
             summary: "Workload sklepu jest niegotowy albo go brakuje"
-            description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status. Przy świadomych pracach wycisz alert (runbook)."
-        # The replicas of worker-indexing are set on the cluster (make indexing-scale; Argo CD ignores them), so a deploy that lowers
-        # workers.indexing.maxReplicas or the budget leaves them above the new maximum. kube-state-metrics does not export the annotation
-        # shop/max-replicas, so the rule takes the maximum from the same values as the annotation (the same render).
-        - alert: IndexingReplicasAboveMaximum
-          expr: |-
-            max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="{{ $ns }}", deployment="worker-indexing"})
-            > {{ int .Values.workers.indexing.maxReplicas }}
-          for: 10m
-          labels:
-            severity: warning
-          annotations:
-            summary: "worker-indexing ma więcej replik niż dopuszcza chart"
-            description: "Deployment worker-indexing ma więcej replik niż workers.indexing.maxReplicas ({{ int .Values.workers.indexing.maxReplicas }}), więc budżet zasobów węzła może być przekroczony. Zmniejsz repliki: make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej {{ int .Values.workers.indexing.maxReplicas }}> (runbook: Eksploatacja). Wdrożenie, które obniża maksimum albo zasoby workera, zawsze poprzedza zmniejszenie replik."
+            description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status albo kubectl -n shop get pods. Przy świadomych pracach wycisz alert."
 {{- end }}

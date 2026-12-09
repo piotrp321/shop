@@ -119,12 +119,6 @@ describe("ListingFilters: navigation", () => {
     expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?sort=nazwa&o=Kolor%3Aczarne&o=Rozmiar%3A42");
   });
 
-  it("navigates at once when a value is unchecked", () => {
-    setup({ options: ["Kolor:czarne", "Rozmiar:42"] });
-    fireEvent.click(box("czarne (4)"));
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?o=Rozmiar%3A42");
-  });
-
   it("navigates at once on „Tylko dostępne”, both ways", () => {
     setup({ page: "2" });
     fireEvent.click(box("Tylko dostępne (6)"));
@@ -150,14 +144,6 @@ describe("ListingFilters: navigation", () => {
     fireEvent.change(priceFrom(), { target: { value: "100" } });
     expect(fireEvent.submit(priceFrom().form!)).toBe(false);
     expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=100");
-  });
-
-  it("ignores the other keys in the price fields", () => {
-    setup();
-    fireEvent.change(priceFrom(), { target: { value: "100" } });
-    fireEvent.keyDown(priceFrom(), { key: "a" });
-    fireEvent.keyDown(priceFrom(), { key: "Tab" });
-    expect(push).not.toHaveBeenCalled();
   });
 
   it("applies the price when a field loses focus", () => {

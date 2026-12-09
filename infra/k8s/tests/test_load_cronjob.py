@@ -3,7 +3,7 @@ every profile (prod, ci and load), whose Jobs (created after the generation of t
 services of the cluster. The k6 image is the one of load/k6.sh, the scripts are the files of load/ (a ConfigMap rendered from the
 directory through a symlink in files/), and the pod has no secret and no token of the Kubernetes API.
 
-The cases: prod, prod-domain (another domain), ci, ci-images-file and load."""
+The cases: prod, prod-domain (another domain), ci and load."""
 
 import posixpath
 import re
@@ -11,7 +11,7 @@ import unittest
 
 from support import REPO, by_logical, containers, env_of, of_kind, pod_spec, wave
 
-CASES = ("prod", "prod-domain", "ci", "ci-images-file", "load")
+CASES = ("prod", "prod-domain", "ci", "load")
 MOUNT = "/load"
 VALUES = REPO / "infra/k8s/charts/shop/values.yaml"
 K6_IMAGE = re.compile(r"grafana/k6:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}")
@@ -92,7 +92,7 @@ class CronJobTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_k6_reaches_the_services_of_the_cluster_and_the_origin_is_the_public_address_of_the_store(self):
         origins = {"prod": "https://worf.pl", "prod-domain": "https://other.example.net", "ci": "http://localhost",
-                   "ci-images-file": "http://localhost", "load": "http://localhost"}
+                   "load": "http://localhost"}
         for case, origin in origins.items():
             env = env_of(container(case))
             self.assertEqual("http://store:3000", env["STORE_URL"], case)

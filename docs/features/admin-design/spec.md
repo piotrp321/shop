@@ -672,7 +672,7 @@ otwarte z komentarzem, czego brakuje; właściciel sprawdza tę tabelę przed me
 | Issue | Co zamyka | Gdzie | Weryfikacja |
 |---|---|---|---|
 | #250 | F8 fokus po zdjęciach, F11 kontrast przycisków, F13 nazwy rozwijania kategorii, F14 ogłaszanie błędu uploadu, F16 fokus po wyniku akcji | Produkty, Standard formularza | testy komponentów F8, F14, F16; E2E: axe na `/products` i formularzu bez `color-contrast` i bez nienazwanych przycisków |
-| #251 | F9 nagłówek błędu produktu, F10 stare wiersze po błędzie, F12 okno usunięcia wariantu, F15 aktywny „Dashboard” | Produkty, Standard listy, Powłoka | testy komponentów F9, F10, F12; E2E F15 (`aria-current` na każdej trasie) |
+| #251 | F9 nagłówek błędu produktu, F10 stare wiersze po błędzie, F12 okno usunięcia wariantu, F15 aktywny „Dashboard” | Produkty, Standard listy, Powłoka | testy komponentów F9, F10, F12; F15 `AppMenu.test.ts` |
 | #346 | kontrast „Dane z …” | Pulpit, Stan systemu | E2E: kontrast tekstu „Dane z …” ≥ 4,5:1 i axe bez `color-contrast` |
 
 Zgłoszenia #135, #260, #261, #272, #273, #304, #336, #337, #343, #393, #446, #507 i #508 zamyka ADMIN-SCREENS (#462),
@@ -712,16 +712,15 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
    dla klas z tokenów (`bg-card`, `text-muted-foreground`). Test reguł sprawdza identyfikator reguły i liczbę błędów
    w każdym przypadku oraz to, że `eslint.config.js` nie ma listy plików wyłączonych z reguł.
 4. Hanken Grotesk ładuje się z plików panelu (`tests/fonts.test.ts`: `@font-face` bez adresów zewnętrznych i z deklaracją
-   `font-display: swap`; test E2E w `admin-design.spec.ts`: `body` i H1 mają krój Hanken Grotesk, a plik jest załadowany),
+   `font-display: swap`),
    a `apps/admin/THIRD_PARTY_NOTICES.md` ma wpis licencji OFL z adresem źródła, wersją i SHA-256 plików.
 5. Test E2E `e2e/tests/admin-design.spec.ts` uruchamia axe z regułami `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`,
-   `wcag22aa` przy 1280 i 768 px na ekranach: `/` (także z komunikatem braku dostępu), `/system`, `/products`,
-   `/products/new`, `/products/<id>` z otwartym oknem usunięcia wariantu i oknem niezapisanych zmian, oraz na otwartej
-   szufladzie menu i menu konta, i nie dostaje żadnego naruszenia.
-6. Ten sam test: pierwszy Tab na każdej stronie panelu trafia na „Przejdź do treści”, a Enter
+   `wcag22aa` przy 1280 i 768 px na ekranach: Pulpit, lista produktów, formularz produktu (także z oknem niezapisanych
+   zmian), otwarta szuflada menu i menu konta, i nie dostaje żadnego naruszenia.
+6. Pierwszy Tab na każdej stronie panelu trafia na „Przejdź do treści”, a Enter
    przenosi fokus do `<main>`; na `/orders/<id>` tylko „Lista zamówień” ma `aria-current="page"`, a „Pulpit” nie jest
    wyróżniony na żadnej trasie poza `/`; przy 768 px sidebaru nie ma, „Menu” otwiera szufladę, `Escape` ją zamyka
-   i fokus wraca na „Menu”.
+   i fokus wraca na „Menu” (testy komponentów: `AppLayoutFocus.test.ts`, `AppMenu.test.ts`).
 7. Przy 768 px na liście produktów przyciski akcji pierwszego wiersza i jego status są w całości widoczne w oknie bez
    przewijania czegokolwiek w poziomie, a `scrollWidth` dokumentu równa się `clientWidth`.
 8. Przy 375 px każde okno tego epiku (usunięcie wariantu, niezapisane zmiany, szuflada, menu konta) mieści się
@@ -740,8 +739,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 12. Pusta lista produktów bez filtrów pokazuje „Nie ma jeszcze produktów.”, a z filtrami „Brak wyników dla wybranych
     filtrów.” z „Wyczyść filtry” (test komponentu).
 13. Formularz produktu: pasek zapisu pojawia się po pierwszej zmianie (dla nowego od początku) i znika po zapisie;
-    pole z fokusem przewinięte do dołu obszaru nie jest zasłonięte paskiem (E2E: prostokąt pola nad prostokątem
-    paska, w `e2e/tests/catalog-admin.spec.ts`); przejście na inną trasę z niezapisanymi zmianami pyta oknem i „Zostań” zostawia formularz; zamknięcie
+    pole z fokusem przewinięte do dołu obszaru nie jest zasłonięte paskiem; przejście na inną trasę z niezapisanymi zmianami pyta oknem i „Zostań” zostawia formularz; zamknięcie
     karty ostrzega poza wylogowaniem (testy komponentu).
 14. Okna potwierdzenia: usunięcie wariantu ma okno z nazwą wariantu i czerwonym przyciskiem skutku; `Escape` zamyka
     i fokus wraca na wyzwalacz; po publikacji, wycofaniu i usunięciu wariantu fokus jest na nagłówku karty („Status”,

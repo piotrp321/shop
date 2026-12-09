@@ -23,30 +23,13 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: shop
-  # The replicas of worker-indexing are set on the cluster by the Jobs of make reindex and by make -C infra/k8s indexing-scale (up to the
-  # annotation shop/max-replicas of the chart): Argo CD neither heals nor syncs them back (RespectIgnoreDifferences), and applies the value of
-  # the chart only when it creates the Deployment. Every other field stays healed from git.
-  ignoreDifferences:
-    - group: apps
-      kind: Deployment
-      name: worker-indexing
-      namespace: shop
-      jsonPointers:
-        - /spec/replicas
-    # The diagnostic API: 0 replicas unless make -C infra/k8s profiler ON=1 starts one (templates/api-profiler.yaml).
-    - group: apps
-      kind: Deployment
-      name: api-profiler
-      namespace: shop
-      jsonPointers:
-        - /spec/replicas
+  # Argo CD applies git on every new revision and prunes, but does not heal: a change made on the cluster (kubectl scale,
+  # a hotfix) stays until the next deployment.
   syncPolicy:
     automated:
       prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true
-      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:

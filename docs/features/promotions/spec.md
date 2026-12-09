@@ -296,7 +296,7 @@ i `marketing`, pozostali 403):
   resetem, a nazwa z białymi znakami albo znakami niewidocznymi na brzegach trafia do planu przycięta.
 - Promocje demo omijają produkty i kategorie używane przez E2E: produkty „Hantle regulowane Lumora Para 10”, „Buty
   szosowe Tarvik Asfalt 200”, produkt testu `promotions.spec.ts` i całą kategorię Bieganie > Buty biegowe
-  (`listing-filters.spec.ts` sprawdza jej zakres cen); test kontraktu fixtures sprawdza tę listę.
+  (`listing-filters.spec.ts` filtruje ją po kolorze i rozmiarze); test kontraktu fixtures sprawdza tę listę.
 - Omnibus po seedzie: historia ma tylko wpis seeda, więc cena Omnibus = cena katalogowa.
 
 ## Scenariusze błędów

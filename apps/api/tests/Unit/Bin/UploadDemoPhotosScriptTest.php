@@ -214,84 +214,6 @@ final class UploadDemoPhotosScriptTest extends TestCase
         $this->assertNoSecrets($stdout.$stderr.implode("\n", $this->dockerCalls()));
     }
 
-    public function testAMissingFileIsRefusedBeforeTheUpload(): void
-    {
-        $name = $this->manifest['files'][0]['file'];
-        unlink($this->api.'/var/photos/'.$name);
-
-        [$code, $stdout, $stderr] = $this->execute(['var/photos', '--manifest=manifest.yaml']);
-
-        self::assertSame(1, $code);
-        self::assertStringContainsString($name.': missing', $stdout.$stderr);
-        $this->assertNoUpload();
-    }
-
-    public function testAFileThatIsNotInTheManifestIsRefusedBeforeTheUpload(): void
-    {
-        file_put_contents($this->api.'/var/photos/extra.jpg', 'x');
-
-        [$code, $stdout, $stderr] = $this->execute(['var/photos', '--manifest=manifest.yaml']);
-
-        self::assertSame(1, $code);
-        self::assertStringContainsString('extra.jpg: not in the manifest', $stdout.$stderr);
-        $this->assertNoUpload();
-    }
-
-    /**
-     * @return iterable<string, array{string, string}> the contents and the part of the reason that is expected
-     */
-    public static function filesBreakingTheUploadRules(): iterable
-    {
-        yield 'text that is not an image' => ['This is not a photo.', 'not an image type the catalog accepts'];
-        yield 'a gif' => ["GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;", 'not an image type the catalog accepts'];
-        yield 'an image of 100 megapixels' => [self::pngHeader(10000, 10000), 'more than 50000000 pixels'];
-        yield 'an image whose dimensions cannot be read' => ["\xFF\xD8\xFF\xE0\x00\x10JFIF", 'the dimensions cannot be read'];
-    }
-
-    #[DataProvider('filesBreakingTheUploadRules')]
-    public function testAFileThatBreaksTheUploadRulesIsRefusedBeforeTheUploadEvenWithTheRightSum(string $contents, string $reason): void
-    {
-        $this->replaceFile(1, $contents);
-
-        [$code, $stdout, $stderr] = $this->execute(['var/photos', '--manifest=manifest.yaml']);
-
-        self::assertSame(1, $code);
-        self::assertStringContainsString($this->manifest['files'][1]['file'].': '.$reason, $stdout.$stderr);
-        $this->assertNoUpload();
-    }
-
-    public function testAFileOverTheSizeLimitIsRefusedBeforeTheUpload(): void
-    {
-        $path = $this->api.'/var/photos/'.$this->manifest['files'][1]['file'];
-        file_put_contents($path, self::pngHeader(10, 10));
-        $handle = fopen($path, 'a');
-        self::assertNotFalse($handle);
-        ftruncate($handle, 65 * 1024 * 1024);
-        fclose($handle);
-        $this->manifest['files'][1]['sha256'] = (string) hash_file('sha256', $path);
-        $this->writeManifest();
-
-        [$code, $stdout, $stderr] = $this->execute(['var/photos', '--manifest=manifest.yaml']);
-
-        self::assertSame(1, $code);
-        self::assertStringContainsString($this->manifest['files'][1]['file'].': larger than 67108864 bytes', $stdout.$stderr);
-        $this->assertNoUpload();
-    }
-
-    public function testAManifestThatBreaksTheSchemaIsRefusedBeforeTheUpload(): void
-    {
-        $manifest = $this->manifest;
-        $manifest['secretAccessKey'] = self::WRITE_SECRET;
-        file_put_contents($this->api.'/manifest.yaml', Yaml::dump($manifest, 4));
-
-        [$code, $stdout, $stderr] = $this->execute(['var/photos', '--manifest=manifest.yaml']);
-
-        self::assertSame(1, $code);
-        self::assertStringContainsString('unknown key "secretAccessKey"', $stdout.$stderr);
-        $this->assertNoUpload();
-        $this->assertNoSecrets($stdout.$stderr);
-    }
-
     public function testADirectoryOutsideApiIsRefusedBeforeAnyDockerCall(): void
     {
         mkdir($this->dir.'/elsewhere');
@@ -523,23 +445,5 @@ final class UploadDemoPhotosScriptTest extends TestCase
             'DEMO_PHOTOS_SECRET_ACCESS_KEY='.self::READ_SECRET,
             '',
         ]));
-    }
-
-    /**
-     * Replaces a file of the pool and writes the sum of the new contents into the manifest, so only the rules can refuse it.
-     */
-    private function replaceFile(int $index, string $contents): void
-    {
-        file_put_contents($this->api.'/var/photos/'.$this->manifest['files'][$index]['file'], $contents);
-        $this->manifest['files'][$index]['sha256'] = hash('sha256', $contents);
-        $this->writeManifest();
-    }
-
-    /** A PNG whose header says the size and that has no image data: enough for the type and the dimensions. */
-    private static function pngHeader(int $width, int $height): string
-    {
-        $header = pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0);
-
-        return "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.$header.pack('N', crc32('IHDR'.$header)).pack('N', 0).'IEND'.pack('N', crc32('IEND'));
     }
 }

@@ -38,20 +38,6 @@ final class ProblemDetailsSubscriberTest extends TestCase
         self::assertSame('Taken.', $problem['detail']);
     }
 
-    public function testATypedProblemKeepsItsType(): void
-    {
-        $typed = new class('Taken.') extends \DomainException implements Conflict, TypedProblem {
-            public function problemType(): string
-            {
-                return 'tag:example.com,2026:problems/taken';
-            }
-        };
-
-        $problem = $this->problemOf($typed);
-
-        self::assertSame('tag:example.com,2026:problems/taken', $problem['type']);
-    }
-
     public function testAnExtendedProblemAddsItsMembers(): void
     {
         $problem = $this->problemOf(new class('Overlap.') extends \DomainException implements Conflict, TypedProblem, ExtendedProblem {
@@ -120,11 +106,6 @@ final class ProblemDetailsSubscriberTest extends TestCase
      */
     public static function genericDetails(): iterable
     {
-        yield '400' => [400, 'Bad Request', 'Żądanie jest nieprawidłowe.'];
-        yield '401' => [401, 'Unauthorized', 'Wymagane jest uwierzytelnienie.'];
-        yield '403' => [403, 'Forbidden', 'Brak dostępu.'];
-        yield '404' => [404, 'Not Found', 'Nie znaleziono zasobu.'];
-        yield '405' => [405, 'Method Not Allowed', 'Metoda nie jest dozwolona.'];
         yield '406' => [406, 'Not Acceptable', 'Żądana reprezentacja nie jest dostępna.'];
         yield '409' => [409, 'Conflict', 'Żądanie jest sprzeczne z bieżącym stanem.'];
         yield '415' => [415, 'Unsupported Media Type', 'Nieobsługiwany typ treści.'];

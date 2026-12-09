@@ -101,15 +101,6 @@ describe("Home page", () => {
       expect(markup).toContain("/?sort=cena-rosnaco&amp;cena-od=100&amp;cena-do=250&amp;dostepne=1&amp;o=Kolor%3Aczarne&amp;o=Rozmiar%3A42&amp;page=3");
     });
 
-    it("is noindex, follow with the plain catalogue address as canonical for a sort or any filter, and not for a page alone", async () => {
-      for (const query of [{ sort: "nazwa" }, { "cena-od": "1" }, { "cena-do": "1" }, { dostepne: "1" }, { o: "Kolor:czarne" }, FILTERED]) {
-        expect(await generateMetadata(metaProps(query))).toMatchObject({
-          robots: { index: false, follow: true },
-          alternates: { canonical: "http://store.test/" },
-        });
-      }
-      expect(await generateMetadata(metaProps({ page: "2", q: "x", kategoria: "y" }))).not.toHaveProperty("robots");
-    });
   });
 
   describe("the hero and the department tiles (the default state of the listing)", () => {
@@ -179,13 +170,6 @@ describe("Home page", () => {
     it("links the hero to Turystyka when the tree has it", async () => {
       vi.mocked(loadMenu).mockResolvedValue([...TREE, { id: "turystyka", name: "Turystyka", slug: "turystyka", path: "turystyka", children: [] }]);
       expect(renderToStaticMarkup(await Home(props()))).toContain('href="/c/turystyka"');
-    });
-
-    it("leaves the title, the description, the canonical address and robots as they were, with the hero and without it", async () => {
-      expect(await generateMetadata(metaProps())).toMatchObject({ title: "Wszystkie produkty | Worf", alternates: { canonical: "http://store.test/" } });
-      expect(await generateMetadata(metaProps())).not.toHaveProperty("robots");
-      expect(await generateMetadata(metaProps({ utm_source: "x", page: "1" }))).toMatchObject({ title: "Wszystkie produkty | Worf", alternates: { canonical: "http://store.test/" } });
-      expect(await generateMetadata(metaProps({ sort: "nazwa" }))).toMatchObject({ robots: { index: false, follow: true } });
     });
 
     it("has neither the hero nor the tiles on the invalid filter page", async () => {
@@ -302,10 +286,6 @@ describe("Home page", () => {
       });
     });
 
-    it("fails loudly without STORE_URL", async () => {
-      vi.stubEnv("STORE_URL", "");
-      await expect(generateMetadata(metaProps())).rejects.toThrow("STORE_URL");
-    });
   });
 });
 

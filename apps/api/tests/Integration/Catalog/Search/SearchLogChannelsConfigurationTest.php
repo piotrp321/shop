@@ -13,6 +13,7 @@ use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
@@ -26,7 +27,10 @@ use Symfony\Component\DependencyInjection\Reference;
  * - `search_availability`: the event `search_unavailable` of the listings and of the product list of the panel
  *   (docs/features/overload-protection/spec.md, R5), from `warning` up; a list that falls back to the database answers 200;
  * - `panel_availability`: the event `panel_query_refused` of the expensive lists of the panel (R4, R5), from `warning` up.
+ *
+ * Each test runs in its own process: the compiled container of an environment would stay in the memory of the suite.
  */
+#[RunTestsInSeparateProcesses]
 final class SearchLogChannelsConfigurationTest extends TestCase
 {
     /** @var array<string, Definition>|null */

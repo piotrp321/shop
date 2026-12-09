@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http\Export;
 
 use App\Backoffice\Application\Export\ExportTypes;
+use App\Backoffice\Application\Import\ImportTypes;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -16,7 +17,7 @@ final readonly class TransferAccess
 {
     private const string ADMIN = 'admin';
 
-    public function __construct(private ExportTypes $types, private Security $security)
+    public function __construct(private ExportTypes $types, private ImportTypes $importTypes, private Security $security)
     {
     }
 
@@ -43,6 +44,29 @@ final readonly class TransferAccess
         return array_values(array_filter($this->types->types(), $this->mayExport(...)));
     }
 
+    /**
+     * @return list<string> every import type
+     */
+    public function knownImportTypes(): array
+    {
+        return $this->importTypes->types();
+    }
+
+    public function mayImport(string $type): bool
+    {
+        $attribute = $this->importTypes->attribute($type);
+
+        return null !== $attribute && $this->security->isGranted($attribute);
+    }
+
+    /**
+     * @return list<string> the import types the staff member has the permission of
+     */
+    public function importTypes(): array
+    {
+        return array_values(array_filter($this->importTypes->types(), $this->mayImport(...)));
+    }
+
     public function isAdmin(AuthenticatedStaffMember $staffMember): bool
     {
         return \in_array(self::ADMIN, $staffMember->staffRoles(), true);
@@ -50,6 +74,16 @@ final readonly class TransferAccess
 
     public function sees(AuthenticatedStaffMember $staffMember, string $type, string $authorId): bool
     {
-        return $this->mayExport($type) && ($authorId === $staffMember->id() || $this->isAdmin($staffMember));
+        return $this->mayExport($type) && $this->owns($staffMember, $authorId);
+    }
+
+    public function seesImport(AuthenticatedStaffMember $staffMember, string $type, string $authorId): bool
+    {
+        return $this->mayImport($type) && $this->owns($staffMember, $authorId);
+    }
+
+    private function owns(AuthenticatedStaffMember $staffMember, string $authorId): bool
+    {
+        return $authorId === $staffMember->id() || $this->isAdmin($staffMember);
     }
 }

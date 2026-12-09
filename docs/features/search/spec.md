@@ -240,7 +240,7 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   ponawiane jak dziś, a pozycja trwale odrzucona kończy przebudowę błędem (nowy indeks usunięty, alias bez zmian;
   ponowienie to kolejne uruchomienie przebudowy od początku).
 - Wiadomość, która wyczerpała ponowienia w trakcie przebudowy, jest w `failed` (W13 wymaga 0); jej ponowienie
-  (`failed-retry`) zapisuje aktualny stan do indeksu aktywnego.
+  (`app:messaging:failed-retry`) zapisuje aktualny stan do indeksu aktywnego.
 - Katalog nie usuwa produktów (szkic to dokument `draft`), więc przebudowa nie ma usunięć do przeniesienia. Te same
   zasady obejmują reindeksację kategorii (paczki `ProductIndexing`).
 - Zapis paczki (`ElasticsearchSearchIndexMaintenance::write`) ponawia to, co zawiodło przejściowo: pozycje odrzucone
@@ -631,10 +631,10 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   PERF-1 (D2, D3: według szacunku ok. 8 GiB limitu przy stercie 2 GiB). Pomiar akceptacyjny etapu B biegnie przy
   wartościach PERF-1 wdrożonych na worf.pl i podaje limit, stertę, rozmiar indeksu i odczyty z dysku w stanie
   ustalonym.
-- Przebudowa indeksu na klastrze: `make -C infra/k8s reindex KUBE_DIR=<katalog>`, tylko po zgodzie użytkownika
+- Przebudowa indeksu na klastrze: `make -C infra/k8s reindex`, tylko po zgodzie użytkownika
   w rozmowie, która nazywa operację i host. Cel odmawia bez zmian, gdy w przestrzeni nazw działa Job (poza Jobami
-  CronJobów `rate-limit-check`, `queue-check` i `order-expiry`) albo gdy nie da się odczytać indeksu aliasu `products`;
-  wypisuje bieżący indeks (z jego shardami) i jeden shard nowego i pyta o słowo `tak`. Po nim
+  CronJobów `order-expiry` i `sitemap-generate`) albo gdy nie da się odczytać indeksu aliasu `products`;
+  wypisuje bieżący indeks (z jego shardami) i jeden shard nowego. Potem
   sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
@@ -655,7 +655,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   przebudowa (10 mln: ok. 7,3 h jednym procesem, krócej z replikami `worker-indexing`, które Job przebudowy skaluje). Mechanizm nie ma drogi bez tego okna:
   przebudowa buduje definicję kodu, który ją uruchamia, więc nowej definicji nie da się zbudować przed wdrożeniem,
   a wdrożenie niezgodne w trakcie przebudowy `setup` odrzuca. Koszyk i kasa liczą z bazy, więc okno nie dotyczy kwot
-  zamówień. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze
+  zamówień. Po przebudowie: ponowienie wiadomości z `failed` (ekran „Stan systemu” albo `messenger:failed:retry` w `worker-scheduled`). Stara i nowa wersja nie są ze
   sobą zgodne i nie muszą być. Wycofanie: revert zmiany na `main`, wdrożenie i znów `reindex` (ta sama procedura
   w drugą stronę). Działa, bo `setup` każdej wersji od M7 ostrzega zamiast odmawiać. Kroki są w runbooku.
 
@@ -779,8 +779,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   cena po Enter/opuszczeniu, chipy, „Wyczyść filtry”), mega menu (klawiatura, Escape, `aria-expanded`, błąd drzewa:
   nagłówek bez menu), `/szukaj` z krótką frazą bez wywołania API, liczba żądań na wejście (`page.requests.test.tsx`).
 - E2E: `search.spec.ts` (fraza z nagłówka → wyniki → strona produktu → dodanie do koszyka; przypadki z kryterium 1),
-  `listing-filters.spec.ts` (mega menu → kategoria, breadcrumby, para filtrów, cena, „Tylko dostępne”, sortowanie,
-  czyszczenie, `noindex` i kanoniczny w HTML, zmiana ceny w panelu zmienia wynik filtra ceny w ciągu 90 s);
+  `listing-filters.spec.ts` (mega menu → kategoria, para filtrów, `noindex` i kanoniczny w HTML, zmiana ceny w panelu zmienia wynik filtra ceny w ciągu 90 s);
   `site-header.spec.ts` (nagłówek mieści się na ekranie 375 px, także na `/szukaj`); nawigacja przez mega menu albo
   `/c/` w `catalog.spec.ts`, `price-change.spec.ts`, `stock-receipt.spec.ts`, `cart-variants.spec.ts`,
   `product-page.spec.ts` i pomocnikach `e2e/support`.
@@ -834,8 +833,7 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
     jest jednak potrzebna: reindeksacja czyta bazę w chwili przetwarzania, a wersja `external_gte` odrzuca starszy
     odczyt. Gdy indeks pokazuje końcowy stan wariantu, wiadomości jeszcze w kolejce zapiszą ten sam albo nowszy stan
     i go nie cofną.
-  - Po kontroli liczbę wiadomości w `failed` sprawdza istniejący cel `make -C infra/k8s failed`, a lokalnie
-    `messenger:failed:show` w kontenerze API.
+  - Po kontroli liczbę wiadomości w `failed` sprawdza ekran „Stan systemu” albo `messenger:failed:show` w kontenerze API.
   - Wariant z próby cen sprawdza ostatnią cenę, a wariant bez stanu na początku to, czy przyjęcie uczyniło go
     dostępnym.
   - Kontrola zakłada, że w trakcie przebiegu nikt poza scenariuszem nie zmienia wariantów próby. Zamówienie klienta

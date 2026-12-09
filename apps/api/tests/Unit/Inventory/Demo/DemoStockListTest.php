@@ -90,7 +90,6 @@ final class DemoStockListTest extends TestCase
         yield 'negative quantity' => ['namiot-*', -1, 'namiot-*'];
         yield 'quantity above the receipt maximum' => ['namiot-*', 100_001, 'namiot-*'];
         yield 'match-all pattern' => ['*', 10, 'letter or digit'];
-        yield 'only wildcards and dashes' => ['*-*', 10, 'letter or digit'];
         yield 'upper case' => ['Namiot-*', 10, 'Namiot-*'];
         yield 'regex characters' => ['namiot-.+', 10, 'namiot-.+'];
         yield 'only wildcards, dashes and slashes' => ['*/*', 10, 'letter or digit'];

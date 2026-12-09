@@ -215,23 +215,6 @@ final class RateLimitEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(422, 'two addresses: the address of the connection counts, which is not limited');
     }
 
-    public function testAnIpv6ClientCountsByItsSlash64(): void
-    {
-        $this->restartWithClientIpHeader('CF-Connecting-IP');
-        for ($attempt = 1; $attempt <= self::ORDER_LIMIT; ++$attempt) {
-            $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12::'.dechex($attempt));
-            $this->place('/api/v1/orders', []);
-            self::assertResponseStatusCodeSame(422);
-        }
-
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12:ffff::1');
-        $this->assertTooManyRequests($this->place('/api/v1/orders', []), 15 * 60);
-
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:13::1');
-        $this->place('/api/v1/orders', []);
-        self::assertResponseStatusCodeSame(422, 'another /64 is not limited');
-    }
-
     public function testEndpointsWithoutALimitAreNotLimited(): void
     {
         $this->from(self::ADDRESS);

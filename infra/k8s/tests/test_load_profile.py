@@ -34,7 +34,9 @@ def java_options(case):
 class LoadProfileTest(unittest.TestCase):
     def test_every_pod_has_the_resources_it_has_in_prod(self):
         # The CronJob demo-data is in both profiles, sized differently: for the measurement (test_the_generator_has_resources_of_its_own) and for the server (prod).
-        load, prod = resources("load"), resources("prod")
+        # api-profiler is rendered only with the digest of the profiler, which the load profile is not given.
+        load = resources("load")
+        prod = {key: value for key, value in resources("prod").items() if not key.startswith("api-profiler/")}
         generator = {key: load.pop(key) for key in [key for key in load if key.startswith("demo-data/")]}
         self.assertEqual({"demo-data/demo-data", "demo-data/network-ready"}, set(generator))
         self.assertEqual({"demo-data/demo-data", "demo-data/network-ready"}, {key for key in prod if key.startswith("demo-data/")})

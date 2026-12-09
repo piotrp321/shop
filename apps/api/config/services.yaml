@@ -23,7 +23,7 @@ parameters:
     # Vhost of the `events` transport, whose queues the dashboard lists (the tests use their own, see below).
     app.rabbitmq.vhost: '%env(RABBITMQ_VHOST)%'
     # A queue of the database stands when its oldest ready message waits longer than this many seconds: the dashboard shows
-    # it and app:messaging:check (the CronJob queue-check) fails (docs/features/async-reliability/spec.md, W7).
+    # it and app:messaging:check fails (docs/features/async-reliability/spec.md, W7).
     app.messaging.stalled_after_seconds: 600
     # `redeliver_timeout` in seconds of every Doctrine transport the statistics report (the DSNs in messenger.yaml; a test
     # compares them): a message handed to a worker is ready again only after it, so the age of a queue counts it from then.
@@ -81,6 +81,24 @@ parameters:
     app.exports.lease_seconds: 240
     app.exports.page_size: 500
     app.exports.part_bytes: 8388608
+    # CSV imports (docs/features/csv-transfer/spec.md, "Pomiar"): the private bucket of their sources and reports, the
+    # active jobs of one staff member (W2), the largest file and its rows, the size of a part the browser sends (S3
+    # needs 5 MiB, Cloudflare takes a request of up to 100 MB), the bytes read for the header at the completion (I1),
+    # and a batch (I11): the lease (below redeliver_timeout 300 s of `jobs`), the bytes of the source read at once and
+    # the units checked or applied. A batch of the execution waits (W3) while the outbox or `events` holds as many
+    # messages as the limits (the outbox is counted up to 1000).
+    app.imports_bucket: imports
+    app.imports.max_active: 2
+    app.imports.max_bytes: 2147483648
+    app.imports.max_rows: 1000000
+    app.imports.part_bytes: 16777216
+    app.imports.header_bytes: 65536
+    app.imports.lease_seconds: 240
+    app.imports.chunk_bytes: 4194304
+    app.imports.validation_units: 1000
+    app.imports.execution_units: 200
+    app.imports.outbox_limit: 1000
+    app.imports.events_limit: 5000
     # Products per batch of the chain that reindexes a category subtree (ReindexCategoryBatchHandler).
     app.catalog.category_reindex_batch_size: 500
     # Sampling of the traces without SENTRY_TRACES_SAMPLE_RATE (config/packages/sentry.yaml).
@@ -569,6 +587,11 @@ when@test: &test
         # the 5 MiB of S3).
         app.exports.part_bytes: 64
         app.exports.page_size: 2
+        app.imports_bucket: imports-test
+        # Ranges of a few rows and batches of a few units, so a test import spans several batches.
+        app.imports.chunk_bytes: 96
+        app.imports.validation_units: 2
+        app.imports.execution_units: 2
         # A subtree of a few products takes several batches of the reindexing chain.
         app.catalog.category_reindex_batch_size: 2
         # catalog:reindex --wait of the tests reads the run often and gives up soon.

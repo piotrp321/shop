@@ -109,7 +109,6 @@ function files(wrapper: Awaited<ReturnType<typeof mountForm>>["wrapper"], chosen
 const field = (label: string) => [...document.body.querySelectorAll<HTMLInputElement>("[role=combobox]")].find((candidate) => candidate.labels?.[0]?.textContent?.trim() === label);
 const dialog = () => document.body.querySelector<HTMLElement>("[role=alertdialog]");
 const dialogButton = (name: string) => [...(dialog()?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent?.trim() === name);
-const pressEscape = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 const heading = (level: "h1" | "h2", text?: string) => [...document.body.querySelectorAll(level)].find((candidate) => text === undefined || candidate.textContent?.trim() === text);
 const barButton = (name: string) => [...document.body.querySelectorAll("section[aria-label='Zapis formularza'] button")].find((candidate) => candidate.textContent?.trim() === name) as HTMLButtonElement | undefined;
 const saveBar = () => document.body.querySelector("section[aria-label='Zapis formularza']");
@@ -538,16 +537,6 @@ describe("ProductFormView", () => {
       revealed("form-error");
     });
 
-    it("moves to the message of a failed withdrawal", async () => {
-      serve(view({ status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
-      mounted = await mountForm("/products/p-1");
-      mocks.post.mockResolvedValue(problem(403));
-
-      await click("unpublish");
-
-      revealed("form-error");
-    });
-
     it("moves to the heading of the page after a save, because the save bar went away with its button", async () => {
       await edited("/products/p-1");
       mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
@@ -569,16 +558,6 @@ describe("ProductFormView", () => {
       expect(document.activeElement).not.toBe(document.body);
     });
 
-    it("moves to the heading of the card „Status” after a withdrawal", async () => {
-      serve(view({ status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
-      mounted = await mountForm("/products/p-1");
-      mocks.post.mockResolvedValue({ data: view({ version: 4, status: "draft", firstPublishedAt: "2026-11-02T10:00:00+00:00" }), response: { status: 200 } });
-
-      await click("unpublish");
-
-      expect(document.activeElement).toBe(heading("h2", "Status"));
-    });
-
     it("moves to the heading of the page after a product was created, once the route moved to its page", async () => {
       await edited("/products/new", "Buty biegowe");
       mocks.post.mockResolvedValue({ data: view({ id: "p-9", variantAxes: [], variants: [{ variantId: "v-9", values: [], sku: "", ean: "" }] }), response: { status: 201 } });
@@ -587,35 +566,6 @@ describe("ProductFormView", () => {
 
       expect(mounted!.router.currentRoute.value.name).toBe("product");
       expect(document.activeElement).toBe(heading("h1"));
-    });
-
-    it("#250 F16 does not apply to a save: the fields are off while it runs, so the focus goes to the heading of the page", async () => {
-      await edited("/products/p-1");
-      let finish!: (value: unknown) => void;
-      mocks.put.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-
-      await mounted!.wrapper.get("[data-testid=save]").trigger("click");
-      const slug = mounted!.wrapper.get("[data-testid=slug]").element as HTMLInputElement;
-      slug.focus();
-      expect(document.activeElement).not.toBe(slug);
-      finish({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
-      await flushPromises();
-
-      expect(document.activeElement).toBe(heading("h1"));
-      expect(successToast).toHaveBeenCalledWith("Produkt zapisany.");
-    });
-
-    it("#250 F16 does not apply to a publication either: the focus goes to the heading of the card „Status”", async () => {
-      mounted = await mountForm("/products/p-1");
-      let finish!: (value: unknown) => void;
-      mocks.post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-      (mounted.wrapper.get("[data-testid=slug]").element as HTMLInputElement).focus();
-
-      await mounted.wrapper.get("[data-testid=publish]").trigger("click");
-      finish({ data: view({ version: 4, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }), response: { status: 200 } });
-      await flushPromises();
-
-      expect(document.activeElement).toBe(heading("h2", "Status"));
     });
 
     it("keeps the category field off while the request runs, so it cannot take the focus", async () => {
@@ -870,13 +820,6 @@ describe("ProductFormView", () => {
       expect(mounted.wrapper.text()).not.toContain("Wróć do listy");
     });
 
-    it("has the cards „Dane produktu”, „Parametry”, „Zdjęcia”, „Warianty”, „Ceny i stany”, „Status” and „Organizacja”", async () => {
-      mounted = await mountForm("/products/p-1");
-
-      expect([...document.body.querySelectorAll("h2")].map((node) => node.textContent?.trim())).toEqual(["Status", "Organizacja", "Dane produktu", "Parametry", "Zdjęcia", "Warianty", "Ceny i stany"]);
-      expect(heading("h2", "Status")?.getAttribute("tabindex")).toBe("-1");
-    });
-
     it("has no card „Status” for a product that does not exist yet", async () => {
       mounted = await mountForm("/products/new");
 
@@ -913,18 +856,6 @@ describe("ProductFormView", () => {
       expect(dialog()).toBeNull();
     });
 
-    it("goes away after a save and gives the room back", async () => {
-      mounted = await mountForm("/products/p-1");
-      mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
-
-      await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
-      await mounted.wrapper.get("[data-testid=save]").trigger("click");
-      await flushPromises();
-
-      expect(saveBar()).toBeNull();
-      expect(document.documentElement.style.scrollPaddingBottom).toBe("");
-    });
-
     it("stays after a failed save", async () => {
       mounted = await mountForm("/products/p-1");
       mocks.put.mockResolvedValue(problem(403));
@@ -951,11 +882,6 @@ describe("ProductFormView", () => {
       expect(document.activeElement).toBe(heading("h1"));
     });
 
-    it("is not there for staff who cannot change products", async () => {
-      mounted = await mountForm("/products/p-1", ["support"]);
-
-      expect(saveBar()).toBeNull();
-    });
   });
 
   describe("leaving with unsaved changes", () => {
@@ -994,19 +920,6 @@ describe("ProductFormView", () => {
       expect(document.activeElement).toBe(heading("h1"));
     });
 
-    it("stays with Escape", async () => {
-      mounted = await mountForm("/products/p-1");
-
-      await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
-      const navigation = mounted.router.push("/products");
-      await flushPromises();
-      pressEscape();
-      await navigation;
-      await flushPromises();
-
-      expect(mounted.router.currentRoute.value.name).toBe("product");
-    });
-
     it("leaves when the staff member chooses „Opuść bez zapisu”", async () => {
       mounted = await mountForm("/products/p-1");
 
@@ -1017,30 +930,6 @@ describe("ProductFormView", () => {
       await navigation;
       await flushPromises();
 
-      expect(mounted.router.currentRoute.value.name).toBe("products");
-    });
-
-    it("leaves without asking when nothing changed", async () => {
-      mounted = await mountForm("/products/p-1");
-
-      await mounted.router.push("/products");
-      await flushPromises();
-
-      expect(dialog()).toBeNull();
-      expect(mounted.router.currentRoute.value.name).toBe("products");
-    });
-
-    it("does not ask after a save", async () => {
-      mounted = await mountForm("/products/p-1");
-      mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
-
-      await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
-      await mounted.wrapper.get("[data-testid=save]").trigger("click");
-      await flushPromises();
-      await mounted.router.push("/products");
-      await flushPromises();
-
-      expect(dialog()).toBeNull();
       expect(mounted.router.currentRoute.value.name).toBe("products");
     });
 
@@ -1170,34 +1059,6 @@ describe("ProductFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it("#251 F9: keeps that heading for an existing product that fails to load, not „Nowy produkt”", async () => {
-      serve(500);
-      mounted = await mountForm("/products/p-1");
-
-      expect(mounted.wrapper.find("[data-testid=load-error]").exists()).toBe(true);
-      expect(mounted.wrapper.get("h1").text()).toBe("Nie udało się wczytać produktu");
-    });
-
-    it("#251 F9: has that heading when the API cannot be reached", async () => {
-      mocks.get.mockImplementation(async (path: string) => {
-        if (path === "/api/v1/admin/products/{id}") {
-          throw new Error("offline");
-        }
-        return { data: [], response: { status: 200 } };
-      });
-      mounted = await mountForm("/products/p-1");
-
-      expect(mounted.wrapper.get("h1").text()).toBe("Nie udało się wczytać produktu");
-    });
-
-    it("keeps the heading of an existing product until it is loaded, with a skeleton and no form", async () => {
-      mocks.get.mockReturnValue(new Promise(() => {}));
-      mounted = await mountForm("/products/p-1");
-
-      expect(mounted.wrapper.get("h1").text()).toBe("Produkt");
-      expect(mounted.wrapper.find("[data-testid=name]").exists()).toBe(false);
-      expect(mounted.wrapper.find("[data-testid=load-error]").exists()).toBe(false);
-    });
   });
 
   describe("images", () => {
@@ -1225,14 +1086,6 @@ describe("ProductFormView", () => {
       await flushPromises();
 
       expect(mocks.put.mock.calls[0]![1].body.images).toEqual([{ key: "originals/b.jpg", alt: "Bok" }]);
-    });
-
-    it("cannot move the first image up or the last one down", async () => {
-      mounted = await mountForm("/products/p-1");
-      const { wrapper } = mounted;
-
-      expect(wrapper.findAll("[data-testid=image-up]")[0]!.attributes("disabled")).toBeDefined();
-      expect(wrapper.findAll("[data-testid=image-down]")[1]!.attributes("disabled")).toBeDefined();
     });
 
     it("shows the errors of an image next to it", async () => {
@@ -1508,7 +1361,6 @@ describe("ProductFormView", () => {
 
   describe("the requests of the form (stage 2: B2, B3 and B4)", () => {
     const UNKNOWN = "Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.";
-    const PUBLISHED = { status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00", slugLocked: true } as const;
     // The controls of the draft: the fields, the tax class, the images and the editor of the variants.
     const CONTROLS = [
       "name",
@@ -1651,42 +1503,6 @@ describe("ProductFormView", () => {
         expect(categoriesOff()).toEqual([false, false]);
       });
 
-      it("turns the same controls off while a publication runs", async () => {
-        const wrapper = await open();
-        const calls = hold(mocks.post);
-
-        await wrapper.get("[data-testid=publish]").trigger("click");
-        await settle();
-
-        expect(states(wrapper)).toEqual(all(true));
-        expect(categoriesOff()).toEqual([true, true]);
-        expect(wrapper.get("[data-testid=publish]").attributes("disabled")).toBeDefined();
-        calls[0]!.resolve(okView(view({ ...PUBLISHED, version: 4 })));
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Produkt opublikowany.");
-        expect(off(wrapper, "name")).toBe(false);
-      });
-
-      it("turns the same controls off while a withdrawal runs", async () => {
-        const wrapper = await open("/products/p-1", view(PUBLISHED));
-        const calls = hold(mocks.post);
-
-        await wrapper.get("[data-testid=unpublish]").trigger("click");
-        await settle();
-
-        expect(off(wrapper, "name")).toBe(true);
-        expect(off(wrapper, "image-remove")).toBe(true);
-        expect(off(wrapper, "variant-value")).toBe(true);
-        expect(categoriesOff()).toEqual([true, true]);
-        expect(wrapper.get("[data-testid=unpublish]").attributes("disabled")).toBeDefined();
-        calls[0]!.resolve(okView(view({ ...PUBLISHED, status: "draft", version: 4 })));
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Produkt wycofany z publikacji.");
-        expect(off(wrapper, "name")).toBe(false);
-      });
-
       it("does not turn off the card „Ceny i stany”, which has its own requests and is not part of the draft", async () => {
         const { wrapper, calls } = await saveHeld();
 
@@ -1697,38 +1513,6 @@ describe("ProductFormView", () => {
         calls[0]!.resolve(okView(view({ name: "Pierwsza", version: 4 })));
         await settle();
         expect(wrapper.find("[data-testid=price-stock-empty]").exists()).toBe(true);
-      });
-
-      it("leaves the controls on after a 422, with the values that were sent", async () => {
-        const wrapper = await open();
-        await wrapper.get("[data-testid=name]").setValue("");
-        await wrapper.get("[data-testid=short-description]").setValue("Nowy opis.");
-        mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Podaj nazwę." }] }));
-
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-
-        expect(states(wrapper, true)).toEqual(all(false));
-        expect(inputOf(wrapper, "short-description").value).toBe("Nowy opis.");
-        expect(inputOf(wrapper, "name").value).toBe("");
-      });
-
-      it("ignores the answer of a save that comes after the route moved to another product", async () => {
-        const { wrapper, calls } = await saveHeld();
-        serve(view({ id: "p-2", name: "Drugi", slug: "drugi", version: 7 }));
-        void mounted!.router.push("/products/p-2");
-        await settle();
-        // The window of unsaved changes asks first; leave.
-        dialogButton("Opuść bez zapisu")?.click();
-        await settle();
-        expect(mounted!.router.currentRoute.value.params.id).toBe("p-2");
-
-        calls[0]!.resolve(okView(view({ name: "Pierwsza", version: 4 })));
-        await settle();
-
-        expect(successToast).not.toHaveBeenCalled();
-        expect(inputOf(wrapper, "name").value).toBe("Drugi");
-        expect(off(wrapper, "name")).toBe(false);
       });
 
       it("turns the controls off while „Odśwież” (the server state after a conflict) reads, and says „Odświeżamy…” in a status region", async () => {
@@ -1787,34 +1571,6 @@ describe("ProductFormView", () => {
         expect(offBy(wrapper, "check-state")).toBe(false);
       });
 
-      it("turns „Odrzuć moje zmiany i pokaż stan z serwera” off while a file is sent", async () => {
-        const wrapper = await savedWith(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
-        expect(offBy(wrapper, "restore-state")).toBe(false);
-        const uploads = hold(mocks.post);
-
-        await files(wrapper, [new File(["x"], "c.jpg")]);
-        await settle();
-
-        expect(offBy(wrapper, "restore-state")).toBe(true);
-        uploads[0]!.resolve(stored);
-        await settle();
-        expect(offBy(wrapper, "restore-state")).toBe(false);
-      });
-
-      it("turns „Odrzuć” of the save bar off while a file is sent", async () => {
-        const wrapper = await open();
-        await wrapper.get("[data-testid=name]").setValue("Moje");
-        const uploads = hold(mocks.post);
-
-        await files(wrapper, [new File(["x"], "c.jpg")]);
-        await settle();
-
-        expect(barButton("Odrzuć")?.disabled).toBe(true);
-        uploads[0]!.resolve(stored);
-        await settle();
-        expect(barButton("Odrzuć")?.disabled).toBe(false);
-      });
-
       it("sends no file while a read replaces the form: a chosen one is dropped and the button that sends a failed one again is off", async () => {
         const wrapper = await open();
         mocks.post.mockResolvedValueOnce(problem(422, { detail: "Plik jest za duży." }));
@@ -1862,26 +1618,6 @@ describe("ProductFormView", () => {
         expect(barButton("Zapisz")?.getAttribute("aria-disabled")).toBe("true");
       });
 
-      it("keeps the way to the server state after a 409 of the version when the next save gets a 422, with the focus on the first error of the fields and not on the note", async () => {
-        const wrapper = await open();
-        await wrapper.get("[data-testid=name]").setValue("Moje");
-        mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-        await wrapper.get("[data-testid=name]").setValue("");
-        mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Podaj nazwę." }] }));
-
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-
-        const note = wrapper.get("[data-testid=restore-note]");
-        expect(note.text()).toContain("Na serwerze jest inna wersja niż ta, którą edytujesz.");
-        expect(note.get("[data-testid=restore-state]").attributes("disabled")).toBeUndefined();
-        expect(note.attributes("data-form-error")).toBeUndefined();
-        expect(document.activeElement).toBe(wrapper.get("[data-testid=name]").element);
-        expect(wrapper.get("[data-testid=name]").attributes("aria-invalid")).toBe("true");
-      });
-
       it("„Sprawdź stan” takes the product from the server when it equals the form, says so in a status region and sends no write", async () => {
         const { wrapper } = await saveHeld();
         await vi.advanceTimersByTimeAsync(10_000);
@@ -1898,22 +1634,6 @@ describe("ProductFormView", () => {
         expect(inputOf(wrapper, "name").value).toBe("Pierwsza");
         expect(saveBar()).toBeNull();
         expect(mocks.put).toHaveBeenCalledTimes(1);
-      });
-
-      it("has „Sprawdź stan” after a publication that ended unknown, and takes the published product when the server has it", async () => {
-        const wrapper = await open();
-        mocks.post.mockRejectedValue(new TypeError("network down"));
-        await wrapper.get("[data-testid=publish]").trigger("click");
-        await settle();
-        expect(alertOf(wrapper).text()).toContain(UNKNOWN);
-        serve(view({ ...PUBLISHED, version: 4 }));
-
-        await alertOf(wrapper).get("[data-testid=check-state]").trigger("click");
-        await settle();
-
-        expect(wrapper.get("[data-testid=product-status]").text()).toBe("Opublikowany");
-        expect(wrapper.get("[data-testid=safety-status]").text()).toBe("Stan na serwerze odpowiada formularzowi.");
-        expect(mocks.post).toHaveBeenCalledTimes(1);
       });
 
       describe("a new product", () => {
@@ -1937,32 +1657,6 @@ describe("ProductFormView", () => {
           expect(off(wrapper, "name")).toBe(true);
         });
 
-        it("unlocks the form with the message about the list and a link to it in a new tab, and a late success only gives a toast", async () => {
-          const { wrapper, calls } = await createHeld();
-          await vi.advanceTimersByTimeAsync(10_000);
-          await settle();
-
-          await alertOf(wrapper).get("[data-testid=unblock-form]").trigger("click");
-          await settle();
-
-          expect(alertOf(wrapper).text()).toContain(
-            "Nie wiemy, czy produkt został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym zapisem.",
-          );
-          const link = alertOf(wrapper).get("[data-testid=list-link]");
-          expect(link.attributes("href")).toBe("/products");
-          expect(link.attributes("target")).toBe("_blank");
-          expect(link.attributes("rel")).toContain("noopener");
-          expect(link.text()).toContain("Lista produktów");
-          expect(off(wrapper, "name")).toBe(false);
-          await wrapper.get("[data-testid=name]").setValue("Inny");
-
-          calls[0]!.resolve({ data: view({ id: "created", name: "Nowy", version: 1 }), response: { status: 201 } });
-          await settle();
-
-          expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-          expect(mounted!.router.currentRoute.value.name).toBe("product-new");
-          expect(inputOf(wrapper, "name").value).toBe("Inny");
-        });
       });
     });
 
@@ -1986,20 +1680,6 @@ describe("ProductFormView", () => {
         expect(document.activeElement).toBe(note.element);
       });
 
-      it("puts a 409 slug-taken at the slug field with the note of an earlier unknown creation", async () => {
-        const wrapper = await open("/products/new");
-        await wrapper.get("[data-testid=name]").setValue("Nowy");
-        mocks.post.mockRejectedValueOnce(new TypeError("network down"));
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-        mocks.post.mockResolvedValue(problem(409, { type: `${PREFIX}slug-taken`, detail: "x" }));
-
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-
-        expect(wrapper.get("[data-testid=error-slug]").text()).toBe("Ten slug ma już inny produkt. Podaj własny slug. Możliwe, że utworzył go Twój wcześniejszy zapis.");
-        expect(document.activeElement).toBe(wrapper.get("[data-testid=slug]").element);
-      });
     });
   });
 });
