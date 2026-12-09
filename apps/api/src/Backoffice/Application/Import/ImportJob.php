@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Backoffice\Application\Import;
 
 /**
- * An import job as the panel sees it (I2, I3, I15). The counts of the validation are rows (all, with an error) and
- * units by what they would do (created, changed, unchanged; a unit is a row, or the rows of one product); the counts
- * of the execution are rows applied with a change and rows with an error.
+ * An import job as the panel sees it (I2, I3, I15). The counts of the validation are rows (all, with an error) and,
+ * until the approval, units by what they would do (created, changed, unchanged; a unit is a row, or the rows of one
+ * product); from the approval these three count what the execution's writes did (I11), next to the rows applied with
+ * a change and the rows with an error.
  */
 final readonly class ImportJob
 {

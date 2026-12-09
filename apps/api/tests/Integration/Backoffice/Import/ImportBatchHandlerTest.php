@@ -14,6 +14,7 @@ use App\Backoffice\Infrastructure\Export\LeaseState;
 use App\Backoffice\Infrastructure\Import\DbalImportJobs;
 use App\Backoffice\Infrastructure\Import\FailImportOnLastAttempt;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
+use App\Shared\Infrastructure\Import\ImportOutcome;
 use App\Shared\Infrastructure\Import\ImportRowError;
 use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
@@ -181,6 +182,23 @@ final class ImportBatchHandlerTest extends KernelTestCase
         self::assertSame('completed', $this->row($id)['status']);
     }
 
+    public function testAfterTheExecutionTheCountsSayWhatTheWritesDidNotWhatTheValidationExpected(): void
+    {
+        $id = $this->uploaded("n\n1\n2\n0\n");
+        $this->drain();
+        self::assertSame([2, 1], [$this->row($id)['changed'], $this->row($id)['unchanged']], 'the validation expected');
+        $this->approve($id);
+        self::assertSame([0, 0, 0], [$this->row($id)['created'], $this->row($id)['changed'], $this->row($id)['unchanged']], 'the approval starts the counts of the writes');
+        // Between the validation and the execution the data of 1 already reached the file's value, and the new unit 0 gets created.
+        NumbersImportApplier::$outcomeAtApply['1'] = ImportOutcome::Unchanged;
+        NumbersImportApplier::$outcomeAtApply['0'] = ImportOutcome::Created;
+
+        $this->drain();
+
+        $job = $this->row($id);
+        self::assertSame(['completed', 1, 1, 1, 2], [$job['status'], $job['created'], $job['changed'], $job['unchanged'], $job['applied_rows']]);
+    }
+
     public function testAUnitRejectedAtTheExecutionIsReportedAndTheOthersAreApplied(): void
     {
         $id = $this->uploaded("n\n1\n2\n");
@@ -339,7 +357,7 @@ final class ImportBatchHandlerTest extends KernelTestCase
     private function row(string $id): array
     {
         $row = $this->connection()->fetchAssociative(
-            'SELECT status, rows, invalid_rows, changed, unchanged, applied_rows, failed_rows, claimed_until, error FROM backoffice_import WHERE id = ?',
+            'SELECT status, rows, invalid_rows, created, changed, unchanged, applied_rows, failed_rows, claimed_until, error FROM backoffice_import WHERE id = ?',
             [$id],
         );
         self::assertIsArray($row);

@@ -30,8 +30,8 @@ jednego czynnika.
   pominięta. Czerwony `e2e shard 2` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
   „ci-after-e2e: failed: …”). Czerwony kandydat `promote/*` naprawia się przez PR do `develop` i nowego kandydata
   (`docs/features/ci/spec.md`). Test zielony po ponowieniu to zgłoszenie `flaky`, nie nieszkodliwość.
-- **Serwer demo.** Wdrożona jest gałąź `deploy`, nie `main` (`git log -1 origin/deploy`). Potem
-  `make -C infra/k8s status HOST=…` i `failed HOST=…`. Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
+- **Serwer demo.** Wdrożoną rewizję podaje `release` z `https://api.<domena>/health`. Potem
+  `make -C infra/k8s status HOST=…`, `kubectl -n shop get pods` i ekran „Stan systemu” panelu (`failed`). Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
   Błędy: Sentry, środowisko `demo` (trace'y domyślnie wyłączone: `sentry.tracesSampleRate` w
   `infra/k8s/environments/prod/values.yaml`; zdarzenie ma tag `correlation_id`, 4xx tam nie trafiają). Dostęp do Sentry
   i Grafany ma właściciel: poproś go o dane. Alerty: runbook `infra/k8s/README.md`, 7. i 9.
@@ -63,8 +63,7 @@ jednego czynnika.
   pusty `role=alert` Next.js (`e2e/CLAUDE.md`).
 - **`all predefined address pools have been fully subnetted`:** za dużo stosów na hoście wyczerpało pule sieci Dockera.
   Zgłoś bloker, nie sprzątaj cudzych sieci.
-- **Serwer:** `kubectl logs` ma tylko koniec logu (rotacja), całość w Grafana Cloud. `OrderExpiryMissing` i
-  `RateLimitsOff` po pierwszym wdrożeniu reguły to nie awaria (runbook, 9., krok 8).
+- **Serwer:** `kubectl logs` ma tylko koniec logu (rotacja), całość w Grafana Cloud.
 
 ## Izolowanie testu
 
@@ -80,5 +79,5 @@ jednego czynnika.
 
 - Nie osłabiaj, nie pomijaj ani nie usuwaj testu, żeby przeszedł; ponowienie nie jest naprawą.
 - Nie usuwaj zasobów Dockera spoza swojego projektu Compose (`prune`, `docker rm`, `docker network rm`), także zatrzymanych.
-- Operacje na serwerze: tylko według `infra/k8s/CLAUDE.md`, „Cele Makefile”.
+- Operacje na serwerze: według `infra/k8s/CLAUDE.md`, „Serwer”.
 - Nie wypisuj tokenów, haseł ani wartości z `.env.local` do raportu.

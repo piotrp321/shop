@@ -8,7 +8,7 @@ use App\Backoffice\Application\Import\ImportJob;
 use OpenApi\Attributes as OA;
 
 #[OA\Schema(
-    description: 'A CSV import job. The counts of the validation are rows (all, with an error) and what the valid rows would do (changed, unchanged, created); the counts of the execution are rows applied with a change and rows with an error.',
+    description: 'A CSV import job. The counts of the validation are rows (all, with an error) and, until the approval, what the valid units would do (created, changed, unchanged; a unit is a row, or the rows of one product); the approval sets these three to 0 and the execution counts in them what each applied unit did, next to the rows applied with a change and the rows with an error.',
     required: ['id', 'type', 'status', 'staffName', 'fileName', 'size', 'createdAt', 'finishedAt', 'error', 'progress', 'rows', 'invalidRows', 'created', 'changed', 'unchanged', 'appliedRows', 'failedRows', 'hasReport', 'approvedByName', 'approvedAt', 'expiresAt'],
 )]
 final readonly class ImportResponse

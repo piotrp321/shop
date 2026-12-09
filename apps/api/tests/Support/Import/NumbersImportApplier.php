@@ -28,12 +28,15 @@ final class NumbersImportApplier implements ImportApplier
     public static array $checks = [];
     /** @var array<int|string, \Throwable> the number whose unit throws once when applied */
     public static array $failOnce = [];
+    /** @var array<int|string, ImportOutcome> the number whose unit the apply finds with another outcome than the validation (data changed in between) */
+    public static array $outcomeAtApply = [];
 
     public static function reset(): void
     {
         self::$applied = [];
         self::$checks = [];
         self::$failOnce = [];
+        self::$outcomeAtApply = [];
     }
 
     public function type(): string
@@ -120,7 +123,7 @@ final class NumbersImportApplier implements ImportApplier
         }
         self::$applied[] = $numbers;
 
-        return self::outcome($unit);
+        return self::$outcomeAtApply[$numbers[0]] ?? self::outcome($unit);
     }
 
     /**

@@ -3,7 +3,6 @@ the five applications; the shop has one source, the branch deploy-images, with t
 Prometheus, the sealed secrets and their controller come in the waves before the shop, the monitoring (Alloy) after it; everything
 is pinned (the charts of others by version) or tracks one revision (what is in git)."""
 
-import re
 import unittest
 
 from support import REPO, docs
@@ -37,25 +36,10 @@ class Root(unittest.TestCase):
         files = sorted(p.name for p in (REPO / "infra/k8s/argocd/apps").iterdir())
         self.assertEqual(["monitoring.yaml", "prometheus-crds.yaml", "sealed-secrets.yaml", "secrets.yaml", "shop.yaml"], files)
 
-    def test_it_synchronizes_by_itself_and_prunes(self):
-        self.assertEqual({"prune": True, "selfHeal": True}, root["spec"]["syncPolicy"]["automated"])
-
-    def test_the_emergency_rollback_of_the_runbook_stops_the_root_before_the_shop(self):
-        # The root heals the shop application (and its syncPolicy) from git, and Argo CD refuses to sync an application with
-        # automated sync to another revision: the rollback to a previous snapshot has to switch off the root first.
-        self.assertEqual({"prune": True, "selfHeal": True}, root["spec"]["syncPolicy"]["automated"])
-        self.assertEqual({"prune": True, "selfHeal": True}, apps["shop"]["spec"]["syncPolicy"]["automated"])
-        readme = (REPO / "infra/k8s/README.md").read_text()
-        section = re.search(r"^## 7\..*?(?=^## |\Z)", readme, re.S | re.M)
-        self.assertIsNotNone(section, "README.md has no section '## 7.'")
-        item = re.search(r"^- \*\*Cofnięcie wersji\*\*.*?(?=^- |\Z)", section.group(0), re.S | re.M)
-        self.assertIsNotNone(item, "section 7 of README.md has no item 'Cofnięcie wersji'")
-        emergency = item.group(0).split("Awaryjnie", 1)
-        self.assertEqual(2, len(emergency), "the item has no emergency rollback ('Awaryjnie')")
-        text = emergency[1]
-        self.assertIn("`root`", text, "the emergency rollback does not switch off the automated sync of root")
-        self.assertIn("`shop`", text)
-        self.assertLess(text.index("`root`"), text.index("`shop`"), "root must be stopped before shop")
+    def test_it_synchronizes_by_itself_and_prunes_without_self_heal(self):
+        # No selfHeal in root and shop: a change made on the cluster (kubectl scale, sync turned off for a rollback) stays until
+        # the next sync from git.
+        self.assertEqual({"prune": True}, root["spec"]["syncPolicy"]["automated"])
 
     def test_no_application_deletes_its_resources_with_itself(self):
         for application in (root, *apps.values()):
@@ -73,15 +57,8 @@ class Shop(unittest.TestCase):
         self.assertEqual("shop", spec["destination"]["namespace"])
         self.assertEqual("shop", source["helm"]["releaseName"])
 
-    def test_only_the_replicas_of_worker_indexing_and_api_profiler_are_left_to_the_cluster(self):
-        # make -C infra/k8s indexing-scale and profiler set them; selfHeal keeps every other field equal to git.
-        spec = self.shop["spec"]
-        self.assertEqual(
-            [{"group": "apps", "kind": "Deployment", "name": "worker-indexing", "namespace": "shop", "jsonPointers": ["/spec/replicas"]},
-             {"group": "apps", "kind": "Deployment", "name": "api-profiler", "namespace": "shop", "jsonPointers": ["/spec/replicas"]}],
-            spec["ignoreDifferences"])
-        self.assertIn("RespectIgnoreDifferences=true", spec["syncPolicy"]["syncOptions"])
-        self.assertEqual({"prune": True, "selfHeal": True}, spec["syncPolicy"]["automated"])
+    def test_no_exceptions_of_the_sync(self):
+        self.assertNotIn("ignoreDifferences", self.shop["spec"])
 
     def test_the_values_are_the_profile_and_the_images_file_in_this_order_and_nothing_else(self):
         helm = self.shop["spec"]["source"]["helm"]
@@ -101,7 +78,7 @@ class Shop(unittest.TestCase):
 
     def test_creating_the_namespace_and_synchronizing_by_itself(self):
         policy = self.shop["spec"]["syncPolicy"]
-        self.assertEqual({"prune": True, "selfHeal": True}, policy["automated"])
+        self.assertEqual({"prune": True}, policy["automated"])
         self.assertIn("CreateNamespace=true", policy["syncOptions"])
 
 

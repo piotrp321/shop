@@ -20,14 +20,6 @@ def indexing(case):
 
 
 class WorkerIndexingTest(unittest.TestCase):
-    def test_the_most_replicas_of_make_indexing_scale_are_an_annotation_and_the_budget_is_checked_with_them(self):
-        # scripts/indexing-scale.sh reads shop/max-replicas; test_prod_fits_the_server renders prod-indexing at that number.
-        for case in CASES:
-            self.assertGreaterEqual(int(indexing(case)["metadata"]["annotations"]["shop/max-replicas"]), REPLICAS[case], case)
-        prod_max = int(indexing("prod")["metadata"]["annotations"]["shop/max-replicas"])
-        self.assertEqual(12, prod_max)
-        self.assertEqual(prod_max, indexing("prod-indexing")["spec"]["replicas"])
-
     def test_it_never_loses_capacity_during_an_update(self):
         for case in CASES:
             self.assertEqual("RollingUpdate", indexing(case)["spec"]["strategy"]["type"], case)

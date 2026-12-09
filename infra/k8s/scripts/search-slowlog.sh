@@ -1,12 +1,12 @@
 #!/bin/sh
 # The search slowlog of the product index (docs/features/performance-program/plan.md, "Proces"): make -C infra/k8s search-slowlog ON=1
-# KUBE_DIR=<directory> [SLOWLOG_THRESHOLD=500ms] logs every query and fetch phase of a shard slower than the threshold; ON=0 sets the
+# [SLOWLOG_THRESHOLD=500ms] logs every query and fetch phase of a shard slower than the threshold; ON=0 sets the
 # thresholds back to the default (off). The slowlog goes to the standard output of the pod elasticsearch, so to Loki with the other
 # logs of the pod (Grafana Cloud, {namespace="shop", container="elasticsearch"} |= "index_search_slowlog"). It holds the query of the
 # search (the phrase and the filters), never a user (include.user false). Only the settings of the index behind the alias products
 # change; nothing else. It is part of a measurement on the server: the agent runs it only after the consent of the user in the
 # conversation that names the operation and the host, and switches it off at the end of the window.
-# Environment: KUBE_DIR (required), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), SLOWLOG_THRESHOLD (500ms).
+# Environment: KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), SLOWLOG_THRESHOLD (500ms).
 # Exit codes: 0 done; 1 failure (no kubeconfig, the pod cannot be reached, Elasticsearch answered with an error); 2 wrong arguments.
 set -eu
 
@@ -14,12 +14,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tools.sh
 . "$here/tools.sh"
 
-if [ -z "${KUBE_DIR:-}" ]; then
-  echo "search-slowlog: set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" >&2
-  exit 2
-fi
-[ -f "$KUBE_DIR/config" ] || { echo "search-slowlog: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
+require_kubeconfig search-slowlog
 namespace="${KUBE_NAMESPACE:-shop}"
 threshold="${SLOWLOG_THRESHOLD:-500ms}"
 case "$threshold" in

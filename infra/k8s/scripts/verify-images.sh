@@ -42,7 +42,9 @@ fi
 digest_of() { sed -n "s/^    $1: \(sha256:[0-9a-f]\{64\}\)\$/\1/p" "$file" | head -n 1; }
 for app in api store admin elasticsearch profiler; do
   digest="$(digest_of "$app")"
-  [ -n "$digest" ] || { echo "verify-images: no digest of $app in $file" >&2; exit 1; }
+  # The profiler is built only on request (deploy.yml, input profiler).
+  [ -n "$digest" ] || [ "$app" = profiler ] || { echo "verify-images: no digest of $app in $file" >&2; exit 1; }
+  [ -n "$digest" ] || continue
   printf '%s/%s:%s@%s\n' "$registry" "$app" "$sha" "$digest"
 done | sort > "$dir/expected"
 

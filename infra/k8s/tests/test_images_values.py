@@ -43,11 +43,19 @@ class ImagesValues(unittest.TestCase):
 
     def test_a_missing_or_malformed_digest_fails_and_writes_nothing(self):
         for app in DIGESTS:
-            for bad in (None, "", "latest", "sha256:abc", "sha256:" + "A" * 64, "sha256:" + "a" * 65, "sha512:" + "a" * 64, "a" * 64):
+            # The profiler is built only by a deployment with profiler=true: its digest may be missing, never malformed.
+            missing = () if app == "profiler" else (None, "")
+            for bad in missing + ("latest", "sha256:abc", "sha256:" + "A" * 64, "sha256:" + "a" * 65, "sha512:" + "a" * 64, "a" * 64):
                 with self.subTest(app=app, digest=bad):
                     result = run(REVISION, self.out, **{f"DIGEST_{app.upper()}": bad})
                     self.assert_nothing_written(result)
                     self.assertIn(f"DIGEST_{app.upper()}", result.stderr)
+
+    def test_without_the_digest_of_the_profiler_the_file_has_no_profiler(self):
+        result = run(REVISION, self.out, DIGEST_PROFILER=None)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"    {app}: {digest}" for app, digest in DIGESTS.items() if app != "profiler"],
+                         self.out.read_text().splitlines()[4:])
 
     def test_a_revision_that_is_not_a_full_sha_fails_and_writes_nothing(self):
         for bad in ("", "main", "latest", REVISION[:7], REVISION.upper(), REVISION + "0", "g" * 40):

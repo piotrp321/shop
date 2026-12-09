@@ -44,43 +44,20 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   Dlatego zasób `Alloy` nie tworzy RBAC (`rbac.create: false`), a ClusterRole kolektora i jej powiązanie są w `extraObjects`
   manifestu. Domyślny RBAC chartu operatora (ClusterRole z pełnym dostępem do sekretów klastra oraz `bind` i `escalate`, żeby
   tworzyć role kolektorów) jest wyłączony. Żadna rola renderu nie ma `bind`, `escalate`, `impersonate` ani zmian obiektów
-  RBAC, a sekrety w `monitoring` ma tylko operator: sprawdza to `check` na renderze, a `make -C infra/k8s monitoring-smoke`
-  uruchamia monitoring z tym RBAC w k3d i pyta klaster (`kubectl auth can-i`), co mogą konta usług operatora, Alloy,
-  kube-state-metrics i node-exportera.
-- **Przestrzeń `monitoring` ma trzy polityki dopuszczania** (`ValidatingAdmissionPolicy` w `extraObjects`, powiązane
-  z przestrzenią przez `kubernetes.io/metadata.name`, `Deny`, `failurePolicy: Fail`, fala −1 przed resztą aplikacji). Operator
-  (obcy obraz) tworzy tam Deploymenty, Service i sekrety, a sam RBAC nie zabrania podowi dostępu do hosta (plik kubeconfig k3s na
-  węźle to administrator klastra) ani klasy priorytetu systemu (`system-cluster-critical` i `system-node-critical` są dozwolone
-  w każdej przestrzeni, a pod z nią wywłaszcza pody sklepu), Service otwierającego port węzła (`NodePort`, `LoadBalancer` przez
-  ServiceLB k3s, z pominięciem ufw) albo przejmującego ruch podów klastra do obcych adresów (`externalIPs`, CVE-2020-8554) ani
-  sekretu typu `kubernetes.io/service-account-token` (token dowolnego konta przestrzeni). Polityki odrzucają, komukolwiek:
-  `monitoring-no-host-access` pod i szablon poda (Deployment, ReplicaSet, StatefulSet, DaemonSet, Job, CronJob) z dostępem do
-  hosta (`hostNetwork`, `hostPID`, `hostIPC`, `hostPath`, `hostPort`, `privileged`, capability spoza profilu baseline) albo
-  z `priorityClassName` zaczynającym się od `system-`, `monitoring-cluster-ip-services` Service innego typu niż `ClusterIP`
-  (także `ExternalName`) albo z `externalIPs`, a `monitoring-no-service-account-tokens` sekret z tokenem konta. Wszystkie
-  Service chartów są `ClusterIP`. Node-exporter i kolektor logów węzła potrzebują hosta, więc mają wyjątek, rozpoznawany po tym, kto tworzy pody: kontroler
-  DaemonSetów (w k3s ma własne konto w `kube-system`) dla DaemonSetu `monitoring-node-exporter`, którego żadne konto
-  `monitoring` nie może zmienić, albo dla DaemonSetu `monitoring-alloy` z jednym `hostPath` `/var/log` tylko do odczytu, który tworzy operator (`alloyLogs`); etykiet ani `ownerReference` ustawionych przez kogoś innego polityka nie uznaje. Wbudowany
-  Pod Security Admission nie wystarcza: poziom przestrzeni nie ma wyjątku dla jednego DaemonSetu, a wyjątki po użytkowniku są
-  w konfiguracji serwera API, poza Helm i Argo CD. `check` pilnuje polityk w renderze, `monitoring-smoke` wysyła w k3d żądania,
-  które muszą odrzucić, i odtwarza pody `monitoring` pod nimi.
+  RBAC, a sekrety w `monitoring` ma tylko operator: sprawdza to `check` na renderze.
 - **Alerty to `PrometheusRule` w chartcie `shop`** (`templates/00-alerts.yaml`, tylko przy `alerts.enabled`: `prod`), które Alloy
   synchronizuje przez API importu Grafany (`/api/convert`) jako reguły zarządzane przez Grafanę, więc alert przychodzi także
   wtedy, gdy serwer albo Alloy nie żyje (reguły z `absent`), i idzie przez Alertmanager Grafany do punktu kontaktowego e-mail.
   Ruler metryk stosu odpada: nowe stosy Grafana Cloud nie mają Alertmanagera dla reguł źródła danych, więc jego alerty nie
   trafiały do nikogo. Import wymaga osobnego tokenu konta serwisowego Grafany (`shop-alloy-rules`, tylko reguły, foldery
   i odczyt źródeł danych), bo token access policy Grafana Cloud nie działa w API Grafany.
-  Osiem reguł: `RateLimitsOff`, `MessagingUnhealthy`, `OrderExpiryFailed`, `OrderExpiryMissing`, `NodeDiskFull`,
-  `ClusterSilent`, `WorkloadNotReady`, `IndexingReplicasAboveMaximum`. `RateLimitsOff` liczy udane przebiegi CronJoba `rate-limit-check` (co 5 minut: komenda API
-  zapisuje, odczytuje i usuwa klucz kontrolny w Redisie limiterów; próg 17 minut, brak metryki przez 30 minut), bo limitery tras
-  przepuszczają ruch przy nieużywalnym Redisie, którego ani sonda `ping`, ani `/health` nie widzą.
-  Grupa `shop-messaging` (docs/features/async-reliability/spec.md, W9, D4) widzi to, czego nie widzą metryki klastra: CronJob
-  `queue-check` (co 5 minut, `app:messaging:check`: wiadomość w `failed` albo kolejka stojąca ponad 10 minut kończy Job błędem)
-  daje `MessagingUnhealthy`, a CronJob `order-expiry` (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired` i `invoicing:anonymize-expired`, wszystkie zawsze)
-  daje `OrderExpiryFailed` i `OrderExpiryMissing` (30 minut bez udanego przebiegu). Alerty o nieudanym Jobie mają jedną instancję
+  Cztery reguły: `OrderExpiryFailed` (grupa `shop-orders`), `NodeDiskFull`, `ClusterSilent` i `WorkloadNotReady` (grupa
+  `shop-cluster`).
+  Grupa `shop-orders` widzi to, czego nie widzą metryki klastra: CronJob `order-expiry` (`ordering:expire-overdue`,
+  `payment:close-abandoned`, potem `ordering:anonymize-expired` i `invoicing:anonymize-expired`, wszystkie zawsze)
+  daje `OrderExpiryFailed`. Alert o nieudanym Jobie ma jedną instancję
   na CronJob bez względu na liczbę nieudanych Jobów (Job z `kube_job_owner` o dokładnej nazwie CronJoba, `Failed` i nowszy niż
-  ostatni udany przebieg, więc nieudany pod z udanym ponowieniem go nie wywołuje), a gasną po następnym udanym. `WorkloadNotReady` ma `absent`
+  ostatni udany przebieg, więc nieudany pod z udanym ponowieniem go nie wywołuje), a gaśnie po następnym udanym. `WorkloadNotReady` ma `absent`
   dla każdego Deploymentu i StatefulSetu renderu (lista z tego samego renderu, więc nowy workload dostaje regułę sam), tylko gdy
   klaster raportuje, żeby cisza całego klastra była wyłącznie `ClusterSilent`; workload świadomie zeskalowany do zera nie odpala.
   Reguły są testowane `promtool test rules` w `check` na regułach wyciągniętych z renderu, nie z ich kopii. Alternatywą były
@@ -139,8 +116,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
 
 ## Konsekwencje
 
-- Alerty zależą od działania Alloy i kube-state-metrics: bez nich nie ma metryk, a `absent` zamienia ciszę w alert (`OrderExpiryMissing`
-  i `RateLimitsOff` po 30 minutach, `ClusterSilent` po 15). `NodeDiskFull`
+- Alerty zależą od działania Alloy i kube-state-metrics: bez nich nie ma metryk, a `absent` zamienia ciszę w alert (`ClusterSilent` po 15 minutach). `NodeDiskFull`
   patrzy na jeden węzeł; wyciszenie na czas prac jest ręczne i może zostać zapomniane.
 - Grafana Cloud dostaje logi i metryki klastra: dane klientów w nieprzewidzianym formacie (np. imię i adres w treści wyjątku
   poza parametrami Doctrine) mogą przejść maskowanie; ograniczają to korpus testowy, przegląd próbki po wdrożeniu i zasada
@@ -158,8 +134,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   i ConfigMap). Może zatrzymać zbieranie (zmienić albo usunąć Alloy) i, bez limitów zasobów przestrzeni, zająć węzeł.
   Nie zmieni Deploymentu kube-state-metrics ani DaemonSetu `monitoring-node-exporter` (`resourceNames`).
   Zmieni tylko swoje obiekty `monitoring-alloy`; DaemonSet z `/var/log` może utworzyć tylko pod tą nazwą, więc jego odczyt logów węzła daje mu tylko to, co zmiana zasobu `Alloy`. Nie dostanie się do hosta poza `/var/log` ani do tokenów kont przez sekrety, nie otworzy portu węzła, nie
-  przejmie ruchu przez `externalIPs` i nie wywłaszczy podów sklepu klasą priorytetu systemu (polityki dopuszczania) i nie
-  czyta sekretu `shop-secrets` (RBAC); kolektor też nie.
+  przejmie ruchu przez `externalIPs` i nie czyta sekretu `shop-secrets` (RBAC); kolektor też nie. Może jednak uruchomić pod z dostępem do hosta, z
+  klasą priorytetu systemu albo z Service typu `NodePort`, bo nic tego w `monitoring` nie blokuje.
 - Klaster nie ma stałej NetworkPolicy, więc każdy pod sięga po sieci do każdej usługi każdej przestrzeni. Jedyna reguła to
   tymczasowa `shop-closed` w przestrzeni `shop`, którą zakłada `make -C infra/k8s close`, a usuwa `make -C infra/k8s open`, żeby
   zamknąć sklep (ruch przychodzący do podów tylko z podów przestrzeni i z Alloy z `monitoring` na
@@ -169,10 +145,10 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   hasła i trzyma sesje sklepu z tokenami OIDC klientów, a Elasticsearch działa bez security (`xpack.security.enabled: false`).
   Każdy pod w `monitoring`, także przejęty operator bez tworzenia czegokolwiek, czyta i zmienia sesje klientów przez
   `redis.shop:6379` (podszycie się pod klienta) i indeks wyszukiwarki przez Elasticsearch, tak samo jak każdy pod w `shop` i każdy obcy obraz tam
-  (Keycloak, Varnish, imgproxy, Elasticsearch). Polityki dopuszczania i RBAC tego nie ograniczają; zamknięcie wymaga
+  (Keycloak, Varnish, imgproxy, Elasticsearch). RBAC tego nie ogranicza; zamknięcie wymaga
   NetworkPolicy z domyślną odmową, hasła Redisa i security Elasticsearcha.
 - RBAC kolektora i operatora jest w manifeście, nie w chartcie: funkcja chartu, która potrzebuje innego zasobu (nowa wersja
-  albo włączona opcja), kończy się błędem `forbidden` w logu Alloy albo operatora (wyłapuje go `monitoring-smoke`), a nie
+  albo włączona opcja), kończy się błędem `forbidden` w logu Alloy albo operatora , a nie
   cichym poszerzeniem uprawnień; brakującą regułę dopisuje się w `extraObjects`.
 - Sentry jest zewnętrznym procesorem danych poza naszą kontrolą; granicą jest filtr SDK, a nie zaufanie do dostawcy. Jawny DSN
   pozwala każdemu wysyłać zdarzenia do projektu, a api kontynuuje trace z nagłówków `sentry-trace` i `baggage` (tego wymaga panel),

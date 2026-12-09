@@ -73,7 +73,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Co | Narzędzie | Stan |
 |---|---|---|
 | Długość kolejek, tempo publikacji i potwierdzeń, konsumenci | metryki `/metrics/detailed` RabbitMQ w Grafana Cloud, konsola zarządzania lokalnie | ✅ |
-| Wiadomości z błędem | `messenger:failed:show`, `make -C infra/k8s failed`, ekran panelu „Stan systemu” | ✅ |
+| Wiadomości z błędem | `messenger:failed:show`, ekran panelu „Stan systemu” | ✅ |
 | Opóźnienie od zapisu do obsługi (outbox → handler) | brak metryki wieku wiadomości i czasu obsługi | ❌ |
 
 ### Sklep (Next.js, Node)

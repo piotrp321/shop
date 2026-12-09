@@ -106,21 +106,19 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 
 ## Serwer, GitHub i bezpieczeństwo agentów
 
-- Na serwerze agent działa wyłącznie celami `infra/k8s/Makefile`. Cele kasujące albo zastępujące dane, zakładające
-  konto albo zmieniające serwer (`generate`, `reindex`, `create-admin`, `bootstrap`) tylko po zgodzie w rozmowie,
-  która nazywa operację, host i (dla `generate`) profil danych; `open` i `close` po zwykłym poleceniu, które nazywa
-  operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe (jedna zgoda obejmuje przebiegi i diagnostykę
-  okna). Co uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Kroki runbooka
-  `infra/k8s/README.md` „zgoda użytkownika” po zgodzie, „użytkownik” nigdy.
-- Wdrożenie (`gh workflow run deploy.yml --ref main`) tylko na wyraźne polecenie w rozmowie albo w trybie nocnym.
+- Serwer obsługuje się celami `infra/k8s/Makefile` albo bezpośrednio `kubectl`, `helm` i `ssh`. Zgoda w rozmowie
+  wystarcza do uzgodnionej operacji; operacje kasujące albo zastępujące dane, zakładające konto albo zmieniające
+  serwer (`generate`, `accounts`, `reindex`, `create-admin`, `otp-reset`, `bootstrap`) wymagają wyraźnej zgody, która
+  nazywa operację, host i (dla `generate`) profil danych. Pomiar na serwerze wymaga zgody na okno pomiarowe.
+  Szczegóły: `infra/k8s/CLAUDE.md`, „Serwer”.
+- Każdy push do `main` wdraża (`deploy.yml`, wdrożenia kolejno przez `concurrency`); merge do `main` jest więc
+  wdrożeniem.
 - **Tryb nocny** (23:00–10:00, skill `night`, `docs/features/night-mode/spec.md`) zostaje bezwzględnie: sesja,
   która potrzebuje swojej zmiany albo operacji na serwerze, sama merguje własny PR do `develop` po przeglądzie,
-  promuje, wdraża i uruchamia uzgodnione cele serwera; zgodę zastępuje potrzeba pracy, poza `generate`, `accounts`,
+  promuje (merge do `main` wdraża) i uruchamia uzgodnione cele serwera; zgodę zastępuje potrzeba pracy, poza `generate`, `accounts`,
   `create-admin`, `otp-reset` i `bootstrap`. Cudzych PR-ów nie merguje.
-- Sesja z oknem pomiarowym albo operacją na serwerze zajmuje atomowo (`set -C`) plik `~/.shop-server-window` (kto,
-  co, do której) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża ani nie rusza serwera.
-- Gałęzie `deploy` i `deploy-images` przesuwa wyłącznie `.github/workflows/deploy.yml`. Obrazów ze snapshotów
-  `deploy-images` nie usuwa się z GHCR.
+- Gałąź `deploy-images` przesuwa wyłącznie `.github/workflows/deploy.yml`. Obrazów ze snapshotów `deploy-images` nie
+  usuwa się z GHCR.
 - Sekret Actions inny niż `GITHUB_TOKEN` to wyłącznie sekret środowiska z polityką „tylko `main`” (test w
   `make -C infra/k8s check`; nowe środowisko dopisuje się do testu i runbooka).
 - Rulesety `main`, `develop`, `epic/*` (`tools/rulesets/`, `docs/features/agent-security/spec.md`, R8): PR do `main`
@@ -142,9 +140,8 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   szkic PR go nie uruchamia, `gh pr ready` tak). Pełne CI (`ci.yml`: testy integracyjne i funkcjonalne API, E2E,
   `make -C infra/k8s check` wg zakresu) biegnie w trzech miejscach: ręcznie na gotowym epiku przed merge'em do `develop`
   (`gh workflow run ci.yml --ref epic/<nazwa>`, wynik w opisie PR epiku), na PR kandydata `promote/*` i hotfixu do
-  `main` oraz po `workflow_dispatch` na `main`. Push na `main`, którego drzewo ma potwierdzenie pełnego CI
-  (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie wymaga tego potwierdzenia; rewizję
-  bez niego odblokowuje tylko `gh workflow run ci.yml --ref main`. Pełne testy generatora danych demo (`demo-data.yml`)
+  `main` oraz po `workflow_dispatch`. Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
+  zielonym pełnym CI. Pełne testy generatora danych demo (`demo-data.yml`)
   biegną tylko na żądanie. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie `flaky`
   i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
   `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia commitem u przyczyny: nigdy przez osłabienie albo

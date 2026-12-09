@@ -2,13 +2,11 @@
 # Lighthouse measurement of three pages and the check that the ISR cache stays in the cache Redis (`make store-checks`,
 # docs/features/ci/spec.md).
 #
-#   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing check blocks the deployment.
+#   workflow_call       from ci.yml in the full scope: the gate `checks` needs it.
 #   workflow_dispatch   on demand: gh workflow run store-checks.yml --ref <branch>.
-#   Nothing starts on a pull request; a change of this file is rehearsed with the manual run.
 #
-# Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
-# It never pulls the CI images from the registry, where any run of the repository can push a tag (it gates a deployment;
-# .github/scripts/ghcr-image.sh, GHCR_PULL): the app images are built in the job from the GitHub Actions cache of the CI.
+# It never pulls the CI images from the registry, where any run of the repository can push a tag
+# (.github/scripts/ghcr-image.sh, GHCR_PULL): the app images are built in the job from the GitHub Actions cache of the CI.
 name: Store checks
 
 on:

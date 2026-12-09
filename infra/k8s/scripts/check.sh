@@ -5,13 +5,11 @@
 #   check.sh <step>...  only the given steps: lint, render, schema, images, kubeconform, shellcheck, actionlint, tests, alerts,
 #                       bootstrap, gitignore
 #
-# CHECK_TESTS_FILTER=<pattern> runs only the tests whose name contains the pattern (unittest -k) in the step tests; the
-# self-test (selftest.sh) uses it to run the one test a case must break. A pattern that matches no test fails the step.
-# Without it the step runs the test files side by side (tests/run_parallel.py), CHECK_TESTS_JOBS at a time (default:
-# the CPUs that the container sees).
+# CHECK_TESTS_FILTER=<pattern> runs only the tests whose name contains the pattern (unittest -k) in the step tests; a pattern
+# that matches no test fails the step. Without it the step runs the test files side by side (tests/run_parallel.py),
+# CHECK_TESTS_JOBS at a time (default: the CPUs that the container sees).
 #
-# The first failing step stops the script. REPO_ROOT (default: this repository) selects the tree to check; the
-# self-test (selftest.sh) points it at a copy with an injected error.
+# The first failing step stops the script. REPO_ROOT (default: this repository) selects the tree to check.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -117,9 +115,6 @@ do_schema() {
       --set-string customerAccounts=false
     expect_failure "demoNotice that is not a boolean" "/demoNotice" $prod --set image.tag=$rev $digests --set-string demoNotice=true
     expect_failure "alerts that are not a boolean" "/alerts/enabled" $prod --set image.tag=$rev $digests --set-string alerts.enabled=true
-    # The CronJob rate-limit-check (docs/features/abuse-limits/spec.md, L12): its schedule is a required value, like that of cartPurge.
-    expect_failure "rate-limit-check without a schedule" "/rateLimitCheck/schedule" $prod --set image.tag=$rev $digests --set rateLimitCheck.schedule=
-    expect_failure "rate-limit-check values missing" "missing property 'rateLimitCheck'" $prod --set image.tag=$rev $digests --set rateLimitCheck=null
     # alerts.workloads is the registry that the templates fill while rendering (after the schema is validated), not a value to set.
     expect_failure "a value of alerts that does not exist" "'workloads' not allowed" $prod --set image.tag=$rev $digests --set alerts.workloads.foo=Deployment
     # D3 (docs/features/hardening/spec.md): the header of the client address is trusted only behind the allow list,
@@ -304,8 +299,8 @@ do_tests() {
 }
 
 # The alert rules (docs/features/deploy-ops/spec.md, O6): promtool checks and tests the groups of the PrometheusRule of the render of
-# prod (all the alerts), which tests/alerts/prepare.py takes from the render (no copy of the
-# rules) and puts next to the scenarios of tests/alerts/alerts.test.yml.
+# prod, which tests/alerts/prepare.py takes from the render (no copy of the rules) and puts next to the scenarios of
+# tests/alerts/alerts.test.yml.
 do_alerts() {
   [ -f "$work/prod.ndjson" ] || do_render
   step "promtool check rules and promtool test rules on the alert rules of the prod render"

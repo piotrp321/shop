@@ -18,8 +18,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 
 /**
  * app:messaging:check (spec: docs/features/async-reliability/spec.md, W7, criterion 4) from the console of the kernel, on
- * the real table of the messages: the CronJob queue-check of the chart runs it, and the alert MessagingUnhealthy fires
- * when its Job fails.
+ * the real table of the messages.
  */
 final class MessagingCheckCommandTest extends KernelTestCase
 {

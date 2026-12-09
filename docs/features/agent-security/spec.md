@@ -73,11 +73,9 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
   wszystkie pliki `.github/workflows/*.yml`, z przypadkami obejścia jako atrapami, które muszą nie przejść. Środowiska
   z polityką „tylko `main`” wymienia stała `MAIN_ONLY_ENVIRONMENTS` testu; kolejny sekret stosuje tę zasadę: środowisko
   bez zatwierdzenia, tylko `main`, wpis w stałej i w runbooku. Środowisko `production` ma tylko job `deploy`.
-- Cele `infra/k8s`, które zapisują albo montują `KUBE_DIR` (kubeconfig produkcji), działają wyłącznie po zgodzie użytkownika
-  w rozmowie, która nazywa operację i host (`CLAUDE.md`); cel nie sprawdza procesów agentów. `kubeconfig` zapisuje
-  `KUBE_DIR` poza repozytorium (sprawdzenie w `infra/k8s/scripts/kubeconfig.sh`, bez rejestru katalogów). Potwierdzenie
-  `tak` zostaje na stdin.
-- Runbook: `KUBE_DIR` tworzony na operację (`mktemp -d`) i usuwany po niej.
+- Cele `infra/k8s`, które zmieniają serwer albo dane (`generate`, `accounts`, `reindex`, `create-admin`, `otp-reset`,
+  `bootstrap`), działają wyłącznie po zgodzie użytkownika w rozmowie, która nazywa operację i host (`CLAUDE.md`); cel nie
+  sprawdza procesów agentów. Cele łączą się z klastrem przez standardowy `KUBECONFIG` użytkownika.
 
 ## Merge i obejście (R8)
 

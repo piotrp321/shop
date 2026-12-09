@@ -298,7 +298,7 @@ i krótkie ID issues Sentry. Nie zawiera tytułów ani treści zdarzeń:
   `infra/k8s/tests/test_monitoring.py` wymaga każdej z nich, a `infra/k8s/CLAUDE.md` mówi, że od nich zależy
   hypercare.
   - PR przygotowuje sesja po akceptacji, na polecenie użytkownika.
-  - Merge i wdrożenie (`deploy.yml`, zatwierdzenie w środowisku `production`) wykonuje **użytkownik**.
+  - Merge wykonuje **użytkownik**; po merge'u do `main` wdrożenie startuje samo (`deploy.yml`).
 - Token access policy Grafana Cloud z samym `metrics:read` (stos `cosmiccinnamon1835`) w
   `~/.config/shop/oncall/prometheus.token`, identyfikator instancji metryk w `prometheus.user`, adres w
   `prometheus.url`: **użytkownik**.

@@ -8,6 +8,7 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Port\CatalogSnapshots;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\UI\Http\Export\StockExportQuery;
 use App\Inventory\UI\Http\Export\StockExportSource;
 use App\Shared\Infrastructure\Export\ExportFilterNotFound;
@@ -54,18 +55,23 @@ final class StockExportSourceTest extends KernelTestCase
         new DoctrineCategoryRepository($this->entityManager)->save($this->category);
     }
 
-    public function testEveryVariantIsARowWithItsSkuAndStockOrEmptyCellsWithoutAStock(): void
+    public function testEachSkuIsARowPerWarehouseInTheFormatOfTheImportAndAVariantWithoutASkuIsLeftOut(): void
     {
-        $kayak = $this->saveProduct('Kajak', [['values' => ['zielony'], 'sku' => 'KAJ-Z'], ['values' => ['żółty']]]);
-        [$green, $yellow] = $this->variantsOf($kayak);
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'KRAKOW', 'Kraków', 2, 1)", [Uuid::v7()->toRfc4122()]);
+        $kayak = $this->saveProduct('Kajak', [['values' => ['zielony'], 'sku' => 'KAJ-Z'], ['values' => ['niebieski'], 'sku' => 'KAJ-N'], ['values' => ['żółty']]]);
+        [$green, $blue, $yellow] = $this->variantsOf($kayak);
         $this->record($kayak, $green, 10, 4);
+        $this->record($kayak, $yellow, 3, 0);
         $this->indexProducts([$kayak]);
 
         self::assertSame(
-            [['KAJ-Z', 'Kajak', 'zielony', 10, 4, 6, $green], ['', 'Kajak', 'żółty', null, null, null, $yellow]],
+            [
+                ['KAJ-Z', 'Kajak', 'zielony', 'GLOWNY', 10, $green], ['KAJ-Z', 'Kajak', 'zielony', 'KRAKOW', 0, $green],
+                ['KAJ-N', 'Kajak', 'niebieski', 'GLOWNY', 0, $blue], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 0, $blue],
+            ],
             $this->export(new StockExportQuery(category: $this->category->id()->toString(), sort: '-name'), 10),
         );
-        self::assertSame(['sku', 'produkt', 'wariant', 'stan_fizyczny', 'zarezerwowane', 'dostepne', 'id_wariantu'], $this->source->header());
+        self::assertSame(['sku', 'produkt', 'wariant', 'magazyn', 'stan_fizyczny', 'id_wariantu'], $this->source->header());
         self::assertSame(['stock', 'stany', 'EXPORT_STOCK'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
@@ -83,7 +89,7 @@ final class StockExportSourceTest extends KernelTestCase
         $added = $this->saveProduct('Wiosło dodane', [['values' => ['czarny'], 'sku' => 'W-X']]);
         $this->indexProducts([$added]);
 
-        self::assertSame(array_merge(...array_map($this->variantsOf(...), $products)), array_column($this->rest($filters, $first), 6));
+        self::assertSame(array_merge(...array_map($this->variantsOf(...), $products)), array_column($this->rest($filters, $first), 5));
     }
 
     public function testALevelExportsTheProductsOfThatLevelByIdWithAllTheirVariantsOnceAcrossPages(): void
@@ -106,8 +112,8 @@ final class StockExportSourceTest extends KernelTestCase
         $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 50 WHERE product_id = ?', [$atLevel[0]]);
         $rows = $this->rest($filters, $first);
 
-        self::assertSame(array_merge(...array_map($this->variantsOf(...), $atLevel)), array_column($rows, 6));
-        self::assertSame(0, $rows[2][3], 'the stock of the green variant of the second product');
+        self::assertSame(array_merge(...array_map($this->variantsOf(...), $atLevel)), array_column($rows, 5));
+        self::assertSame(0, $rows[2][4], 'the stock of the green variant of the second product');
     }
 
     public function testAnUnknownCategoryIsNotFoundAndTheFiltersAreDescribedInPolish(): void
@@ -171,6 +177,7 @@ final class StockExportSourceTest extends KernelTestCase
             'INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at) VALUES (?, ?, ?, ?, 1, now())',
             [$variantId, $productId, $physical, $reserved],
         );
+        $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, ?)', [$variantId, Warehouse::MAIN_ID, $physical]);
     }
 
     /**
