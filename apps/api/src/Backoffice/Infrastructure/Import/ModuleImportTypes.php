@@ -19,6 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 final readonly class ModuleImportTypes implements ImportTypes
 {
     private const string HEADER_TOO_LONG = 'Nagłówek pliku jest za długi albo plik nie ma wierszy danych.';
+    private const string PAIR_MISSING = 'Kolumna %s wymaga kolumny %s.';
 
     /** @var array<string, ImportApplier> */
     private array $appliers;
@@ -58,6 +59,13 @@ final readonly class ModuleImportTypes implements ImportTypes
         // A header that reaches the end of the read start of a longer file may be cut: its columns are not known.
         if (!$whole && feof($stream)) {
             throw new InvalidImportFile(self::HEADER_TOO_LONG);
+        }
+        $columns = $header->columns();
+        foreach ($applier->pairs() as [$one, $other]) {
+            $hasOne = \in_array($one, $columns, true);
+            if ($hasOne !== \in_array($other, $columns, true)) {
+                throw new InvalidImportFile(\sprintf(self::PAIR_MISSING, $hasOne ? $one : $other, $hasOne ? $other : $one));
+            }
         }
 
         return $header->toArray();

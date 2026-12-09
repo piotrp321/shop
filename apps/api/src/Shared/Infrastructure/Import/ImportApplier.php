@@ -43,6 +43,12 @@ interface ImportApplier
     public function descriptive(): array;
 
     /**
+     * @return list<array{string, string}> the columns that come only together: a file with one of a pair and without
+     *                                     the other is refused (I9)
+     */
+    public function pairs(): array;
+
+    /**
      * @return list<list<string>> the template (I14): the header and the example rows
      */
     public function template(): array;

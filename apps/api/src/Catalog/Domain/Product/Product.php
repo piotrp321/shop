@@ -344,8 +344,13 @@ final class Product
         return $byId;
     }
 
+    /**
+     * One change of a unit of work is one event: an edit followed by a publication (an import, CSV-TRANSFER I6) records
+     * one ProductChanged, with the slug after both.
+     */
     private function recordChange(\DateTimeImmutable $now): void
     {
+        $this->events = array_values(array_filter($this->events, static fn (DomainEvent $event): bool => !$event instanceof ProductChanged));
         $this->events[] = new ProductChanged($this->id->toString(), $this->slug->value(), $now);
     }
 }

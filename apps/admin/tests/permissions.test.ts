@@ -29,6 +29,7 @@ const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
   canExportWarehouses: ["admin", "marketing", "support", "warehouse"],
   canViewAllExports: ["admin"],
   canImportPrices: ["admin"],
+  canImportProducts: ["admin", "marketing"],
   canViewAllImports: ["admin"],
   canViewCustomers: ["admin", "support"],
   canManageInvoices: ["admin", "support"],

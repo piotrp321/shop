@@ -20,12 +20,14 @@ final class ProductVoter extends Voter
     public const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
     public const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
     public const string EXPORT_PRODUCTS = 'EXPORT_PRODUCTS';
+    /** The CSV import of products (docs/features/csv-transfer/spec.md, U2): the roles that change products. */
+    public const string IMPORT_PRODUCTS = 'IMPORT_PRODUCTS';
 
     private const array MANAGING_ROLES = ['admin', 'marketing'];
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return \in_array($attribute, [self::VIEW_PRODUCTS, self::MANAGE_PRODUCTS, self::EXPORT_PRODUCTS], true);
+        return \in_array($attribute, [self::VIEW_PRODUCTS, self::MANAGE_PRODUCTS, self::EXPORT_PRODUCTS, self::IMPORT_PRODUCTS], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -35,7 +37,7 @@ final class ProductVoter extends Voter
             return false;
         }
 
-        if (self::MANAGE_PRODUCTS !== $attribute) {
+        if (self::MANAGE_PRODUCTS !== $attribute && self::IMPORT_PRODUCTS !== $attribute) {
             return [] !== $user->staffRoles();
         }
 

@@ -149,7 +149,7 @@ final class ImportsEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{0: string, 1: string, 2?: string}>
      */
     public static function refusedFiles(): iterable
     {
@@ -157,12 +157,13 @@ final class ImportsEndpointTest extends WebTestCase
         yield 'an unknown column' => ["sku;cena\r\nA;1\r\n", 'Nieznana kolumna cena.'];
         yield 'a comma separator' => ["sku,cena_brutto\r\nA,1\r\n", 'Kolumny rozdziela średnik (;)'];
         yield 'not UTF-8' => ["sku;cena_brutto;\xE6\xF3\xB3\r\nA;1;b\r\n", 'UTF-8'];
+        yield 'a column without its pair' => ["kod_produktu;sku;os_1\r\nA;B;C\r\n", 'Kolumna os_1 wymaga kolumny wartosc_1.', 'products'];
     }
 
     #[DataProvider('refusedFiles')]
-    public function testAFileWithAWrongHeaderIsRefusedAtTheFileAndItsJobFails(string $csv, string $reason): void
+    public function testAFileWithAWrongHeaderIsRefusedAtTheFileAndItsJobFails(string $csv, string $reason, string $type = 'prices'): void
     {
-        $id = $this->started(\strlen($csv));
+        $id = $this->started(\strlen($csv), type: $type);
         $etag = $this->sendPart($id, $csv);
 
         $problem = $this->send('POST', self::PATH.'/'.$id.'/complete', ['parts' => [['number' => 1, 'etag' => $etag]]]);
@@ -420,9 +421,9 @@ final class ImportsEndpointTest extends WebTestCase
         return $job;
     }
 
-    private function started(int $size, ?string $token = null): string
+    private function started(int $size, ?string $token = null, string $type = 'prices'): string
     {
-        $created = $this->send('POST', self::PATH, ['type' => 'prices', 'fileName' => 'ceny.csv', 'size' => $size], $token);
+        $created = $this->send('POST', self::PATH, ['type' => $type, 'fileName' => 'ceny.csv', 'size' => $size], $token);
         self::assertResponseStatusCodeSame(201, json_encode($created, \JSON_THROW_ON_ERROR));
         $id = self::text(self::map($created['import'])['id']);
         $this->created[] = $id;
