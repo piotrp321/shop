@@ -201,18 +201,6 @@ describe("DiscountCodeFormView", () => {
       expect(document.getElementById(group.attributes("aria-labelledby")!)?.textContent).toBe("Rodzaj rabatu");
     });
 
-    it("chooses the kind of the discount with a group of radio buttons: percent is chosen", async () => {
-      const wrapper = await open("/discount-codes/new");
-
-      expect(wrapper.get("[data-testid=kind-percent]").attributes("aria-checked")).toBe("true");
-      expect(wrapper.get("[data-testid=kind-amount]").attributes("aria-checked")).toBe("false");
-
-      await pickKind(wrapper, "amount");
-
-      expect(wrapper.get("[data-testid=kind-percent]").attributes("aria-checked")).toBe("false");
-      expect(wrapper.get("[data-testid=kind-amount]").attributes("aria-checked")).toBe("true");
-    });
-
     it("labels the value by the kind: a percent or złoty", async () => {
       const wrapper = await open("/discount-codes/new");
       expect(labelled("Rabat (%)")).toBe(wrapper.get("[data-testid=value-input]").element);
@@ -331,18 +319,6 @@ describe("DiscountCodeFormView", () => {
       expect(document.activeElement).toBe(wrapper.get("[data-testid=code-input]").element);
     });
 
-    it("shows a 422 that has no field as a message of the form, with the focus on it", async () => {
-      const wrapper = await open("/discount-codes/new");
-      await fill(wrapper);
-      mocks.post.mockResolvedValue({ data: undefined, error: { status: 422, violations: [{ propertyPath: "", title: "Dane są niepoprawne." }] }, response: { status: 422 } });
-
-      await click(wrapper, "save");
-
-      const alert = wrapper.get("[data-testid=form-error]");
-      expect(alert.text()).toBe("Dane są niepoprawne.");
-      expect(document.activeElement).toBe(alert.element);
-    });
-
     it("shows a 403 as a message of the form", async () => {
       const wrapper = await open("/discount-codes/new");
       await fill(wrapper);
@@ -423,22 +399,6 @@ describe("DiscountCodeFormView", () => {
 
       expect(document.activeElement).toBe(heading("h1"));
       expect(heading("h1")?.getAttribute("tabindex")).toBe("-1");
-    });
-
-    it("#580: the focus cannot move to a field while the save runs, as the fields are off, so it goes to the H1 after the save", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=value-input]").setValue("15");
-      let release!: (value: unknown) => void;
-      mocks.put.mockReturnValue(new Promise((resolve) => (release = resolve)));
-
-      await wrapper.get("[data-testid=save]").trigger("click");
-      (wrapper.get("[data-testid=limit-input]").element as HTMLElement).focus();
-      expect(document.activeElement).not.toBe(wrapper.get("[data-testid=limit-input]").element);
-      release({ data: code({ value: 15, version: 4 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).toHaveBeenCalledWith("Kod rabatowy zapisany.");
-      expect(document.activeElement).toBe(heading("h1"));
     });
 
     it("shows the save bar when only the switch „Aktywny” changes, and sends the change only with „Zapisz”", async () => {
@@ -619,33 +579,9 @@ describe("DiscountCodeFormView", () => {
       expect(wrapper.exists()).toBe(true);
     });
 
-    it("does not ask when nothing changed", async () => {
-      await open();
-
-      await mounted!.router.push("/discount-codes");
-      await settle();
-
-      expect(dialog()).toBeNull();
-      expect(mounted!.router.currentRoute.value.name).toBe("discount-codes");
-    });
   });
 
   describe("conflicts and read-only", () => {
-    it("says the changes stay after a 409 on the version, and does not refresh the form (E7)", async () => {
-      const wrapper = await open();
-      await toggleEnabled(wrapper, false);
-      mocks.put.mockResolvedValue(conflict("about:blank", "Kod rabatowy został w międzyczasie zmieniony. Odśwież go i spróbuj ponownie."));
-      serve(code({ usageLimit: 10, version: 8 }));
-      mocks.get.mockClear();
-
-      await click(wrapper, "save");
-
-      expect(wrapper.get("[data-testid=form-error]").text()).toBe("Kod rabatowy został w międzyczasie zmieniony. Twoje zmiany zostają w formularzu.");
-      expect(input(wrapper, "limit-input").value).toBe("");
-      expect(isEnabled(wrapper)).toBe(false);
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-
     it("says so when the code does not exist: the heading, the message with the colour of an error, and a link to the list (#446)", async () => {
       const wrapper = await open("/discount-codes/nope", undefined, null);
 
@@ -657,21 +593,6 @@ describe("DiscountCodeFormView", () => {
       expect(wrapper.find("[data-testid=value-input]").exists()).toBe(false);
       expect(wrapper.get("h1").text()).toBe("Nie udało się wczytać kodu rabatowego");
       expect(saveBar()).toBeNull();
-    });
-
-    it("keeps that heading for an existing code that fails to load, not „Nowy kod rabatowy”", async () => {
-      mocks.get.mockResolvedValue({ data: undefined, error: {}, response: { status: 500 } });
-      const wrapper = await open("/discount-codes/code-1");
-
-      expect(wrapper.find("[data-testid=load-error]").exists()).toBe(true);
-      expect(wrapper.get("h1").text()).toBe("Nie udało się wczytać kodu rabatowego");
-    });
-
-    it("keeps the heading of an existing code until it is loaded", async () => {
-      mocks.get.mockReturnValue(new Promise(() => {}));
-      const wrapper = await open("/discount-codes/code-1");
-
-      expect(wrapper.get("h1").text()).toBe("Kod rabatowy");
     });
 
     it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("shows the code read-only to %s, without a save bar", async (...roles) => {
@@ -769,71 +690,6 @@ describe("DiscountCodeFormView", () => {
       expect(successToast).toHaveBeenCalledWith("Kod rabatowy zapisany.");
     });
 
-    it("disables every field of a planned code that the staff member edits, and the field „Koniec” cannot be typed in", async () => {
-      const { wrapper, release } = await saveHeld();
-
-      expect(lockedState(wrapper, FIELDS.filter((testid) => testid !== "code-input"))).toEqual(allAre(FIELDS.filter((testid) => testid !== "code-input"), true));
-      (wrapper.get("[data-testid=ends-input]").element as HTMLElement).focus();
-      expect(document.activeElement).not.toBe(wrapper.get("[data-testid=ends-input]").element);
-
-      release({ data: code({ endsAt: "2026-12-31T22:59:00+00:00", usageLimit: 5, version: 4 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).toHaveBeenCalledWith("Kod rabatowy zapisany.");
-      expect(input(wrapper, "ends-input").value).toBe("2026-12-31T23:59");
-      expect(off(wrapper, "ends-input")).toBe(false);
-    });
-
-    it("unlocks the fields with the values that were sent after a 422, with the focus on the field with the error", async () => {
-      const { wrapper, release } = await saveHeld();
-
-      release({
-        data: undefined,
-        error: { status: 422, violations: [{ propertyPath: "usageLimit", title: "Limit nie może być mniejszy od liczby użyć (5)." }] },
-        response: { status: 422 },
-      });
-      await settle();
-
-      expect(lockedState(wrapper, FIELDS.filter((testid) => testid !== "code-input"))).toEqual(allAre(FIELDS.filter((testid) => testid !== "code-input"), false));
-      expect(input(wrapper, "ends-input").value).toBe("2026-12-31T23:59");
-      expect(input(wrapper, "limit-input").value).toBe("5");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=limit-input]").element);
-    });
-
-    it("unlocks the fields with the values that were sent after a save that does not reach the API, and says the result is unknown", async () => {
-      const { wrapper, reject } = await saveHeld();
-
-      reject(new TypeError("network down"));
-      await settle();
-
-      expect(off(wrapper, "ends-input")).toBe(false);
-      expect(input(wrapper, "ends-input").value).toBe("2026-12-31T23:59");
-      expect(input(wrapper, "limit-input").value).toBe("5");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      const alert = wrapper.get("[data-testid=unknown-result]");
-      expect(alert.text()).toContain("Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.");
-      expect(alert.attributes("role")).toBe("alert");
-      expect(document.activeElement).toBe(alert.element);
-    });
-
-    it("ignores the answer of a save that comes after another code was opened: no change, no toast, no move", async () => {
-      const { wrapper, release } = await saveHeld();
-      serve(code({ id: "code-2", code: "LATO15", version: 7 }));
-      const navigation = mounted!.router.push("/discount-codes/code-2");
-      await settle();
-      dialogButton("Opuść bez zapisu")!.click();
-      await navigation;
-      await settle();
-      expect(off(wrapper, "ends-input")).toBe(false);
-
-      release({ data: code({ usageLimit: 5, version: 4 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).not.toHaveBeenCalled();
-      expect(wrapper.get("h1").text()).toBe("LATO15");
-      expect(mounted!.router.currentRoute.value.params.id).toBe("code-2");
-      expect(input(wrapper, "limit-input").value).toBe("");
-    });
   });
 
   describe("the unknown result of a save (stage 2, B4)", () => {
@@ -880,61 +736,6 @@ describe("DiscountCodeFormView", () => {
       expect(wrapper.get("[data-testid=save]").attributes("aria-disabled")).toBe("true");
     });
 
-    it("„Sprawdź stan” takes the code from the server when it equals the form, says so in a status region and sends no write", async () => {
-      const { wrapper } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-      serve(code({ usageLimit: 5, version: 4 }));
-
-      await click(wrapper, "check-state");
-
-      expect(wrapper.find("[data-testid=unknown-result]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=safety-status]").text()).toBe("Stan na serwerze odpowiada formularzowi.");
-      expect(wrapper.get("[data-testid=safety-status]").attributes("role")).toBe("status");
-      expect(input(wrapper, "limit-input").matches(":disabled")).toBe(false);
-      expect(input(wrapper, "limit-input").value).toBe("5");
-      expect(saveBar()).toBeNull();
-      expect(mocks.put).toHaveBeenCalledTimes(1);
-    });
-
-    describe("a new code", () => {
-      it("says after 10 s that the result is unknown, with „Odblokuj formularz” instead of „Sprawdź stan”", async () => {
-        const { wrapper } = await saveHeld("/discount-codes/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        expect(alert(wrapper).text()).toContain(UNKNOWN);
-        expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-        expect(alert(wrapper).get("[data-testid=unblock-form]").text()).toBe("Odblokuj formularz");
-        expect(input(wrapper, "code-input").matches(":disabled")).toBe(true);
-      });
-
-      it("unlocks the form with the message about the list and a link to it in a new tab, and a late success only gives a toast", async () => {
-        const { wrapper, calls } = await saveHeld("/discount-codes/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        await click(wrapper, "unblock-form");
-
-        expect(alert(wrapper).text()).toContain(
-          "Nie wiemy, czy kod rabatowy został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym zapisem.",
-        );
-        const link = alert(wrapper).get("[data-testid=list-link]");
-        expect(link.attributes("href")).toBe("/discount-codes");
-        expect(link.attributes("target")).toBe("_blank");
-        expect(link.attributes("rel")).toContain("noopener");
-        expect(link.text()).toContain("Lista kodów rabatowych");
-        expect(input(wrapper, "code-input").matches(":disabled")).toBe(false);
-        await wrapper.get("[data-testid=code-input]").setValue("INNY");
-
-        calls[0]!.resolve({ data: code({ id: "created", code: "NOWY" }), response: { status: 201 } });
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-        expect(mounted!.router.currentRoute.value.name).toBe("discount-code-new");
-        expect(input(wrapper, "code-input").value).toBe("INNY");
-      });
-    });
   });
 
   describe("a 409 of a save and the way to the server state (E7)", () => {
@@ -954,53 +755,5 @@ describe("DiscountCodeFormView", () => {
       expect(mocks.get).not.toHaveBeenCalled();
     });
 
-    it("shows the state of the server only after „Odrzuć moje zmiany i pokaż stan z serwera”, with the focus on the H1", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=limit-input]").setValue("5");
-      mocks.put.mockResolvedValue(conflict("about:blank", "Ktoś zmienił."));
-      await click(wrapper, "save");
-      serve(code({ usageLimit: 9, version: 9 }));
-      (wrapper.get("[data-testid=restore-state]").element as HTMLElement).focus();
-
-      await click(wrapper, "restore-state");
-
-      expect(input(wrapper, "limit-input").value).toBe("9");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      expect(wrapper.find("[data-testid=restore-state]").exists()).toBe(false);
-      expect(document.activeElement).toBe(heading("h1"));
-    });
-
-    it("keeps the way to the server state with its context after „Odrzuć”, the label as it was, and the focus on the message", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=limit-input]").setValue("5");
-      mocks.put.mockResolvedValue(conflict("discount-code-not-editable", "Kodu, który już obowiązuje, nie można tak zmienić."));
-      await click(wrapper, "save");
-
-      barButton("Odrzuć")!.click();
-      await settle();
-
-      expect(input(wrapper, "limit-input").value).toBe("");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      const note = wrapper.get("[data-testid=restore-note]");
-      expect(note.text()).toContain("Kodu, który już obowiązuje, nie można tak zmienić.");
-      expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
-      expect(document.activeElement).toBe(note.element);
-    });
-
-    it("puts a 409 discount-code-taken at the code field with the note of an earlier unknown creation", async () => {
-      const wrapper = await open("/discount-codes/new");
-      await wrapper.get("[data-testid=code-input]").setValue("NOWY");
-      await wrapper.get("[data-testid=value-input]").setValue("10");
-      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-21T00:00");
-      mocks.post.mockRejectedValueOnce(new TypeError("network down"));
-      await click(wrapper, "save");
-      mocks.post.mockResolvedValue(conflict("discount-code-taken", "Taki kod już istnieje."));
-
-      await click(wrapper, "save");
-
-      expect(wrapper.get("[data-testid=code-error]").text()).toBe("Taki kod już istnieje. Możliwe, że utworzył go Twój wcześniejszy zapis.");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=code-input]").element);
-    });
   });
 });

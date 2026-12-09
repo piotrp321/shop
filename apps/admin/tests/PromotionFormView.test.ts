@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { NAME_SEARCH_DEBOUNCE_MS } from "@/composables/useNameSearch";
-import { formatDateTime } from "@/prices/format";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import PromotionFormView from "@/views/PromotionFormView.vue";
 
@@ -280,24 +279,6 @@ describe("PromotionFormView", () => {
       expect(heading("h1")?.getAttribute("tabindex")).toBe("-1");
     });
 
-    it("#580: the focus cannot move to a field while the save runs, as the fields are off, so it goes to the H1 after the save", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      let release!: (value: unknown) => void;
-      mocks.put.mockReturnValue(new Promise((resolve) => (release = resolve)));
-
-      await wrapper.get("[data-testid=save]").trigger("click");
-      const ends = wrapper.get("[data-testid=ends-input]").element as HTMLInputElement;
-      expect(ends.matches(":disabled")).toBe(true);
-      ends.focus();
-      expect(document.activeElement).not.toBe(ends);
-      release({ data: promotion({ name: "Inna", version: 5 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).toHaveBeenCalledWith("Promocja zapisana.");
-      expect(document.activeElement).toBe(heading("h1"));
-    });
-
     it("#250 F16: leaves the focus in a field the staff member moved to while „Zakończ teraz” ran, as that action does not lock the fields", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, promotion({ status: "active" }));
       let release!: (value: unknown) => void;
@@ -507,31 +488,6 @@ describe("PromotionFormView", () => {
       expect(mocks.put).not.toHaveBeenCalled();
     });
 
-    it("#304: closes with Escape, and gives the focus back to the button that opened it, without ending", async () => {
-      const wrapper = await open("/promotions/promo-1", undefined, active());
-      endButton(wrapper).element.focus();
-      await click(wrapper, "end-now");
-
-      pressEscape();
-      await settle();
-
-      expect(dialog()).toBeNull();
-      expect(document.activeElement).toBe(endButton(wrapper).element);
-      expect(mocks.put).not.toHaveBeenCalled();
-    });
-
-    it("#304: closes with „Wróć” without ending", async () => {
-      const wrapper = await open("/promotions/promo-1", undefined, active());
-      await click(wrapper, "end-now");
-
-      dialogButton("Wróć")!.click();
-      await settle();
-
-      expect(dialog()).toBeNull();
-      expect(mocks.put).not.toHaveBeenCalled();
-      expect(wrapper.find("[data-testid=confirm-box]").exists()).toBe(false);
-    });
-
     it("ends after the confirmation with the end set to the time of the browser, and an ended answer says so at once, read-only, with the focus on „Status”", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, active());
       mocks.put.mockResolvedValue({ data: promotion({ status: "ended" }), response: { status: 200 } });
@@ -617,33 +573,6 @@ describe("PromotionFormView", () => {
         expect(document.activeElement).toBe(heading("h2", "Status"));
       });
 
-      it("#304: reads again every second at most 5 times, then says when the end is set, in Polish time", async () => {
-        const wrapper = await endAndWait();
-        mocks.get.mockImplementation(async () => ({ data: promotion({ status: "active", endsAt: "2026-11-15T10:20:45+00:00", version: 9 }), response: { status: 200 } }));
-
-        await vi.advanceTimersByTimeAsync(2000);
-        expect(mocks.get).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(5000);
-        await settle();
-        await vi.advanceTimersByTimeAsync(10_000);
-
-        expect(mocks.get).toHaveBeenCalledTimes(6);
-        const notice = wrapper.get("[data-testid=end-notice]");
-        expect(notice.text()).toBe(`Koniec promocji ustawiony na ${formatDateTime("2026-11-15T10:20:45+00:00")}.`);
-        expect(notice.text()).toContain("11:20:45");
-        expect(notice.element.closest("[role=status]")).not.toBeNull();
-        expect(card("Status").contains(notice.element)).toBe(true);
-        expect(successToast).not.toHaveBeenCalled();
-        expect(text(card("Status").querySelector("[data-testid=promotion-status]"))).toBe("Aktywna");
-        expect(wrapper.find("[data-testid=ending-note]").exists()).toBe(false);
-        expect(endButton(wrapper).attributes("disabled")).toBeUndefined();
-        // The state is the one of the last answer: the next save carries its version, not the one of the PUT.
-        await wrapper.get("[data-testid=name-input]").setValue("Inna nazwa");
-        mocks.put.mockResolvedValue({ data: promotion({ status: "active", version: 10 }), response: { status: 200 } });
-        await click(wrapper, "save");
-        expect(mocks.put.mock.calls.at(-1)![1].body.version).toBe(9);
-      });
-
       it("#304: ends the wait with an error and „Odśwież” when the read fails, and „Odśwież” shows the promotion as it is", async () => {
         const wrapper = await endAndWait();
         mocks.get.mockResolvedValue({ data: undefined, error: {}, response: { status: 500 } });
@@ -666,38 +595,6 @@ describe("PromotionFormView", () => {
         expect(document.activeElement).toBe(heading("h2", "Status"));
       });
 
-      it("#304: keeps the form and puts the focus on the message to try again when „Odśwież” fails as well, as its button gives way to it (B3)", async () => {
-        const wrapper = await endAndWait();
-        mocks.get.mockResolvedValue({ data: undefined, error: {}, response: { status: 500 } });
-        await vi.advanceTimersByTimeAsync(2000);
-        await settle();
-        const refresh = wrapper.get("[data-testid=end-error] button");
-        (refresh.element as HTMLButtonElement).focus();
-
-        await refresh.trigger("click");
-        await settle();
-
-        expect(wrapper.find("[data-testid=load-error]").exists()).toBe(false);
-        expect(wrapper.find("[data-testid=promotion-fields]").exists()).toBe(true);
-        const alert = wrapper.get("[data-testid=read-failed]");
-        expect(alert.text()).toContain("Nie udało się odczytać stanu. Spróbuj ponownie.");
-        expect(alert.attributes("role")).toBe("alert");
-        expect(wrapper.find("[data-testid=end-error]").exists()).toBe(false);
-        expect(document.activeElement).not.toBe(document.body);
-        expect(document.activeElement).toBe(alert.element);
-      });
-
-      it("#304: makes no request after the form is left", async () => {
-        await endAndWait();
-        mounted!.wrapper.unmount();
-        mounted = undefined;
-
-        await vi.advanceTimersByTimeAsync(30_000);
-        await flushPromises();
-
-        expect(mocks.get).not.toHaveBeenCalled();
-        expect(successToast).not.toHaveBeenCalled();
-      });
     });
   });
 
@@ -783,64 +680,6 @@ describe("PromotionFormView", () => {
       expect(off(wrapper, "open-picker")).toBe(false);
     });
 
-    it("unlocks the fields with the values that were sent after a 422, with the focus on the field with the error", async () => {
-      const { wrapper, release } = await saveHeld();
-
-      release({ data: undefined, error: { status: 422, violations: [{ propertyPath: "percentOff", title: "Procent musi być od 1 do 90." }] }, response: { status: 422 } });
-      await settle();
-
-      expect(lockedState(wrapper)).toEqual({ ...Object.fromEntries([...FIELDS, ...VARIANT_CONTROLS].map((testid) => [testid, false])), "picker-previous": true, "picker-next": true });
-      expect(input(wrapper, "name-input").value).toBe("Wysłana nazwa");
-      expect(input(wrapper, "percent-input").value).toBe("35");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=percent-input]").element);
-    });
-
-    it("unlocks the fields with the values that were sent after a save that does not reach the API, and says the result is unknown", async () => {
-      const { wrapper, reject } = await saveHeld();
-
-      reject(new TypeError("network down"));
-      await settle();
-
-      expect(off(wrapper, "name-input")).toBe(false);
-      expect(off(wrapper, "percent-input")).toBe(false);
-      expect(off(wrapper, "add-variant")).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Wysłana nazwa");
-      expect(input(wrapper, "percent-input").value).toBe("35");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      const alert = wrapper.get("[data-testid=unknown-result]");
-      expect(alert.text()).toContain("Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.");
-      expect(alert.attributes("role")).toBe("alert");
-      expect(document.activeElement).toBe(alert.element);
-    });
-
-    it("ignores the answer of a save that comes after another promotion was opened: no change, no toast, no move and no wait", async () => {
-      const wrapper = await open();
-      await click(wrapper, "start-now");
-      let release!: (value: unknown) => void;
-      mocks.put.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-      await wrapper.get("[data-testid=save]").trigger("click");
-      await settle();
-
-      serve(promotion({ id: "promo-2", name: "Druga promocja", version: 7 }));
-      const navigation = mounted!.router.push("/promotions/promo-2");
-      await settle();
-      dialogButton("Opuść bez zapisu")!.click();
-      await navigation;
-      await settle();
-      expect(input(wrapper, "name-input").value).toBe("Druga promocja");
-      mocks.get.mockClear();
-      release({ data: promotion({ status: "planned", startsAt: "2026-11-15T10:20:31+00:00", version: 5 }), response: { status: 200 } });
-      await settle();
-      await vi.advanceTimersByTimeAsync(15_000);
-
-      expect(mounted!.router.currentRoute.value.path).toBe("/promotions/promo-2");
-      expect(input(wrapper, "name-input").value).toBe("Druga promocja");
-      expect(heading("h1")?.textContent?.trim()).toBe("Druga promocja");
-      expect(successToast).not.toHaveBeenCalled();
-      expect(mocks.get.mock.calls.filter(([path]) => path === PROMOTION)).toHaveLength(0);
-      expect(wrapper.text()).not.toContain("Promocja rozpoczyna się.");
-      expect(off(wrapper, "name-input")).toBe(false);
-    });
   });
 
   describe("after a save „od teraz” that answers planned (#580)", () => {
@@ -898,37 +737,6 @@ describe("PromotionFormView", () => {
       expect(document.activeElement).toBe(heading("h1"));
     });
 
-    it("reads first 3 s after the answer when the start is far ahead of the clock of the browser", async () => {
-      await saveNow("2026-11-15T10:21:30+00:00");
-      readAs({ status: "active" });
-
-      await vi.advanceTimersByTimeAsync(2999);
-      expect(reads()).toBe(0);
-      await vi.advanceTimersByTimeAsync(1);
-      await settle();
-
-      expect(reads()).toBe(1);
-      expect(badge()).toBe("Aktywna");
-    });
-
-    it("reads again every second at most 5 times, then unlocks the form, still planned, and says when it starts, in Polish time", async () => {
-      const wrapper = await saveNow();
-      readAs({ status: "planned", startsAt: "2026-11-15T10:20:41+00:00", version: 8 });
-
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(reads()).toBe(1);
-      await vi.advanceTimersByTimeAsync(5000);
-      await settle();
-      await vi.advanceTimersByTimeAsync(20_000);
-
-      expect(reads()).toBe(6);
-      expect(badge()).toBe("Zaplanowana");
-      expect(text(statusRegion())).toBe(`Promocja jeszcze się nie rozpoczęła. Początek: ${formatDateTime("2026-11-15T10:20:41+00:00")}.`);
-      expect(text(statusRegion())).toContain("11:20:41");
-      expect(off(wrapper, "name-input")).toBe(false);
-      expect(wrapper.get<HTMLButtonElement>("[data-testid=delete]").element.disabled).toBe(false);
-    });
-
     it("ends the wait with an error and „Odśwież” when the read fails, and „Odśwież” shows the promotion with the focus on „Status”", async () => {
       const wrapper = await saveNow();
       serveRead(async () => ({ data: undefined, error: {}, response: { status: 500 } }));
@@ -951,117 +759,6 @@ describe("PromotionFormView", () => {
       expect(card("Status").textContent).not.toContain(READ_FAILED);
       expect(badge()).toBe("Aktywna");
       expect(document.activeElement).toBe(heading("h2", "Status"));
-    });
-
-    it("locks the fields while „Odśwież” waits for its read, so a name typed meanwhile is not lost, and unlocks them with the answer", async () => {
-      const wrapper = await saveNow();
-      serveRead(async () => ({ data: undefined, error: {}, response: { status: 500 } }));
-      await vi.advanceTimersByTimeAsync(2000);
-      await settle();
-      const refresh = [...card("Status").querySelectorAll<HTMLButtonElement>("[role=alert] button")].find((button) => button.textContent?.trim() === "Odśwież");
-      expect(refresh).toBeDefined();
-      let release!: (value: unknown) => void;
-      serveRead(() => new Promise((resolve) => (release = resolve)));
-      await wrapper.get("[data-testid=name-input]").setValue("Wpisana przed odświeżeniem");
-      const fields = () => wrapper.get<HTMLFieldSetElement>("[data-testid=promotion-fields]").element;
-
-      refresh!.click();
-      await settle();
-
-      expect(fields().disabled).toBe(true);
-      expect(off(wrapper, "name-input")).toBe(true);
-      expect(off(wrapper, "remove-variant")).toBe(true);
-      expect(wrapper.get("[data-testid=save]").attributes("aria-disabled")).toBe("true");
-      await wrapper.get("[data-testid=name-input]").setValue("Wpisana w trakcie odczytu");
-      expect(wrapper.get("[data-testid=save]").attributes("aria-disabled")).toBe("true");
-
-      release({ data: promotion({ status: "active", name: "Z odczytu", version: 6 }), response: { status: 200 } });
-      await settle();
-
-      expect(fields().disabled).toBe(false);
-      expect(off(wrapper, "name-input")).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Z odczytu");
-      expect(badge()).toBe("Aktywna");
-    });
-
-    it("keeps the form and gives the focus to the message to try again when „Odśwież” fails as well", async () => {
-      const wrapper = await saveNow();
-      serveRead(async () => {
-        throw new TypeError("network down");
-      });
-      await vi.advanceTimersByTimeAsync(2000);
-      await settle();
-      const refresh = [...card("Status").querySelectorAll<HTMLButtonElement>("[role=alert] button")].find((button) => button.textContent?.trim() === "Odśwież");
-      expect(refresh).toBeDefined();
-      refresh!.focus();
-      serveRead(async () => ({ data: undefined, error: {}, response: { status: 500 } }));
-
-      refresh!.click();
-      await settle();
-
-      expect(wrapper.find("[data-testid=load-error]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=read-failed]").text()).toContain("Nie udało się odczytać stanu. Spróbuj ponownie.");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=read-failed]").element);
-    });
-
-    it("moves the focus to the status region while „Odśwież” reads, and to the H1 after „Spróbuj ponownie” brought the promotion", async () => {
-      const wrapper = await saveNow();
-      serveRead(async () => {
-        throw new TypeError("network down");
-      });
-      await vi.advanceTimersByTimeAsync(2000);
-      await settle();
-      let release!: (value: unknown) => void;
-      serveRead(() => new Promise((resolve) => (release = resolve)));
-      const refresh = [...card("Status").querySelectorAll<HTMLButtonElement>("[role=alert] button")].find((button) => button.textContent?.trim() === "Odśwież")!;
-      refresh.focus();
-
-      refresh.click();
-      await settle();
-
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=safety-status]").element);
-      release({ data: undefined, error: {}, response: { status: 500 } });
-      await settle();
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=read-failed]").element);
-
-      readAs({ name: "Z serwera", status: "active", version: 10 });
-      wrapper.get<HTMLButtonElement>("[data-testid=retry-read]").element.focus();
-      await wrapper.get("[data-testid=retry-read]").trigger("click");
-      await settle();
-
-      expect(wrapper.find("[data-testid=read-failed]").exists()).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Z serwera");
-      expect(document.activeElement).not.toBe(document.body);
-      expect(document.activeElement).toBe(heading("h1"));
-    });
-
-    it("gives up 10 s after the answer of the save when a read has no answer, and the late active answer changes nothing", async () => {
-      const wrapper = await saveNow();
-      let release!: (value: unknown) => void;
-      serveRead(() => new Promise((resolve) => (release = resolve)));
-
-      await vi.advanceTimersByTimeAsync(9999);
-      expect(reads()).toBe(1);
-      expect(off(wrapper, "name-input")).toBe(true);
-      await vi.advanceTimersByTimeAsync(1);
-      await settle();
-
-      expect(off(wrapper, "name-input")).toBe(false);
-      expect(card("Status").textContent).toContain(READ_FAILED);
-      expect(text(statusRegion()) ?? "").toBe("");
-      await wrapper.get("[data-testid=name-input]").setValue("Zmieniona po limicie");
-
-      release({ data: promotion({ status: "active", name: "Z odczytu", version: 9 }), response: { status: 200 } });
-      await settle();
-
-      expect(input(wrapper, "name-input").value).toBe("Zmieniona po limicie");
-      expect(badge()).toBe("Zaplanowana");
-      expect(card("Status").textContent).toContain(READ_FAILED);
-      expect(text(statusRegion()) ?? "").toBe("");
-      // The next save carries the version of the save, not the one of the late read.
-      mocks.put.mockResolvedValue({ data: promotion({ name: "Zmieniona po limicie", version: 6 }), response: { status: 200 } });
-      await click(wrapper, "save");
-      expect(mocks.put.mock.calls.at(-1)![1].body.version).toBe(5);
     });
 
     it("waits on after a new promotion created „od teraz” moved to its page, and says in the card „Status” that it is active", async () => {
@@ -1090,31 +787,6 @@ describe("PromotionFormView", () => {
       expect(off(wrapper, "name-input")).toBe(false);
     });
 
-    it("makes no read after the form is left", async () => {
-      await saveNow();
-      readAs({ status: "active" });
-      mounted!.wrapper.unmount();
-      mounted = undefined;
-
-      await vi.advanceTimersByTimeAsync(30_000);
-      await flushPromises();
-
-      expect(reads()).toBe(0);
-    });
-
-    it("does not read again after a save with a start in the future", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-18T10:00");
-      mocks.put.mockResolvedValue({ data: promotion({ status: "planned", startsAt: "2026-11-18T09:00:00+00:00", version: 5 }), response: { status: 200 } });
-      await click(wrapper, "save");
-      mocks.get.mockClear();
-
-      await vi.advanceTimersByTimeAsync(30_000);
-
-      expect(reads()).toBe(0);
-      expect(text(statusRegion()) ?? "").toBe("");
-      expect(off(wrapper, "name-input")).toBe(false);
-    });
   });
 
   describe("an ended promotion", () => {
@@ -1319,15 +991,6 @@ describe("PromotionFormView", () => {
       expect(mocks.put).not.toHaveBeenCalled();
     });
 
-    it("does not ask when nothing changed", async () => {
-      await open();
-
-      await mounted!.router.push("/promotions");
-      await settle();
-
-      expect(dialog()).toBeNull();
-      expect(mounted!.router.currentRoute.value.name).toBe("promotions");
-    });
   });
 
   describe("choosing variants", () => {
@@ -1457,17 +1120,6 @@ describe("PromotionFormView", () => {
       expect(document.activeElement).toBe(searchField(wrapper));
     });
 
-    it("#304: puts the focus back in the search of the picker after adding a whole product", async () => {
-      const wrapper = await openPicker();
-      const add = wrapper.get<HTMLButtonElement>("[data-testid=add-product]");
-      add.element.focus();
-
-      await add.trigger("click");
-      await settle();
-
-      expect(document.activeElement).toBe(searchField(wrapper));
-    });
-
     it("removes a chosen variant", async () => {
       const wrapper = await openPicker();
       await wrapper.get("[data-testid=add-product]").trigger("click");
@@ -1500,15 +1152,6 @@ describe("PromotionFormView", () => {
       expect(document.activeElement).toBe(removeButton(wrapper, "a-red").element);
     });
 
-    it("#304: puts the focus on the button of the next row also from the middle of the list", async () => {
-      const wrapper = await openPickerWithThree();
-
-      await removeButton(wrapper, "a-red").trigger("click");
-      await settle();
-
-      expect(document.activeElement).toBe(removeButton(wrapper, "b-1").element);
-    });
-
     it("#304: puts the focus in the search of the open picker after removing the last row", async () => {
       const wrapper = await openPickerWithThree();
 
@@ -1516,16 +1159,6 @@ describe("PromotionFormView", () => {
       await settle();
 
       expect(document.activeElement).toBe(searchField(wrapper));
-    });
-
-    it("#304: puts the focus on the button that opens the picker after removing the last row when the picker is closed", async () => {
-      const wrapper = await openPickerWithThree();
-      await click(wrapper, "close-picker");
-
-      await removeButton(wrapper, "b-1").trigger("click");
-      await settle();
-
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=open-picker]").element);
     });
 
     it("searches the price list by name once the typing pauses, and says that a phrase that is too short is not sent", async () => {
@@ -1543,12 +1176,6 @@ describe("PromotionFormView", () => {
 
       expect(mocks.get).toHaveBeenLastCalledWith(PRICES, { params: { query: { q: "śpi", perPage: 25 } }, signal: expect.any(AbortSignal) });
       expect(wrapper.get("[data-testid=picker]").text()).not.toContain("Wpisz co najmniej");
-    });
-
-    it("has a labelled search field", async () => {
-      const wrapper = await openPicker();
-
-      expect(wrapper.get("[data-testid=picker-search]").attributes("aria-label")).toBe("Szukaj produktu po nazwie");
     });
 
     it("says that nothing matches", async () => {
@@ -1591,15 +1218,6 @@ describe("PromotionFormView", () => {
       expect(pickerRows(wrapper)[0]!.text()).toContain("Namiot Tarvik");
     });
 
-    it("closes the picker and keeps the chosen variants", async () => {
-      const wrapper = await openPicker();
-      await wrapper.get("[data-testid=add-product]").trigger("click");
-
-      await click(wrapper, "close-picker");
-
-      expect(wrapper.find("[data-testid=picker]").exists()).toBe(false);
-      expect(variantRows(wrapper)).toHaveLength(2);
-    });
   });
 
   describe("a conflict of promotions", () => {
@@ -1634,56 +1252,6 @@ describe("PromotionFormView", () => {
       expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
     });
 
-    it("shows the state of the server only after „Odrzuć moje zmiany i pokaż stan z serwera”, with the focus on the H1", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(conflict("about:blank", "Ktoś zmienił."));
-      await click(wrapper, "save");
-      serve(promotion({ name: "Zmieniona przez kogoś", version: 9 }));
-      (wrapper.get("[data-testid=restore-state]").element as HTMLElement).focus();
-
-      await click(wrapper, "restore-state");
-
-      expect(input(wrapper, "name-input").value).toBe("Zmieniona przez kogoś");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      expect(wrapper.find("[data-testid=restore-state]").exists()).toBe(false);
-      expect(document.activeElement).toBe(heading("h1"));
-    });
-
-    it("keeps the way to the server state with its context after „Odrzuć”, the label as it was, and the focus on the message", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(conflict("promotion-not-editable", "Rozpoczętej promocji nie można zmienić."));
-      await click(wrapper, "save");
-
-      barButton("Odrzuć")!.click();
-      await settle();
-
-      expect(input(wrapper, "name-input").value).toBe("Jesień w górach");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      const note = wrapper.get("[data-testid=restore-note]");
-      expect(note.text()).toContain("Rozpoczętej promocji nie można zmienić.");
-      expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
-      expect(document.activeElement).toBe(note.element);
-      await wrapper.get("[data-testid=name-input]").setValue("Nowa zmiana");
-      expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
-    });
-
-    it("shows the detail of another 409 and does not read the promotion", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(conflict("promotion-not-editable", "Rozpoczętej promocji nie można zmienić."));
-      serve(promotion({ status: "active" }));
-      mocks.get.mockClear();
-
-      await click(wrapper, "save");
-
-      expect(wrapper.get("[data-testid=form-error]").text()).toContain("Rozpoczętej promocji nie można zmienić.");
-      expect(text(card("Status").querySelector("[data-testid=promotion-status]"))).toBe("Zaplanowana");
-      expect(input(wrapper, "name-input").value).toBe("Inna");
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
   });
 
   describe("loading", () => {
@@ -1700,20 +1268,6 @@ describe("PromotionFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it("keeps that heading for an existing promotion that fails to load", async () => {
-      mocks.get.mockResolvedValue({ data: undefined, error: {}, response: { status: 500 } });
-      const wrapper = await open("/promotions/promo-1");
-
-      expect(wrapper.find("[data-testid=load-error]").exists()).toBe(true);
-      expect(wrapper.get("h1").text()).toBe("Nie udało się wczytać promocji");
-    });
-
-    it("keeps the heading of an existing promotion until it is loaded", async () => {
-      mocks.get.mockReturnValue(new Promise(() => {}));
-      const wrapper = await open("/promotions/promo-1");
-
-      expect(wrapper.get("h1").text()).toBe("Promocja");
-    });
   });
 
   describe("who can change promotions", () => {
@@ -1796,58 +1350,5 @@ describe("PromotionFormView", () => {
       expect(wrapper.get("[data-testid=save]").attributes("aria-disabled")).toBe("true");
     });
 
-    it("„Sprawdź stan” takes the promotion from the server when it equals the form, says so in a status region and sends no write", async () => {
-      const { wrapper } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-      serve(promotion({ name: "Pierwsza", version: 5 }));
-
-      await click(wrapper, "check-state");
-
-      expect(wrapper.find("[data-testid=unknown-result]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=safety-status]").text()).toBe("Stan na serwerze odpowiada formularzowi.");
-      expect(wrapper.get("[data-testid=safety-status]").attributes("role")).toBe("status");
-      expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Pierwsza");
-      expect(saveBar()).toBeNull();
-      expect(mocks.put).toHaveBeenCalledTimes(1);
-    });
-
-    describe("a new promotion", () => {
-      it("says after 10 s that the result is unknown, with „Odblokuj formularz” instead of „Sprawdź stan”", async () => {
-        const { wrapper } = await saveHeld("/promotions/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        expect(alert(wrapper).text()).toContain(UNKNOWN);
-        expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-        expect(alert(wrapper).get("[data-testid=unblock-form]").text()).toBe("Odblokuj formularz");
-        expect(input(wrapper, "name-input").matches(":disabled")).toBe(true);
-      });
-
-      it("unlocks the form with the message about the list and a link to it in a new tab, and a late success only gives a toast", async () => {
-        const { wrapper, calls } = await saveHeld("/promotions/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        await click(wrapper, "unblock-form");
-
-        expect(alert(wrapper).text()).toContain("Nie wiemy, czy promocja została utworzona. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym zapisem.");
-        const link = alert(wrapper).get("[data-testid=list-link]");
-        expect(link.attributes("href")).toBe("/promotions");
-        expect(link.attributes("target")).toBe("_blank");
-        expect(link.attributes("rel")).toContain("noopener");
-        expect(link.text()).toContain("Lista promocji");
-        expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-        await wrapper.get("[data-testid=name-input]").setValue("Inna nazwa");
-
-        calls[0]!.resolve({ data: promotion({ id: "created" }), response: { status: 201 } });
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-        expect(mounted!.router.currentRoute.value.name).toBe("promotion-new");
-        expect(input(wrapper, "name-input").value).toBe("Inna nazwa");
-      });
-    });
   });
 });

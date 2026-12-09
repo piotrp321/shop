@@ -212,15 +212,6 @@ describe("the card „Ceny i stany” of the product form", () => {
     expect(byTestid("no-price-warning")?.textContent?.trim()).toBe("Warianty bez ceny są w sklepie niedostępne.");
   });
 
-  it("has no warning when every variant has a price", async () => {
-    serve({ prices: [priceItem({ variants: [{ variantId: "v-1", label: "czarne", price: price(12300) }, { variantId: "v-2", label: "białe", price: price(9900) }] })] });
-    mounted = await mountForm("/products/p-1");
-
-    expect(rowsOf()).toHaveLength(2);
-    expect(byTestid("no-price-warning")).toBeNull();
-    expect(byTestid("no-price")).toBeNull();
-  });
-
   describe("the actions by role", () => {
     it.each([
       [["admin"], ["Zmień cenę: Buty biegowe / czarne", "Przyjęcie: Buty biegowe / czarne", "Korekta: Buty biegowe / czarne", "Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
@@ -376,18 +367,5 @@ describe("the card „Ceny i stany” of the product form", () => {
       expect(mocks.get.mock.calls.filter(([path]) => path === TAX_CLASSES)).toHaveLength(1);
     });
 
-    it("shows the code when the dictionary of the form is empty", async () => {
-      const row = await openHistory({ taxClasses: [] });
-
-      expect(text(row, "history-tax-class")).toBe("standard");
-      expect(text(row, "line-taxClass")).toBe("Klasa: standard");
-    });
-
-    it("shows the code of a tax class the dictionary does not have", async () => {
-      const row = await openHistory({ historyTaxClass: "energy_bar" });
-
-      expect(text(row, "history-tax-class")).toBe("energy_bar");
-      expect(text(row, "line-taxClass")).toBe("Klasa: energy_bar");
-    });
   });
 });

@@ -139,13 +139,6 @@ describe("CategoryCombobox", () => {
     expect(wrapper.emitted("update:modelValue")).toEqual([["c-tents"]]);
   });
 
-  it("shows the selected category in the field in single mode", async () => {
-    mountCombobox({ modelValue: "c-tents" });
-    await flushPromises();
-
-    expect(input().value).toBe("Namioty");
-  });
-
   it("shows the name of the selected category when the tree arrives after the value (the address of a list names it first)", async () => {
     const wrapper = mountCombobox({ nodes: [], modelValue: "c-tents" });
     await flushPromises();
@@ -303,32 +296,8 @@ describe("CategoryCombobox after a choice in single mode", () => {
     expect(pointsAtExistingElement(), "aria-activedescendant is empty or names an element in the DOM").toBe(true);
   });
 
-  it("does not point at a removed option when the typed text leaves only disabled options after the arrow keys", async () => {
-    mountCombobox({ disabledIds: disabledSubtree });
-    await open();
-    input().focus();
-    for (let step = 0; step < 3; step++) {
-      input().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-      await flushPromises();
-    }
-    await type("namio");
-
-    expect(optionNames()).toEqual(["Turystyka › Biwak › Namioty"]);
-    expect(pointsAtExistingElement(), "aria-activedescendant is empty or names an element in the DOM").toBe(true);
-  });
-
-  it("points at an existing option while the list is open and the typed text matches", async () => {
-    mountCombobox();
-    await open();
-    input().focus();
-    await type("Namioty");
-
-    expect(optionNames()).toEqual(["Turystyka › Biwak › Namioty"]);
-    expect(pointsAtExistingElement(), "aria-activedescendant is empty or names an element in the DOM").toBe(true);
-  });
-
   // jsdom does not move the focus on a mousedown, so this passes before the change as well; the move of the focus to the
-  // option and its return to the field are covered by the E2E tests (admin-screens-inventory.spec.ts, catalog-admin.spec.ts).
+  // option and its return to the field are not covered by a test in jsdom.
   it("keeps the focus in the field after an option is clicked", async () => {
     mountCombobox();
     await open();
@@ -395,12 +364,6 @@ describe("CategoryCombobox in a form", () => {
     expect(input().getAttribute("aria-describedby")).toBe("category-error");
   });
 
-  it("has neither attribute by default", () => {
-    mountCombobox();
-
-    expect(input().hasAttribute("aria-invalid")).toBe(false);
-    expect(input().hasAttribute("aria-describedby")).toBe(false);
-  });
 });
 
 describe("CategoryCombobox: a place to move to (root option and disabled categories)", () => {

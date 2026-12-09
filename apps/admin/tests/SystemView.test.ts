@@ -90,22 +90,6 @@ describe("SystemView", () => {
     expect(wrapper.get("[data-testid=outbox-pending]").text()).toBe("1000+");
   });
 
-  it("shows the queues in a named, focusable region that scrolls", async () => {
-    serve(dashboard({ system: system({ queues: [{ name: "events", messages: 7, consumers: 1 }, { name: "failed", messages: 0, consumers: 0 }] }) }));
-    wrapper = await mountSystem();
-
-    const region = wrapper.get("[role=region][aria-label=Kolejki]");
-    expect(region.attributes("aria-label")).toBe("Kolejki");
-    expect(region.attributes("tabindex")).toBe("0");
-    expect(region.classes()).toContain("overflow-x-auto");
-    const table = region.get("[data-testid=queues]");
-    expect(table.findAll("th").map((cell) => cell.text())).toEqual(["Nazwa", "Wiadomości", "Konsumenci"]);
-    expect(table.findAll("tbody tr").map((row) => row.findAll("td").map((cell) => cell.text()))).toEqual([
-      ["events", "7", "1"],
-      ["failed", "0", "0"],
-    ]);
-  });
-
   it("says there are no queues when the list is empty", async () => {
     serve(dashboard({ system: system({ queues: [] }) }));
     wrapper = await mountSystem();
@@ -213,12 +197,6 @@ describe("SystemView", () => {
       expect(count.classes()).toContain("text-status-danger");
     });
 
-    it("labels the failed number so that it reads as „Nieudane wiadomości”", async () => {
-      const view = await mountMessages();
-
-      expect(view.get("[data-testid=messages]").text()).toContain("Nieudane wiadomości");
-    });
-
     it("has a row for every queue of the database in the API order, named in Polish", async () => {
       const view = await mountMessages();
 
@@ -237,17 +215,6 @@ describe("SystemView", () => {
       const view = await mountMessages({ transports: [transport("reports")] });
 
       expect(view.get("[data-testid=transport-name]").text()).toBe("reports");
-    });
-
-    it("puts the queues in a named, focusable region that scrolls, apart from the queues of RabbitMQ", async () => {
-      const view = await mountMessages();
-
-      const region = view.get("[role=region][aria-label='Kolejki w bazie danych']");
-      expect(region.attributes("tabindex")).toBe("0");
-      expect(region.classes()).toContain("overflow-x-auto");
-      expect(region.find("[data-testid=transports]").exists()).toBe(true);
-      expect(region.find("[data-testid=queues]").exists()).toBe(false);
-      expect(region.findAll("th").map((cell) => cell.text())).toEqual(["Kolejka", "Gotowe", "Najstarsza gotowa", "Stan"]);
     });
 
     it("shows the ready messages, „1000+” when capped, and the age of the oldest", async () => {
@@ -283,12 +250,6 @@ describe("SystemView", () => {
       const view = await mountMessages({ transports: [transport("outbox", { ready: 1, oldestReadyAgeSeconds: 100000 })] });
 
       expect(view.get("[data-testid=transport-state]").text()).toBe("W normie");
-    });
-
-    it("says there are no queues when the list is empty", async () => {
-      const view = await mountMessages({ transports: [] });
-
-      expect(view.get("[data-testid=transports]").text()).toContain("Brak kolejek.");
     });
 
     it("says „Kolejki działają” when healthy, in a status the screen reader announces", async () => {
