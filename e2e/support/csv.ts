@@ -11,7 +11,7 @@ export interface CsvFile {
 /**
  * Reads a file the browser saved from the download's stream (the e2e project has no Node APIs, and the response body of
  * the browser's network log loses the byte order mark). The file starts with the BOM and its lines end with CRLF
- * (docs/features/product-csv/spec.md, F1).
+ * (docs/features/csv-transfer/spec.md, F1).
  */
 export async function readCsv(file: Download): Promise<CsvFile> {
   const chunks: BlobPart[] = [];
