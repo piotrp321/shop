@@ -1,55 +1,43 @@
-# CI: static analysis and the tests of the three apps, in parallel jobs.
-# The `checks-part` jobs run the checks and the app tests, each part on its own runner with only the images and services
-# it needs (no full stack: app containers start with --no-deps); the `checks` job only reports their joint result.
-# The `e2e-shard` jobs are the exception: each starts the full stack and runs one part of the Playwright tests; the
-# `e2e` job only reports their joint result.
-# `checks` and `e2e` run for every change at the normal level, so they can be required status checks. The `scope` job says what the change
-# touches (.github/scripts/scope.sh): for a pull request against its base, for a push to main by the commits the push
-# adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/ and
-# .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, tools/**, possibly with
-# documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**,
-# possibly with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs
-# pass within seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs
-# only when the change touches infra/k8s/**, .github/workflows/** or infra/docker-compose.yml (scope.sh --k8s: the check
-# holds the tests of the workflows and the test that the chart has the image tags of compose, which fails an image bump
-# of Dependabot in compose until the chart has the same tag and digest; deploy.yml runs the same check before every
-# deployment).
-# An error of scope.sh, also a push whose earlier commit is unknown, gives the full CI with the `k8s` part. A full run
-# uses 1 + 6 + 4 runners for its work (`scope`, the `checks-part` and `e2e-shard` parts) and two more for the short
-# `checks` and `e2e` reports.
+# CI of `main`: static analysis and the tests of the three apps, in parallel jobs, and the E2E tests on the full stack. It runs
+# for a pull request into main (a candidate `promote/*` or a hotfix), for a push to main and by hand on any branch
+# (`gh workflow run ci.yml --ref <branch>`: the full CI of an epic before it enters develop, and of main before a release).
+# A pull request into develop is quick.yml. Pushes to any branch but main and pull requests into any base but main and
+# develop start no run (the `branches` filters below).
 #
-# The `level` of the run (the output of `scope`) says how much of it runs:
-#   normal     what is described above: a pull request into main, a push to main, a manual run. A pull request into
-#              main from a branch `promote/*` (the candidate of a promotion) is always the full scope with the `k8s` part,
-#              whatever it changes.
-#   quick      a pull request into `develop` that is not a draft: only the `apps` part (the fast checks, plus the type-check of
-#              the e2e package) and the required check `quick`. No stack parts, no E2E shards, and the gates `checks` and `e2e`
-#              only echo, under the names `checks (not run)` and `e2e (not run)`: a job named like a required check of main
-#              that is skipped (or even is only named so) would count as passed if the base of the pull request were changed
-#              to main (no new run starts). No gate is ever skipped by a level: it runs and either requires or echoes.
-#   draft      a draft pull request into `develop`: nothing runs, and no check named `quick` exists on its head (a job
-#              skipped by `if:` would count as a passed required check, so the gate job carries another name on a draft;
-#              marking the pull request ready starts the real run).
-#   verified   a push to main whose tree a full run already passed (.github/scripts/ci-verified.sh): nothing runs again, and
-#              `checks` and `e2e` only echo, under the names `... (not run)` (a push is gated by no required check), instead of
-#              painting a result that was not produced here.
+# The `checks-part` jobs run the checks and the app tests, each part on its own runner with only the images and services
+# it needs (no full stack: app containers start with --no-deps); the `checks` job only reports their joint result. The
+# `e2e-shard` jobs start the full stack and run one part of the Playwright tests; the `e2e` job only reports their joint
+# result. `checks` and `e2e` run for every change, so they can be required status checks.
+#
+# The `scope` job says what the change touches (.github/scripts/scope.sh): for a pull request against its base, for a push to
+# main by the commits the push adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/
+# and .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, tools/**, possibly with
+# documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**, possibly
+# with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs pass within
+# seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs only when the change touches
+# infra/k8s/**, .github/workflows/**, .github/actions/** or infra/docker-compose.yml (scope.sh --k8s: the check holds the
+# tests of the workflows and the test that the chart has the image tags of compose; deploy.yml runs it before every
+# deployment). A pull request from a branch `promote/*` is always the full scope with the `k8s` part. An error of scope.sh,
+# also a push whose earlier commit is unknown, gives the full CI with the `k8s` part.
+#
+# The `level` of the run (the output of `scope`) is `normal`, or `verified`: a push to main whose tree a full run already
+# passed (.github/scripts/ci-verified.sh). Then nothing runs again, and `checks` and `e2e` only echo, under the names
+# `... (not run)` (a push is gated by no required check), instead of painting a result that was not produced here. A gate
+# is never skipped by `if:`: a skipped job named like a required check would count as passed.
 # A run at the normal level with the full scope whose `checks` and `e2e` both succeeded uploads the artifact
-# `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push
-# to main above and the deployment (deploy.yml) look for. Pushes to any branch but main (develop and epic/*
-# included) and pull requests into any base but main and develop (epic/* included) start no run (the `branches`
-# filters below); a manual run (`gh workflow run ci.yml --ref <branch>`) runs the full CI on any branch.
+# `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push to
+# main above and the deployment (deploy.yml) look for.
 name: CI
 
 on:
-  # ready_for_review: a draft pull request into develop runs nothing; marking it ready starts the real run.
   pull_request:
-    branches: [main, develop]
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    types: [opened, synchronize, reopened]
   # Pushes to main only: the run that confirms the tree (level verified) or tests it.
   push:
     branches: [main]
-  # Manual run on a branch (`gh workflow run ci.yml --ref <branch>`), for measurements and experiments with the CI
-  # itself. It runs the full CI, never cancels, and is never cancelled by, another run (its own concurrency group below).
+  # Manual run on a branch: the full CI. It never cancels, and is never cancelled by, another run (its own concurrency group
+  # below).
   workflow_dispatch:
 
 # A pull request run is superseded by the next push to the same PR. A push run is keyed by its commit and never
@@ -64,10 +52,6 @@ permissions:
   packages: write
 
 env:
-  # Whether the CI images are pulled from GitHub Container Registry: only in a pull request into develop (the quick level).
-  # Any run of the repository can push a tag there, so a run whose result gates main (a pull request into main, a push to
-  # main, a manual run) builds the images from the GitHub Actions cache instead (.github/scripts/ghcr-image.sh, GHCR_PULL).
-  GHCR_PULL: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' }}
   # Compose names the images <project>-<service>; the pull and build steps below tag them to match.
   COMPOSE_PROJECT_NAME: shop
   CI_RUN: docker compose run --rm --no-deps -T
@@ -88,32 +72,12 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       k8s: ${{ steps.scope.outputs.k8s }}
-      # The level of the run (see the header). The fallback keeps the level of the first step when the second one fails: the
-      # level is then quick, normal or draft with the result of the job `failure`, and the gates fail under their real names;
-      # it is empty only when the job produced no outputs at all.
-      level: ${{ steps.scope.outputs.level || steps.level.outputs.level }}
+      # Empty only when the job produced no outputs at all: the gates then fail under their real names.
+      level: ${{ steps.scope.outputs.level }}
     steps:
-      # Decided from the event alone, before anything is fetched, so a draft pull request into develop costs only this step.
-      - name: Level of the run
-        id: level
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          IS_DRAFT: ${{ github.event.pull_request.draft }}
-        run: |
-          level=normal
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE_REF" = develop ]; then
-            if [ "$IS_DRAFT" = true ]; then level=draft; else level=quick; fi
-          fi
-          echo "level=$level" | tee -a "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.level.outputs.level != 'draft'
         with:
           fetch-depth: 0
-
-      - name: Scope script tests
-        if: steps.level.outputs.level != 'draft'
-        run: sh .github/scripts/test_scope.sh
 
       # A pull request against its base, a push to main by the commits it adds (`before` is all zeros or unknown when
       # there is no earlier commit to compare with: scope.sh then answers full and yes). A manual run is the full scope
@@ -122,9 +86,7 @@ jobs:
       # `verified`; any other answer of the script, an error included, leaves the level normal, so the full CI runs.
       - name: Detect the scope of the change
         id: scope
-        if: steps.level.outputs.level != 'draft'
         env:
-          LEVEL: ${{ steps.level.outputs.level }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -134,6 +96,7 @@ jobs:
         run: |
           scope=full
           k8s=yes
+          LEVEL=normal
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             scope="$(sh .github/scripts/scope.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")"
             k8s="$(sh .github/scripts/scope.sh --k8s "$PR_BASE_SHA" "$PR_HEAD_SHA")"
@@ -169,10 +132,9 @@ jobs:
   checks-part:
     name: checks part ${{ matrix.name }}
     needs: scope
-    # Runs even when `scope` failed (the level is then the one of the first step or empty), so the gate reports a failure
-    # instead of being skipped. Not for a draft, nor for a push whose tree a full run already passed. At the quick level the matrix still
-    # starts, but only the `apps` part has work (PART_ACTIVE); the others exit within seconds.
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
+    # Runs even when `scope` failed, so the gate reports a failure instead of being skipped. Not for a push whose tree a full
+    # run already passed.
+    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -206,15 +168,12 @@ jobs:
       SCOPE: ${{ needs.scope.outputs.scope }}
       # Whether the part runs the steps with the app images, dependencies and services: in the full CI, and only the
       # parts that use an app image.
-      FULL_CI: ${{ needs.scope.outputs.scope == 'full' && matrix.apps != '' && (needs.scope.outputs.level != 'quick' || matrix.name == 'apps') }}
+      FULL_CI: ${{ needs.scope.outputs.scope == 'full' && matrix.apps != '' }}
       # Whether the part has work for the scope of the change: in the full CI all parts, the `k8s` part only when the
       # change touches infra/k8s/**, .github/workflows/** or infra/docker-compose.yml (`k8s` is `yes`); in a
       # tooling-only change the script tests (`apps`), in a Kubernetes-only one `make -C infra/k8s check` (`k8s`). The other parts only report success within seconds; a
       # documentation-only change has no work for any part.
-      # At the quick level only the `apps` part works (the fast checks), whatever the scope.
-      PART_ACTIVE: ${{ (needs.scope.outputs.level != 'quick' || matrix.name == 'apps') && ((needs.scope.outputs.scope == 'full' && (matrix.name != 'k8s' || needs.scope.outputs.k8s == 'yes')) || needs.scope.outputs.scope == matrix.also) }}
-      # The quick level: the `apps` part also type-checks the e2e package (the e2e shards do it in the normal level).
-      E2E_CHECK: ${{ needs.scope.outputs.level == 'quick' && matrix.name == 'apps' }}
+      PART_ACTIVE: ${{ (needs.scope.outputs.scope == 'full' && (matrix.name != 'k8s' || needs.scope.outputs.k8s == 'yes')) || needs.scope.outputs.scope == matrix.also }}
       K8S: ${{ needs.scope.outputs.k8s }}
       APPS: ${{ matrix.apps }}
     steps:
@@ -267,17 +226,6 @@ jobs:
             echo "$app=$ref" | tee -a "$GITHUB_OUTPUT"
             sh .github/scripts/background.sh start "image-$app" sh .github/scripts/ghcr-image.sh pull "$ref" $tags
           done
-
-      # The quick level type-checks the e2e package, which needs the e2e image: pulled the same way (the step above has logged in).
-      - name: Pull the prebuilt e2e image in the background
-        id: e2e-image
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true'
-        run: |
-          prefix="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/shop"
-          # shellcheck disable=SC2086 # the file list splits on spaces
-          ref="$prefix-e2e:$(sh .github/scripts/ghcr-image.sh key $E2E_IMAGE_FILES)"
-          echo "e2e=$ref" | tee -a "$GITHUB_OUTPUT"
-          sh .github/scripts/background.sh start image-e2e sh .github/scripts/ghcr-image.sh pull "$ref" shop-e2e
 
       - name: Generate .env.local
         if: env.FULL_CI == 'true'
@@ -377,35 +325,6 @@ jobs:
             esac
           done
 
-      # The e2e image of the quick level: built from the cache and pushed when the registry lacks it, as in `e2e-shard`.
-      - name: Wait for the prebuilt e2e image
-        id: missing-e2e
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true'
-        run: |
-          status=pulled
-          sh .github/scripts/background.sh wait image-e2e || status=missing
-          echo "e2e=$status" | tee -a "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true' && steps.missing-e2e.outputs.e2e == 'missing' && steps.missing.outputs.apps == ''
-
-      - name: Build e2e image
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true' && steps.missing-e2e.outputs.e2e == 'missing'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: e2e
-          tags: |
-            shop-e2e
-            ${{ steps.e2e-image.outputs.e2e }}
-          load: true
-          cache-from: type=gha,scope=e2e
-
-      - name: Push the e2e image built here
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true' && steps.missing-e2e.outputs.e2e == 'missing'
-        env:
-          E2E_REF: ${{ steps.e2e-image.outputs.e2e }}
-        run: sh .github/scripts/ghcr-image.sh push "$E2E_REF"
-
       # Dependencies go into the named volumes, as in local development: the api entrypoint runs `composer install`;
       # the store and admin images carry node_modules, which Docker copies into a volume when it creates it. The
       # volumes are created here, one at a time, because the steps below use them in parallel: a container that mounts
@@ -483,11 +402,6 @@ jobs:
         if: env.FULL_CI == 'true' && matrix.name == 'apps'
         run: make varnish-test
 
-      # Type-checks the e2e tests (quick level only; no services needed). E2E_BUILD= uses the image pulled or built above.
-      - name: Type-check the e2e tests
-        if: env.FULL_CI == 'true' && env.E2E_CHECK == 'true'
-        run: make e2e-check E2E_FLAGS=-T E2E_BUILD=
-
       # Runs also after a failed step above, so that one run shows every failure; any failure fails the step.
       - name: Wait for the static analysis, the store and admin suites and the script tests
         if: ${{ !cancelled() && matrix.name == 'apps' && env.PART_ACTIVE == 'true' }}
@@ -510,24 +424,23 @@ jobs:
   # failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure instead of being
   # skipped. When the change needs no checks the parts succeed within seconds.
   # The gate runs in every run that is not cancelled, and never skipped by a level: a job skipped by `if:` counts as a passed
-  # required check, and GitHub may show a skipped job under another name than the evaluated one. At the quick level, for a
-  # draft and for a verified push it carries the name `checks (not run)`, so no check named `checks` exists on that commit
-  # (a pull request whose base is changed to main starts no new run, and would be gated by it), and it only echoes. Where
-  # the gate applies (the normal level, and when the scope job produced no level) it is `checks` and requires the scope job
+  # required check, and GitHub may show a skipped job under another name than the evaluated one. For a verified push it
+  # carries the name `checks (not run)`, so no check named `checks` exists on that commit, and it only echoes. Where the
+  # gate applies (the normal level, and when the scope job produced no level) it is `checks` and requires the scope job
   # and every part, so it reports a failure instead of nothing. The name and the steps are decided by the same expression.
   checks:
-    name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'checks (not run)' || 'checks' }}
+    name: ${{ needs.scope.outputs.level == 'verified' && 'checks (not run)' || 'checks' }}
     needs: [scope, checks-part]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Not required in this run
-        if: contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level)
+        if: needs.scope.outputs.level == 'verified'
         run: echo "The check checks does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
 
       - name: Require the scope job and every part of the checks
-        if: ${{ !contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) }}
+        if: ${{ needs.scope.outputs.level != 'verified' }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           PARTS_RESULT: ${{ needs.checks-part.result }}
@@ -550,8 +463,8 @@ jobs:
   e2e-shard:
     name: e2e shard ${{ matrix.index }}
     needs: scope
-    # No shard runner at the quick level, for a draft or for a verified push (a scope job that failed still runs them: the gate reports the failure).
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
+    # No shard runner for a verified push (a scope job that failed still runs them: the gate reports the failure).
+    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -717,18 +630,18 @@ jobs:
   # instead of being skipped. When the change needs no end-to-end tests the parts succeed within seconds.
   # Not skipped by a level, but named `e2e (not run)` and only echoing in the same runs as `checks`, for the same reason.
   e2e:
-    name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'e2e (not run)' || 'e2e' }}
+    name: ${{ needs.scope.outputs.level == 'verified' && 'e2e (not run)' || 'e2e' }}
     needs: [scope, e2e-shard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Not required in this run
-        if: contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level)
+        if: needs.scope.outputs.level == 'verified'
         run: echo "The check e2e does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
 
       - name: Require the scope job and every part of the end-to-end tests
-        if: ${{ !contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) }}
+        if: ${{ needs.scope.outputs.level != 'verified' }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           SHARDS_RESULT: ${{ needs.e2e-shard.result }}
@@ -744,47 +657,9 @@ jobs:
           fi
           exit "$status"
 
-  # The required check `quick` of pull requests into develop: green only when the scope job and the fast level (every leg of
-  # the `checks-part` matrix, the `apps` part with the work) succeeded. Like the other gates it runs in every run that is not
-  # cancelled and is never skipped by a level. It is named `quick` only at the quick level and when the scope job produced no
-  # level (then it fails); in the normal and verified levels it is `no quick level` and on a draft `draft (no CI)`, with one
-  # echo step, so the check `quick` does not exist on the head of a draft or of a pull request into main.
-  quick:
-    name: ${{ contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level) && (needs.scope.outputs.level == 'draft' && 'draft (no CI)' || 'no quick level') || 'quick' }}
-    needs: [scope, checks-part]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: No quick level in this run
-        if: contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level)
-        run: echo "A run of the level ${{ needs.scope.outputs.level }} has no quick level (a draft pull request into develop runs no tests, mark it ready for review)"
-
-      - name: Require the scope job and the fast level
-        if: ${{ !contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level) }}
-        env:
-          LEVEL: ${{ needs.scope.outputs.level }}
-          SCOPE_RESULT: ${{ needs.scope.result }}
-          PARTS_RESULT: ${{ needs.checks-part.result }}
-        run: |
-          status=0
-          if [ "$SCOPE_RESULT" != success ]; then
-            echo "::error::The scope job did not succeed ($SCOPE_RESULT)"
-            status=1
-          fi
-          if [ "$LEVEL" != quick ]; then
-            echo "::error::The level of the run is '$LEVEL', not quick"
-            status=1
-          fi
-          if [ "$PARTS_RESULT" != success ]; then
-            echo "::error::The fast checks did not succeed in every part ($PARTS_RESULT)"
-            status=1
-          fi
-          exit "$status"
-
   # The evidence that the content of a tree passed the full CI (.github/scripts/ci-verified.sh): only a run at the normal level
   # with the full scope (also a pull request from promote/*, a manual run) in which `checks` and
-  # `e2e` both succeeded; never for the other scopes, the quick level, a draft or a verified push. The tree is that of the
+  # `e2e` both succeeded; never for the other scopes or a verified push. The tree is that of the
   # commit that was tested (for a pull request the merge commit of GitHub).
   evidence:
     needs: [scope, checks, e2e]
@@ -824,8 +699,8 @@ jobs:
   # runs of main through the API; without that data it reports nothing).
   ci-report:
     needs: [scope, checks, e2e]
-    # Not for the quick level, a draft and a verified push (the gates only echo there): such a run is no measure of the full CI.
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
+    # Not for a verified push (the gates only echo there): such a run is no measure of the full CI.
+    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true

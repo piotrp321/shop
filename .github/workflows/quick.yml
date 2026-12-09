@@ -1,0 +1,268 @@
+# The quick level of CI: a pull request into `develop` that is not a draft. One job on one runner, named `quick` (the required
+# check of `develop`): the checks and tests of the apps the change touches (.github/scripts/scope.sh --quick), the script tests,
+# the contract freshness, the VCL tests and the type-check of the e2e package; no stack, no E2E, no integration or
+# functional api tests (the full CI of ci.yml runs them for `main`). docs/features/ci/spec.md describes the whole model.
+#
+# It is a workflow of its own, so no check named `checks` or `e2e` exists on the head of a pull request into develop: a job
+# skipped by `if:` counts as a passed required check, and a pull request whose base is changed to main starts no new run.
+# A draft gets a job named `draft (no CI)` that only echoes, so no check named `quick` exists on a draft either; marking the
+# pull request ready starts the real run (ready_for_review). A base change starts no run (no `edited` type).
+name: Quick
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A run is superseded by the next push to the same pull request.
+concurrency:
+  group: quick-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
+  packages: write
+
+env:
+  # Any run of the repository can push a tag to the registry, so only this level, whose result gates `develop` alone, pulls
+  # prebuilt images; the runs that gate main build them from the GitHub Actions cache (ci.yml).
+  GHCR_PULL: 'true'
+  # Compose names the images <project>-<service>; the pull and build steps below tag them to match.
+  COMPOSE_PROJECT_NAME: shop
+  CI_RUN: docker compose run --rm --no-deps -T
+  # The files each CI image is built from (its Dockerfile and what it copies); their content is the image tag.
+  API_IMAGE_FILES: apps/api/Dockerfile apps/api/docker
+  STORE_IMAGE_FILES: apps/store/Dockerfile apps/store/package.json apps/store/package-lock.json apps/store/patches
+  ADMIN_IMAGE_FILES: apps/admin/Dockerfile apps/admin/package.json apps/admin/package-lock.json
+  E2E_IMAGE_FILES: e2e/Dockerfile e2e/package.json e2e/package-lock.json e2e/entrypoint.sh
+
+jobs:
+  quick:
+    name: ${{ github.event.pull_request.draft && 'draft (no CI)' || 'quick' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Draft pull request, nothing runs
+        if: github.event.pull_request.draft
+        run: echo "A draft pull request into develop runs no tests; mark it ready for review"
+
+      # Every step below runs only for the parts of `plan` (empty on a draft), so a draft costs just the steps above.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !github.event.pull_request.draft }}
+        with:
+          fetch-depth: 0
+
+      # parts: what has work (scope.sh --quick), plus `contract` when an app is touched (the OpenAPI files and the generated
+      # clients tie the three apps together). images: the CI images those parts need.
+      - name: Plan
+        id: plan
+        if: ${{ !github.event.pull_request.draft }}
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          parts="$(sh .github/scripts/scope.sh --quick "$PR_BASE_SHA" "$PR_HEAD_SHA")"
+          images=
+          case " $parts " in
+            *" api "* | *" store "* | *" admin "*) images="api store admin"; parts="$parts contract" ;;
+          esac
+          case " $parts " in *" e2e "*) images="$images e2e" ;; esac
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
+          echo "images=${images# }" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Nothing to run for this change
+        if: ${{ !github.event.pull_request.draft && steps.plan.outputs.parts == '' }}
+        run: echo "Documentation or infra/k8s only (infra/k8s is checked by the full CI)"
+
+      # The script tests (CI scripts, skills, tools, E2E helpers) and the check of the base images need no Docker: they run
+      # in the background next to everything below.
+      - name: Script tests in the background
+        if: contains(steps.plan.outputs.parts, 'scripts')
+        run: |
+          sh .github/scripts/background.sh start script-tests sh .github/scripts/script-tests.sh
+          sh .github/scripts/background.sh start base-images make base-images-check
+
+      # The CI images come prebuilt from GitHub Container Registry, tagged by the content of the files they are built from,
+      # and are pulled in the background. An image the registry does not have yet (its files changed) is built from the GitHub
+      # Actions cache and pushed, so the next run pulls it.
+      - name: Pull the prebuilt images in the background
+        id: images
+        if: steps.plan.outputs.images != ''
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          IMAGES: ${{ steps.plan.outputs.images }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          prefix="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/shop"
+          # shellcheck disable=SC2086 # the file lists and the local tags split on spaces
+          for app in $IMAGES; do
+            case "$app" in
+              api) ref="$prefix-api:$(sh .github/scripts/ghcr-image.sh key $API_IMAGE_FILES)"; tags='shop-api shop-worker' ;;
+              store) ref="$prefix-store:$(sh .github/scripts/ghcr-image.sh key $STORE_IMAGE_FILES)"; tags=shop-store ;;
+              admin) ref="$prefix-admin:$(sh .github/scripts/ghcr-image.sh key $ADMIN_IMAGE_FILES)"; tags=shop-admin ;;
+              e2e) ref="$prefix-e2e:$(sh .github/scripts/ghcr-image.sh key $E2E_IMAGE_FILES)"; tags=shop-e2e ;;
+            esac
+            echo "$app=$ref" | tee -a "$GITHUB_OUTPUT"
+            sh .github/scripts/background.sh start "image-$app" sh .github/scripts/ghcr-image.sh pull "$ref" $tags
+          done
+
+      - name: Generate .env.local
+        if: steps.plan.outputs.images != ''
+        run: sh infra/scripts/init-env.sh
+
+      # The store integration tests need Redis (sessions, refresh lock) and the cache Redis (the ISR cache of the replicas).
+      - name: Start Redis and the cache Redis in the background
+        if: contains(steps.plan.outputs.parts, 'store')
+        run: sh .github/scripts/background.sh start services docker compose up -d --wait redis redis-cache
+
+      # `apps` lists the images the registry does not have: the steps below build and push them.
+      - name: Wait for the prebuilt images
+        id: missing
+        if: steps.plan.outputs.images != ''
+        env:
+          IMAGES: ${{ steps.plan.outputs.images }}
+        run: |
+          missing=
+          for image in $IMAGES; do
+            sh .github/scripts/background.sh wait "image-$image" || missing="$missing $image"
+          done
+          echo "apps=$missing" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.missing.outputs.apps != ''
+
+      - name: Build api image
+        if: contains(steps.missing.outputs.apps, 'api')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/api
+          target: dev
+          tags: |
+            shop-api
+            shop-worker
+            ${{ steps.images.outputs.api }}
+          load: true
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build store image
+        if: contains(steps.missing.outputs.apps, 'store')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/store
+          tags: |
+            shop-store
+            ${{ steps.images.outputs.store }}
+          load: true
+          cache-from: type=gha,scope=store
+          cache-to: type=gha,mode=max,scope=store
+
+      - name: Build admin image
+        if: contains(steps.missing.outputs.apps, 'admin')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/admin
+          tags: |
+            shop-admin
+            ${{ steps.images.outputs.admin }}
+          load: true
+          cache-from: type=gha,scope=admin
+          cache-to: type=gha,mode=max,scope=admin
+
+      - name: Build e2e image
+        if: contains(steps.missing.outputs.apps, 'e2e')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: e2e
+          tags: |
+            shop-e2e
+            ${{ steps.images.outputs.e2e }}
+          load: true
+          cache-from: type=gha,scope=e2e
+
+      - name: Push the images built here
+        if: steps.missing.outputs.apps != ''
+        env:
+          MISSING: ${{ steps.missing.outputs.apps }}
+          API_REF: ${{ steps.images.outputs.api }}
+          STORE_REF: ${{ steps.images.outputs.store }}
+          ADMIN_REF: ${{ steps.images.outputs.admin }}
+          E2E_REF: ${{ steps.images.outputs.e2e }}
+        run: |
+          for image in $MISSING; do
+            case "$image" in
+              api) sh .github/scripts/ghcr-image.sh push "$API_REF" ;;
+              store) sh .github/scripts/ghcr-image.sh push "$STORE_REF" ;;
+              admin) sh .github/scripts/ghcr-image.sh push "$ADMIN_REF" ;;
+              e2e) sh .github/scripts/ghcr-image.sh push "$E2E_REF" ;;
+            esac
+          done
+
+      # Dependencies go into the named volumes, as in local development: the api entrypoint runs `composer install` (retried:
+      # downloading Composer packages fails now and then); the store and admin images carry node_modules, which Docker copies
+      # into a volume when it creates it. The volumes are created here, one at a time, because the steps below use them in
+      # parallel: a container that mounts a volume while another one is still creating it sees it empty.
+      - name: Install dependencies
+        if: contains(steps.plan.outputs.parts, 'contract')
+        run: |
+          sh .github/scripts/retry.sh 3 30 $CI_RUN api true
+          $CI_RUN store true
+          $CI_RUN admin true
+
+      - name: Wait for Redis
+        if: contains(steps.plan.outputs.parts, 'store')
+        run: sh .github/scripts/background.sh wait services
+
+      # Per app: the static analysis (`check` of the app: lint, types, audit of the production dependencies, which needs the
+      # network) and the tests run in the background as separate tasks; `background.sh wait` prints how long each took.
+      - name: Start the checks and tests of the apps in the background
+        if: contains(steps.plan.outputs.parts, 'contract')
+        run: |
+          has() { case " ${{ steps.plan.outputs.parts }} " in *" $1 "*) return 0 ;; esac; return 1; }
+          has api && sh .github/scripts/background.sh start check-api make -C apps/api check RUN="$CI_RUN"
+          has store && sh .github/scripts/background.sh start check-store make -C apps/store check RUN="$CI_RUN"
+          has store && sh .github/scripts/background.sh start tests-store make -C apps/store test RUN="$CI_RUN"
+          has admin && sh .github/scripts/background.sh start check-admin make -C apps/admin check RUN="$CI_RUN"
+          has admin && sh .github/scripts/background.sh start tests-admin make -C apps/admin test RUN="$CI_RUN"
+          true
+
+      # The unit suite needs neither services nor a database: it runs in seconds.
+      - name: api unit tests
+        if: contains(steps.plan.outputs.parts, 'api')
+        run: make -C apps/api test-unit RUN="$CI_RUN"
+
+      # The committed OpenAPI files and generated clients must equal a fresh export and generation.
+      - name: Contract freshness
+        if: contains(steps.plan.outputs.parts, 'contract')
+        run: |
+          make -C apps/api openapi RUN="$CI_RUN"
+          make api-client RUN="$CI_RUN"
+          git diff --exit-code -- apps/api/openapi.json apps/api/openapi-admin.json apps/store/src/api/schema.d.ts apps/admin/src/api/schema.d.ts
+
+      # VCL tests: varnishtest in the image of the varnish service, without the stack.
+      - name: VCL tests
+        if: contains(steps.plan.outputs.parts, 'varnish')
+        run: make varnish-test
+
+      # Type-checks the e2e tests (no services needed). E2E_BUILD= uses the image pulled or built above.
+      - name: Type-check the e2e tests
+        if: contains(steps.plan.outputs.parts, 'e2e')
+        run: make e2e-check E2E_FLAGS=-T E2E_BUILD=
+
+      # Runs also after a failed step above, so that one run shows every failure; any failure fails the step.
+      - name: Wait for the checks, the tests and the script tests
+        if: ${{ !cancelled() && !github.event.pull_request.draft }}
+        run: |
+          status=0
+          for job in check-api check-store tests-store check-admin tests-admin script-tests base-images; do
+            [ -e "${RUNNER_TEMP:-/tmp}/background/$job.log" ] || continue
+            echo "::group::$job"
+            sh .github/scripts/background.sh wait "$job" || status=$?
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --tail=200 || true

@@ -283,6 +283,55 @@ if [ "$actual" = yes ]; then echo "ok   k8s: missing arguments"; else
     failures=$((failures + 1))
 fi
 
+# The third question, `scope.sh --quick`: which parts of the quick level have work. An error answers all words.
+expect_quick() {
+    actual="$(cd "$repo" && sh "$script" --quick "${3:-$base}" "$head" 2>"$tmp/stderr")"
+    if [ "$actual" = "$2" ]; then echo "ok   quick: $1"; else
+        echo "FAIL quick: $1: expected '$2', got '$actual'"
+        failures=$((failures + 1))
+    fi
+}
+all="api store admin varnish e2e scripts"
+
+new_repo u-docs; change docs/a.md README.md apps/api/CLAUDE.md
+expect_quick "documentation only" ""
+new_repo u-k8s; change infra/k8s/charts/shop/values.yaml docs/a.md
+expect_quick "k8s and documentation" ""
+new_repo u-api; change apps/api/src/A.php docs/a.md
+expect_quick "api only" "api scripts"
+new_repo u-store; change apps/store/src/a.ts
+expect_quick "store only" "store scripts"
+new_repo u-admin; change apps/admin/src/a.ts
+expect_quick "admin only" "admin scripts"
+new_repo u-two; change apps/admin/src/a.ts apps/store/src/a.ts infra/k8s/x.yaml
+expect_quick "store and admin" "store admin scripts"
+new_repo u-vcl; change infra/varnish/default.vcl
+expect_quick "VCL" "varnish scripts"
+new_repo u-e2e; change e2e/tests/a.spec.ts
+expect_quick "e2e package" "e2e scripts"
+new_repo u-tooling; change tools/rulesets/epic.json .claude/skills/x/SKILL.md
+expect_quick "tooling" "scripts"
+new_repo u-tooling-api; change tools/x.py apps/api/src/A.php
+expect_quick "tooling and api" "api scripts"
+new_repo u-makefile; change Makefile
+expect_quick "the root Makefile" "$all"
+new_repo u-workflow; change .github/workflows/ci.yml
+expect_quick "a workflow" "$all"
+new_repo u-compose; change infra/docker-compose.yml apps/api/src/A.php
+expect_quick "compose and api" "$all"
+new_repo u-issue; change .github/ISSUE_TEMPLATE/bug.yml
+expect_quick "issue templates" ""
+new_repo u-rename; mkdir -p "$repo/apps/store"; git -C "$repo" mv apps/api/src/A.php docs/A.php; change
+expect_quick "code moved into docs counts as an api change" "api scripts"
+new_repo u-empty; change
+expect_quick "empty diff" "$all"
+new_repo u-bad-base; change apps/api/src/A.php
+expect_quick "unknown base commit" "$all" 0000000000000000000000000000000000000000
+if ! grep -q '::warning::' "$tmp/stderr"; then
+    echo "FAIL quick: unknown base commit: no ::warning:: on stderr"
+    failures=$((failures + 1))
+fi
+
 # A push to main is scoped by the commits it adds: the same script with the commit before the push as the base.
 new_repo push-docs; change apps/api/src/A.php
 base="$head"; change docs/features/x/spec.md
