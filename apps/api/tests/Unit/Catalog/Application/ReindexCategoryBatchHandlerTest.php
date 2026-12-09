@@ -18,6 +18,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;

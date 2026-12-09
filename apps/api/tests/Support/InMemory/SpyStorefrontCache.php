@@ -12,19 +12,18 @@ use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
  */
 final class SpyStorefrontCache implements StorefrontCache
 {
-    /** @var list<string> "product:<id>", "tags:<tag> <tag>", "purgeAll" or "revalidateAll", in order */
+    /** @var list<string> "tags:<tag> <tag>", "purge:<tag> <tag>", "purgeAll", "purgePages" or "purgeSitemap", in order */
     public array $calls = [];
-
     public ?StorefrontCacheFailure $failure = null;
-
-    public function invalidateProduct(string $productId): void
-    {
-        $this->record('product:'.$productId);
-    }
 
     public function invalidateTags(array $tags): void
     {
         $this->record('tags:'.implode(' ', $tags));
+    }
+
+    public function purgeTags(array $tags): void
+    {
+        $this->record('purge:'.implode(' ', $tags));
     }
 
     public function purgeAll(): void
@@ -32,9 +31,9 @@ final class SpyStorefrontCache implements StorefrontCache
         $this->record('purgeAll');
     }
 
-    public function revalidateAll(): void
+    public function purgePages(): void
     {
-        $this->record('revalidateAll');
+        $this->record('purgePages');
     }
 
     public function purgeSitemap(): void

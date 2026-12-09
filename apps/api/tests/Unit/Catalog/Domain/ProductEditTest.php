@@ -65,6 +65,7 @@ final class ProductEditTest extends TestCase
         self::assertSame(StoredProducts::PRODUCT_ID, $events[0]->productId);
         self::assertSame('buty-trailowe', $events[0]->slug);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $events[0]->occurredAt());
+        self::assertSame([StoredProducts::CATEGORY_ID], $events[0]->leftCategoryIds, 'the listing the product left');
     }
 
     public function testEditReplacesTheBrandTheDescriptionAndTheParametersInTheirOrder(): void
@@ -81,7 +82,7 @@ final class ProductEditTest extends TestCase
         ));
     }
 
-    public function testAnEditAndAPublicationOfOneUnitOfWorkRecordOneChangeWithTheSlugAfterBoth(): void
+    public function testAnEditAndAPublicationOfOneUnitOfWorkRecordOneChangeWithTheSlugAndTheCategoriesLeftAfterBoth(): void
     {
         $product = StoredProducts::product();
 
@@ -92,6 +93,7 @@ final class ProductEditTest extends TestCase
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductChanged::class, $events[0]);
         self::assertSame('buty-trailowe', $events[0]->slug);
+        self::assertSame([StoredProducts::CATEGORY_ID], $events[0]->leftCategoryIds, 'the publication keeps the category the edit left');
     }
 
     public function testEditRemovesTheContentWhenTheNewValuesAreEmpty(): void

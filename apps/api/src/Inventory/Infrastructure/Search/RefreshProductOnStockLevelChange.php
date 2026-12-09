@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\Infrastructure\Search;
 
+use App\Catalog\Application\Port\StorefrontCatalogCache;
 use App\Catalog\Application\Query\GetVariants;
 use App\Catalog\Application\Query\VariantInfo;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
@@ -11,9 +12,6 @@ use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockLevelChanged;
-use App\Shared\Infrastructure\Http\Cache\CacheTags;
-use App\Shared\Infrastructure\Http\Cache\StorefrontCache;
-use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Shared\Infrastructure\Messaging\BoundedWaitBatch;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -29,9 +27,9 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * product in the search index; the document holds only whether a variant can be bought, so a change between in and low
  * stock writes nothing to it. The events come in batches (BoundedWaitBatch: up to 100, the first waiting at most a
  * second): the variants of a batch come from Catalog with one query (GetVariants on query.bus), every product that
- * needs it is written to the index once with one bulk request (ProductIndexing::reindexEach), then every product is
- * purged in Varnish and revalidated in the store once, with its tags in parts of 100. Idempotent: the index keeps the
- * document of the newest read, and a purge and a revalidation only refresh the pages from the current data.
+ * needs it is written to the index once with one bulk request (ProductIndexing::reindexEach), then the pages of every product and the
+ * listings of their categories are dropped in the cache of the store once (StorefrontCatalogCache::invalidateProducts()).
+ * Idempotent: the index keeps the document of the newest read, and a purge only drops what is cached.
  *
  * The pages do not come from the index, so a failure of the index does not keep them stale: they are invalidated
  * even when the write fails. A transient failure then fails every event of the batch, which are retried; a permanent failure of a product
@@ -49,7 +47,7 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
     public function __construct(
         #[Autowire(service: 'query.bus')] private readonly MessageBusInterface $queryBus,
         private readonly ProductIndexing $indexing,
-        private readonly StorefrontCache $cache,
+        private readonly StorefrontCatalogCache $storefront,
     ) {
     }
 
@@ -58,7 +56,7 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
      *
      * @throws SearchUnavailable|OfferFactsUnavailable a transient failure of the index (handled at once only)
      * @throws UnrecoverableMessageHandlingException   a permanent failure of the index (handled at once only)
-     * @throws StorefrontCacheFailure                  Varnish or the store failed (handled at once only)
+     * @throws \RuntimeException                       the cache of the store failed (handled at once only)
      */
     public function __invoke(StockLevelChanged $event, ?Acknowledger $ack = null): mixed
     {
@@ -107,7 +105,7 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
             }
         }
         if ([] !== $productIds) {
-            $this->cache->invalidateTags(array_map(CacheTags::product(...), $productIds));
+            $this->storefront->invalidateProducts($productIds);
         }
         if (null !== $transient) {
             throw $transient;

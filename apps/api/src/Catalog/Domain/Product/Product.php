@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
+use App\Catalog\Domain\Category\CategoryId;
 use App\Shared\Domain\Event\DomainEvent;
 
 /**
@@ -122,6 +123,7 @@ final class Product
         }
         $this->refuseRemovalOfVariantsInUse($variants, $variantsInUse);
 
+        $before = array_map(static fn (CategoryId $id): string => $id->toString(), $this->categories->all());
         $this->name = $name;
         $this->slug = $slug;
         $this->shortDescription = $shortDescription;
@@ -132,7 +134,7 @@ final class Product
         $this->taxClass = $taxClass;
         $this->images = $images;
         $this->variants = $variants;
-        $this->recordChange($now);
+        $this->recordChange($now, $before);
     }
 
     /**
@@ -346,11 +348,20 @@ final class Product
 
     /**
      * One change of a unit of work is one event: an edit followed by a publication (an import, CSV-TRANSFER I6) records
-     * one ProductChanged, with the slug after both.
+     * one ProductChanged, with the slug after both and every category left by either.
+     *
+     * @param list<string> $before the categories before the change; those the product is no longer in are left
      */
-    private function recordChange(\DateTimeImmutable $now): void
+    private function recordChange(\DateTimeImmutable $now, array $before = []): void
     {
+        $left = $before;
+        foreach ($this->events as $event) {
+            if ($event instanceof ProductChanged) {
+                $left = [...$event->leftCategoryIds, ...$left];
+            }
+        }
+        $current = array_map(static fn (CategoryId $id): string => $id->toString(), $this->categories->all());
         $this->events = array_values(array_filter($this->events, static fn (DomainEvent $event): bool => !$event instanceof ProductChanged));
-        $this->events[] = new ProductChanged($this->id->toString(), $this->slug->value(), $now);
+        $this->events[] = new ProductChanged($this->id->toString(), $this->slug->value(), $now, array_values(array_diff(array_unique($left), $current)));
     }
 }
