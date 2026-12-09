@@ -9,7 +9,7 @@ namespace App\Pricing\Domain\Tax;
  *
  * The rates are EXAMPLES for the demo data. They have not been verified by an accountant and must be verified
  * before anything is sold. A new tax class needs a case in Catalog's TaxClassCode and a rate here (a contract test
- * checks both). Changing a rate: change it here, deploy, then run `pricing:reconcile-tax --apply`.
+ * checks both). Changing a rate: change it here, deploy, then regenerate the demo data.
  */
 final readonly class PolishVatRates implements VatRates
 {

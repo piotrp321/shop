@@ -15,7 +15,7 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   danych osobowych w modelu odczytu klientów panelu (`ordering_customer`) według flagi zamówień, z których powstały.
 - Flaga `demo` i migracja, która ją wprowadza: `docs/features/demo-data/spec.md`, „Flaga `demo`”. Po migracji flaga jest
   jedynym kryterium; retencja nie patrzy na numer zamówienia, domenę adresu e-mail ani tabelę powiadomień.
-- Bez osobnego `app:backfill`, osobnej komendy oznaczania ani blokad retencji.
+- Bez osobnej komendy oznaczania ani blokad retencji.
 
 ## Wymagania
 

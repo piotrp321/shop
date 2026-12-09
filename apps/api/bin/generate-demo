@@ -17,8 +17,8 @@
 # The steps, in order: a check of the options (nothing is changed), the order number sequence (moved past the whole range of
 # the generator's orders at once, before the reset, which leaves it where it is: an order placed in the shop during or after the
 # run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
-# own tail: the index, the sitemap files and the caches are done by the end of this script, the data of the backfill by
-# the stock, the read models and ANALYZE below, and the
+# own tail: the index, the sitemap files and the caches are done by the end of this script, the stock, the read models and ANALYZE
+# are filled below, and the
 # originals in the bucket stay) and the files of the photos into
 # the bucket of the originals (in the background, awaited before ANALYZE: the products already carry the keys of the
 # files, which they take from fixtures/images or the manifest of the photo pool, so the upload reads and writes no table; it

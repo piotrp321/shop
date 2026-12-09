@@ -164,7 +164,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
     }
 
     /**
-     * The stored code, or for a product the backfill has not reached yet the code of its id (CSV-TRANSFER, K3).
+     * The stored code, or for a product stored without one the code of its id (CSV-TRANSFER, K3).
      */
     public static function code(string $id, ?string $stored): string
     {

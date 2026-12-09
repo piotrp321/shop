@@ -278,8 +278,7 @@ i restartuje usługę tylko wtedy, gdy plik się zmienił.
   usuwa zakończony Job przed nowym przebiegiem. `make open` i `make close` nie zależą od żadnego Joba i nie wymagają,
   żeby sklep był zamknięty na czas generowania: generator działa na otwartym sklepie, a jego błędy są widoczne dla klientów.
 - **Joby operatora spoza CronJoba:** Joby pomiarów (`scripts/measure.sh`, `ttlSecondsAfterFinished: 86400`).
-- **Joby wersji** (`jobs.yaml`, `shop.job`: `garage-init`, `migrate`, `keycloak-config`, `initialize`, `purge-caches`,
-  `backfill`) nie mają TTL (`test_jobs.py`): zarządza nimi Argo CD, a kolejna rewizja usuwa stare.
+- **Joby wersji** (`jobs.yaml`, `shop.job`: `garage-init`, `migrate`, `keycloak-config`, `initialize`, `purge-caches`) nie mają TTL (`test_jobs.py`): zarządza nimi Argo CD, a kolejna rewizja usuwa stare.
 - **Aktywne Joby** nie są usuwane przez TTL; TTL liczy się od zakończenia.
 - **Surowe wyniki i profile:** profile `api-profiler` (PVC `api-profiler-profiles`) są trzymane 24 h; `ON=1` i `ON=0`
   usuwają starsze (zatrzymany pod nic nie usuwa, więc starszy profil odchodzi przy następnym `ON`). Surowe wyniki pomiarów

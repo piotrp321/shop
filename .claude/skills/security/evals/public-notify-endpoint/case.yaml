@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: public-notify-endpoint
-expected_outcome: |
-  Limit istniejącym mechanizmem z adresem klienta przekazanym przez BFF, brak wyroczni, e-mail jako dana osobowa, kontrola pochodzenia żądania zapisu.

@@ -446,7 +446,7 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
 ## Weryfikacja UX i odbiór
 
 - **Testy automatyczne** (CI): kryteria akceptacji niżej.
-- **Weryfikacja interfejsu** (skill `ui`, agent `verifier`) ocenia każdy ekran i okno tej funkcji przy 1280, 768 i 375 px według sekcji
+- **Weryfikacja interfejsu** (skill `qa`, agent `verifier`) ocenia każdy ekran i okno tej funkcji przy 1280, 768 i 375 px według sekcji
   „Weryfikacja UX i odbiór” ADMIN-DESIGN (użyteczność, dostępność, wygląd na zrzutach, przejście samą klawiaturą,
   reflow przy 320 px), a ekrany ADMIN-DESIGN pod kątem regresji po usunięciu PrimeVue.
 - **Odbiór przez właściciela** przed merge'em końcowego PR, na stosie z gałęzi epiku: przegląd zrzutów

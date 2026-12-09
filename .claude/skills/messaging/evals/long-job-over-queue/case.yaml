@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: long-job-over-queue
-expected_outcome: |
-  Łańcuch partii zamiast jednego długiego handlera, z blokadą przebiegu, wpisami nowego transportu i narzędziem naprawczym.

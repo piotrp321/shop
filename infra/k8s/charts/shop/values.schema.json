@@ -433,8 +433,7 @@
       "type": "object",
       "required": [
         "backoffLimit",
-        "activeDeadlineSeconds",
-        "backfillActiveDeadlineSeconds"
+        "activeDeadlineSeconds"
       ],
       "properties": {
         "backoffLimit": {
@@ -444,11 +443,6 @@
         "activeDeadlineSeconds": {
           "type": "integer",
           "minimum": 60
-        },
-        "backfillActiveDeadlineSeconds": {
-          "type": "integer",
-          "minimum": 60,
-          "description": "The deadline of the job backfill (app:backfill), which runs longer than the other jobs of a version."
         }
       }
     },

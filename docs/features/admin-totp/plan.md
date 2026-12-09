@@ -59,7 +59,7 @@ bez osobnej zgody właściciela.
 - „Pracownicy” (lista, karta, sekcja „Logowanie dwuetapowe”), „Ustawienia logowania” (przełącznik), uprawnienia
   w `permissions.ts` i trasach, testy widoków (skill `admin-patterns`).
 - E2E zarządzania i przełącznika globalnego (szeregowo albo w smoke, `spec.md`).
-- Weryfikacja na działającym stosie (skille `qa` i `ui`), pomiar budżetu listy na liczbie kont z profilu worf.pl.
+- Weryfikacja na działającym stosie (skill `qa`), pomiar budżetu listy na liczbie kont z profilu worf.pl.
 - Specyfikacja panelu (`docs/features/admin-features/spec.md`), jeśli opisuje menu i uprawnienia ról.
 
 ## PR 5 – narzędzia logują się same (T14, T15)

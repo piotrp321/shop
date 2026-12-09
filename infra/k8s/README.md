@@ -876,7 +876,7 @@ następny `generate`.
 
 Po błędzie wymagającym poprawki kodu kolejność to: seed, wdrożenie poprawki, ponowne generowanie. Wdrożenie przy
 zamkniętym sklepie jest możliwe (reguła zostaje), ale Job `initialize` może skończyć się błędem stanu mieszanego
-i zatrzymać synchronizację przed `purge-caches` i `backfill`; po udanym generowaniu albo seedzie domyka ją kolejne
+i zatrzymać synchronizację przed `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne
 wdrożenie albo ręczna synchronizacja aplikacji `shop` w Argo CD (**użytkownik**).
 
 **Powrót do `medium` z `server`.** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Potem

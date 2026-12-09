@@ -128,9 +128,8 @@ final readonly class DoctrineProductRepository implements ProductRepository
     }
 
     /**
-     * A product the backfill has not reached yet has no code in its row and reads as the code of its id (CSV-TRANSFER,
-     * K3), which the unique index cannot see: a new product given that code would share it, and the backfill would then
-     * fail on the index. The id of that product never changes, so a read before the insert decides.
+     * A product stored without a code has no code in its row and reads as the code of its id (CSV-TRANSFER,
+     * K3), which the unique index cannot see: a new product given that code would share it. The id of that product never changes, so a read before the insert decides.
      */
     private function refuseTheCodeOfTheIdOfAProductWithoutOne(Product $product): void
     {

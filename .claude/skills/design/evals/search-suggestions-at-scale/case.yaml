@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: search-suggestions-at-scale
-expected_outcome: |
-  Projekt traktuje koszt zapytań prefiksowych przy 10 mln produktów i tempo żądań przy docelowej liczbie użytkowników jako założenia do zweryfikowania przed implementacją, podaje budżet i zbiera decyzje produktowe jako pytania z rekomendacją.

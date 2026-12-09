@@ -9,6 +9,7 @@ eksportu są stałymi w `telemetry.py`.
 ```
 python3 tools/telemetry/telemetry.py snippet [--endpoint URL]
 python3 tools/telemetry/telemetry.py check [--endpoint URL] [--grafana URL] [--timeout S]
+python3 tools/telemetry/telemetry.py session [--epic NAME] [--session ID] [--grafana URL] [--timeout S]
 ```
 
 Kody wyjścia: `0` sukces, `1` niepowodzenie sprawdzenia (jedna linia z przyczyną na stderr), `2` błąd użycia (zły adres
@@ -26,6 +27,17 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   etykiet tylko atrybuty zasobu z listy stosu.
   Dwa `check` uruchomione naraz mogą dać fałszywy kod `1`: oba piszą do tej samej serii (te same etykiety), więc
   późniejszy punkt zastępuje wcześniejszy, a wcześniejszy `check` nie zobaczy swojej wartości. Uruchamiaj je po kolei.
+
+- `session`: polecenie, które sesja uruchamia przed archiwizacją. Sesja to `CLAUDE_CODE_SESSION_ID` (albo `--session`),
+  jej transkrypt to `~/.claude/projects/*/<id>.jsonl`, epik to nazwa worktree bez hasha (poza worktree `--epic`).
+  Zapisuje `sessions/<id>.json` w katalogu stanu `shop-metrics` (epik oraz tokeny na model i źródło, czas pierwszej
+  i ostatniej wiadomości, policzone z transkryptu i transkryptów subagentów; wiadomość strumieniowana liczy się raz),
+  robi to samo dla sesji z ostatnich 45 dni bez pliku, po czym do `--timeout` sprawdza w Grafanie: epik, zgodność tokenów
+  sesji głównej i subagentów z transkryptem (±10%; telemetria sumowana `increase(... anchored)`, bo ostatnia wartość
+  licznika zaniża sesję po restarcie), aktualność (ostatnia próbka nie wcześniej niż 10 minut przed ostatnią wiadomością),
+  obecność modelu, wartości i effortu. Wartość USD i czas aktywny nie mają niezależnego źródła: komenda je pokazuje i
+  pisze, że nie są zweryfikowane. Danych Prometheusa nie da się uzupełnić wstecz: brak albo rozbieżność kończy komendę
+  kodem 1, a dashboard pokazuje tokeny takiej sesji z transkryptu (bez wartości USD).
 
 ## Ograniczenia sesji interaktywnych
 

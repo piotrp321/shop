@@ -167,7 +167,7 @@ serwera” i „Smoke test i check”).
     nie rusza danych ani Jobów.
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-scheduled`) i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
-    `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
+    `initialize`, `purge-caches`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.
   - Joba utworzonego z CronJoba (`cart-purge-expired-*`,
     `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `sitemap-generate-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc

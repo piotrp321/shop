@@ -14,8 +14,8 @@ use App\Pricing\Domain\Tax\VatRates;
  * Brings the prices of a product's variants to the product's current tax class after a change of the class (decision
  * K6 of CATALOG-ADMIN): every price whose class is not the class of the product in Catalog is repriced by
  * {@see PriceReconciler} (the same gross, the class and its current rate, source `tax_reconciliation`, each price in
- * its own transaction, one retry after a refused save). A price already in the class is not written, even with an
- * outdated rate (that is for pricing:reconcile-tax).
+ * its own transaction, one retry after a refused save). A price already in the class is not written,, even with an
+ * outdated rate.
  *
  * The class is read from Catalog, never taken from an event, so any number of changes delivered in any order, also
  * more than once, end with the prices in the class the product has. When anything was saved, the class is read again:

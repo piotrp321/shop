@@ -55,35 +55,18 @@ Sprawdź, czy projekt nie opiera się na jednym z nich.
   właściciela.
 - Gdy rozwiązanie rośnie, nazwij założenie, które wymusza złożoność, i sprawdź, czy jest rzeczywistym wymaganiem.
   Nowy moduł, warstwa albo mechanizm ma konkretne uzasadnienie.
-- Etap demo: bez bezprzerwowego wdrożenia, migracji zachowującej dane i zgodności ze starszą wersją, gdy wystarcza
-  reset i seed. Poprawność zamówień, płatności, stanów, bezpieczeństwa i współbieżności projektujesz w pełni.
+- Etap demo (`CLAUDE.md`, D1): tylko migracja schematu i regeneracja danych demo. Poprawność zamówień, płatności, stanów, bezpieczeństwa i współbieżności projektujesz w pełni.
 - Prostota dotyczy rozwiązania, nie wymagań: nie zawężaj zakresu funkcji z powodów technicznych bez decyzji
   właściciela.
 
 ## Decyzje właściciela
 
-Do właściciela idą decyzje produktowe i biznesowe, istotne decyzje architektury (agregaty, granice modułów,
-persystencja, nowa zależność, zmiana zasady projektu) i zmiana przyjętych wymagań. Zbierz je w jednej wiadomości,
-każdą z rekomendacją, tak żeby jedna odpowiedź mogła przyjąć wszystkie rekomendacje; gdy pytań jest kilka, użyj
-trybu planowania. Założenia biznesowego nie ukrywaj w projekcie. Szczegóły techniczne rozstrzygasz sam i zapisujesz
-jako założenia. W czasie oczekiwania rób to, co od odpowiedzi nie zależy.
+Do właściciela idą decyzje produktowe i biznesowe, istotne decyzje architektury i zmiana przyjętych wymagań; jedna
+decyzja na wiadomość, z rekomendacją (`CLAUDE.md`, „Język i komunikacja”). Szczegóły techniczne rozstrzygasz sam. W czasie
+oczekiwania rób to, co od odpowiedzi nie zależy.
 
 ## Dokument
 
-`docs/features/<funkcja>/spec.md`, proporcjonalnie do zmiany, bez szablonu. Musi dać się z niego odczytać:
-
-- wymagania w formie sprawdzalnej: przy każdym wiadomo, czym się je sprawdzi (test, scenariusz na stosie, pomiar
-  z budżetem);
-- decyzje z jednym zdaniem uzasadnienia i odrzuconą alternatywą tam, gdzie był realny wybór;
-- założenia zweryfikowane (ze źródłem albo wynikiem eksperymentu) i te, które zostają do sprawdzenia, z nazwanym
-  sposobem;
-- plan z kolejnością i zależnościami tylko wtedy, gdy praca rozkłada się na kilka PR-ów.
-
-Decyzję podjętą w rozmowie zapisz w pliku od razu: rozmowa nie przetrwa kompaktowania.
-
-## Przegląd projektu
-
-Zmiana z istotną decyzją architektury albo skali idzie przed implementacją do agenta `verifier` z modelem `opus`.
-W zleceniu podaj ścieżkę dokumentu i wymagania, bez własnej oceny i bez oczekiwanego wyniku; poproś o podważenie
-założeń i decyzji względem kodu i wizji, najwyżej pięć istotnych uwag. Uwagę, która wskazuje konkretną ścieżkę błędu
-albo niesprawdzone założenie, rozstrzygnij w projekcie przed implementacją.
+Specyfikacja tylko dla większej funkcji (`docs/features/<funkcja>/spec.md`), bez szablonu: sprawdzalne wymagania,
+decyzje z jednym zdaniem uzasadnienia, założenia zweryfikowane i do sprawdzenia. Decyzję z rozmowy zapisz od razu.
+Przegląd projektu przez `verifier` tylko przy rzeczywiście ryzykownej decyzji architektury albo skali.

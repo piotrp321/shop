@@ -21,7 +21,7 @@ PROFILER_OFF = "api-profiler 1 1 0    \n"
 STUB = r"""
 kc() {
   case "$*" in
-    *"get jobs"*) printf 'garage-init-r=1\nmigrate-r=1\nkeycloak-config-r=1\ninitialize-r=1\npurge-caches-r=1\nbackfill-r=1\n' ;;
+    *"get jobs"*) printf 'garage-init-r=1\nmigrate-r=1\nkeycloak-config-r=1\ninitialize-r=1\npurge-caches-r=1\n' ;;
     *"get deployments"*) printf '%s' "$DEPLOYMENTS" ;;
     *"get statefulsets"*) case "$*" in
       *currentRevision*) echo "postgres 1 1 1 1 1 postgres-1 postgres-1" ;;

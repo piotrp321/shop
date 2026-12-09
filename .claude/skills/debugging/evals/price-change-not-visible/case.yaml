@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: price-change-not-visible
-expected_outcome: |
-  Ustalenie warstwy, droga zdarzenia przez kolejki, ponowienia przed failed, śledzenie po identyfikatorze korelacji.

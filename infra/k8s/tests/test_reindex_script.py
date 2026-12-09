@@ -143,7 +143,7 @@ def initial_state(**changes):
         "indexing_ready": 2,
         "jobs": {
             "migrate-2b": {"state": "Complete"},
-            "backfill-6f": {"state": "Complete"},
+            "initialize-6f": {"state": "Complete"},
             "queue-check-29384755": {"state": "Running", "owner": "queue-check"},
         },
         # The answers of Elasticsearch for the index of the alias, one per question; the last one stays.
