@@ -32,4 +32,13 @@ interface WarehouseDirectory
      * @return list<VariantWarehouseStock> the warehouses the variant has a row in, by priority, then by code
      */
     public function stockOf(VariantId $variantId): array;
+
+    /**
+     * The units of many variants in their warehouses in one read, for a batch of a CSV import.
+     *
+     * @param list<VariantId> $variantIds
+     *
+     * @return array<string, array<string, int>> the physical units by warehouse id, by variant id; a variant without a row is absent
+     */
+    public function unitsOf(array $variantIds): array;
 }

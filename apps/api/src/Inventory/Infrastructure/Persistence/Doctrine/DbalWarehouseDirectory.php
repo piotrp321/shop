@@ -65,6 +65,27 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
     }
 
     /**
+     * One read by the primary key of the rows (variant_id first).
+     */
+    public function unitsOf(array $variantIds): array
+    {
+        if ([] === $variantIds) {
+            return [];
+        }
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT variant_id, warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}'],
+        );
+        $units = [];
+        foreach ($rows as $row) {
+            \assert(\is_string($row['variant_id']) && \is_string($row['warehouse_id']) && \is_int($row['physical']));
+            $units[$row['variant_id']][$row['warehouse_id']] = $row['physical'];
+        }
+
+        return $units;
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private static function fromRow(array $row): WarehouseSummary

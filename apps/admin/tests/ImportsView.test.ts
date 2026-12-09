@@ -160,7 +160,7 @@ describe("ImportsView", () => {
     expect(mocks.get).toHaveBeenCalledTimes(2);
   });
 
-  it("offers „Nowy import” and the author filter to the administrator only", async () => {
+  it("offers „Nowy import” to the administrator and the warehouse and the author filter to the administrator only", async () => {
     serve([]);
     wrapper = await mountView(["admin"]);
     expect(wrapper.find("[data-testid=import-new]").exists()).toBe(true);
@@ -168,7 +168,7 @@ describe("ImportsView", () => {
     wrapper.unmount();
 
     wrapper = await mountView(["warehouse"]);
-    expect(wrapper.find("[data-testid=import-new]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=import-new]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=import-author-filter]").exists()).toBe(false);
   });
 
