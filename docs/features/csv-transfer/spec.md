@@ -3,8 +3,8 @@
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
 Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
 D1–D5 z 2026-12-06. Eksport wszystkich gridów panelu (produkty, ceny, stany, zamówienia, klienci, zwroty płatności,
-promocje, kody rabatowe, metody dostawy i magazyny) oraz import cen i produktów działają według tej specyfikacji;
-import stanów jest stanem docelowym etapu z `plan.md`.
+promocje, kody rabatowe, metody dostawy i magazyny) oraz import produktów, cen i stanów działają według tej
+specyfikacji.
 
 Zakres:
 - `apps/api` (Shared, Backoffice i porty modułów z gridami);

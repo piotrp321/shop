@@ -2369,7 +2369,7 @@ export interface components {
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
             /**
-             * @description What the file changes: `products` or `prices`.
+             * @description What the file changes: `products`, `prices` or `stock`.
              * @example prices
              */
             type: string;

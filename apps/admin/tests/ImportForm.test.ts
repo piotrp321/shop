@@ -35,10 +35,10 @@ function api(answers: { create?: Answer; complete?: Answer } = {}) {
 
 const calls = (path: string) => mocks.post.mock.calls.filter((call) => call[0] === path);
 
-async function mountForm() {
+async function mountForm(staff: StaffMe = ADMIN) {
   const wrapper = mount(ImportForm, {
     attachTo: document.body,
-    props: { open: true, staff: ADMIN, returnFocusTo: null, fallbackFocus: null, "onUpdate:open": (value: boolean) => wrapper.setProps({ open: value }) },
+    props: { open: true, staff, returnFocusTo: null, fallbackFocus: null, "onUpdate:open": (value: boolean) => wrapper.setProps({ open: value }) },
   });
   await flushPromises();
   return wrapper;
@@ -90,6 +90,16 @@ describe("ImportForm", () => {
     expect(calls("/api/v1/admin/imports/{id}/complete")[0]![1]).toMatchObject({ params: { path: { id: "i-1" } }, body: { parts: [{ number: 1, etag: '"1"' }, { number: 2, etag: '"2"' }, { number: 3, etag: '"3"' }] } });
     expect(wrapper.emitted("started")).toEqual([[{ ...JOB, status: "validating" }]]);
     expect(wrapper.emitted("update:open")).toEqual([[false]]);
+  });
+
+  it("offers a warehouse worker only the stock and starts an import of that type", async () => {
+    api();
+    wrapper = await mountForm({ id: "u2", username: "jan", roles: ["warehouse"] });
+    await choose("sku;magazyn;stan_fizyczny\nA;GLOWNY;1", "stany.csv");
+    await send();
+
+    expect(calls("/api/v1/admin/imports")[0]![1]).toMatchObject({ body: { type: "stock", fileName: "stany.csv" } });
+    expect(wrapper.emitted("started")).toHaveLength(1);
   });
 
   it("tries a failed part again with a new address, and cancels the job when it never goes", async () => {

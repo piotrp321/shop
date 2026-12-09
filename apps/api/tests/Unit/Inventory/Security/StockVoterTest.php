@@ -34,11 +34,12 @@ final class StockVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testAdminAndWarehouseManageAndEveryStaffRoleExports(array $roles, int $manage, int $export): void
+    public function testAdminAndWarehouseManageAndImportAndEveryStaffRoleExports(array $roles, int $manage, int $export): void
     {
         $user = new StaffUser(self::STAFF_ID, 'staff', $roles);
 
         self::assertSame($manage, $this->vote($user, StockVoter::MANAGE_STOCK));
+        self::assertSame($manage, $this->vote($user, StockVoter::IMPORT_STOCK));
         self::assertSame($export, $this->vote($user, StockVoter::EXPORT_STOCK));
         self::assertSame($export, $this->vote($user, StockVoter::EXPORT_WAREHOUSES));
     }

@@ -307,6 +307,26 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertSame(0, $this->jobCount());
     }
 
+    public function testTheWarehouseImportsStockAndNoOtherRoleDoes(): void
+    {
+        $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff(['support', 'marketing']));
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', self::PATH.'/templates/stock', null, self::staff(['marketing']));
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(0, $this->jobCount());
+
+        $created = $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff(['warehouse']));
+        self::assertResponseStatusCodeSame(201);
+        $import = self::map($created['import']);
+        $this->created[] = self::text($import['id']);
+        self::assertSame('stock', $import['type']);
+        self::assertSame(1, $this->jobCount());
+
+        $this->client->request('GET', self::PATH.'/templates/stock', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff(['warehouse'])]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame("\u{FEFF}sku;magazyn;stan_fizyczny\r\nKOSZULKA-CZARNA-M;GLOWNY;25\r\n", $this->client->getResponse()->getContent());
+    }
+
     public function testTheTemplateIsACsvAttachmentWithTheColumnsOfTheType(): void
     {
         $this->client->request('GET', self::PATH.'/templates/prices', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff(['admin'])]);

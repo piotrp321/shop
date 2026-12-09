@@ -29,6 +29,7 @@ const ALLOWED = {
   viewAllExports: ["admin"],
   importPrices: ["admin"],
   importProducts: ["admin", "marketing"],
+  importStock: ["admin", "warehouse"],
   viewAllImports: ["admin"],
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
@@ -73,6 +74,8 @@ export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staf
 export const canImportPrices = (staff: StaffMe | null): boolean => allows(staff, "importPrices");
 /** „Nowy import” of products: the roles that change products. */
 export const canImportProducts = (staff: StaffMe | null): boolean => allows(staff, "importProducts");
+/** „Nowy import” of stock (U2): the roles that correct it. */
+export const canImportStock = (staff: StaffMe | null): boolean => allows(staff, "importStock");
 /** The filter „Autor” of „Importy”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllImports = (staff: StaffMe | null): boolean => allows(staff, "viewAllImports");
 /** The menu item, the route and the link „Karta klienta”. */

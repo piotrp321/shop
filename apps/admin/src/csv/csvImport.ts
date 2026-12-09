@@ -1,18 +1,19 @@
 import { getApiClient, putSignedPart } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import { canImportPrices, canImportProducts } from "@/auth/permissions";
+import { canImportPrices, canImportProducts, canImportStock } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 
 export type ImportJob = components["schemas"]["ImportResponse"];
 
 /** The data a CSV file changes (docs/features/csv-transfer/spec.md, I1). */
-export type ImportType = "products" | "prices";
+export type ImportType = "products" | "prices" | "stock";
 
 const TYPES: Record<ImportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
   products: { label: "Produkty", allowed: canImportProducts },
   prices: { label: "Ceny", allowed: canImportPrices },
+  stock: { label: "Stany magazynowe", allowed: canImportStock },
 };
 
 /** The Polish name of the data an import changes; a type the panel does not know is shown as the API sent it. */

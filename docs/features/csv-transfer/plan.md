@@ -14,8 +14,8 @@ Po zakończeniu funkcji plan zostaje usunięty.
 | 6a | **Kod produktu** (K1–K4): `ProductCode`, API, formularz, lista, generator. Kolumnę `kod_produktu` dostaje eksport w formacie I5 (etap 3). | — | zrobione |
 | 6b | **`NOT NULL` kodu produktu:** `CHECK (code IS NOT NULL) NOT VALID` z osobnym `VALIDATE`, bez zapasowego kodu z id przy odczycie (`ProductCode::ofId` w repozytorium, liście i szczegółach), surowe `INSERT` testów z kodem. Dopiero po odtworzeniu danych demo generatorem (każdy produkt ma wtedy kod). | 6a wdrożony | do zrobienia |
 | 6 | **Import produktów:** komenda `ImportProduct` w Catalog (D6), I5, I6, I9, I10, test powrotu eksport → import (bez pomiaru 6: decyzja właściciela „bez dodatkowych benchmarków”). | 5, 6a | zrobione |
-| 7 | **Import stanów** (I8) z kolumną `magazyn`. | 5, #684 w `develop` | do zrobienia |
-| 8 | **Eksport magazynów** i scalenie dokumentacji: `product-csv/spec.md` usunięty, `admin-tools/spec.md` bez eksportu (zrobione w etapie 3), plan usunięty. | 4, #684 | zrobione (plan zostaje do etapów 6b i 7) |
+| 7 | **Import stanów** (I8) z kolumną `magazyn`. | 5, #684 w `develop` | zrobione |
+| 8 | **Eksport magazynów** i scalenie dokumentacji: `product-csv/spec.md` usunięty, `admin-tools/spec.md` bez eksportu (zrobione w etapie 3), plan usunięty. | 4, #684 | zrobione (plan zostaje do etapu 6b) |
 
 Etapy 1, 2 i 6a nie zależą od siebie i mogą iść równolegle. Etapy 4 i 5 też mogą iść równolegle po etapie 3, bo nie
 dzielą plików poza rejestrem uprawnień w panelu.
