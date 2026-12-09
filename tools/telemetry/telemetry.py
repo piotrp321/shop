@@ -40,6 +40,7 @@ import os
 import random
 import re
 import sys
+import tempfile
 import time
 import urllib.parse
 import datetime
@@ -244,9 +245,10 @@ def write_session(session_id, epic, path):
     os.makedirs(directory, exist_ok=True)
     document = {'session_id': session_id, 'epic': epic, 'transcript': summarize(path) if path else None}
     target = os.path.join(directory, session_id + '.json')
-    with open(target + '.tmp', 'w', encoding='utf-8') as handle:
-        json.dump(document, handle, ensure_ascii=False)
-    os.replace(target + '.tmp', target)
+    handle, temporary = tempfile.mkstemp(dir=directory, prefix='.' + session_id, suffix='.tmp')   # unique: parallel sessions
+    with os.fdopen(handle, 'w', encoding='utf-8') as stream:
+        json.dump(document, stream, ensure_ascii=False)
+    os.replace(temporary, target)
     legacy = os.path.join(directory, session_id)
     if os.path.exists(legacy):
         os.remove(legacy)

@@ -282,6 +282,11 @@ class SessionTest(unittest.TestCase):
         os.utime(old, (1, 1))
         self.assertEqual(telemetry.backfill(), 0)
 
+    def test_writes_leave_no_temporary_files(self):
+        path = self.transcript('p', [self.message('a', 'm', 1)])
+        telemetry.write_session(self.ID, 'e', path)
+        self.assertEqual(os.listdir(os.path.join(self.home.name, 'state', 'sessions')), [self.ID + '.json'])
+
     def grafana(self, tokens_main, tokens_sub=None, last_sample=1.7e9 + 3600):
         def handler(method, path, body):
             query = urllib.parse.unquote(path)
