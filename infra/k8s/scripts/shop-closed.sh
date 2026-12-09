@@ -29,8 +29,8 @@ closed_rule_manifest='{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy
 
 # shellcheck disable=SC2034 # close_wait, open_wait and poll are read by the scripts that source this file
 read_environment() {
-    require_kubeconfig "$script"
-    namespace="${KUBE_NAMESPACE:-shop}"
+  require_kubeconfig "${0##*/}"
+  namespace="${KUBE_NAMESPACE:-shop}"
   for setting in GENERATE_CLOSE_WAIT GENERATE_OPEN_WAIT GENERATE_POLL GENERATE_PROBE_POLL; do
     case "$(printenv "$setting" || true)" in
       *[!0-9]*) usage "$setting must be a whole number of seconds" ;;
@@ -60,8 +60,8 @@ read_probe_environment() {
 
 kc() { kubectl -n "$namespace" "$@"; }
 
-# The CronJobs of the short checks: the Redis of the rate limiters, the queues of messages, the expiry of the orders, and the files of
-# the sitemap (its Job only reads the keys of the products and writes the files to Garage, and the generator writes them again).
+# The CronJobs of the short checks: the expiry of the orders, and the files of the sitemap (its Job only reads the keys of the
+# products and writes the files to Garage, and the generator writes them again).
 check_cronjobs="order-expiry sitemap-generate"
 
 active_jobs() {

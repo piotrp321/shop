@@ -87,8 +87,16 @@ kubectl() {
   docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$KUBE_NETWORK" -v "$KUBECONFIG:/kube/config:ro" \
     -e KUBECONFIG=/kube/config "$KUBECTL_IMAGE" "$@"
 }
-# Ends the script (exit 2) when the kubeconfig is missing: require_kubeconfig <name of the script>.
-require_kubeconfig() { [ -f "$KUBECONFIG" ] || { echo "$1: no kubeconfig at $KUBECONFIG (set KUBECONFIG)" >&2; exit 2; }; }
+# Ends the script (exit 2) when the kubeconfig is not one existing file with an absolute path (it is mounted into the container
+# of kubectl, so a list of files or a relative path cannot be used): require_kubeconfig <name of the script>.
+require_kubeconfig() {
+  case "$KUBECONFIG" in
+    /*:* | *:/*) echo "$1: KUBECONFIG names several files ($KUBECONFIG); set it to one" >&2; exit 2 ;;
+    /*) ;;
+    *) echo "$1: KUBECONFIG must be an absolute path, got $KUBECONFIG" >&2; exit 2 ;;
+  esac
+  [ -f "$KUBECONFIG" ] || { echo "$1: no kubeconfig at $KUBECONFIG (set KUBECONFIG)" >&2; exit 2; }
+}
 
 # forward_network: the Docker network of a port-forward (sets $forward_network). With KUBE_NETWORK host a network of its own, made here
 # and removed on exit with the container $forward_name: the default bridge would let every container on it reach the forwarded port

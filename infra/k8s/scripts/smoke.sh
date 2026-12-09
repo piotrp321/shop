@@ -78,11 +78,6 @@ build_images() {
   docker build -q -t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch" >/dev/null
 }
 
-# retag <from> <to>: the same images under another revision (a new revision of the chart, the same code).
-retag() {
-  for app in $apps; do docker tag "$registry/$app:$1" "$registry/$app:$2"; done
-}
-
 # import_images <revision>: the images of that revision into the node, checked there before any helm upgrade uses them
 # (import-images.sh: k3d may end with 0 without importing them).
 import_images() {
