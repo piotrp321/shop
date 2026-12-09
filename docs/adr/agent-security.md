@@ -31,8 +31,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - **R5. Operacje produkcyjne.** Job `deploy` działa w środowisku `production` z polityką gałęzi „tylko `main`”, bez
   wymaganego zatwierdzenia: w trybie nocnym (23:00–10:00) sesja, która potrzebuje swojej zmiany na serwerze, wdraża ją bez właściciela
   (`docs/features/night-mode/spec.md`). Wdraża się tylko
-  commit `main` z potwierdzeniem pełnego CI i po zielonym smoke teście. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
-  `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host,
+  commit `main`; `main` przyjmuje tylko PR z zielonym pełnym CI. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
+  `infra/k8s` z dostępem do klastra produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host,
   a w trybie nocnym na potrzebę pracy sesji, poza celami, które usuwają albo zastępują dane demo, zakładają konta albo
   zmieniają serwer (`docs/features/night-mode/spec.md`, N6).
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania

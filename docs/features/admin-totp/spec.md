@@ -16,20 +16,20 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 
 | # | Wymaganie | Sprawdzenie |
 |---|---|---|
-| T1 | Globalny obowiązek TOTP ma dwa stany: wymagany (domyślny w nowym realmie) i wyłączony; zmienia go administrator w „Ustawieniach logowania” panelu; stan jest w Keycloaku (wymaganie wykonania OTP przepływu `browser-totp`) i ani Job `keycloak-config`, ani wdrożenie, ani restart go nie zmieniają | test API (adapter na atrapie HTTP), smoke na k3d (zmiana przez API, ponowny Job, stan bez zmian), testy panelu |
-| T2 | Przy wymaganym TOTP konto bez wyjątku podaje kod; konto bez TOTP i bez wyjątku (także nowo założone) musi je skonfigurować przy logowaniu | E2E `staff-totp`, smoke |
-| T3 | Konto z wyjątkiem loguje się samym hasłem przy wymaganym TOTP, także gdy ma poświadczenie TOTP; poświadczenie zostaje | E2E `staff-totp`, smoke |
-| T4 | Przy wyłączonym TOTP żadne konto nie podaje kodu (W1), także konto z zapisaną akcją `CONFIGURE_TOTP` (wyłączenie zdejmuje ją ze wszystkich kont); poświadczenia zostają; ponowne włączenie przywraca kod kontom, które go mają, i konfigurację pozostałym | smoke, testy panelu (Vitest) |
-| T5 | Brak roli `totp-exempt` w realmie nie zwalnia nikogo (fail-closed); wyjątek ma tylko konto, któremu rolę nadano bezpośrednio: Job kończy się błędem, gdy `totp-exempt` jest w roli złożonej, w rolach domyślnych albo w grupie, albo gdy któryś Conditional OTP Form realmu ma inną konfigurację niż `totp-unless-exempt`; API nadaje rolę wyłącznie bezpośrednio | `test_keycloak_config.py`, smoke (usunięta rola, rola w `default-roles-backoffice`) |
-| T6 | Włączenie globalnego TOTP kończy wszystkie sesje realmu `backoffice` (także sesję administratora, który je włączył), a awaria w trakcie zostawia stan „wyłączony” albo tylko sesje z ostatnich sekund, więc ponowienie z panelu jest możliwe i bezpieczne; odebranie wyjątku i reset TOTP kończą sesje tego konta; wyłączenie kont testowych kończy ich sesje; pierwsza migracja ze słabszej polityki też kończy wszystkie sesje, odpornie na ponowienie Joba. Zakończenie sesji blokuje odnowienie tokenu; wydany token dostępu działa do swojego wygaśnięcia (W5) | testy API, `test_keycloak_config.py` (atrapa `kcadm` odrzucająca pierwszy `logout-all`), smoke (odnowienie tokenu po zmianie się nie udaje) |
-| T7 | Reset TOTP usuwa poświadczenia OTP konta w każdym stanie globalnym i nie zmienia wyjątku; nadanie i odebranie wyjątku nie zmienia poświadczeń; nadanie zdejmuje z konta zapisaną akcję `CONFIGURE_TOTP` | testy API, smoke |
+| T1 | Globalny obowiązek TOTP ma dwa stany: wymagany (domyślny w nowym realmie) i wyłączony; zmienia go administrator w „Ustawieniach logowania” panelu; stan jest w Keycloaku (wymaganie wykonania OTP przepływu `browser-totp`) i ani Job `keycloak-config`, ani wdrożenie, ani restart go nie zmieniają | test API (adapter na atrapie HTTP), testy panelu |
+| T2 | Przy wymaganym TOTP konto bez wyjątku podaje kod; konto bez TOTP i bez wyjątku (także nowo założone) musi je skonfigurować przy logowaniu | E2E `staff-totp` |
+| T3 | Konto z wyjątkiem loguje się samym hasłem przy wymaganym TOTP, także gdy ma poświadczenie TOTP; poświadczenie zostaje | E2E `staff-totp` |
+| T4 | Przy wyłączonym TOTP żadne konto nie podaje kodu (W1), także konto z zapisaną akcją `CONFIGURE_TOTP` (wyłączenie zdejmuje ją ze wszystkich kont); poświadczenia zostają; ponowne włączenie przywraca kod kontom, które go mają, i konfigurację pozostałym | testy panelu (Vitest) |
+| T5 | Brak roli `totp-exempt` w realmie nie zwalnia nikogo (fail-closed); wyjątek ma tylko konto, któremu rolę nadano bezpośrednio: Job kończy się błędem, gdy `totp-exempt` jest w roli złożonej, w rolach domyślnych albo w grupie, albo gdy któryś Conditional OTP Form realmu ma inną konfigurację niż `totp-unless-exempt`; API nadaje rolę wyłącznie bezpośrednio | `test_keycloak_config.py` (usunięta rola, rola w `default-roles-backoffice`) |
+| T6 | Włączenie globalnego TOTP kończy wszystkie sesje realmu `backoffice` (także sesję administratora, który je włączył), a awaria w trakcie zostawia stan „wyłączony” albo tylko sesje z ostatnich sekund, więc ponowienie z panelu jest możliwe i bezpieczne; odebranie wyjątku i reset TOTP kończą sesje tego konta; wyłączenie kont testowych kończy ich sesje; pierwsza migracja ze słabszej polityki też kończy wszystkie sesje, odpornie na ponowienie Joba. Zakończenie sesji blokuje odnowienie tokenu; wydany token dostępu działa do swojego wygaśnięcia (W5) | testy API, `test_keycloak_config.py` (atrapa `kcadm` odrzucająca pierwszy `logout-all`) |
+| T7 | Reset TOTP usuwa poświadczenia OTP konta w każdym stanie globalnym i nie zmienia wyjątku; nadanie i odebranie wyjątku nie zmienia poświadczeń; nadanie zdejmuje z konta zapisaną akcję `CONFIGURE_TOTP` | testy API |
 | T8 | Lista i karta pracownika w panelu pokazują: login, imię i nazwisko, e-mail, aktywność, role panelu, stan TOTP (skonfigurowane / nieskonfigurowane), wyjątek, oznaczenie konta testowego; stany loading, empty, error; ekran 375 px | testy widoków (Vitest), E2E, skill `qa` |
 | T9 | Podgląd pracowników i operacje (wyjątek, reset TOTP, globalny obowiązek) wykonuje każdy pracownik z rolą `admin`, wobec dowolnego konta, także własnego, niezależnie od własnego wyjątku (W4); pozostałe role dostają 403, a panel nie pokazuje im modułu | testy funkcjonalne API (każda rola), testy panelu |
 | T10 | Każda operacja bezpieczeństwa zostawia wpis w logu API (kto, co, któremu kontu, wynik), bez danych uwierzytelniających | test funkcjonalny (log testowy) |
 | T11 | Niedostępny Keycloak: lista, karta i operacje dają w panelu istniejący stan błędu, API odpowiada 503 z problemem, nigdy 500; operacje są idempotentne, więc ponowienie po błędzie jest bezpieczne | testy funkcjonalne (wzór `KeycloakOutageTest`), testy panelu |
-| T12 | Konta testowe `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (rola panelu i `totp-exempt`, bez TOTP) istnieją w każdym środowisku; lokalnie, w CI i na k3d są włączone stale, na worf.pl tylko w oknie pomiarowym (`test-accounts ON=1\|0` w ramach zgody na okno, W2); w klastrze zakłada je Job `keycloak-config` i później nie zmienia ich `enabled` ani hasła; Job kończy się błędem, gdy konto o tej nazwie jest spoza grupy `panel-test-accounts` albo grupa ma innych członków | smoke, E2E, `test_keycloak_config.py`, testy celu |
+| T12 | Konta testowe `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (rola panelu i `totp-exempt`, bez TOTP) istnieją w każdym środowisku; lokalnie, w CI i na k3d są włączone stale, na worf.pl tylko w oknie pomiarowym (`test-accounts ON=1\|0` w ramach zgody na okno, W2); w klastrze zakłada je Job `keycloak-config` i później nie zmienia ich `enabled` ani hasła; Job kończy się błędem, gdy konto o tej nazwie jest spoza grupy `panel-test-accounts` albo grupa ma innych członków | E2E, `test_keycloak_config.py`, testy celu |
 | T13 | Hasło kont testowych w klastrze jest losowe (256 bitów), tylko w Secrecie `shop-secrets` (zapieczętowane w repo); nie pojawia się w argumentach poleceń, wyjściu, logach ani kontekście agenta | testy skryptów (wyjście bez sekretu), przegląd |
-| T14 | E2E, k6 (`panel`, `writes`, `panel_mix`), `measure`, `load` na k3d i profilowanie API panelu dostają token bez udziału człowieka, także równolegle (każdy przebieg ma własną sesję), i odnawiają go w trakcie; odmowa odnowienia kończy przebieg z nazwaną przyczyną | przebieg lokalny każdego narzędzia, smoke `measure` na k3d, dwa przebiegi naraz |
+| T14 | E2E, k6 (`panel`, `writes`, `panel_mix`), `measure`, `load` na k3d i profilowanie API panelu dostają token bez udziału człowieka, także równolegle (każdy przebieg ma własną sesję), i odnawiają go w trakcie; odmowa odnowienia kończy przebieg z nazwaną przyczyną | przebieg lokalny każdego narzędzia, dwa przebiegi naraz |
 | T15 | Jedna implementacja logowania HTTP (Python), jedna obsługa odnawiania w k6, jedna sesja administracyjna Keycloaka w API; Playwright loguje się przez UI panelu | przegląd, `git grep` |
 
 ## Rozwiązanie
@@ -133,7 +133,7 @@ kont nie zakłada ani nie zmienia.
 
 ### Operacje awaryjne (`infra/k8s/Makefile`)
 
-- `otp-reset LOGIN=<login>` (wzór `create-admin`: `KUBE_DIR`, słowo `tak`, `kcadm` w podzie): usuwa
+- `otp-reset LOGIN=<login>` (wzór `create-admin`: `kcadm` w podzie): usuwa
   poświadczenia OTP i kończy sesje konta, gdy panel jest niedostępny dla jedynego administratora (zgubiony telefon).
   Agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację, login i host, także w trybie nocnym.
 - `otp-remove` i wartość chartu `keycloak.backofficeOtp` z `BACKOFFICE_*` w compose znikają (jedno źródło prawdy).
@@ -146,15 +146,14 @@ kont nie zakłada ani nie zmienia.
 - Klaster: Job (krok 6), hasło losowe z `PANEL_TEST_PASSWORD` (lista `appendable` w `infra/scripts/init-env.sh`,
   `seal-secrets WHAT=shop`). Cel `make -C infra/k8s test-accounts ON=1|0` (wzór `profiler ON=1|0`) włącza i wyłącza
   konta testowe, a wyłączenie kończy ich sesje (wylogowanie każdego konta); `ROTATE=1` (po nowej wartości
-  zapieczętowanej i wdrożonej) najpierw ustawia im hasło z Secretu, po słowie `tak`. Skrypt w kontenerze Keycloaka
+  zapieczętowanej i wdrożonej) najpierw ustawia im hasło z Secretu. Skrypt w kontenerze Keycloaka
   (`scripts/test-accounts-keycloak.sh`) dostaje hasło na wejściu standardowym `kubectl exec` (wiersz przed skryptem),
   nigdy w argumencie, a wartość spoza znaków `A-Za-z0-9._~-` odrzuca bez zmian. Każde z czterech kont musi istnieć
   i należeć do grupy `panel-test-accounts`, inaczej cel niczego nie zmienia (kod 3). `ON=1|0` uruchamia agent
   w ramach zgody na okno pomiarowe (W2), `ROTATE=1` za zgodą jak `otp-reset`.
-- worf.pl (W2): sesja z oknem pomiarowym (`~/.shop-server-window`, które wyklucza równoległe okna na serwerze)
-  wykonuje `ON=1` na początku i `ON=0` na końcu, także po przerwanym albo nieudanym pomiarze; równoległe przebiegi
+- worf.pl (W2): sesja z oknem pomiarowym wykonuje `ON=1` na początku i `ON=0` na końcu, także po przerwanym albo nieudanym pomiarze; równoległe przebiegi
   w jednym oknie mają osobne sesje tych samych kont. Gdy okno skończy się bez `ON=0` (awaria sesji), `make -C
-  infra/k8s status` i poranny raport trybu nocnego pokazują konta testowe włączone bez zajętego okna, a pierwsza
+  infra/k8s status` i poranny raport trybu nocnego pokazują konta testowe włączone, a pierwsza
   sesja, która to zobaczy, wyłącza je (`ON=0` nie zmienia danych). Konto `test-admin` ma pełną rolę `admin` panelu
   (ceny, zwroty, eksport zamówień z danymi klientów), dlatego na publicznym serwerze nie jest włączone stale.
 - Konta demo `admin`, `support`, `warehouse`, `marketing` zostają z TOTP i jawnym sekretem: logowanie ręczne lokalnie
@@ -173,9 +172,9 @@ kont nie zakłada ani nie zmienia.
   Pythona, hasło z `secretKeyRef`, token przekazany k6 przez wolumen `emptyDir`; `ADMIN_REFRESH_TOKEN` znika.
   Strony Keycloaka wskazują jego adres publiczny (`KC_HOSTNAME`, ciasteczka `Secure`), więc logowanie w podzie wysyła
   każde żądanie do tego adresu na `http://keycloak:8080` z nagłówkiem `Host` adresu publicznego (`--keycloak-via`; adresy
-  z Deploymentu `api`), bez przejścia przez Traefik i Cloudflare (smoke na k3d loguje się tak z poda `smoke-tools`). Z hosta wobec serwera
+  z Deploymentu `api`), bez przejścia przez Traefik i Cloudflare. Z hosta wobec serwera
   (`writes.sh`, profilowanie): `make -C infra/k8s staff-token TOKEN_FILE=<plik poza repo>` czyta hasło z Secretu klastra
-  (`KUBE_DIR`) do zmiennej procesu, nie wypisuje go i zapisuje sesję z prawami 0600; ręczne kopiowanie tokenu
+  do zmiennej procesu, nie wypisuje go i zapisuje sesję z prawami 0600; ręczne kopiowanie tokenu
   z przeglądarki znika z `load/README.md`.
 - E2E: `loginStaff` loguje konta testowe samym hasłem przez stronę Keycloaka (bez oczekiwania na okno TOTP).
 
@@ -189,9 +188,7 @@ kont nie zakłada ani nie zmienia.
   pokazuje logowanie) i resetuje jego TOTP (kolejne logowanie wymaga konfiguracji). Stan początkowy (bez TOTP i wyjątku)
   test ustawia przez API, więc przebieg przerwany w połowie nie psuje następnego.
 - Przełącznik globalny nie ma E2E: wylogowuje wszystkie sesje realmu, także sesje innych testów. Sprawdzają go testy
-  widoku „Ustawienia logowania” (Vitest), testy funkcjonalne API i smoke na k3d.
-- Smoke na k3d: migracja z `browser-otp`, drugi przebieg Joba bez zmian stanu, stan globalny zmieniony przez API
-  przeżywa ponowny Job, T5, konta testowe, `otp-reset`, odnowienie po `logout-all`.
+  widoku „Ustawienia logowania” (Vitest), testy funkcjonalne API.
 
 ## Decyzje
 
@@ -214,7 +211,7 @@ kont nie zakłada ani nie zmienia.
   osobne testy.
 - **Konta testowe na worf.pl tylko w oknie pomiarowym (W2).** Stałe konto `test-admin` na publicznej stronie
   logowania, samym hasłem, dawałoby pełną rolę `admin` (ceny, zwroty, dane klientów), a znany login można blokować
-  próbami logowania. Równoległości okien na serwerze nie trzeba liczyć, bo wyklucza ją `~/.shop-server-window`;
+  próbami logowania. Równoległości okien na serwerze nie trzeba liczyć, bo sesje uzgadniają się w rozmowie z właścicielem;
   włączenie i wyłączenie to istniejący wzorzec `profiler ON=1|0`. Lokalnie, w CI i na k3d konta są włączone stale.
 - **Odrzucone dla narzędzi:** ROPC (direct access grants, RFC 9700: „MUST NOT be used”, inny przepływ niż panel);
   `client_credentials` dla testów (token bez pracownika, inna ścieżka niż panel); tokeny `offline_access`;
@@ -223,7 +220,7 @@ kont nie zakłada ani nie zmienia.
   działa do wygaśnięcia (5 min). Odrzucone: lista unieważnionych tokenów i sprawdzanie sesji przy każdym żądaniu API.
 - **Generator kont demo (`demo-data:accounts`) nie zakłada kont testowych.** Jego konta są z założenia wyłączone
   i bez poświadczeń (P5), zbiór zależy od profilu i ziarna, uzgodnienie usuwa konta spoza celu, uruchamia się rzadko
-  i za zgodą, a nie działa w CI ani w smoke. Konta testowe przejmują jego wzorzec grupy-znacznika.
+  i za zgodą, a nie działa w CI. Konta testowe przejmują jego wzorzec grupy-znacznika.
 - **Moduł pracowników bez zakładania kont i zmiany ról** (W3 obejmuje TOTP): zakładanie zostaje w `create-admin`.
 
 ## Założenia

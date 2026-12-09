@@ -186,20 +186,19 @@ IndexDocuments {
   sidecar `indexing-scale-back`, uruchomiony przed nim, w `preStop` przywraca `workers.indexing.replicas`, gdy pod Joba kończy
   się w dowolny sposób (przebieg udany albo nieudany, `activeDeadlineSeconds`, usunięty Job). Tylko te dwa kontenery mają
   token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
-  przebudowy zostawia repliki przebudowy: przywraca je `indexing-scale`. Decyzja właściciela z 2026-12-07: 2 repliki na co
+  przebudowy zostawia repliki przebudowy: wracają do `workers.indexing.replicas` po ręcznym `kubectl -n shop scale
+  deployment worker-indexing --replicas=<n>` albo następnej synchronizacji `shop` w Argo CD (`selfHeal` jest wyłączony,
+  więc ręczna zmiana liczby replik trwa do synchronizacji). Decyzja właściciela z 2026-12-07: 2 repliki na co
   dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
   natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
   wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
-  (`make reindex` mówi przed `tak`, żeby czekać z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
-  z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej (ręczne
-  `indexing-scale`); `make reindex` po końcu Joba sprawdza, że repliki wróciły, a inaczej kończy się błędem z poleceniem
-  `indexing-scale`. Przebudowa na końcu `make generate` (`bin/generate-demo`) nie skaluje replik: biegnie na
+  (przed `make reindex` czeka się z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
+  z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej; `make reindex`
+  po końcu Joba sprawdza, że repliki wróciły, a inaczej kończy się błędem z poleceniem `kubectl scale`. Przebudowa na
+  końcu `make generate` (`bin/generate-demo`) nie skaluje replik: biegnie na
   `workers.indexing.replicas` (prod 2, ok. 4 h dla 10 mln przy tempie z 2026-11-29, w limicie Joba generatora 24 h);
-  szybciej, za zgodą użytkownika, po `indexing-scale` przed `generate`. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
-  `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
-  przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
-  workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
-  `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
+  szybciej, za zgodą użytkownika, po `kubectl scale` przed `generate`. Schemat wartości wymaga
+  `replicas <= rebuildReplicas <= maxReplicas`. Worker nie
   obsługuje `outbox`, `events` ani transportów Postgresa, więc długa kolejka przebudowy nie opóźnia zdarzeń sklepu
   (webhooków, wygaszania zamówień). Każdy transport poza `failed` ma konsumenta (test chartu); nowy transport i worker trafiają
   do compose i chartu w tym samym PR co definicja transportu w `messenger.yaml` (`infra/k8s/CLAUDE.md`): transporty
@@ -256,7 +255,7 @@ w `DbalCatalogReset`) wykluczają się wzajemnie jedną regułą:
   - aktywny przebieg, którego indeksu docelowego ten kod nie potwierdza (inna definicja, inna wersja formatu albo indeksu
     już nie ma): odmowa (kod 1, bez zmian). Job `migrate` jest w fali 0, więc Argo CD nie uruchamia żadnego poda nowej
     wersji, a przebieg kończy stara wersja. Wdrożenie niezgodne wymaga wcześniejszego końca przebiegu albo jego przerwania
-    (`catalog:reindex:abort`), potem ponowienia Joba (`make -C infra/k8s rerun JOB=migrate-…`);
+    (`catalog:reindex:abort`), potem ponowienia Joba (`kubectl -n shop delete job <migrate-…>` i synchronizacja `shop` w Argo CD);
   - blokada bez aktywnego przebiegu (przebudowa, która właśnie startuje, zanim zapisze przebieg, a może zanim założy indeks
     i alias przebudowy; przebudowa synchroniczna; inny `setup`; tworzenie produktu): nic nie potwierdza, jaki indeks
     zapisze przebudowa, więc to odmowa, a Job ponawia pod (`backoffLimit`);
@@ -341,7 +340,7 @@ zakończyć się przed końcem produkcji; to ścieżka opisana wyżej.
 
 Handler `FinalizeSearchRebuild` (na `indexing.bus`, bez transakcji wokół ES) przechodzi przez etapy; po każdym zapisuje status
 krótką transakcją, a każdy etap jest idempotentny, więc ponowienie wiadomości (transport `indexing_finalize`; po `failed`
-`app:messaging:failed-retry`) albo restart workera wznawia od zapisanego etapu:
+`app:messaging:failed-retry` albo ekran „Stan systemu”) albo restart workera wznawia od zapisanego etapu:
 
 | Status przy starcie | Co robi | Stan po awarii w tym miejscu |
 |---|---|---|
@@ -434,8 +433,6 @@ przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki
   konsoli. Głębokość kolejki `indexing` odczytuje się z RabbitMQ (zarządzanie albo metryki, jeśli już są zbierane) i zadanie
   planu sprawdza, co jest dostępne; nowego eksportera, panelu ani frameworka benchmarkowego nie budujemy. Pomiary zadania 1 i PERF-6-1
   używają Grafany, logów przebiegu i czasów z SPX/logów (`docs/reports/`), zgodnie z `apps/api/CLAUDE.md` („Profilowanie”).
-- Nadzór kolejki `indexing` w `queue-check`: zadanie 5 ocenia, czy dodać (głębokość i wiek AMQP), czy zapisać decyzję, że jej
-  nie obejmuje (przebieg ma własny sygnał: martwy przebieg po heartbeacie i brak postępu w `--wait`).
 
 ## Skala (10 mln produktów)
 
@@ -557,8 +554,8 @@ w trakcie przebudowy przestaje być odrzucane (D8, niezrealizowane: dziś `Creat
 
 Zrealizowane: wsadowe odświeżanie produktów po zmianie ceny i stanu („Wsadowe odświeżanie produktów”), partia reindeksu
 kategorii jednym odczytem i jednym `_bulk` („Reindeks kategorii”) oraz kolejka `notifications` z osobnymi workerami
-relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, D15, `--fetch-size` relaya, alert
-zaległości RabbitMQ i pomiary PERF-6-1, PERF-6-5 i PERF-6-10.
+relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, D15, `--fetch-size` relaya
+i pomiary PERF-6-1, PERF-6-5 i PERF-6-10.
 
 ### Kolejność pozostałych zadań (decyzja właściciela 2026-11-28)
 
@@ -614,7 +611,6 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     więc nie nadaje się do zmian w trakcie przebudowy).
   - Wersja dokumentu pochodzi z zegara procesu PHP sprzed odczytu (`ProductIndexing::version`).
   - Deploymenty workerów mają aktualizację stopniową (`maxUnavailable` 0), więc stary i nowy pod działają chwilę razem.
-  - `queue-check` ocenia wiek tylko kolejek Postgresa.
 - **Sprawdzone zachowanie zależności:**
   - **Symfony Messenger 8.1.12** (`Worker::run`, `BatchHandlerTrait`). `shouldFlush()` handlera wsadowego jest
     sprawdzane tylko przy jego nowej wiadomości oraz gdy worker nie dostał żadnej wiadomości (`flush(false)`;
@@ -1052,24 +1048,6 @@ idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks napra
 - **Kolejność obsługi.** `worker-indexing` konsumuje `indexing_finalize indexing_category indexing`, więc paczka
   kategorii nie czeka za paczkami przebudowy.
 
-### Alert zaległości
-
-**Niezrealizowane.** Dziś `app:messaging:check` (`queue-check`) czyta tylko bazę: zgłasza niepuste `failed` i kolejkę
-Postgresa, której najstarsza gotowa wiadomość czeka dłużej niż `app.messaging.stalled_after_seconds` (600 s). Kolejek
-RabbitMQ nie ocenia. Projekt:
-
-- `app:messaging:check` (`queue-check`) czyta z API zarządzania RabbitMQ kolejki `events` i `notifications`. Najstarsza gotowa wiadomość (`head_message_timestamp`) starsza niż 10 min daje stan niezdrowy
-  i alert jak dziś.
-- Kolejka `indexing` jest oceniana tylko pod kątem braku konsumenta przy niepustej kolejce. Przebudowa legalnie trzyma
-  w niej tysiące paczek i ma własny sygnał (heartbeat, `--wait`).
-- `indexing_category` jest kolejką Postgresa, więc ocenia ją istniejące sprawdzenie wieku kolejek bazy. Własny próg
-  to 3600 s, czyli dwukrotność W18, bo przeniesienie działu legalnie trzyma paczki do 30 min. Pozostałe kolejki bazy
-  zostają przy 600 s.
-- Lista kolejek jest zamknięta:
-  - kolejka spoza listy daje ostrzeżenie;
-  - kolejka z listy nieobecna w brokerze to błąd;
-  - niedostępne API zarządzania to błąd sprawdzenia, nigdy stan zdrowy.
-
 ### Pomiar i akceptacja PERF-6
 
 - Wszystkie pomiary biegną na istniejącym lokalnym pełnym profilu `server`, bez ponownego generowania danych, w oknach
@@ -1097,16 +1075,16 @@ RabbitMQ nie ocenia. Projekt:
 
 ### Scenariusze błędów PERF-6
 
-Wiersze oznaczone D8, D10, D15 albo „alert” opisują projekt niezrealizowanych części.
+Wiersze oznaczone D8, D10 albo D15 opisują projekt niezrealizowanych części.
 
 | Zdarzenie | Skutek |
 |---|---|
-| Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie całego wsadu (strony unieważnione przed odrzuceniem, gdy zawiódł zapis), ponowienia strategii `events`, potem `failed`, które zgłasza `queue-check` |
+| Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie całego wsadu (strony unieważnione przed odrzuceniem, gdy zawiódł zapis), ponowienia strategii `events`, potem `failed` (widoczne w „Stanie systemu”) |
 | Worker `worker` zabity z niepełnym wsadem | Niepotwierdzone wiadomości wracają; powtórka nieszkodliwa |
 | Dwie repliki odświeżają ten sam produkt | Wygrywa wyższa wersja, czyli czas sprzed późniejszego odczytu (zegar procesu; D10 zastąpiłby go sekwencją) |
 | Błąd trwały jednego produktu we wsadzie | Do `failed` trafiają tylko zdarzenia, które reindeksowały ten produkt; reszta wsadu potwierdzona |
 | Zdarzenie bez trasy w exchange | Błąd relaya, ponowienie, potem `failed`; nie ginie |
-| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `events` w alercie po progu (alert) |
+| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania |
 | Produkt utworzony w trakcie przebudowy (przed kursorem producenta i za nim, ze zdarzeniem opóźnionym do po przełączeniu) (D8) | W nowym indeksie przed przełączeniem (paczka, alias przebudowy albo okno z dziennika); przebudowa kończy się powodzeniem |
 | Tworzenie w oknie przełączenia (D8) | Czeka na koniec okna i się udaje; zdarzenie pisze przez alias do nowego indeksu |
 | Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) (D8) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
@@ -1114,7 +1092,6 @@ Wiersze oznaczone D8, D10, D15 albo „alert” opisują projekt niezrealizowany
 | Odczyt wykonany później niż pobranie wyższej wersji innego procesu (D10) | Stan przejściowy do własnego odświeżenia zmiany (D10, G) |
 | Paczka kategorii ponowiona albo powtórzona (D15) | Zapis nieszkodliwy, rozliczenie raz |
 | Krok producenta kategorii wycofany (D15) | Paczka, wiersz rejestru i następny krok wycofane razem (transport Doctrine) |
-| API zarządzania RabbitMQ niedostępne (alert) | `queue-check` kończy się błędem, nie stanem „zdrowe” |
 | Dwie zmiany drzewa naraz | Dwa przebiegi kategorii (osobne wiersze `catalog_category_reindex`), oba się kończą |
 
 ### Model zagrożeń PERF-6
@@ -1148,7 +1125,7 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 
 ### Kryteria akceptacji PERF-6
 
-Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległości.
+Kryteria 1, 2, 3 i 8 dotyczą niezrealizowanych D8, D10 i D15.
 
 1. **F1.** Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej, z identyfikatorem przed i za
    kursorem producenta, ze zdarzeniem tworzenia wstrzymanym do po przełączeniu, jest w nowym indeksie w chwili
@@ -1182,14 +1159,8 @@ Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległ
    producenta, z rozliczeniem raz i jednym `invalidateCatalog()` po końcu produkcji i ostatniej paczce w każdej
    kolejności. W trakcie przebudowy nie czeka za paczkami `indexing` (test kolejności obsługi). Testy: wycofany krok
    nie zostawia paczki, kopia paczki liczy się raz, obca paczka trafia do `failed`.
-9. `queue-check` zgłasza:
-   - wiek `events` i `notifications` ponad próg;
-   - brak konsumenta niepustej `indexing`;
-   - wiek `indexing_category` ponad 3600 s (próg tej kolejki bazy);
-   - niedostępne API zarządzania;
-   - kolejkę z listy nieobecną w brokerze (z ostrzeżeniem dla kolejek spoza listy).
-10. `make check` i testy wszystkich dotkniętych aplikacji przechodzą.
-11. **Wydajność:** raporty PERF-6-1 i PERF-6-10 na lokalnym `server` podają W13, W16–W19, W19a i F1 z wartościami
+9. `make check` i testy wszystkich dotkniętych aplikacji przechodzą.
+10. **Wydajność:** raporty PERF-6-1 i PERF-6-10 na lokalnym `server` podają W13, W16–W19, W19a i F1 z wartościami
     i spełnieniem wprost. Akceptację na worf.pl daje PERF-9.
 
 ### Dokumentacja PERF-6 (zadania razem z kodem)
@@ -1197,7 +1168,7 @@ Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległ
 - `docs/features/search/spec.md`: wersja z sekwencji, dwa żądania z `wait_for`, dziennik utworzeń i okno przełączenia,
   wyzwalacze przez wsad, tworzenie produktu w trakcie przebudowy.
 - `docs/features/catalog-admin/spec.md`: usunięcie odmowy 409.
-- `docs/features/async-reliability/spec.md`: workery, kolejki, alert RabbitMQ.
+- `docs/features/async-reliability/spec.md`: workery i kolejki.
 - Ta specyfikacja: przeniesienie części PERF-6 do stanu obecnego po implementacji.
 - `apps/api/CLAUDE.md`, `infra/k8s/CLAUDE.md` i runbook: workery, repliki, jednorazowe zatrzymanie zapisów do
   indeksu przy przejściu, cofnięcie wersji przez D10.
