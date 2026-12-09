@@ -17,6 +17,7 @@ use App\Shared\Infrastructure\Import\ImportKey;
 use App\Shared\Infrastructure\Import\ImportOutcome;
 use App\Shared\Infrastructure\Import\ImportRowError;
 use App\Shared\Infrastructure\Import\ImportUnit;
+use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -85,6 +86,10 @@ final readonly class ImportBatchHandler
             }
         } catch (ImportUnitTooLong $tooLong) {
             $this->failJob($id, $tooLong->getMessage());
+        } catch (ImportUnitPostponed) {
+            // As at congestion (W3): the units before this one are applied, the batch goes on from it later (I11).
+            $this->jobs->release($id, $claim->token);
+            $this->bus->dispatch(new ImportBatch($id, $phase->value, $message->batch), [new DelayStamp(self::WAIT_MILLISECONDS)]);
         } catch (\Throwable $exception) {
             $this->jobs->release($id, $claim->token);
 

@@ -29,6 +29,8 @@ trait ProductImportFixtures
     private string $root;
     private string $child;
     private string $extra;
+    /** A root category whose path sorts before the one of $extra while its id sorts after it. */
+    private string $first;
     private string $rootPath;
     private string $childPath;
     private string $extraPath;
@@ -46,7 +48,10 @@ trait ProductImportFixtures
 
         $this->root = Uuid::v4()->toRfc4122();
         $this->child = Uuid::v4()->toRfc4122();
-        $this->extra = Uuid::v4()->toRfc4122();
+        [$this->extra, $this->first] = [Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122()];
+        if (strcmp($this->first, $this->extra) < 0) {
+            [$this->extra, $this->first] = [$this->first, $this->extra];
+        }
         $suffix = substr($this->root, 0, 8);
         $this->rootPath = 'odziez-'.$suffix;
         $this->childPath = $this->rootPath.'/koszulki';
@@ -55,11 +60,13 @@ trait ProductImportFixtures
             'INSERT INTO catalog_category (id, name, slug, path, parent_id, position, version) VALUES
                 (:root, :rootName, :rootSlug, :rootPath, NULL, 900, 1),
                 (:child, \'Koszulki\', \'koszulki\', :childPath, :root, 0, 1),
-                (:extra, \'Promocje\', :extraSlug, :extraPath, NULL, 901, 1)',
+                (:extra, \'Promocje\', :extraSlug, :extraPath, NULL, 901, 1),
+                (:first, \'Akcesoria\', :firstSlug, :firstPath, NULL, 902, 1)',
             [
                 'root' => $this->root, 'rootName' => 'Odzież '.$suffix, 'rootSlug' => $this->rootPath, 'rootPath' => '/'.$this->root.'/',
                 'child' => $this->child, 'childPath' => '/'.$this->root.'/'.$this->child.'/',
                 'extra' => $this->extra, 'extraSlug' => $this->extraPath, 'extraPath' => '/'.$this->extra.'/',
+                'first' => $this->first, 'firstSlug' => 'akcesoria-'.$suffix, 'firstPath' => '/'.$this->first.'/',
             ],
         );
     }
@@ -68,14 +75,15 @@ trait ProductImportFixtures
      * @param list<string>                                   $axes
      * @param list<array{values: list<string>, sku: string}> $variants
      * @param list<array{name: string, value: string}>       $parameters
+     * @param list<string>                                   $additionalCategories
      */
-    private function createProduct(string $code, array $axes = [], array $variants = [], ProductStatus $status = ProductStatus::Draft, array $parameters = [], string $brand = ''): string
+    private function createProduct(string $code, array $axes = [], array $variants = [], ProductStatus $status = ProductStatus::Draft, array $parameters = [], string $brand = '', array $additionalCategories = []): string
     {
         $id = Uuid::v7()->toRfc4122();
         $bus = self::getContainer()->get('command.bus');
         \assert($bus instanceof MessageBusInterface);
         $bus->dispatch(new CreateProduct(
-            $id, 'Produkt '.$code, '', '', $brand, '', $parameters, $this->child, [], 'standard', [], $axes,
+            $id, 'Produkt '.$code, '', '', $brand, '', $parameters, $this->child, $additionalCategories, 'standard', [], $axes,
             array_map(static fn (array $variant): array => ['id' => Uuid::v7()->toRfc4122(), 'values' => $variant['values'], 'sku' => $variant['sku'], 'ean' => ''], [] === $variants ? [['values' => [], 'sku' => $code.'-1']] : $variants),
             $status, null, $code,
         ));

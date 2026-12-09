@@ -16,16 +16,19 @@ use App\Catalog\Domain\Product\DuplicateVariantValues;
 use App\Catalog\Domain\Product\InvalidProductVariants;
 use App\Catalog\Domain\Product\InvalidVariantAxes;
 use App\Catalog\Domain\Product\InvalidVariantValues;
+use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductCodeAlreadyTaken;
 use App\Catalog\Domain\Product\ProductModifiedConcurrently;
 use App\Catalog\Domain\Product\ProductNotFound;
 use App\Catalog\Domain\Product\ProductNotPublishable;
+use App\Catalog\Domain\Product\SkuAlreadyTaken;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
 use App\Catalog\Domain\Product\SlugAlreadyTaken;
 use App\Catalog\Domain\Product\SlugLocked;
 use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\UnknownCategory;
+use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Catalog\Domain\Product\VariantIdentityLocked;
 use App\Catalog\UI\Http\CreateProductRequest;
 use App\Shared\Domain\Text;
@@ -36,9 +39,9 @@ use App\Shared\Infrastructure\Import\ImportKey;
 use App\Shared\Infrastructure\Import\ImportOutcome;
 use App\Shared\Infrastructure\Import\ImportRowError;
 use App\Shared\Infrastructure\Import\ImportUnit;
+use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -184,15 +187,14 @@ final readonly class ProductImportApplier implements ImportApplier
             throw new ImportUnitRejected($prepared['errors']);
         }
         try {
+            // command.bus unwraps the exception of its handler.
             $result = $this->commandBus->dispatch($prepared['command'])->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failed) {
-            $cause = $failed->getPrevious() ?? $failed;
-            if (!$cause instanceof \DomainException && !$cause instanceof SearchIndexRebuildRunning) {
-                throw $failed;
-            }
-            [$errors, $retryable] = self::refusal($cause, $prepared);
+        } catch (SearchIndexRebuildRunning $rebuild) {
+            throw new ImportUnitPostponed($rebuild);
+        } catch (\DomainException $refused) {
+            [$errors, $retryable] = self::refusal($refused, $prepared);
 
-            throw new ImportUnitRejected($errors, $retryable, $cause);
+            throw new ImportUnitRejected($errors, $retryable, $refused);
         }
         \assert(\is_string($result));
 
@@ -249,17 +251,19 @@ final readonly class ProductImportApplier implements ImportApplier
      * @return array{
      *     errors: list<ImportRowError>, fields: array<string, string>, status: 'draft'|'published', mainCategory: string, additionalCategories: list<string>,
      *     parameters: list<array{name: string, value: string}>, parameterNumbers: list<int>, axes: list<string>, axisNumbers: list<int>,
-     *     variants: list<array{id: string|null, values: list<string>, sku: string, ean: string, row: int|null}>
+     *     variants: list<array{id: string|null, values: list<string>, sku: string, ean: string, row: int|null}>, version: int|null, missingColumns: list<string>
      * }
      */
     private static function merge(ProductImportRow $read, ?ProductExportRecord $record): array
     {
         $errors = $read->errors;
         $first = $read->firstRow;
+        $missing = [];
         if (null === $record) {
             foreach ([ProductImportRow::NAME => $read->fields[ProductImportRow::NAME] ?? null, ProductImportRow::TAX_CLASS => $read->fields[ProductImportRow::TAX_CLASS] ?? null, ProductImportRow::MAIN_CATEGORY => $read->mainCategory] as $column => $value) {
                 if (null === $value && null !== $read->code) {
                     $errors[] = new ImportRowError($first, '', \sprintf(self::NEW_PRODUCT_COLUMN, $column));
+                    $missing[] = $column;
                 }
             }
         }
@@ -289,13 +293,21 @@ final readonly class ProductImportApplier implements ImportApplier
             if (null !== $read->axes && array_map(Text::normalize(...), $axes) !== $record->variantAxes) {
                 $errors[] = new ImportRowError($first, ProductImportRow::axis(1), self::AXES_LOCKED);
             }
+            if (null === $read->axes) {
+                $axisNumbers = array_map(static fn (int $index): int => $index + 1, array_keys($record->variantAxes));
+            }
             $axes = $record->variantAxes;
-            $axisNumbers = array_map(static fn (int $index): int => $index + 1, array_keys($axes));
             foreach ($record->variants as $variant) {
                 if ('' !== $variant->sku) {
                     $bySku[$variant->sku] = \count($variants);
                 }
                 $variants[] = ['id' => $variant->id, 'values' => $variant->optionValues, 'sku' => $variant->sku, 'ean' => $variant->ean, 'row' => null];
+            }
+        }
+        // A variant without SKU is not changed by the import (D2); a new product needs the SKU of each variant.
+        if (null === $record) {
+            foreach ($read->rowsWithoutSku as $row) {
+                $errors[] = new ImportRowError($row, ProductImportRow::SKU, ProductImportRow::SKU_REQUIRED);
             }
         }
         foreach ($read->variants as $row) {
@@ -328,6 +340,8 @@ final readonly class ProductImportApplier implements ImportApplier
             'axes' => $axes,
             'axisNumbers' => $axisNumbers,
             'variants' => $variants,
+            'version' => $record?->version,
+            'missingColumns' => $missing,
         ];
     }
 
@@ -337,7 +351,7 @@ final readonly class ProductImportApplier implements ImportApplier
      * @param array{
      *     errors: list<ImportRowError>, fields: array<string, string>, status: 'draft'|'published', mainCategory: string, additionalCategories: list<string>,
      *     parameters: list<array{name: string, value: string}>, parameterNumbers: list<int>, axes: list<string>, axisNumbers: list<int>,
-     *     variants: list<array{id: string|null, values: list<string>, sku: string, ean: string, row: int|null}>
+     *     variants: list<array{id: string|null, values: list<string>, sku: string, ean: string, row: int|null}>, version: int|null, missingColumns: list<string>
      * } $target
      * @param array<string, string> $categories the category id by path
      *
@@ -378,13 +392,16 @@ final readonly class ProductImportApplier implements ImportApplier
             variants: array_map(static fn (array $variant): array => ['variantId' => null, 'values' => $variant['values'], 'sku' => $variant['sku'], 'ean' => $variant['ean']], $target['variants']),
             code: $read->code,
         );
-        // An empty main category is reported by the row; the form would say it again in its own words.
+        // An empty main category and a column a new product lacks are reported by the row; the form would say it again.
         foreach ($this->validator->validate($body) as $violation) {
             $path = $violation->getPropertyPath();
             if ('mainCategoryId' === $path && '' === $target['mainCategory']) {
                 continue;
             }
             [$row, $column] = self::cell($path, $first, $variantRows, $target['parameterNumbers'], $target['axisNumbers']);
+            if (\in_array($column, $target['missingColumns'], true)) {
+                continue;
+            }
             $errors[] = new ImportRowError($row, $column, (string) $violation->getMessage());
         }
 
@@ -420,6 +437,7 @@ final readonly class ProductImportApplier implements ImportApplier
                     'ean' => $variant['ean'],
                 ], $target['variants']),
                 $author?->staffId,
+                $target['version'],
             ),
             'errors' => [],
             'firstRow' => $first,
@@ -492,15 +510,17 @@ final readonly class ProductImportApplier implements ImportApplier
             $refused instanceof ProductCodeAlreadyTaken => new ImportRowError($first, ProductImportRow::CODE, $refused->getMessage()),
             $refused instanceof UnknownCategory => new ImportRowError($first, null === $refused->index ? ProductImportRow::MAIN_CATEGORY : ProductImportRow::ADDITIONAL_CATEGORIES, $refused->getMessage()),
             $refused instanceof SkuRepeated, $refused instanceof SkuUsedByAnotherProduct => new ImportRowError($variantRow($refused->index), ProductImportRow::SKU, $refused->getMessage()),
+            $refused instanceof SkuAlreadyTaken => new ImportRowError($first, ProductImportRow::SKU, $refused->getMessage()),
             $refused instanceof ProductNotPublishable => new ImportRowError($first, ProductImportRow::STATUS, $refused->getMessage()),
             $refused instanceof InvalidVariantAxes, $refused instanceof InvalidVariantValues, $refused instanceof InvalidProductVariants, $refused instanceof DuplicateVariantValues => new ImportRowError($first, '', self::VARIANTS_INVALID),
             $refused instanceof ProductNotFound => new ImportRowError($first, '', self::PRODUCT_GONE),
-            $refused instanceof VariantIdentityLocked, $refused instanceof ProductModifiedConcurrently, $refused instanceof SearchIndexRebuildRunning => new ImportRowError($first, '', $refused->getMessage()),
+            $refused instanceof VariantIdentityLocked, $refused instanceof ProductModifiedConcurrently, $refused instanceof ProductAlreadyExists, $refused instanceof VariantAlreadyExists => new ImportRowError($first, '', $refused->getMessage()),
             default => throw new \LogicException('An unexpected refusal of a product import.', previous: $refused),
         };
 
-        // Another writer of the same product (or of its code) since the read: a new read decides.
-        return [[$error], $refused instanceof ProductModifiedConcurrently || $refused instanceof ProductCodeAlreadyTaken];
+        // Another writer of the same product (or of its code, SKU or ids) since the read: a new read decides.
+        return [[$error], $refused instanceof ProductModifiedConcurrently || $refused instanceof ProductCodeAlreadyTaken || $refused instanceof SkuAlreadyTaken
+            || $refused instanceof ProductAlreadyExists || $refused instanceof VariantAlreadyExists];
     }
 
     private static function outcome(string $result): ImportOutcome

@@ -36,6 +36,7 @@ final readonly class ImportProduct
         public array $variantAxes,
         public array $variants,
         public ?string $actorId,
+        public ?int $version = null,
     ) {
     }
 }

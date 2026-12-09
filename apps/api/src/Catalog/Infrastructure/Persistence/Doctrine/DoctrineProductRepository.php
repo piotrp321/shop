@@ -112,6 +112,14 @@ final readonly class DoctrineProductRepository implements ProductRepository
         return array_values(array_filter($skus, static fn (Sku $sku): bool => \in_array($sku->value(), $taken, true)));
     }
 
+    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool
+    {
+        return false !== $this->entityManager->getConnection()->fetchOne(
+            'SELECT 1 FROM catalog_product WHERE slug = :slug AND id <> CAST(:product AS uuid)',
+            ['slug' => $slug->value(), 'product' => $product->toString()],
+        );
+    }
+
     /**
      * A variant id that another product of this EntityManager already holds would collide in its identity map before
      * the primary key of the table is reached (the case of a seed that saves many products in one process).

@@ -39,7 +39,7 @@ final readonly class ProductImportRow
 
     private const string CODE_REQUIRED = 'Kod produktu jest wymagany.';
     private const string CODE_INVALID = 'Kod produktu może mieć od 1 do 40 znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.';
-    private const string SKU_REQUIRED = 'SKU jest wymagane.';
+    public const string SKU_REQUIRED = 'SKU jest wymagane.';
     private const string SKU_INVALID = 'SKU może mieć od 1 do 40 znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.';
     private const string STATUS_REQUIRED = 'Status jest wymagany.';
     private const string STATUS_INVALID = 'Status musi mieć wartość szkic albo opublikowany.';
@@ -54,6 +54,7 @@ final readonly class ProductImportRow
      * @param list<array{name: string, value: string, number: int}>|null                      $parameters           the non-empty pairs, with their N
      * @param list<array{name: string, number: int}>|null                                     $axes                 the named axes, with their N
      * @param list<array{row: int, sku: string, values: list<string>|null, ean: string|null}> $variants             the rows with a valid SKU
+     * @param list<int>                                                                       $rowsWithoutSku       the rows with an empty SKU (D2: the variant is not changed)
      * @param list<ImportRowError>                                                            $errors
      */
     private function __construct(
@@ -66,6 +67,7 @@ final readonly class ProductImportRow
         public ?array $parameters,
         public ?array $axes,
         public array $variants,
+        public array $rowsWithoutSku,
         public array $errors,
     ) {
     }
@@ -233,6 +235,7 @@ final readonly class ProductImportRow
         }
 
         $variants = [];
+        $withoutSku = [];
         foreach ($unit->rows as $number => $row) {
             $values = null;
             if (null !== $axes) {
@@ -254,14 +257,14 @@ final readonly class ProductImportRow
                 continue;
             }
             if (null === $sku) {
-                $errors[] = new ImportRowError($number, self::SKU, self::SKU_REQUIRED);
+                $withoutSku[] = $number;
 
                 continue;
             }
             $variants[] = ['row' => $number, 'sku' => $sku, 'values' => $values, 'ean' => \array_key_exists(self::EAN, $row) ? $row[self::EAN] : null];
         }
 
-        return new self($first, $code, $fields, $status, $mainCategory, $additionalCategories, $parameters, $axes, $variants, $errors);
+        return new self($first, $code, $fields, $status, $mainCategory, $additionalCategories, $parameters, $axes, $variants, $withoutSku, $errors);
     }
 
     /**

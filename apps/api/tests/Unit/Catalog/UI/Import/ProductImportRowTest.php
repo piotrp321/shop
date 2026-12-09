@@ -78,12 +78,20 @@ final class ProductImportRowTest extends TestCase
     {
         yield 'no code' => [['kod_produktu' => ' '], 'kod_produktu', 'Kod produktu jest wymagany.'];
         yield 'invalid code' => [['kod_produktu' => 'Kod z ą'], 'kod_produktu', 'Kod produktu może mieć od 1 do 40 znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.'];
-        yield 'no SKU' => [['sku' => ''], 'sku', 'SKU jest wymagane.'];
         yield 'invalid SKU' => [['sku' => '-SKU'], 'sku', 'SKU może mieć od 1 do 40 znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.'];
         yield 'no status' => [['status' => ''], 'status', 'Status jest wymagany.'];
         yield 'unknown status' => [['status' => 'aktywny'], 'status', 'Status musi mieć wartość szkic albo opublikowany.'];
         yield 'no main category' => [['kategoria_glowna' => ' / '], 'kategoria_glowna', 'Kategoria główna jest wymagana.'];
         yield 'a value without its axis' => [['wartosc_2' => 'Czarny'], 'wartosc_2', 'Wartość wariantu wymaga nazwy osi w kolumnie os_2.'];
+    }
+
+    public function testARowWithoutSkuIsNoVariantOfTheFileButItsRowIsKnown(): void
+    {
+        $read = ProductImportRow::read(new ImportUnit([2 => self::row(['sku' => 'KOSZ-M']), 3 => self::row(['sku' => ' ', 'wartosc_1' => 'L'])]));
+
+        self::assertSame([], $read->errors);
+        self::assertSame(['KOSZ-M'], array_column($read->variants, 'sku'));
+        self::assertSame([3], $read->rowsWithoutSku);
     }
 
     public function testTheStatusIsReadWithoutRegardToCaseAndSpaces(): void

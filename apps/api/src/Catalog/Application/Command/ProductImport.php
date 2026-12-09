@@ -123,6 +123,7 @@ final readonly class ProductImport
                 $now,
             );
             $this->setStatus($product, $command->status, $now);
+            $this->refuseTakenSlug($product, $write);
             if ($write) {
                 $this->products->save($product, null, $command->actorId, $now);
                 $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
@@ -132,6 +133,10 @@ final readonly class ProductImport
         }
 
         $product = $this->products->get($id);
+        // The fields the file lacks come from the read of the caller: a write since then would be overwritten.
+        if (null !== $command->version && $product->version() !== $command->version) {
+            throw new ProductModifiedConcurrently();
+        }
         $before = self::state($product);
         // The variants of the command are all the variants the caller read: one added since then is not in them.
         $kept = array_map(static fn (ProductVariant $variant): string => $variant->id()->toString(), $variants->toList());
@@ -159,12 +164,25 @@ final readonly class ProductImport
         if (self::state($product) === $before) {
             return self::UNCHANGED;
         }
+        $this->refuseTakenSlug($product, $write);
         if ($write) {
             $this->products->save($product, $version, $command->actorId, $now);
             $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
         }
 
         return self::CHANGED;
+    }
+
+    /**
+     * The unique index refuses a taken slug at save; a check that saves nothing asks for it (the same error, I3).
+     *
+     * @throws SlugAlreadyTaken
+     */
+    private function refuseTakenSlug(Product $product, bool $write): void
+    {
+        if (!$write && $this->products->slugTakenByAnotherProduct($product->id(), $product->slug())) {
+            throw new SlugAlreadyTaken();
+        }
     }
 
     /**
@@ -195,7 +213,8 @@ final readonly class ProductImport
             'brand' => $product->brand()->value(),
             'description' => $product->description()->value(),
             'parameters' => array_map(static fn ($parameter): array => [$parameter->name(), $parameter->value()], $product->parameters()->toList()),
-            'categories' => array_map(static fn ($category): string => $category->toString(), $product->categories()->all()),
+            // The order of the additional categories is not stored (they are read by id).
+            'categories' => [$product->categories()->main()->toString(), ...self::sorted(array_map(static fn ($category): string => $category->toString(), $product->categories()->additional()))],
             'taxClass' => $product->taxClass()->value,
             'status' => $product->status()->value,
             'axes' => $product->variantAxes()->names(),
@@ -203,5 +222,17 @@ final readonly class ProductImport
                 $variant->id()->toString(), $variant->values()->toList(), $variant->sku()?->value(), $variant->ean()?->value(),
             ], $product->variants()->toList()),
         ];
+    }
+
+    /**
+     * @param list<string> $values
+     *
+     * @return list<string>
+     */
+    private static function sorted(array $values): array
+    {
+        sort($values);
+
+        return $values;
     }
 }

@@ -32,6 +32,7 @@ final readonly class ProductExportRecord
         public array $parameters,
         public array $variantAxes,
         public array $variants,
+        public int $version,
     ) {
     }
 }

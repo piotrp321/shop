@@ -30,8 +30,12 @@ final class ProductImportApplierTest extends KernelTestCase
 
     public function testTheFileOfTheExportImportedBackChangesNothing(): void
     {
-        $shirt = $this->createProduct('KOSZ-1', ['Kolor', 'Rozmiar'], [['values' => ['Czarny', 'M'], 'sku' => 'KOSZ-1-M'], ['values' => ['Czarny', 'L'], 'sku' => 'KOSZ-1-L']], ProductStatus::Published, [['name' => 'Materiał', 'value' => 'Bawełna']], 'Hallen');
-        $mug = $this->createProduct('KUBEK-1');
+        $shirt = $this->createProduct('KOSZ-1', ['Kolor', 'Rozmiar'], [['values' => ['Czarny', 'M'], 'sku' => 'KOSZ-1-M'], ['values' => ['Czarny', 'L'], 'sku' => 'KOSZ-1-L']], ProductStatus::Published, [['name' => 'Materiał', 'value' => 'Bawełna']], 'Hallen', [$this->extra, $this->first]);
+        $mug = $this->createProduct('KUBEK-1', variants: [['values' => [], 'sku' => 'KUBEK-1-1']]);
+        $this->connection->executeStatement('UPDATE catalog_product_variant SET sku = NULL WHERE sku = ?', ['KUBEK-1-1']);
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        \assert($entityManager instanceof \Doctrine\ORM\EntityManagerInterface);
+        $entityManager->clear();
         $this->indexProducts([$shirt, $mug]);
         $queryBus = self::getContainer()->get('query.bus');
         \assert($queryBus instanceof MessageBusInterface);
@@ -112,6 +116,11 @@ final class ProductImportApplierTest extends KernelTestCase
             self::unit([['kod_produktu' => 'KOSZ-4', 'sku' => 'KOSZ-4-M', 'nazwa' => '', 'kategoria_glowna' => 'nie/ma']]),
             // A new product without a column it needs.
             self::unit([['kod_produktu' => 'NOWY-2', 'sku' => 'NOWY-2-1', 'nazwa' => 'Nowy']]),
+            // A new product with a row without SKU.
+            self::unit([
+                ['kod_produktu' => 'NOWY-3', 'sku' => 'NOWY-3-1', 'nazwa' => 'Nowy', 'klasa_podatkowa' => 'standard', 'kategoria_glowna' => $this->childPath],
+                ['kod_produktu' => 'NOWY-3', 'sku' => '', 'nazwa' => 'Nowy', 'klasa_podatkowa' => 'standard', 'kategoria_glowna' => $this->childPath],
+            ]),
         ];
 
         $checks = $this->applier->check($units);
@@ -120,6 +129,10 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertEquals([new ImportRowError(2, 'os_1', 'Importem nie zmienisz osi wariantów istniejącego produktu. Zmień je w formularzu produktu.')], $checks[1]->errors);
         self::assertEquals([new ImportRowError(2, 'kategoria_glowna', 'Nie ma kategorii o ścieżce nie/ma.'), new ImportRowError(2, 'nazwa', 'Podaj nazwę produktu.')], $checks[2]->errors);
         self::assertEquals([new ImportRowError(2, '', 'Nowy produkt wymaga kolumny klasa_podatkowa.'), new ImportRowError(2, '', 'Nowy produkt wymaga kolumny kategoria_glowna.')], $checks[3]->errors);
+        self::assertEquals([new ImportRowError(3, 'sku', 'SKU jest wymagane.')], $checks[4]->errors);
+        // The slug of another product: the unique index decides it at save, the validation asks for it.
+        $slug = $this->applier->check([self::unit([['kod_produktu' => 'NOWY-4', 'sku' => 'NOWY-4-1', 'nazwa' => 'Produkt KOSZ-4', 'klasa_podatkowa' => 'standard', 'kategoria_glowna' => $this->childPath]])])[0];
+        self::assertSame(['slug'], array_map(static fn (ImportRowError $error): string => $error->column, $slug->errors));
 
         try {
             $this->applier->apply($units[0], self::author());

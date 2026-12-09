@@ -9,7 +9,6 @@ use App\Catalog\Application\Command\ProductImport;
 use App\Catalog\Domain\Product\ProductModifiedConcurrently;
 use App\Catalog\Domain\Product\ProductNotPublishable;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -37,10 +36,27 @@ final class ImportProductHandlerTest extends KernelTestCase
         try {
             $this->dispatch($this->command($id, true, 'ZMIANA-1', ['Rozmiar'], [['id' => $kept, 'values' => ['S'], 'sku' => 'ZMIANA-1-M', 'ean' => '']]));
             self::fail('Expected ProductModifiedConcurrently.');
-        } catch (HandlerFailedException $failed) {
-            self::assertInstanceOf(ProductModifiedConcurrently::class, $failed->getPrevious());
+        } catch (ProductModifiedConcurrently) {
         }
         self::assertSame($version, $this->product($id)['version']);
+    }
+
+    public function testAProductWrittenSinceTheReadOfTheCallerIsAConflictAndNothingIsSaved(): void
+    {
+        $id = $this->createProduct('ZMIANA-2');
+        $variant = $this->connection->fetchOne('SELECT id FROM catalog_product_variant WHERE sku = ?', ['ZMIANA-2-1']);
+        \assert(\is_string($variant));
+        $version = $this->product($id)['version'];
+        \assert(\is_int($version));
+        $variants = [['id' => $variant, 'values' => [], 'sku' => 'ZMIANA-2-1', 'ean' => '']];
+
+        try {
+            $this->dispatch($this->command($id, true, 'ZMIANA-2', [], $variants, version: $version - 1));
+            self::fail('Expected ProductModifiedConcurrently.');
+        } catch (ProductModifiedConcurrently) {
+        }
+        self::assertSame($version, $this->product($id)['version']);
+        self::assertSame(ProductImport::UNCHANGED, $this->dispatch($this->command($id, true, 'ZMIANA-2', [], $variants, version: $version)));
     }
 
     public function testANewProductIsCreatedAsADraftAndItsPublicationNeedsAnImage(): void
@@ -48,8 +64,7 @@ final class ImportProductHandlerTest extends KernelTestCase
         try {
             $this->dispatch($this->command(Uuid::v7()->toRfc4122(), false, 'NOWY-3', [], [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'NOWY-3-1', 'ean' => '']], 'published'));
             self::fail('Expected ProductNotPublishable.');
-        } catch (HandlerFailedException $failed) {
-            self::assertInstanceOf(ProductNotPublishable::class, $failed->getPrevious());
+        } catch (ProductNotPublishable) {
         }
         self::assertNull($this->productIdOfCode('NOWY-3'));
 
@@ -63,9 +78,9 @@ final class ImportProductHandlerTest extends KernelTestCase
      * @param list<array{id: string, values: list<string>, sku: string, ean: string}> $variants
      * @param 'draft'|'published'                                                     $status
      */
-    private function command(string $id, bool $exists, string $code, array $axes, array $variants, string $status = 'draft'): ImportProduct
+    private function command(string $id, bool $exists, string $code, array $axes, array $variants, string $status = 'draft', ?int $version = null): ImportProduct
     {
-        return new ImportProduct($id, $exists, $code, 'Produkt '.$code, '', '', '', '', [], $this->child, [], 'standard', $status, $axes, $variants, Uuid::v4()->toRfc4122());
+        return new ImportProduct($id, $exists, $code, 'Produkt '.$code, '', '', '', '', [], $this->child, [], 'standard', $status, $axes, $variants, Uuid::v4()->toRfc4122(), $version);
     }
 
     private function dispatch(ImportProduct $command): mixed
