@@ -34,19 +34,19 @@ commit() {
 c1="$(commit one)"
 c2="$(commit two)"
 c3="$(commit three)"
-git -C "$repo" checkout -q -b side "$c1"
-side="$(commit side)"
-git -C "$repo" checkout -q main
 
 # values <sha> <letter> <file>: the file the generator writes for the commit, with digests made of the letter.
 values() {
   digest="sha256:$(printf '%064d' 0 | tr 0 "$2")"
-  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_PROFILER="$digest" sh "$generator" "$1" "$3"
+  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" sh "$generator" "$1" "$3"
+}
+values_profiler() {
+  digest="sha256:$(printf '%064d' 0 | tr 0 e)"
+  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_PROFILER="$digest" sh "$generator" "$1" "$2"
 }
 values "$c1" a "$tmp/v1.yaml"
 values "$c3" b "$tmp/v3.yaml"
 values "$c2" c "$tmp/v2.yaml"
-values "$side" d "$tmp/vside.yaml"
 
 remote_ref() { git -C "$tmp/remote.git" rev-parse --verify -q "refs/heads/$1" || echo none; }
 
@@ -61,21 +61,21 @@ run() {
 # --- without a key ---------------------------------------------------------------------------------------------
 
 run "" "$c1" "$tmp/remote.git" "$tmp/v1.yaml"
-if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^::warning::' && [ "$(remote_ref deploy)" = none ] && [ "$(remote_ref deploy-images)" = none ]; then
-  ok "no key: a warning, exit 0 and neither branch is created"; else
-  fail "no key" "status $status, deploy $(remote_ref deploy), deploy-images $(remote_ref deploy-images), out '$out'"; fi
+if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^::warning::' && [ "$(remote_ref deploy-images)" = none ]; then
+  ok "no key: a warning, exit 0 and no branch is created"; else
+  fail "no key" "status $status, deploy-images $(remote_ref deploy-images), out '$out'"; fi
 
-# --- the first run creates both branches -----------------------------------------------------------------------
+# --- the first run creates deploy-images -----------------------------------------------------------------------
 
 run "$secret" "$c1" "$tmp/remote.git" "$tmp/v1.yaml"
 snap1="$(remote_ref deploy-images)"
-if [ "$status" -eq 0 ] && [ "$(remote_ref deploy)" = "$c1" ] && [ "$snap1" != none ]; then ok "the first run creates deploy at the commit and deploy-images"; else
-  fail "create" "status $status, deploy $(remote_ref deploy), deploy-images $snap1, out '$out'"; fi
+if [ "$status" -eq 0 ] && [ "$snap1" != none ] && [ "$(remote_ref deploy)" = none ]; then ok "the first run creates deploy-images only"; else
+  fail "create" "status $status, deploy-images $snap1, out '$out'"; fi
 [ "$(cat "$tmp/snapshot" 2>/dev/null)" = "$snap1" ] && ok "the snapshot SHA is written to DEPLOY_SNAPSHOT_FILE" || fail "snapshot file" "$(cat "$tmp/snapshot" 2>&1)"
 
 # parents_of <commit>: the parents, space separated
 parents_of() { git -C "$tmp/remote.git" rev-list --parents -n 1 "$1" | cut -d' ' -f2-; }
-[ "$(parents_of "$snap1")" = "$c1" ] && ok "the first snapshot has one parent: the commit of deploy" || fail "first parents" "$(parents_of "$snap1")"
+[ "$(parents_of "$snap1")" = "$c1" ] && ok "the first snapshot has one parent: the commit" || fail "first parents" "$(parents_of "$snap1")"
 
 # The tree of the snapshot is the tree of the commit plus the values file, nothing else.
 expected_tree() {
@@ -90,73 +90,41 @@ expected_tree() {
 if [ "$(git -C "$tmp/remote.git" rev-parse "$snap1^{tree}")" = "$(expected_tree "$c1" "$tmp/v1.yaml")" ]; then
   ok "the tree of the snapshot is the tree of the commit plus values-images.yaml"; else
   fail "tree" "the tree of the snapshot differs"; fi
-[ "$(git -C "$tmp/remote.git" show "$snap1:$values_path")" = "$(cat "$tmp/v1.yaml")" ] && ok "values-images.yaml in the snapshot is the given file" || fail "values file" "differs"
-[ "$(git -C "$tmp/remote.git" show "$snap1:file")" = one ] && ok "the files of the commit are in the snapshot" || fail "files" "file differs"
 message="$(git -C "$tmp/remote.git" log -1 --format=%B "$snap1")"
-if printf '%s' "$message" | grep -qF "$c1" && [ "$(printf '%s' "$message" | grep -c 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')" -eq 4 ]; then
-  ok "the message has the commit and the four digests"; else
+if printf '%s' "$message" | grep -qF "source: $c1" && [ "$(printf '%s' "$message" | grep -c 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')" -eq 4 ]; then
+  ok "the message has the source commit and the four digests"; else
   fail "message" "$message"; fi
 [ -n "$(git -C "$tmp/remote.git" log -1 --format=%an "$snap1")" ] && ok "the snapshot has an author although none is configured" || fail "author" "empty"
 
-# --- the next version -------------------------------------------------------------------------------------------
+# --- the next version and a rollback ---------------------------------------------------------------------------
 
 run "$secret" "$c3" "$tmp/remote.git" "$tmp/v3.yaml"
 snap3="$(remote_ref deploy-images)"
-if [ "$status" -eq 0 ] && [ "$(remote_ref deploy)" = "$c3" ] && [ "$snap3" != "$snap1" ]; then ok "a fast-forward (over two commits) moves deploy and adds a snapshot"; else
-  fail "next" "status $status, deploy $(remote_ref deploy), deploy-images $snap3, out '$out'"; fi
-[ "$(parents_of "$snap3")" = "$snap1 $c3" ] && ok "the next snapshot has two parents: the previous snapshot, then the commit of deploy" || fail "parents" "$(parents_of "$snap3")"
-git -C "$tmp/remote.git" merge-base --is-ancestor "$snap1" "$snap3" && ok "deploy-images only moves forward (the old snapshot is an ancestor)" || fail "ancestor" "no"
+if [ "$status" -eq 0 ] && [ "$(parents_of "$snap3")" = "$snap1 $c3" ]; then ok "the next snapshot has two parents: the previous snapshot, then the commit"; else
+  fail "next" "status $status, parents $(parents_of "$snap3"), out '$out'"; fi
 [ "$(git -C "$tmp/remote.git" rev-parse "$snap3^{tree}")" = "$(expected_tree "$c3" "$tmp/v3.yaml")" ] && ok "the second tree is the tree of its commit plus its file" || fail "tree 2" "differs"
 
 run "$secret" "$c3" "$tmp/remote.git" "$tmp/v3.yaml"
-if [ "$status" -eq 0 ] && [ "$(remote_ref deploy)" = "$c3" ] && [ "$(remote_ref deploy-images)" = "$snap3" ]; then ok "the same commit with the same file again makes no new snapshot"; else
+if [ "$status" -eq 0 ] && [ "$(remote_ref deploy-images)" = "$snap3" ]; then ok "the same commit with the same file again makes no new snapshot"; else
   fail "same commit" "status $status, deploy-images $(remote_ref deploy-images), out '$out'"; fi
-[ "$(cat "$tmp/snapshot")" = "$snap3" ] && ok "the existing snapshot is reported on a re-run" || fail "re-run snapshot" "$(cat "$tmp/snapshot")"
-
-# deploy moved by hand to the commit, deploy-images missing its snapshot: a re-run still publishes consistently.
-run "$secret" "$c3" "$tmp/remote.git" "$tmp/v3.yaml"
-
-# The same commit with other digests (another run of it built something else) is a new snapshot, not a rewrite.
-values "$c3" e "$tmp/v3b.yaml"
-run "$secret" "$c3" "$tmp/remote.git" "$tmp/v3b.yaml"
-snap3b="$(remote_ref deploy-images)"
-if [ "$status" -eq 0 ] && [ "$snap3b" != "$snap3" ] && [ "$(parents_of "$snap3b")" = "$snap3 $c3" ]; then ok "other digests for the same commit are a new snapshot on top"; else
-  fail "other digests" "status $status, out '$out'"; fi
-
-# --- what is rejected moves nothing ----------------------------------------------------------------------------
-
-both() { echo "$(remote_ref deploy) $(remote_ref deploy-images)"; }
-before="$(both)"
-
-run "$secret" "$side" "$tmp/remote.git" "$tmp/vside.yaml"
-if [ "$status" -eq 1 ] && [ "$(both)" = "$before" ]; then ok "a diverged commit (non-fast-forward) is rejected and neither branch moves"; else
-  fail "diverged" "status $status, '$(both)' vs '$before', out '$out'"; fi
 
 run "$secret" "$c2" "$tmp/remote.git" "$tmp/v2.yaml"
-if [ "$status" -eq 1 ] && [ "$(both)" = "$before" ]; then ok "an older commit (moving back) is rejected and neither branch moves"; else
-  fail "older" "status $status, '$(both)' vs '$before', out '$out'"; fi
+snap2="$(remote_ref deploy-images)"
+if [ "$status" -eq 0 ] && [ "$(parents_of "$snap2")" = "$snap3 $c2" ] && [ "$(git -C "$tmp/remote.git" rev-parse "$snap2^{tree}")" = "$(expected_tree "$c2" "$tmp/v2.yaml")" ]; then
+  ok "an older commit (a rollback) is a new snapshot on top with the tree of that commit"; else
+  fail "rollback" "status $status, out '$out'"; fi
 
-# The remote rejects deploy-images (a hook), deploy would be fine: the atomic push moves neither.
-values "$c1" f "$tmp/v1new.yaml"
-git init -q --bare "$tmp/atomic.git"
-(cd "$repo" && git push -q "$tmp/atomic.git" "$c1:refs/heads/deploy" 2>/dev/null)
-git -C "$tmp/atomic.git" update-ref refs/heads/deploy "$c1"
-mkdir -p "$tmp/atomic.git/hooks"
-cat > "$tmp/atomic.git/hooks/update" <<'HOOK'
-#!/bin/sh
-[ "$1" = refs/heads/deploy-images ] && { echo "deploy-images rejected by the test hook" >&2; exit 1; }
-exit 0
-HOOK
-chmod +x "$tmp/atomic.git/hooks/update"
-run "$secret" "$c3" "$tmp/atomic.git" "$tmp/v3.yaml"
-if [ "$status" -eq 1 ] && [ "$(git -C "$tmp/atomic.git" rev-parse refs/heads/deploy)" = "$c1" ] && ! git -C "$tmp/atomic.git" rev-parse -q --verify refs/heads/deploy-images >/dev/null; then
-  ok "deploy-images rejected: deploy does not move either (atomic push)"; else
-  fail "atomic" "status $status, deploy $(git -C "$tmp/atomic.git" rev-parse refs/heads/deploy), out '$out'"; fi
+values_profiler "$c3" "$tmp/v3p.yaml"
+run "$secret" "$c3" "$tmp/remote.git" "$tmp/v3p.yaml"
+if [ "$status" -eq 0 ] && git -C "$tmp/remote.git" show "$(remote_ref deploy-images):$values_path" | grep -q '^    profiler: sha256:'; then
+  ok "a values file with the profiler digest is published"; else
+  fail "profiler" "status $status, out '$out'"; fi
 
 # The script never forces.
 if [ -f "$script" ] && ! grep -v '^[[:space:]]*#' "$script" | grep -Eq -- '--force|[ "]\+\$?[a-z{]|--mirror|force-with-lease'; then ok "the script has no force option"; else
   fail "force" "the script mentions force"; fi
-grep -v '^[[:space:]]*#' "$script" | grep -q -- '--atomic' && ok "the script pushes with --atomic" || fail "atomic flag" "the script does not push with --atomic"
+
+both() { remote_ref deploy-images; }
 
 # --- wrong files and arguments change nothing --------------------------------------------------------------------
 

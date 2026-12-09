@@ -19,5 +19,6 @@ final class HealthTest extends WebTestCase
         $payload = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($payload);
         self::assertSame('ok', $payload['status'] ?? null);
+        self::assertSame('', $payload['release'] ?? null);
     }
 }

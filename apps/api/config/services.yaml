@@ -23,7 +23,7 @@ parameters:
     # Vhost of the `events` transport, whose queues the dashboard lists (the tests use their own, see below).
     app.rabbitmq.vhost: '%env(RABBITMQ_VHOST)%'
     # A queue of the database stands when its oldest ready message waits longer than this many seconds: the dashboard shows
-    # it and app:messaging:check (the CronJob queue-check) fails (docs/features/async-reliability/spec.md, W7).
+    # it and app:messaging:check fails (docs/features/async-reliability/spec.md, W7).
     app.messaging.stalled_after_seconds: 600
     # `redeliver_timeout` in seconds of every Doctrine transport the statistics report (the DSNs in messenger.yaml; a test
     # compares them): a message handed to a worker is ready again only after it, so the age of a queue counts it from then.
