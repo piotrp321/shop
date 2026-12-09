@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: new-bff-write-route
-expected_outcome: |
-  Cienki route handler w istniejącym opakowaniu, logika w funkcji z dublerami, przekazanie adresu klienta, reguły zapisu z pliku sklepu.

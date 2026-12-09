@@ -282,7 +282,7 @@ niezweryfikowana próba ominięcia Cloudflare) i propozycje zgłoszeń.
 - Fail open (D7) wyłącza limity na czas awarii Redisa; widać to w logu i health checku, a na serwerze alert `WorkloadNotReady` zgłasza niegotowego Redisa po 10 minutach, a alert `RateLimitsOff` Redisa nieużywalnego dla API (`docs/features/abuse-limits/spec.md`, L12; nie ostrzeżenia w logu).
 - Limit liczby zamówień nie chroni przed rezerwacją dużych ilości jednym zamówieniem klienta (D16); zamówienie gościa ma limit wielkości.
 - W `prod` logi udanych żądań nie są zapisywane, więc correlation ID pomaga tylko przy błędach.
-- `CorrelationIdStamp` jest nadawany od wersji, która go wprowadza, wbrew zasadzie „Zgodność wersji”
+- `CorrelationIdStamp` jest nadawany od wersji, która go wprowadza, wbrew zasadzie „Wiadomości”
   w `apps/api/CLAUDE.md`, bo przed tą wersją nie było wdrożenia. Gdyby przy wymianie podów działał worker bez tej klasy,
   nie zdekoduje on nowych wiadomości: wracają przez ponowienia transportu, a te z kolejki `failed` wznawia
   `messenger:failed:retry`.

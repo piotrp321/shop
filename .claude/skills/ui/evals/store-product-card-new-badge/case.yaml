@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: store-product-card-new-badge
-expected_outcome: |
-  Odpowiedź bierze informację o nowości z API, style z tokenów, wychodzi od istniejących plakietek karty, sprawdza trzy szerokości sklepu i dostępność plakietki.

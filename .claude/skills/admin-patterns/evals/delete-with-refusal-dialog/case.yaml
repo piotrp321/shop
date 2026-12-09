@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: delete-with-refusal-dialog
-expected_outcome: |
-  ConfirmDialog bez zamykania przy potwierdzeniu, busy przez aria-disabled, błąd w oknie z fokusem, fokus po usunięciu wiersza, przycisk wiersza z nazwą dostępną.

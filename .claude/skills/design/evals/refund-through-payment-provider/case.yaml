@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: refund-through-payment-provider
-expected_outcome: |
-  Projekt wychodzi od istniejącego ręcznego zakończenia zwrotu, rozstrzyga ponowienie, awarię po wywołaniu operatora i równoległą zmianę zamówienia, bez nowych zależności, z pytaniami biznesowymi do właściciela.

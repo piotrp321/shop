@@ -1,6 +1,0 @@
-# Profiling image: the prod image of the profiled revision with SPX 0.4.22 from the dev image (same PHP 8.5.13 ZTS).
-FROM n992-api:latest AS dev
-FROM prof-api-prod:6eea19c3
-COPY --from=dev /usr/local/lib/php/extensions/no-debug-zts-20250925/spx.so /usr/local/lib/php/extensions/no-debug-zts-20250925/spx.so
-COPY --from=dev /usr/local/share/misc/php-spx /usr/local/share/misc/php-spx
-RUN printf 'extension=spx.so\nspx.data_dir=/tmp/spx\nspx.http_enabled=1\nspx.http_key="dev"\nspx.http_ip_whitelist="*"\n' > $PHP_INI_DIR/conf.d/zz-spx.ini

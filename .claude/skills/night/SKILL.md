@@ -54,7 +54,7 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
 
 Tylko PR gałęzi, nad którą pracuje ta sesja: baza `develop`, nie szkic, autor równy właścicielowi, zielone `quick` na
 głowie (`gh pr checks <nr> --required`; trwające CI czekaj `.github/scripts/ci-wait.sh <sha>` w tle), przegląd
-`/code-review` na `develop...<gałąź>` bez potwierdzonego znaleziska (`CLAUDE.md`, „Przegląd”). Inny otwarty PR z bazą
+`/code-review` na `develop...<gałąź>` bez potwierdzonego znaleziska (`CLAUDE.md`, „Epik, testy, przegląd”). Inny otwarty PR z bazą
 na tej gałęzi: najpierw `gh pr edit <tamten> --base develop`. Potem
 `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`; nigdy `--admin`. Następnie `git fetch origin`.
 Cudzych PR-ów nie mergujesz.

@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: network-pool-and-401
-expected_outcome: |
-  Wyczerpana pula sieci przez wiele stosów bez kasowania cudzych zasobów; cache OIDC po nowym Keycloaku.

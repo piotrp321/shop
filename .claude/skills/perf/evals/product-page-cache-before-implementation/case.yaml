@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: product-page-cache-before-implementation
-expected_outcome: |
-  Plan rozdziela ścieżkę zimną i ciepłą, używa istniejących narzędzi pomiaru, uwzględnia jednoczesne wygasanie i warunki wiarygodnego pomiaru.

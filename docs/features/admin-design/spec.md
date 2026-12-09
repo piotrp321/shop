@@ -682,7 +682,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 
 - **Testy automatyczne** (CI): kryteria akceptacji niżej, w tym axe przy 1280 i 768 px, reflow przy 320 px i okna
   przy 375 px.
-- **Weryfikacja interfejsu** (skill `ui`, agent `verifier`) ocenia każdy ekran panelu przy 1280, 768 i 375 px:
+- **Weryfikacja interfejsu** (skill `qa`, agent `verifier`) ocenia każdy ekran panelu przy 1280, 768 i 375 px:
   - użyteczność i dostępność;
   - wygląd według tej specyfikacji (tokeny, układ powłoki, karty, kafle, tabela, pasek zapisu, okna) na zrzutach
     ekranu każdego ekranu i otwartego okna;
@@ -837,7 +837,7 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D11. Zgłoszenia z opisu epiku są zamykane w całości (także #250, #260, #304, #337 i #393, w opisie „częściowo”);
   każde zamyka dopiero pozytywny wynik jego weryfikacji (sekcja „Zgłoszenia zamykane przez epik”). Ten epik zamyka
   #250, #251 i #346, pozostałe zamyka ADMIN-SCREENS.
-- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `ui` i agent `verifier` przy 1280, 768 i 375 px (także
+- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `qa` i agent `verifier` przy 1280, 768 i 375 px (także
   wizualnie i przejściem klawiaturą), zrzuty ekranu każdego ekranu do przeglądu, ręczne sprawdzenie klawiaturą przez
   właściciela przy odbiorze.
 - D13. TanStack Table nie jest w panelu: `DataTable` stoi na komponencie `Table` shadcn-vue, a sortowanie to `Select`

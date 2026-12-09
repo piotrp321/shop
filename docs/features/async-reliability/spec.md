@@ -194,7 +194,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   tylko brutto.
 - **Serializacja.** Transporty Doctrine (`outbox` ze zdarzeniami domenowymi, `scheduled`, `payment_simulator`,
   `promotions`, `jobs`, `failed`) używają domyślnego serializera PHP; tylko `events` ma Symfony Serializer (JSON,
-  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Zgodność wersji”)
+  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Wiadomości”)
   każe dodawać pola jako opcjonalne, co serializer PHP łamie w obie strony.
 - **Pamięć i zasoby.** `memory_limit = 256M` (`apps/api/docker/php/conf.d/app.ini:2`); worker: `values.yaml:193`
   (100m, 256Mi, limit 768Mi), `prod`: `environments/prod/values.yaml:102` (500m, 512Mi, limit 1Gi). Kolumny
@@ -427,7 +427,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Po aktualizacji Symfony albo przy nowej klasie dochodzi nowy zapis obok starych. Celowa zmiana niezgodna (etap demo,
   `docs/vision.md`) wymienia zapis zmienianej klasy w tym samym PR, razem z opisem przejścia przy wdrożeniu; zapis
   klasy usuniętej z kodu znika razem z jej handlerem.
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
+- `apps/api/CLAUDE.md`, „Wiadomości”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
   opcjonalne” to własność JSON, nie transportów Doctrine.
 
 ### W12. Ręczne ponowienie zachowuje wiadomość w `failed` (D6)
@@ -507,7 +507,7 @@ Opis działania (workery i transporty, handlery, endpoint, komendy CronJobów, C
 i w kodzie; zadania nie dopisują go do `CLAUDE.md` aplikacji ani obszaru (zasada dokumentacji z nowego głównego
 `CLAUDE.md`, #737). `CLAUDE.md` zmieniają tylko dwa zadania, bo zmieniają zasady albo polecenia dla agentów:
 
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada z D3 (W11), w zadaniu testu zgodności wiadomości.
+- `apps/api/CLAUDE.md`, „Wiadomości”: zasada z D3 (W11), w zadaniu testu zgodności wiadomości.
 - `infra/k8s/CLAUDE.md`, „Cele Makefile”: nowe cele `failed`, `failed-retry`, `failed-remove`, którymi agent może
   operować na serwerze, i zgoda użytkownika na dwa ostatnie (W10), w zadaniu tych celów.
 

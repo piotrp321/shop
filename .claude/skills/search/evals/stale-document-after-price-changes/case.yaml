@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: stale-document-after-price-changes
-expected_outcome: |
-  Wersja dokumentu pobrana przed odczytem, przekazywana przez wołającego; ewentualna spójność przez Varnish; sprawdzenie zapytaniem o wariant.

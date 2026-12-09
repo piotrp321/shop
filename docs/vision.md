@@ -5,7 +5,7 @@
 Platformę e-commerce w monorepo: API w Symfony, sklep dla klientów i panel administracyjny.
 Branża: sport i outdoor, szeroki asortyment w kilku działach. Nazwa sklepu: „Worf” (domena worf.pl).
 
-Shop jest demonstracyjną platformą e-commerce i projektem pokazowym ASH 2.0 (`docs/features/ash-2/spec.md`), a nie
+Shop jest demonstracyjną platformą e-commerce i projektem pokazowym pracy agentów (`docs/adr/agentic-software-house.md`), a nie
 sklepem do prowadzenia rzeczywistej sprzedaży. Projekt ma dwa cele:
 
 1. Działający sklep z realistyczną domeną (katalog, ceny, koszyk, checkout, zamówienia, płatności,
