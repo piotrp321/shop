@@ -597,7 +597,8 @@ class Quick(unittest.TestCase):
                 run = subprocess.run(["sh", "-eu", "-c", plan], cwd=tmp, capture_output=True, text=True,
                                      env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": output, "PR_BASE_SHA": "b", "PR_HEAD_SHA": "h"})
                 self.assertEqual(0, run.returncode, run.stderr)
-                written = dict(line.split("=", 1) for line in open(output).read().splitlines())
+                with open(output) as result:
+                    written = dict(line.split("=", 1) for line in result.read().splitlines())
                 self.assertEqual({"parts": expected_parts, "images": images}, written, parts)
 
     def test_a_failed_task_fails_the_wait_step_and_no_task_does_not(self):
