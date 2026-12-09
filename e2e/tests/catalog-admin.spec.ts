@@ -89,7 +89,7 @@ test("marketing creates and publishes a product, admin prices it and receives st
   const renamed = `${product.name} nowa nazwa`;
   await page.getByTestId("name").fill(renamed);
   await page.getByTestId("save").click();
-  await expect(page.locator("section[aria-live=polite]").getByText("Produkt zapisany."), "the save is announced in a toast").toBeVisible();
+  await expect(page.locator("section[aria-live=polite]").getByText("Produkt zapisany.", { exact: true }), "the save is announced in a toast").toBeVisible();
   await expect(page.getByRole("region", { name: "Zapis formularza" }), "the save bar goes away after the save").toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 }), "the focus is on the heading after the save").toBeFocused();
   await expect(page.getByTestId("form-error")).toHaveCount(0);
@@ -492,7 +492,7 @@ test.describe("the brand, the description, the parameters of a product and the c
     await page.unroute(PRODUCT_API(id));
     await FIELDS[0]!.control(page).fill("Koniec");
     await page.getByTestId("save").click();
-    await expect(toasts(page).getByText("Produkt zapisany.")).toBeVisible();
+    await expect(toasts(page).getByText("Produkt zapisany.", { exact: true })).toBeVisible();
     await expect(page.getByTestId("form-error")).toHaveCount(0);
   });
 
