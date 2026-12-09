@@ -1,17 +1,16 @@
 # Runbook: od pustego serwera do działającego środowiska
 
-Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merge'u epiku DEPLOY. Każdy krok ma znacznik:
+Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`). Każdy krok ma znacznik:
 
-- **agent** – wykonuje go Claude Code celem Makefile albo zmianą w repo (PR), gdy użytkownik zlecił uruchomienie środowiska;
-- **zgoda użytkownika** – agent opisuje, co zrobi, pyta w rozmowie i czeka na odpowiedź; dopiero potem uruchamia (firewall,
-  operacje kasujące dane, zakładanie kont);
-- **użytkownik** – robi to użytkownik sam (zakupy, konta zewnętrzne, wartości sekretów, Cloudflare, ruleset, środowiska `production` i `sentry`, deploy key,
-  backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
+- **agent** – wykonuje go Claude Code celem Makefile, `kubectl`/`ssh`/`helm` albo zmianą w repo (PR);
+- **zgoda użytkownika** – agent opisuje, co zrobi, pyta w rozmowie i czeka na odpowiedź (firewall, operacje kasujące dane,
+  zakładanie kont);
+- **użytkownik** – robi to użytkownik sam (zakupy, konta zewnętrzne, wartości sekretów, Cloudflare, ruleset, środowiska
+  `production` i `sentry`, deploy key, backup VPS-a); agent tego nie wykonuje.
 
-Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `otp-reset`, `test-accounts`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
-`helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
-`SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
+Cele Makefile: komentarze w `Makefile`, zasady w `infra/k8s/CLAUDE.md`, „Serwer”. Opcje `ssh` (klucz, port): `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
+`kubectl` łączy się z klastrem przez standardowy `KUBECONFIG` (domyślnie `~/.kube/config`): kopia
+`/etc/rancher/k3s/k3s.yaml` z serwera przez `ssh`, z adresem serwera w polu `server`, albo `ssh <user>@<adres> 'sudo k3s kubectl …'`.
 
 Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.md`, uzasadnienie: `docs/adr/k3s-argo-cd.md`.
 
@@ -20,24 +19,21 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, OVH) i domenę; domena jest w Cloudflare
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu OVH, łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
-   odcisk (bootstrap odmawia nieznanego klucza hosta, bo przez SSH przesyła m.in. kopię klucza Sealed Secrets). Użytkownik
-   serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
+   odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
 3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
-   **użytkownik**. Wdrożenie (`deploy.yml`) startuje tylko na żądanie (sekcja 7), nie po merge'u. Po
-   merge'u **zgoda użytkownika** i `gh workflow run deploy.yml --ref main`; na tym etapie workflow
-   buduje i testuje obrazy, a job `deploy` działa w środowisku `production` (1.3); bez sekretu `DEPLOY_KEY`
-   tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
+   **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
+   `production` (1.3), a bez sekretu `DEPLOY_KEY` tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
 
 ## 1. GitHub: obrazy, ruleset, środowiska `production` i `sentry`, deploy key
 
-Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza częścią kroku 6 oznaczoną inaczej.
+Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
-1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`, sekcja 7) pakiety `shop/api`, `shop/store`, `shop/admin`,
-   `shop/elasticsearch` i `shop/profiler` (diagnostyczne `api-profiler`; obraz bez sekretów, jak `shop/api`) ustaw na **publiczne** (Packages → pakiet → Package settings → Change visibility), żeby k3s
-   pobierało je bez `imagePullSecret`. Nie włączaj żadnej retencji ani czyszczenia wersji pakietów: obrazy z digestami, do
-   których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji (workflow też niczego nie usuwa).
-2. Rulesety (każdy plik osobno; oba obejmują `deploy` i `deploy-images`):
+1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu pakiety `shop/api`, `shop/store`, `shop/admin`,
+   `shop/elasticsearch` (i `shop/profiler`, jeśli powstał) ustaw na **publiczne** (Packages → pakiet → Package settings →
+   Change visibility), żeby k3s pobierało je bez `imagePullSecret`. Nie włączaj retencji ani czyszczenia wersji pakietów:
+   obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji.
+2. Rulesety (każdy plik osobno; oba obejmują `deploy-images`):
 
    ```sh
    gh api repos/piotrp321/shop/rulesets -X POST --input tools/rulesets/deploy.json
@@ -46,14 +42,11 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
 3. Środowisko `production` i deploy key z prawem zapisu. Job `deploy` workflowu (jedyny, który używa `DEPLOY_KEY`) działa
    w środowisku `production`, a każdy sekret Actions poza `GITHUB_TOKEN` leży wyłącznie w środowisku, które przyjmuje tylko
-   gałąź `main` (workflow z gałęzi zadania nie dostaje wtedy sekretu). Środowisko trzeba skonfigurować
-   **przed pierwszym przebiegiem** workflowu z `environment: production`: GitHub zakłada brakujące środowisko sam i bez żadnych
-   zabezpieczeń. Settings → Environments → New environment `production`:
-   - **Required reviewers**: brak. Tryb nocny wdraża bez użytkownika (`docs/features/night-mode/spec.md`); kiedy wdrażać,
-     pilnuje zasada w `CLAUDE.md`, nie GitHub (`docs/adr/agent-security.md`).
+   gałąź `main`. Środowisko trzeba skonfigurować **przed pierwszym przebiegiem** workflowu: GitHub zakłada brakujące
+   środowisko sam i bez zabezpieczeń. Settings → Environments → New environment `production`:
+   - **Required reviewers**: brak.
    - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
-   - **Environment secrets**: `DEPLOY_KEY` (poniżej). Sekret repozytorium o tej nazwie nie może istnieć: sekrety repozytorium
-     są widoczne w każdym workflowu, także z gałęzi zadania.
+   - **Environment secrets**: `DEPLOY_KEY` (poniżej). Sekret repozytorium o tej nazwie nie może istnieć.
 
    Repo ma mieć **tylko jeden** deploy key, bo aktor `DeployKey` obejmuje każdy:
 
@@ -65,33 +58,25 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    rm -f /tmp/shop-deploy-key /tmp/shop-deploy-key.pub
    ```
 
-   Sekret repozytorium `DEPLOY_KEY` założony wcześniej (zanim workflow dostał środowisko) **użytkownik** usuwa po merge'u końcowego
-   PR epiku AGENT-SECURITY: `gh secret delete DEPLOY_KEY`. Wartości sekretu GitHub nie zwraca, więc klucz do środowiska bierze
-   z menedżera haseł albo generuje nowy (stary deploy key wtedy usuwa: `gh repo deploy-key delete <id>`).
-
-   Środowisko `sentry` (sekret `SENTRY_AUTH_TOKEN` map źródeł, sekcja 10, krok 4): **użytkownik** zakłada je przed pierwszym
-   wdrożeniem z workflowem, który ma `environment: sentry` w jobie `images`. Settings → Environments → New environment
-   `sentry`, **bez** Required reviewers (job `images` ma działać bez zatwierdzenia), **Deployment branches and tags** → Selected
-   branches and tags → reguła `main`. Brakujące środowisko GitHub zakłada sam i bez zabezpieczeń, więc kolejność ma znaczenie.
-   Sekret repozytorium `SENTRY_AUTH_TOKEN`, jeśli istnieje, **użytkownik** usuwa po merge'u końcowego PR epiku AGENT-SECURITY:
-   `gh secret delete SENTRY_AUTH_TOKEN` (wartości GitHub nie zwraca, więc token bierze z menedżera haseł albo tworzy nowy w
-   Sentry). Kolejny sekret Actions dostaje środowisko tylko dla `main` (bez zatwierdzenia, jeśli ma działać bez niego) i trafia
-   do listy `MAIN_ONLY_ENVIRONMENTS` w `infra/k8s/tests/test_deploy_workflow.py` razem z opisem tutaj; test czyta pliki
-   workflowów, ale ustawień środowisk w GitHubie nie widzi, więc te kroki **użytkownik** sprawdza sam.
+   Środowisko `sentry` (sekret `SENTRY_AUTH_TOKEN` map źródeł, sekcja 10, krok 4): Settings → Environments → New environment
+   `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main`;
+   zakładane przed pierwszym wdrożeniem. Kolejny sekret Actions dostaje środowisko tylko dla `main` i trafia do listy
+   `MAIN_ONLY_ENVIRONMENTS` w `infra/k8s/tests/test_deploy_workflow.py` razem z opisem tutaj; ustawień środowisk w GitHubie
+   test nie widzi, więc te kroki użytkownik sprawdza sam.
 
 4. **zgoda użytkownika** – uruchom wdrożenie ponownie: `gh workflow run deploy.yml --ref main` (obrazy z tagiem tego
-   samego commita zostają, nie są przebudowywane). Krok `Publish deploy and deploy-images` tworzy gałęzie `deploy` i `deploy-images`.
-5. Próby rulesetów, osobno dla `deploy` i dla `deploy-images` (zapisz wyniki w komentarzu do zgłoszenia #175):
+   samego commita zostają). Krok publikacji tworzy gałąź `deploy-images`.
+5. Próby rulesetów dla `deploy-images`:
 
    | Próba | Oczekiwany wynik |
    |---|---|
-   | push zwykłym poświadczeniem użytkownika, np. `git push origin origin/main:refs/heads/deploy` (dla `deploy-images` ten sam commit na `refs/heads/deploy-images`) | odrzucony („Repository rule violations”) |
-   | usunięcie: `git push origin :refs/heads/deploy` (i `:refs/heads/deploy-images`) | odrzucone |
-   | force push starszego commita: `git push --force origin origin/main~1:refs/heads/deploy` (i `deploy-images`) | odrzucony |
-   | push deploy keyem | przyjęty: to udany krok `Publish deploy and deploy-images` ze zwykłego runu; ręcznie na `deploy-images` nie pushujemy (snapshot tworzy tylko workflow) |
+   | push zwykłym poświadczeniem użytkownika, np. `git push origin origin/main:refs/heads/deploy-images` | odrzucony („Repository rule violations”) |
+   | usunięcie: `git push origin :refs/heads/deploy-images` | odrzucone |
+   | force push starszego commita: `git push --force origin origin/main~1:refs/heads/deploy-images` | odrzucony |
+   | push deploy keyem | przyjęty: to udany krok publikacji ze zwykłego runu; ręcznie nie pushujemy |
 6. Rulesety merge'a `main-merge` i `develop-merge`: użytkownik merguje PR do `main` albo `develop` z pominięciem
    wymaganych checków na stronie PR (`docs/features/agent-security/spec.md`, R8). Ruleset zakłada i zmienia zawsze
-   **użytkownik** (agent rulesetów nie zmienia), po merge'u zmiany pliku do gałęzi, której dotyczy:
+   **użytkownik**, po merge'u zmiany pliku do gałęzi, której dotyczy:
 
    ```sh
    for name in main-merge develop-merge; do
@@ -102,17 +87,15 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    ```
 
    Bez terminala: Settings → Rules → Rulesets → `develop-merge` (albo `main-merge`) → **Bypass list** → Add bypass →
-   rola **Repository admin** (zakładka Roles) w trybie **For pull requests only** → Save changes.
-
-   Oczekiwane: jeden aktor `RepositoryRole` 5 (admin) w trybie `pull_request` i `current_user_can_bypass` równe
-   `pull_requests_only`. Na stronie PR z niezielonymi checkami pojawia się wtedy „Merge without waiting for requirements
-   to be met”. Agent tej opcji nie używa (`CLAUDE.md`).
+   rola **Repository admin** w trybie **For pull requests only** → Save changes. Oczekiwane: jeden aktor `RepositoryRole`
+   5 (admin) w trybie `pull_request` i `current_user_can_bypass` równe `pull_requests_only`. Agent tej opcji nie używa
+   (`CLAUDE.md`).
 
 ## 2. Serwer: bootstrap
 
 1. **zgoda użytkownika** – agent opisuje, co zrobi na serwerze: zainstaluje pakiety (`ufw`, `unattended-upgrades`), ustawi
    `vm.max_map_count`, **włączy firewall `ufw`** (otwarte tylko SSH i API k3s `6443`; porty 80/443 chroni Cloudflare i
-   `ipAllowList`), zainstaluje k3s w przypiętej wersji, Argo CD i kontroler Sealed Secrets oraz aplikację `root`. Uwaga: firewall
+   `ipAllowList`), zainstaluje k3s w przypiętej wersji, Argo CD i kontroler Sealed Secrets oraz aplikację `root`. Firewall
    może odciąć SSH, jeśli sshd nie działa na porcie, na którym jest sesja (skrypt otwiera port bieżącej sesji).
 2. **użytkownik** – jeśli odtwarza środowisko z istniejącym kluczem Sealed Secrets, ma kopię klucza (plik YAML, zob. 4.).
 3. **agent** (po zgodzie):
@@ -121,62 +104,42 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    make -C infra/k8s bootstrap HOST=<user>@<adres> [SEALED_KEY_FILE=<kopia klucza>]
    ```
 
-   Idempotentny: można go uruchomić ponownie. Bez roota (i bez `sudo -n`) albo na innym systemie niż Ubuntu 26.04
-   kończy się błędem przed zmianami. Zapisuje certyfikat kontrolera do `infra/k8s/environments/prod/sealed-secrets.pem`,
-   gdy repo go nie ma. Gdy repo ma certyfikat, serwer porównuje go z certyfikatem kontrolera **przed** zastosowaniem aplikacji
-   `root`: inny certyfikat to błąd (root nie jest zastosowany, nic nie jest nadpisywane: użyj kopii klucza albo zaszyfruj
-   sekrety od nowa, zob. „Utrata klucza”). Kontroler nie rotuje klucza (`keyrenewperiod: "0"` w aplikacji `sealed-secrets`),
-   więc certyfikat w repo i jedna kopia klucza zostają aktualne. Aplikacja `root` czeka na gałąź `deploy-images` (krok 1.4).
-   Zmiana adresu serwera (`tls-san`) przy tej samej wersji k3s restartuje k3s.
+   Idempotentny. Bez roota (i bez `sudo -n`) albo na innym systemie niż Ubuntu 26.04 kończy się błędem przed zmianami.
+   Zapisuje certyfikat kontrolera do `infra/k8s/environments/prod/sealed-secrets.pem`, gdy repo go nie ma. Gdy repo ma
+   certyfikat, serwer porównuje go z certyfikatem kontrolera **przed** zastosowaniem aplikacji `root`: inny certyfikat to
+   błąd (użyj kopii klucza albo zaszyfruj sekrety od nowa, zob. „Utrata klucza”). Kontroler nie rotuje klucza. Aplikacja
+   `root` czeka na gałąź `deploy-images` (krok 1.4). Zmiana adresu serwera (`tls-san`) przy tej samej wersji k3s
+   restartuje k3s.
 
    AppArmor na Ubuntu 26.04: profil `cri-containerd.apparmor.d` blokuje sygnały między procesami uruchomionymi przez
-   exec (otwarty błąd containerd/containerd#12886). Spodziewane są wpisy `apparmor="DENIED"` z `cri-containerd`
-   (zwykle `signal`) w `sudo dmesg` przy exec probe usług i przy `kubectl exec` (`create-admin`); same
-   wpisy to szum. Sprawdzenie jest w sekcji 6. Gdy sonda podu faktycznie zawodzi (pod `NotReady` albo restartuje się,
-   a `kubectl describe` pokazuje nieudaną sondę) albo `create-admin` kończy się błędem z takimi
+   exec (containerd/containerd#12886). Wpisy `apparmor="DENIED"` z `cri-containerd` (zwykle `signal`) w `sudo dmesg` to
+   szum. Gdy sonda podu faktycznie zawodzi (pod `NotReady`, restarty) albo `create-admin` kończy się błędem z takimi
    wpisami, obejściem jest `securityContext.appArmorProfile: { type: Unconfined }` dla kontenera tej usługi w chartcie
-   (zmiana przez PR, razem z testem `AppArmorTest` w `infra/k8s/tests/test_workloads.py`, który dziś wymaga profilu
-   domyślnego dla każdego kontenera). Sonda RabbitMQ to `tcpSocket`, więc nie wykonuje procesów w kontenerze.
+   (PR, razem z testem `AppArmorTest` w `infra/k8s/tests/test_workloads.py`).
 4. **użytkownik** – robi kopię klucza prywatnego kontrolera Sealed Secrets i trzyma ją poza repo i poza serwerem
-   (menedżer haseł). Jest jedyną rzeczą, której nie da się odtworzyć z repo. Plik (`kind: List` z Secretami) jest podawany
-   bootstrapowi jako `SEALED_KEY_FILE`:
+   (menedżer haseł). To jedyna rzecz, której nie da się odtworzyć z repo:
 
    ```sh
    ssh <user>@<adres> 'sudo k3s kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml' > sealed-secrets-key-backup.yaml
    ```
 
 5. **agent** – commituje certyfikat (jest publiczny) w PR do `main`; merge robi **użytkownik**.
-6. **agent** – `kubeconfig` pobiera kubeconfig klastra (dane administratora klastra, nie trafia do repo) do katalogu, z
-   którego korzystają `rerun`, `create-admin`, `otp-reset`, `test-accounts`, `generate`, `open`, `close` i `reindex` (`KUBE_DIR`). Katalog powstaje na jedną operację i znika
-   po niej:
-
-   ```sh
-   KUBE_DIR="$(mktemp -d)"                      # katalog udostępniony Dockerowi (cele montują go w kontenerze)
-   make -C infra/k8s kubeconfig HOST=<user>@<adres> KUBE_DIR="$KUBE_DIR"
-   # tu cel z KUBE_DIR: rerun, create-admin, otp-reset, test-accounts, generate, open, close albo reindex
-   rm -rf "$KUBE_DIR"
-   ```
-
-   - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym, bo
-     kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go od nowa.
-   - Słowo `tak` w `create-admin`, `otp-reset`, `test-accounts ROTATE=1`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+6. **agent** – kubeconfig: jak na początku dokumentu (standardowy `KUBECONFIG`); cele `create-admin`, `otp-reset`,
+   `test-accounts`, `generate`, `open`, `close` i `reindex` używają go bez dodatkowych zmiennych.
 
 ## 3. Sekrety
 
 Wymaga certyfikatu w repo (2.5).
 
 1. **agent** – `make -C infra/k8s seal-secrets WHAT=shop`: klucze z `infra/scripts/init-env.sh` z losowymi wartościami do
-   `infra/k8s/environments/prod/secrets/shop-secrets.yaml`. Istniejących kluczy nie zmienia (wartości są już w bazach). Hasło
-   roli `exporter` (`EXPORTER_DB_PASSWORD`) pieczętuje też w `shop-exporter.yaml` (DSN dla eksportera Postgresa w Alloy, który
-   nie czyta `shop-secrets`): oba pliki powstają z jednej losowej wartości w jednym przebiegu. Zapieczętowanego hasła nie da się
-   odczytać, więc `shop-secrets.yaml` z tym kluczem bez `shop-exporter.yaml` zatrzymuje skrypt; wtedy usuwa się z niego wiersz
-   `EXPORTER_DB_PASSWORD` i uruchamia go jeszcze raz (migracja ustawia rolę na nowe hasło; baza ma je z `shop-secrets`).
+   `infra/k8s/environments/prod/secrets/shop-secrets.yaml`. Istniejących kluczy nie zmienia. Hasło roli `exporter`
+   (`EXPORTER_DB_PASSWORD`) pieczętuje też w `shop-exporter.yaml` (DSN dla eksportera Postgresa w Alloy): oba pliki powstają
+   z jednej losowej wartości w jednym przebiegu. Zapieczętowanego hasła nie da się odczytać, więc `shop-secrets.yaml`
+   z tym kluczem bez `shop-exporter.yaml` zatrzymuje skrypt; wtedy usuwa się z niego wiersz `EXPORTER_DB_PASSWORD`
+   i uruchamia go jeszcze raz.
 2. **użytkownik** – w Brevo (SMTP & API) tworzy klucz SMTP; w Cloudflare (SSL/TLS → Origin Server) wystawia certyfikat Origin CA
-   dla `<domena>` i `*.<domena>` (PEM certyfikatu i klucza). W Grafana Cloud zakłada
-   stos i token dla Alloy (9.).
+   dla `<domena>` i `*.<domena>` (PEM certyfikatu i klucza). W Grafana Cloud zakłada stos i token dla Alloy (9.).
 3. **agent** – wpisuje adresy i identyfikatory instancji Grafana Cloud w `argocd/apps/monitoring.yaml` (PR; 9.).
-   Wcześniej trzeba przynajmniej raz uruchomić `bootstrap` z wersją `argocd/install/argocd.yaml`, która ma customizację zdrowia
-   PVC (inaczej synchronizacja `shop` czeka bez końca na PVC wiązany dopiero przez pierwszy pod, który jest `Pending`).
 4. **użytkownik** – wpisuje wartości w terminalu (bez echa, nigdy w argumentach, zmiennych ani rozmowie z agentem):
 
    ```sh
@@ -184,9 +147,9 @@ Wymaga certyfikatu w repo (2.5).
    ```
 
    Login i klucz SMTP Brevo, certyfikat i klucz Origin CA wklejone w całości (do wiersza `END`), na końcu token Grafana Cloud.
-   Plik już istniejący nie jest ponownie pytany ani zmieniany. Błąd (pusta wartość, zły PEM, nieudany `kubeseal`) niczego nie zapisuje.
-5. **agent** – PR z plikami z `environments/prod/secrets/` (są zaszyfrowane, bezpieczne do commitu); `make -C infra/k8s check`
-   wymaga od tego momentu zaszyfrowanej wartości dla każdego klucza `init-env.sh`. Merge robi **użytkownik**.
+   Plik już istniejący nie jest ponownie pytany ani zmieniany. Błąd niczego nie zapisuje.
+5. **agent** – PR z plikami z `environments/prod/secrets/` (są zaszyfrowane); `make -C infra/k8s check` wymaga od tego
+   momentu zaszyfrowanej wartości dla każdego klucza `init-env.sh`. Merge robi **użytkownik**.
 
 Nowy sekret w przyszłości: klucz w `infra/scripts/init-env.sh`, szablon sekretu chartu i `make -C infra/k8s seal-secrets WHAT=shop`
 w tym samym PR.
@@ -200,48 +163,41 @@ Wszystko **użytkownik**.
    pod podpisanymi adresami, `docs/features/csv-transfer/spec.md`, S1, S4).
 2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
    uprawnionych adresów e-mail i, nad nią, polityką Bypass dla Everyone. Polityka Bypass jest flagą: jest = Access
-   wyłączony (domyślnie), usunięta = Access działa według listy; aplikacji i listy się nie usuwa. Logowanie do panelu
-   (realm `backoffice`) działa tak samo w obu stanach. `auth.<domena>` zostaje bez Access
-   (panel wymienia kod na token zapytaniem z innego originu); realm `backoffice` chronią hasło, TOTP i blokada brute force.
+   wyłączony (domyślnie), usunięta = Access działa według listy; aplikacji i listy się nie usuwa. `auth.<domena>` zostaje
+   bez Access (panel wymienia kod na token zapytaniem z innego originu); realm `backoffice` chronią hasło, TOTP i blokada
+   brute force.
 3. Brevo: domena nadawcy dodana i zweryfikowana; rekordy SPF i DKIM (z panelu Brevo) oraz DMARC w Cloudflare, np.
    `_dmarc` TXT `v=DMARC1; p=quarantine; rua=mailto:<adres użytkownika>`.
 4. Zakresy Cloudflare w `ipAllowList`: **agent** sprawdza je co jakiś czas `make -C infra/k8s cloudflare-ips CHECK=1`; gdy lista
    się zmieniła, `make -C infra/k8s cloudflare-ips` przepisuje ją w `environments/prod/values.yaml` (PR, merge: **użytkownik**).
-   Nieaktualna lista odcina nowe adresy Cloudflare (błąd 403 dla części ruchu).
-5. Konta klientów (`customerAccounts: true`, CUSTOMER-ACCOUNT #776): przed wdrożeniem, które je włącza, reguła
-   rate limiting w Cloudflare (Security → WAF → Rate limiting rules) ogranicza próby logowania, rejestracji i resetu
-   hasła w realmie `shop` (SA-09):
+   Nieaktualna lista odcina nowe adresy Cloudflare (403 dla części ruchu).
+5. Konta klientów (`customerAccounts: true`): przed wdrożeniem, które je włącza, reguła rate limiting w Cloudflare
+   (Security → WAF → Rate limiting rules) ogranicza próby logowania, rejestracji i resetu hasła w realmie `shop` (SA-09):
    - nazwa `keycloak-shop-auth`;
    - wyrażenie `(http.host eq "auth.<domena>" and starts_with(http.request.uri.path, "/realms/shop/login-actions/") and http.request.method eq "POST")`;
-   - 5 żądań na 10 s na adres IP, akcja Block na 10 s (plan Free: jedyny okres i czas blokady, jedyna dostępna reguła
-     rate limiting).
-
-   Na `worf.pl` reguła działa od 2026-12-06.
+   - 5 żądań na 10 s na adres IP, akcja Block na 10 s (plan Free: jedyny okres i czas blokady).
 
 ## 5. Pierwsze wdrożenie
 
-1. **zgoda użytkownika** – po merge'ach z 2.5 i 3.5 agent uruchamia wdrożenie (`gh workflow run deploy.yml --ref main`, sekcja 7).
-   Workflow publikuje snapshot `deploy-images`, a Argo CD synchronizuje `root`, `sealed-secrets`,
-   `secrets` i `shop` (fale: kontroler, sekrety, sklep). Pierwsza synchronizacja na pustym klastrze trwa kilkanaście minut
+1. Po merge'ach z 2.5 i 3.5 wdrożenie startuje z merge'em do `main` (albo `gh workflow run deploy.yml --ref main`,
+   sekcja 7). Workflow publikuje snapshot `deploy-images`, a Argo CD synchronizuje `root`, `sealed-secrets`, `secrets`
+   i `shop` (fale: kontroler, sekrety, sklep). Pierwsza synchronizacja na pustym klastrze trwa kilkanaście minut
    (Elasticsearch, migracje, wczytanie danych demo).
 2. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced`/`Healthy`, pody `Running`, Joby `Complete`.
-   Nieudany Job wersji: log (`status`), poprawka w repo (nowa rewizja) albo `make -C infra/k8s rerun JOB=<nazwa>`.
-   `rerun` służy tylko Jobom wersji (`<job>-<hash>`). Job
-   `initialize` z błędem „mixed state” (przerwane wczytanie): **zgoda użytkownika**, potem
-   `make -C infra/k8s generate PROFILE=seed KUBE_DIR=<katalog>` (kasuje dane sklepu i wczytuje seed od nowa; wymaga słowa `tak`; `KUBE_DIR` jak w 2.6, opis w sekcji 11).
-   Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2, krok 3), poprawka przez PR; po niej
-   zwykle trzeba przerwać zawieszoną synchronizację i usunąć stary pod (sekcja 7, dwa ostatnie punkty).
+   Nieudany Job wersji: log (`status`), poprawka w repo (nowa rewizja) albo usunięcie Joba
+   (`kubectl -n shop delete job <nazwa>`) i synchronizacja aplikacji `shop` w Argo CD. Job `initialize` z błędem „mixed
+   state” (przerwane wczytanie): **zgoda użytkownika**, potem `make -C infra/k8s generate PROFILE=seed` (kasuje dane sklepu
+   i wczytuje seed od nowa; sekcja 11). Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2,
+   krok 3), poprawka przez PR; po niej zwykle trzeba przerwać zawieszoną synchronizację i usunąć stary pod (sekcja 7).
 3. **zgoda użytkownika** – pierwszy administrator panelu (Keycloak, realm `backoffice`):
 
    ```sh
-   make -C infra/k8s create-admin LOGIN=<login> EMAIL=<e-mail> KUBE_DIR=<katalog z kubeconfigiem>
+   make -C infra/k8s create-admin LOGIN=<login> EMAIL=<e-mail>
    ```
 
-   Wypisuje, co zrobi, i działa dopiero po słowie `tak`. Zakłada użytkownika z rolą `admin` bez hasła i wysyła mu e-mail
-   (Brevo) z akcją „ustaw hasło” (link ważny 12 h). Hasło ustawia **użytkownik** w
-   przeglądarce.
-4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. To dodatkowa kopia całego serwera; klaster sam
-   kopii nie robi (dane demo odtwarza `generate`), a repo nie zna stanu backupu OVH.
+   Zakłada użytkownika z rolą `admin` bez hasła i wysyła mu e-mail (Brevo) z akcją „ustaw hasło” (link ważny 12 h). Hasło
+   ustawia **użytkownik** w przeglądarce.
+4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. Klaster sam kopii nie robi (dane demo odtwarza `generate`).
 5. **zgoda użytkownika** – weryfikacja originu (`docs/features/hardening/spec.md`, „Weryfikacja originu na serwerze”):
    limity API liczą się po `CF-Connecting-IP`, któremu można ufać tylko wtedy, gdy nic poza Cloudflare nie dociera do
    originu. Agent opisuje żądania i po zgodzie wysyła je z komputera spoza Cloudflare (`<IP>` – adres serwera):
@@ -252,8 +208,7 @@ Wszystko **użytkownik**.
      host="${url%%/*}"
      curl -sk -o /dev/null -w "$url %{http_code}\n" --resolve "$host:443:<IP>" "https://$url"
    done
-   # Przez Cloudflare z własnym CF-Connecting-IP: Cloudflare odrzuca takie żądanie sam (403, "error code: 1000",
-   # nagłówek server: cloudflare), więc podrobiony adres nie dociera do originu.
+   # Przez Cloudflare z własnym CF-Connecting-IP: Cloudflare odrzuca takie żądanie sam (403, "error code: 1000").
    curl -s -w "\n%{http_code}\n" -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: origin-check-spoof" \
      -H "CF-Connecting-IP: 203.0.113.1" -d '{}' "https://api.<domena>/api/v1/orders"
    # Bez podrabiania: limit złożenia zamówienia (10 na 15 min) liczy się na prawdziwy adres nadawcy, więc 11. żądanie
@@ -265,307 +220,189 @@ Wszystko **użytkownik**.
    ```
 
    Oczekiwane: pierwsza pętla tylko `403` albo `000`; żądanie z podrobionym nagłówkiem `403` z `error code: 1000`;
-   ostatnia pętla dziesięć razy `422`, potem `429`. Inny wynik (origin odpowiada z pominięciem Cloudflare, podrobiony
-   nagłówek dociera do API albo 11. żądanie przechodzi) to błąd do naprawy na publicznym demo
-   (`docs/features/hardening/spec.md`, D19). Wynik zapisz w zgłoszeniu naprawy. Po teście adres
-   nadawcy ma wyczerpany limit zamówień na 15 minut.
+   ostatnia pętla dziesięć razy `422`, potem `429`. Inny wynik to błąd do naprawy na publicznym demo
+   (`docs/features/hardening/spec.md`, D19). Po teście adres nadawcy ma wyczerpany limit zamówień na 15 minut.
 
 ## 6. Sprawdzenia po uruchomieniu
-
-Zapisz wyniki w komentarzu do zgłoszenia #175.
 
 | Sprawdzenie | Kto | Oczekiwany wynik |
 |---|---|---|
 | Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
 | `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
-| `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access (adres z listy) |
+| `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
 | Próby rulesetów (1.5) | użytkownik | zgodnie z tabelą |
 | `make -C infra/k8s status HOST=…` | agent | wszystko `Synced`, `Healthy`, Joby `Complete` |
-| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | osiem reguł zarządzanych przez Grafanę w folderze `agent/shop/…`, alert z reguły dochodzi e-mailem |
+| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | cztery reguły zarządzane przez Grafanę w folderze `agent/shop/…`, alert z reguły dochodzi e-mailem |
 | Grafana Cloud (9.) | agent | metryki klastra i logi `namespace="shop"` są, logów `mailpit` nie ma, przegląd próbki logów bez sekretów i danych klientów |
 | Sentry (10.): po wpisaniu DSN-ów i wdrożeniu | użytkownik | zdarzenia i trace'y w projektach `api`, `store` i `admin` z wersją (rewizja obrazu) i środowiskiem `demo`; przegląd próbki zdarzeń bez danych osobowych |
 | AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); cel kończy się sukcesem, a pody nie restartują się przez sondy |
 
 ## 7. Eksploatacja
 
-- **Nowa wersja**: merge PR do `main` niczego nie wdraża. Wdrożenie startuje tylko na żądanie: **zgoda użytkownika** albo tryb
-  nocny (`docs/features/night-mode/spec.md`), potem
-  `gh workflow run deploy.yml --ref main` (obrazy, smoke test i `make -C infra/k8s check`, publikacja snapshotu; postęp: `gh run list --workflow deploy.yml`,
-  `gh run watch`), a Argo CD synchronizuje klaster. Przebieg zaczyna od joba `ci-verified`: commit `main` bez potwierdzenia
-  pełnego CI kończy go błędem przed budową obrazów; wtedy najpierw `gh workflow run ci.yml --ref main`, a po zielonym wyniku ponownie wdrożenie. Job `deploy` działa w środowisku `production` bez zatwierdzenia.
-  Wdraża się bieżący commit `main`; trwający przebieg zajmuje grupę `concurrency` dla `main`, więc nowsze przebiegi czekają
-  za nim (najwyżej jeden, najnowszy: trzecie uruchomienie zastępuje drugie). Błąd renderu albo migracji zatrzymuje wdrożenie, a poprzednia wersja działa dalej
-  (aplikacja `Degraded`). Uruchomienie na innej gałęzi (`--ref <gałąź>`) to tylko próba: smoke test, nic nie jest
-  wypychane i `deploy` się nie przesuwa.
-- **Cofnięcie wersji**: revert na `main` i nowe uruchomienie wdrożenia. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`);
-  cofnięcie wersji po zmianie niezgodnej to synchronizacja `shop` ze starszym snapshotem `deploy-images` (jak niżej) i ponowne wczytanie danych
-  (`generate`, **zgoda użytkownika**: `PROFILE=seed` albo profil wdrożonych wartości, sekcja 11). Awaryjnie **użytkownik** wyłącza w Argo CD
-  automatyczną synchronizację aplikacji `root`, a potem aplikacji `shop` (kolejność ma znaczenie: `root` z `selfHeal`
-  przywraca z gita `syncPolicy` aplikacji `shop`, a Argo CD nie synchronizuje do innej rewizji aplikacji z automatyczną
-  synchronizacją) i synchronizuje `shop` z poprzednim snapshotem `deploy-images` (jego obrazy są w GHCR). Potem robi revert
-  na `main`, uruchamia wdrożenie (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`), a po opublikowaniu
-  nowego snapshotu włącza automatyczną synchronizację `root` (z `prune` i `selfHeal`, jak w
-  `argocd/root.yaml`): `root` przywraca z gita automatyczną synchronizację `shop`, która wdraża nowy snapshot.
-- **Mapa strony** (`/sitemap.xml`, `/sitemaps/listing.xml`, `/sitemaps/products/<klucz>.xml`): to pliki XML (gzip) w bucketcie `sitemaps` Garage'a,
-  zapisane pod kluczami równymi ścieżkom publicznych adresów. Serwuje je Varnish z końcówki WWW Garage'a (`garage:3902`, nagłówek `Host: sitemaps`,
-  cache 1 godzina, tag xkey `sitemap`) za Traefikiem (osobne Ingressy `store-sitemap` i `store-sitemap-index` na hoście sklepu), bez PHP i bez Next.js.
-  Pliki zapisuje komenda `catalog:sitemap:generate` i na końcu czyści w Varnishu tag `sitemap`: co godzinę CronJob `sitemap-generate` (minuta 20,
-  `concurrencyPolicy: Forbid`) oraz na końcu `bin/seed-demo` i `bin/generate-demo`. Nieudany Job (log przez `make -C infra/k8s status`) zostawia
-  poprzednie pliki, które dalej są poprawne (klucze porcji to zakresy `id`), więc alertu nie ma; bez plików (nowy bucket) adresy odpowiadają 404 do
-  pierwszego przebiegu. Wygenerowanie na żądanie robi **użytkownik** (agent na serwerze używa tylko celów `infra/k8s/Makefile`, a takiego celu nie ma):
-  `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job sitemap-generate-reczne --from=cronjob/sitemap-generate'`.
-- **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex
-  KUBE_DIR=<katalog z kubeconfigiem>`. Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma
-  więcej niż jeden shard (np. zbudowany przed modelem z jednym shardem; `setup` w Jobie `migrate` ostrzega o nim) i gdy indeks
-  rozjechał się z bazą. Nowy indeks zawsze ma jeden shard (stała w kodzie API, bez wartości w chartcie). Zmiana `elasticsearch.refreshInterval` przebudowy nie wymaga:
-  stosuje ją `catalog:search-index:setup` w Jobie `migrate` wdrożenia. Cel wypisuje indeks aliasu `products` (z jego shardami) i jeden shard nowego,
-  sprawdza, że Deployment `worker-indexing` ma gotową replikę (bez niej paczki czekałyby w kolejce: odmowa bez zmian), pyta o `tak`,
-  uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`: Job startuje przebieg i czeka
-  na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`; Job skaluje je na początku do
-  `workers.indexing.rebuildReplicas` i po końcu albo błędzie z powrotem do `workers.indexing.replicas`; w trakcie liczbę zmienia,
-  za zgodą użytkownika, `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<n>`, najwyżej do
-  `workers.indexing.maxReplicas`; po utracie węzła w trakcie przebudowy tym samym celem przywraca się `workers.indexing.replicas`)
-  i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
-  pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
-  z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Nie wdrażaj
-  w trakcie przebudowy przy `rebuildReplicas` równym `maxReplicas` (prod): budżet węzła nie mieści wtedy Jobów i dodatkowych podów
-  wersji. Koniec Joba ustawia repliki na `workers.indexing.replicas` z chwili wdrożenia chartu, także gdy zmieniono je w trakcie
-  (`indexing-scale`), a cel po końcu Joba sprawdza, że wróciły; inaczej kończy się błędem z poleceniem `indexing-scale`. Wdrożenie zgodne (ta sama definicja
-  indeksu i wersja formatu dokumentu) w trakcie przebudowy przechodzi (`catalog:search-index:setup` Joba `migrate` nic wtedy
-  nie zmienia), a przebieg trwa na nowych podach `worker-indexing`. Wdrożenie zmieniające definicję indeksu albo format
-  dokumentu w trakcie przebudowy odmawia: Job `migrate` kończy się błędem („this deployment is incompatible with the
-  rebuild”), żaden pod nowej rewizji nie startuje, a stara wersja i przebieg działają dalej. Takie wdrożenie wymaga
-  najpierw końca przebiegu albo jego przerwania (`catalog:reindex:abort`, **zgoda użytkownika**), potem
-  `make -C infra/k8s rerun JOB=migrate-<hash>` i po wdrożeniu nowej przebudowy. Job `migrate` uruchamia migracje Doctrine przed
-  `setup`, więc przy tej odmowie schemat nowej wersji jest już w bazie, a stara wersja działa na nim do ponowienia Joba:
-  wdrożenie w trakcie przebudowy może mieć tylko migracje, które stara wersja aplikacji obsłuży (nowa tabela, kolumna
-  z wartością domyślną albo dopuszczająca `NULL`); migracja, która usuwa albo zmienia kolumnę, czeka na koniec przebiegu.
-  **Nie uruchamiaj `reindex` w trakcie wdrożenia** (od startu Joba `migrate` do gotowości wszystkich podów nowej rewizji):
-  przebieg założony w tym czasie mógłby napisać stary kod; nic tego nie blokuje poza tą zasadą. Restart Elasticsearcha
-  może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing changed”):
-  aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate` nie
-  są powodem odmowy) albo nieczytelny indeks. Porażka (kod 1, „FAILED”):
-  komunikat mówi, na którym indeksie jest alias (nieudany Job zostawia go na starym), log Joba jest w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie (nie `rerun`). Liczba
-  dokumentów w wyjściu celu to dokumenty Lucene (razem z zagnieżdżonymi wariantami), więcej niż produktów w logu Joba.
-  Job kończy się kodem 1, gdy alias zostaje na starym indeksie (także przy braku postępu przebiegu, np. gdy `worker-indexing` stanął w trakcie,
-  i przy aktywnym przebiegu innego procesu), i kodem 2, gdy stan aliasu jest nieznany (cel pokazuje wtedy, na którym indeksie alias jest).
-  Przerwanie trwającego przebiegu: **użytkownik** (agent nie ma na to celu), na serwerze
-  `sudo k3s kubectl -n shop exec deploy/worker-indexing -- php bin/console catalog:reindex:abort` (przebieg żywy wymaga `--force`);
-  alias zostaje na starym indeksie, a Job `reindex-*` kończy się błędem. Przebieg, który stoi w etapie finalizacji, bo jego
-  wiadomość zginęła (usunięta z `failed`): **użytkownik**, na serwerze
-  `sudo k3s kubectl -n shop exec deploy/worker-indexing -- php bin/console catalog:reindex:resume` (wysyła finalizację
-  ponownie od zapisanego etapu; idempotentne). Repliki `worker-indexing` konsumują kolejkę `indexing`
-  w RabbitMQ i transport `indexing_finalize` w Postgresie (finalizacja przebiegu jedną wiadomością, pierwsza w kolejności).
-  Przebudowa pod normalnym ruchem jest dozwolona: zmiana produktu, ceny albo stanu zapisana w trakcie budowy trafia też do
-  nowego indeksu (alias `products-rebuild`, `docs/features/search/spec.md`, „Zapisy w trakcie przebudowy”). Dodawanie
-  produktów w panelu jest w jej trakcie wstrzymane (409 `search-rebuild-running`, komunikat w formularzu, szkic zostaje),
-  bo nowy produkt wywróciłby weryfikację liczby dokumentów.
+- **Nowa wersja**: każdy push do `main` uruchamia `deploy.yml` (ręcznie: `gh workflow run deploy.yml --ref main`;
+  postęp: `gh run list --workflow deploy.yml`, `gh run watch`). Job `images` buduje obrazy, job `deploy` (środowisko
+  `production`) sprawdza render, publikuje snapshot na `deploy-images` i czeka, aż `https://api.<domena>/health` poda
+  w polu `release` SHA commita, a sklep odpowie 200; Argo CD synchronizuje klaster. Przebiegi są szeregowane
+  (`concurrency: deploy`, żaden nie jest anulowany). Błąd renderu albo migracji zatrzymuje wdrożenie, a poprzednia wersja
+  działa dalej (aplikacja `Degraded`).
+- **Cofnięcie wersji**: revert na `main` (wdraża się samo) albo ponowne uruchomienie starszego przebiegu wdrożenia.
+  Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`); po zmianie niezgodnej trzeba
+  ponownie wczytać dane (`generate`, **zgoda użytkownika**, sekcja 11). Awaryjnie **użytkownik** synchronizuje w UI Argo CD
+  aplikację `shop` do starszej rewizji `deploy-images` (jej obrazy są w GHCR; bez `selfHeal` nie trzeba wyłączać `root`);
+  zmiana zostaje do następnego wdrożenia z `main`.
+- **Zmiana na klastrze** (np. `kubectl -n shop scale deployment worker-indexing --replicas=N`) zostaje do następnej
+  synchronizacji z gita, czyli do następnego wdrożenia (Argo CD nie ma `selfHeal`).
+- **Profilowanie**: standardowe wdrożenie nie buduje obrazu `profiler` ani nie renderuje `api-profiler`. Na czas
+  diagnozy: `gh workflow run deploy.yml --ref main -f profiler=true` (**zgoda użytkownika**), potem
+  `make -C infra/k8s profiler ON=1|0` i `profiler-forward`; `api-profiler` znika przy następnym wdrożeniu bez tej opcji.
+- **Mapa strony** (`/sitemap.xml`, `/sitemaps/listing.xml`, `/sitemaps/products/<klucz>.xml`): pliki XML (gzip) w bucketcie
+  `sitemaps` Garage'a, serwowane przez Varnish z końcówki WWW Garage'a (cache 1 godzina, tag xkey `sitemap`) za Traefikiem,
+  bez PHP i bez Next.js. Pliki zapisuje komenda `catalog:sitemap:generate`: co godzinę CronJob `sitemap-generate`
+  (`concurrencyPolicy: Forbid`) oraz na końcu `bin/seed-demo` i `bin/generate-demo`. Nieudany Job zostawia poprzednie
+  pliki, więc alertu nie ma; bez plików adresy odpowiadają 404 do pierwszego przebiegu. Na żądanie:
+  `kubectl -n shop create job sitemap-generate-reczne --from=cronjob/sitemap-generate`.
+- **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex`.
+  Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma więcej niż jeden shard (`setup` w Jobie `migrate`
+  ostrzega o nim) i gdy indeks rozjechał się z bazą. Zmiana `elasticsearch.refreshInterval` przebudowy nie wymaga
+  (stosuje ją `catalog:search-index:setup` w Jobie `migrate`). Cel sprawdza, że Deployment `worker-indexing` ma gotową
+  replikę, uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`; paczki
+  zapisują równolegle repliki `worker-indexing`; Job skaluje je na początku do `workers.indexing.rebuildReplicas`
+  i po końcu albo błędzie z powrotem do `workers.indexing.replicas`; w trakcie liczbę można zmienić
+  `kubectl -n shop scale deployment worker-indexing --replicas=N`, najwyżej `workers.indexing.maxReplicas`) i sprawdza
+  indeks po nim. Sklep działa w trakcie na starym indeksie. Tempo i kryterium: `docs/features/async-indexing/spec.md`, 12;
+  limit Joba to 12 h. Wdrożenie zgodne (ta sama definicja indeksu i wersja formatu dokumentu) w trakcie przebudowy
+  przechodzi, a niezgodne odmawia: Job `migrate` kończy się błędem („this deployment is incompatible with the rebuild”),
+  a stara wersja i przebieg działają dalej. Takie wdrożenie wymaga najpierw końca przebiegu albo jego przerwania
+  (`kubectl -n shop exec deploy/worker-indexing -- php bin/console catalog:reindex:abort`, **zgoda użytkownika**; przebieg
+  żywy wymaga `--force`), potem usunięcia nieudanego Joba `migrate-<hash>` i synchronizacji `shop`. Wdrożenie w trakcie
+  przebudowy może mieć tylko migracje, które stara wersja obsłuży (nowa tabela, kolumna z wartością domyślną albo
+  dopuszczająca `NULL`). **Nie uruchamiaj `reindex` w trakcie wdrożenia** (od startu Joba `migrate` do gotowości wszystkich
+  podów nowej rewizji). Restart Elasticsearcha może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing
+  changed”): aktywny Job w przestrzeni nazw (poczekaj; Joby CronJobów `order-expiry` i `sitemap-generate` nie są powodem
+  odmowy) albo nieczytelny indeks. Porażka (kod 1, „FAILED”): komunikat mówi, na którym indeksie jest alias, log Joba jest
+  w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie. Kod 2: stan aliasu nieznany. Przebieg
+  w etapie finalizacji, bo jego wiadomość zginęła: `kubectl -n shop exec deploy/worker-indexing -- php bin/console
+  catalog:reindex:resume`. Przebudowa pod normalnym ruchem jest dozwolona (`docs/features/search/spec.md`, „Zapisy w trakcie
+  przebudowy”); dodawanie produktów w panelu jest w jej trakcie wstrzymane (409 `search-rebuild-running`).
 - **Zmiana definicji indeksu wyszukiwarki** (okno serwisowe, **zgoda użytkownika** na każdy krok): wdrożenie wersji z nową
-  definicją (`catalog:search-index:setup` w Jobie `migrate` ostrzega o indeksie starej definicji i wdrożenie przechodzi),
-  potem przebudowa jak wyżej. Do przepięcia aliasu listing nie pokazuje poprawnych wyników ani faset, a zapisy
-  reindeksacji do starego indeksu są odrzucane i trafiają do `failed` (do nowego trafiają przez alias przebudowy); po
-  przebudowie `make -C infra/k8s failed-retry` i `make -C infra/k8s smoke`. Wycofanie: revert zmiany na `main`, wdrożenie
-  i ponowna przebudowa (ta sama procedura w drugą stronę).
+  definicją (`setup` w Jobie `migrate` ostrzega o indeksie starej definicji i wdrożenie przechodzi), potem przebudowa jak
+  wyżej. Do przepięcia aliasu listing nie pokazuje poprawnych wyników ani faset, a zapisy reindeksacji do starego indeksu
+  trafiają do `failed` (ponowienie po przebudowie, niżej). Wycofanie: revert na `main` i ponowna przebudowa.
+- **Wiadomości w `failed`**: ekran „Stan systemu” w panelu pokazuje, które kolejki stoją i ile wiadomości leży w `failed`.
+  Przegląd: `kubectl -n shop exec deploy/worker-scheduled -- bin/console messenger:failed:show`; po usunięciu przyczyny
+  (poprawka w kodzie idzie normalnym PR i wdrożeniem) ponowienie `messenger:failed:retry <id> --force`, usunięcie
+  `messenger:failed:remove <id>` (nie do cofnięcia; **zgoda użytkownika**). **Nigdy nie usuwa się wiadomości z webhookiem
+  płatności**: jej utrata zostawia opłacone zamówienie jako nieopłacone; takie wiadomości tylko się ponawia po naprawie
+  przyczyny. Ponowione wiadomości mają nowe ID, a przerwanie procesu może zostawić duplikat (obsługa jest idempotentna).
+  Stojąca kolejka bez wiadomości w `failed` to worker, który nie działa (`WorkloadNotReady`, log poda w Grafana Cloud).
+  - **Zator `worker-payments`**: webhook czekający dłużej niż okno webhooków (5 minut) przegrywa z anulowaniem
+    (`ExpireUnpaidOrder`, potem `order-expiry`), więc zamówienia po terminie są anulowane także wtedy, gdy webhook ich
+    opłacenia czeka w kolejce `payment_simulator`. Po przywróceniu workera **agent** sprawdza w logach `api` w Grafana Cloud
+    z okresu zatoru wpisy poziomu `error` „Payment webhook: the payment cannot pay its order and requires a manual refund.”
+    (pola `orderId`, `paymentId`, `reason`: `order_cancelled`, `paid_after_deadline` albo `duplicate`) i zgłasza
+    zamówienia użytkownikowi do zwrotu (rejestru zwrotów nie ma); sam zwrotów nie wykonuje.
 - **Argo CD i inne narzędzia** (bez publicznego adresu): `ssh -L 8080:localhost:8080 <user>@<adres> 'sudo k3s kubectl -n argocd
-  port-forward svc/argocd-server 8080:80'`, hasło w sekrecie `argocd-initial-admin-secret` (**użytkownik**).
+  port-forward svc/argocd-server 8080:80'`, hasło w sekrecie `argocd-initial-admin-secret`.
 - **Utrata klucza Sealed Secrets**: bez kopii (2.4) sekretów z repo nie da się odszyfrować. Nowy certyfikat: usuń
-  `environments/prod/sealed-secrets.pem` i pliki z `environments/prod/secrets/`, `bootstrap` bez kopii klucza (zapisze nowy
-  certyfikat), ponownie sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych
-  (`generate`, sekcja 11). Wymaga **zgody użytkownika**.
-- **Nieudany albo brakujący Job CronJoba sprawdzającego** (`MessagingUnhealthy`, `OrderExpiryFailed`, `OrderExpiryMissing`,
-  `RateLimitsOff`; punkt kontaktowy i wyciszanie: 9.): **agent** czyta logi nieudanego Joba w sekcji „logs of the failed jobs” wyniku `make -C infra/k8s status HOST=…`
-  (ostatnie 100 linii każdego kontenera każdego poda Joba, więc każdej próby, każda linia z nazwą poda i kontenera; nazwę Joba
-  podaje też etykieta `job_name` alertu `*Failed`; gdy podów Joba już nie ma, `status` mówi o tym i odsyła do Grafana Cloud),
-  a dłuższą historię ma Grafana Cloud (logi podów) i usuwa przyczynę. Ponowienie to nowy Job z CronJoba, który robi
-  **użytkownik** (agent nie uruchamia `kubectl` na serwerze):
-  `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job --from=cronjob/<nazwa> <nazwa>-reczny-$(date +%s)'`.
-  Job z `--from` należy do CronJoba, więc jego sukces odświeża metrykę ostatniego sukcesu i gasi `*Failed` i `*Missing`;
-  `make rerun` tu nie pasuje (odtwarza Job bez właściciela, którego alert nie widzi).
-  `*Missing` bez nieudanego Joba to CronJob, który się nie uruchomił (węzeł wyłączony), albo brak metryk (serwer albo Alloy nie
-  działa; razem z nim odpala `ClusterSilent`).
-- **`RateLimitsOff`** (`warning`; od 12 do 17 minut od początku awarii i czas ewaluacji reguły): limity tras przepuszczają ruch
-  bez ograniczeń, bo Redis limiterów nie przyjmuje zapisu (odrzuca zapisy, np. `MISCONF` po pełnym wolumenie, albo pod API go
-  nie sięga; sonda Redisa i `/health` tego nie widzą) albo CronJob `rate-limit-check` nie działa (wstrzymany, usunięty, brak
-  metryki). **Agent** czyta log ostatniego Joba `rate-limit-check` w sekcji „logs of the failed jobs” wyniku
-  `make -C infra/k8s status HOST=…` (komunikat „The Redis of the rate limiters failed: …” podaje przyczynę: odmowa
-  połączenia, limit czasu, błąd odpowiedzi Redisa, inna wartość) oraz stan poda i wolumenu Redisa (`status`: zdarzenia, miejsce
-  na dysku węzła z Grafana Cloud). Wolumen pełny: miejsce zwalnia **użytkownik** (jak przy `NodeDiskFull`). Alert
-  gaśnie po następnym udanym przebiegu (do 5 minut od naprawy). Po pierwszym wdrożeniu chartu z tym CronJobem metryki jeszcze
-  nie ma (`absent_over_time` bez `for`): alert odpala do pierwszego udanego przebiegu, najwyżej kilka
-  minut, i to nie jest awaria. Awaria krótsza niż ok. 10 minut (mniej niż trzy przebiegi)
-  nie wywołuje alertu; ostrzeżenia kanału `cache` w logach `api` pokazują pojedyncze błędy. Wyciszenie na czas
-  prac: 9. w sekcji 9.
-- **`MessagingUnhealthy`** (`warning`, CronJob `queue-check`; odpala do ok. 15 minut od zdarzenia, gaśnie po następnym udanym
-  przebiegu): w `failed` leży wiadomość albo najstarsza gotowa wiadomość jakiejś kolejki jest starsza niż 10 minut (worker stoi,
-  zawisł albo nie nadąża). Log nieudanego Joba `queue-check` ma sekcja „logs of the failed jobs” wyniku
-  `make -C infra/k8s status HOST=…` (bez treści wiadomości); ekran „Stan systemu” w panelu pokazuje, które kolejki stoją.
-  1. **agent** – przegląd, tylko odczyt: `make -C infra/k8s failed HOST=…` (statystyki i do 200 najstarszych wiadomości: ID,
-     klasa, błąd, data) i `status` (pody `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs` i `worker-indexing`, restarty, zdarzenia). Stoi kolejka bez wiadomości
-     w `failed`: worker nie działa (`WorkloadNotReady`, log poda w Grafana Cloud), a nie wiadomość.
-  2. **agent** – ustala przyczynę z błędu przy wiadomości (`failed` pokazuje go przy każdej) i logu workera, który ją obsługuje (`worker` zdarzenia, `worker-notifications` e-maile zamówień, `worker-payments` webhooki symulatora, `worker-scheduled` wygaszanie zamówień i granice promocji, `worker-jobs` zadania w tle), w Grafana Cloud.
-     Poprawka w kodzie albo konfiguracji idzie normalnym PR i wdrożeniem (**zgoda użytkownika**); ponawianie przed nią tylko
-     zużywa wiadomości na ten sam błąd.
-  3. **zgoda użytkownika** – ponowienie po usunięciu przyczyny: `make -C infra/k8s failed-retry HOST=… ID=<id>` (jedna
-     wiadomość: `messenger:failed:retry <id> --force`) albo bez `ID` ponowienie zbiorcze (`app:messaging:failed-retry`,
-     najstarsze `MAX` wiadomości, domyślnie 200, najwyżej 1000; raport mówi, ile obsłużono, ile zachowano po błędzie i czy
-     „zostały kolejne”: wtedy to samo polecenie jeszcze raz). Zbiorczego `messenger:failed:retry` bez ID ani
-     `messenger:consume failed` aplikacja nie przepuszcza (kod 113), a cele ich nie wołają. Co trzeba wiedzieć:
-     - **ID się zmienia.** Wiadomość, której ponowienie zawiodło, zostaje w `failed` pod nowym ID (raport podaje stare i nowe),
-       więc kolejne ponowienie albo usunięcie bierze ID z `make failed`, nie z poprzedniego wyniku. Ponowienie z błędem,
-       który Symfony każe ponowić (`Recoverable…`), zostawia wiadomość z opóźnieniem: przez chwilę nie ma jej na liście
-       `failed`, choć pulpit ją liczy.
-     - **Bez gwarancji „dokładnie raz”.** Przerwanie procesu (restart poda, `Ctrl-C`, utrata połączenia SSH) może zostawić
-       duplikat wiadomości: obsługa jest idempotentna, a nadmiarową kopię usuwa `failed-remove`.
-     - Proces ponowienia uruchamia się w podzie `worker-scheduled` z `php -d memory_limit=128M`, a przebieg nie kończy się
-       sam: sprawdź wynik `make failed` po nim.
-  4. **zgoda użytkownika** – usunięcie wiadomości, której nie da się ani nie warto obsłużyć (np. zamówienie już nie istnieje,
-     duplikat): `make -C infra/k8s failed-remove HOST=… ID=<id>` pokazuje wiadomość i usuwa ją dopiero po słowie `tak`;
-     nie do cofnięcia. **Nigdy nie usuwa się wiadomości z webhookiem płatności** (np. o opłaceniu): jej utrata zostawia
-     opłacone zamówienie jako nieopłacone, a dostawca nie wyśle jej drugi raz. Takie wiadomości tylko ponawia się po
-     naprawie przyczyny; gdy nie da się jej naprawić, decyzję podejmuje właściciel.
-  5. **agent** – sprawdza wynik: `make failed` pokazuje pusty `failed`, ekran „Stan systemu” jest zdrowy, a następny Job
-     `queue-check` kończy się sukcesem i alert gaśnie.
-  - **Zator `worker-payments`** (alert po 10 minutach zatoru): webhook czekający dłużej niż okno webhooków (5 minut)
-    przegrywa z anulowaniem (`ExpireUnpaidOrder` na `worker-scheduled`, później `order-expiry`), więc zamówienia po
-    terminie są anulowane także wtedy, gdy webhook ich opłacenia czeka jeszcze w kolejce `payment_simulator`. Po przywróceniu workera i opróżnieniu kolejki **agent** sprawdza w logach `api` w Grafana Cloud
-    z okresu zatoru wpisy poziomu `error` z komunikatem
-    „Payment webhook: the payment cannot pay its order and requires a manual refund.” (webhook opłacenia zamówienia, które już anulowano; pola `orderId`, `paymentId`, `reason`, czyli
-    `order_cancelled`, `paid_after_deadline` albo `duplicate`). Ten sam powód zapisuje kolumna `refund_required_reason`
-    płatności `succeeded` w bazie (do odczytu zleca **użytkownikowi**, agent nie sięga do bazy). Zgłasza zamówienia
-    użytkownikowi do zwrotu (rejestru zwrotów nie ma); sam zwrotów nie wykonuje. Wiadomości z webhookami płatności ze stojącej kolejki się nie usuwa.
-- **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie, zamykania
-  porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie) kończy się błędem;
-  ostatnie pyta Keycloaka o konta klientów z zapamiętanymi danymi do faktury, więc jego niedostępność też daje ten alert.
-  **Agent** czyta log nieudanego Joba `order-expiry` w sekcji „logs of the failed jobs” wyniku `status`: log wskazuje
-  identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca płatności,
-  baza), albo przekroczony limit czasu (duża zaległość: kolejne przebiegi ją nadrabiają i kończą pracę, bo komendy są
-  idempotentne). Jedna z przyczyn to wpis `payment:close-abandoned: the order of the payment could not be read` (pola
-  `paymentId`, `orderId`, `reason`; szukaj go w logu Joba i w logach `api` w Grafana Cloud): zamówienie płatności `pending`,
-  którego Ordering nie potrafi odczytać (brak zamówienia, uszkodzone dane). Płatność zostaje `pending`, a każdy kolejny
-  przebieg kończy się tym samym błędem (kod 2), więc alert pali się stale, dopóki dane się nie zmienią; to błąd danych do
-  decyzji **właściciela** (naprawa albo zamknięcie płatności), nie coś, co naprawi ponowienie. Pojedyncze zamówienie z błędem
-  zostaje `new` do poprawki, a reszta jest wygaszona. Przyczynę usuwa poprawka
-  w kodzie (PR, wdrożenie: **zgoda użytkownika**) albo decyzja właściciela co do zamówienia lub płatności (**użytkownik**:
-  ręczne anulowanie, zwrot). Wiadomość `ExpireUnpaidOrder` w `failed` wygasza CronJob, więc jej ponawianie nie jest
-  potrzebne; `MessagingUnhealthy` z tego powodu można zamknąć usunięciem wiadomości (4.), jeśli zamówienie jest już
-  `cancelled`. Alert gaśnie po następnym udanym Jobie.
-- **`OrderExpiryMissing`** (`critical`; brak udanego przebiegu `order-expiry` od 30 minut albo brak jego metryki): CronJob
-  jest wstrzymany (`suspend: true`) ręcznie, usunięty albo Joby nie startują (węzeł wyłączony,
-  Alloy bez metryk: razem z nim `ClusterSilent`). **Agent** czyta stan (`status`: Joby i zdarzenia) i wynik
-  `ssh <user>@<adres> 'sudo k3s kubectl -n shop get cronjob order-expiry queue-check -o wide'` zleca **użytkownikowi** (agent nie
-  uruchamia `kubectl` na serwerze). Po ręcznym wstrzymaniu zdejmuje je **użytkownik**:
-  `ssh <user>@<adres> 'sudo k3s kubectl -n shop patch cronjob order-expiry -p "{\"spec\":{\"suspend\":false}}"'`. Zaległe
-  zamówienia i płatności nadrabia pierwszy udany przebieg. Alert gaśnie po nim.
-- **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk powiększa
-  **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status` i panel OVH),
-  `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż oczekiwane albo go nie ma
-  przez 10 minut; etykieta `deployment` albo `statefulset` mówi który: `status`, zdarzenia i log poda),
-  `IndexingReplicasAboveMaximum` (`warning`; `worker-indexing` ma więcej replik niż `workers.indexing.maxReplicas` przez 10 minut,
-  bo wdrożenie obniżyło maksimum albo budżet, a Argo CD nie dotyka replik: **zgoda użytkownika**, `make -C infra/k8s indexing-scale
-  HOST=<user>@<adres> REPLICAS=<najwyżej maksimum>`; `make status` pokazuje `worker-indexing: <repliki>/<maksimum>`).
-- **Liczba replik `worker-indexing` przed wdrożeniem, które obniża maksimum albo zasoby**: gdy wdrożenie obniża `workers.indexing.maxReplicas`
-  albo zasoby czy budżet workera (`resources.workerIndexing`, `tests/budget.py`), najpierw zmniejsz repliki (**zgoda użytkownika**,
-  `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej nowe maksimum>`), dopiero potem wdrażaj; nie po wdrożeniu.
-  Argo CD nie przywraca liczby replik, więc repliki ponad nowe maksimum zostają w klastrze, a ich zasoby mogą przekroczyć budżet węzła
-  (alert `IndexingReplicasAboveMaximum`, `indexing-scale` po przebiegu sprawdza maksimum jeszcze raz i odmawia sukcesu przy replikach ponad nim).
+  `environments/prod/sealed-secrets.pem` i pliki z `environments/prod/secrets/`, `bootstrap` bez kopii klucza, ponownie
+  sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych (`generate`, sekcja 11). Wymaga
+  **zgody użytkownika**.
+- **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie,
+  zamykania porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
+  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie)
+  kończy się błędem; ostatnie pyta Keycloaka o konta klientów, więc jego niedostępność też daje ten alert. **Agent** czyta
+  log nieudanego Joba (`status`, sekcja „logs of the failed jobs”; dłuższą historię ma Grafana Cloud): wskazuje
+  identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca
+  płatności, baza), albo przekroczony limit czasu (duża zaległość: kolejne przebiegi ją nadrabiają). Jedna z przyczyn to
+  wpis `payment:close-abandoned: the order of the payment could not be read` (pola `paymentId`, `orderId`, `reason`):
+  zamówienie płatności `pending`, którego Ordering nie potrafi odczytać; każdy kolejny przebieg kończy się tym samym
+  błędem (kod 2), więc alert pali się, dopóki dane się nie zmienią; to błąd danych do decyzji **właściciela** (naprawa
+  albo zamknięcie płatności). Przyczynę usuwa poprawka w kodzie (PR, wdrożenie) albo decyzja właściciela. Ponowienie to
+  nowy Job z CronJoba: `kubectl -n shop create job --from=cronjob/order-expiry order-expiry-reczny-$(date +%s)`; jego
+  sukces gasi alert. Alert gaśnie po następnym udanym Jobie.
+- **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk
+  powiększa **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status`
+  i panel OVH), `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż
+  oczekiwane albo go nie ma przez 10 minut; etykieta `deployment` albo `statefulset` mówi który: `status`, zdarzenia
+  i log poda). Awarie Redisa limiterów i kolejek nie mają osobnych alertów: ostrzeżenia kanału `cache` w logach `api`
+  i `WorkloadNotReady`.
 - **Restart serwera**: k3s i usługi wstają same, dane na wolumenach zostają.
-- **Poprawka nie wchodzi, bo synchronizacja wisi** (**użytkownik**, po wskazaniu przez agenta; agent nie uruchamia `kubectl` na
-  serwerze). Argo CD nie zaczyna nowej synchronizacji aplikacji, dopóki trwa poprzednia, a ta czeka bez końca na zdrowie
-  zasobu, którego stara wersja nigdy nie będzie zdrowa. Objaw: `status` pokazuje `shop` jako `OutOfSync`/`Progressing`
-  mimo nowego snapshotu `deploy-images`. Sprawdzenie:
+- **Poprawka nie wchodzi, bo synchronizacja wisi**. Argo CD nie zaczyna nowej synchronizacji aplikacji, dopóki trwa
+  poprzednia, a ta czeka bez końca na zdrowie zasobu, którego stara wersja nigdy nie będzie zdrowa. Objaw: `status`
+  pokazuje `shop` jako `OutOfSync`/`Progressing` mimo nowego snapshotu `deploy-images`. Sprawdzenie:
 
   ```sh
   ssh <user>@<adres> 'sudo k3s kubectl -n argocd get application shop -o jsonpath="{.status.operationState.phase} {.status.operationState.syncResult.revision} | sync={.status.sync.revision} | {.status.operationState.message}{\"\n\"}"'
   ```
 
   `Running` ze starą rewizją, inną niż `sync=`, i komunikatem `waiting for healthy state of …` oznacza zawieszoną operację.
-  Przerwanie (to samo co `argocd app terminate-op shop`; CRD aplikacji nie ma podzasobu `status`, więc bez `--subresource`):
+  Przerwanie (to samo co `argocd app terminate-op shop`):
 
   ```sh
   ssh <user>@<adres> 'sudo k3s kubectl -n argocd patch application shop --type merge -p "{\"status\":{\"operationState\":{\"phase\":\"Terminating\"}}}"'
   ```
 
-  Automatyczna synchronizacja zaczyna od razu nową operację na bieżącej rewizji; to samo sprawdzenie pokazuje ją z nową
-  datą startu. Dane, wolumeny i sekrety zostają.
-- **Pod StatefulSetu, który nigdy nie był gotowy, nie dostaje nowej wersji** (**użytkownik**). Kontroler StatefulSetu
-  czeka na gotowość starego poda przed jego wymianą (w Kubernetes „forced rollback”), więc poprawka sondy albo obrazu nie
-  dociera do niego sama, nawet po udanej synchronizacji. Gdy nowy szablon jest już w StatefulSecie
-  (`sudo k3s kubectl -n shop get statefulset <nazwa> -o yaml`), pod usuwa się ręcznie, a StatefulSet zakłada go od razu
-  z nowym szablonem; wolumen z danymi zostaje:
-
-  ```sh
-  ssh <user>@<adres> 'sudo k3s kubectl -n shop delete pod <nazwa>-0'
-  ```
+  Automatyczna synchronizacja zaczyna od razu nową operację na bieżącej rewizji. Dane, wolumeny i sekrety zostają.
+- **Pod StatefulSetu, który nigdy nie był gotowy, nie dostaje nowej wersji**. Kontroler StatefulSetu czeka na gotowość
+  starego poda przed jego wymianą, więc poprawka sondy albo obrazu nie dociera do niego sama. Gdy nowy szablon jest już
+  w StatefulSecie, pod usuwa się ręcznie (wolumen z danymi zostaje): `kubectl -n shop delete pod <nazwa>-0`.
 - **Przeciążenie wyszukiwarki i sklepu** (`docs/features/overload-protection/spec.md`, R5): każda odmowa i każda lista bez
-  danych to jedno zdarzenie w logach w Grafana Cloud (Explore, źródło logów stosu); alertu z treści logów nie ma, więc
-  sprawdza się je zapytaniami:
-  - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`: brak wolnego miejsca, `timeout`,
-    `connection`, `rejected`, `unavailable`):
+  danych to jedno zdarzenie w logach w Grafana Cloud (Explore, źródło logów stosu); alertu z treści logów nie ma:
+  - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`, `timeout`, `connection`, `rejected`, `unavailable`):
     `sum by (cause) (count_over_time({namespace="shop", container="api"} |= "search_unavailable" | json cause="context.cause" [5m]))`;
-  - odmowy list zamówień i klientów panelu (brak miejsca na wyszukiwanie):
-    `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
+  - odmowy list zamówień i klientów panelu: `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
   - strony katalogu sklepu bez produktów (`unavailable`) albo bez ofert (`read_failed`):
     `sum by (kind, cause) (count_over_time({namespace="shop", container="store"} |= "catalog_degraded" | json [5m]))`.
-  Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej wyszukiwarce
-  to ruch ponad przepustowość (PERF-5); `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
+  Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej
+  wyszukiwarce to ruch ponad przepustowość; `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
-  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. `store` ma w `prod` dwie repliki; cache ISR obu
-  Deploymentów jest w `redis-cache` (bez wolumenu, restart to pusty cache), więc rewalidacja wysłana do jednego poda
-  dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
-  unavailable` w kontenerach sklepu).
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Cache ISR obu Deploymentów jest w `redis-cache` (bez
+  wolumenu, restart to pusty cache). Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
+  unavailable`).
 
 ### TOTP panelu i przełączanie Cloudflare Access
 
 TOTP panelu (`docs/features/admin-totp/spec.md`) jest wymagane od każdego konta bez wyjątku. Globalny obowiązek, wyjątek
-konta i reset TOTP zmienia administrator panelu („Pracownicy”, „Ustawienia”); stan jest w Keycloaku, a wdrożenie, restart
-ani ponowny Job `keycloak-config` go nie zmieniają. Włączenie obowiązku kończy wszystkie sesje realmu `backoffice`, odebranie
-wyjątku i reset sesje konta. Cloudflare Access (punkt 4) jest opcjonalny, a domyślnie wyłączony.
+konta i reset TOTP zmienia administrator panelu („Pracownicy”, „Ustawienia”); stan jest w Keycloaku, a wdrożenie ani
+ponowny Job `keycloak-config` go nie zmieniają.
 
 1. Zgubiony telefon jedynego administratora (**zgoda użytkownika**, która nazywa operację, login i host, także w nocy):
-   `make -C infra/k8s otp-reset LOGIN=<login> KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta i kończy jego sesje;
-   wyjątek zostaje, więc konto bez wyjątku konfiguruje TOTP przy następnym logowaniu. Brak konta: kod 3 bez zmian.
+   `make -C infra/k8s otp-reset LOGIN=<login>` usuwa poświadczenia OTP konta i kończy jego sesje; konto bez wyjątku
+   konfiguruje TOTP przy następnym logowaniu. Brak konta: kod 3 bez zmian.
 2. Job `keycloak-config` kończy się błędem „the pinned login flow browser-totp … is not of the shape of the repository”
    (ręczna zmiana albo zmiana po aktualizacji Keycloaka; nic nie zmienił), **użytkownik**: w podzie Keycloaka
    (`kubectl -n shop exec -it deploy/keycloak -c keycloak -- sh`, potem `kcadm.sh config credentials --server
    http://localhost:8080 --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME"` z hasłem z `$KC_BOOTSTRAP_ADMIN_PASSWORD`)
-   przywraca kształt podany w błędzie (wiersze: poziom, pozycja, krok, wymaganie albo alias konfiguracji formularza
-   TOTP): `kcadm.sh get authentication/flows/browser-totp/executions -r backoffice` pokazuje `id` i `priority`
-   wykonań, a `kcadm.sh update authentication/flows/browser-totp/executions -r backoffice -b
-   '{"id":"<id>","requirement":"<wymaganie>","priority":<priority>}'` ustawia wymaganie. Wymagania formularza TOTP
-   (stan „Ustawień”) nie zmienia. Potem **agent** – `make -C infra/k8s rerun JOB=<Job keycloak-config>`.
+   przywraca kształt podany w błędzie: `kcadm.sh get authentication/flows/browser-totp/executions -r backoffice` pokazuje
+   `id` i `priority` wykonań, a `kcadm.sh update authentication/flows/browser-totp/executions -r backoffice -b
+   '{"id":"<id>","requirement":"<wymaganie>","priority":<priority>}'` ustawia wymaganie. Potem usunięcie nieudanego Joba
+   `keycloak-config-<hash>` i synchronizacja `shop` w Argo CD.
 3. Konta testowe panelu (`test-admin`, `test-support`, `test-warehouse`, `test-marketing`, bez TOTP; T12): Job
-   `keycloak-config` zakłada brakujące, w `prod` wyłączone, i potem nie zmienia ich `enabled` ani hasła. Hasło to
-   `PANEL_TEST_PASSWORD` z `shop-secrets`.
-   - **agent** w ramach zgody na okno pomiarowe (także w nocy): na początku okna, po zajęciu `~/.shop-server-window`,
-     `make -C infra/k8s test-accounts ON=1 KUBE_DIR="$KUBE_DIR"`, na końcu `ON=0` (wyłącza konta i kończy ich sesje),
-     także po przerwanym albo nieudanym pomiarze, przed usunięciem pliku okna. `ON=0` nie zmienia danych, więc
-     sesja, która zobaczy konta włączone bez zajętego okna (ostrzeżenie `status`), wyłącza je od razu. Wydany token
-     dostępu działa do wygaśnięcia (5 min); odnowienie po `ON=0` się nie udaje.
+   `keycloak-config` zakłada brakujące, w `prod` wyłączone. Hasło to `PANEL_TEST_PASSWORD` z `shop-secrets`.
+   - **agent** w ramach zgody na okno pomiarowe: na początku okna `make -C infra/k8s test-accounts ON=1`, na końcu `ON=0`
+     (wyłącza konta i kończy ich sesje), także po przerwanym albo nieudanym pomiarze. Sesja, która zobaczy konta włączone
+     poza oknem pomiarowym (ostrzeżenie `status`), wyłącza je od razu. Wydany token dostępu działa do wygaśnięcia (5 min).
    - Kod 3: konta brak albo jest spoza grupy `panel-test-accounts` (nic nie zmieniono); konto zakłada ponowny Job
-     `keycloak-config` (`rerun`), konto o tej nazwie spoza grupy to sprawa **użytkownika**.
+     `keycloak-config`, konto o tej nazwie spoza grupy to sprawa **użytkownika**.
    - Nowe hasło (**zgoda użytkownika**, która nazywa operację i host): **agent** usuwa wiersz `PANEL_TEST_PASSWORD`
-     z `environments/prod/secrets/shop-secrets.yaml` i uruchamia `seal-secrets WHAT=shop` (nowa wartość losowa), PR,
-     wdrożenie, potem
-     `printf 'tak\n' | make -C infra/k8s test-accounts ON=0 ROTATE=1 KUBE_DIR="$KUBE_DIR"`. Hasło idzie do Keycloaka
-     tylko na wejściu standardowym; polityka `passwordHistory(5)` odrzuca wartość użytą wcześniej.
-4. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
-   aplikacja `admin.<domena>` → Policies. Wyłączenie (stan domyślny): polityka z akcją Bypass i regułą Include
-   „Everyone” na pierwszym miejscu. Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail.
-   Aplikacji, domeny i listy się nie usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`: przy
-   włączonym Access logowanie Access, przy wyłączonym od razu logowanie panelu (6.).
+     z `environments/prod/secrets/shop-secrets.yaml` i uruchamia `seal-secrets WHAT=shop`, PR, wdrożenie, potem
+     `make -C infra/k8s test-accounts ON=0 ROTATE=1`. Polityka `passwordHistory(5)` odrzuca wartość użytą wcześniej.
+4. Cloudflare Access (**użytkownik**, ręcznie): Cloudflare Zero Trust → Access → Applications → aplikacja `admin.<domena>`
+   → Policies. Wyłączenie (stan domyślny): polityka z akcją Bypass i regułą Include „Everyone” na pierwszym miejscu.
+   Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail. Aplikacji, domeny i listy się nie
+   usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`.
 
 ## 8. Utrata serwera
 
 Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i odtwarza je generator (sekcja 11).
 
-- **Utrata serwera albo dysku** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap` z kopią
-  klucza Sealed Secrets (`SEALED_KEY_FILE`, 2.: te same sekrety), pierwsza synchronizacja wczytuje dane demo
-  (`initialize`), `kubeconfig`, `generate` z profilem wdrożonych wartości (sekcja 11), `create-admin` dla kont personelu
-  (baza `keycloak` powstaje od nowa). Zamówienia złożone po poprzednim generowaniu i zmiany z panelu giną.
+- **Utrata serwera albo dysku** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap`
+  z kopią klucza Sealed Secrets (`SEALED_KEY_FILE`, 2.: te same sekrety), pierwsza synchronizacja wczytuje dane demo
+  (`initialize`), `generate` z profilem wdrożonych wartości (sekcja 11), `create-admin` dla kont personelu (baza `keycloak`
+  powstaje od nowa). Zamówienia złożone po poprzednim generowaniu i zmiany z panelu giną.
 - **Backup VPS-a w OVH** (**użytkownik**, 5.4) to jedyna kopia poza generatorem; repo nie zna jego stanu i nic na nim nie polega.
 
 ## 9. Logi, metryki i alerty: Grafana Cloud i Alloy
@@ -573,122 +410,98 @@ Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i od
 Aplikacje Argo CD `prometheus-crds` (fala −3) i `monitoring` (fala 1, po `shop`) stawiają CRD Prometheusa oraz Grafana Alloy
 (chart `k8s-monitoring`), który wysyła do Grafana Cloud logi podów wszystkich przestrzeni, zdarzenia klastra i metryki z listy
 dozwolonych (`docs/features/deploy-ops/spec.md`, O5 i O7). Logi są maskowane w Alloy przed wysłaniem, a Mailpit nie jest zbierany.
-Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa) z przestrzeni `shop`, a Alloy Operator działa tylko w przestrzeni `monitoring`,
-bez ClusterRoli; RBAC operatora i kolektora jest w `extraObjects` manifestu, nie w chartach. Polityki dopuszczania z tego samego
-manifestu odrzucają w `monitoring` pody z dostępem do hosta (poza node-exporterem) albo z klasą priorytetu `system-*`, Service
-inne niż `ClusterIP` albo z `externalIPs` i sekrety z tokenami kont, także żądania administratora; `kubectl debug` poda
-node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-no-ingress`, nie wpuszcza żadnego poda do diagnostycznego `api-profiler`
-(tymczasowa `shop-closed` zamyka sklep (`make close`, sekcja 11), np. na czas pomiarów, i wpuszcza wtedy pody przestrzeni
-`shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
-uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
-`docs/adr/observability.md`).
+Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa) z przestrzeni `shop`;
+Alloy Operator działa w przestrzeni `monitoring` z jedną Role w tej przestrzeni (`docs/adr/observability.md`). Jedyna stała NetworkPolicy, `api-profiler-no-ingress`,
+nie wpuszcza żadnego poda do `api-profiler` (tymczasowa `shop-closed` wpuszcza pody przestrzeni `shop`), a Redis (sesje
+klientów) i Elasticsearch działają bez uwierzytelnienia: każdy pod klastra sięga do nich po sieci (ryzyko opisane
+w `docs/adr/observability.md`).
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`RateLimitsOff` (brak udanego sprawdzenia Redisa
-limiterów od 17 minut), `MessagingUnhealthy` (nieudany Job `queue-check`: wiadomość w `failed` albo kolejka stoi),
-`OrderExpiryFailed` (nieudany Job `order-expiry`), `OrderExpiryMissing` (brak udanego `order-expiry` od 30 minut), `NodeDiskFull` (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy albo
-usunięty przez 10 minut) i `IndexingReplicasAboveMaximum` (repliki `worker-indexing` ponad `workers.indexing.maxReplicas` przez 10 minut). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`, cel `grafana-alerting`) jako
-reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi także wtedy, gdy serwer albo Alloy
-nie żyje, a powiadomienia idą przez Alertmanager Grafany. Ruler metryk stosu nie ma Alertmanagera (nowe stosy Grafana Cloud go nie
-dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. ostrzeżenia kanału `cache` przy awarii Redisa) nie istnieją.
+`OrderExpiryFailed` (nieudany Job `order-expiry`; grupa `shop-orders`), `NodeDiskFull` (ponad 85% przez 10 minut),
+`ClusterSilent` (brak metryk klastra przez 15 minut) i `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy
+albo usunięty przez 10 minut; grupa `shop-cluster`). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
+cel `grafana-alerting`) jako reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi
+także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertmanager Grafany. Alerty z treści logów nie istnieją.
 
 1. **użytkownik** – zakłada konto Grafana Cloud (darmowy plan) ze stosem w regionie UE i retencją logów 14 dni oraz jeden token
    access policy dla metryk i logów z zakresami `metrics:write` i `logs:write`. W Grafanie stosu (Administration → Users and
    access → Service accounts) zakłada konto serwisowe `shop-alloy-rules` z rolą podstawową `None` i rolami: Alerting Rules Reader,
-   Rules Writer, Set provisioning status, Data sources Reader, Folders Creator, Reader i Writer (to wykonuje też agent w przeglądarce
-   użytkownika na jego prośbę), i generuje jego token (bez daty wygaśnięcia albo z przypomnieniem o odnowieniu). Podaje agentowi (bez
-   tokenów) z portalu stosu: adres zapisu metryk (Prometheus, kończy się `/api/prom/push`), adres zapisu logów (Loki), identyfikatory
-   instancji (nazwa użytkownika Prometheusa i Lokiego) i adres Grafany stosu (`https://<stos>.grafana.net`).
+   Rules Writer, Set provisioning status, Data sources Reader, Folders Creator, Reader i Writer, i generuje jego token.
+   Podaje agentowi (bez tokenów) z portalu stosu: adres zapisu metryk (Prometheus, kończy się `/api/prom/push`), adres zapisu
+   logów (Loki), identyfikatory instancji (nazwa użytkownika Prometheusa i Lokiego) i adres Grafany stosu
+   (`https://<stos>.grafana.net`).
 2. **agent** – wpisuje je w `argocd/apps/monitoring.yaml` (`destinations.grafana-metrics`: `url`, `auth.usernameFrom`
-   i `tenantIdFrom`; `destinations.grafana-logs`: `url`, `auth.usernameFrom` i `tenantIdFrom`; `destinations.grafana-alerting`:
-   `url` i `rules.address`, czyli `<adres Grafany>/api/convert`; przy zmianie stosu także UID źródła danych Prometheusa
-   w nagłówku `X-Grafana-Alerting-Datasource-UID`) (PR). Merge robi **użytkownik**.
+   i `tenantIdFrom`; `destinations.grafana-logs`: to samo; `destinations.grafana-alerting`: `url` i `rules.address`, czyli
+   `<adres Grafany>/api/convert`; przy zmianie stosu także UID źródła danych Prometheusa w nagłówku
+   `X-Grafana-Alerting-Datasource-UID`) (PR). Merge robi **użytkownik**.
 3. **użytkownik** – tokeny wpisuje w terminalu: `make -C infra/k8s seal-secrets WHAT=grafana` (3.4; pyta tylko o tokeny, których
    `grafana-cloud.yaml` jeszcze nie ma: `GRAFANA_CLOUD_TOKEN`, potem `GRAFANA_ALERTING_TOKEN`); **agent** dodaje powstały
    `grafana-cloud.yaml` do PR z sekretami.
 4. **agent** – po wdrożeniu `make -C infra/k8s status HOST=<user>@<adres>`: `prometheus-crds` i `monitoring` są `Synced` i
-   `Healthy`. Brak konta albo zły token zostawia `Degraded` tylko `monitoring` (log Alloy w przestrzeni `monitoring`); sklep działa i
-   się wdraża. W Grafana Cloud widać metryki klastra (np. `up`, `kube_node_info`) i logi (`namespace="shop"`), a logów podów
-   `mailpit` nie ma.
-5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `store`, `admin`,
-   `keycloak`, `postgres`, `imgproxy` i zdarzenia klastra) pod kątem sekretów i danych klientów: haseł, tokenów, nagłówków,
-   ciasteczek, adresów e-mail i IP, imion i adresów w treści wyjątków. Znalezisko to nowa reguła maskowania w
-   `destinations.grafana-logs.logProcessingStages` manifestu `monitoring` z wierszem w korpusie `infra/k8s/tests/log-corpus` albo wyłączenie źródła w
-   `extraDiscoveryRules` (PR); do czasu poprawki źródło jest wyłączone.
-6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu Grafana Cloud
-   odrzuca nadmiar, a agent zawęża listę metryk w manifeście.
-7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny w drzewie
-   powiadomień Alertmanagera Grafany. Alerty `NodeDiskFull`, `RateLimitsOff`, `MessagingUnhealthy` i `IndexingReplicasAboveMaximum` mają `severity: warning`, reszta `critical`; że alerty reguł trafiają
-   do tego punktu kontaktowego, potwierdza dopiero krok 8.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać osiem reguł grup `shop-rate-limits`, `shop-messaging` i `shop-cluster`
-   w folderze `agent/shop/shop-alerts/…`, oznaczonych jako provisioned (źródło: `PrometheusRule` `shop-alerts` w przestrzeni
-   `shop`, synchronizowany przez Alloy przez API importu Grafany; zmiana reguły to zmiana chartu, nie edycja w UI). Brak reguł
-   po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401 przy złym tokenie konta serwisowego). **`OrderExpiryMissing`
-   i `RateLimitsOff` po pierwszym wdrożeniu z regułą odpalają, dopóki CronJob nie ma pierwszego udanego Joba (metryki jeszcze
-   nie ma, reguła ma `absent`; kilka minut): to oczekiwane, nie awaria.**
-   To też sprawdzenie od końca do końca, które wykonuje **użytkownik** (agent nie ma dostępu do jego skrzynki): jeśli Grafana
-   Cloud powstała przed pierwszym udanym Jobem CronJoba, `OrderExpiryMissing` odpala zaraz po załadowaniu reguły
-   (`absent_over_time` bez `for`), więc e-mail o nim powinien przyjść wkrótce po synchronizacji reguły. Agent widzi stronę alertu: w Alertmanagerze Grafany
-   (Alerting → Groups) alert ma odbiorcę `email`, a punkt kontaktowy `email` ma ostatnią próbę wysyłki bez błędu. Testowe
-   powiadomienie punktu kontaktowego niczego nie dowodzi o regułach. Jeśli nie odpala żaden alert (klaster zdrowy), agent w przeglądarce użytkownika wysyła przez to samo API importu tymczasową regułę `vector(1)` w osobnym folderze
-   (`agent/shop/delivery-test`), sprawdza odbiorcę `email` i próbę wysyłki bez błędu, a potem usuwa regułę i folder; e-mail
-   potwierdza użytkownik.
+   `Healthy`. Brak konta albo zły token zostawia `Degraded` tylko `monitoring` (log Alloy); sklep działa i się wdraża.
+   W Grafana Cloud widać metryki klastra (np. `up`, `kube_node_info`) i logi (`namespace="shop"`), a logów podów `mailpit` nie ma.
+5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, workery, `store`,
+   `admin`, `keycloak`, `postgres`, `imgproxy` i zdarzenia klastra) pod kątem sekretów i danych klientów: haseł, tokenów,
+   nagłówków, ciasteczek, adresów e-mail i IP, imion i adresów w treści wyjątków. Znalezisko to nowa reguła maskowania
+   w `destinations.grafana-logs.logProcessingStages` manifestu `monitoring` z wierszem w korpusie
+   `infra/k8s/tests/log-corpus` albo wyłączenie źródła w `extraDiscoveryRules` (PR); do czasu poprawki źródło jest wyłączone.
+6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu
+   zawęża listę metryk w manifeście.
+7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny
+   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` ma `severity: warning`, reszta `critical`.
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać cztery reguły grup `shop-orders` i `shop-cluster`
+   w folderze `agent/shop/shop-alerts/…`, oznaczone jako provisioned (źródło: `PrometheusRule` `shop-alerts`; zmiana reguły
+   to zmiana chartu, nie edycja w UI). Brak reguł po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401
+   przy złym tokenie konta serwisowego). Agent widzi stronę alertu: w Alertmanagerze Grafany (Alerting → Groups) alert ma
+   odbiorcę `email`, a punkt kontaktowy `email` ma ostatnią próbę wysyłki bez błędu. Gdy nie odpala żaden alert, agent
+   w przeglądarce użytkownika wysyła przez to samo API importu tymczasową regułę `vector(1)` w osobnym folderze
+   (`agent/shop/delivery-test`), sprawdza odbiorcę i próbę wysyłki, a potem usuwa regułę i folder; e-mail potwierdza użytkownik.
 9. **użytkownik** – przed planowanymi pracami (restart serwera, aktualizacja k3s) wycisza alerty w Grafana Cloud
-   (Alerting → Silences): dopasowanie `alertname=~"WorkloadNotReady|RateLimitsOff|OrderExpiryMissing"`
-   (Redis wyłączony razem z serwerem albo restartem k3s kończy sprawdzenie błędem; przy wyłączeniu całego serwera także
-   `ClusterSilent`), na czas prac z zapasem.
-   Wyciszenia nie zakłada automat. Po pracach sprawdza, że wyciszenie wygasło, albo je usuwa. Brak CRD `PrometheusRule`
-   (aplikacja `prometheus-crds` niezsynchronizowana) kończy synchronizację `shop` błędem (operacja sync nieudana, aplikacja `OutOfSync`), a nie
-   cichym brakiem reguł.
+   (Alerting → Silences): dopasowanie `alertname=~"WorkloadNotReady"` (przy wyłączeniu całego serwera także `ClusterSilent`),
+   na czas prac z zapasem. Po pracach sprawdza, że wyciszenie wygasło, albo je usuwa. Brak CRD `PrometheusRule`
+   (aplikacja `prometheus-crds` niezsynchronizowana) kończy synchronizację `shop` błędem, a nie cichym brakiem reguł.
 
 Aktualizacja chartu `k8s-monitoring` to osobna zmiana: nowa wersja w `argocd/apps/monitoring.yaml`, sha256 archiwum w
 `infra/k8s/scripts/monitoring-render.sh` oraz tag i digest obrazu Alloy z chartu w `infra/k8s/scripts/tools.sh` (i tag w
-manifeście); `make -C infra/k8s check` pilnuje zgodności, a `make -C infra/k8s monitoring-smoke` uruchamia nową wersję w k3d z RBAC
-manifestu: błąd `forbidden` w logu operatora albo Alloy to reguła do dopisania w `extraObjects` (bez sekretów i bez uprawnień do
-obiektów RBAC), nie powrót do RBAC chartu. Pod nowej wersji odrzucony przez politykę dopuszczania (zdarzenie `FailedCreate`
-z `ValidatingAdmissionPolicy` w przestrzeni `monitoring`, wypisuje je `monitoring-smoke`) to zmiana do przeglądu, nie powód do
-poszerzenia wyjątku node-exportera albo usunięcia polityki.
+manifeście); `make -C infra/k8s check` pilnuje zgodności. Błąd `forbidden` w logu operatora albo Alloy to reguła do dopisania
+w `extraObjects` (bez sekretów i bez uprawnień do obiektów RBAC).
 
 ## 10. Błędy i trace'y: Sentry
 
 Błędy i trace'y api (z workerami i Jobami), serwera i przeglądarki sklepu oraz przeglądarki panelu idą do Sentry SaaS
 (`docs/features/sentry/spec.md`, `docs/adr/observability.md`). Każda aplikacja włącza SDK tylko przy swoim DSN: chart
 przekazuje go jako `SENTRY_DSN` razem z `SENTRY_ENVIRONMENT` (`sentry.environment`, w `prod` `demo`), `SENTRY_RELEASE` (rewizja
-obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`, tylko wartość większa od 0, na czas diagnozy; w `prod` 0, czyli bez zmiennej i bez trace'ów). `prod` ma DSN-y trzech projektów
-organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem (jest w przeglądarce), więc leży w
+obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`, tylko wartość większa od 0, na czas diagnozy; w `prod` 0).
+`prod` ma DSN-y trzech projektów organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem, więc leży w
 `environments/prod/values.yaml`, nie w Sealed Secrets; `make -C infra/k8s check` sprawdza jego format
 (`https://<klucz>@<host>/<id projektu>`) i `tracesSampleRate` (0 do 1).
 
 1. **użytkownik** – zakłada konto Sentry (darmowy plan) i organizację w regionie UE (adresy `*.ingest.de.sentry.io`) oraz trzy projekty:
-   `api` (PHP/Symfony; obejmuje api, wszystkie workery i Joby), `store` (Next.js) i `admin` (Vue). Z każdego bierze DSN (Settings → Client Keys)
-   i podaje go agentowi (DSN nie jest tajny).
-2. **użytkownik** – w ustawieniach Sentry (limity darmowego planu są małe, a DSN jawny, więc każdy może wysyłać zdarzenia do
-   projektu): włącza ochronę przed skokami (Spike Protection) dla organizacji i ustawia limit zdarzeń na każdym projekcie
-   (Client Keys → Configure → Rate Limiting), tak żeby jeden projekt nie zużył miesięcznego limitu. „Data Scrubber” (Security & Privacy)
-   zostaje włączony: filtr aplikacji nie zna każdego formatu danych, a Data Scrubber jest drugą warstwą po stronie Sentry.
+   `api` (PHP/Symfony; obejmuje api, wszystkie workery i Joby), `store` (Next.js) i `admin` (Vue). Z każdego bierze DSN
+   (Settings → Client Keys) i podaje go agentowi.
+2. **użytkownik** – w ustawieniach Sentry (limity darmowego planu są małe, a DSN jawny): włącza Spike Protection dla organizacji
+   i ustawia limit zdarzeń na każdym projekcie (Client Keys → Configure → Rate Limiting). „Data Scrubber” (Security & Privacy)
+   zostaje włączony jako druga warstwa po filtrze aplikacji.
 3. **agent** – wpisuje trzy DSN-y w `sentry.dsn.api`, `sentry.dsn.store` i `sentry.dsn.admin` w
-   `infra/k8s/environments/prod/values.yaml` (osobny mały PR, `make -C infra/k8s check`); merge robi **użytkownik**. Zdarzenia zaczynają
-   płynąć po następnym wdrożeniu (sekcja 7).
-4. **użytkownik** – dla map źródeł sklepu i panelu (wysyłane z budowania obrazów w workflowie `deploy.yml`, tylko przy wdrożeniu z
-   `main`) tworzy w Sentry token (Organization Auth Token; wysyłka map nie tworzy wydań) i zapisuje go w GitHub jako sekret
-   środowiska `sentry` (sekcja 1, krok 3; job `images` działa w tym środowisku, bez zatwierdzenia, tylko z `main`):
-   `gh secret set SENTRY_AUTH_TOKEN --env sentry` (wartość tylko w tym miejscu, nigdy w rozmowie z agentem; sekret repozytorium
-   o tej nazwie nie może istnieć), a w zmiennych repozytorium (Actions variables) `SENTRY_ORG` (slug organizacji), `SENTRY_PROJECT_STORE` i `SENTRY_PROJECT_ADMIN` (slugi projektów). Bez sekretu
-   workflow działa, a obrazy powstają bez map (w podsumowaniu runu jest wpis o pominięciu); z sekretem błąd wysyłki kończy
-   budowanie błędem, a brak którejś z trzech zmiennych kończy job `images` błędem z jej nazwą, przed budowaniem. Mapy
-   nie zostają w obrazach (etapy `prod` nie mają plików `.map`).
-5. **agent** – po pierwszym wdrożeniu z DSN-ami (`make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced`, `Healthy`) sprawdza, że
-   kontenery `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
-   rewizji `image.tag`), a **użytkownik** w Sentry, że w trzech projektach pojawiają się zdarzenia z tą wersją i środowiskiem `demo`
-   (trace'ów nie ma: próbkowanie 0).
+   `infra/k8s/environments/prod/values.yaml` (osobny mały PR, `make -C infra/k8s check`); merge robi **użytkownik**.
+4. **użytkownik** – dla map źródeł sklepu i panelu (wysyłane z budowania obrazów w jobie `images` workflowu `deploy.yml`)
+   tworzy w Sentry token (Organization Auth Token) i zapisuje go w GitHub jako sekret środowiska `sentry` (sekcja 1, krok 3):
+   `gh secret set SENTRY_AUTH_TOKEN --env sentry` (wartość tylko w tym miejscu, nigdy w rozmowie z agentem), a w zmiennych
+   repozytorium (Actions variables) `SENTRY_ORG`, `SENTRY_PROJECT_STORE` i `SENTRY_PROJECT_ADMIN` (slugi). Bez sekretu
+   obrazy powstają bez map; z sekretem błąd wysyłki kończy budowanie błędem, a brak którejś z trzech zmiennych kończy job
+   `images` błędem z jej nazwą. Mapy nie zostają w obrazach (etapy `prod` nie mają plików `.map`).
+5. **agent** – po pierwszym wdrożeniu z DSN-ami (`make -C infra/k8s status HOST=<user>@<adres>`) sprawdza, że kontenery
+   `api`, workery, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
+   rewizji `image.tag`), a **użytkownik** w Sentry, że w trzech projektach pojawiają się zdarzenia z tą wersją i środowiskiem
+   `demo` (trace'ów nie ma: próbkowanie 0).
 6. **użytkownik** (z agentem) – po wdrożeniu przegląd próbki zdarzeń w Sentry (Issues i Performance każdego z trzech projektów,
    także zdarzenie z przeglądarki) pod kątem danych osobowych i tajnych: adresów e-mail, imion i adresów w treści wyjątków,
    tokenów, ciasteczek, nagłówków, treści formularzy, query stringów w adresach, parametrów SQL i identyfikatora koszyka gościa.
-   Znalezisko to nowy wzorzec w filtrze zdarzeń aplikacji i w maskowaniu Alloy (`destinations.grafana-logs.logProcessingStages`) w jednym PR (agent) albo
-   wyłączenie źródła (usunięcie DSN z `values.yaml` aplikacji); do czasu poprawki zdarzenia z tym formatem usuwa się w Sentry.
-7. **użytkownik** – po pierwszym miesiącu sprawdza zużycie limitów darmowego planu (Usage Stats); przy przekroczeniu Sentry gubi zdarzenia do
-   końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia w jego ustawieniach, poza
-   repozytorium.
+   Znalezisko to nowy wzorzec w filtrze zdarzeń aplikacji i w maskowaniu Alloy w jednym PR (agent) albo wyłączenie źródła
+   (usunięcie DSN z `values.yaml`); do czasu poprawki zdarzenia z tym formatem usuwa się w Sentry.
+7. **użytkownik** – po pierwszym miesiącu sprawdza zużycie limitów darmowego planu (Usage Stats); przy przekroczeniu Sentry gubi
+   zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
+   w jego ustawieniach, poza repozytorium.
 
 Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego, trzeba dopuścić ruch do `*.ingest.de.sentry.io`.
 
@@ -696,210 +509,150 @@ Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego, trzeba dopuścić ru
 
 Pomiar `make -C infra/k8s load` działa na jednorazowym klastrze k3d na komputerze użytkownika, nie na serwerze
 (`docs/features/hardening/spec.md`, „Testy obciążeniowe”; dane: `docs/features/demo-data/spec.md`, „k3d”). Opcje, pliki
-wyniku i kody wyjścia: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Dane w skali na serwerze generuje
-osobne cele `generate`, `open` i `close` (od „Generowanie danych na serwerze” niżej); pomiaru k6 na serwerze jeszcze nie ma.
+wyniku i kody wyjścia: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Dane w skali na serwerze generują
+osobne cele `generate`, `open` i `close` (niżej).
 
 Profile `prod`, `ci` i `load` chartu mają zawieszony CronJob `demo-data` (`suspend: true`), który sam nigdy się nie
-uruchamia, a każdy profil ma zawieszony CronJob `load` (k6, `load/smoke.js` na usługach klastra, bez sekretów). Job
-z `demo-data` kasuje dane każdego modułu i generuje profil `demoData.profile` (`bin/generate-demo --force-reset`; dla
-`seed` `bin/seed-demo`) z limitem czasu `demoData.activeDeadlineSeconds` profilu, bez ponowień, a jego skrypt
-(`files/scripts/demo-data.sh`) odmawia kodem 64, gdy `DEMO_DATA_CONFIRM` nie jest nazwą profilu ani słowem `seed`:
-Job utworzony ręcznie (`kubectl create job --from=cronjob/demo-data`) niczego nie kasuje. `DEMO_DATA_CONFIRM` ustawiają
-tylko `generate` (serwer), `load` (jeden Job na przebieg) i test dymny (przez `generate` z profilem `small`);
-`concurrencyPolicy` nie chroni przed dwoma Jobami utworzonymi ręcznie. Profile inne niż `small` czytają zdjęcia
-z prywatnego bucketu puli przez sekret wskazany w `demoData.photosSecretName` (klucze `DEMO_PHOTOS_ENDPOINT`,
-`DEMO_PHOTOS_BUCKET`, `DEMO_PHOTOS_ACCESS_KEY_ID`, `DEMO_PHOTOS_SECRET_ACCESS_KEY`); chart go nie tworzy, w klastrze
-pomiaru zakłada go `load`, a na serwerze `generate` na czas przebiegu.
+uruchamia, a każdy profil ma zawieszony CronJob `load` (k6, `load/smoke.js` na usługach klastra). Job z `demo-data` kasuje
+dane każdego modułu i generuje profil `demoData.profile` (`bin/generate-demo --force-reset`; dla `seed` `bin/seed-demo`)
+z limitem czasu `demoData.activeDeadlineSeconds` profilu, bez ponowień; jego skrypt (`files/scripts/demo-data.sh`) odmawia
+kodem 64, gdy `DEMO_DATA_CONFIRM` nie jest nazwą profilu ani słowem `seed`, więc Job utworzony ręcznie
+(`kubectl create job --from=cronjob/demo-data`) niczego nie kasuje. `DEMO_DATA_CONFIRM` ustawiają tylko `generate`, `load`
+i test dymny. Profile inne niż `small` czytają zdjęcia z prywatnego bucketu puli przez sekret wskazany w
+`demoData.photosSecretName` (klucze `DEMO_PHOTOS_ENDPOINT`, `DEMO_PHOTOS_BUCKET`, `DEMO_PHOTOS_ACCESS_KEY_ID`,
+`DEMO_PHOTOS_SECRET_ACCESS_KEY`); chart go nie tworzy, w klastrze pomiaru zakłada go `load`, a na serwerze `generate`
+na czas przebiegu.
 
 1. **użytkownik** – zakłada prywatny bucket puli zdjęć, tokeny i plik `~/.config/shop/demo-photos.env`
    (`docs/features/demo-data/spec.md`, „Wymagane przed startem”); wartości nie przechodzą przez rozmowę, a agent nie czyta
    tego pliku.
 2. **agent** – pomiar na danych z seeda: `make -C infra/k8s load LOAD_OUT=<katalog poza repo>` (`LOAD_DATA=seed`,
-   domyślnie; dziesiątki minut, VM Dockera co najmniej 10 CPU i 20 GiB).
-   `LOAD_OUT` musi być katalogiem, który Docker może zamontować do zapisu (Docker Desktop: udostępniony w Settings →
-   Resources → File Sharing); cel sprawdza to przed budowaniem obrazów i inaczej kończy się kodem 2.
+   domyślnie; dziesiątki minut, VM Dockera co najmniej 10 CPU i 20 GiB). `LOAD_OUT` musi być katalogiem, który Docker może
+   zamontować do zapisu; cel sprawdza to przed budowaniem obrazów i inaczej kończy się kodem 2.
 3. **zgoda użytkownika** – pomiar na danych z generatora: `make -C infra/k8s load LOAD_OUT=<katalog poza repo>
    LOAD_DATA=medium` (albo `server`, `full`; inny plik puli: `DEMO_PHOTOS_ENV_FILE=<plik>`). Generator działa godzinami
-   i zajmuje dziesiątki do setek GB dysku (szacunki w specyfikacji DEMO-DATA, „Środowiska”). Cel sprawdza plik puli przed
-   utworzeniem klastra (brak pliku albo zmiennej odczytu: kod 2), sprawdza zapas miejsca (niżej), zakłada sekret
-   `demo-photos` tylko z czterema zmiennymi odczytu (token zapisu `DEMO_PHOTOS_WRITE_*` nie trafia do klastra), czeka na
-   Job generatora (`LOAD_DATA_TIMEOUT`, domyślnie limit Joba i 10 minut; błąd albo przekroczenie czasu: kod 2 z logiem
-   Joba), podnosi stany tylko wariantów z losowych porcji mapy strony i przekazuje ich klucze k6. Klaster z danymi
-   i sekretem jest usuwany przy każdym wyjściu.
-
-   **Zapas miejsca** (`medium`, `server`, `full`; `seed` go nie sprawdza). `diskPeakGb` profilu
-   (`apps/api/fixtures/demo-data/profiles.yaml`) to szacunek szczytowego zużycia dysku całego stosu. Przed zbudowaniem
-   obrazów i utworzeniem klastra cel czyta wolne miejsce w dwóch miejscach: w VM Dockera (`df -Pk /` w kontenerze, którego
-   system plików leży na dysku z danymi Dockera) i na dysku hosta, na którym leży dysk VM (`df -Pk` katalogu z opcji
-   `LOAD_DISK_PATH`, domyślnie katalog domowy; dysk VM Dockera Desktop rośnie w miarę zapisu, więc granicą jest host).
-   Oba muszą mieć co najmniej 1,25 × `diskPeakGb` (1 GB to 10^9 bajtów); inaczej cel kończy się kodem 2 bez budowania
-   i bez klastra, podając wymagane i dostępne miejsce obu dysków. Gdy obraz VM leży poza katalogiem domowym, ustaw
-   `LOAD_DISK_PATH` na katalog z tego samego dysku. Od początku przebiegu (przed budowaniem obrazów) co
-   `LOAD_SPACE_POLL` sekund (domyślnie 30) cel czyta oba miejsca ponownie; spadek któregokolwiek poniżej 10% `diskPeakGb`
-   zatrzymuje Job generatora i k6, usuwa klaster i kończy cel kodem 2 z przyczyną. Wolnego miejsca ani `diskPeakGb` nie da
-   się odczytać (polecenie zawodzi albo odpowiada czymś innym niż liczba): kod 2, nigdy „wystarczy miejsca”. Cel
-   reaguje na spadek dopiero po zakończeniu bieżącego polecenia pierwszego planu (budowanie obrazu, import, `helm`,
-   zapytania SQL); w czasie czekania na Job generatora i na k6 reaguje od razu. Każdy odczyt (także ten sprzed startu,
-   jako pierwszy wiersz) trafia do `LOAD_OUT/space.log` (czas, wolne KiB w VM i na hoście); na końcu przebiegu, także
-   nieudanego, plik dostaje podsumowanie: najmniejsze wolne miejsce obu dysków i zużycie względem pierwszego odczytu
-   w GB, z którego uaktualnia się `diskPeakGb`. Plik, którego nie da się zapisać, to ostrzeżenie, nie koniec przebiegu.
-
-   **Uśpienie komputera.** Usypiający się komputer zatrzymuje VM Dockera i unieważnia czasy, więc na macOS cel przez cały
-   przebieg blokuje uśpienie z bezczynności, a na zasilaniu sieciowym także systemowe (`caffeinate -ims -w <pid>`).
-   Nie chroni przed zamkniętą klapą ani uśpieniem ręcznym: przy pomiarze klapa ma zostać otwarta, a komputer podłączony
-   do prądu. Gdzie indziej cel nic nie blokuje, a `environment.txt` ma w linii `sleep lock:` wzmiankę, że nic nie
-   blokuje uśpienia. Na końcu cel szuka przerw w odczytach (`space.log`,
-   `node-stats.log`, koniec przebiegu): odstęp dłuższy niż 3 × `LOAD_SPACE_POLL` i co najmniej 120 s to uśpienie. Zapisuje
-   je w `space.log` (linia `#`) i w `environment.txt` (`host sleep:`), ostrzega na standardowym wyjściu błędów i kończy
-   przebieg kodem 1 zamiast 0: wyniki są w `LOAD_OUT`, ale czasów ani przepustowości z takiego przebiegu nie podajemy.
-4. **agent** – raport z wyników w `LOAD_OUT`: `environment.txt` (w nim `LOAD_DATA` i porcje), `sizes.txt` (rozmiary baz,
-   tabel i indeksów Postgresa i indeksów Elasticsearcha), `top.log` i `node-stats.log` (próbkowane co 10 s od chwili, gdy
-   klaster jest gotowy, więc obejmują także Job generatora i fazę danych: stąd szczyt pamięci Postgresa i Joba), przy danych
-   z generatora `demo-data.log` (log Joba z czasem każdej linii), `demo-data-steps.txt` (czasy kroków generatora)
-   i `space.log` (wolne miejsce w czasie przebiegu i szczytowe zużycie dysku). Wynik `medium` i ekstrapolacja nie są pomiarem pełnej
-   skali; `server` i `full` uznaje się za zweryfikowane dopiero po ich własnym przebiegu
-   (`docs/features/demo-data/spec.md`, W3).
+   i zajmuje dziesiątki do setek GB dysku (szacunki: `docs/features/demo-data/spec.md`, „Środowiska”). Cel sprawdza plik
+   puli przed utworzeniem klastra (kod 2), zapas miejsca w VM Dockera i na dysku hosta (co najmniej 1,25 × `diskPeakGb`
+   profilu z `apps/api/fixtures/demo-data/profiles.yaml`; w trakcie przebiegu spadek poniżej 10% `diskPeakGb` zatrzymuje
+   przebieg kodem 2), zakłada sekret `demo-photos` tylko z czterema zmiennymi odczytu, czeka na Job generatora
+   (`LOAD_DATA_TIMEOUT`) i przekazuje k6 klucze wariantów. Klaster z danymi i sekretem jest usuwany przy każdym wyjściu.
+   Na macOS cel blokuje uśpienie komputera na czas przebiegu (`caffeinate`), ale nie chroni przed zamkniętą klapą: klapa
+   ma być otwarta, a komputer podłączony do prądu; wykryta przerwa w odczytach kończy przebieg kodem 1 i czasów z niego
+   nie podajemy. Szczegóły (`LOAD_DISK_PATH`, `LOAD_SPACE_POLL`, `space.log`): nagłówek `scripts/load.sh`.
+4. **agent** – raport z wyników w `LOAD_OUT`: `environment.txt`, `sizes.txt`, `top.log` i `node-stats.log`, przy danych
+   z generatora `demo-data.log`, `demo-data-steps.txt` i `space.log`. Wynik `medium` i ekstrapolacja nie są pomiarem pełnej
+   skali; `server` i `full` uznaje się za zweryfikowane dopiero po ich własnym przebiegu (`docs/features/demo-data/spec.md`, W3).
 
 ### Generowanie danych na serwerze (`generate`, `open` i `close`)
 
 `make -C infra/k8s generate` zastępuje dane sklepu na serwerze danymi profilu `medium` albo `server` (generator
-`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`:
-sklep zostaje taki, jaki był. Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba zmieniają
-tylko regułę, sprawdzają ją sondą i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest
-raportem. Odzyskiwanie po awarii jest ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne
-i kody wyjścia: nagłówki `scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
+`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`.
+Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba zmieniają tylko regułę, sprawdzają ją sondą
+i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest raportem. Odzyskiwanie po awarii jest
+ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne i kody wyjścia: nagłówki
+`scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
 
 **Warunek wstępny.** `generate` z profilem `medium` albo `server` na worf.pl dopiero po wdrożeniu i weryfikacji na
-serwerze poprawki L9 (cache ISR sklepu w pamięci; `docs/features/product-page/spec.md`, „Cache ISR”) oraz po **zgodzie użytkownika**
-w rozmowie, która nazywa operację (`generate`), host (worf.pl) i profil. Zgoda na `generate` nie zastępuje weryfikacji
-L9, a zakończenie ASH-V1 ani ABUSE-LIMITS nie jest warunkiem. `generate PROFILE=seed` też wymaga zgody, ale nie czeka
-na L9. `open` i `close` zmieniają serwer (reguła sieciowa, nie dane), więc agent uruchamia je po zwykłym poleceniu
-użytkownika w rozmowie, które nazywa operację i host.
+serwerze poprawki L9 (cache ISR sklepu w pamięci; `docs/features/product-page/spec.md`, „Cache ISR”) oraz po **zgodzie
+użytkownika** w rozmowie, która nazywa operację (`generate`), host (worf.pl) i profil. `generate PROFILE=seed` też wymaga
+zgody, ale nie czeka na L9. `open` i `close` agent uruchamia po zwykłym poleceniu użytkownika, które nazywa operację i host.
 
 **Przygotowanie.**
 
 1. **użytkownik** – plik `~/.config/shop/demo-photos.env` z czterema zmiennymi odczytu puli zdjęć na komputerze, z którego
    idzie `generate` (inny plik: `DEMO_PHOTOS_ENV_FILE=<plik>`). Wartości nie przechodzą przez rozmowę, a agent nie czyta
    pliku. Do klastra trafiają tylko cztery zmienne odczytu, nigdy token zapisu (`DEMO_PHOTOS_WRITE_*`), jako sekret
-   `demo-photos` na czas przebiegu (usuwany przy każdym wyjściu `generate`, także po błędzie; po jego zabiciu zastępuje
-   go następny `generate`). Profil `seed` pliku nie potrzebuje.
+   `demo-photos` na czas przebiegu (usuwany przy każdym wyjściu `generate`; po jego zabiciu zastępuje go następny
+   `generate`). Profil `seed` pliku nie potrzebuje.
 2. **agent** – wdrożona rewizja ma ten profil: `generate` przyjmuje `seed` albo `demoData.profile` CronJoba
-   (`environments/prod/values.yaml`: `server`; powrót do `medium` to zmiana wartości w PR i zwykłe wdrożenie). Wdrożenie:
-   sekcja 7 (zgoda użytkownika); nie w trakcie generowania, bo restartuje pody, których generator potrzebuje.
+   (`environments/prod/values.yaml`: `server`; powrót do `medium` to zmiana wartości w PR i zwykłe wdrożenie). Nie wdrażaj
+   w trakcie generowania, bo wdrożenie restartuje pody, których generator potrzebuje.
 3. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced` i `Healthy`, Job `demo-data-run`
-   (poprzedniego przebiegu) nie jest aktywny, stan sklepu (zamknięty albo otwarty). Generator potrzebuje działającego
-   stosu (Elasticsearch, Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie
-   sprawdza.
-4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset (tabele,
-   które obcina, i indeks, na który wskazuje alias `products`, bo tylko ten reset usuwa), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB,
-   `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie pomiar: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól
-   treści produktów” i „Przyrost od magazynów”). `seed` nie ma wymogu. Odczytem miejsca jest kubelet. `generate` odmawia też, gdy samo wolne miejsce węzła (bez tego, co zwalnia
-   reset) jest poniżej 32 GB (`demoData.minFreeGb`): poniżej tego progu Job nie wystartuje (kod 74), a strażnik w Jobie
-   zatrzymuje generator, gdy wolne miejsce spadnie poniżej niego w trakcie przebiegu.
-5. **agent** – adresy sondy (tylko `open` i `close`): pytają z komputera operatora o `https://api.worf.pl/` i
-   `https://worf.pl/` przez Cloudflare (502, 503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”, każdy inny kod i brak
-   odpowiedzi to odczyt nieudany, ponawiany do limitu czasu). **Uwaga:** sonda liczy każdy kod poniżej 500 jako
-   „otwarty”, więc odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode, reguła WAF) dla curla operatora wygląda jak
-   otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się po `GENERATE_CLOSE_WAIT` kodem 1 z regułą
-   założoną. Adresów sondy nie da się obejść adresem origin: `ipAllowList` odpowiada 403 każdemu adresowi spoza
-   Cloudflare (`GENERATE_PROBE_HOST` służy klastrowi testowemu, w którym adresem jest węzeł). Przed uruchomieniem
-   sprawdź, że żądanie z komputera operatora dostaje odpowiedź sklepu, a nie wyzwanie: `curl -sSI https://worf.pl/`
-   i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla adresu operatora albo dla tych
-   dwóch adresów ustawia w Cloudflare **użytkownik**.
-6. **agent** – `KUBE_DIR`: jak w sekcji 2, krok 6 (`kubeconfig`), ale katalog zostaje do końca przebiegu (przebieg
-   trwa godziny), a potem `rm -rf "$KUBE_DIR"`.
-7. Stan kopii: klaster nie robi kopii. Nie zakładamy, że automatyczny backup VPS-a od OVH jest włączony, dopóki
-   **użytkownik** tego nie potwierdzi; zabezpieczenia generowania na nim nie polegają: dane generatora odtwarza ponowne
-   generowanie tego samego profilu, a zamówienia złożone po generowaniu i zmiany z panelu giną.
+   (poprzedniego przebiegu) nie jest aktywny, stan sklepu. Generator potrzebuje działającego stosu (Elasticsearch,
+   Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie sprawdza.
+4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset, jest
+   mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB, `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie
+   pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu. `generate` odmawia też, gdy samo wolne miejsce węzła
+   jest poniżej 32 GB (`demoData.minFreeGb`): Job nie wystartuje (kod 74), a strażnik w Jobie zatrzymuje generator, gdy
+   wolne miejsce spadnie poniżej tego progu w trakcie przebiegu.
+5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://worf.pl/` przez Cloudflare (502,
+   503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”). **Uwaga:** odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode,
+   reguła WAF) dla curla operatora wygląda jak otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się
+   po `GENERATE_CLOSE_WAIT` kodem 1 z regułą założoną. Przed uruchomieniem sprawdź `curl -sSI https://worf.pl/`
+   i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla adresu operatora ustawia
+   w Cloudflare **użytkownik**.
+6. Stan kopii: klaster nie robi kopii; dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia
+   złożone po generowaniu i zmiany z panelu giną. Automatyczny backup VPS-a od OVH jest dodatkiem tylko, gdy **użytkownik**
+   to potwierdzi.
 
 **Uruchomienie** (po zgodzie użytkownika; przebieg trwa godziny i wymaga komputera, który nie śpi):
 
 ```sh
-KUBE_DIR="$(mktemp -d)"
-make -C infra/k8s kubeconfig HOST=<user>@<adres> KUBE_DIR="$KUBE_DIR"
-make -C infra/k8s generate PROFILE=medium KUBE_DIR="$KUBE_DIR"
+make -C infra/k8s generate PROFILE=medium
 ```
 
-- `PROFILE` to `seed` albo profil CronJoba (`server` po `medium`: wdrożona rewizja musi mieć wtedy
-  `demoData.profile: server`).
-- Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset,
-  wolne miejsce węzłów (z progiem `minFreeGb` Joba) i że sklep zostaje taki, jaki jest, i czeka na słowo `tak` na standardowym wejściu; agent podaje
-  je dopiero po zgodzie użytkownika (`printf 'tak\n' | make … generate …`).
-- Zmienna dodatkowa: `GENERATE_POLL` 30 s (odstęp odczytów Joba; liczba całkowita sekund, inna to kod 2).
+- `PROFILE` to `seed` albo profil CronJoba (`server` po `medium`: wdrożona rewizja musi mieć wtedy `demoData.profile: server`).
+- Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset, i wolne
+  miejsce węzłów (z progiem `minFreeGb` Joba). Zmienna dodatkowa: `GENERATE_POLL` 30 s.
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała
-  nazwa Joba to jedyna ochrona przed dwoma generatorami naraz — plik puli zdjęć, miejsce), pytanie, sekret puli zdjęć,
-  usunięcie Joba `demo-data-run` poprzedniego przebiegu, nowy Job `demo-data-run` (skrypt tylko czeka). Kolejność
-  kroków generatora: nagłówek `apps/api/bin/generate-demo`.
-- Konta generatora w Keycloaku nie są częścią `generate`. Uzgadnia je osobno `make -C infra/k8s accounts PROFILE=<profil>
-  KUBE_DIR="$KUBE_DIR"` (po zgodzie użytkownika, która nazywa operację, host i profil; słowo `tak`): ten sam Job
-  `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`, te same sprawdzenia CronJoba i aktywnych Jobów, bez sprawdzenia dysku
-  i puli zdjęć; zmienia tylko konta grupy `demo-data-generated`. Odczyt kont to większość czasu przebiegu
+  nazwa Joba to jedyna ochrona przed dwoma generatorami naraz — plik puli zdjęć, miejsce), sekret puli zdjęć, usunięcie
+  Joba `demo-data-run` poprzedniego przebiegu, nowy Job `demo-data-run`. Kolejność kroków generatora: nagłówek
+  `apps/api/bin/generate-demo`.
+- Konta generatora w Keycloaku nie są częścią `generate`. Uzgadnia je osobno `make -C infra/k8s accounts PROFILE=<profil>`
+  (po zgodzie użytkownika, która nazywa operację, host i profil): ten sam Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`;
+  zmienia tylko konta grupy `demo-data-generated`. Odczyt kont to większość czasu przebiegu
   (`docs/features/demo-data/spec.md`, W1).
-- Weryfikacja danych jest osobnym krokiem, nie częścią Joba: na klastrze `make -C infra/k8s measure
-  MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profil> KUBE_DIR=… MEASURE_OUT=<katalog poza repo>` (zgoda na okno
-  pomiarowe; nagłówek `scripts/measure.sh`). Jej wynik jest raportem: nic nie blokuje i niczego nie cofa.
-- `close` i `open` (po zwykłym poleceniu użytkownika, bez `tak`):
+- Weryfikacja danych jest osobnym krokiem: `make -C infra/k8s measure MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profil>
+  MEASURE_OUT=<katalog poza repo>` (zgoda na okno pomiarowe; nagłówek `scripts/measure.sh`). Jej wynik jest raportem.
+- `close` i `open` (po zwykłym poleceniu użytkownika):
 
   ```sh
-  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/' KUBE_DIR="$KUBE_DIR"
-  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/' KUBE_DIR="$KUBE_DIR"
+  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
+  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
   ```
 
   `close` zakłada regułę `shop-closed` i usuwa pody Traefika w `kube-system` (reguła nie przerywa połączeń, które już
-  trzyma): sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open`
-  usuwa regułę. `GENERATE_PROBE_HOST='<host> ...'` (po jednym nagłówku `Host` na adres) tylko w klastrze testowym;
-  `GENERATE_CLOSE_WAIT` 120 s i `GENERATE_OPEN_WAIT` 300 s to czasy, w których sonda ma podać „zamknięty” i „otwarty”;
-  `GENERATE_PROBE_POLL` 5 s to odstęp rund sondy.
+  trzyma): sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open` usuwa regułę.
+  `GENERATE_CLOSE_WAIT` 120 s i `GENERATE_OPEN_WAIT` 300 s to czasy, w których sonda ma podać „zamknięty” i „otwarty”.
 
-**Kody wyjścia.** `generate`: `0` Job zakończony; `1` odmowa bez zmian, brak `tak` albo błąd (komunikat mówi, który
-krok się nie udał, że reguła `shop-closed` nie została ruszona i czy dane są nietknięte); `2` złe argumenty albo
-środowisko (`PROFILE`, `KUBE_DIR`, zmienna czasu, brak pliku puli zdjęć albo zmiennej odczytu, `diskPeakGb`). `open`
-i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo założyć (przy `close` także podów Traefika), albo sonda bez „otwarty”
-albo „zamknięty” w limicie (po `open` reguły już nie ma, po `close` jest; ponowne wywołanie kończy sprawdzenie); `2`
-złe argumenty. Job generatora kończy się kodem `64` (odmowa bez zmian: brak albo zły `DEMO_DATA_CONFIRM`), `74` (za
-mało wolnego miejsca albo nieczytelny odczyt przed startem, nic nie ruszyło; `seed` nie ma progu, tylko wymóg
-liczbowego odczytu) albo `75` (strażnik albo TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
-Powód z Joba (`/dev/termination-log`) jest w komunikacie celu. `rerun` nie ponawia Joba generatora: odmawia kodem 3
-i wskazuje `generate`.
+**Kody wyjścia.** `generate`: `0` Job zakończony; `1` odmowa bez zmian albo błąd (komunikat mówi, który krok się nie
+udał i czy dane są nietknięte); `2` złe argumenty albo środowisko (`PROFILE`, zmienna czasu, brak pliku puli zdjęć albo
+zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo
+założyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
+Job generatora kończy się kodem `64` (odmowa bez zmian), `74` (za mało wolnego miejsca albo nieczytelny odczyt przed
+startem) albo `75` (strażnik albo TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
 
-**Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (strażnik
-i zbieranie logów działają w klastrze); do jego końca kolejny `generate` odmawia. Job `Failed` (także bez poda, po
-czasie `demoData.activeDeadlineSeconds`: `medium` 6 h, `server` 24 h, albo po kodzie 75): sklep jest taki, jaki był,
-a dane mogą być niepełne; log Joba jest w Grafana Cloud (Explore, przestrzeń `shop`; to jedyna kopia po restarcie
-serwera albo usunięciu poda). Krok, który ma własny cel (np. `reindex`), uruchamia się osobno; o dalszych krokach
-decyduje użytkownik. `generate PROFILE=seed` używa tego samego Joba (`bin/seed-demo`), trwa minuty, nie potrzebuje
-pliku puli zdjęć ani wolnego miejsca (seed zaczyna od `TRUNCATE`); przy zapełnieniu dysku powyżej 90% (na serwerze
-około 20,7 GB wolnego) nowy indeks seeda może nie dostać shardu, dopóki Elasticsearch nie odświeży informacji o dysku
-(około 30 s): ta próba kończy się błędem, a ponowienie przechodzi. Konta generatora w Keycloaku po seedzie zostają
-(wyłączone, bez poświadczeń). Pozostawiony sekret `demo-photos` (zabity skrypt; `status` go pokazuje) zastępuje
-następny `generate`.
+**Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (strażnik i zbieranie
+logów działają w klastrze); do jego końca kolejny `generate` odmawia. Job `Failed` (także bez poda, po czasie
+`demoData.activeDeadlineSeconds`: `medium` 6 h, `server` 24 h, albo po kodzie 75): sklep jest taki, jaki był, a dane mogą
+być niepełne; log Joba jest w Grafana Cloud (Explore, przestrzeń `shop`; to jedyna kopia po restarcie serwera albo
+usunięciu poda). Krok, który ma własny cel (np. `reindex`), uruchamia się osobno. `generate PROFILE=seed` używa tego samego
+Joba (`bin/seed-demo`), trwa minuty, nie potrzebuje pliku puli zdjęć ani wolnego miejsca; przy zapełnieniu dysku powyżej 90%
+nowy indeks seeda może nie dostać shardu, dopóki Elasticsearch nie odświeży informacji o dysku (około 30 s): ta próba
+kończy się błędem, a ponowienie przechodzi. Konta generatora w Keycloaku po seedzie zostają (wyłączone, bez poświadczeń).
 
 Po błędzie wymagającym poprawki kodu kolejność to: seed, wdrożenie poprawki, ponowne generowanie. Wdrożenie przy
 zamkniętym sklepie jest możliwe (reguła zostaje), ale Job `initialize` może skończyć się błędem stanu mieszanego
-i zatrzymać synchronizację przed `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne
-wdrożenie albo ręczna synchronizacja aplikacji `shop` w Argo CD (**użytkownik**).
+i zatrzymać synchronizację przed `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo
+ręczna synchronizacja aplikacji `shop` w Argo CD.
 
 **Powrót do `medium` z `server`.** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Potem
-`make -C infra/k8s accounts PROFILE=medium KUBE_DIR="$KUBE_DIR"` (po zgodzie użytkownika; słowo `tak`) usuwa do 900 tys. kont
-pojedynczymi wywołaniami, a jego czas jest niezmierzony.
+`make -C infra/k8s accounts PROFILE=medium` (po zgodzie użytkownika) usuwa do 900 tys. kont pojedynczymi wywołaniami,
+a jego czas jest niezmierzony.
 
 W trakcie zamknięcia pody działają, więc alert `WorkloadNotReady` się nie odzywa, a strażnik zatrzymuje generator tuż
-przed progiem alertu `NodeDiskFull` (85% zajętego miejsca). Ewentualne wyciszenie alertów na czas przebiegu robi ręcznie
-**użytkownik** (sekcja 9).
+przed progiem alertu `NodeDiskFull` (85% zajętego miejsca).
 
-**Wdrożenie po generowaniu.** Pierwsze zwykłe wdrożenie po `medium` i po `server` (zgoda użytkownika, sekcja 7) nie rusza
-wygenerowanych danych (`initialize` kończy się bez zmian przy niepustych produktach, cenach i stanach). **Agent**
-sprawdza po nim `status`: aplikacje `Synced` i `Healthy`, Joby wersji `Complete`, czas Joba `initialize` z kolumny
-`DURATION` listy Jobów, liczby z ostatniej linii jego logu zgodne z danymi profilu (plus zamówienia złożone od tamtej
-pory) i sklep otwarty. Czas `initialize` dłuższy niż 5 minut na danych `server` to
-zgłoszenie do backlogu (limit Joba to 30 minut; `initialize` liczy `count(*)` czterech tabel przy każdym wdrożeniu).
-Wynik trafia do raportu. Migracja na tabeli z milionami wierszy musi zmieścić się w limicie Joba `migrate` (30 minut).
+**Wdrożenie po generowaniu.** Pierwsze zwykłe wdrożenie po `medium` i po `server` nie rusza wygenerowanych danych
+(`initialize` kończy się bez zmian przy niepustych produktach, cenach i stanach). **Agent** sprawdza po nim `status`:
+aplikacje `Synced` i `Healthy`, Joby wersji `Complete`, czas Joba `initialize` z kolumny `DURATION`, liczby z ostatniej
+linii jego logu zgodne z danymi profilu (plus zamówienia złożone od tamtej pory) i sklep otwarty. Czas `initialize`
+dłuższy niż 5 minut na danych `server` to zgłoszenie do backlogu (limit Joba to 30 minut). Migracja na tabeli z milionami
+wierszy musi zmieścić się w limicie Joba `migrate` (30 minut).
 
-**Logi i metryki.** Pełny log Joba i metryki zbiera Alloy do Grafana Cloud (retencja logów 14 dni; kopia nie zależy
-od rotacji logu kontenera ani od istnienia poda, a po restarcie serwera w trakcie przebiegu jest jedyną kopią logu).
-**Agent** w ciągu retencji eksportuje z Grafana Cloud (Explore: logi przestrzeni `shop` poda Joba `demo-data-run`;
-metryki węzła, pamięć i CPU kontenerów, restarty) pełny log i szczyty (dysk, pamięć i CPU Postgresa i Elasticsearcha,
-restarty kontenerów) i zapisuje raport w `docs/reports/` (czasy kroków z linii `[OK]` generatora, rozmiary, szczyt
-dysku, wynik sprawdzenia). Liczby z raportu opisują ten serwer i ten profil; liczby `server` przed jego przebiegiem
-i wszystkie liczby `full` to ekstrapolacja z `medium`, a pełna skala (10 mln produktów, 50 mln zamówień) nie jest
-zweryfikowana.
+**Logi i metryki.** Pełny log Joba i metryki zbiera Alloy do Grafana Cloud (retencja logów 14 dni; po restarcie serwera
+w trakcie przebiegu to jedyna kopia logu). **Agent** w ciągu retencji eksportuje z Grafana Cloud pełny log i szczyty (dysk,
+pamięć i CPU Postgresa i Elasticsearcha, restarty kontenerów) i zapisuje raport w `docs/reports/` (czasy kroków z linii
+`[OK]` generatora, rozmiary, szczyt dysku, wynik sprawdzenia). Liczby z raportu opisują ten serwer i ten profil; liczby
+`server` przed jego przebiegiem i wszystkie liczby `full` to ekstrapolacja z `medium`, a pełna skala (10 mln produktów,
+50 mln zamówień) nie jest zweryfikowana.

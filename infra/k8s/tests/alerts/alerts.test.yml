@@ -7,214 +7,12 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
-  # --- RateLimitsOff: no successful run of the CronJob rate-limit-check (every 5 min) for more than 17 min (3 periods and 2 min for
-  # the start of a pod), or its metric gone for 30 min. The value of the series is the time of the last success, so it changes at the
-  # minute of a success (a run that failed leaves it as it was). The alert is one instance however many Jobs failed.
-  # Successes every 5 minutes: silent.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x4 300x4 600x4 900x4 1200x4 1500x4 1800x4 2100x4 2400x4 2700x4 3000x4 3300x4'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 59m
-        alertname: RateLimitsOff
-        exp_alerts: []
-
-  # One run failed and the next succeeded (the last success is at minute 10, the run at 15 failed, the one at 20 succeeded): silent,
-  # also on the last minute before the success (9 minutes old).
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x4 300x4 600x9 1200x4 1500x4 1800x4 2100x4 2400x4'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-1",condition="Failed",status="true"}'
-        values: '_x15 1x30'
-    alert_rule_test:
-      - eval_time: 19m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 44m
-        alertname: RateLimitsOff
-        exp_alerts: []
-
-  # Two runs failed (minutes 15 and 20) and the third (minute 25) succeeded 2 minutes late, at minute 27: the last success is 16
-  # minutes old at minute 26, the longest it gets. Silent all the way.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x4 300x4 600x16 1620x20'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-1",condition="Failed",status="true"}'
-        values: '_x15 1x30'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-2",condition="Failed",status="true"}'
-        values: '_x20 1x25'
-    alert_rule_test:
-      - eval_time: 26m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 27m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: RateLimitsOff
-        exp_alerts: []
-
-  # No success after minute 10 (three Jobs failed, two instances of kube-state-metrics report the CronJob): exactly 17 minutes old at
-  # minute 27 is not older than 17 minutes, a minute later the alert fires, once, and keeps firing.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check",instance="ksm-a"}'
-        values: '0x4 300x4 600x119'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check",instance="ksm-b"}'
-        values: '0x4 300x4 600x119'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-1",condition="Failed",status="true"}'
-        values: '_x15 1x110'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-2",condition="Failed",status="true"}'
-        values: '_x20 1x105'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="rate-limit-check-3",condition="Failed",status="true"}'
-        values: '_x25 1x100'
-    alert_rule_test:
-      - eval_time: 27m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 28m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: &rate_limits_off
-              summary: "Limity żądań są wyłączone: Redis limiterów nie przyjmuje zapisu"
-              description: "Od 17 minut nie ma udanego sprawdzenia Redisa limiterów (CronJob rate-limit-check) albo brak jego metryki od 30 minut: limity tras przepuszczają ruch bez ograniczeń. Sprawdź log Joba (make -C infra/k8s status) oraz stan Redisa i jego wolumenu. Runbook: Eksploatacja."
-      - eval_time: 100m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: *rate_limits_off
-
-  # The alert goes out at the next success (minute 40), not before.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x4 300x4 600x29 2400x60'
-    alert_rule_test:
-      - eval_time: 39m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: *rate_limits_off
-      - eval_time: 40m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 44m
-        alertname: RateLimitsOff
-        exp_alerts: []
-
-  # The metric disappears after minute 10 (the CronJob is gone, or the server or Alloy does not work): silent for the first 30 min of
-  # the absence, then it fires. With no metric at all (the CronJob never ran, or is not in the chart) it fires at once.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x4 300x4 600'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: RateLimitsOff
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: *rate_limits_off
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x100'
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: *rate_limits_off
-
-  # --- MessagingUnhealthy (queue-check) and OrderExpiryFailed (order-expiry): a failed Job of the CronJob, newer than its last success,
-  # ONE instance per CronJob however many Jobs failed (a message that stays in `failed` makes every run of
-  # queue-check fail, so a new failed Job comes every five minutes); the labels are the namespace and the CronJob, never the Job.
-  # Three Jobs of queue-check failed (minutes 120, 125, 130) after the last success (minute 60): one alert, silent before the first
-  # failure; the Job of order-expiry that succeeded does not matter and the alert of order-expiry does not look at queue-check.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="queue-check"}'
-        values: '3600x400'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
-        values: '3600x400'
-      - series: 'kube_job_owner{namespace="shop",job_name="queue-check-1",owner_kind="CronJob",owner_name="queue-check",owner_is_controller="true"}'
-        values: '1x400'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="queue-check-1",condition="Failed",status="true"}'
-        values: '_x120 1x280'
-      - series: 'kube_job_owner{namespace="shop",job_name="queue-check-2",owner_kind="CronJob",owner_name="queue-check",owner_is_controller="true"}'
-        values: '1x400'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="queue-check-2",condition="Failed",status="true"}'
-        values: '_x125 1x275'
-      - series: 'kube_job_owner{namespace="shop",job_name="queue-check-3",owner_kind="CronJob",owner_name="queue-check",owner_is_controller="true"}'
-        values: '1x400'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="queue-check-3",condition="Failed",status="true"}'
-        values: '_x130 1x270'
-      - series: 'kube_job_owner{namespace="shop",job_name="order-expiry-1",owner_kind="CronJob",owner_name="order-expiry",owner_is_controller="true"}'
-        values: '1x400'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="order-expiry-1",condition="Complete",status="true"}'
-        values: '_x120 1x280'
-    alert_rule_test:
-      - eval_time: 119m
-        alertname: MessagingUnhealthy
-        exp_alerts: []
-      - eval_time: 125m
-        alertname: MessagingUnhealthy
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: queue-check
-            exp_annotations: &messaging_unhealthy
-              summary: "Wiadomości w kolejkach utknęły albo się nie powiodły"
-              description: "Job z CronJoba queue-check zakończył się błędem i po nim nie ma udanego sprawdzenia: wiadomość jest w transporcie failed albo kolejka stoi dłużej niż 10 minut. Sprawdź ekran „Stan systemu” w panelu i make -C infra/k8s failed, ponów albo usuń wiadomość według runbooka (Eksploatacja); log Joba: make -C infra/k8s status. Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
-      # Three failed Jobs, one instance.
-      - eval_time: 140m
-        alertname: MessagingUnhealthy
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: queue-check
-            exp_annotations: *messaging_unhealthy
-      # The failed Jobs of queue-check are not those of order-expiry.
-      - eval_time: 140m
-        alertname: OrderExpiryFailed
-        exp_alerts: []
-
-  # The Jobs of order-expiry failed twice: one OrderExpiryFailed, and MessagingUnhealthy stays silent (its CronJob has no failed Job); a failed
-  # Job that no CronJob of ours owns (migrate) triggers none.
+  # --- OrderExpiryFailed: a failed Job of the CronJob order-expiry, newer than its last success, ONE instance however many Jobs
+  # failed; the labels are the namespace and the CronJob, never the Job. Two failed Jobs: one alert; a failed Job that no CronJob of
+  # ours owns (migrate) triggers none.
   - interval: 1m
     input_series:
       - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
-        values: '3600x400'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="queue-check"}'
         values: '3600x400'
       - series: 'kube_job_owner{namespace="shop",job_name="order-expiry-1",owner_kind="CronJob",owner_name="order-expiry",owner_is_controller="true"}'
         values: '1x400'
@@ -239,36 +37,19 @@ tests:
               cronjob: order-expiry
             exp_annotations: &order_expiry_failed
               summary: "Wygaszanie zamówień po terminie nie powiodło się"
-              description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (make -C infra/k8s status), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
-      - eval_time: 130m
-        alertname: MessagingUnhealthy
-        exp_alerts: []
+              description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (kubectl -n shop logs job/<job>), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
 
-  # The next runs succeed: the CronJobs record a success at minute 151 (the failed Jobs are still in their history), and both alerts have
-  # gone out; a failed Job that came before the success never brings them back.
+  # The next run succeeds: the CronJob records a success at minute 151 (the failed Jobs are still in its history), and the alert
+  # has gone out; a failed Job that came before the success never brings it back.
   - interval: 1m
     input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="queue-check"}'
-        values: '3600x150 9060x249'
       - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
         values: '3600x150 9060x249'
-      - series: 'kube_job_owner{namespace="shop",job_name="queue-check-1",owner_kind="CronJob",owner_name="queue-check",owner_is_controller="true"}'
-        values: '1x400'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="queue-check-1",condition="Failed",status="true"}'
-        values: '_x120 1x280'
       - series: 'kube_job_owner{namespace="shop",job_name="order-expiry-1",owner_kind="CronJob",owner_name="order-expiry",owner_is_controller="true"}'
         values: '1x400'
       - series: 'kube_job_status_condition{namespace="shop",job_name="order-expiry-1",condition="Failed",status="true"}'
         values: '_x125 1x275'
     alert_rule_test:
-      - eval_time: 150m
-        alertname: MessagingUnhealthy
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: queue-check
-            exp_annotations: *messaging_unhealthy
       - eval_time: 150m
         alertname: OrderExpiryFailed
         exp_alerts:
@@ -278,17 +59,11 @@ tests:
               cronjob: order-expiry
             exp_annotations: *order_expiry_failed
       - eval_time: 160m
-        alertname: MessagingUnhealthy
-        exp_alerts: []
-      - eval_time: 160m
         alertname: OrderExpiryFailed
-        exp_alerts: []
-      - eval_time: 390m
-        alertname: MessagingUnhealthy
         exp_alerts: []
 
   # A Job that failed whose retry succeeded is Complete and its condition Failed is false (the series exists with the value 0): nothing
-  # fires. A CronJob that has never had a success and whose first Job failed fires at once.
+  # fires.
   - interval: 1m
     input_series:
       - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
@@ -297,119 +72,10 @@ tests:
         values: '1x100'
       - series: 'kube_job_status_condition{namespace="shop",job_name="order-expiry-1",condition="Failed",status="true"}'
         values: '0x100'
-      - series: 'kube_job_owner{namespace="shop",job_name="queue-check-1",owner_kind="CronJob",owner_name="queue-check",owner_is_controller="true"}'
-        values: '1x100'
-      - series: 'kube_job_status_condition{namespace="shop",job_name="queue-check-1",condition="Failed",status="true"}'
-        values: '_x20 1x80'
     alert_rule_test:
       - eval_time: 60m
         alertname: OrderExpiryFailed
         exp_alerts: []
-      - eval_time: 30m
-        alertname: MessagingUnhealthy
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: queue-check
-            exp_annotations: *messaging_unhealthy
-
-  # --- OrderExpiryMissing: the last success of order-expiry (every 5 min) older than 30 min, or its metric gone for 30 min. Successes
-  # every 5 minutes: silent.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
-        values: '0x4 300x4 600x4 900x4 1200x4 1500x4 1800x4 2100x4 2400x4 2700x4 3000x4 3300x4'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: OrderExpiryMissing
-        exp_alerts: []
-      - eval_time: 59m
-        alertname: OrderExpiryMissing
-        exp_alerts: []
-
-  # No success after minute 10 (CronJob suspended, its Jobs failing or not starting): exactly 30 minutes old at minute 40 is not older than
-  # 30 minutes, a minute later the alert fires, once, and keeps firing; two instances of kube-state-metrics are one alert.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry",instance="ksm-a"}'
-        values: '0x4 300x4 600x119'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry",instance="ksm-b"}'
-        values: '0x4 300x4 600x119'
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: OrderExpiryMissing
-        exp_alerts: []
-      - eval_time: 41m
-        alertname: OrderExpiryMissing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: shop
-              cronjob: order-expiry
-            exp_annotations: &order_expiry_missing
-              summary: "Brak udanego wygaszania zamówień po terminie"
-              description: "Ostatni udany przebieg CronJoba order-expiry jest starszy niż 30 minut albo brak jego metryki od 30 minut (CronJob wstrzymany ręcznie, usunięty, serwer albo Alloy nie działa). Sprawdź make -C infra/k8s status i pole suspend CronJoba. Runbook: Eksploatacja."
-      - eval_time: 100m
-        alertname: OrderExpiryMissing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: shop
-              cronjob: order-expiry
-            exp_annotations: *order_expiry_missing
-
-  # The metric disappears after minute 10: silent for the first 30 min of the absence, then it fires; with no metric at all it fires at once.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
-        values: '0x4 300x4 600'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: OrderExpiryMissing
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: OrderExpiryMissing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: shop
-              cronjob: order-expiry
-            exp_annotations: *order_expiry_missing
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x100'
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: OrderExpiryMissing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: shop
-              cronjob: order-expiry
-            exp_annotations: *order_expiry_missing
-
-  # The thresholds are those of each alert: a success 20 minutes old is fresh for order-expiry (30 min), late for
-  # rate-limit-check (17 min).
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry"}'
-        values: '0x60'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="rate-limit-check"}'
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: OrderExpiryMissing
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: RateLimitsOff
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              cronjob: rate-limit-check
-            exp_annotations: *rate_limits_off
 
   # --- NodeDiskFull: a file system of the node used in more than 85% for 10 min, temporary file systems left out.
   - interval: 1m
@@ -539,7 +205,7 @@ tests:
               deployment: api
             exp_annotations: &workload_not_ready
               summary: "Workload sklepu jest niegotowy albo go brakuje"
-              description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status. Przy świadomych pracach wycisz alert (runbook)."
+              description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status albo kubectl -n shop get pods. Przy świadomych pracach wycisz alert."
 
   # The replica of a StatefulSet (Redis) is not ready.
   - interval: 1m
@@ -660,73 +326,6 @@ tests:
         alertname: WorkloadNotReady
         exp_alerts: []
 
-  # --- IndexingReplicasAboveMaximum: the replicas of worker-indexing above workers.indexing.maxReplicas of the render (prod: 12) for 10 min.
-  # At the maximum: silent.
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x300'
-      # @healthy-workloads except=worker-indexing
-      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
-        values: '12x300'
-      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
-        values: '12x300'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: IndexingReplicasAboveMaximum
-        exp_alerts: []
-
-  # Above the maximum (13 of 12): silent for the first 10 min, then it fires.
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x300'
-      # @healthy-workloads except=worker-indexing
-      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
-        values: '13x300'
-      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
-        values: '13x300'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: IndexingReplicasAboveMaximum
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: IndexingReplicasAboveMaximum
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              namespace: shop
-              deployment: worker-indexing
-            exp_annotations:
-              summary: "worker-indexing ma więcej replik niż dopuszcza chart"
-              description: "Deployment worker-indexing ma więcej replik niż workers.indexing.maxReplicas (12), więc budżet zasobów węzła może być przekroczony. Zmniejsz repliki: make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej 12> (runbook: Eksploatacja). Wdrożenie, które obniża maksimum albo zasoby workera, zawsze poprzedza zmniejszenie replik."
-
-  # Back to the maximum before the 10 min pass (a scale down after a deploy): silent.
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x300'
-      # @healthy-workloads except=worker-indexing
-      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
-        values: '13x6 12x300'
-      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
-        values: '12x300'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: IndexingReplicasAboveMaximum
-        exp_alerts: []
-
-  # The Deployment is gone (no metric): no alert of this rule (it is WorkloadNotReady's).
-  - interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="node1"}'
-        values: '1x300'
-      # @healthy-workloads except=worker-indexing
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: IndexingReplicasAboveMaximum
-        exp_alerts: []
-
   # --- The same object reported by two series that differ only in the label instance (a new pod of kube-state-metrics next to the
   # old one, or two scrapes): the rules must not fail with a many-to-many match and must not report an object twice.
   # OrderExpiryFailed: two series of the last success of the CronJob and of its failed Job are one alert.
@@ -753,23 +352,6 @@ tests:
               namespace: shop
               cronjob: order-expiry
             exp_annotations: *order_expiry_failed
-
-  # OrderExpiryMissing: two stale series of one CronJob are one alert.
-  - interval: 1m
-    input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry",instance="ksm-a"}'
-        values: '0x120'
-      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="order-expiry",instance="ksm-b"}'
-        values: '0x120'
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: OrderExpiryMissing
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: shop
-              cronjob: order-expiry
-            exp_annotations: *order_expiry_missing
 
   # WorkloadNotReady: a Deployment and a StatefulSet that two series report each. The api has no replica available in both and is
   # reported once; the store has one available in one of the two series (the other is stale) and is silent.

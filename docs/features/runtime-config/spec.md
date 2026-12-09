@@ -277,8 +277,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 - Zachowanie aplikacji przy odrzuconym zapisie (z kodu; zadanie 4 sprawdza je testem z małym `maxmemory`): API nie
   zakłada blokady limitera i przepuszcza żądanie bez limitu z ostrzeżeniem (fail open, ta sama ścieżka co niedziałający
   Redis, decyzja D7 `hardening`); sklep odpowiada 503 na nowe logowanie, odświeżenie tokena i licznik logowań,
-  a istniejące sesje czyta dalej. Stan ten wykrywa istniejący alert `RateLimitsOff` (CronJob `rate-limit-check`
-  sprawdza zapis).
+  a istniejące sesje czyta dalej. Stan ten widać w ostrzeżeniach limiterów w logach (Grafana Cloud); na żądanie
+  sprawdza go `bin/console rate-limit:check`.
 - Żadna polityka nie chroni liczników przy zalaniu Redisa kluczami (wiele adresów). Ochroną jest `maxmemory`
   z dużym zapasem: 512 MB. Sesja zajmuje 3,6 KB i żyje 30 min bez aktywności, transakcja logowania 270 B, licznik
   logowań 44 B (raport, sekcja 10.2), więc 60 tys. jednocześnie aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB
@@ -351,7 +351,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | OOM kontenera | sterta JVM, `work_mem` × połączenia, 16 × `memory_limit`, imgproxy 16 × 50 MP, fork RDB | requesty i limity z pomiaru szczytu, `maxmemory` z zapasem na copy-on-write, `IMGPROXY_WORKERS` |
 | eksmisja przez kubelet | udokumentowane: `working_set` z aktywnym cache liczy się jako zajęty; pod najbardziej ponad requestem idzie pierwszy | requesty ze zmierzonych szczytów, więc usługa bez cache plików w swoim zwykłym zużyciu nie jest ponad requestem; Postgres i Elasticsearch z aktywnym cache są ponad nim i są pierwszymi kandydatami; obserwacja eksmisji i PSI przy strojeniu; W14 w PERF-9 |
 | W15 a cache plików | `working_set` obejmuje aktywny cache, więc pełny cache (cel Z1) wygląda jak przekroczenie | **D4** |
-| Redis pełny | odrzucone zapisy: limity API otwarte, logowania 503 | `maxmemory` z zapasem, `noeviction`, alert `RateLimitsOff` |
+| Redis pełny | odrzucone zapisy: limity API otwarte, logowania 503 | `maxmemory` z zapasem, `noeviction`, ostrzeżenia limiterów w logach |
 | dane osobowe w logach | DETAIL, CONTEXT i STATEMENT Postgresa, wartość w głównym komunikacie błędu danych | `terse`, `log_min_error_statement = panic`, maskowanie Alloy |
 | blokady | zabity proces w transakcji zamówienia trzyma `FOR UPDATE` | `idle_in_transaction_session_timeout`; `log_lock_waits` |
 | przeciążenie bazy | wolne zapytanie panelu trzyma wątek API i backend | `statement_timeout` dla API; 503 zamiast 500 |
@@ -368,7 +368,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
   od środowiska.
 - Bez zmian k3s (`system-reserved`, progi eksmisji) i bez własnych mechanizmów zarządzania zasobami (zatrzymywanie podów, skalowanie).
 - Bez kolejnych lokalnych pomiarów doboru pamięci: wartości potwierdziło strojenie na worf.pl.
-- Bez eksportera Redisa i nowego alertu Redisa: stan „Redis nie przyjmuje zapisu” wykrywa `RateLimitsOff`.
+- Bez eksportera Redisa i alertu Redisa: stan „Redis nie przyjmuje zapisu” widać w ostrzeżeniach limiterów w logach.
 - Bez własnych pomiarów Elasticsearcha i linii bazowej: dane z PERF-2 B i PERF-0.
 
 ## Pomiar

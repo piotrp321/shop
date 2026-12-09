@@ -26,7 +26,7 @@ Istotne założenie wydajności weryfikuj najtańszym sposobem, który je napraw
   kasuje dane modułów, `make seed` przywraca dane E2E. Opis: `docs/features/demo-data/spec.md`.
 - Profil większy niż `small` generuje się godzinami, zajmuje dziesiątki do setek GB i pobiera zdjęcia danymi z pliku
   właściciela (`DEMO_PHOTOS_ENV_FILE`; nie czytasz go ani nie wypisujesz). Uzgodnij z właścicielem; `make -C infra/k8s load`
-  z `LOAD_DATA` innym niż `seed`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Najpierw sprawdź, czy dane już gdzieś są.
+  z `LOAD_DATA` innym niż `seed`: `infra/k8s/CLAUDE.md`, „Serwer”. Najpierw sprawdź, czy dane już gdzieś są.
 - `medium` nie rozstrzyga o 10 mln tam, gdzie koszt nie rośnie liniowo (agregacje, facety, głęboka paginacja, sort bez
   indeksu, indeks większy niż pamięć, liczba shardów, trafienia cache, zaległość kolejki): potrzebny szczebel 2 na 10 mln
   albo pomiar na serwerze, nie ekstrapolacja.
@@ -46,8 +46,8 @@ Istotne założenie wydajności weryfikuj najtańszym sposobem, który je napraw
 
 ## Diagnostyka
 
-Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `docs/stack.md`. Cele klastra potrzebują
-`KUBE_DIR` (`make -C infra/k8s kubeconfig`).
+Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `docs/stack.md`. Cele klastra łączą się przez
+`KUBECONFIG`.
 
 | Pytanie | Lokalnie | worf.pl |
 |---|---|---|
@@ -93,8 +93,8 @@ W PERF wielokrotnie powstawały duplikaty skryptów pomiarowych. Sprawdź: `load
 
 ## Serwer
 
-Pomiar i diagnostyka na worf.pl tylko celami `infra/k8s/Makefile`, zgody i tryb nocny: `infra/k8s/CLAUDE.md` i skill
-`night`. Na czas okna zajmij `~/.shop-server-window` (skill `night`, krok 3) i zwolnij na końcu. Pomiar z logowaniem do
+Pomiar i diagnostyka na worf.pl celami `infra/k8s/Makefile` albo `kubectl`; zgody i tryb nocny: `infra/k8s/CLAUDE.md`
+i skill `night`. Pomiar z logowaniem do
 panelu: `make -C infra/k8s test-accounts ON=1`, przed zwolnieniem `ON=0`, także po przerwanym przebiegu. Najpierw lokalnie.
 
 Budżet niespełniony albo ryzyko nierozstrzygnięte: przynieś właścicielowi z liczbą i wariantami.

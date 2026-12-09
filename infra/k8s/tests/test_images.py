@@ -1,36 +1,12 @@
 """The images of prod as Argo CD renders them: the profile prod and the images values file of the branch deploy-images
-(scripts/images-values.sh), with no --set. Every image built by us is <registry>/<app>:<sha>@<digest> from the file."""
+(scripts/images-values.sh), with no --set. Every image built by us is <registry>/<app>:<sha>@<digest> from the file; an
+ordinary deployment has no profiler image, so api-profiler is not rendered."""
 
-import re
 import unittest
 
-from support import DIGESTS, REVISION, WORKLOADS, docs, images, of_kind, pod_spec
+from support import DIGESTS, REVISION, WORKLOADS, images, of_kind
 
 REGISTRY = "ghcr.io/piotrp321/shop"
-
-
-class SmokeWithTheImagesFile(unittest.TestCase):
-    """smoke.sh with SMOKE_VALUES installs the profile ci with the images file and smoke_pull_args (tools.sh). The profile
-    names a local registry and never pulls, so without the arguments the pods would end in ErrImageNeverPull."""
-
-    def test_the_images_are_those_of_the_registry_by_digest_and_may_be_pulled(self):
-        expected = {f"{REGISTRY}/{app}:{REVISION}@{digest}" for app, digest in DIGESTS.items()}
-        found = set()
-        for workload in of_kind("ci-images-file", *WORKLOADS):
-            spec = pod_spec(workload)
-            for container in spec["containers"] + spec.get("initContainers", []):
-                if container["image"].startswith(REGISTRY + "/"):
-                    found.add(container["image"])
-                    self.assertNotEqual("Never", container["imagePullPolicy"], container["image"])
-        self.assertEqual(expected, found)
-
-    def test_without_the_arguments_the_profile_would_not_pull(self):
-        # The case the arguments exist for: the plain profile keeps the local registry and Never.
-        for workload in of_kind("ci", *WORKLOADS):
-            spec = pod_spec(workload)
-            for container in spec["containers"]:
-                if container["image"].startswith("shop-smoke/"):
-                    self.assertEqual("Never", container["imagePullPolicy"])
 
 
 class ImagesFileRender(unittest.TestCase):
@@ -41,7 +17,7 @@ class ImagesFileRender(unittest.TestCase):
         return found
 
     def test_every_image_of_ours_is_the_sha_and_the_digest_of_the_file(self):
-        expected = {f"{REGISTRY}/{app}:{REVISION}@{digest}" for app, digest in DIGESTS.items()}
+        expected = {f"{REGISTRY}/{app}:{REVISION}@{digest}" for app, digest in DIGESTS.items() if app != "profiler"}
         found = self.own_images("prod-images-file")
         self.assertEqual(expected, set(found))
         self.assertTrue(found)
@@ -50,6 +26,10 @@ class ImagesFileRender(unittest.TestCase):
         for image in self.own_images("prod-images-file"):
             self.assertRegex(image, r":[0-9a-f]{40}@sha256:[0-9a-f]{64}$")
             self.assertNotIn("latest", image)
+
+    def test_without_the_profiler_image_there_is_no_api_profiler(self):
+        self.assertNotIn("api-profiler", {d["metadata"]["name"] for d in of_kind("prod-images-file", "Deployment")})
+        self.assertIn("api-profiler", {d["metadata"]["name"] for d in of_kind("prod", "Deployment")})
 
 if __name__ == "__main__":
     unittest.main()

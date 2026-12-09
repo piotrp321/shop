@@ -14,8 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * Checks that the Redis of the rate limiters is usable for the API (spec: docs/features/abuse-limits/spec.md, L12, D16),
  * the way the limiters use it: over the connection of `default_redis_provider` (the DSN of the counters and the locks of
  * config/packages/rate_limiter.yaml, with its timeouts), without the fail-open layer of the limiters. It writes a control
- * key with a time to live, reads it and deletes it. The CronJob rate-limit-check of the chart runs it every five minutes,
- * and the alert RateLimitsOff fires when no run has succeeded for 17 minutes.
+ * key with a time to live, reads it and deletes it. An operator runs it on demand.
  *
  * The key is outside the keys of the counters and the locks, so the command uses no limit. A failure is an exit code and
  * a reason in the output, not an exception: the console would report it to Sentry on every run of a failing Redis.

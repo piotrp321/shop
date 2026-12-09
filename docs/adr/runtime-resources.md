@@ -107,7 +107,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 150; zmierzony szczyt 6 | raport §4.2, §5.4 |
 
 Przerwane zapytanie (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5`. Przy pełnym Redisie API przepuszcza żądanie
-bez limitu (alert `RateLimitsOff`), a sklep odpowiada 503 na nowe logowanie.
+bez limitu (`warning` w logu), a sklep odpowiada 503 na nowe logowanie.
 
 ## Uzasadnienie
 

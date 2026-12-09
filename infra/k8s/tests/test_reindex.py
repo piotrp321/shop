@@ -7,14 +7,14 @@ primary shard, set in the code of the API. The CronJob
 `reindex` is suspended in every profile: make -C infra/k8s reindex creates its Jobs, which run catalog:reindex with the image, the
 environment and the secrets of the deployed revision.
 
-The cases: prod, prod-domain, ci, ci-images-file, load and ci-refresh (ci with elasticsearch.refreshInterval=500ms)."""
+The cases: prod, prod-domain, ci, load and ci-refresh (ci with elasticsearch.refreshInterval=500ms)."""
 
 import unittest
 
 from support import DIGEST, by_logical, containers, pod_spec
 
-CASES = ("prod", "prod-domain", "ci", "ci-images-file", "load", "ci-refresh")
-REFRESH_INTERVALS = {"prod": "5s", "prod-domain": "5s", "ci": "1s", "ci-images-file": "1s", "load": "1s", "ci-refresh": "500ms"}
+CASES = ("prod", "prod-domain", "ci", "load", "ci-refresh")
+REFRESH_INTERVALS = {"prod": "5s", "prod-domain": "5s", "ci": "1s", "load": "1s", "ci-refresh": "500ms"}
 
 
 def cronjob(case):
@@ -74,7 +74,6 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertEqual(["scale", "deployment/worker-indexing", f"--replicas={rebuild}"], up["args"], case)
             deployment = by_logical(case, "Deployment")["worker-indexing"]
             self.assertEqual(replicas, deployment["spec"]["replicas"], case)
-            self.assertLessEqual(rebuild, int(deployment["metadata"]["annotations"]["shop/max-replicas"]), case)
             self.assertGreaterEqual(spec["terminationGracePeriodSeconds"], 30, case)
 
     def test_its_service_account_may_only_read_and_scale_worker_indexing(self):

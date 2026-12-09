@@ -46,7 +46,9 @@ Wiadomość spoza `DomainEvent` omija outbox i idzie wprost na transport z `rout
 - Ponowienie zbiorcze to tylko `app:messaging:failed-retry [--max=200]`; `messenger:failed:retry` bez ID jest
   wyłączone (`DisableBulkFailedRetryListener`), bo zachowana wiadomość jest od razu dostępna i przebieg nie skończyłby
   się nigdy. Wiadomość ponowiona z `failed`, która znów zawiedzie, zostaje tam pod nowym ID.
-- Na serwerze `make -C infra/k8s failed` (odczyt); `failed-retry` i `failed-remove` to kroki „zgoda użytkownika”.
+- Na serwerze `failed` pokazuje ekran „Stan systemu” panelu albo `kubectl -n shop exec deploy/worker-scheduled --
+  bin/console messenger:failed:show` (odczyt); ponowienie (`app:messaging:failed-retry`) i usunięcie wiadomości
+  (`messenger:failed:remove`) po zgodzie.
 
 ## Idempotentny konsument
 

@@ -1,9 +1,8 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # namespace is set by the script that sources this file
-# Sourced by rerun.sh, load.sh, generate.sh, accounts.sh and reindex.sh after tools.sh: the Jobs of a cluster through kubectl
-# (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace.
+# Sourced by load.sh, generate.sh, accounts.sh and reindex.sh after tools.sh: the Jobs of a cluster through kubectl
+# (KUBECONFIG, KUBE_NETWORK) in the namespace $namespace.
 #
-#   rerun_job <job>                        deletes a Job and creates it again under the same name (rerun)
 #   cronjob_job <cronjob> <job> [VAR=value...]
 #                                          creates the Job <job> from the template of a CronJob (kubectl create job --from,
 #                                          the variables set in every container by kubectl set env --local); no other object
@@ -14,27 +13,6 @@
 #                                          activeDeadlineSeconds (after it Kubernetes fails the Job anyway)
 #
 # JOB_POLL_SECONDS (5) is the time between two readings of a Job.
-
-rerun_job() {
-  rerun_manifest="$(kubectl -n "$namespace" get job "$1" -o json)" || { echo "no job '$1' in the namespace $namespace" >&2; return 1; }
-  # The manifest without what the cluster fills in, so that it can be created again.
-  rerun_clean="$(printf '%s' "$rerun_manifest" | py -c '
-import json, sys
-job = json.load(sys.stdin)
-job.pop("status", None)
-meta = job["metadata"]
-for key in ("uid", "resourceVersion", "creationTimestamp", "generation", "ownerReferences", "managedFields", "selfLink"):
-    meta.pop(key, None)
-spec = job["spec"]
-spec.pop("selector", None)
-labels = spec["template"]["metadata"].get("labels", {})
-for key in [k for k in labels if "controller-uid" in k or k.endswith("job-name")]:
-    del labels[key]
-print(json.dumps(job))
-')" || return 1
-  kubectl -n "$namespace" delete job "$1" --wait=true --cascade=foreground > /dev/null || return 1
-  printf '%s' "$rerun_clean" | kubectl -n "$namespace" create -f - > /dev/null
-}
 
 cronjob_job() {
   cronjob_source="$1" cronjob_name="$2"

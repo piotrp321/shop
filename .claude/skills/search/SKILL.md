@@ -70,7 +70,7 @@ Zasady stałe: `apps/api/CLAUDE.md` („Reguły modelu”, „Infrastruktura”)
   bez zmian.
 - Zmiana definicji: `setup` ostrzega i kończy się powodzeniem, a do przebudowy listing jest niepoprawny, zapisy
   trafiają do `failed`. Lokalnie jednorazowo `catalog:reindex`; na serwerze okno serwisowe za zgodą właściciela
-  (`make -C infra/k8s reindex`, potem `failed-retry`).
+  (`make -C infra/k8s reindex`, potem `app:messaging:failed-retry`).
 
 ### Wachlarz paczek
 

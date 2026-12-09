@@ -17,12 +17,12 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
   przypięte).
 - **Argo CD z app-of-apps** (`infra/k8s/argocd/`): aplikacja `root` (jedyna, którą stosuje bootstrap) tworzy aplikacje
   `prometheus-crds`, `sealed-secrets`, `secrets`, `shop` i `monitoring` w falach −3, −2, −1, 0 i 1. Argo CD śledzi gałąź **`deploy-images`**.
-- **Dwie gałęzie wdrożeniowe.** `deploy` przesuwa się wyłącznie fast-forwardem na zatwierdzony commit z `main`.
-  `deploy-images` to kolejne snapshoty: drzewo commita z `deploy` plus wygenerowany plik
+- **Jedna gałąź wdrożeniowa.** `deploy-images` to kolejne snapshoty: drzewo commita z `main` plus wygenerowany plik
   `infra/k8s/environments/prod/values-images.yaml` (`image.tag` i cztery digesty obrazów). Snapshot ma rodziców: poprzedni
-  `deploy-images` i commit z `deploy`, więc gałąź rośnie tylko do przodu. Oba przesunięcia robi workflow jednym
-  `git push --atomic` deploy keyem, po zielonym smoke teście na tych obrazach i po sprawdzeniu renderu `prod` z tym
-  plikiem. Aplikacja `shop` ma jedno źródło: chart z tej gałęzi z plikami wartości `prod` i `values-images.yaml`.
+  `deploy-images` i commit z `main`, więc gałąź rośnie tylko do przodu, a jego komunikat niesie SHA źródła. Push robi
+  workflow deploy keyem po sprawdzeniu renderu `prod` z tym plikiem. Aplikacja `shop` ma jedno źródło: chart z tej gałęzi
+  z plikami wartości `prod` i `values-images.yaml`. `main` przyjmuje tylko PR z zielonym pełnym CI, więc wdrożenie
+  nie powtarza testów.
 - **Obrazy po digeście**, nigdy `latest`; `image.requireDigests: true` w `prod`. Obrazy, do których odwołują się
   snapshoty, nie są usuwane z GHCR (cofnięcie wersji to powrót do starszego snapshotu).
 - **Kolejność startu** wymuszają initContainery, fale Argo ją porządkują. Migracje i indeks to Job przed nową wersją.
@@ -35,8 +35,8 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
   (`compress: false` w `apps/store/next.config.ts`); rezygnacja z Cloudflare wymaga ponownego włączenia kompresji po
   stronie serwera. Serwer przyjmuje HTTP(S) tylko od Cloudflare (middleware `ipAllowList` z zakresami
   Cloudflare, lista aktualizowana skryptem); firewall hosta (ufw) chroni porty hosta (SSH, API k3s).
-- **Serwer przygotowuje `make -C infra/k8s bootstrap HOST=…`** (idempotentny skrypt po SSH); `status`, `generate`,
-  `rerun` i `create-admin` to pozostałe operacje. Agent wykonuje operacje na serwerze tylko tymi celami; kroki „zgoda
+- **Serwer przygotowuje `make -C infra/k8s bootstrap HOST=…`** (idempotentny skrypt po SSH); `status`, `generate`
+  i `create-admin` to pozostałe operacje. Agent wykonuje operacje na serwerze tylko tymi celami; kroki „zgoda
   użytkownika” i „użytkownik” z runbooka nie są jego decyzją.
 
 ## Uzasadnienie
@@ -48,21 +48,20 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
 - Jedno źródło Argo CD z jedną rewizją: to, co przetestowano (chart, wartości, sekrety, digesty), jest tym, co wdrożono.
   Alternatywy odrzucone: aplikacja z wieloma źródłami (osobna rewizja plików z digestami, brak jednej rewizji
   wdrożenia), parametr `$ARGOCD_APP_REVISION` jako tag obrazu (rewizja `deploy-images` nie jest tagiem obrazu),
-  commity z tagami na `deploy` albo Image Updater (łamią fast-forward gałęzi `deploy` albo dokładają komponent).
+  commity z tagami na `main` albo Image Updater (łamią fast-forward `main` albo dokładają komponent).
 - Snapshot z dwoma rodzicami zamiast merge'a i force-pusha: gałąź nigdy nie jest przepisywana, a ruleset może zabronić
   force-pusha i usunięcia (jedyny wyjątek: tworzenie i zwykły push deploy keyem).
 - Sealed Secrets zamiast SOPS: jeden certyfikat publiczny w repo, bez kluczy po stronie dewelopera i agentów.
 
 ## Konsekwencje
 
-- Rulesety `deploy` i `deploy-push` obejmują obie gałęzie; repo ma mieć jeden deploy key (aktor `DeployKey` obejmuje
+- Rulesety `deploy` i `deploy-push` obejmują gałąź `deploy-images`; repo ma mieć jeden deploy key (aktor `DeployKey` obejmuje
   każdy). Ruleset i deploy key zakłada użytkownik po merge'u epiku (runbook).
-- Wdrożenie nowej wersji startuje tylko na żądanie (`gh workflow run deploy.yml --ref main`, zdarzenie
-  `workflow_dispatch` na `main`): użytkownika albo trybu nocnego (`docs/features/night-mode/spec.md`), nie po merge'u
-  ani pushu do `main`, a merge zostaje czynnością na repozytorium.
-- Rollback to revert na `main` i uruchomienie wdrożenia. Awaryjnie można zsynchronizować `shop` z poprzednim snapshotem
-  `deploy-images`, po wyłączeniu automatycznej synchronizacji `root` (inaczej przywraca ona `syncPolicy` aplikacji `shop`),
-  a potem `shop`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`): cofnięcie
+- Każdy push do `main` uruchamia wdrożenie (`deploy.yml`); można je też uruchomić ręcznie (`gh workflow run deploy.yml
+  --ref main`). Wdrożenia są serializowane (`concurrency`) i nigdy nie są anulowane.
+- Rollback to revert na `main` albo ponowienie starszego przebiegu wdrożenia; awaryjnie synchronizacja `shop` ze starszą
+  rewizją `deploy-images` w Argo CD (`selfHeal` jest wyłączony, więc ręczna zmiana klastra trwa do następnej synchronizacji).
+  Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`): cofnięcie
   wersji po zmianie niezgodnej wymaga ponownego wczytania danych demo (`make -C infra/k8s generate`).
 - Żadna retencja GHCR ani workflow nie usuwa wersji pakietów (test w `make check`).
 - Klucz prywatny Sealed Secrets jest jedyną rzeczą, której nie da się odtworzyć z repo; jego utrata oznacza nowy

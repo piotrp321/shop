@@ -1,11 +1,11 @@
 #!/bin/sh
 # Opens the shop: deletes the NetworkPolicy shop-closed (if it is there) and checks with the probe that the public addresses answer:
-# make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. It has no
+# make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...']. It has no
 # precondition: no Job, no data and no index is looked at, so it works whatever a make generate left, and it is idempotent (an open
 # shop has no rule to delete). Only after the consent of the user in the conversation that names the operation and the host.
 #
 # Environment: GENERATE_PROBE_URL (the public addresses of the shop, separated by spaces), GENERATE_PROBE_HOST (their Host headers, one
-# per address; empty: none), KUBE_DIR (required), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), GENERATE_OPEN_WAIT (300),
+# per address; empty: none), KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), GENERATE_OPEN_WAIT (300),
 # GENERATE_PROBE_POLL (5), seconds.
 #
 # Exit codes: 0 open; 1 the rule could not be deleted or the probe does not say open; 2 wrong arguments or environment.
@@ -20,7 +20,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
   printf 'open: %s\n' "$1" >&2
-  echo "open: usage: make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>" >&2
+  echo "open: usage: make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...']" >&2
   exit 2
 }
 

@@ -1,299 +1,104 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts staff-token generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate accounts open close measure profiler profiler-forward pg-top reindex seal-secrets bootstrap status node-inspect search-slowlog cloudflare-ips
 
-# Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
-# render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
-# k8s-monitoring of the pinned version (downloaded once, its sha256 checked) with the values of argocd/apps/monitoring.yaml
-# (kubeconform with the schema of Alloy, the access to Secrets, the metrics of the alerts, the budget of the node) and the log
-# masking in a real Alloy (the stages of the manifest on tests/log-corpus) and the exporters of the databases in a real Alloy against
-# databases that are not there (scripts/exporters.sh: it must run on, send the other metrics and say pg_up 0). The alert rules of the prod render go through promtool
-# (check rules and the scenarios of tests/alerts). Needs Docker and the network once for the charts,
-# and git for the last step.
+# Every target runs its tools in containers (only Docker is needed). The targets that talk to the cluster use the standard
+# kubeconfig: KUBECONFIG (one file, default ~/.kube/config), KUBE_NETWORK (the Docker network of kubectl, default host) and
+# KUBE_NAMESPACE (default shop). The variables, the steps and the exit codes of each target: the header of its script.
+# Plain kubectl, helm and ssh are fine for anything else.
+
+# Static checks: lint, render and schema of the chart, kubeconform, shellcheck, actionlint, the tests of the render (tests/),
+# the alert rules through promtool and the log masking in a real Alloy. Needs Docker, the network once for the charts, and git.
 check:
 	sh scripts/check.sh
 
-# The checks fail on injected errors (a broken template, a secret key missing from the chart, an invalid manifest, an
-# auth ingress exposing the master realm, a job in a wave before its dependency, a CronJob or a Job of make measure without network-ready, an image without a digest, a chart
-# allowed on Kubernetes older than 1.36, Brevo allowed without its secret, keycloak-config printing a secret,
-# create-admin going on without tak, deploy.yml needing a job that does not exist, an unquoted variable in its scripts, no
-# smoke test before deploy, images pushed for every event, a deployment for a dispatch on any
-# branch, runs for main cancelled, steps of deploy.yml without pipefail,
-# the two deploy branches pushed without --atomic, no check of the render before the push, a short digest accepted by
-# the images values generator, a workflow that deletes package versions, the certificate of Sealed Secrets ignored by git,
-# deploy.yml missing, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
-# Secrets, with the RBAC of the chart of the operator, a Role of the operator that changes RBAC objects, the operator watching the whole
-# cluster, the Alloy resource making its own RBAC, with the cluster events not masked like the logs of the pods, collecting the logs of Mailpit, a chart of the monitoring
-# without a digest in monitoring-render.sh or with another one, stages that Alloy rejects, without the admission policy on the access to the
-# host or the binding of the policy on the tokens, a policy that only warns or fails open, the policies in the wave of the workloads,
-# node-exporter known by its labels, the operator with DaemonSets or changing the Deployment of kube-state-metrics, Alloy with the proxy
-# of the nodes, the token of Alloy given to a group of service accounts, RateLimitsOff without the absent for a metric that is gone, NodeDiskFull
-# firing at exactly 85 percent, an alert rule that PromQL cannot parse, a demo-data CronJob that is not suspended (also only in prod),
-# its script without the check of DEMO_DATA_CONFIRM, without the space guard or stopping only the generator and not its process group,
-# a load CronJob that is not suspended, a reindex CronJob that is not suspended, make reindex going on without tak, a transport of
-# messenger.yaml that no worker consumes, worker-indexing without its queue, a k6 image of the chart with another digest than
-# load/k6.sh, the link of infra/postgres/postgresql.conf missing from the chart, a command of Postgres that reads another file
-# than the mounted one, a request in prod that takes the node over its memory).
-# Cases run in parallel (SELFTEST_JOBS=<n>, default the CPUs of the Docker daemon; SELFTEST_ONLY='<regex>' picks cases). On demand
-# only: CI does not run it (workflow k8s-selftest.yml, started by hand).
-selftest:
-	sh scripts/selftest.sh
-
-# The smoke test on an empty k3d cluster with the production images built here (a few minutes; the first run pulls
-# the images of the services). The images of each revision are checked in the node after the import and imported again
-# when missing (scripts/import-images.sh). The last phase runs scripts/generate.sh PROFILE=small (make generate with tak; it neither closes
-# nor opens the shop; no photo pool, no Argo CD) under traffic through the ingress that must all get 200, checks the Job demo-data-run,
-# the numbers (of the seed and of the profile) and that the rule shop-closed is absent, then runs make close and make open on their
-# own (the shop must answer closed after the first and open after the second). Between the upgrades it runs make reindex (without tak no Job; with it the
-# Job of the CronJob reindex rebuilds the search index), then a rebuild started with worker-indexing at zero replicas that waits in the
-# queue while the chart is upgraded to a new revision (its Job migrate must complete, the run goes on with two replicas and succeeds) and
-# a rebuild into an index of another document version (_meta.document_version 99) that must fail and leave the alias where it was.
-# SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
+# The smoke test on an empty k3d cluster with the production images built here: install, readiness of every workload, basic
+# HTTP checks through the ingress, then an upgrade to a new revision and the same checks. SMOKE_BUILD=0 uses images already
+# tagged in SMOKE_REGISTRY (CI). A few minutes; needs only Docker.
 smoke:
 	sh scripts/smoke.sh
 
-# The monitoring (argocd/apps/monitoring.yaml) running on a throwaway k3d cluster, with its RBAC and admission policies as the
-# manifest gives them: the operator and its Alloy ready; requests with --dry-run=server, as the operator and as the administrator,
-# that the admission policies must refuse (pods and workloads with access to the host, also with the labels or a forged owner of
-# node-exporter, or with a priority class of the system; Services of the types NodePort, LoadBalancer and ExternalName or with
-# external IPs; a Secret with a token of a service account) and plain ones they must let through; every pod of monitoring made again
-# under the policies; a masked log line of a pod in shop, a cluster event and the metrics of kube-state-metrics, node-exporter, the
-# kubelet, cAdvisor and the exporters of the databases (which are not there: pg_up 0) at a receiver on the Docker network of the cluster (the addresses of the destinations are the one overlay), no
-# forbidden in the logs, and kubectl auth can-i for the service accounts of the operator, Alloy, kube-state-metrics and node-exporter
-# (no Secret of shop or kube-system, no bind, escalate, impersonate or change of RBAC objects, no exec, attach, port-forward,
-# ephemeral container or token in shop and kube-system, no proxy of a node; the operator without DaemonSets, StatefulSets, pods and
-# new Alloy resources, changing only the objects of its Alloy). A few minutes; not in check or CI.
-# MONITORING_SMOKE_BREAK=operator-cluster-role installs the RBAC of the chart of the operator, MONITORING_SMOKE_BREAK=no-admission-policy
-# the extraObjects without the admission policies: the test must fail. MONITORING_SMOKE_KEEP=1 keeps a failed cluster. Needs only Docker.
-monitoring-smoke:
-	sh scripts/monitoring-smoke.sh
-
-# The load measurement on a throwaway k3d cluster with the production images built here and the profile `load`: the demo
-# data, the stocks raised, a warm-up, the ramp to saturation and the steady run with a checkout (the k6 scripts of
-# ../../load; tens of minutes). make -C infra/k8s load LOAD_OUT=<an existing directory outside the repository> (required; Docker
-# must be able to mount it for writing, on Docker Desktop it must be shared in Settings > Resources > File Sharing, which is
-# tried before any image is built: exit 2)
-# [LOAD_DATA=seed|medium|server|full]. LOAD_DATA=seed (the default) measures on the demo data of the Job initialize and raises
-# the stock of every variant. medium, server and full first run one Job of the suspended CronJob demo-data with DEMO_DATA_CONFIRM of
-# that profile (its script runs bin/generate-demo with it; it deletes the seed; hours for server and full, LOAD_DATA_TIMEOUT), then
-# raise the stock of the variants of a few random chunks of the sitemap only and give their keys to k6 (DISCOVER_CHUNKS); they read
-# the four read variables of the private bucket of the photo pool from DEMO_PHOTOS_ENV_FILE (default ~/.config/shop/demo-photos.env; the token that writes
-# never goes to the cluster) into the Secret demo-photos, without a value in a command line, the output or LOAD_OUT.
-# Exit code 0: measured; 1: anything else that went wrong, also a run done while the host slept (below); 2: the environment is not fit (no LOAD_OUT, an unknown LOAD_DATA, the photo file missing or without
-# a read variable: before any cluster is made; too few CPUs or too little memory in the Docker VM, images missing in the node
-# after three imports, pods not ready, the generator failed or did not finish in time, with its log; no chunks or no stock
-# raised), with a message. The cluster is deleted on every exit. Needs only Docker; see scripts/load.sh for the settings and
-# the files of LOAD_OUT (the sizes of the tables and indexes, sizes.txt, with every LOAD_DATA; the times of the steps of the
-# generator only with a generator) (a short run: RAMP_STEPS=2 RAMP_STEP_SECONDS=10 STEADY_SECONDS=20 WARMUP_SECONDS=10 LOAD_COOLDOWN=5).
-# The room on the disks (medium, server and full; docs/features/demo-data/spec.md, W2): before any image is built or cluster made,
-# both the Docker VM and the disk of the host (LOAD_DISK_PATH, a directory on the disk that holds the image of the VM; default
-# the home directory) must have at least 1.25 x diskPeakGb of the profile (apps/api/fixtures/demo-data/profiles.yaml) free, else
-# exit 2 with the needed and the free space. From the start on, every LOAD_SPACE_POLL seconds (30) both are read again; a fall
-# of either below 10% of diskPeakGb stops the Job of the generator and k6, deletes the cluster and ends with 2. A free space or
-# diskPeakGb that cannot be read is exit 2 as well. seed checks nothing. Every reading goes to LOAD_OUT/space.log with the least
-# free space and the use against the first reading at the end (the measure of diskPeakGb); top.log and node-stats.log are taken from
-# the moment the cluster is ready, so they cover the generator.
-# A host that sleeps stops the Docker VM and makes the times worthless: on macOS the target holds off the idle sleep and, on the mains
-# only, the system sleep for the whole run (caffeinate -ims -w <pid of the script>; not a closed lid or a sleep by hand: keep the lid
-# open and the mains plugged in; elsewhere it does nothing and says so in environment.txt, line `sleep lock:`). At the end
-# it looks for a gap between two readings (space.log, node-stats.log, the end of the run) of more than 3 x LOAD_SPACE_POLL and at
-# least 120 s; any such pause goes to space.log (a `#` line), to environment.txt (`host sleep:`) and to the standard error as a
-# warning, and a run that was otherwise done ends with exit 1, not 0 (its results are in LOAD_OUT, its times are not reliable). A
-# run that failed with 2 keeps 2. INT ends the run with 130 and TERM with 143, the cluster deleted on both.
+# The load measurement on a throwaway k3d cluster with the profile `load`: make -C infra/k8s load LOAD_OUT=<directory outside the
+# repository> [LOAD_DATA=seed|medium|server|full]. LOAD_DATA other than seed runs the generator for hours and needs tens to
+# hundreds of GB: only after the consent of the user. The settings and the files of LOAD_OUT: the header of scripts/load.sh.
 load:
 	sh scripts/load.sh
 
-# Runs a job of a version again under its name (a finished or failed one): make -C infra/k8s rerun JOB=<name>. A Job of the
-# generator of the demo data (label app.kubernetes.io/name: demo-data) is refused (exit 3): the data are replaced by make generate.
-# KUBE_DIR is the directory with the kubeconfig of the cluster (required), KUBE_NETWORK the Docker network of kubectl.
-rerun:
-	@test -n "$(JOB)" || { echo "rerun: set JOB=<job name>, e.g. make -C infra/k8s rerun JOB=initialize-3fa9c1d2e4" >&2; exit 2; }
-	sh scripts/rerun.sh "$(JOB)"
-
-# The first administrator of the panel: make -C infra/k8s create-admin LOGIN=<login> EMAIL=<email>. Says what it will do
-# and asks for the word tak; then creates the user in the realm backoffice with the role admin and no password and
-# sends the e-mail to set the password and TOTP (valid 12 h). An existing login or e-mail fails without changes.
-# KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+# The first administrator of the panel (no password; the e-mail sets the password and TOTP): make create-admin LOGIN=<login> EMAIL=<email>.
 create-admin:
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
 
-# The reset of the TOTP of one account of the panel when the panel cannot do it (the only administrator lost the phone):
-# make -C infra/k8s otp-reset LOGIN=<login>. Says what it will do and asks for the word tak; then removes the OTP
-# credentials of the user in the realm backoffice and ends its sessions; the exemption from TOTP stays, so an account
-# without it sets up TOTP at its next login. No such user: exit 3 without changes. Only after the consent of the user in
-# the conversation that names the operation, the login and the host, also at night. KUBE_DIR (required), KUBE_NETWORK and
-# KUBE_NAMESPACE as for rerun.
+# Removes the TOTP credentials of one account of the panel and ends its sessions: make otp-reset LOGIN=<login>.
 otp-reset:
 	sh scripts/otp-reset.sh "$(LOGIN)"
 
-# The test accounts of the panel (test-admin, test-support, test-warehouse, test-marketing; TOTP exempt, docs/features/admin-totp/spec.md):
-# make -C infra/k8s test-accounts ON=1|0 [ROTATE=1]. ON=1 enables them, ON=0 disables them and ends their sessions; nothing else
-# changes and both may run again. In prod they are enabled only during a window of measurement: ON=1 at its start, ON=0 at its
-# end, also after a measurement that was interrupted or failed; the consent to the window covers both. ROTATE=1 first sets the
-# password PANEL_TEST_PASSWORD of the Secret shop-secrets (after a new value was sealed and deployed) and asks for the word tak:
-# only after the consent of the user in the conversation that names the operation and the host. A test account missing or outside
-# the group panel-test-accounts: exit 3, nothing changed. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+# The test accounts of the panel on (ON=1) or off (ON=0, ends their sessions); ROTATE=1 first sets PANEL_TEST_PASSWORD of the
+# Secret shop-secrets. In prod they are on only during a window of measurement.
 test-accounts:
 	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
 
-# A panel session of the test account test-admin for the tools run from the host against the cluster (load/writes.sh with
-# API_URL, requests while profiling): make -C infra/k8s staff-token TOKEN_FILE=<file outside the repository>. Writes the session
-# (kc_login.py --json) with mode 0600; the password comes from the Secret shop-secrets by name, never on a command line or the
-# output. It needs the accounts enabled (test-accounts ON=1), so on the server it belongs to the window of a measurement and its
-# consent; ON=0 at the end of the window ends the session. Exit 1 when the login fails (nothing written), 2 for wrong arguments.
-# KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+# A panel session of test-admin for tools run from the host: make staff-token TOKEN_FILE=<file outside the repository> (mode 0600).
 staff-token:
 	TOKEN_FILE="$(TOKEN_FILE)" sh scripts/staff-token.sh
 
-# Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
-# make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
-# the conversation that names the operation, the host and the profile. Checks without changes (the CronJob demo-data is suspended, no active
-# Job demo-data-run, the photo pool, the disk: free space plus the space the reset frees), says what it will delete and asks for the word
-# tak; then runs the Job demo-data-run and waits for it. It neither closes nor opens the shop: make close and make open do (exit 1 when
-# refused or failed, the shop state unchanged; 2 for wrong arguments). The variables: the header of scripts/generate.sh.
+# REPLACES the data of the shop with the demo data of a profile, or with the seed: make generate PROFILE=<seed|profile>.
+# Checks the CronJob demo-data, the Jobs and the disk first; does not close or open the shop.
 generate:
 	PROFILE="$(PROFILE)" sh scripts/generate.sh
 
-# Reconciles the generated accounts in Keycloak with the profile of the CronJob demo-data (make generate leaves Keycloak untouched):
-# make -C infra/k8s accounts PROFILE=<profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in the
-# conversation that names the operation, the host and the profile. It changes no data of the shop and does not touch the shop; asks for the word
-# tak, then runs the Job demo-data-run (DEMO_DATA_CONFIRM=accounts) and waits for it (exit 1 when refused or failed; 2 for wrong arguments).
-# The variables: the header of scripts/accounts.sh.
+# Reconciles the generated accounts in Keycloak with the profile: make accounts PROFILE=<profile>.
 accounts:
 	PROFILE="$(PROFILE)" sh scripts/accounts.sh
 
-# Opens the shop: deletes the rule shop-closed (if it is there) and checks with the probe that the public addresses answer:
-# make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the consent
-# of the user in the conversation that names the operation and the host. No other precondition; idempotent. Exit 1 when the rule could
-# not be deleted or the probe does not say open. The variables: the header of scripts/open.sh.
+# Opens the shop (deletes the rule shop-closed) and probes the public addresses: make open GENERATE_PROBE_URL='<url> ...'.
 open:
 	sh scripts/open.sh
 
-# Closes the shop: makes the rule shop-closed (replaces the one that is there; Traefik stays on 8080 only, so the login of the panel works
-# while the API and the store are shut), touching no data and no Job:
-# make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the consent of
-# the user in the conversation that names the operation and the host. Checks with the probe that the shop is closed. The variables: the
-# header of scripts/close.sh.
+# Closes the shop (the rule shop-closed; the panel login keeps working) and probes it: make close GENERATE_PROBE_URL='<url> ...'.
 close:
 	sh scripts/close.sh
 
-# Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
-# stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
-# the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
-# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 (it writes only the record of the verification)
-# (demo-data:verify --scoped, what the run changed, relying on the record of a full verification, and app:messaging:check; a violation or a check
-# that could not run is exit 1; MEASURE_STAGES=w13 is the full check alone); asks for the word tak; refuses while
-# a Job (not a check CronJob) is active.
-# The stages and variables: the header of scripts/measure.sh.
+# Measures the catalog path of the deployed shop from a Job in the cluster (GET only, load/baseline.py):
+# make measure MEASURE_OUT=<directory outside the repository>. The stages and variables: the header of scripts/measure.sh.
 measure:
 	sh scripts/measure.sh
 
-# Starts (ON=1) or stops (ON=0) the diagnostic API api-profiler of the cluster: the code of the deployed revision with the Symfony
-# Profiler and SPX, no traffic of the shop, reached only through profiler-forward. make -C infra/k8s profiler ON=1 KUBE_DIR=<directory>.
-# The profiles stay 24 h on its volume; CLEAN=1 (with ON=1 or ON=0) deletes them all.
-# Only after the consent of the user in the conversation that names the operation and the host. The header of scripts/profiler.sh.
+# The diagnostic API api-profiler (Symfony Profiler and SPX, no traffic of the shop). It exists only after a deployment with the
+# input profiler (gh workflow run deploy.yml --ref main -f profiler=true); ON=1 starts its replica, ON=0 stops it, CLEAN=1 deletes
+# the profiles. profiler-forward forwards 127.0.0.1:PROFILER_PORT (8098) to it until Ctrl-C.
 profiler:
 	PROFILER_CLEAN="$(CLEAN)" sh scripts/profiler.sh "$(ON)"
-
-# The most expensive statements of Postgres of the cluster (pg_stat_statements; reads only): make -C infra/k8s pg-top KUBE_DIR=<directory>
-# [PG_TOP=20]; RESET=1 sets the statistics to zero at the start of a measured run (only within a measurement the user consented to).
-pg-top:
-	sh scripts/pg-top.sh
-
-# Forwards 127.0.0.1:PROFILER_PORT (8098) of this computer to api-profiler until Ctrl-C (/_profiler/, SPX); reads nothing else:
-# make -C infra/k8s profiler-forward KUBE_DIR=<directory>.
 profiler-forward:
 	sh scripts/profiler.sh forward
 
-# Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
-# Only after the consent of the user in the conversation that names the operation and the host. Refuses without changes when a Job of
-# the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-generate), or the index of the alias products cannot be read;
-# says which index the alias is on (and its shards) and that the new one gets one shard (ProductIndexDefinition::SHARDS)
-# and asks for the word tak; then reads the Jobs again, runs a Job of the
-# suspended CronJob reindex (catalog:reindex) and checks the index the alias is on after it. The shop stays open; a change written
-# during the build reaches the new index too (alias products-rebuild), the admin panel cannot create products until it ends (409
-# search-rebuild-running); a deployment may run meanwhile (the setup of its Job migrate changes nothing while the index is rebuilt). Exit 1 when it refused (nothing changed) or failed (the message says where the alias is), 2
-# without KUBE_DIR. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+# The most expensive statements of Postgres (pg_stat_statements): make pg-top [PG_TOP=20]; RESET=1 sets them to zero.
+pg-top:
+	sh scripts/pg-top.sh
+
+# Rebuilds the search index with the shop open (a Job of the suspended CronJob reindex) and checks the alias after it.
 reindex:
 	sh scripts/reindex.sh
 
-# Encrypts the secrets of the environment with the certificate of the controller (environments/prod/sealed-secrets.pem) into
-# environments/prod/secrets: make -C infra/k8s seal-secrets [WHAT="shop brevo tls grafana"]. shop: the missing keys
-# of infra/scripts/init-env.sh with random values, existing ones are never changed. brevo, tls and
-# grafana (the access policy token of Grafana Cloud for Alloy: GRAFANA_CLOUD_TOKEN, the Secret grafana-cloud): asked for in the
-# terminal without echo, once. An error writes nothing. Needs
-# only Docker.
+# Encrypts the secrets of the environment into environments/prod/secrets: make seal-secrets [WHAT="shop brevo tls grafana"].
 seal-secrets:
 	sh scripts/seal-secrets.sh $(WHAT)
 
-# Prepares a clean Ubuntu 26.04 server over SSH (k3s, firewall, security updates, Argo CD, Sealed Secrets):
-# make -C infra/k8s bootstrap HOST=<user>@<address> [SEALED_KEY_FILE=<backup of the key of the controller>].
-# Idempotent; refuses without root and on another system before any change. Writes the certificate of the controller to
-# environments/prod/sealed-secrets.pem when the repository has none. SSH_OPTS adds options for ssh.
+# Prepares a clean Ubuntu 26.04 server over SSH (k3s, firewall, updates, Argo CD, Sealed Secrets):
+# make bootstrap HOST=<user>@<address> [SEALED_KEY_FILE=<backup of the key of the controller>]. Idempotent.
 bootstrap:
 	sh scripts/bootstrap.sh "$(HOST)"
 
-# Copies the kubeconfig of the cluster from the server into KUBE_DIR (outside the repository) for rerun and create-admin:
-# make -C infra/k8s kubeconfig HOST=<user>@<address> KUBE_DIR=<directory>.
-kubeconfig:
-	sh scripts/kubeconfig.sh "$(HOST)"
-
-# The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
-# the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
-# of the photo pool is left, the last log line of the newest job initialize) and the test accounts of the panel (a WARNING when
-# one is enabled and no session holds an open window in ~/.shop-server-window: a window whose last "do HH:MM" has passed is none), read over SSH:
-# make -C infra/k8s status HOST=<user>@<address>.
+# The applications of Argo CD, the pods and jobs of the shop, the logs of the failed jobs, the state of the demo data and the test
+# accounts, read over SSH: make status HOST=<user>@<address>.
 status:
 	sh scripts/status.sh "$(HOST)"
 
-# The messages of the transport failed (the statistics and the first 200: id, class, error, date), read in the pod of worker-scheduled
-# over SSH; only reads: make -C infra/k8s failed HOST=<user>@<address>.
-failed:
-	@sh scripts/failed.sh "$$HOST"
-
-# Retries the messages of the transport failed in the pod of worker-scheduled (php -d memory_limit=128M): with ID one message, without it
-# app:messaging:failed-retry (the oldest MAX, 1 to 1000, 200 by default; prints its report): make -C infra/k8s failed-retry
-# HOST=<user>@<address> [ID=<id> | MAX=<n>]. A message kept after a failed attempt has a new id. Needs the consent of the user.
-failed-retry:
-	@sh scripts/failed-retry.sh "$$HOST" "$$ID" "$$MAX"
-
-# Removes one message of the transport failed after the word tak (shows it first; never a webhook of a payment):
-# make -C infra/k8s failed-remove HOST=<user>@<address> ID=<id>. Needs the consent of the user.
-failed-remove:
-	@sh scripts/failed-remove.sh "$$HOST" "$$ID"
-
-# The inspector of Node in a running pod of the shop, forwarded to 127.0.0.1 of this computer for CPU profiles and heap snapshots
-# (scripts/node-inspect.sh): make -C infra/k8s node-inspect APP=store|store-checkout KUBE_DIR=<directory>. Changes the running pod:
-# needs the consent of the user; never during an acceptance measurement.
+# The inspector of Node in a running pod of the shop, forwarded to 127.0.0.1: make node-inspect APP=store|store-checkout.
 node-inspect:
 	sh scripts/node-inspect.sh "$(APP)"
 
-# The search slowlog of the product index on or off (scripts/search-slowlog.sh: the threshold, where the lines go, what they hold):
-# make -C infra/k8s search-slowlog ON=1|0 KUBE_DIR=<directory> [SLOWLOG_THRESHOLD=500ms]. Part of a measurement on the server: needs the
-# consent of the user; switched off at the end of the window.
+# The search slowlog of the product index on or off: make search-slowlog ON=1|0 [SLOWLOG_THRESHOLD=500ms].
 search-slowlog:
 	sh scripts/search-slowlog.sh "$(ON)"
 
-# Empties the request cache of the product index in Elasticsearch over SSH (docs/features/search/spec.md, "Weryfikacja wydajności
-# (PERF-2 etap B)", "Zimny request cache"): make -C infra/k8s search-cache-clear HOST=<user>@<address>. Only POST /products/_cache/clear?request=true
-# against the alias products, read from the pod elasticsearch: no data, no other cache, no other index; the next searches fill the cache
-# again. It is part of a measurement on the server: needs the consent of the user (no tak: nothing is lost). Exit 0 emptied; 1 the server
-# or Elasticsearch cannot be reached, the alias is missing or not on exactly one index, Elasticsearch answered with an error or a failed
-# shard (the message says which; the one change is the clear call, so before it nothing was changed); 2 no HOST or a HOST that is not
-# <user>@<address>.
-search-cache-clear:
-	@sh scripts/search-cache-clear.sh "$$HOST"
-
-# Sets the replicas of worker-indexing on the cluster over SSH, also while a rebuild of the search index runs
-# (docs/features/async-indexing/spec.md): make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=<n>. Argo CD leaves these
-# replicas to the cluster (argocd/apps/shop.yaml) and sets workers.indexing.replicas only when it creates the Deployment. Refuses
-# without changes above the annotation shop/max-replicas (workers.indexing.maxReplicas, what the budget of the node fits), then
-# scales, waits until every replica is ready (INDEXING_SCALE_TIMEOUT seconds, 300) and reads the annotation again (an error when a deploy lowered it below the replicas; nothing is set back). Changes the server: only after the consent of
-# the user (no tak: it is set back the same way). Exit 0 set and ready; 1 the Deployment cannot be read, no annotation, above it, the
-# scale failed or a replica is not ready in time; 2 no HOST, a wrong HOST, no REPLICAS or REPLICAS that is not a positive integer.
-indexing-scale:
-	@sh scripts/indexing-scale.sh "$$HOST" "$$REPLICAS"
-
-# Brings the Cloudflare ranges of ipAllowList in environments/prod/values.yaml up to date with the ones Cloudflare publishes
-# (rewrites the file; commit the change): make -C infra/k8s cloudflare-ips. With CHECK=1 it only reports (exit 1 when the
-# list is out of date).
+# Brings the Cloudflare ranges of ipAllowList in environments/prod/values.yaml up to date; CHECK=1 only reports.
 cloudflare-ips:
 	sh scripts/update-cloudflare-ips.sh $(if $(CHECK),--check,)

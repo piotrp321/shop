@@ -1,5 +1,5 @@
 #!/bin/sh
-# The rebuild of the search index on the cluster: `make -C infra/k8s reindex KUBE_DIR=<directory>` (docs/features/search/spec.md,
+# The rebuild of the search index on the cluster: `make -C infra/k8s reindex` (docs/features/search/spec.md,
 # "Infrastruktura"). The Job comes from the suspended CronJob reindex of the deployed chart, so catalog:reindex runs with the image, the
 # environment and the secrets of the deployed revision (the new index has one primary shard, set in the code of the API). The Job runs
 # `catalog:reindex --async --wait` (docs/features/async-indexing/spec.md): it starts a run, whose batches are written by the replicas of
@@ -15,24 +15,23 @@
 # Steps:
 #   1. checks without changes: the CronJob reindex is there and scales worker-indexing; the Deployment worker-indexing has a ready replica (without one the
 #      batches would wait in the queue until the Job gives up for lack of progress); no Job of the namespace is active, except one of the CronJobs
-#      rate-limit-check, queue-check, order-expiry and sitemap-generate (short checks that do not touch the index; active_jobs
+#      order-expiry and sitemap-generate (short checks that do not touch the index; active_jobs
 #      of scripts/shop-closed.sh); the index of the alias products can
 #      be read from Elasticsearch;
 #   2. says which index the alias is on (its shards, which may be several in an index built before the model with one), that the new
-#      one gets one shard, and goes on only after `tak`;
-#   3. reads the Jobs again: one that started while the script waited for the answer is a refusal; then the Job reindex-<UTC time> from the CronJob, waited for until it completes or fails (at most its
+#      one gets one shard;
+#   3. reads the Jobs again: one that started since the checks is a refusal; then the Job reindex-<UTC time> from the CronJob, waited for until it completes or fails (at most its
 #      activeDeadlineSeconds; a run that is already active, in this Job or another process, refuses it with exit code 1);
 #   4. the end of the log of the Job; after a Job that completed the index of the alias is read again: a new index with one
 #      primary shard is the success, anything else a failure;
 #   5. after a Job that completed or failed: worker-indexing is back at workers.indexing.replicas (the preStop of the sidecar
 #      indexing-scale-back scales it when the pod of the Job ends, so the script waits up to 90 s); otherwise a failure that names
-#      make indexing-scale.
+#      kubectl scale.
 #
-# Usage: reindex.sh (make -C infra/k8s reindex), the answer on the standard input.
-# Environment: KUBE_DIR (required: the directory with the kubeconfig `config` of the cluster; no default, so that no index is rebuilt
-# in whatever cluster ~/.kube points at), KUBE_NETWORK (the Docker network kubectl runs on, default host), KUBE_NAMESPACE (default
+# Usage: reindex.sh (make -C infra/k8s reindex).
+# Environment: KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (the Docker network kubectl runs on, default host), KUBE_NAMESPACE (default
 # shop), JOB_POLL_SECONDS (the time between two readings of the Job, 5).
-# Exit codes: 0 rebuilt; 1 refused, not confirmed or failed; 2 no KUBE_DIR.
+# Exit codes: 0 rebuilt; 1 refused or failed; 2 no kubeconfig.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -43,19 +42,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=shop-closed.sh
 . "$here/shop-closed.sh"
 
-if [ -z "${KUBE_DIR:-}" ]; then
-  echo "reindex: set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" >&2
-  exit 2
-fi
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
-if [ ! -f "$KUBE_DIR/config" ]; then
-  echo "reindex: no kubeconfig at $KUBE_DIR/config (set KUBE_DIR)" >&2
-  exit 1
-fi
+require_kubeconfig reindex
 
-# The answer is read from the standard input of the script; every other command reads nothing (docker run -i would take it).
-exec 3<&0 < /dev/null
+# No command reads the standard input of the script (docker run -i would take it).
+exec < /dev/null
 
 cronjob=reindex
 alias_name=products
@@ -94,7 +85,7 @@ scaled_back() {
     [ "$tries" -lt 18 ] || break
     sleep "${JOB_POLL_SECONDS:-5}"
   done
-  echo "reindex: FAILED: worker-indexing has ${replicas:-an unknown number of} replica(s), not the $back_replicas of workers.indexing.replicas (the Job did not scale it back): make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=$back_replicas" >&2
+  echo "reindex: FAILED: worker-indexing has ${replicas:-an unknown number of} replica(s), not the $back_replicas of workers.indexing.replicas (the Job did not scale it back): kubectl -n shop scale deployment worker-indexing --replicas=$back_replicas" >&2
   return 1
 }
 
@@ -142,7 +133,7 @@ before_index="$1" before_shards="$2" before_documents="$3"
 # 2. What it will do, and the confirmation
 # ---------------------------------------------------------------------------------------------------------------
 cat <<EOF
-reindex: in the namespace $namespace of the cluster of $KUBE_DIR/config:
+reindex: in the namespace $namespace of the cluster of $KUBECONFIG:
   - the alias $alias_name is on the index $before_index: $before_shards primary shard(s), $before_documents Lucene documents (the
     nested documents of the variants count too, so more than the products);
   - a Job of the CronJob $cronjob runs catalog:reindex --async --wait of the deployed revision: a new index with $shards primary shard(s)
@@ -155,16 +146,11 @@ reindex: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - do not deploy until it ends: a deployment next to $rebuild_replicas replica(s) of worker-indexing may not fit the node; one
     that changes the index definition or the documents needs a new rebuild after it.
 EOF
-printf 'reindex: type tak to go on: '
-answer=""
-read -r answer <&3 || answer=""
-echo
-[ "$answer" = tak ] || refuse "not confirmed (no 'tak')"
 
 # ---------------------------------------------------------------------------------------------------------------
 # 3. The Jobs once more, the Job
 # ---------------------------------------------------------------------------------------------------------------
-# The answer may have taken long: a Job that started since the checks (a deployment, a CronJob) is a refusal before anything is created.
+# A Job that started since the checks (a deployment, a CronJob) is a refusal before anything is created.
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (they started after the checks; wait for them to finish)"
 

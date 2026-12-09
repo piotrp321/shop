@@ -1,6 +1,8 @@
-# CI of `main`: static analysis and the tests of the three apps, in parallel jobs, and the E2E tests on the full stack. It runs
-# for a pull request into main (a candidate `promote/*` or a hotfix), for a push to main and by hand on any branch
-# (`gh workflow run ci.yml --ref <branch>`: the full CI of an epic before it enters develop, and of main before a release).
+# CI of `main`: static analysis and the tests of the three apps, in parallel jobs, the E2E tests on the full stack and, in the
+# full scope, the smoke test of the chart on k3d and the store checks of the production build. It runs for a pull request
+# into main (a candidate `promote/*` or a hotfix) and by hand on any branch (`gh workflow run ci.yml --ref <branch>`: the
+# full CI of an epic before it enters develop). A push to main deploys (deploy.yml) and runs nothing here: main admits only a
+# pull request with green `checks` and `e2e`.
 # A pull request into develop is quick.yml. Pushes to any branch but main and pull requests into any base but main and
 # develop start no run (the `branches` filters below).
 #
@@ -9,41 +11,29 @@
 # `e2e-shard` jobs start the full stack and run one part of the Playwright tests; the `e2e` job only reports their joint
 # result. `checks` and `e2e` run for every change, so they can be required status checks.
 #
-# The `scope` job says what the change touches (.github/scripts/scope.sh): for a pull request against its base, for a push to
-# main by the commits the push adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/
+# The `scope` job says what the change touches (.github/scripts/scope.sh): for a pull request against its base. Documentation only (docs/**, *.md outside .github/
 # and .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, tools/**, possibly with
 # documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**, possibly
 # with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs pass within
 # seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs only when the change touches
 # infra/k8s/**, .github/workflows/**, .github/actions/** or infra/docker-compose.yml (scope.sh --k8s: the check holds the
 # tests of the workflows and the test that the chart has the image tags of compose; deploy.yml runs it before every
-# deployment). A pull request from a branch `promote/*` is always the full scope with the `k8s` part. An error of scope.sh,
-# also a push whose earlier commit is unknown, gives the full CI with the `k8s` part.
-#
-# The `level` of the run (the output of `scope`) is `normal`, or `verified`: a push to main whose tree a full run already
-# passed (.github/scripts/ci-verified.sh). Then nothing runs again, and `checks` and `e2e` only echo, under the names
-# `... (not run)` (a push is gated by no required check), instead of painting a result that was not produced here. A gate
-# is never skipped by `if:`: a skipped job named like a required check would count as passed.
-# A run at the normal level with the full scope whose `checks` and `e2e` both succeeded uploads the artifact
-# `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push to
-# main above and the deployment (deploy.yml) look for.
+# deployment). A pull request from a branch `promote/*` is always the full scope with the `k8s` part. An error of scope.sh
+# gives the full CI with the `k8s` part. A gate is never skipped by `if:`: a skipped job named like a required check would
+# count as passed.
 name: CI
 
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
-  # Pushes to main only: the run that confirms the tree (level verified) or tests it.
-  push:
-    branches: [main]
   # Manual run on a branch: the full CI. It never cancels, and is never cancelled by, another run (its own concurrency group
   # below).
   workflow_dispatch:
 
-# A pull request run is superseded by the next push to the same PR. A push run is keyed by its commit and never
-# cancelled, so every merge into main gets its own result.
+# A pull request run is superseded by the next push to the same PR.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -65,15 +55,11 @@ jobs:
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # `actions: read` lets ci-verified.sh list the artifacts and read the runs of this repository; nothing else is added.
     permissions:
       contents: read
-      actions: read
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       k8s: ${{ steps.scope.outputs.k8s }}
-      # Empty only when the job produced no outputs at all: the gates then fail under their real names.
-      level: ${{ steps.scope.outputs.level }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,11 +68,8 @@ jobs:
       - name: Scope script tests
         run: sh .github/scripts/test_scope.sh
 
-      # A pull request against its base, a push to main by the commits it adds (`before` is all zeros or unknown when
-      # there is no earlier commit to compare with: scope.sh then answers full and yes). A manual run is the full scope
-      # with the `k8s` part. A pull request into main from a branch promote/* is the full scope with the `k8s` part
-      # whatever it changes. A push to main whose tree has the evidence of a full run (ci-verified.sh exit 0) is level
-      # `verified`; any other answer of the script, an error included, leaves the level normal, so the full CI runs.
+      # A pull request against its base. A manual run is the full scope with the `k8s` part. A pull request into main from
+      # a branch promote/* is the full scope with the `k8s` part whatever it changes.
       - name: Detect the scope of the change
         id: scope
         env:
@@ -94,12 +77,9 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           scope=full
           k8s=yes
-          LEVEL=normal
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             scope="$(sh .github/scripts/scope.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")"
             k8s="$(sh .github/scripts/scope.sh --k8s "$PR_BASE_SHA" "$PR_HEAD_SHA")"
@@ -107,14 +87,9 @@ jobs:
               promote/*)
                 if [ "$BASE_REF" = main ]; then scope=full; k8s=yes; fi ;;
             esac
-          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            scope="$(sh .github/scripts/scope.sh "$PUSH_BEFORE_SHA" "$GITHUB_SHA")"
-            k8s="$(sh .github/scripts/scope.sh --k8s "$PUSH_BEFORE_SHA" "$GITHUB_SHA")"
-            if sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then LEVEL=verified; fi
           fi
           echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
           echo "k8s=$k8s" | tee -a "$GITHUB_OUTPUT"
-          echo "level=$LEVEL" | tee -a "$GITHUB_OUTPUT"
 
   # The checks and the app tests in parts (matrix.include), each on its own runner with only the images and services it
   # needs, so the parts run side by side:
@@ -135,9 +110,8 @@ jobs:
   checks-part:
     name: checks part ${{ matrix.name }}
     needs: scope
-    # Runs even when `scope` failed, so the gate reports a failure instead of being skipped. Not for a push whose tree a full
-    # run already passed.
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
+    # Runs even when `scope` failed, so the gate reports a failure instead of being skipped.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -426,27 +400,22 @@ jobs:
   # The required check `checks`: green only when the scope job and every part succeeded. Runs even when one of them
   # failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure instead of being
   # skipped. When the change needs no checks the parts succeed within seconds.
-  # The gate runs in every run that is not cancelled, and never skipped by a level: a job skipped by `if:` counts as a passed
-  # required check, and GitHub may show a skipped job under another name than the evaluated one. For a verified push it
-  # carries the name `checks (not run)`, so no check named `checks` exists on that commit, and it only echoes. Where the
-  # gate applies (the normal level, and when the scope job produced no level) it is `checks` and requires the scope job
-  # and every part, so it reports a failure instead of nothing. The name and the steps are decided by the same expression.
+  # The gate runs in every run that is not cancelled and requires the scope job, every part and, in the full scope, the smoke
+  # test and the store checks (outside the full scope they are skipped).
   checks:
-    name: ${{ needs.scope.outputs.level == 'verified' && 'checks (not run)' || 'checks' }}
-    needs: [scope, checks-part]
+    name: checks
+    needs: [scope, checks-part, smoke, store-checks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Not required in this run
-        if: needs.scope.outputs.level == 'verified'
-        run: echo "The check checks does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
-
-      - name: Require the scope job and every part of the checks
-        if: ${{ needs.scope.outputs.level != 'verified' }}
+      - name: Require the scope job, every part of the checks, the smoke test and the store checks
         env:
+          SCOPE: ${{ needs.scope.outputs.scope }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           PARTS_RESULT: ${{ needs.checks-part.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          STORE_CHECKS_RESULT: ${{ needs.store-checks.result }}
         run: |
           status=0
           if [ "$SCOPE_RESULT" != success ]; then
@@ -457,7 +426,91 @@ jobs:
             echo "::error::The checks did not succeed in every part ($PARTS_RESULT)"
             status=1
           fi
+          for job in "smoke:$SMOKE_RESULT" "store checks:$STORE_CHECKS_RESULT"; do
+            result="${job#*:}"
+            if [ "$result" != success ] && { [ "$SCOPE" = full ] || [ "$result" != skipped ]; }; then
+              echo "::error::The ${job%%:*} did not succeed ($result)"
+              status=1
+            fi
+          done
           exit "$status"
+
+  # The smoke test of the chart (make -C infra/k8s smoke: install, upgrade, readiness and basic HTTP checks on k3d), on the
+  # four production images built here from the GitHub Actions cache (the scopes of deploy.yml). Full scope only.
+  smoke:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # The registry name the smoke test expects for the cluster of COMPOSE_PROJECT_NAME (infra/k8s/scripts/smoke.sh).
+      COMPOSE_PROJECT_NAME: ci
+      SMOKE_REGISTRY: shop-smoke-sm-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A docker-container builder (the cache of GitHub Actions needs it) that is not the current one: the builds load
+      # their result into the local daemon, where the smoke test takes the images.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
+        with:
+          use: false
+
+      - name: Build api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/api
+          target: prod
+          builder: ${{ steps.buildx.outputs.name }}
+          load: true
+          tags: ${{ env.SMOKE_REGISTRY }}/api:r1
+          cache-from: type=gha,scope=deploy-api
+
+      - name: Build store image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/store
+          target: prod
+          builder: ${{ steps.buildx.outputs.name }}
+          load: true
+          tags: ${{ env.SMOKE_REGISTRY }}/store:r1
+          cache-from: type=gha,scope=deploy-store
+
+      - name: Build admin image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/admin
+          target: prod
+          builder: ${{ steps.buildx.outputs.name }}
+          load: true
+          tags: ${{ env.SMOKE_REGISTRY }}/admin:r1
+          cache-from: type=gha,scope=deploy-admin
+
+      - name: Build elasticsearch image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/elasticsearch
+          builder: ${{ steps.buildx.outputs.name }}
+          load: true
+          tags: ${{ env.SMOKE_REGISTRY }}/elasticsearch:r1
+          cache-from: type=gha,scope=deploy-elasticsearch
+
+      - name: Smoke test
+        shell: bash
+        run: SMOKE_BUILD=0 make -C infra/k8s smoke
+
+  # Lighthouse and the ISR cache check on the production build of the store (.github/workflows/store-checks.yml). Full scope only.
+  store-checks:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
+    uses: ./.github/workflows/store-checks.yml
+    permissions:
+      contents: read
+      packages: read
 
   # End-to-end tests on the full stack: Playwright drives the store and the panel in a browser. The suite runs in
   # matrix.include parts (`make e2e E2E_SHARD`), each on its own runner with its own stack, so the parts run side by
@@ -466,8 +519,8 @@ jobs:
   e2e-shard:
     name: e2e shard ${{ matrix.index }}
     needs: scope
-    # No shard runner for a verified push (a scope job that failed still runs them: the gate reports the failure).
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
+    # A scope job that failed still runs them: the gate reports the failure.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -631,20 +684,14 @@ jobs:
   # The required check `e2e`: green only when the scope job and every part of the end-to-end tests succeeded. Runs even
   # when one of them failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure
   # instead of being skipped. When the change needs no end-to-end tests the parts succeed within seconds.
-  # Not skipped by a level, but named `e2e (not run)` and only echoing in the same runs as `checks`, for the same reason.
   e2e:
-    name: ${{ needs.scope.outputs.level == 'verified' && 'e2e (not run)' || 'e2e' }}
+    name: e2e
     needs: [scope, e2e-shard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Not required in this run
-        if: needs.scope.outputs.level == 'verified'
-        run: echo "The check e2e does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
-
       - name: Require the scope job and every part of the end-to-end tests
-        if: ${{ needs.scope.outputs.level != 'verified' }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           SHARDS_RESULT: ${{ needs.e2e-shard.result }}
@@ -660,50 +707,13 @@ jobs:
           fi
           exit "$status"
 
-  # The evidence that the content of a tree passed the full CI (.github/scripts/ci-verified.sh): only a run at the normal level
-  # with the full scope (also a pull request from promote/*, a manual run) in which `checks` and
-  # `e2e` both succeeded; never for the other scopes or a verified push. The tree is that of the
-  # commit that was tested (for a pull request the merge commit of GitHub).
-  evidence:
-    needs: [scope, checks, e2e]
-    if: ${{ success() && needs.scope.result == 'success' && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Record the tree that passed
-        id: tree
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
-          printf '%s\n' "$tree" | grep -Eqx '[0-9a-f]{40}'
-          { echo "tree=$tree"; echo "commit=$GITHUB_SHA"; echo "event=$EVENT"; echo "pull_request=$PR_NUMBER"; } | tee ci-verified.txt
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-
-      - name: Upload the evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-verified-${{ steps.tree.outputs.tree }}
-          path: ci-verified.txt
-          if-no-files-found: error
-          retention-days: 90
-          overwrite: true
-
   # The report of the time of the run (.github/scripts/ci-budget.py, docs/features/ci/spec.md): wall time,
   # critical path and runner time against the budgets of .github/ci-budget.json, in the step summary. Not a required
   # check: nothing waits for it, and in mode `report` it never fails the run (it reads the jobs of this run and of the last
   # runs of main through the API; without that data it reports nothing).
   ci-report:
     needs: [scope, checks, e2e]
-    # Not for a verified push (the gates only echo there): such a run is no measure of the full CI.
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'verified' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true
