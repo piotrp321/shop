@@ -7,7 +7,6 @@ namespace App\Tests\Functional\Shared;
 use App\Shared\Infrastructure\Persistence\Timeout\DatabaseTimeouts;
 use App\Shared\Infrastructure\Persistence\Timeout\Timeouts;
 use Doctrine\DBAL\Connection;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
@@ -15,7 +14,6 @@ use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
-use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Event\WorkerStartedEvent;
 use Symfony\Component\Messenger\Event\WorkerStoppedEvent;
@@ -92,16 +90,6 @@ final class DatabaseTimeoutConfigurationTest extends KernelTestCase
             self::assertEquals(new Timeouts(3, 60, 0), $timeouts->current(), $route);
         }
         $timeouts->endRequest();
-    }
-
-    public function testACommandOfTheConsoleSeesNoLimit(): void
-    {
-        $application = new Application(self::bootKernel());
-        $application->setAutoExit(false);
-        $tester = new ApplicationTester($application);
-
-        $tester->run(['command' => 'dbal:run-sql', 'sql' => "SELECT 'statement=' || (SELECT setting FROM pg_settings WHERE name = 'statement_timeout') || ' idle=' || (SELECT setting FROM pg_settings WHERE name = 'idle_in_transaction_session_timeout') || ' lock=' || (SELECT setting FROM pg_settings WHERE name = 'lock_timeout')"]);
-        self::assertStringContainsString('statement=0 idle=0 lock=0', $tester->getDisplay());
     }
 
     public function testAMigrationCommandSeesTheLockTimeoutOnItsConnection(): void

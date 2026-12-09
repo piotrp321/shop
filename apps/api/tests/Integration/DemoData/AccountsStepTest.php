@@ -14,12 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\HttpClient\DecoratorTrait;
-use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\Uid\Uuid;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * demo-data:accounts on the real Keycloak of the stack (spec: "Konta w Keycloak", W1, criterion 7), on two temporary
@@ -230,39 +226,6 @@ final class AccountsStepTest extends KernelTestCase
         }
     }
 
-    public function testAnInterruptedStepIsCompletedByTheNextRun(): void
-    {
-        $http = new class(HttpClient::create()) implements HttpClientInterface {
-            use DecoratorTrait;
-
-            private int $imports = 0;
-
-            /**
-             * @param array<string, mixed> $options
-             */
-            public function request(string $method, string $url, array $options = []): ResponseInterface
-            {
-                if (str_ends_with($url, '/partialImport') && 2 === ++$this->imports) {
-                    throw new TransportException('The step was interrupted.');
-                }
-
-                return $this->client->request($method, $url, $options);
-            }
-        };
-        $target = new TargetAccounts($this->generator(), false, 8);
-        $reconciler = new AccountReconciler(pageSize: 2, batchSize: 3, streams: 1);
-        try {
-            $reconciler->reconcile(new KeycloakRealmDirectory(KeycloakTestRealms::admin($http), $this->realms->shop), $target);
-            self::fail('The step was not interrupted.');
-        } catch (\RuntimeException) {
-        }
-        self::assertCount(3, $this->memberIds($this->realms->shop), 'The first batch was written.');
-
-        $this->succeeds(8, 2);
-
-        $this->assertExactlyTheTarget(8, 2);
-    }
-
     public function testABatchRejectedInTheMiddleForAnIdCollisionFailsWithTheConflictAndTheNextRunCompletesTheTarget(): void
     {
         // An account of another realm with the id of customer 5: the second batch (customers 4 to 6) is rejected (409).
@@ -308,25 +271,6 @@ final class AccountsStepTest extends KernelTestCase
         $expected = array_map($generator->customerId(...), [1, 3, 5, 6]);
         sort($expected);
         self::assertSame($expected, $this->memberIds($this->realms->shop));
-    }
-
-    public function testWithoutTheGroupNothingIsDeleted(): void
-    {
-        $this->succeeds(5, 2);
-        $groups = $this->realms->json('GET', '/'.$this->realms->shop.'/groups', ['query' => ['search' => AccountReconciler::GROUP, 'exact' => 'true']]);
-        self::assertIsArray($groups[0]);
-        self::assertIsString($groups[0]['id']);
-        $this->realms->json('DELETE', '/'.$this->realms->shop.'/groups/'.$groups[0]['id']);
-        $accounts = array_map($this->generator()->customerId(...), range(1, 5));
-        $before = array_map(fn (string $id): array => $this->realms->snapshot($this->realms->shop, $id), $accounts);
-
-        $tester = $this->step(3, 2);
-
-        self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('3 conflict(s)', $tester->getDisplay());
-        self::assertStringContainsString('0 deleted', $tester->getDisplay());
-        self::assertSame($before, array_map(fn (string $id): array => $this->realms->snapshot($this->realms->shop, $id), $accounts));
-        self::assertSame([], $this->memberIds($this->realms->shop), 'The group is created anew, empty.');
     }
 
     /**

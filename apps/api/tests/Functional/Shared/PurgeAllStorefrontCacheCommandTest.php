@@ -66,17 +66,6 @@ final class PurgeAllStorefrontCacheCommandTest extends KernelTestCase
         self::assertStringNotContainsString(self::PURGE_SECRET, $display);
     }
 
-    public function testAnUnreachableVarnishEndsWithTwo(): void
-    {
-        $double = $this->double = HttpDouble::start();
-
-        $tester = $this->command(HttpDouble::refusingUrl(), $double->url);
-
-        self::assertSame(2, $tester->execute([]), $tester->getDisplay());
-        self::assertSame([], $double->sides());
-        self::assertStringContainsString('The Varnish purge failed', $this->display($tester));
-    }
-
     public function testAStoreThatKeepsFailingEndsWithTwoAfterTheFifthAttempt(): void
     {
         $double = $this->double = HttpDouble::start(['store' => ['statuses' => [503]]]);

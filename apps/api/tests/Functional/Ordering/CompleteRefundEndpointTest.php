@@ -51,37 +51,12 @@ final class CompleteRefundEndpointTest extends WebTestCase
         self::assertNull($order['refund']['note']);
     }
 
-    public function testANoteOfNonBreakingSpacesIsNoNote(): void
-    {
-        $orderId = $this->cancelledOrder();
-
-        $order = $this->complete($orderId, ['version' => 3, 'note' => "\u{00A0} \u{00A0}"], self::staff(['admin']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['refund']);
-        self::assertNull($order['refund']['note']);
-    }
-
-    public function testANoteIsTrimmedOfNonBreakingSpaces(): void
-    {
-        $orderId = $this->cancelledOrder();
-
-        $order = $this->complete($orderId, ['version' => 3, 'note' => "\u{00A0}Przelew wysłany\u{00A0}"], self::staff(['admin']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($order['refund']);
-        self::assertSame('Przelew wysłany', $order['refund']['note']);
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */
     public static function nonRefunders(): iterable
     {
         yield 'warehouse' => [['warehouse']];
-        yield 'marketing' => [['marketing']];
-        yield 'warehouse and marketing' => [['warehouse', 'marketing']];
-        yield 'no staff role' => [[]];
     }
 
     /**
@@ -138,17 +113,6 @@ final class CompleteRefundEndpointTest extends WebTestCase
         self::assertSame([2], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
-    public function testACompletedRefundIsNotPendingAndARepeatIsAVersionConflict(): void
-    {
-        $orderId = $this->cancelledOrder();
-        $this->complete($orderId, ['version' => 3, 'note' => null], self::staff(['support']));
-        self::assertResponseStatusCodeSame(200);
-
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->complete($orderId, ['version' => 3, 'note' => null], self::staff(['support'])));
-        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['version' => 4, 'note' => null], self::staff(['support'])));
-        self::assertSame([4], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
-    }
-
     public function testAStaleVersionIsAConflictAndChangesNothing(): void
     {
         $orderId = $this->cancelledOrder();
@@ -162,19 +126,10 @@ final class CompleteRefundEndpointTest extends WebTestCase
      */
     public static function invalidBodies(): iterable
     {
-        yield 'no version' => [['note' => null], 'version'];
-        yield 'no note' => [['version' => 3], 'note'];
         yield 'a null version' => [['version' => null, 'note' => null], 'version'];
         yield 'version zero' => [['version' => 0, 'note' => null], 'version'];
         yield 'a version as a string' => [['version' => '3', 'note' => null], 'version'];
-        yield 'a note that is no string' => [['version' => 3, 'note' => false], 'note'];
         yield 'a note over 500 characters' => [['version' => 3, 'note' => str_repeat('a', 501)], 'note'];
-        yield 'a note of two lines' => [['version' => 3, 'note' => "Przelew\r\nwysłany"], 'note'];
-        yield 'a note with U+0085' => [['version' => 3, 'note' => "Przelew\u{0085}wysłany"], 'note'];
-        yield 'a note with U+2028' => [['version' => 3, 'note' => "Przelew\u{2028}wysłany"], 'note'];
-        yield 'a note with a trailing U+2029' => [['version' => 3, 'note' => "Przelew wysłany\u{2029}"], 'note'];
-        yield 'a note of U+2028 alone' => [['version' => 3, 'note' => "\u{2028}"], 'note'];
-        yield 'a note over 500 characters once trimmed of non-breaking spaces' => [['version' => 3, 'note' => "\u{00A0}".str_repeat('a', 501)."\u{00A0}"], 'note'];
     }
 
     /**

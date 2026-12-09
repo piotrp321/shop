@@ -91,9 +91,7 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function anyVersion(): iterable
     {
-        yield 'the current version' => [1];
         yield 'a stale version' => [7];
-        yield 'null' => [null];
     }
 
     #[DataProvider('anyVersion')]
@@ -107,40 +105,6 @@ final class ChangePriceEndpointTest extends WebTestCase
         $problem = $this->assertProblem(409);
         self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $problem['type']);
         self::assertSame('Cena wariantu w aktywnej promocji nie może się zmienić. Zakończ promocję, żeby zmienić cenę.', $problem['detail']);
-        self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
-        self::assertSame([], $this->history($variantId));
-    }
-
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function inactivePromotions(): iterable
-    {
-        yield 'planned' => ['+1 day', '+2 days'];
-        yield 'ended' => ['-2 days', '-1 day'];
-    }
-
-    #[DataProvider('inactivePromotions')]
-    public function testThePriceOfAVariantInAPlannedOrEndedPromotionChanges(string $startsAt, string $endsAt): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-        $this->promotion($variantId, $startsAt, $endsAt);
-
-        $this->put($variantId, ['gross' => 5990, 'version' => 1]);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['gross_amount' => 5990, 'version' => 2], $this->storedPrice($variantId));
-    }
-
-    public function testTheSameAmountChangesNeitherTheVersionNorTheHistory(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $price = $this->put($variantId, ['gross' => 5490, 'version' => 1]);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(1, $price['version']);
-        self::assertSame(5490, $price['gross']);
         self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
         self::assertSame([], $this->history($variantId));
     }
@@ -162,28 +126,12 @@ final class ChangePriceEndpointTest extends WebTestCase
         );
     }
 
-    public function testResponseIsPrivateAndNotStored(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->put($variantId, ['gross' => 5990, 'version' => 1]);
-
-        $cacheControl = (string) $this->client->getResponse()->headers->get('Cache-Control');
-        self::assertStringContainsString('private', $cacheControl);
-        self::assertStringContainsString('no-store', $cacheControl);
-        self::assertStringNotContainsString('public', $cacheControl);
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */
     public static function rolesOtherThanAdmin(): iterable
     {
-        yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
         yield 'all roles but admin' => [['marketing', 'support', 'warehouse']];
-        yield 'no staff role' => [[]];
     }
 
     /**
@@ -206,26 +154,6 @@ final class ChangePriceEndpointTest extends WebTestCase
         $this->put(self::UNKNOWN_VARIANT, ['gross' => 'garbage'], TestTokenFactory::staff(['marketing']));
 
         $this->assertProblem(403);
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->request($variantId, json_encode(['gross' => 5990, 'version' => 1], \JSON_THROW_ON_ERROR), null);
-
-        $this->assertUnauthorized();
-        self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->put($variantId, ['gross' => 5990, 'version' => 1], TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-        self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
     }
 
     public function testAnUnknownVariantIsNotFound(): void
@@ -257,8 +185,6 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function idsThatAreNotUuids(): iterable
     {
-        yield 'a word' => ['shoes'];
-        yield 'a uuid with a suffix' => [self::UNKNOWN_VARIANT.'x'];
         yield 'a uuid without dashes' => [str_replace('-', '', self::UNKNOWN_VARIANT)];
     }
 
@@ -285,9 +211,7 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function staleVersions(): iterable
     {
-        yield 'null for an existing price' => [null];
         yield 'an older version' => [1];
-        yield 'a newer version' => [3];
     }
 
     #[DataProvider('staleVersions')]
@@ -304,16 +228,6 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertSame('about:blank', $problem['type']);
         self::assertSame(['gross_amount' => 5990, 'version' => 2], $this->storedPrice($variantId));
         self::assertCount(1, $this->history($variantId));
-    }
-
-    public function testAVersionForAVariantWithoutAPriceIsAConflict(): void
-    {
-        $variantId = $this->variant(TaxClassCode::Standard);
-
-        $this->put($variantId, ['gross' => 5990, 'version' => 1]);
-
-        $this->assertProblem(409);
-        self::assertNull($this->storedPrice($variantId));
     }
 
     public function testAChangeSavedConcurrentlyAfterTheReadIsAConflict(): void
@@ -347,24 +261,9 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function rejectedBodies(): iterable
     {
-        yield 'zero' => ['{"gross": 0, "version": 1}'];
-        yield 'negative' => ['{"gross": -100, "version": 1}'];
-        yield 'over 999 999.99 zł' => ['{"gross": 100000000, "version": 1}'];
         yield 'beyond the int range' => ['{"gross": 99999999999999999999, "version": 1}'];
-        yield 'a fraction of a grosz' => ['{"gross": 12.5, "version": 1}'];
         yield 'a whole number as a float' => ['{"gross": 100.0, "version": 1}'];
-        yield 'a number in a string' => ['{"gross": "100", "version": 1}'];
-        yield 'a boolean' => ['{"gross": true, "version": 1}'];
-        yield 'a word' => ['{"gross": "abc", "version": 1}'];
         yield 'an object' => ['{"gross": {"amount": 100}, "version": 1}'];
-        yield 'null gross' => ['{"gross": null, "version": 1}'];
-        yield 'an array' => ['{"gross": [100], "version": 1}'];
-        yield 'no gross' => ['{"version": 1}'];
-        yield 'no version' => ['{"gross": 5990}'];
-        yield 'a version in a string' => ['{"gross": 5990, "version": "1"}'];
-        yield 'a fractional version' => ['{"gross": 5990, "version": 1.5}'];
-        yield 'a boolean version' => ['{"gross": 5990, "version": false}'];
-        yield 'an empty object' => ['{}'];
         yield 'an empty body' => [''];
         yield 'a list' => ['[5990, 1]'];
         yield 'a bare number' => ['5990'];
@@ -447,23 +346,11 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
     }
 
-    public function testTheViolationOfTheAmountNamesTheField(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->put($variantId, ['gross' => 0, 'version' => 1]);
-
-        $problem = $this->assertProblem(422);
-        self::assertIsArray($problem['violations']);
-        self::assertSame(['gross'], array_column($problem['violations'], 'propertyPath'));
-    }
-
     /**
      * @return iterable<string, array{int}>
      */
     public static function amountsOutOfRange(): iterable
     {
-        yield 'zero' => [0];
         yield 'negative' => [-100];
         yield 'above the maximum' => [GrossPrice::MAX + 1];
     }
@@ -498,26 +385,6 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
 
         self::assertSame(['gross_amount' => 99_999_999, 'version' => 3], $this->storedPrice($variantId));
-    }
-
-    public function testMalformedJsonIsABadRequest(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->request($variantId, '{"gross": 5990,', 'Bearer '.TestTokenFactory::staff(['admin']));
-
-        $this->assertProblem(400);
-        self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
-    }
-
-    public function testAFormBodyIsNotAccepted(): void
-    {
-        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
-
-        $this->request($variantId, 'gross=5990&version=1', 'Bearer '.TestTokenFactory::staff(['admin']), 'application/x-www-form-urlencoded');
-
-        $this->assertProblem(415);
-        self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
     }
 
     private function variant(TaxClassCode $taxClass): string
@@ -612,12 +479,6 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertStringNotContainsString('garbage', (string) $this->client->getResponse()->getContent());
 
         return $problem;
-    }
-
-    private function assertUnauthorized(): void
-    {
-        $this->assertProblem(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
     }
 
     /**

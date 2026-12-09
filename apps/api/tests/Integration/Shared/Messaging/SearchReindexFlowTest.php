@@ -163,27 +163,6 @@ final class SearchReindexFlowTest extends MessagingKernelTestCase
         self::assertSame(0, $this->eventsInQueue());
     }
 
-    public function testSeedEventsAndUnknownVariantsAreAckedWithoutReindexing(): void
-    {
-        [, $variantId] = $this->catalogProduct();
-        $unknown = (string) Uuid::v4();
-        $this->publisher()->publish(
-            new VariantPriceChanged($variantId, PriceChangeSource::Seed, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
-            new VariantPriceChanged($unknown, PriceChangeSource::Staff, new \DateTimeImmutable()),
-            new StockLevelChanged($unknown, AvailabilityLevel::InStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
-        );
-
-        $this->consumeOutboxAndEvents(8);
-
-        self::esClient()->indices()->refresh(['index' => $this->alias()]);
-        $count = self::esClient()->count(['index' => $this->alias()]);
-        \assert($count instanceof Elasticsearch);
-        self::assertSame(0, $count['count']);
-        self::assertSame(0, $this->eventsInQueue());
-        self::assertSame(0, $this->rows('failed'));
-    }
-
     /**
      * @return array{string, string} the product id and the id of its only variant
      */

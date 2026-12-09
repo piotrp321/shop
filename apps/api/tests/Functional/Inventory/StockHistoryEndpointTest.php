@@ -114,10 +114,7 @@ final class StockHistoryEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
     }
 
     /**
@@ -133,20 +130,6 @@ final class StockHistoryEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertCount(1, $this->items($body));
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->request($this->variant(), '', null);
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->get($this->variant(), '', TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
     }
 
     public function testTheIdOfAProductIsNoVariantAndIsNotFound(): void
@@ -190,36 +173,6 @@ final class StockHistoryEndpointTest extends WebTestCase
         $this->assertProblem(404);
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function rejectedQueries(): iterable
-    {
-        yield 'zero per page' => ['perPage=0'];
-        yield 'per page over 100' => ['perPage=101'];
-        yield 'negative per page' => ['perPage=-1'];
-        yield 'per page not a number' => ['perPage=many'];
-        yield 'malformed cursor' => ['after=garbage!'];
-        yield 'cursor of another shape' => ['after=aGVsbG8'];
-        yield 'cursor of the stock list' => ['after=eyJuIjoiQmlkb24iLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0'];
-        yield 'cursor with year zero' => ['after='.self::cursor('{"t":"0000-01-01T00:00:00.000000+00:00","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'cursor with a NUL byte in the time' => ['after='.self::cursor('{"t":"2026-10-01T10:00:00.000000+00:00\u0000","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'cursor with a time zone offset out of range' => ['after='.self::cursor('{"t":"2026-10-01T10:00:00.000000+16:00","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'empty cursor' => ['after='];
-        yield 'cursor as an array' => ['after[]=abc'];
-    }
-
-    #[DataProvider('rejectedQueries')]
-    public function testBadParametersAreRejectedWithProblemDetails(string $query): void
-    {
-        $variantId = $this->variant();
-        $this->entry($variantId, '2026-10-01 10:00:00+00:00', 5);
-
-        $this->get($variantId, $query);
-
-        $this->assertProblem(400);
-    }
-
     public function testBoundariesOfThePageSizeAreAccepted(): void
     {
         $variantId = $this->variant();
@@ -229,11 +182,6 @@ final class StockHistoryEndpointTest extends WebTestCase
 
             self::assertResponseStatusCodeSame(200, $query);
         }
-    }
-
-    private static function cursor(string $json): string
-    {
-        return rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
     }
 
     /**

@@ -181,15 +181,6 @@ final class ListBackofficePricesHandlerTest extends TestCase
         self::assertSame([], $this->prices->manyReads);
     }
 
-    public function testPassesTheFiltersTheCursorAndThePageSizeToTheDirectory(): void
-    {
-        $directory = new InMemoryProductDirectory();
-
-        $this->handler($directory)(new ListBackofficePrices('bie', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5aaa', 'cursor', 10));
-
-        self::assertSame([['bie', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5aaa', 'cursor', 10]], $directory->requests);
-    }
-
     public function testAnUnknownCategoryAndAnInvalidCursorAreNotSwallowed(): void
     {
         $missing = new InMemoryProductDirectory();

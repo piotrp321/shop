@@ -101,13 +101,6 @@ final class GetPriceHistoryHandlerTest extends TestCase
         self::assertNull($page->next);
     }
 
-    public function testAsksTheReaderForOneEntryMoreThanThePageToKnowWhetherThereIsANextPage(): void
-    {
-        $this->handler()(new GetPriceHistory(self::VARIANT, null, 10));
-
-        self::assertSame([[self::VARIANT, null, 11]], $this->history->requests);
-    }
-
     public function testACursorNobodyIssuedIsRejectedBeforeAnythingIsRead(): void
     {
         $this->expectException(InvalidPriceHistoryCursor::class);

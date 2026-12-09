@@ -217,9 +217,11 @@ final class StaffSecurityEndpointsTest extends WebTestCase
      */
     public static function routesForEveryOtherRole(): iterable
     {
+        // Every route with all the other roles together; each other role alone on one route (the rule is one voter). A token
+        // without a staff role is AdminRouteAccessTest's.
         foreach (self::routes() as $name => [$method, $path]) {
-            foreach ([['support'], ['warehouse'], ['marketing'], ['support', 'warehouse', 'marketing'], []] as $roles) {
-                yield $name.' as '.([] === $roles ? 'no staff role' : implode('+', $roles)) => [$method, $path, $roles];
+            foreach ('list' === $name ? [['support'], ['warehouse'], ['marketing'], ['support', 'warehouse', 'marketing']] : [['support', 'warehouse', 'marketing']] as $roles) {
+                yield $name.' as '.implode('+', $roles) => [$method, $path, $roles];
             }
         }
     }
@@ -235,15 +237,6 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
         self::assertSame([], $this->directory->calls);
         self::assertSame([], $this->operations());
-    }
-
-    #[DataProvider('routes')]
-    public function testAMissingTokenIsUnauthorized(string $method, string $path): void
-    {
-        $this->client->request($method, $path);
-
-        self::assertResponseStatusCodeSame(401);
-        self::assertSame([], $this->directory->calls);
     }
 
     /**

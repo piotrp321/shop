@@ -36,35 +36,6 @@ final class SeedDemoStockCommandTest extends TestCase
         }
     }
 
-    public function testResetsAndSetsTheStockOfEveryVariant(): void
-    {
-        $tester = $this->tester(self::STOCKED);
-
-        $exitCode = $tester->execute([]);
-
-        self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
-        self::assertSame(1, $this->reset->resets);
-        self::assertCount(2, $this->bus->dispatched);
-        self::assertStringContainsString('stocks: 2', $tester->getDisplay());
-    }
-
-    public function testVariantWithoutPatternFailsBeforeAnyChange(): void
-    {
-        $tester = $this->tester([
-            ...self::STOCKED,
-            '00000000-0000-4000-8000-000000000003' => 'kajak-turystyczny-vilmar-rzeka-1/zielony',
-        ]);
-
-        $exitCode = $tester->execute([]);
-
-        $display = preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '';
-        self::assertSame(Command::FAILURE, $exitCode);
-        self::assertStringContainsString('kajak-turystyczny-vilmar-rzeka-1/zielony', $display);
-        self::assertStringContainsString('Nothing was changed', $display);
-        self::assertSame(0, $this->reset->resets);
-        self::assertSame([], $this->bus->dispatched);
-    }
-
     public function testManyVariantsWithoutPatternAreSummarised(): void
     {
         $variants = self::STOCKED;

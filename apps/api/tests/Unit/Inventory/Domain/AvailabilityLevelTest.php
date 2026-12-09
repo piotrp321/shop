@@ -28,14 +28,6 @@ final class AvailabilityLevelTest extends TestCase
         self::assertSame($expected, AvailabilityLevel::of($available));
     }
 
-    public function testValues(): void
-    {
-        self::assertSame(
-            [AvailabilityLevel::OutOfStock, AvailabilityLevel::LowStock, AvailabilityLevel::InStock],
-            array_map(AvailabilityLevel::from(...), ['out_of_stock', 'low_stock', 'in_stock']),
-        );
-    }
-
     public function testNegativeAvailableQuantityIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

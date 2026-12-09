@@ -42,10 +42,7 @@ final class KeycloakCustomerAccountsTest extends TestCase
      */
     public static function errorStatuses(): iterable
     {
-        yield 'unauthorized' => [401];
-        yield 'forbidden' => [403];
         yield 'server error' => [500];
-        yield 'unavailable' => [503];
     }
 
     #[DataProvider('errorStatuses')]

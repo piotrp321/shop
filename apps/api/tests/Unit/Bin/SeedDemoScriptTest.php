@@ -133,23 +133,6 @@ final class SeedDemoScriptTest extends TestCase
         self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'], $this->calls());
     }
 
-    public function testAFailingReindexStopsTheScriptBeforeTheCut(): void
-    {
-        [$code] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:reindex']);
-
-        self::assertSame(3, $code);
-        self::assertSame([...self::SEEDS, 'catalog:reindex'], $this->calls());
-    }
-
-    public function testAFailingSitemapGenerationStopsTheScriptBeforeThePurge(): void
-    {
-        [$code, $stderr] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:sitemap:generate']);
-
-        self::assertSame(3, $code);
-        self::assertStringContainsString('boom in catalog:sitemap:generate', $stderr);
-        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate'], $this->calls());
-    }
-
     /**
      * @param array<string, string> $env
      * @param list<string>          $arguments

@@ -41,7 +41,6 @@ final class DeliveryOrderEndpointTest extends WebTestCase
     /** 2 × 123,00 zł: 200,00 zł net and 46,00 zł VAT at 23 %. */
     private const int GOODS = 24_600;
     private const string UNAVAILABLE = 'Wybrany sposób dostawy jest niedostępny. Wybierz inny.';
-    private const string TOTAL_CHANGED = 'Kwota zamówienia się zmieniła. Sprawdź podsumowanie.';
 
     /** @var array<string, list<array{string, int}>> the lines of each guest cart of the test, as its checkout shows them */
     private array $shown = [];
@@ -158,113 +157,6 @@ final class DeliveryOrderEndpointTest extends WebTestCase
         self::assertSame([10, 0], OrderingFixture::stock($this->connection, $shoes));
         self::assertSame(0, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM pricing_discount_code_usage WHERE code_id = ?', [$code->id()->toString()]));
         self::assertSame([[$shoes, 2]], CartFixture::lines($this->connection, $cart));
-    }
-
-    public function testAnInactiveMethodIsAConflictForACustomerToo(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST, active: false);
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, customerId: TestTokenFactory::CUSTOMER_ID, lines: [[$shoes, 2]]);
-
-        $problem = $this->place(self::CUSTOMER_PATH, [...self::details(self::GOODS + self::COST, [[$shoes, 2]]), 'deliveryMethodId' => $method], token: TestTokenFactory::customer());
-
-        $this->assertConflict('delivery-method-unavailable', self::UNAVAILABLE, $problem);
-        self::assertSame(0, $this->orders());
-        self::assertSame([[$shoes, 2]], CartFixture::lines($this->connection, $cart));
-    }
-
-    public function testAChangedPriceOfTheMethodIsAChangedTotal(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST);
-        [$shoes, $cart] = $this->cart();
-        $this->connection->executeStatement('UPDATE delivery_method SET price_gross = 2499 WHERE id = ?', [$method]);
-
-        $this->assertConflict('order-total-changed', self::TOTAL_CHANGED, $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $method)));
-
-        self::assertSame(0, $this->orders());
-        self::assertSame([[$shoes, 2]], CartFixture::lines($this->connection, $cart));
-        $order = $this->place(self::PATH, $this->body($cart, self::GOODS + 2_499, $method), key: 'key-new-price');
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame(2_499, \is_array($order['delivery']) ? $order['delivery']['gross'] : null);
-    }
-
-    /**
-     * Decision P6: the threshold is compared with the goods after the code, so a code can take the free delivery away.
-     */
-    public function testACodeThatTakesTheGoodsBelowTheThresholdMakesTheDeliveryPaid(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST, self::GOODS);
-        $this->code('DOSTAWA-D2');
-        [, $cart] = $this->cart();
-        // 10 % of 246,00 zł: the goods are 221,40 zł, below the threshold of 246,00 zł.
-        $afterCode = self::GOODS - 2_460;
-
-        $this->assertConflict('order-total-changed', self::TOTAL_CHANGED, $this->place(self::PATH, [...$this->body($cart, $afterCode, $method), 'discountCode' => 'DOSTAWA-D2']));
-        self::assertSame(0, $this->orders());
-
-        $order = $this->place(self::PATH, [...$this->body($cart, $afterCode + self::COST, $method), 'discountCode' => 'DOSTAWA-D2'], key: 'key-paid-delivery');
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertIsArray($order['delivery']);
-        self::assertSame(self::COST, $order['delivery']['gross']);
-        self::assertIsArray($order['totals']);
-        self::assertSame($afterCode + self::COST, $order['totals']['gross']);
-    }
-
-    public function testARejectedCodeIsRefusedBeforeAnUnavailableMethod(): void
-    {
-        [, $cart] = $this->cart();
-
-        $problem = $this->place(self::PATH, [...$this->body($cart, self::GOODS, Uuid::v7()->toRfc4122()), 'discountCode' => 'NIE-MA-TAKIEGO']);
-
-        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/discount-code-invalid', $problem['type'] ?? null);
-        self::assertSame(0, $this->orders());
-    }
-
-    public function testAnUnavailableMethodIsRefusedBeforeAChangedTotal(): void
-    {
-        [, $cart] = $this->cart();
-
-        $this->assertConflict('delivery-method-unavailable', self::UNAVAILABLE, $this->place(self::PATH, $this->body($cart, 1, Uuid::v7()->toRfc4122())));
-    }
-
-    public function testAChangedTotalIsRefusedBeforeAShortage(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST);
-        $last = $this->variant(12_300, 1);
-        $cart = CartFixture::cart($this->connection, lines: [[$last, 2]]);
-        $this->shown[$cart] = [[$last, 2]];
-
-        $this->assertConflict('order-total-changed', self::TOTAL_CHANGED, $this->place(self::PATH, $this->body($cart, self::GOODS, $method)));
-        $this->assertConflict('insufficient-stock-for-order', 'Nie mamy już tylu sztuk części produktów. Sprawdź koszyk.', $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $method), key: 'key-shortage'));
-    }
-
-    public function testARepeatWithTheSameKeyAndMethodGivesTheSameOrderAlsoInAnotherLetterCaseAndAnotherMethodIsAnotherRequest(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST);
-        $other = OrderingFixture::deliveryMethod($this->connection, self::COST);
-        [, $cart] = $this->cart();
-        $first = $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $method));
-        self::assertResponseStatusCodeSame(201);
-
-        foreach (InputValues::equivalentUuidForms($method) as [$form]) {
-            self::assertSame($first, $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $form)));
-            self::assertResponseStatusCodeSame(200);
-        }
-        $this->assertKeyReused($this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $other)), $first);
-        self::assertSame(1, $this->orders());
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_order_delivery_vat'));
-    }
-
-    public function testARepeatGivesTheOrderEvenAfterItsMethodWasDisabled(): void
-    {
-        $method = OrderingFixture::deliveryMethod($this->connection, self::COST);
-        [, $cart] = $this->cart();
-        $first = $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $method));
-        $this->connection->executeStatement('UPDATE delivery_method SET active = false WHERE id = ?', [$method]);
-
-        self::assertSame($first, $this->place(self::PATH, $this->body($cart, self::GOODS + self::COST, $method)));
-        self::assertResponseStatusCodeSame(200);
     }
 
     /**

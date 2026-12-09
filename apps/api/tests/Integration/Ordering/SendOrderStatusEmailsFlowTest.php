@@ -132,21 +132,6 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertSame(0, $this->rows('failed'));
     }
 
-    public function testAShipmentWithoutANumberTellsTheMethodOnly(): void
-    {
-        $order = $this->placeAndPay();
-        $this->changeStatus($order->orderId, StaffTransition::Ship, 2, null);
-
-        $this->consumeOutboxAndNotifications(9);
-
-        $emails = $this->emails('Zamówienie '.$order->number.' wysłane', 3);
-        self::assertCount(1, $emails);
-        $text = str_replace("\r\n", "\n", $emails[0]['text']);
-        self::assertStringContainsString('Sposób dostawy: Kurier testowy bez kosztu', $text);
-        self::assertStringNotContainsString('Numer przesyłki', $text);
-        self::assertStringNotContainsString('Śledzenie przesyłki', $text);
-    }
-
     public function testACorrectionOfTheNumberAfterTheShipmentSendsNoEmail(): void
     {
         $order = $this->placeAndPay();

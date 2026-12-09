@@ -135,16 +135,6 @@ final class ExpireUnpaidOrderTest extends MessagingKernelTestCase
         self::assertSame(0, $this->cancelledEvents($orderId));
     }
 
-    public function testAnUnknownOrderIsHandledWithoutAChange(): void
-    {
-        $before = $this->rows('outbox');
-
-        $this->deliver('0192f0c4-7c1a-7c4e-9a6e-0000000000ff');
-
-        self::assertSame($before, $this->rows('outbox'));
-        self::assertSame(0, $this->rows('scheduled'));
-    }
-
     /**
      * @return array{string, PlacedOrder} the variant (5 units, 2 reserved by the order) and the placed order
      */

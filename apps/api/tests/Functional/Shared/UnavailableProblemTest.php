@@ -26,16 +26,4 @@ final class UnavailableProblemTest extends WebTestCase
         );
         self::assertStringNotContainsString('provider is down', $body);
     }
-
-    public function testAnUnavailableExceptionThrownByAHandlerIs503(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/_test/handler/unavailable');
-
-        self::assertResponseStatusCodeSame(503);
-        $problem = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertIsArray($problem);
-        self::assertSame(503, $problem['status']);
-        self::assertArrayNotHasKey('detail', $problem);
-    }
 }

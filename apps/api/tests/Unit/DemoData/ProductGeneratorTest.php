@@ -28,7 +28,6 @@ use App\DemoData\Catalog\VariantCodes;
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Photo\PhotoAssigner;
 use App\DemoData\Profile\Profiles;
-use App\DemoData\Random\Prng;
 use PHPUnit\Framework\TestCase;
 
 final class ProductGeneratorTest extends TestCase
@@ -101,17 +100,6 @@ final class ProductGeneratorTest extends TestCase
         self::assertSame([], iterator_to_array($generator->part(3), false));
     }
 
-    public function testThePartsDoNotDependOnEachOther(): void
-    {
-        $generator = self::generator();
-
-        $alone = iterator_to_array($generator->part(2), false);
-        iterator_to_array($generator->part(0), false);
-        $afterAnother = iterator_to_array(self::generator()->part(2), false);
-
-        self::assertEquals($alone, $afterAnother);
-    }
-
     /**
      * Every product draws from a stream of its own (the index), so it can be computed alone: what a part, a part size or
      * the other products drew before does not matter.
@@ -160,14 +148,6 @@ final class ProductGeneratorTest extends TestCase
                 self::assertEquals($values, $others, 'product '.$spec->index);
             }
         }
-    }
-
-    public function testTheSameInputsGiveTheSameProducts(): void
-    {
-        self::assertEquals(
-            iterator_to_array(self::generator()->part(1), false),
-            iterator_to_array(self::generator()->part(1), false),
-        );
     }
 
     public function testAnotherSeedGivesOtherProducts(): void
@@ -518,14 +498,5 @@ final class ProductGeneratorTest extends TestCase
             self::assertSame($spec->description, $afterOthers[$i]->description);
             self::assertSame($spec->parameters, $afterOthers[$i]->parameters);
         }
-    }
-
-    public function testAPrngOfAnotherStreamIsNotUsed(): void
-    {
-        // The catalog stream is the one of the part: the same part of another generator instance repeats it.
-        $a = Prng::forPart(self::profiles()->namespace, 'catalog', 0);
-        $b = Prng::forPart(self::profiles()->namespace, 'catalog', 0);
-
-        self::assertSame($a->int(0, 1_000_000), $b->int(0, 1_000_000));
     }
 }

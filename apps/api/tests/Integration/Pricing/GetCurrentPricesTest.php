@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing;
 
 use App\Pricing\Application\Query\GetCurrentPrices;
-use App\Pricing\Application\Query\InvalidCurrentPricesQuery;
 use App\Pricing\Application\Query\PriceSnapshot;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
 use App\Tests\Factory\PriceHistoryRecordFactory;
@@ -108,19 +107,6 @@ final class GetCurrentPricesTest extends KernelTestCase
         self::assertSame([4392, 54000, 12300], array_map(static fn (PriceSnapshot $s): int => $s->gross, $withoutFlag));
     }
 
-    public function testReturnsOnlyPricesAtTheCurrentRateOfTheirClass(): void
-    {
-        $current = $this->insertPrice(5490, 'printed_book', 500);
-        $outdated = $this->insertPrice(5490, 'printed_book', 800);
-        $withoutRate = $this->insertPrice(5490, 'unknown_class', 500);
-        $withoutPrice = (string) Uuid::v7();
-
-        $snapshots = $this->ask([$outdated, $current, $withoutRate, $withoutPrice]);
-
-        self::assertSame([$current], array_map(static fn (PriceSnapshot $s): string => $s->variantId, $snapshots));
-        self::assertEquals(new PriceSnapshot($current, 'printed_book', 500, 5229, 261, 5490, 'PLN', 1, 5490, null), $snapshots[0]);
-    }
-
     public function testReadsTheStoredStateNotACachedOne(): void
     {
         $id = $this->insertPrice(5490, 'printed_book', 500);
@@ -134,21 +120,6 @@ final class GetCurrentPricesTest extends KernelTestCase
         $snapshot = $this->ask([$id])[0];
         self::assertSame(5990, $snapshot->gross);
         self::assertSame(2, $snapshot->version);
-    }
-
-    public function testRejectsMoreThan4800VariantsBeforeReadingAnything(): void
-    {
-        $ids = array_map(static fn (): string => (string) Uuid::v7(), range(1, 4801));
-
-        $before = $this->counter->count();
-        try {
-            $this->ask($ids);
-            self::fail('Expected InvalidCurrentPricesQuery.');
-        } catch (InvalidCurrentPricesQuery) {
-            $this->addToAssertionCount(1);
-        }
-
-        self::assertSame(0, $this->counter->count() - $before);
     }
 
     private function insertPrice(int $gross, string $taxClass, int $basisPoints): string

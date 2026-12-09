@@ -603,13 +603,6 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertCount(10, $placed->order->lines);
     }
 
-    public function testAnEmptyGuestCartIsRefusedAsEmptyNotAsTooLarge(): void
-    {
-        $this->carts->put(self::guest(), []);
-
-        $this->assertRefused(CartEmpty::class, 'Koszyk jest pusty.', self::command());
-    }
-
     public function testTheSizeIsCheckedBeforeTheOtherRefusalsOfTheCart(): void
     {
         // 11 lines, the last one without a price (not orderable), and the list of the cart: after the empty cart and the

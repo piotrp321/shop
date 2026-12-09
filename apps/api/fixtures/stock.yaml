@@ -26,13 +26,10 @@
 #   for good until `make seed`; the tests choose the first variant that can still be bought. The order management test
 #   (order-management.spec.ts) orders 1 unit of Tempo 600 (Jan) and the warehouse ships it: the shipment commits the
 #   reservation and the unit is gone for good. It also orders 1 unit of Hala 500 (Anna) and the support cancels it: the
-#   unit comes back. The panel look test (admin-design.spec.ts) orders 1 unit of Hala 500 (Jan, paid) only when the panel's
-#   order list is empty, to have an order whose detail it can open.
-#   The delivery checkout test (delivery-checkout.spec.ts) orders and pays 1 unit of Hala 500 (guest, with a discount
+#   unit comes back. #   The delivery checkout test (delivery-checkout.spec.ts) orders and pays 1 unit of Hala 500 (guest, with a discount
 #   code), 1 unit of Tempo 600 (Jan) and 1 unit of the mat Lumora Podłoże 6 (guest).
 #   The tracking test (delivery-tracking.spec.ts) orders 2 units of Tempo 600 and ships them.
-#   The payment confirmation test (store-ux-payment.spec.ts) places two guest orders of 1 unit of Hala 500: one is paid
-#   at the simulator, the other is never paid and expires. The cart test of the checkout link (store-ux-cart.spec.ts)
+#   The cart test of the checkout link (store-ux-cart.spec.ts)
 #   orders as a guest 3 units of the mat Dravik Podłoże 10 and 1 unit of Hantle regulowane Dravik Para 24, which no other
 #   test orders, and its test of a change given while the checkout loads orders 4 units of the same mat; both reject the
 #   payment at the simulator: the unpaid order expires and gives the units back.

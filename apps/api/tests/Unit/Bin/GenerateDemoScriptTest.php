@@ -251,9 +251,10 @@ final class GenerateDemoScriptTest extends TestCase
      */
     public static function failingSteps(): iterable
     {
-        // The steps of the main line; the photos and the read models (background steps) have tests of their own.
+        // The steps of the main line; the photos and the read models (background steps) have tests of their own. One row per
+        // kind of step: the first console step, bin/seed-demo (its own exit code), the parts and the last step.
         $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
-        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
+        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:orders', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.
@@ -292,32 +293,6 @@ final class GenerateDemoScriptTest extends TestCase
         $names = $this->names();
         self::assertNotContains('demo-data:orders', $names);
         self::assertNotContains('catalog:reindex', $names);
-
-        $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
-        self::assertCount(2, $hung, 'Both other parts had started.');
-        foreach ($hung as $pid) {
-            self::assertFalse(posix_kill((int) $pid, 0), 'The part with process id '.$pid.' is still running.');
-        }
-    }
-
-    public function testAFailingOrderPartStopsTheOtherPartsAndTheFollowingSteps(): void
-    {
-        $started = Monotonic::seconds();
-        $orders = 'demo-data:orders --demo-profile=small --anchor=2026-11-17T00:00:00Z --worker=';
-
-        [$code, $stderr] = $this->runScript(
-            ['--processes=3', '--anchor=2026-11-17T00:00:00Z'],
-            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => $orders.'2', 'FAKE_FAIL_CODE' => '9'],
-            hang: $orders.'0|'.$orders.'1',
-        );
-
-        self::assertSame(9, $code);
-        self::assertStringContainsString('boom in demo-data:orders', $stderr);
-        self::assertLessThan(20.0, Monotonic::seconds() - $started, 'The script waited for the other parts.');
-        $names = $this->names();
-        self::assertContains('demo-data:promotions', $names, 'The steps before the orders ran.');
-        self::assertNotContains('demo-data:stock', $names);
-        self::assertNotContains('ordering:read-models:rebuild', $names);
 
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
         self::assertCount(2, $hung, 'Both other parts had started.');

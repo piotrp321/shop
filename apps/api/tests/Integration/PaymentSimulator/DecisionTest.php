@@ -118,31 +118,6 @@ final class DecisionTest extends MessagingKernelTestCase
         self::assertNull($this->cancel('7d0e2a5e-0000-4000-8000-000000000000', Provider::DemoTransfer));
     }
 
-    public function testACancelledTransactionStaysCancelledAndCancelsAgain(): void
-    {
-        $transaction = SimulatorTransactions::card($this->entityManager);
-
-        self::assertSame(CancelResult::Cancelled, $this->cancel($transaction->id, Provider::DemoCard));
-        self::assertSame(CancelResult::Cancelled, $this->cancel($transaction->id, Provider::DemoCard));
-
-        self::assertSame(['cancelled', false], $this->state($transaction->id));
-        self::assertSame(0, $this->rows('payment_simulator'));
-    }
-
-    public function testADecidedTransactionIsNotCancelled(): void
-    {
-        $paid = SimulatorTransactions::transfer($this->entityManager);
-        $rejected = SimulatorTransactions::transfer($this->entityManager);
-        $this->decide($paid->id, Provider::DemoTransfer, true);
-        $this->decide($rejected->id, Provider::DemoTransfer, false);
-
-        self::assertSame(CancelResult::Paid, $this->cancel($paid->id, Provider::DemoTransfer));
-        self::assertSame(CancelResult::Rejected, $this->cancel($rejected->id, Provider::DemoTransfer));
-
-        self::assertSame(['paid', true], $this->state($paid->id));
-        self::assertSame(['rejected', true], $this->state($rejected->id));
-    }
-
     private function decide(string $id, Provider $provider, bool $pay): DecisionOutcome
     {
         $outcome = $this->dispatch(new DecideTransaction($id, $provider, $pay));

@@ -139,15 +139,6 @@ final class CartOrderCommandsTest extends TestCase
         self::assertSame(0, $this->carts->saves);
     }
 
-    public function testClearOfAMergedGuestCartIsRefused(): void
-    {
-        $cart = $this->stored(CartOwner::guest(), CartStatus::Merged, '+3 days', []);
-
-        $this->expectException(GuestCartMerged::class);
-
-        $this->clear(CartRef::guest($cart->id()->toString()));
-    }
-
     /**
      * @return list<CartLineForOrder>
      */

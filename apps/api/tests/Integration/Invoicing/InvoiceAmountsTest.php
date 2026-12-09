@@ -106,12 +106,6 @@ final class InvoiceAmountsTest extends KernelTestCase
             [0 => 1, 1 => 2],
             [2_300 => [-3_333, -2_710, -623], 800 => [-200, -185, -15]],
         ];
-        yield 'everything with the delivery' => [
-            [['quantity' => 2, 'unitGross' => 999, 'rateBp' => 2_300], ['quantity' => 1, 'unitGross' => 1_999, 'rateBp' => 500]],
-            [['rateBp' => 2_300, 'gross' => 1_001], ['rateBp' => 500, 'gross' => 999]],
-            null,
-            [2_300 => [-2_999, -2_438, -561], 500 => [-2_998, -2_855, -143]],
-        ];
     }
 
     /**

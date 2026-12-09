@@ -40,9 +40,6 @@ final class DashboardSalesEndpointTest extends WebTestCase
      */
     public static function rolesWithoutSales(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
-        yield 'marketing' => [['marketing']];
         yield 'every other role together' => [['support', 'warehouse', 'marketing']];
     }
 

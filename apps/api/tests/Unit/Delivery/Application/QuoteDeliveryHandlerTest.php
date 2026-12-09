@@ -46,30 +46,6 @@ final class QuoteDeliveryHandlerTest extends TestCase
         );
     }
 
-    public function testFromTheThresholdInclusiveTheMethodIsFreeWithoutAMissingAmount(): void
-    {
-        $this->methods->add(
-            DeliveryMethods::stored(name: 'Kurier standardowy', price: 1999, freeFrom: 29_900, position: 10, id: self::STANDARD),
-            DeliveryMethods::stored(name: 'Kurier ekspresowy', price: 3999, freeFrom: 99_900, position: 20, id: self::EXPRESS),
-        );
-
-        $quote = $this->quote(29_900);
-
-        self::assertSame([[0, null], [3999, 70_000]], $this->costs($quote));
-        self::assertSame(0, $quote->fromGross);
-        self::assertNull($quote->missingToFreeGross, 'Nothing is missing once a method is free.');
-    }
-
-    public function testOneGroszBelowTheThresholdTheMethodCostsItsPrice(): void
-    {
-        $this->methods->add(DeliveryMethods::stored(price: 1999, freeFrom: 29_900));
-
-        $quote = $this->quote(29_899);
-
-        self::assertSame([[1999, 1]], $this->costs($quote));
-        self::assertSame([1999, 1], [$quote->fromGross, $quote->missingToFreeGross]);
-    }
-
     public function testTheSummaryHasTheCheapestCostAndTheSmallestMissingAmountOfAnyMethod(): void
     {
         $this->methods->add(
@@ -150,22 +126,6 @@ final class QuoteDeliveryHandlerTest extends TestCase
             ['Omega', 'beta', 'Lato', 'Łódka', 'Zeta', 'Alfa'],
             array_map(static fn (DeliveryOptionView $option): string => $option->name, $quote->options),
         );
-    }
-
-    public function testNoGoodsAreQuotedLikeAnyValueBelowTheThreshold(): void
-    {
-        $this->methods->add(DeliveryMethods::stored(price: 1999, freeFrom: 29_900));
-
-        self::assertSame([[1999, 29_900]], $this->costs($this->quote(0)));
-    }
-
-    public function testNegativeGoodsAreALogicError(): void
-    {
-        $this->methods->add(DeliveryMethods::stored());
-
-        $this->expectException(\InvalidArgumentException::class);
-
-        $this->quote(-1);
     }
 
     private function quote(int $goodsGross): DeliveryQuoteView

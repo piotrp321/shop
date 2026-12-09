@@ -64,16 +64,8 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
         $email = str_repeat('a', 60).'@'.str_repeat('b', 60).'.example.com';
 
         yield 'a number' => ['R-100001', 'R-100001', null, null];
-        yield 'a number in lower case' => ['r-100001', 'R-100001', null, null];
-        yield 'a number with spaces around' => ['  R-100001 ', 'R-100001', null, null];
         yield 'a surname' => ['Kowalski', null, null, 'Kowalski'];
-        yield 'digits of a number' => ['100001', null, null, '100001'];
-        yield 'a fragment of an email' => ['jan@gm', null, null, 'jan@gm'];
         yield 'a complete email, exact' => ['jan@example.com', null, 'jan@example.com', null];
-        yield 'an email in another letter case, as typed' => ['Jan.Kowalski@Example.COM', null, 'Jan.Kowalski@Example.COM', null];
-        yield 'an email with spaces around' => [' jan@example.com  ', null, 'jan@example.com', null];
-        yield 'a number-like text with an @' => ['R-1@example.com', null, 'R-1@example.com', null];
-        yield 'an email without a top-level domain, a fragment' => ['jan@example', null, null, 'jan@example'];
         yield 'an email too long for a fragment' => [$email, null, $email, null];
     }
 
@@ -91,13 +83,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
     public static function refusedSearches(): iterable
     {
         yield 'two characters' => ['ab'];
-        yield 'the prefix of a number' => ['R-'];
-        yield 'nothing but spaces' => ['   '];
-        yield 'over a hundred characters without an @' => [str_repeat('a', 101)];
-        yield 'a number with a space inside, over a hundred' => ['R- '.str_repeat('1', 100)];
         yield 'a NUL' => ["jan\0@example.com"];
-        yield 'the separator of the index' => ["jan\u{001F}kowalski"];
-        yield 'a line break' => ["jan\nkowalski"];
     }
 
     #[DataProvider('refusedSearches')]

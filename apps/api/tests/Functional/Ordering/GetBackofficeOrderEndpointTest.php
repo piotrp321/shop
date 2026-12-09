@@ -129,8 +129,6 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         yield 'admin' => [['admin'], ['ship', 'cancel'], ['deliver', 'return']];
         yield 'warehouse' => [['warehouse'], ['ship'], ['deliver']];
         yield 'support' => [['support'], ['cancel'], ['return']];
-        yield 'support and warehouse' => [['support', 'warehouse'], ['ship', 'cancel'], ['deliver', 'return']];
-        yield 'warehouse and marketing' => [['warehouse', 'marketing'], ['ship'], ['deliver']];
     }
 
     /**

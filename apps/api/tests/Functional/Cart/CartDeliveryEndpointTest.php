@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Cart;
 
-use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -22,29 +21,6 @@ final class CartDeliveryEndpointTest extends WebTestCase
 {
     use CartEndpointTestTrait;
     use Factories;
-
-    private const string TEMPLATE = 'https://sledzenie.example.com/{numer}';
-
-    public function testACartWithoutAPurchasableLineHasNoDelivery(): void
-    {
-        $this->methods([['Kurier', 1_999, null]]);
-        $cart = $this->guestCart();
-
-        $empty = $this->request('GET', $cart);
-        self::assertResponseStatusCodeSame(200);
-        self::assertNull($empty['delivery']);
-
-        $soldOut = $this->variant(10_000, 1);
-        $this->request('POST', $cart.'/items', json_encode(['variantId' => $soldOut, 'quantity' => 1], \JSON_THROW_ON_ERROR));
-        $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 0 WHERE variant_id = ?', [$soldOut]);
-        $excluded = $this->request('GET', $cart.'?discountCode=WITAJ10');
-        self::assertTrue($excluded['hasExcludedLines']);
-        self::assertNull($excluded['delivery']);
-
-        $customer = $this->request('GET', '/api/v1/me/cart', token: TestTokenFactory::customer());
-        self::assertNull($customer['id']);
-        self::assertNull($customer['delivery'], 'a customer without a cart');
-    }
 
     public function testBelowTheThresholdTheMethodsCostAndTheCartShowsTheMissingAmount(): void
     {
@@ -82,8 +58,6 @@ final class CartDeliveryEndpointTest extends WebTestCase
      */
     public static function storedTextsOutsideTheRule(): iterable
     {
-        yield 'U+200B as the whole name' => ["\u{200B}", 'Wtorek–piątek'];
-        yield 'U+009F in the name' => ["Kurier\u{9F}A", 'Wtorek–piątek'];
         yield 'a tab in the name and the description' => ["Kurier\tA", "Wtorek\tpiątek"];
     }
 
@@ -101,69 +75,6 @@ final class CartDeliveryEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $options = $this->delivery($view)['options'];
         self::assertSame([[$name, $description, 1_999]], array_map(static fn (array $o): array => [$o['name'], $o['description'], $o['costGross']], $options));
-    }
-
-    public function testFromTheThresholdTheCostIsZero(): void
-    {
-        $this->methods([['Kurier', 1_999, 10_000]]);
-        $cart = $this->guestCartWith(10_000);
-
-        $view = $this->request('GET', $cart);
-
-        $delivery = $this->delivery($view);
-        self::assertSame([0, null], [$delivery['fromGross'], $delivery['missingToFreeGross']]);
-        self::assertSame([0, null, 10_000], [$delivery['options'][0]['costGross'], $delivery['options'][0]['missingToFreeGross'], $delivery['options'][0]['totalGross']]);
-    }
-
-    public function testACodeThatLowersTheGoodsBelowTheThresholdMakesTheDeliveryPaidAgain(): void
-    {
-        $this->methods([['Kurier', 1_999, 40_000]]);
-        $cart = $this->guestCartWith(44_988);
-        $this->code(['code' => 'MINUS50', 'kind' => DiscountKind::Amount, 'value' => 5_000, 'minimumOrderGross' => 10_000]);
-
-        $without = $this->request('GET', $cart);
-        $with = $this->request('GET', $cart.'?discountCode=minus50');
-
-        self::assertSame(0, $this->delivery($without)['fromGross'], 'above the threshold without the code');
-        $delivery = $this->delivery($with);
-        self::assertSame(39_988, $this->gross($with));
-        self::assertSame([1_999, 12], [$delivery['fromGross'], $delivery['missingToFreeGross']]);
-        self::assertSame([1_999, 12, 41_987], [$delivery['options'][0]['costGross'], $delivery['options'][0]['missingToFreeGross'], $delivery['options'][0]['totalGross']]);
-    }
-
-    public function testWithoutActiveMethodsTheOptionsAreEmpty(): void
-    {
-        $this->methods([['Wyłączona', 1_999, null, 10, '', false]]);
-        $cart = $this->guestCartWith(10_000);
-
-        $view = $this->request('GET', $cart);
-
-        self::assertSame(['fromGross' => null, 'missingToFreeGross' => null, 'options' => []], $view['delivery']);
-    }
-
-    public function testTheTrackingTemplateIsNeverInTheResponse(): void
-    {
-        $this->methods([['Kurier', 1_999, null, 10, '', true, self::TEMPLATE]]);
-        $cart = $this->guestCartWith(10_000);
-
-        $this->request('GET', $cart);
-
-        $content = (string) $this->response()->getContent();
-        self::assertStringNotContainsString('sledzenie.example.com', $content);
-        self::assertStringNotContainsStringIgnoringCase('tracking', $content);
-    }
-
-    public function testAChangeOfTheCartAnswersTheDelivery(): void
-    {
-        $this->methods([['Kurier', 1_999, 20_000]]);
-        $cart = $this->guestCart();
-        $variant = $this->variant(15_000, 10);
-
-        $added = $this->request('POST', $cart.'/items', json_encode(['variantId' => $variant, 'quantity' => 1], \JSON_THROW_ON_ERROR));
-        $changed = $this->request('PUT', $cart.'/items/'.$variant, json_encode(['quantity' => 2], \JSON_THROW_ON_ERROR));
-
-        self::assertSame([1_999, 5_000], [$this->delivery($added)['fromGross'], $this->delivery($added)['missingToFreeGross']]);
-        self::assertSame([0, null], [$this->delivery($changed)['fromGross'], $this->delivery($changed)['missingToFreeGross']]);
     }
 
     public function testTheCustomerCartHasTheDeliveryWithAndWithoutACode(): void

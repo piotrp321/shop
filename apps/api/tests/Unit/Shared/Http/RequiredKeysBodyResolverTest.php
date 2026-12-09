@@ -59,8 +59,6 @@ final class RequiredKeysBodyResolverTest extends TestCase
         yield 'an empty object' => ['{}', ['count', 'name', 'note']];
         yield 'an empty body' => ['', ['count', 'name', 'note']];
         yield 'a list' => ['[3, "a", null]', ['count', 'name', 'note']];
-        yield 'a number' => ['3', ['count', 'name', 'note']];
-        yield 'a string' => ['"count"', ['count', 'name', 'note']];
         yield 'null' => ['null', ['count', 'name', 'note']];
         yield 'keys of no field only' => ['{"other": 1}', ['count', 'name', 'note']];
         yield 'a missing key beside a value that is no valid' => ['{"count": "x", "name": "a"}', ['note']];

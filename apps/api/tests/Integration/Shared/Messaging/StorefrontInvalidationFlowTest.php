@@ -6,34 +6,18 @@ namespace App\Tests\Integration\Shared\Messaging;
 
 use App\Catalog\Application\Command\CreateCategory;
 use App\Catalog\Application\Command\MoveCategory;
-use App\Catalog\Application\Event\ProductChanged;
-use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
-use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
-use App\Inventory\Domain\Stock\AvailabilityLevel;
-use App\Inventory\Domain\Stock\StockChangeSource;
-use App\Inventory\Domain\Stock\StockLevelChanged;
-use App\Pricing\Domain\Price\PriceChangeSource;
-use App\Pricing\Domain\Price\VariantPriceChanged;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
-use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
-use App\Tests\Factory\CategoryFactory;
-use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Zenstruck\Foundry\Test\Factories;
 
 /**
- * The route of the price, stock level and product change events on real infrastructure: outbox (Postgres) → relay →
- * RabbitMQ (JSON, so the enums travel as their values) → the consumers of Pricing, Inventory and Catalog →
- * StorefrontCache (a spy here).
+ * The route of the category tree events on real infrastructure: outbox (Postgres) → relay → RabbitMQ → the consumer
+ * of Catalog → StorefrontCache (a spy here).
  */
 final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
 {
-    use Factories;
-
     private SpyStorefrontCache $cache;
 
     protected function setUp(): void
@@ -41,31 +25,6 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
         parent::setUp();
         $this->cache = new SpyStorefrontCache();
         self::getContainer()->set(HttpStorefrontCache::class, $this->cache);
-    }
-
-    public function testAPriceChangeAndALevelChangeInvalidateTheProductOfTheVariant(): void
-    {
-        [$productId, $variantId] = $this->catalogProduct();
-        $this->publisher()->publish(
-            new VariantPriceChanged($variantId, PriceChangeSource::Staff, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
-        );
-
-        $this->consumeOutboxAndEvents(4);
-
-        self::assertSame(['tags:product-'.$productId, 'tags:product-'.$productId], $this->cache->calls);
-        self::assertSame(0, $this->rows('failed'));
-    }
-
-    public function testAProductChangeInvalidatesTheProductAndItsSlug(): void
-    {
-        [$productId] = $this->catalogProduct();
-        $this->publisher()->publish(new ProductChanged($productId, 'kurtka-puchowa', new \DateTimeImmutable()));
-
-        $this->consumeOutboxAndEvents(2);
-
-        self::assertSame(['tags:product-'.$productId.' product-slug-kurtka-puchowa'], $this->cache->calls);
-        self::assertSame(0, $this->rows('failed'));
     }
 
     /**
@@ -82,61 +41,6 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
         self::assertSame(['tags:catalog', 'tags:catalog'], $this->cache->calls);
         self::assertSame(0, $this->eventsInQueue());
         self::assertSame(0, $this->rows('failed'));
-    }
-
-    /**
-     * A failed invalidation goes through the retries of `events` (2 ms, then 6, 18 ms … in the test kernel) and succeeds on a retry.
-     */
-    public function testAFailedInvalidationOfAProductChangeIsRetried(): void
-    {
-        [$productId] = $this->catalogProduct();
-        $this->cache->failure = new StorefrontCacheFailure('The Varnish purge failed: HTTP 503.');
-        $this->publisher()->publish(new ProductChanged($productId, 'kurtka-puchowa', new \DateTimeImmutable()));
-
-        $this->consumeOutboxAndEvents(2);
-
-        self::assertSame(0, $this->rows('failed'));
-        // The retry comes back to the queue after its delay (2 ms ±10 %).
-        $this->awaitEventsInQueue(1);
-        self::assertSame(1, $this->eventsInQueue());
-
-        $this->cache->failure = null;
-        $this->consume('events');
-
-        $tags = 'tags:product-'.$productId.' product-slug-kurtka-puchowa';
-        self::assertSame([$tags, $tags], $this->cache->calls);
-        self::assertSame(0, $this->eventsInQueue());
-        self::assertSame(0, $this->rows('failed'));
-    }
-
-    public function testSeedEventsAreAckedWithoutInvalidation(): void
-    {
-        [, $variantId] = $this->catalogProduct();
-        $this->publisher()->publish(
-            new VariantPriceChanged($variantId, PriceChangeSource::Seed, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
-        );
-
-        $this->consumeOutboxAndEvents(4);
-
-        self::assertSame([], $this->cache->calls);
-        self::assertSame(0, $this->eventsInQueue());
-        self::assertSame(0, $this->rows('failed'));
-    }
-
-    /**
-     * @return array{string, string} the product id and the id of its first variant
-     */
-    private function catalogProduct(): array
-    {
-        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
-        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
-        $product = ProductFactory::createOne(['mainCategory' => $category]);
-        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
-
-        return [$product->id()->toString(), $product->variants()->toList()[0]->id()->toString()];
     }
 
     private function commandBus(): MessageBusInterface

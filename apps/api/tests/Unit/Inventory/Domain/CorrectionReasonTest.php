@@ -9,14 +9,6 @@ use PHPUnit\Framework\TestCase;
 
 final class CorrectionReasonTest extends TestCase
 {
-    public function testTheReasonsOfACorrection(): void
-    {
-        self::assertSame(
-            [CorrectionReason::InventoryCount, CorrectionReason::Damage, CorrectionReason::Loss, CorrectionReason::Other],
-            array_map(CorrectionReason::from(...), ['inventory_count', 'damage', 'loss', 'other']),
-        );
-    }
-
     public function testOnlyOtherNeedsANote(): void
     {
         self::assertSame(

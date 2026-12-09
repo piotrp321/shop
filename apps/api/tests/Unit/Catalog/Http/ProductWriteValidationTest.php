@@ -175,9 +175,10 @@ final class ProductWriteValidationTest extends TestCase
         yield 'the same combination written in Polish capitals' => [self::with(['variantAxes' => ['Kolor'], 'variants' => [['variantId' => null, 'values' => ['żółte'], 'sku' => '', 'ean' => ''], ['variantId' => null, 'values' => ['ŻÓŁTE'], 'sku' => '', 'ean' => '']]]), ['variants[1].values' => 'Taki wariant już istnieje.']];
         yield 'more than one row without axes' => [self::with(['variantAxes' => [], 'variants' => [['variantId' => null, 'values' => [], 'sku' => '', 'ean' => ''], ['variantId' => null, 'values' => [], 'sku' => '', 'ean' => '']]]), ['variants' => 'Produkt bez osi ma tylko jeden wariant.']];
 
-        // Forbidden characters and Unicode whitespace (#247); an invalid UTF-8 byte cannot arrive in a JSON body (the
-        // decoder answers 400 first), so only this test shows how the validator treats it.
-        $forbidden = ['NUL' => "a\x00b", 'BEL' => "a\x07b", 'line separator' => "a\u{2028}b", 'invalid UTF-8' => "a\xC3\x28b", 'tab at the end' => "ab\t"];
+        // Forbidden characters (#247): the other classes are rows of the contract of texts (CatalogTextRows); an
+        // invalid UTF-8 byte cannot arrive in a JSON body (the decoder answers 400 first), so only this test shows how
+        // the validator treats it.
+        $forbidden = ['invalid UTF-8' => "a\xC3\x28b"];
         foreach ($forbidden as $label => $text) {
             yield "a name with $label" => [self::with(['name' => $text]), ['name' => 'Nazwa produktu zawiera niedozwolone znaki.']];
             yield "a short description with $label" => [self::with(['shortDescription' => $text]), ['shortDescription' => 'Krótki opis zawiera niedozwolone znaki.']];
@@ -201,10 +202,6 @@ final class ProductWriteValidationTest extends TestCase
         yield 'an alt with a line feed' => [self::with(['images' => [['key' => $key, 'alt' => "a\nb"]]]), ['images[0].alt' => 'Tekst alternatywny zawiera niedozwolone znaki.']];
         yield 'an axis name with a line feed' => [self::with(['variantAxes' => ["a\nb"], 'variants' => [['variantId' => null, 'values' => ['a'], 'sku' => '', 'ean' => '']]]), ['variantAxes[0]' => 'Nazwa osi zawiera niedozwolone znaki.']];
         yield 'a value with a line feed' => [self::with(['variants' => [['variantId' => null, 'values' => ['a', "a\nb"], 'sku' => '', 'ean' => '']]]), ['variants[0].values[1]' => 'Wartość wariantu zawiera niedozwolone znaki.']];
-        yield 'a name of only non-breaking spaces' => [self::with(['name' => "\u{00A0}\u{00A0}"]), ['name' => 'Podaj nazwę produktu.']];
-        yield 'an alt of only ideographic spaces' => [self::with(['images' => [['key' => $key, 'alt' => "\u{3000}"]]]), ['images[0].alt' => 'Podaj tekst alternatywny zdjęcia.']];
-        yield 'an axis name of only non-breaking spaces' => [self::with(['variantAxes' => ["\u{00A0}"], 'variants' => [['variantId' => null, 'values' => ['a'], 'sku' => '', 'ean' => '']]]), ['variantAxes[0]' => 'Nazwa osi musi mieć od 1 do 30 znaków.']];
-        yield 'a value of only non-breaking spaces' => [self::with(['variants' => [['variantId' => null, 'values' => ['a', "\u{00A0}"], 'sku' => '', 'ean' => '']]]), ['variants[0].values[1]' => 'Wartość musi mieć od 1 do 40 znaków.']];
         yield 'a name of 200 characters with non-breaking spaces around' => [self::with(['name' => "\u{00A0}".str_repeat('ż', 200)."\u{00A0}"]), []];
         yield 'a repeated combination with non-breaking spaces' => [self::with(['variantAxes' => ['Kolor'], 'variants' => [['variantId' => null, 'values' => ['czarne'], 'sku' => '', 'ean' => ''], ['variantId' => null, 'values' => ["\u{00A0}Czarne\u{00A0}"], 'sku' => '', 'ean' => '']]]), ['variants[1].values' => 'Taki wariant już istnieje.']];
         yield 'a repeated axis name with non-breaking spaces' => [self::with(['variantAxes' => ['Kolor', "\u{00A0}kolor"]]), ['variantAxes[1]' => 'Nazwa osi już jest użyta.']];

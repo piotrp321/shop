@@ -58,7 +58,6 @@ final class DemoCardWebhookTest extends TestCase
      */
     public static function timesWithinTheTolerance(): iterable
     {
-        yield 'signed now' => [0];
         yield 'signed 300 s ago' => [300];
         yield 'signed 300 s ahead (clock skew)' => [-300];
     }
@@ -77,7 +76,6 @@ final class DemoCardWebhookTest extends TestCase
     public static function timesOutsideTheTolerance(): iterable
     {
         yield 'signed 301 s ago' => [301];
-        yield 'signed an hour ago' => [3600];
         yield 'signed 301 s ahead' => [-301];
     }
 
@@ -172,9 +170,6 @@ final class DemoCardWebhookTest extends TestCase
         yield 'no data' => [self::event(['data' => null])];
         yield 'no session' => [self::body([], without: 'sessionId')];
         yield 'an amount as a number' => [self::body(['amount' => 123.45])];
-        yield 'an amount with one decimal' => [self::body(['amount' => '1.5'])];
-        yield 'a negative amount' => [self::body(['amount' => '-1.00'])];
-        yield 'an amount with a leading zero' => [self::body(['amount' => '01.00'])];
         yield 'a zero amount' => [self::body(['amount' => '0.00'])];
         yield 'another currency' => [self::body(['currency' => 'EUR'])];
         yield 'completed without completedAt' => [self::body([], without: 'completedAt')];

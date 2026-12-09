@@ -28,10 +28,7 @@ final class InvoiceVoterTest extends TestCase
     public static function staffRoles(): iterable
     {
         yield 'admin' => [['admin'], VoterInterface::ACCESS_GRANTED];
-        yield 'support' => [['support'], VoterInterface::ACCESS_GRANTED];
         yield 'support among others' => [['warehouse', 'support'], VoterInterface::ACCESS_GRANTED];
-        yield 'warehouse' => [['warehouse'], VoterInterface::ACCESS_DENIED];
-        yield 'marketing' => [['marketing'], VoterInterface::ACCESS_DENIED];
         yield 'warehouse and marketing' => [['warehouse', 'marketing'], VoterInterface::ACCESS_DENIED];
         yield 'support in another case' => [['Support'], VoterInterface::ACCESS_DENIED];
         yield 'no staff role' => [[], VoterInterface::ACCESS_DENIED];

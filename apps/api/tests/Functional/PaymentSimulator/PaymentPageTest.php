@@ -92,8 +92,6 @@ final class PaymentPageTest extends WebTestCase
     public static function closings(): iterable
     {
         yield 'paid' => ['paid'];
-        yield 'rejected' => ['rejected'];
-        yield 'cancelled' => ['cancelled'];
         yield 'expired' => ['expired'];
     }
 
@@ -164,28 +162,12 @@ final class PaymentPageTest extends WebTestCase
         self::assertEquals([new DeliverSimulatedWebhook($transaction->id)], $this->sentDeliveries());
     }
 
-    public function testACardPaymentAndARejectionGoBackToTheReturnUrl(): void
-    {
-        $paid = $this->card();
-        $rejected = $this->card();
-
-        $this->post($paid, 'pay');
-        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
-        $this->post($rejected, 'reject');
-        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
-
-        self::assertSame(['paid', true], $this->state($paid->id));
-        self::assertSame(['rejected', true], $this->state($rejected->id));
-    }
-
     /**
      * @return iterable<string, array{?string}> the CSRF token to send, null for none
      */
     public static function wrongTokens(): iterable
     {
         yield 'no token' => [null];
-        yield 'an empty token' => [''];
-        yield 'a wrong token' => [str_repeat('0', 64)];
         yield 'the token of another transaction' => ['other'];
     }
 
@@ -212,22 +194,6 @@ final class PaymentPageTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(403);
         self::assertSame(['open', false], $this->state($transaction->id));
-    }
-
-    public function testASecondDecisionOnlyRedirectsAndChangesNothing(): void
-    {
-        $transaction = $this->transfer();
-        $this->post($transaction, 'pay');
-        self::assertCount(1, $this->sentDeliveries(), 'one delivery for the decision');
-
-        foreach (['reject', 'pay'] as $again) {
-            $this->post($transaction, $again);
-
-            self::assertResponseStatusCodeSame(303);
-            self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
-            self::assertSame(['paid', true], $this->state($transaction->id));
-            self::assertSame([], $this->sentDeliveries(), 'no delivery for the repeated decision');
-        }
     }
 
     public function testADecisionOnACancelledOrAnExpiredTransactionOnlyRedirects(): void

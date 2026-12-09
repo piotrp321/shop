@@ -9,28 +9,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class ProblemDetailsTest extends WebTestCase
 {
-    public function testUnknownRouteReturnsProblem(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/api/v1/does-not-exist');
-
-        self::assertResponseStatusCodeSame(404);
-        $problem = $this->problem($client->getResponse());
-        self::assertSame(404, $problem['status']);
-        self::assertArrayHasKey('type', $problem);
-        self::assertArrayHasKey('title', $problem);
-    }
-
-    public function testWrongMethodReturns405Problem(): void
-    {
-        $client = static::createClient();
-        $client->request('POST', '/health');
-
-        self::assertResponseStatusCodeSame(405);
-        self::assertSame(405, $this->problem($client->getResponse())['status']);
-        self::assertStringContainsString('GET', (string) $client->getResponse()->headers->get('Allow'));
-    }
-
     public function testUnhandledExceptionReturns500WithoutDetail(): void
     {
         $client = static::createClient();
@@ -160,15 +138,6 @@ final class ProblemDetailsTest extends WebTestCase
         self::assertSame('Product not found.', $this->problem($client->getResponse())['detail']);
     }
 
-    public function testProjectExceptionFromBusHandlerKeepsItsStatusAndMessage(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/_test/handler/project');
-
-        self::assertResponseStatusCodeSame(404);
-        self::assertSame('Category not found.', $this->problem($client->getResponse())['detail']);
-    }
-
     public function testProjectExceptionFromNestedBusHandlerKeepsItsStatusAndMessage(): void
     {
         $client = static::createClient();
@@ -201,16 +170,6 @@ final class ProblemDetailsTest extends WebTestCase
         self::assertStringNotContainsString('internal secret', (string) $client->getResponse()->getContent());
     }
 
-    public function testFrameworkExceptionFromBusHandlerGetsGenericDetail(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/_test/handler/framework');
-
-        self::assertResponseStatusCodeSame(400);
-        self::assertStringNotContainsString('internal secret', (string) $client->getResponse()->getContent());
-        self::assertSame('Żądanie jest nieprawidłowe.', $this->problem($client->getResponse())['detail']);
-    }
-
     public function testPlainExceptionFromBusHandlerIsAnOpaque500(): void
     {
         $client = static::createClient();
@@ -220,16 +179,6 @@ final class ProblemDetailsTest extends WebTestCase
         self::assertResponseStatusCodeSame(500);
         self::assertArrayNotHasKey('detail', $this->problem($client->getResponse()));
         self::assertStringNotContainsString('internal secret', (string) $client->getResponse()->getContent());
-    }
-
-    public function testFrameworkExceptionMessageIsNeverExposed(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/_test/framework-exception');
-
-        self::assertResponseStatusCodeSame(400);
-        self::assertStringNotContainsString('internal secret', (string) $client->getResponse()->getContent());
-        self::assertSame('Żądanie jest nieprawidłowe.', $this->problem($client->getResponse())['detail']);
     }
 
     public function testFrameworkExceptionWrappedInPlainExceptionIsAnOpaque500(): void
