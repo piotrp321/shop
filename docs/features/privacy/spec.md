@@ -15,7 +15,7 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   danych osobowych w modelu odczytu klientów panelu (`ordering_customer`) według flagi zamówień, z których powstały.
 - Flaga `demo` i migracja, która ją wprowadza: `docs/features/demo-data/spec.md`, „Flaga `demo`”. Po migracji flaga jest
   jedynym kryterium; retencja nie patrzy na numer zamówienia, domenę adresu e-mail ani tabelę powiadomień.
-- Bez osobnego `app:backfill`, osobnej komendy oznaczania ani blokad retencji.
+- Bez osobnej komendy oznaczania ani blokad retencji.
 
 ## Wymagania
 
@@ -26,7 +26,7 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
 | P3 | Kopia kontaktu klienta w `ordering_customer` pochodzi z najnowszego zamówienia klienta (`last_order_id`), więc traci dane razem z nim; liczniki i sumy klienta zostają. Kopia z nowszego zamówienia zostaje. Przebudowa modelu odczytu kopiuje wartości już zanonimizowane. Adresy klienta w panelu nie obejmują zamówień zanonimizowanych. | `DbalOrderPersonalDataTest`, `DbalCustomerReaderTest` |
 | P4 | Zamówienie bez danych osobowych (pusty e-mail, `Contact::isAnonymized`) nie dostaje e-maila o późniejszej zmianie statusu i nie zajmuje wysyłki: nie ma do kogo pisać. | `SendOrderEmailsTest` |
 | P5 | Żadne API HTTP nie ustawia, nie zmienia ani nie pokazuje flagi `demo`: nie ma jej w `openapi.json` ani `openapi-admin.json`, a `"demo": true` w treści złożenia zamówienia daje zamówienie z `false`. Flagę `true` zapisuje wyłącznie generator (`OrdersLoader`). | `DemoFlagOutsideTheApiContractTest`, `GuestOrderEndpointTest`, `OrderStepsTest`, `OrderDemoFlagMigrationTest` |
-| P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`; brak udanego przebiegu przez 30 minut daje `OrderExpiryMissing`. Po niej `invoicing:anonymize-expired` usuwa dane nabywcy z dokumentów tych zamówień (`docs/features/invoicing/spec.md`, F19). | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
+| P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`. Po niej `invoicing:anonymize-expired` usuwa dane nabywcy z dokumentów tych zamówień (`docs/features/invoicing/spec.md`, F19). | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
 | P7 | Partia czyta częściowy indeks `ordering_order_retention_idx (placed_at, id) WHERE NOT demo AND email <> ''`, nigdy całej tabeli: przy 10 mln zamówień demo koszt zależy od liczby zamówień rzeczywistych do anonimizacji, nie od rozmiaru tabeli. | test planu w `DbalOrderPersonalDataTest` (100 000 zamówień demo, `ANALYZE`) |
 
 ## Działanie

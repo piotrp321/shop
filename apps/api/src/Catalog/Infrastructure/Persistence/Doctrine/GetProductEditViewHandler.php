@@ -69,7 +69,7 @@ final readonly class GetProductEditViewHandler
 
         return new ProductEditView(
             $product['id'],
-            // A product the backfill has not reached yet has the code of its id (CSV-TRANSFER, K3).
+            // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
             $product['code'] ?? ProductCode::ofId($id)->value(),
             $product['version'],
             $product['status'],

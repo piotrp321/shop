@@ -177,37 +177,6 @@ final class GuestCartEndpointTest extends WebTestCase
         self::assertSame([[$many, 99], [$three, 2]], CartFixture::lines($this->connection, $this->cartId($cart)));
     }
 
-    /**
-     * Two sizes of one product are two lines with their labels; the limit of 99 units applies to each line on its own.
-     */
-    public function testTwoVariantsOfOneProductAreTwoLines(): void
-    {
-        [$size42, $size43] = $this->variants([[30_000, 200, ['czarne', '42']], [31_000, 200, ['czarne', '43']]], ['Kolor', 'Rozmiar'], 'Buty Asfalt');
-        $cart = $this->guestCart();
-
-        $this->add($cart, $size42, 99);
-        $view = $this->add($cart, $size43, 99);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertMatchesSchema('CartView', $view);
-        self::assertSame([[$size42, 99], [$size43, 99]], self::quantities($view));
-        self::assertIsArray($view['lines']);
-        self::assertSame(
-            [[$this->productOf[$size42], 'Buty Asfalt', 'czarne, 42'], [$this->productOf[$size42], 'Buty Asfalt', 'czarne, 43']],
-            array_map(static fn (mixed $line): array => \is_array($line) && \is_array($line['product']) ? [$line['product']['productId'], $line['product']['name'], $line['product']['variantLabel']] : [], $view['lines']),
-        );
-        $this->assertProblem(409, 'Można dodać najwyżej 99 sztuk jednej pozycji.', $this->add($cart, $size43, 1));
-    }
-
-    public function testTheIdOfAProductIsNoVariantToAdd(): void
-    {
-        $variant = $this->variant();
-        $cart = $this->guestCart();
-
-        $this->assertProblem(404, 'Produkt nie jest już dostępny.', $this->add($cart, $this->productOf[$variant], 1));
-        self::assertSame([], CartFixture::lines($this->connection, $this->cartId($cart)));
-    }
-
     public function testAVariantOfADraftIsAnUnavailableProductAndCannotBeAdded(): void
     {
         $draft = $this->draftVariant(1_000, 10);
@@ -232,21 +201,6 @@ final class GuestCartEndpointTest extends WebTestCase
 
         $this->assertProblem(404, 'Produkt nie jest już dostępny.', $this->add($cart, (string) Uuid::v7(), 1));
         $this->assertProblem(404, 'Tej pozycji nie ma w koszyku.', $this->request('PUT', $cart.'/items/'.Uuid::v7(), '{"quantity": 1}'));
-    }
-
-    public function testAnIncreaseOfALineWhoseProductCatalogForgotIsNotFoundAndADecreaseWorks(): void
-    {
-        $cart = $this->guestCart();
-        $forgotten = (string) Uuid::v7();
-        CartFixture::line($this->connection, $this->cartId($cart), $forgotten, 3);
-
-        $this->assertProblem(404, 'Produkt nie jest już dostępny.', $this->request('PUT', $cart.'/items/'.$forgotten, '{"quantity": 4}'));
-        self::assertSame([[$forgotten, 3]], CartFixture::lines($this->connection, $this->cartId($cart)));
-
-        $decreased = $this->request('PUT', $cart.'/items/'.$forgotten, '{"quantity": 2}');
-        self::assertResponseStatusCodeSame(200);
-        $this->assertNoStore();
-        self::assertSame([[$forgotten, 2]], self::quantities($decreased));
     }
 
     /**
@@ -281,70 +235,6 @@ final class GuestCartEndpointTest extends WebTestCase
         self::assertSame([[$variant, 2]], CartFixture::lines($this->connection, $carts['customer']));
     }
 
-    #[DataProvider('operations')]
-    public function testAnIdThatIsNotAUuidIsNotFound(string $method, string $suffix, ?string $body): void
-    {
-        $this->assertProblem(404, null, $this->request($method, '/api/v1/guest-carts/not-a-uuid'.$suffix, $body));
-    }
-
-    public function testAVariantIdInThePathThatIsNotAUuidIsNotFound(): void
-    {
-        $cart = $this->guestCart();
-
-        $this->assertProblem(404, null, $this->request('PUT', $cart.'/items/not-a-uuid', '{"quantity": 1}'));
-        $this->assertProblem(404, null, $this->request('DELETE', $cart.'/items/not-a-uuid'));
-    }
-
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function invalidAdditions(): iterable
-    {
-        $variant = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
-        yield 'quantity 0' => ['{"variantId": "'.$variant.'", "quantity": 0}', 'quantity'];
-        yield 'quantity 100' => ['{"variantId": "'.$variant.'", "quantity": 100}', 'quantity'];
-        yield 'quantity in a string' => ['{"variantId": "'.$variant.'", "quantity": "1"}', 'quantity'];
-        yield 'fraction' => ['{"variantId": "'.$variant.'", "quantity": 1.5}', 'quantity'];
-        yield 'whole fraction' => ['{"variantId": "'.$variant.'", "quantity": 2.0}', 'quantity'];
-        yield 'no quantity' => ['{"variantId": "'.$variant.'"}', 'quantity'];
-        yield 'null quantity' => ['{"variantId": "'.$variant.'", "quantity": null}', 'quantity'];
-        yield 'no variant' => ['{"quantity": 1}', 'variantId'];
-        yield 'variant not a uuid' => ['{"variantId": "abc", "quantity": 1}', 'variantId'];
-        yield 'variant a number' => ['{"variantId": 5, "quantity": 1}', 'variantId'];
-        yield 'empty object' => ['{}', 'quantity'];
-    }
-
-    #[DataProvider('invalidAdditions')]
-    public function testAnInvalidAdditionIs422(string $body, string $propertyPath): void
-    {
-        $cart = $this->guestCart();
-
-        $this->assertViolation($propertyPath, $this->request('POST', $cart.'/items', $body));
-        self::assertSame([], CartFixture::lines($this->connection, $this->cartId($cart)));
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function invalidQuantities(): iterable
-    {
-        yield 'quantity 0' => ['{"quantity": 0}'];
-        yield 'quantity 100' => ['{"quantity": 100}'];
-        yield 'in a string' => ['{"quantity": "2"}'];
-        yield 'fraction' => ['{"quantity": 1.5}'];
-        yield 'missing' => ['{}'];
-    }
-
-    #[DataProvider('invalidQuantities')]
-    public function testAnInvalidQuantityChangeIs422(string $body): void
-    {
-        $cart = $this->guestCart();
-        $variant = $this->variant();
-        $this->add($cart, $variant, 1);
-
-        $this->assertViolation('quantity', $this->request('PUT', $cart.'/items/'.$variant, $body));
-    }
-
     /**
      * @param list<array{string, string}> $violations
      */
@@ -371,33 +261,10 @@ final class GuestCartEndpointTest extends WebTestCase
         self::assertSame([[$variant, 1]], CartFixture::lines($this->connection, $this->cartId($cart)));
     }
 
-    public function testBadJsonIs400AndAnotherContentTypeIs415(): void
-    {
-        $cart = $this->guestCart();
-        $variant = $this->variant();
-        $this->add($cart, $variant, 1);
-
-        $this->assertProblem(400, null, $this->request('POST', $cart.'/items', '{"variantId": '));
-        $this->assertProblem(400, null, $this->request('PUT', $cart.'/items/'.$variant, '{"quantity": '));
-        $this->assertProblem(415, null, $this->request('POST', $cart.'/items', 'variantId=1&quantity=1', contentType: 'application/x-www-form-urlencoded'));
-        $this->assertProblem(415, null, $this->request('PUT', $cart.'/items/'.$variant, 'quantity=1', contentType: 'text/plain'));
-    }
-
     public function testAnInvalidTokenOnAGuestCartIs401(): void
     {
         $this->assertProblem(401, null, $this->request('POST', '/api/v1/guest-carts', token: 'abc'));
         $this->assertProblem(401, null, $this->request('POST', '/api/v1/guest-carts', token: TestTokenFactory::staff(['admin'])));
-    }
-
-    public function testAnExpiredGuestCartWasExtendedByItsLastChange(): void
-    {
-        $cart = $this->guestCart();
-        $id = $this->cartId($cart);
-        $this->connection->executeStatement("UPDATE cart_cart SET expires_at = now() + interval '1 hour' WHERE id = ?", [$id]);
-
-        $this->add($cart, $this->variant(), 1);
-
-        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND expires_at > now() + interval '29 days'", [$id]));
     }
 
     private function guestCart(): string

@@ -5,7 +5,7 @@ ryzyko R13; załącznik `02-zamowienia-platnosci.md`, znaleziska 1, 2, 4 i 5). P
 Messenger, outbox w Postgresie, RabbitMQ, jeden worker) to według audytu największe ryzyko techniczne: nieopłacone
 zamówienie może nigdy nie wygasnąć, wiadomości w `failed` są niewidoczne, zdarzenia i komendy dzielą jeden proces, a worker
 nie ma limitów czasu i pamięci. Epik rozdziela workery, dodaje siatkę bezpieczeństwa dla wygaszania zamówień, nadzór
-nad kolejkami z alertem i procedurą oraz test zgodności wersji wiadomości.
+nad kolejkami (ekran „Stan systemu”) oraz test zgodności wersji wiadomości.
 
 Issues: #768
 Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.github/workflows/ci.yml`, `.github/scripts`,
@@ -29,13 +29,12 @@ Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.gith
   zamykająca płatności `pending` zamówień, których nie da się już opłacić (B3); w klastrze CronJob `order-expiry`.
 - Liczba wiadomości w `failed` i wiek najstarszej gotowej wiadomości każdej kolejki w Postgresie: pulpit API (sekcja
   `system`), OpenAPI, wygenerowany klient i ekran „Stan systemu” panelu; ta sama ocena w komendzie sprawdzającej.
-- CronJob `queue-check` z tą komendą i reguły alertów na niepowodzenie obu CronJobów oraz na brak przebiegów
-  `order-expiry`.
-- Cele make na serwerze: przegląd, ponowienie i usunięcie wiadomości z `failed`; procedura w runbooku.
+- Alert na niepowodzenie CronJobu `order-expiry`.
+- Przegląd, ponowienie i usunięcie wiadomości z `failed`: ekran „Stan systemu” i `kubectl exec` (W10).
 - Test zgodności wersji wiadomości (R13) i poprawiona zasada wersjonowania wiadomości.
 
 Kryterium ukończenia z audytu: przy zatrzymanym RabbitMQ `ExpireUnpaidOrder` po terminie jest obsłużone; wiadomość
-w `failed` odpala alert; zamówienie, którego wiadomość jest w `failed`, wygasza CronJob.
+w `failed` jest widoczna w panelu; zamówienie, którego wiadomość jest w `failed`, wygasza CronJob.
 
 ## Decyzje do potwierdzenia
 
@@ -72,11 +71,10 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
     wymaga dwóch kolejnych wdrożeń (najpierw odczyt obu formatów, potem zapis JSON), bo stary worker w trakcie wymiany
     nie odczyta JSON. Warto do tego wrócić przy pierwszej realnej zmianie kształtu zdarzenia; test złotych zapisów
     przydaje się w obu wariantach.
-- **D4. Alert na `failed` przez CronJob sprawdzający kolejki, nie przez metrykę.** Reguły alertów widzą dziś tylko
-  metryki klastra (kube-state-metrics). CronJob `queue-check` co 5 minut kończy się błędem, gdy `failed` nie jest puste
-  albo kolejka stoi, a reguła łapie nieudany Job (z jedną instancją alertu na CronJob). Każda
-  wiadomość w `failed` jest alertem, dopóki operator jej nie ponowi albo nie usunie. Alternatywa: eksporter metryk
-  aplikacji (nowa usługa, APP-OBSERVABILITY) albo tylko Sentry (już dziś, poza repo, bez procedury).
+- **D4. Wiadomości w `failed` nadzoruje ekran „Stan systemu”, bez alertu.** Reguły alertów widzą tylko metryki klastra
+  (kube-state-metrics), a nadzór kolejek osobnym CronJobem i alertami nie jest utrzymywany (koszt ponad korzyść w demo).
+  Operator widzi liczbę wiadomości w `failed` i wiek najstarszej gotowej wiadomości każdej kolejki w panelu.
+  Alternatywa: eksporter metryk aplikacji (nowa usługa, APP-OBSERVABILITY).
 - **D5. Płatność `pending` (B3) zamyka komenda Payment w CronJobie, nie odbiorca `OrderCancelled`.** Komenda zamyka
   płatność `pending` zamówienia, którego Ordering nie uznaje już za płatne: anuluje sesję u dostawcy jak nowa próba
   płatności, a sesję opłaconą u dostawcy zostawia do webhooka. Odbiorca zdarzenia (przez zdarzenie integracyjne
@@ -87,7 +85,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - **D6. Wiadomość w `failed` znika tylko przez świadome usunięcie (wynik E5; decyzja użytkownika 2026-11-20:
   kierunek (a), zakres i warunki poniżej, zadanie ASYNC-RELIABILITY-9).** Nieudane ręczne ponowienie zachowuje
   wiadomość w `failed`, także przy błędzie nieodwracalnym; udana obsługa ją usuwa; usunięcie to osobna operacja
-  (`failed-remove`). Lista wiadomości ponawianych zbiorczo jest ustalona na początku przebiegu. Bez gwarancji
+  (`messenger:failed:remove`). Lista wiadomości ponawianych zbiorczo jest ustalona na początku przebiegu. Bez gwarancji
   „dokładnie raz” przy awariach i równoległych uruchomieniach: możliwy jest duplikat, a obsługa wiadomości jest
   idempotentna (zasada odbiorców w `apps/api/CLAUDE.md`).
   - Dlaczego konfiguracja nie wystarcza (Symfony Messenger v8.1.11, sprawdzone w kodzie): domyślna strategia `failed`
@@ -146,10 +144,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   połączenie przy partycji sieci) też należy do OPS-GUARDS.
 - Alert na zator kolejki `events` w RabbitMQ (management API nie podaje wieku wiadomości); pulpit nadal pokazuje jej
   długość, a zawieszony `worker` widać po wieku `outbox`, którą obsługuje przed `events`.
-- Alert na brak przebiegów `queue-check`: przy niepustym `failed` udanych przebiegów legalnie nie ma, a metryki
-  ostatniego planowania nie ma na liście dozwolonych; wstrzymany `queue-check` opisuje „Ryzyka”.
 - Licznik zamówień `new` po terminie na pulpicie (audyt, znalezisko 4): po epiku wygasza je CronJob, a jego
-  niepowodzenie i brak przebiegów są alertami.
+  niepowodzenie jest alertem.
 - Metryki aplikacji, eksporter, alerty z logów (APP-OBSERVABILITY).
 - Zmiana serializera na JSON (D3, wariant b).
 - Harmonogramy w compose: CronJoby są funkcją środowiska wdrożeniowego, jak `cart-purge-expired`; lokalnie komendy
@@ -184,17 +180,17 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   (`PayableOrders::find`, Ordering `GetOrderForPayment`) zawsze sprawdza dostęp właściciela.
 - **Nadzór.** Pulpit API zna tylko outbox (`apps/api/src/Backoffice/Infrastructure/MessagingStatisticsAdapter.php:33-40`)
   i kolejki RabbitMQ (`:42-80`); panel pokazuje je na ekranie „Stan systemu” (`apps/admin/src/dashboard/SystemStatus.vue:54-57,82`).
-  Osiem reguł alertów dotyczy kopii, limiterów tras (`RateLimitsOff`) i klastra (`infra/k8s/charts/shop/templates/00-alerts.yaml`); `cronjobFailed`
+  Reguły alertów (`infra/k8s/charts/shop/templates/00-alerts.yaml`) dotyczą klastra i wygaszania zamówień; `cronjobFailed`
   (`:15-31`) daje osobną instancję alertu na każdy nieudany Job. Ostatnia nieudana próba daje zdarzenie Sentry
   (`apps/api/config/packages/sentry.yaml:36-37`). `messenger:failed:*` nie występuje w celach make ani w runbooku;
   jedyna wzmianka to `docs/features/payment/spec.md:651-652`.
-- **Reindeksacja przy uzgodnieniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
+- **Reindeksacja przy przeliczeniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
   (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
   tylko brutto.
 - **Serializacja.** Transporty Doctrine (`outbox` ze zdarzeniami domenowymi, `scheduled`, `payment_simulator`,
   `promotions`, `jobs`, `failed`) używają domyślnego serializera PHP; tylko `events` ma Symfony Serializer (JSON,
-  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Zgodność wersji”)
+  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Wiadomości”)
   każe dodawać pola jako opcjonalne, co serializer PHP łamie w obie strony.
 - **Pamięć i zasoby.** `memory_limit = 256M` (`apps/api/docker/php/conf.d/app.ini:2`); worker: `values.yaml:193`
   (100m, 256Mi, limit 768Mi), `prod`: `environments/prod/values.yaml:102` (500m, 512Mi, limit 1Gi). Kolumny
@@ -206,14 +202,13 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 | Scenariusz | Dziś | Po epiku |
 |---|---|---|
 | RabbitMQ niedostępny | worker pada na odbiorze `events` i restartuje się w pętli; anulowania, webhooki symulatora, granice promocji i partie zadań stoją; po powrocie anulowania idą przed webhookami | workery komend działają dalej (nie łączą się z brokerem i na niego nie czeka); `worker` restartuje się w pętli (`WorkloadNotReady` po 10 min); zdarzenia czekają w outboxie przez około 3 godziny ponowień; dłuższa awaria: wpisy outboxa w `failed` (alert, ponowienie) |
-| Elasticsearch, Varnish, SMTP albo sklep niedostępne dłużej niż 13 s | zdarzenia z tego okna w `failed`, nikt o tym nie wie | ponowienia `events` przez około 26 minut; dłuższa przerwa: `failed`, alert w ciągu 15 minut |
-| Duża seria zdarzeń (`pricing:reconcile-tax --apply`, masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; uzgodnienie VAT nie reindeksuje ani nie unieważnia cache |
-| `ExpireUnpaidOrder` w `failed` (błąd logiczny, błąd nowej wersji) | zamówienie `new` na zawsze, towar i kod zajęte, brak sygnału | CronJob `order-expiry` wygasza zamówienie najpóźniej około 15 minut po terminie wygaśnięcia; wiadomość w `failed` daje alert; trwały błąd wygaszania daje alert `OrderExpiryFailed` |
+| Elasticsearch, Varnish, SMTP albo sklep niedostępne dłużej niż 13 s | zdarzenia z tego okna w `failed`, nikt o tym nie wie | ponowienia `events` przez około 26 minut; dłuższa przerwa: `failed`, widoczne w „Stanie systemu” |
+| Duża seria zdarzeń (masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; przeliczenie VAT nie reindeksuje ani nie unieważnia cache |
+| `ExpireUnpaidOrder` w `failed` (błąd logiczny, błąd nowej wersji) | zamówienie `new` na zawsze, towar i kod zajęte, brak sygnału | CronJob `order-expiry` wygasza zamówienie najpóźniej około 15 minut po terminie wygaśnięcia; wiadomość w `failed` widać w „Stanie systemu”; trwały błąd wygaszania daje alert `OrderExpiryFailed` |
 | Wiadomość opóźniona utracona (zamówienie sprzed migracji, ręczne czyszczenie kolejki) | zamówienie `new` na zawsze | jak wyżej, CronJob |
-| CronJob `order-expiry` nie startuje (wstrzymany ręcznie) | — | alert `OrderExpiryMissing` po 30 minutach bez udanego przebiegu |
 | Porzucona płatność (klient zamknął stronę dostawcy) | `pending` na zawsze | `cancelled` (albo `failed`, gdy dostawca odrzucił) po wygaśnięciu zamówienia; opłacona u dostawcy zostaje do webhooka |
-| Worker zawieszony albo zatrzymany | nic nie sygnalizuje (proces żyje, sonda gotowości przechodzi) | najstarsza gotowa wiadomość kolejki starsza niż 10 minut: alert `MessagingUnhealthy` |
-| `worker-payments` stoi dłużej niż okno webhooków (5 minut) | — | `ExpireUnpaidOrder` na `worker-scheduled` (a po 10 minutach karencji także CronJob) wygasza zamówienia po terminie, także te, których webhook opłacenia czeka w `payment_simulator` (zamówienie anulowane, płatność do zwrotu); alert `MessagingUnhealthy` po 10 minutach zatoru |
+| Worker zawieszony albo zatrzymany | nic nie sygnalizuje (proces żyje, sonda gotowości przechodzi) | wiek najstarszej gotowej wiadomości kolejki widać w „Stanie systemu” (`stalled` po 10 minutach) |
+| `worker-payments` stoi dłużej niż okno webhooków (5 minut) | — | `ExpireUnpaidOrder` na `worker-scheduled` (a po 10 minutach karencji także CronJob) wygasza zamówienia po terminie, także te, których webhook opłacenia czeka w `payment_simulator` (zamówienie anulowane, płatność do zwrotu) |
 | Wyciek pamięci workera | proces rośnie do limitu kontenera, OOM, restart w trakcie wiadomości | worker kończy się łagodnie po wiadomości, gdy przekroczy 192 MB, i jest uruchamiany od nowa |
 | Wdrożenie zmieniające pola wiadomości | wiadomości starej wersji mogą trafić do `failed` albo zostać odrzucone (R13) | test zgodności nie przechodzi, dopóki zmiana nie jest nową klasą |
 
@@ -235,7 +230,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Test `test_worker_consumes_the_transports_of_compose` porównuje komendy workerów z compose (`prod` i `ci`) i ich
   sondy; zbiór transportów wszystkich workerów razem (także `worker-indexing`, `docs/features/async-indexing/spec.md`) to
   wszystkie transporty z `messenger.yaml` poza `failed` (nowy transport bez workera kończy test błędem).
-- Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobach `initialize` i `backfill`,
+- Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobie `initialize`,
   listy podów i faza nieudanej migracji w teście dymnym, DSN Sentry api (`tests/test_sentry.py`), rejestr
   workloadów `WorkloadNotReady` (z `shop.deployment`), lista workloadów wdrażanych hypercare
   (`docs/features/oncall/spec.md`, K1–K3).
@@ -292,7 +287,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   i wyjątkiem) i nie zatrzymuje pozostałych. Wypisuje liczbę wygaszonych zamówień i błędów.
 - Kod wyjścia: 0 – gotowe (także bez kandydatów), 1 – zła wartość `--batch-size` (bez zmian), 2 – co najmniej jedno
   zamówienie się nie udało albo przerwanie błędem (np. niedostępna baza); wygaszone wcześniej zostają.
-- Wiadomość tego zamówienia w `failed` zostaje (alert z W9 trwa); jej ponowienie po wygaszeniu nic nie zmienia
+- Wiadomość tego zamówienia w `failed` zostaje (widać ją w „Stanie systemu”); jej ponowienie po wygaszeniu nic nie zmienia
   (zamówienie `cancelled`) i usuwa ją z `failed`.
 - Komentarz transportu `scheduled` w `messenger.yaml` („the order stays new”) mówi o siatce bezpieczeństwa.
 
@@ -373,44 +368,24 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ### W9. CronJoby i alerty
 
-- CronJob `queue-check` (`app:messaging:check`): co 5 minut, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 240`,
-  `backoffLimit: 0`, `activeDeadlineSeconds: 120`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`.
-- CronJob `order-expiry`: co 5 minut (przesunięty względem `queue-check`), `Forbid`, `startingDeadlineSeconds: 240`,
+- CronJob `order-expiry`: co 5 minut, `Forbid`, `startingDeadlineSeconds: 240`,
   `backoffLimit: 1`, `activeDeadlineSeconds: 600`; kontener uruchamia `ordering:expire-overdue`, `payment:close-abandoned`,
   potem retencję danych osobowych `ordering:anonymize-expired` (`docs/features/privacy/spec.md`) i dokumentów
   `invoicing:anonymize-expired` (`docs/features/invoicing/spec.md`, D10), zawsze wszystkie, i kończy
   się błędem, gdy którakolwiek się nie udała.
 - Harmonogramy i strefa w wartościach chartu, jak `cartPurge`.
-- Reguły w `00-alerts.yaml`, grupa `shop-messaging`, przy `alerts.enabled`:
-  - `MessagingUnhealthy` (`queue-check`, severity `warning`) i `OrderExpiryFailed` (`order-expiry`, `critical`): nieudany
-    Job CronJoba nowszy niż jego ostatni sukces, jak `cronjobFailed`, ale jedna instancja alertu na CronJob niezależnie od
-    liczby nieudanych Jobów (agregacja bez `job_name`; przy trwałym `failed` co 5 minut dochodzi nowy nieudany Job);
-  - `OrderExpiryMissing` (`critical`): brak udanego przebiegu `order-expiry` od 30 minut albo brak jego metryki
-    (`cronjobMissing` z progiem jako parametrem).
-  - Opisy po polsku mówią, co sprawdzić (`make -C infra/k8s failed`, ekran „Stan systemu”, `make -C infra/k8s status`)
-    i odsyłają do runbooka. Metryki są już na liście dozwolonych. `MessagingUnhealthy` i `OrderExpiryFailed` milkną po
-    pierwszym udanym Jobie po naprawie.
-- Reguł jest osiem.
-- Dane demo i indeks: `generate`, `open` i `reindex` też nie odmawiają z powodu aktywnych Jobów tych dwóch CronJobów
-  i `rate-limit-check` (Job rozpoznany po właścicielu, `active_jobs` w `infra/k8s/scripts/shop-closed.sh`), a CronJobów
-  nie wstrzymują: generator nie zapisuje zamówień `new` ani płatności `pending` (`docs/features/demo-scale/spec.md`).
-- Czas od wiadomości w `failed` do alertu: do 5 minut na Job, do kilku minut ewaluacji reguły; razem do 15 minut.
+- Reguła `OrderExpiryFailed` (`critical`) w `00-alerts.yaml`, grupa `shop-orders`, przy `alerts.enabled`: nieudany Job
+  `order-expiry` nowszy niż jego ostatni sukces; jedna instancja alertu na CronJob niezależnie od liczby nieudanych Jobów;
+  milknie po pierwszym udanym Jobie po naprawie. Opis po polsku mówi, co sprawdzić (log Joba, `make -C infra/k8s status`).
+- Dane demo i indeks: `generate`, `open` i `reindex` nie odmawiają z powodu aktywnego Joba `order-expiry` i go nie
+  wstrzymują: generator nie zapisuje zamówień `new` ani płatności `pending` (`docs/features/demo-scale/spec.md`).
 
-### W10. Cele make dla `failed` i runbook
+### W10. Wiadomości w `failed` na serwerze
 
-- `make -C infra/k8s failed HOST=…` (tylko odczyt): `messenger:failed:show --stats`, potem lista (identyfikator, klasa,
-  błąd, data) z `--max=200`, przez `kubectl exec` w `deploy/worker-scheduled`.
-- `make -C infra/k8s failed-retry HOST=… [ID=…]`: z `ID` ponowienie jednej wiadomości (`messenger:failed:retry <ID>
-  --force`), bez `ID` ponowienie zbiorcze `app:messaging:failed-retry` (W12), w procesie uruchomionym w podzie
-  `worker-scheduled` z `php -d memory_limit=128M`, żeby drugi proces PHP nie przekroczył limitu kontenera obok workera.
-  Wypisuje raport komendy; ID wiadomości zachowanej po nieudanej próbie jest nowe.
-- `make -C infra/k8s failed-remove HOST=… ID=…`: usunięcie jednej wiadomości; wypisuje ją i działa dopiero po słowie `tak`
-  (jak `generate`).
-- `failed-retry` i `failed-remove` to w runbooku kroki „zgoda użytkownika”. Cele kończą się błędem bez `HOST`, bez `ID`
-  (`failed-remove`) i przy błędzie `ssh` albo `kubectl`, bez zmian. Testy na atrapach `ssh` i `docker` jak `status`.
-- Runbook `infra/k8s/README.md`, „Eksploatacja”: reakcja na `MessagingUnhealthy` (przegląd, przyczyna, ponowienie albo
-  usunięcie, sprawdzenie w „Stanie systemu”; webhooka płatności się nie usuwa), `OrderExpiryFailed` (log Joba, zamówienie
-  albo płatność z błędem, decyzja właściciela) i `OrderExpiryMissing` (wstrzymany CronJob, `suspend`); przy zatorze `worker-payments` dłuższym niż okno webhooków (5 minut): sprawdzenie zamówień anulowanych z płatnością do zwrotu.
+Przegląd, ponowienie i usunięcie: ekran „Stan systemu” albo `kubectl -n shop exec deploy/worker-scheduled --
+bin/console messenger:failed:show|retry|remove` (zbiorczo `app:messaging:failed-retry`, W12, z `php -d memory_limit=128M`,
+żeby drugi proces PHP nie przekroczył limitu kontenera obok workera). Webhooka płatności się nie usuwa. Przy zatorze
+`worker-payments` dłuższym niż okno webhooków (5 minut) sprawdza się zamówienia anulowane z płatnością do zwrotu.
 
 ### W11. Zgodność wersji wiadomości (R13)
 
@@ -427,7 +402,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Po aktualizacji Symfony albo przy nowej klasie dochodzi nowy zapis obok starych. Celowa zmiana niezgodna (etap demo,
   `docs/vision.md`) wymienia zapis zmienianej klasy w tym samym PR, razem z opisem przejścia przy wdrożeniu; zapis
   klasy usuniętej z kodu znika razem z jej handlerem.
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
+- `apps/api/CLAUDE.md`, „Wiadomości”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
   opcjonalne” to własność JSON, nie transportów Doctrine.
 
 ### W12. Ręczne ponowienie zachowuje wiadomość w `failed` (D6)
@@ -447,7 +422,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   - Nieudany zapis kopii kończy obsługę błędem przed usunięciem oryginału: oryginał zostaje i można go od razu ponowić
     z ID (`messenger:failed:retry <id>` nie oznacza wiadomości jako pobranej). Przerwanie procesu między zapisem kopii
     a usunięciem oryginału zostawia dwie wiadomości (duplikat); obsługa jest idempotentna, a operator usuwa nadmiarową
-    przez `failed-remove`.
+    przez `messenger:failed:remove`.
 - **Udana obsługa** usuwa wiadomość jak dotąd.
 - **Ponowienie zbiorcze `app:messaging:failed-retry [--max=200]`** (`Shared\UI\Console`, bez pytania): zapamiętuje na
   starcie ID najwyżej `max` (1–1000) najstarszych wiadomości `failed` dostępnych teraz (kolejność `available_at`, potem
@@ -485,44 +460,18 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   wiadomości dwa razy.
 - Ponowienia `events` i `outbox` dotyczą wiadomości ponawianych po wdrożeniu; kolejki opóźnień RabbitMQ nowych długości
   powstają same.
-- CronJoby ruszają po synchronizacji; pierwsze `order-expiry` wygasza zaległe zamówienia i zamyka zaległe płatności,
-  pierwsze `queue-check` może od razu zgłosić wiadomości, które już leżą w `failed` (oczekiwane; runbook).
+- CronJoby ruszają po synchronizacji; pierwsze `order-expiry` wygasza zaległe zamówienia i zamyka zaległe płatności.
 
 ## Skutki operacyjne
 
 - **Zasoby.** Każdy worker komend to proces PHP (około 60–100 MB RSS w spoczynku); requesty i limity w profilach
-  (W1, budżet węzła w `make -C infra/k8s check`). CronJoby: dwa krótkie pody co 5 minut (start obrazu `api` i jedno zapytanie albo pusta partia), w szczycie dwa
-  pody po zasobach `job`; historia Jobów ograniczona.
+  (W1, budżet węzła w `make -C infra/k8s check`). CronJob `order-expiry`: krótki pod co 5 minut (start obrazu `api` i jedno zapytanie albo pusta partia); historia Jobów ograniczona.
 - **Skalowanie.** Workery zwiększa się replikami po R6: `worker` konkuruje o wiadomości RabbitMQ i wiersze outboxa,
   workery komend o wiersze swoich transportów Doctrine. Komendy CronJobów idą keysetem i partiami, więc ich koszt zależy od liczby zamówień `new`
   i płatności `pending`, nie od rozmiaru bazy.
-- **Dyżurny widzi:** e-mail `MessagingUnhealthy`, `OrderExpiryFailed` albo `OrderExpiryMissing` z opisem; w panelu
-  „Stan systemu”: liczba nieudanych wiadomości, kolejki z wiekiem i stanem; na serwerze `make -C infra/k8s failed`
-  z listą i błędami; po naprawie alert znika po następnym udanym Jobie. Awaria RabbitMQ: `WorkloadNotReady` dla
+- **Dyżurny widzi:** e-mail `OrderExpiryFailed` z opisem; w panelu „Stan systemu”: liczba nieudanych wiadomości, kolejki
+  z wiekiem i stanem; po naprawie alert znika po następnym udanym Jobie. Awaria RabbitMQ: `WorkloadNotReady` dla
   `rabbitmq` i `worker`, sklep przyjmuje i anuluje zamówienia, e-maile i indeks czekają w outboxie.
-
-## Dokumentacja do zmiany
-
-Opis działania (workery i transporty, handlery, endpoint, komendy CronJobów, CronJoby i reguły) jest w tej specyfikacji
-i w kodzie; zadania nie dopisują go do `CLAUDE.md` aplikacji ani obszaru (zasada dokumentacji z nowego głównego
-`CLAUDE.md`, #737). `CLAUDE.md` zmieniają tylko dwa zadania, bo zmieniają zasady albo polecenia dla agentów:
-
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada z D3 (W11), w zadaniu testu zgodności wiadomości.
-- `infra/k8s/CLAUDE.md`, „Cele Makefile”: nowe cele `failed`, `failed-retry`, `failed-remove`, którymi agent może
-  operować na serwerze, i zgoda użytkownika na dwa ostatnie (W10), w zadaniu tych celów.
-
-Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie, które je zmienia:
-
-- `infra/k8s/README.md`: alerty (liczba reguł, nowe severity), reakcja na nowe
-  alerty i cele `failed*` (W1, W9, W10).
-- `docs/vision.md` („Alerty”), `docs/adr/observability.md` (lista reguł), `docs/features/deploy-ops/spec.md` (alerty), `docs/features/deploy/spec.md`
-  (worker, fale, oczekiwanie na rollout, nieudana migracja), `docs/features/admin-features/spec.md` (transport `jobs`
-  w workerze, `backfill` po rolloucie), `docs/features/oncall/spec.md` (workloady wdrażane, planowany) (W1, W9).
-- `docs/features/payment/spec.md` („Ryzyka i ograniczenia”: kolejność transportów, `ExpireUnpaidOrder` w `failed`,
-  porzucone `pending`) (W1, W5, W6), `docs/features/demo-data/spec.md` („`new` wygasa tylko przez wiadomość”) (W5),
-  `docs/features/product-page/spec.md` (ponowienia `events`) i `docs/features/pricing/spec.md` (konsumenci zdarzenia ceny
-  i źródła, które potwierdzają bez pracy) (W3, W4).
-- `README.md` (`docker compose restart worker` → wszystkie workery) (W1).
 
 ## Kryteria akceptacji
 
@@ -533,48 +482,39 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
    (stan oczekiwany, opisany w scenariuszach awarii).
 2. **Workery komend.** Test integracyjny (`CommandWorkerTest`): każdy worker komend z listą transportów z compose
    obsługuje swoje gotowe wiadomości bez RabbitMQ.
-3. **Komendy bez brokera (k3d).** Faza awarii testu dymnego: zamówienie z terminem przesuniętym w przeszłość (SQL)
-   i gotową wiadomością, RabbitMQ zeskalowany do zera, CronJob `order-expiry` wstrzymany na czas tej części; zamówienie
-   jest `cancelled` w ciągu 2 minut; po przywróceniu brokera wszystkie workloady wracają do gotowości.
-4. **`failed` daje alert.** Test funkcjonalny `app:messaging:check`: puste kolejki – 0; wiadomość w `failed` – 1; gotowa
+3. **Nadzór kolejek.** Test funkcjonalny `app:messaging:check`: puste kolejki – 0; wiadomość w `failed` – 1; gotowa
    wiadomość starsza niż próg – 1; wiadomość opóźniona, która właśnie stała się gotowa, nie stoi; wiadomość z
    `available_at` w przyszłości nie jest gotowa; wiadomość odebrana przez workera dawniej niż `redeliver_timeout` (nigdy
-   niepotwierdzona) jest gotowa i po progu stoi – 1, a odebrana przed chwilą nie jest gotowa; niedostępna baza – 2. `promtool test rules`: `MessagingUnhealthy`
-   i `OrderExpiryFailed` odpalają przy nieudanym Jobie swojego CronJoba nowszym niż ostatni sukces jako jedna instancja
-   także przy wielu nieudanych Jobach, milczą po udanym Jobie, nie łapią Jobów innego CronJoba; `OrderExpiryMissing`
-   odpala po 30 minutach bez sukcesu i przy braku metryki, milczy przy udanych przebiegach; dotychczasowe scenariusze bez
-   zmian. Faza awarii testu dymnego: z wiadomością w `failed` Job z `queue-check` kończy się `Failed`, a po jej usunięciu
-   albo ponowieniu następny Job kończy się sukcesem.
-5. **CronJob wygasza zamówienie z wiadomością w `failed`.** Test funkcjonalny `ordering:expire-overdue`: zamówienie
+   niepotwierdzona) jest gotowa i po progu stoi – 1, a odebrana przed chwilą nie jest gotowa; niedostępna baza – 2.
+   `promtool test rules`: `OrderExpiryFailed` odpala przy nieudanym Jobie `order-expiry` nowszym niż ostatni sukces jako
+   jedna instancja także przy wielu nieudanych Jobach, milczy po udanym Jobie.
+4. **CronJob wygasza zamówienie z wiadomością w `failed`.** Test funkcjonalny `ordering:expire-overdue`: zamówienie
    `new` po terminie z `ExpireUnpaidOrder` w `failed` jest `cancelled`, rezerwacja i użycie kodu zwolnione; zamówienie
    przed granicą karencji, opłacone i anulowane bez zmian; drugie uruchomienie bez zmian; równoległa płatność albo
    wiadomość w trakcie (dwa procesy) daje jeden wynik bez błędu; błąd jednego zamówienia nie zatrzymuje innych i daje
-   kod 2; zła `--batch-size` – 1 bez zmian; test planu zapytania kandydatów. Faza awarii testu dymnego: Job z
-   `order-expiry` wygasza takie zamówienie.
-6. **Płatności `pending` (B3).** Test funkcjonalny `payment:close-abandoned`: `pending` zamówienia anulowanego albo
+   kod 2; zła `--batch-size` – 1 bez zmian; test planu zapytania kandydatów.
+5. **Płatności `pending` (B3).** Test funkcjonalny `payment:close-abandoned`: `pending` zamówienia anulowanego albo
    przeterminowanego → `cancelled`; dostawca „odrzucona” → `failed`; dostawca „opłacona” → zostaje `pending`; zamówienie
    płatne → bez zmian; późny webhook sukcesu po zamknięciu → `succeeded` z oznaczeniem zwrotu; niedostępny dostawca →
    kod 2, pozostałe płatności zamknięte; zamówienie istniejące, którego nie da się odczytać → płatność zostaje `pending`,
    dostawca niewołany, kod 2, pozostałe zamknięte; test planu zapytania `pending`; `GetOrderPayability` nie zwraca danych
    zamówienia poza płatnością i statusem.
-7. **Ponowienia.** `EventsRetryStrategyTest` z wartościami W3; test konfiguracji outboxa (200 prób, `max_delay` 60 s);
+6. **Ponowienia.** `EventsRetryStrategyTest` z wartościami W3; test konfiguracji outboxa (200 prób, `max_delay` 60 s);
    test integracyjny: odbiorca `events` z błędem przejściowym jest ponawiany 10 razy, potem wiadomość jest w `failed`;
    błąd nieodwracalny od razu w `failed`.
-8. **Uzgodnienie VAT.** Testy: `VariantPriceChanged` ze źródłem `tax_reconciliation` nie wywołuje `ProductIndexing`
+7. **Uzgodnienie VAT.** Testy: `VariantPriceChanged` ze źródłem `tax_reconciliation` nie wywołuje `ProductIndexing`
    ani unieważnienia cache; ze źródłem `staff` wywołuje oba.
-9. **Pulpit i panel.** Test funkcjonalny `GET /dashboard`: `system.messages` dla `admin` z liczbami, ograniczeniem do
+8. **Pulpit i panel.** Test funkcjonalny `GET /dashboard`: `system.messages` dla `admin` z liczbami, ograniczeniem do
    1000 i `stalled`, `system` `null` dla innych ról, 401 bez tokena; `DashboardTimingTest` przechodzi; lista transportów
    adaptera zgodna z konfiguracją; commitowane `openapi-admin.json` i klient są aktualne (CI). Testy panelu: liczba,
    `1000+`, „Brak”, „Zator”, etykiety, format wieku, `null`; E2E: sekcja na stosie (asercja strukturalna).
-10. **Zgodność wiadomości.** Test złotych serializacji przechodzi; celowo dodane pole w klasie wiadomości, usunięte pole
+9. **Zgodność wiadomości.** Test złotych serializacji przechodzi; celowo dodane pole w klasie wiadomości, usunięte pole
     i nowa klasa bez zapisu kończą go błędem (sprawdzone w zadaniu, wynik w raporcie).
-11. **Chart.** `make -C infra/k8s check`: workery z komendami jak w compose i limitami z W2, workery komend bez
-    czekania na RabbitMQ, oba CronJoby z parametrami z W9, budżet węzła i Sentry workerów.
-    `make -C infra/k8s smoke` przechodzi z fazą awarii (kryteria 3–5) i fazą nieudanej migracji workerów.
-12. **Cele `failed*`.** Testy na atrapach: `failed` tylko czyta; `failed-retry` z `ID` i bez; `failed-remove` bez `tak`,
-    bez `ID`, bez `HOST` i przy błędzie `ssh`/`kubectl` niczego nie zmienia.
-13. **Całość.** `make check`, `make test` i `make e2e` przechodzą na stosie compose z dwoma workerami.
-14. **Ręczne ponowienie (W12).** Testy integracyjne na transporcie Doctrine (kernel `test_messaging`): kilka kolejnych
+10. **Chart.** `make -C infra/k8s check`: workery z komendami jak w compose i limitami z W2, workery komend bez
+    czekania na RabbitMQ, CronJob `order-expiry` z parametrami z W9, budżet węzła i Sentry workerów.
+    
+11. **Całość.** `make check`, `make test` i `make e2e` przechodzą na stosie compose z dwoma workerami.
+12. **Ręczne ponowienie (W12).** Testy integracyjne na transporcie Doctrine (kernel `test_messaging`): kilka kolejnych
     nieudanych ponowień zostawia wiadomość (nowe ID, ta sama treść, dokładnie jeden wiersz); błąd nieodwracalny
     (`UnrecoverableMessageHandlingException` i `HandlerFailedException` z samymi takimi wyjątkami) zostawia ją;
     `RecoverableMessageHandlingException` zostawia ją jako jeden wiersz z opóźnieniem (bez kopii listenera); udana
@@ -591,19 +531,14 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
   opłacenia w terminie, który czeka w zatorze albo ponowieniach `worker-payments` dłużej niż okno webhooków (5 minut),
   przegrywa z `ExpireUnpaidOrder` na `worker-scheduled` (a po 10 minutach karencji także z CronJobem `order-expiry`):
   zamówienie jest anulowane, a płatność dostaje potem oznaczenie zwrotu. Dotyczy tylko symulatora (prawdziwy operator
-  nie przechodzi przez worker); zator daje `MessagingUnhealthy` po 10 minutach, a runbook każe sprawdzić takie
+  nie przechodzi przez worker); zator widać w „Stanie systemu”, a runbook każe sprawdzić takie
   zamówienia. Zamyka to dopiero uzgodnienie z Payment przed anulowaniem (PAYMENTS-REAL).
-- **Długa awaria RabbitMQ.** Po około 3 godzinach wpisy outboxa trafiają do `failed`; alert i ponowienie po powrocie
+- **Długa awaria RabbitMQ.** Po około 3 godzinach wpisy outboxa trafiają do `failed`; ponowienie po powrocie
   brokera. Zdarzenia (e-maile, indeks, cache) czekają przez całą awarię.
 - **Wywołanie dostawcy w transakcji** przy zamykaniu płatności (jak dziś w `StartPayment`, D18 w specyfikacji
   hardening); przy symulatorze bez znaczenia, przy prawdziwym operatorze do przeniesienia w PAYMENTS-REAL.
-- **Alert na każdą wiadomość w `failed`.** Wiadomość, której nie da się obsłużyć, trzyma alert do decyzji operatora
-  (usunięcie). To zamierzone: każda taka wiadomość to utracony skutek.
-- **Wstrzymany `queue-check`** (ręcznie) nie daje sygnału; runbook każe sprawdzić `suspend`.
 - **Zawieszony worker** (pętla w handlerze, zawieszone połączenie) widać dopiero po 10 minutach wieku kolejki i nikt go
   nie restartuje automatycznie (liveness: OPS-GUARDS).
 - **Restarty z `--memory-limit`** będą się liczyć w K2 planowanego `/oncall`; wyciek, który restartuje worker częściej
   niż co kilka godzin, da wtedy rekomendację rollbacku, co przy wycieku jest właściwym sygnałem.
-- **Czas testu dymnego** rośnie o fazę awarii (zatrzymanie i powrót RabbitMQ, Joby z CronJobów, kilka minut);
-  `worker` po powrocie brokera może czekać na backoff restartów, więc faza usuwa jego pod.
 - **Wydajność transportów Doctrine przy docelowej skali** dalej niepotwierdzona testami obciążeniowymi (bez zmian).

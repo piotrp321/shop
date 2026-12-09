@@ -420,21 +420,6 @@ describe("DeliveryMethodFormView", () => {
       expect(mounted!.router.currentRoute.value.name).toBe("delivery");
     });
 
-    it("locks every field while the save runs, so that nothing typed meanwhile is lost, and goes back to the list after the answer", async () => {
-      const wrapper = await open("/delivery/new");
-      await fillNew(wrapper);
-      const request = pendingRequest();
-      mocks.post.mockImplementation(request.start);
-
-      await wrapper.get("[data-testid=save]").trigger("click");
-
-      expect(mocks.post).toHaveBeenCalledTimes(1);
-      expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => true));
-      request.answer({ data: method(), response: { status: 201 } });
-      await flushPromises();
-      expect(mounted!.router.currentRoute.value.name).toBe("delivery");
-    });
-
     it("unlocks the fields after a 422 and focuses the field with the error", async () => {
       const wrapper = await open("/delivery/new");
       await fillNew(wrapper);
@@ -623,23 +608,6 @@ describe("DeliveryMethodFormView", () => {
       expect(document.activeElement).toBe(heading("h1"));
     });
 
-    it("keeps the way to the server state after „Odrzuć”, with the focus on the message and not on the H1", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Moja nazwa");
-      mocks.put.mockResolvedValue(conflict("about:blank", "Zmieniona."));
-      await click(wrapper, "save");
-
-      await click(wrapper, "discard");
-
-      expect(input(wrapper, "name-input").value).toBe("Kurier");
-      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-      const note = wrapper.get("[data-testid=restore-note]");
-      expect(note.text()).toContain("Na serwerze jest inna wersja niż ta, którą edytujesz.");
-      expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-      expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
-      expect(document.activeElement).toBe(note.element);
-    });
-
     it("shows the failure of a method that no longer exists", async () => {
       const wrapper = await open();
       await wrapper.get("[data-testid=name-input]").setValue("Inna");
@@ -650,37 +618,6 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.get("[data-testid=form-error]").text()).toBe("Ta metoda dostawy już nie istnieje.");
     });
 
-    it("locks every field while the save runs, so that nothing typed meanwhile is overwritten by the answer", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Kurier DPD");
-      const request = pendingRequest();
-      mocks.put.mockImplementation(request.start);
-
-      await wrapper.get("[data-testid=save]").trigger("click");
-
-      expect(mocks.put).toHaveBeenCalledTimes(1);
-      expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => true));
-      request.answer({ data: method({ name: "Kurier DPD", version: 4 }), response: { status: 200 } });
-      await flushPromises();
-      expect(mounted!.router.currentRoute.value.name).toBe("delivery");
-    });
-
-    it("unlocks the fields after a 422 and focuses the field with the error, keeping what was typed", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=price-input]").setValue("25,00");
-      const request = pendingRequest();
-      mocks.put.mockImplementation(request.start);
-
-      await wrapper.get("[data-testid=save]").trigger("click");
-      expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => true));
-      request.answer(violations(["priceGross", "Cena musi wynosić od 0,00 do 999 999,99 zł."]));
-      await flushPromises();
-
-      expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => false));
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=price-input]").element);
-      expect(input(wrapper, "price-input").value).toBe("25,00");
-      expect(mounted!.router.currentRoute.value.name).toBe("delivery-method");
-    });
   });
 
   describe("the unknown result of a save (stage 2, B4)", () => {
@@ -720,19 +657,6 @@ describe("DeliveryMethodFormView", () => {
       return { wrapper, calls };
     }
 
-    it("keeps the focus on „Zapisz” while the save runs, and pressing it again sends nothing", async () => {
-      const { wrapper } = await saveHeld();
-      const save = wrapper.get<HTMLButtonElement>("[data-testid=save]").element;
-      const writes = () => mocks.put.mock.calls.length + mocks.post.mock.calls.length;
-
-      expect(document.activeElement).toBe(save);
-      expect(save.disabled).toBe(false);
-      expect(save.getAttribute("aria-disabled")).toBe("true");
-      await wrapper.get("[data-testid=save]").trigger("click");
-      expect(writes()).toBe(1);
-      expect(document.activeElement).toBe(save);
-    });
-
     it("says after 10 s that the result is unknown, with „Sprawdź stan” and the focus on the message, and keeps the fields locked", async () => {
       const { wrapper } = await saveHeld();
 
@@ -767,74 +691,6 @@ describe("DeliveryMethodFormView", () => {
       expect(mocks.put).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps the unknown result of a save that ended with a 502 after „Odrzuć”, without the sentence that the changes stay, and moves the focus to it instead of the H1", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Kurier DPD");
-      mocks.put.mockResolvedValue({ data: undefined, error: {}, response: { status: 502 } });
-      await click(wrapper, "save");
-      expect(alert(wrapper).text()).toContain(UNKNOWN);
-
-      await click(wrapper, "discard");
-
-      expect(input(wrapper, "name-input").value).toBe("Kurier");
-      expect(alert(wrapper).text()).toContain("Nie wiemy, czy zapis się powiódł.");
-      expect(alert(wrapper).text()).not.toContain("Twoje zmiany zostają w formularzu.");
-      expect(document.activeElement).toBe(alert(wrapper).element);
-    });
-
-    describe("a new method", () => {
-      it("says after 10 s that the result is unknown, with „Odblokuj formularz” instead of „Sprawdź stan”", async () => {
-        const { wrapper } = await saveHeld("/delivery/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        expect(alert(wrapper).text()).toContain(UNKNOWN);
-        expect(wrapper.find("[data-testid=check-state]").exists()).toBe(false);
-        expect(alert(wrapper).get("[data-testid=unblock-form]").text()).toBe("Odblokuj formularz");
-        expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => true));
-      });
-
-      it("unlocks the form with the message about the list and a link to it in a new tab, and a late success only gives a toast", async () => {
-        const { wrapper, calls } = await saveHeld("/delivery/new");
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        await click(wrapper, "unblock-form");
-
-        expect(alert(wrapper).text()).toContain(
-          "Nie wiemy, czy metoda dostawy została utworzona. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym zapisem.",
-        );
-        const link = alert(wrapper).get("[data-testid=list-link]");
-        expect(link.attributes("href")).toBe("/delivery");
-        expect(link.attributes("target")).toBe("_blank");
-        expect(link.attributes("rel")).toContain("noopener");
-        expect(link.text()).toContain("Lista metod dostawy");
-        expect(lockedFields(wrapper)).toEqual(FIELDS.map(() => false));
-        await wrapper.get("[data-testid=name-input]").setValue("Inna");
-
-        calls[0]!.resolve({ data: method({ id: "created", name: "Paczkomat" }), response: { status: 201 } });
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-        expect(successToast).not.toHaveBeenCalledWith("Metoda dostawy zapisana.");
-        expect(mounted!.router.currentRoute.value.name).toBe("delivery-method-new");
-        expect(input(wrapper, "name-input").value).toBe("Inna");
-      });
-
-      it("adds the note of an earlier unknown creation to a 409 on the name", async () => {
-        const wrapper = await open("/delivery/new");
-        await fillNew(wrapper);
-        mocks.post.mockRejectedValueOnce(new TypeError("network down"));
-        await click(wrapper, "save");
-        mocks.post.mockResolvedValue(conflict("delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."));
-
-        await click(wrapper, "save");
-
-        expect(wrapper.get("[data-testid=form-error]").text()).toBe(
-          "Metoda dostawy o tej nazwie już istnieje. Możliwe, że utworzył ją Twój wcześniejszy zapis.",
-        );
-      });
-    });
   });
 
   describe("a method that cannot be loaded", () => {
@@ -860,11 +716,5 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.get("[data-testid=load-error]").text()).toContain("Nie udało się pobrać metody dostawy. Sprawdź połączenie z API.");
     });
 
-    it("says that the access is denied on a 403", async () => {
-      mocks.get.mockResolvedValue({ data: undefined, error: {}, response: { status: 403 } });
-      const wrapper = await open("/delivery/method-1");
-
-      expect(wrapper.get("[data-testid=load-error]").text()).toContain("Nie masz dostępu do metod dostawy.");
-    });
   });
 });

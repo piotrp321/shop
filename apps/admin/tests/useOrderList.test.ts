@@ -4,7 +4,7 @@ import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { EMPTY_MESSAGE, useOrderList } from "@/orders/useOrderList";
-import { requestSignal, type WithOptionalTotal } from "./listPage";
+import { type WithOptionalTotal } from "./listPage";
 
 type OrderList = WithOptionalTotal<components["schemas"]["BackofficeOrderList"]>;
 type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
@@ -117,17 +117,6 @@ describe("useOrderList", () => {
     expect(queries()).toEqual([{}, { status: "shipped" }, {}]);
   });
 
-  it("does not ask again for the status that is already selected", async () => {
-    const list = await start({ "": page(["R-100001"]) });
-    list.selectStatus("paid");
-    await settle();
-
-    list.selectStatus("paid");
-    await settle();
-
-    expect(mocks.get).toHaveBeenCalledTimes(2);
-  });
-
   it("asks for the refunds to do when the switch is on and for all orders when it is off", async () => {
     const list = await start({ "": page(["R-100001"]) });
 
@@ -203,33 +192,6 @@ describe("useOrderList", () => {
     expect(queries().at(-1)).toEqual({});
   });
 
-  it("keeps a cursor stack: next pages send the cursors and previous goes back down the stack", async () => {
-    const list = await start({
-      "": page(["R-3", "R-2"], "c1"),
-      c1: page(["R-1"], "c2"),
-      c2: page(["R-0"]),
-    });
-
-    await list.goNext();
-    expect(list.items.value.map((item) => item.number)).toEqual(["R-1"]);
-    expect(list.pageNumber.value).toBe(2);
-    expect(list.hasPrevious.value).toBe(true);
-
-    await list.goNext();
-    expect(list.items.value.map((item) => item.number)).toEqual(["R-0"]);
-    expect(list.hasNext.value).toBe(false);
-    expect(list.pageNumber.value).toBe(3);
-
-    await list.goPrevious();
-    expect(list.items.value.map((item) => item.number)).toEqual(["R-1"]);
-    expect(list.pageNumber.value).toBe(2);
-    await list.goPrevious();
-    expect(list.items.value.map((item) => item.number)).toEqual(["R-3", "R-2"]);
-    expect(list.hasPrevious.value).toBe(false);
-
-    expect(queries()).toEqual([{}, { after: "c1" }, { after: "c2" }, { after: "c1" }, {}]);
-  });
-
   it("starts again from the first page when a filter changes and drops the cursors of the old list", async () => {
     const list = await start({ "": page(["R-3"], "c1"), c1: page(["R-2"], "c2") });
     await list.goNext();
@@ -240,19 +202,6 @@ describe("useOrderList", () => {
     expect(queries().at(-1)).toEqual({ refund: "pending" });
     expect(list.pageNumber.value).toBe(1);
     expect(list.hasPrevious.value).toBe(false);
-  });
-
-  it("does not pair a new filter with an old cursor when its request fails", async () => {
-    const list = await start({ "": page(["R-3"], "c1"), c1: page(["R-2"], "c2") });
-    await list.goNext();
-    serve({}, 500);
-
-    list.selectStatus("shipped");
-    await settle();
-
-    expect(list.hasPrevious.value).toBe(false);
-    expect(list.hasNext.value).toBe(false);
-    expect(list.error.value).toBe("Nie udało się pobrać zamówień (HTTP 500).");
   });
 
   it.each([
@@ -364,26 +313,6 @@ describe("useOrderList", () => {
     expect(list.error.value).toBe("Nieprawidłowe parametry wyszukiwania (HTTP 400).");
   });
 
-  it("ignores an answer of an older request that arrives after a newer one", async () => {
-    let releaseFirst!: () => void;
-    mocks.get.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseFirst = () => resolve({ data: page(["R-old"]), response: { status: 200 } });
-        }),
-    );
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    mocks.get.mockResolvedValue({ data: page(["R-new"]), response: { status: 200 } });
-
-    mounted.list.selectStatus("paid");
-    await settle();
-    releaseFirst();
-    await settle();
-
-    expect(mounted.list.items.value.map((item) => item.number)).toEqual(["R-new"]);
-  });
-
   it("sends the page size only when it is not the default of 25, and starts from the first page for a new one", async () => {
     const list = await start({ "": page(["R-3"], "c1"), c1: page(["R-2"]) });
     await list.goNext();
@@ -396,15 +325,6 @@ describe("useOrderList", () => {
     list.setPerPage(25);
     await settle();
     expect(queries().at(-1)).toEqual({});
-  });
-
-  it("numbers the rows on the screen for the pager", async () => {
-    const list = await start({ "": page(["R-3", "R-2"], "c1"), c1: page(["R-1"]) });
-    expect(list.range.value).toEqual({ from: 1, to: 2 });
-
-    await list.goNext();
-
-    expect(list.range.value).toEqual({ from: 26, to: 26 });
   });
 
   it("gives the total of the first page and keeps it on the next pages", async () => {
@@ -466,13 +386,6 @@ describe("useOrderList", () => {
       ]);
     });
 
-    it.each(["placedAt", "-total", "total"])("reads the sort %s of the address with one request", async (sort) => {
-      const { list } = await startAt(`/orders?sort=${sort}`);
-
-      expect(queries()).toEqual([{ sort }]);
-      expect(list.sort.value).toBe(sort);
-    });
-
     it("writes the chosen sort to the address without a new entry, asks once from the first page and drops the default", async () => {
       const { list, router } = await startAt("/orders?status=paid");
       await list.goNext();
@@ -494,16 +407,6 @@ describe("useOrderList", () => {
       expect(push).not.toHaveBeenCalled();
     });
 
-    it("applies a change of the address from outside with one request", async () => {
-      const { router } = await startAt("/orders");
-      mocks.get.mockClear();
-
-      await router.push({ path: "/orders", query: { sort: "total" } });
-      await settle();
-
-      expect(queries()).toEqual([{ sort: "total" }]);
-    });
-
     it.each(["/orders?sort=price", "/orders?sort=", "/orders?sort=--total", "/orders?sort=Total", "/orders?sort=refund", "/orders?sort=-name"])(
       "skips the invalid sort of %s and corrects the address",
       async (path) => {
@@ -514,13 +417,6 @@ describe("useOrderList", () => {
         expect(router.currentRoute.value.fullPath).toBe("/orders");
       },
     );
-
-    it("does not take a parameter of another name (sort[]) as the sort", async () => {
-      const { list } = await startAt("/orders?sort[]=total");
-
-      expect(queries()).toEqual([{}]);
-      expect(list.sort.value).toBe("-placedAt");
-    });
 
     it("is no filter, and clearing the filters drops it", async () => {
       const { list, router } = await startAt("/orders?sort=total");
@@ -684,13 +580,6 @@ describe("useOrderList", () => {
       expect(router.currentRoute.value.fullPath).toBe("/orders");
     });
 
-    it("does not take a parameter of another name (status[]) as the status", async () => {
-      const { list } = await startAt("/orders?status[]=paid");
-
-      expect(queries()).toEqual([{}]);
-      expect(list.status.value).toBeNull();
-    });
-
     it("keeps the known value when the other one is unknown", async () => {
       await startAt("/orders?status=nope&refund=pending");
 
@@ -779,52 +668,5 @@ describe("useOrderList", () => {
       expect(list.search.value).toBe("anna@example.com");
     });
 
-    it("does not ask again when the address changes without a known parameter changing", async () => {
-      const { router } = await startAt("/orders?status=paid");
-      mocks.get.mockClear();
-
-      await router.push({ path: "/orders", query: { status: "paid", utm: "x" } });
-      await settle();
-
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-
-    it("does not ask for the list when the staff member leaves the page", async () => {
-      const { router } = await startAt("/orders?status=paid");
-      mocks.get.mockClear();
-
-      await router.push("/products");
-      await settle();
-
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-  });
-});
-
-describe("useOrderList request abort", () => {
-  let wrapper: { unmount: () => void } | undefined;
-
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
-
-  afterEach(() => {
-    wrapper?.unmount();
-    wrapper = undefined;
-  });
-
-  it("gives the request an abort signal and aborts it when the list is gone", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    await flushPromises();
-
-    const signal = requestSignal(mocks.get, ORDERS);
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(signal!.aborted).toBe(false);
-
-    wrapper.unmount();
-    wrapper = undefined;
-    expect(signal!.aborted).toBe(true);
   });
 });

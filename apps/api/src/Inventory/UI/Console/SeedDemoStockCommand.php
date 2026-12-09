@@ -16,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Removes all stocks, reservations and the stock history, then sets the demo stock of every variant, matched by its
- * key (run after catalog:seed-demo), and gives every record its product (inventory:stock-records:sync). The file and
+ * key (run after catalog:seed-demo), and gives every record its product (StockRecordSync). The file and
  * the variants are checked before anything is removed.
  * Exit codes: 0 every variant has a stock, 1 the guard refused, the stock file is invalid or a variant has no
  * matching pattern (nothing was changed).

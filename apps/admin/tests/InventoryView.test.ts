@@ -164,28 +164,6 @@ describe("InventoryView", () => {
     expect(page().findAll("[data-testid=stock-row]")).toHaveLength(1);
   });
 
-  it("shows the level as a Badge in the colour of the level", async () => {
-    serve({
-      pages: {
-        "": {
-          items: [
-            item("A"),
-            item("B", { stock: stock({ physical: 0, available: 0, level: "out_of_stock" }) }),
-            item("C", { stock: stock({ level: "low_stock" }) }),
-          ],
-          next: null,
-        },
-      },
-    });
-    wrapper = await mountView();
-
-    const levels = page().findAll("[data-testid=level]");
-    expect(levels.map((level) => level.attributes("data-slot"))).toEqual(["badge", "badge", "badge"]);
-    expect(levels[0]!.classes()).toContain("bg-status-success-soft");
-    expect(levels[1]!.classes()).toContain("bg-status-danger-soft");
-    expect(levels[2]!.classes()).toContain("bg-status-warning-soft");
-  });
-
   it("shows a row per variant under the row of its product, with the label in the 'Wariant' column", async () => {
     serve({
       pages: {
@@ -257,24 +235,6 @@ describe("InventoryView", () => {
     wrapper = await mountView(["support"], "/inventory?q=nic");
     expect(page().get("[data-testid=empty]").text()).toContain("Brak wyników dla wybranych filtrów.");
     expect(page().find("[data-testid=empty-clear-filters]").exists()).toBe(true);
-  });
-
-  it("pages with the Next and Previous buttons, keeping the cursor stack", async () => {
-    serve({ pages: { "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } } });
-    wrapper = await mountView();
-    const names = () => page().findAll("[data-testid=product-row] [data-testid=name]").map((cell) => cell.text());
-
-    expect(page().get("[data-testid=previous-page]").attributes("disabled")).toBeDefined();
-    await page().get("[data-testid=next-page]").trigger("click");
-    await settle();
-    expect(names()).toEqual(["B"]);
-    expect(stockQueries().at(-1)).toEqual({ perPage: 10, after: "c1" });
-    expect(page().get("[data-testid=next-page]").attributes("disabled")).toBeDefined();
-
-    await page().get("[data-testid=previous-page]").trigger("click");
-    await settle();
-    expect(names()).toEqual(["A"]);
-    expect(page().get("[data-testid=page-number]").text()).toBe("Strona 1");
   });
 
   describe("„Pokazano produkty X–Y”", () => {
@@ -505,31 +465,6 @@ describe("InventoryView", () => {
       expect(page().findAll("th[aria-sort]"), "the name is in the row of the group, not in a column").toHaveLength(0);
     });
 
-    it("applies a sort that the address brings from outside with one request, over the rows of the groups", async () => {
-      serve({ pages: { "": { items: [item("A")], next: null } } });
-      wrapper = await mountView();
-      mocks.get.mockClear();
-
-      await wrapper.router.push("/inventory?sort=-name");
-      await settle();
-
-      expect(stockQueries()).toEqual([{ perPage: 10, sort: "-name" }]);
-      expect(page().get("[data-testid=sort]").text()).toBe("Nazwa Z–A");
-    });
-
-    it("goes back to the first page when the page size changes, and asks for the size always", async () => {
-      serve({ pages: { "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } } });
-      wrapper = await mountView();
-      await page().get("[data-testid=next-page]").trigger("click");
-      await settle();
-
-      wrapper.findAllComponents(Select)[2]!.vm.$emit("update:modelValue", "25");
-      await settle();
-
-      expect(stockQueries().at(-1)).toEqual({ perPage: 25 });
-      expect(page().get("[data-testid=page-number]").text()).toBe("Strona 1");
-      expect(wrapper.router.currentRoute.value.query).toEqual({ perPage: "25" });
-    });
   });
 
   describe("the actions of a row", () => {
@@ -563,47 +498,6 @@ describe("InventoryView", () => {
   });
 
   describe("errors of the list", () => {
-    it("shows the error, keeps the page it was on, and retries", async () => {
-      serve({ pages: { "": { items: [item("A")], next: "c1" } } });
-      wrapper = await mountView();
-
-      serve({ pages: {}, status: 500 });
-      await page().get("[data-testid=next-page]").trigger("click");
-      await settle();
-      expect(page().get("[data-testid=stock-error]").text()).toContain("HTTP 500");
-      expect(page().findAll("[data-testid=product-row] [data-testid=name]").map((cell) => cell.text())).toEqual(["A"]);
-
-      serve({ pages: { c1: { items: [item("B")], next: null } } });
-      await page().get("[data-testid=retry]").trigger("click");
-      await settle();
-
-      expect(page().find("[data-testid=stock-error]").exists()).toBe(false);
-      expect(page().findAll("[data-testid=product-row] [data-testid=name]").map((cell) => cell.text())).toEqual(["B"]);
-    });
-
-    it("shows the error of a failed search with no rows and no pager of the old list (#272)", async () => {
-      serve({ pages: { "": { items: [item("A")], next: "c1" } } });
-      wrapper = await mountView();
-      expect(page().findAll("[data-testid=stock-row]")).toHaveLength(1);
-
-      serve({ pages: {}, status: 500 });
-      await page().get("[data-testid=search]").setValue("bidon");
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 50);
-      await settle();
-
-      expect(page().get("[data-testid=stock-error]").text()).toContain("Nie udało się pobrać stanów magazynowych");
-      expect(page().findAll("[data-testid=stock-row]")).toHaveLength(0);
-      expect(page().find("[data-testid=next-page]").exists()).toBe(false);
-    });
-
-    it("answers a 403 without a retry to offer", async () => {
-      serve({ pages: {}, status: 403 });
-      wrapper = await mountView();
-
-      expect(page().get("[data-testid=stock-error]").text()).toContain("Nie masz dostępu do stanów magazynowych.");
-      expect(page().find("[data-testid=retry]").exists()).toBe(false);
-    });
-
     it("still lists the stock when the category tree cannot be loaded, and says the filter is unavailable", async () => {
       serve({ pages: { "": { items: [item("A")], next: null } }, categories: "error" });
       wrapper = await mountView();

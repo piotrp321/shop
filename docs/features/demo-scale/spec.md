@@ -17,8 +17,8 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
 
 - Generator danych demo działa na serwerze jako Job `demo-data-run` z zawieszonego CronJoba `demo-data`, uruchamiany
   wyłącznie celem `make -C infra/k8s generate` po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil.
-- Konta generatora w Keycloaku uzgadnia osobny cel `make -C infra/k8s accounts PROFILE=<profil CronJoba> KUBE_DIR=<katalog>`
-  (po zgodzie użytkownika, która nazywa operację, host i profil; słowo `tak`). Ten sam Job `demo-data-run` z zawieszonego
+- Konta generatora w Keycloaku uzgadnia osobny cel `make -C infra/k8s accounts PROFILE=<profil CronJoba>`
+  (po zgodzie użytkownika, która nazywa operację, host i profil). Ten sam Job `demo-data-run` z zawieszonego
   CronJoba, ze zmienną `DEMO_DATA_CONFIRM=accounts` (skrypt chartu uruchamia wtedy `bin/console demo-data:accounts
   --demo-profile=<profil>` z tym samym progiem wolnego miejsca co generator), więc nazwa Joba chroni też przed
   równoczesnym generatorem. Nie zmienia danych sklepu ani reguły `shop-closed` i nie sprawdza dysku ani puli zdjęć;
@@ -97,7 +97,7 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
   (`ElasticsearchSearchIndexMaintenance`), więc przerwany przebieg nie zostawia trwale zajętego miejsca.
 - **Z6. `initialize` nie rusza wygenerowanych danych.** Przy niepustych produktach, cenach i stanach kończy się bez
   zmian; liczy jednak `count(*)` czterech tabel przy każdym wdrożeniu (`initialize.sh`).
-- **Z7. Aplikacja `shop` Argo CD ma `selfHeal` i `prune`.** Zasób spoza chartu (reguła zamknięcia, Job z `create job
+- **Z7. Aplikacja `shop` Argo CD ma `prune` (bez `selfHeal`).** Zasób spoza chartu (reguła zamknięcia, Job z `create job
   --from`, sekret puli zdjęć) nie jest przez nią śledzony (bez etykiet i adnotacji śledzenia), więc synchronizacja go
   nie usuwa ani nie przywraca.
 - **Z8. Jedyne publiczne wejście to Traefik.** Chart ma Ingressy tylko dla hostów sklepu, `admin.`, `api.`, `auth.` i `img.`,
@@ -161,9 +161,8 @@ przed uruchomieniem.
 
 ### Cel `make -C infra/k8s generate`
 
-`make -C infra/k8s generate PROFILE=<seed|medium|server> KUBE_DIR=<katalog>`. Łączy się z klastrem przez kubeconfig
-z `KUBE_DIR` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
-użytkownika w rozmowie, która nazywa operację, host i profil; skrypt pyta o słowo `tak`. Nie zamyka ani nie otwiera
+`make -C infra/k8s generate PROFILE=<seed|medium|server>`. Łączy się z klastrem przez `KUBECONFIG` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
+użytkownika w rozmowie, która nazywa operację, host i profil. Nie zamyka ani nie otwiera
 sklepu, nie rusza reguły `shop-closed` i nie potrzebuje adresów sondy.
 
 Przebieg:
@@ -185,9 +184,8 @@ Przebieg:
      Poza tym profil jest odrzucany, gdy samo wolne miejsce węzła (bez tego, co zwalnia reset) jest poniżej
      `--min-free-gb` (`demoData.minFreeGb`) z poleceniem CronJoba: Job odmówiłby startu (kod 74), a odmowa tutaj
      następuje przed usunięciem poprzedniego Joba. Dolny próg miejsca w czasie przebiegu ma sam Job (niżej).
-2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
-   zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest, i czeka na `tak` (bez `tak` odmowa, nic bez
-   zmian).
+2. **Zapowiedź.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
+   zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest.
 3. **Generowanie.** Czyta aktywne Joby jeszcze raz (`active_jobs`; Job uruchomiony od sprawdzeń, także `demo-data-run`:
    odmowa, nic nie zmienione), potem dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych
    odczytu (przez stdin, bez wartości w linii poleceń i wyjściu), usuwa Job poprzedniego przebiegu razem z podem (`--cascade=foreground --wait`) i tworzy nowy Job
@@ -204,20 +202,19 @@ Przebieg:
 Sekret `demo-photos` jest usuwany przy każdym wyjściu celu (także po błędzie, HUP, INT i TERM). Po zabiciu skryptu
 sygnałem KILL zostaje; następny `generate` go zastępuje, a `status` go pokazuje.
 
-Kody wyjścia: 0 Job zakończony; 1 odmowa, brak `tak` albo błąd; 2 złe argumenty albo środowisko.
+Kody wyjścia: 0 Job zakończony; 1 odmowa albo błąd; 2 złe argumenty albo środowisko.
 
 Przerwany skrypt (sygnał, utrata połączenia, uśpiony komputer) niczego nie sprząta poza sekretem: Job działa dalej,
 a `make status` pokazuje go jako aktywny; do jego końca kolejny `generate` odmawia.
 
 CronJob `cart-purge-expired` działa w trakcie bez zmian: usuwa tylko wygasłe koszyki, których generator nie pisze.
-CronJoby `rate-limit-check`, `queue-check` i `order-expiry` też: pierwszy zapisuje tylko klucz kontrolny w Redisie,
-drugi tylko czyta kolejki wiadomości, a trzeci zmienia tylko zamówienia `new` po terminie (`ordering:expire-overdue`)
+CronJob `order-expiry` też: zmienia tylko zamówienia `new` po terminie (`ordering:expire-overdue`)
 i płatności `pending` (`payment:close-abandoned`), a generator nie zapisuje ani jednych, ani drugich (zamówienia
 anulowane albo opłacone i dalej, płatności `succeeded`; `docs/features/demo-data/spec.md`, P8).
 
 ### Cele `make -C infra/k8s open` i `close`
 
-`make -C infra/k8s open GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>` i `make -C infra/k8s close` z tymi samymi
+`make -C infra/k8s open GENERATE_PROBE_URL=<adresy>` i `make -C infra/k8s close` z tymi samymi
 zmiennymi (zmienne sondy jak wyżej; `GENERATE_OPEN_WAIT` sekund, 300, na „otwarty”, `GENERATE_CLOSE_WAIT`, 120, na
 „zamknięty”). Zmieniają serwer, więc agent uruchamia je po zwykłym poleceniu użytkownika w rozmowie, które nazywa
 operację i host (bez profilu danych). Żaden nie ma warunków wstępnych: nie czytają Jobów, indeksów ani danych i nie
@@ -323,21 +320,19 @@ Funkcje odczytu pliku puli zdjęć, tworzenia sekretu, rozmiarów i miejsca, kt�
 
 ### Ochrona przed przypadkowym uruchomieniem
 
-- CronJob `demo-data` jest zawieszony, a Argo CD przywraca zawieszenie (`selfHeal`).
+- CronJob `demo-data` jest zawieszony; zawieszenie wynika z chartu i wraca przy synchronizacji.
 - Job bez `DEMO_DATA_CONFIRM` kończy się kodem 64 bez zmian (także utworzony ręcznie albo z interfejsu Argo CD).
-- Cel `generate` wymaga zgody użytkownika w rozmowie i słowa `tak`; profil musi być tym z wdrożonych wartości.
-- `make -C infra/k8s rerun` odmawia Joba z etykietą generatora `app.kubernetes.io/name: demo-data` kodem 3 i wskazuje
-  `make generate` (`rerun` odtworzyłby Job razem z `DEMO_DATA_CONFIRM`).
+- Cel `generate` wymaga zgody użytkownika w rozmowie; profil musi być tym z wdrożonych wartości.
 - Jedyną ochroną przed dwoma generatorami naraz jest stała nazwa Joba `demo-data-run` („Stan sklepu”).
 
 ### Kolejne wdrożenia
 
-- Dane zostają w wolumenach `local-path`; `initialize` ich nie rusza (Z6), `migrate`, `purge-caches` i `backfill`
+- Dane zostają w wolumenach `local-path`; `initialize` ich nie rusza (Z6), `migrate` i `purge-caches`
   działają jak dziś.
 - Wdrożenie nie powinno zaczynać się w trakcie generowania: restartuje pody, których generator potrzebuje (Z4).
   Wdrożenie przy zamkniętym sklepie jest możliwe (reguła zostaje), ale po nieudanym przebiegu dane są niepełne
   i Job `initialize` może skończyć się błędem stanu mieszanego bez zmian (Z6) i zatrzymać synchronizację przed
-  `purge-caches` i `backfill`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo ręczna
+  `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo ręczna
   synchronizacja aplikacji `shop` w Argo CD (krok użytkownika). Po błędzie wymagającym poprawki kodu kolejność to:
   seed, wdrożenie poprawki, ponowne generowanie.
 - `make -C infra/k8s status` pokazuje dodatkowo ostatnią linię logu najnowszego Joba `initialize` (liczby wierszy).
@@ -359,7 +354,7 @@ Odzyskiwanie jest ręczne (U8): `make status`, potem decyzja użytkownika. `gene
 |---|---|---|
 | Przerwany skrypt, utrata połączenia albo uśpienie komputera operatora | Job działa dalej, strażnik i zbieranie logów działają w klastrze | `make status`; do końca Joba kolejny `generate` odmawia |
 | Drugi `generate` w trakcie przebiegu | Odmowa bez zmian (Job `demo-data-run` aktywny) | Poczekać na koniec przebiegu (`make status`) |
-| `generate` przerwany po `tak`, przed usunięciem Joba poprzedniego przebiegu | Dane nietknięte, Job poprzedniego przebiegu zostaje | Decyzja użytkownika |
+| `generate` przerwany przed usunięciem Joba poprzedniego przebiegu | Dane nietknięte, Job poprzedniego przebiegu zostaje | Decyzja użytkownika |
 | `generate` przerwany po usunięciu Joba poprzedniego przebiegu | Dane mogą być zastąpione w części | `make status`, log z Grafana Cloud, decyzja użytkownika |
 | Usunięty albo zabity pod Joba (brak pamięci, eksmisja, limit czasu) | Job kończy się błędem i nie startuje ponownie (Z9); przy TERM skrypt zatrzymuje generator; sesje bazy generatora kończą się same także po zabiciu bez sygnału (Z11) | Dane niepełne; log z Grafana Cloud; decyzja użytkownika |
 | Restart Postgresa, Elasticsearcha albo Keycloaka w trakcie | Krok generatora kończy się błędem (przebudowa indeksu ponawia tylko błędy przejściowe), Job kończy się błędem | Jak wyżej |
@@ -392,7 +387,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
   dostępu do puli zdjęć; dysk serwera.
 - **Drogi w zakresie i sprawdzenia:**
   - przypadkowe albo powtórne generowanie: „Ochrona przed przypadkowym uruchomieniem”; testy: render (`suspend`),
-    Job bez `DEMO_DATA_CONFIRM` (kod 64, dane bez zmian), `generate` bez `tak`, `rerun` Joba generatora;
+    Job bez `DEMO_DATA_CONFIRM` (kod 64, dane bez zmian), 
   - sklep zamknięty albo otwarty wbrew woli użytkownika: `generate` nie rusza reguły; zamyka i otwiera wyłącznie
     użytkownik poleceniami `close` i `open` (zwykłe polecenie, bez warunków wstępnych), a reguła jest poza chartem i bez
     śledzenia Argo CD; testy: `generate` nie tworzy ani nie usuwa reguły (także po błędzie Joba), `open` i `close` bez
@@ -433,12 +428,12 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    ścieżek. Kontener CronJoba ma `PGOPTIONS` z `client_connection_check_interval`; na działającym stosie sesja procesu
    PHP z tą zmienną kończy się po zabiciu klienta sygnałem KILL w trakcie długiego zapytania (Z11).
 3. `generate` odmawia bez zmian (testy skryptu na atrapach `kubectl`): brak albo zły `PROFILE`, profil inny niż
-   w CronJobie, brak `tak`, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
+   w CronJobie, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
    nie jest usuwany), brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest
    `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`, albo samo wolne
    miejsce poniżej `minFreeGb` CronJoba; `seed` bez wymogu; nieczytelny `--min-free-gb`), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
-   `KUBE_DIR`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
-4. `generate` na ścieżce poprawnej (profil i `seed`): po `tak` tworzy sekret (gdy wymagany), usuwa zakończony Job
+   `KUBECONFIG`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
+4. `generate` na ścieżce poprawnej (profil i `seed`): tworzy sekret (gdy wymagany), usuwa zakończony Job
    `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
    nie zastępuje ani nie usuwa reguły `shop-closed`, nie restartuje Traefika i nie woła `open` ani `close`. Job
    nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1, sekret usunięty, komunikat z powodem, że reguła nie
@@ -446,27 +441,18 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 5. `open` usuwa regułę `shop-closed`, gdy jest, bez czytania Jobów, indeksów ani danych, i kończy kodem 0 po „otwarty”
    od każdego adresu sondy; bez reguły też kończy kodem 0; sonda bez „otwarty” albo reguła, której nie da się usunąć,
    to kod 1. `close` zakłada regułę (zastępuje istniejącą; jeden wariant), usuwa pody Traefika (testy: kolejność i błąd
-   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo `KUBE_DIR`: kod 2.
+   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo konfiguracji klastra: kod 2.
 6. Wartości `DEMO_PHOTOS_*` nie pojawiają się w wyjściu (także z `sh -x`) ani linii poleceń; token zapisu nie trafia
    do klastra (testy jak dla `load`). Reguła `shop-closed`, Job `demo-data-run` i sekret nie mają etykiet ani adnotacji
    śledzenia Argo CD.
-7. Test dymny k3d (`make -C infra/k8s smoke`, także w `deploy.yml`, bez pliku puli zdjęć) w ostatniej fazie uruchamia
-   `generate PROFILE=small` z ruchem przez ingress bez przerwy: wszystkie żądania dostają 200 (`generate` nie zamyka
-   sklepu), Job `demo-data-run` jest `Complete`, liczby to liczby seeda i profilu, a reguły `shop-closed` nie ma; potem
-   `close` i `open` zamykają i otwierają sklep. `SMOKE_BREAK=demo-data` (nieudany generator): `generate` kończy się
-   kodem 1 i zostawia sklep otwarty, `close` go zamyka, `generate PROFILE=seed` kończy się kodem 0 i zostawia go
-   zamkniętym, a `open` otwiera sklep na seedzie. Raport zawiera wynik obu ścieżek.
-8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`).
-9. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
+7. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
    zdjęć i linię `initialize`.
-10. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
+8. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
     przechodzą bez zmiany asercji poza utworzeniem Joba z `DEMO_DATA_CONFIRM`).
-11. `make -C infra/k8s check` przechodzi; nowe przypadki selftestu kończą `check` błędem (wynik obu uruchomień
-    w raporcie zadania).
-12. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
+9. `make -C infra/k8s check` przechodzi (wynik w raporcie zadania).
+10. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
     `generate` wymaga zgody użytkownika w rozmowie, która nazywa operację, host
-    i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, a `rerun` nie
-    ponawia Joba generatora; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
+    i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, ; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
     wdrożenia po generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako
     zweryfikowanej ani automatycznej kopii OVH jako aktywnej, a liczby `server` i `full` są opisane jako ekstrapolacja.
 Kroki z „Przebieg na serwerze” nie są kryteriami epiku: wykonuje je sesja po merge'u, za zgodą.
@@ -483,11 +469,11 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   i kody wyjścia, seed i zmiana profilu, scenariusze awarii, wdrożenie po generowaniu, logi w Grafana Cloud, adresy
   sondy przez Cloudflare).
 - `infra/k8s/CLAUDE.md` i główny `CLAUDE.md`: `generate` na liście celów wymagających zgody z nazwą operacji, hosta
-  i profilu, `open` i `close` po zwykłym poleceniu z nazwą operacji i hosta; `rerun` nie ponawia Joba generatora.
+  i profilu, `open` i `close` po zwykłym poleceniu z nazwą operacji i hosta.
 - `docs/features/deploy/spec.md` i `docs/features/deploy-ops/spec.md`: CronJoby `demo-data` i `load` w chartcie,
   zamknięcie sklepu a alerty, test dymny.
 - `docs/adr/observability.md`: klaster ma jedną, tymczasową NetworkPolicy (zamknięcie sklepu).
-- Komentarze celów w `infra/k8s/Makefile` i nagłówki skryptów (`generate.sh`, `open.sh`, `close.sh`, `demo-data.sh`, `rerun.sh`).
+- Komentarze celów w `infra/k8s/Makefile` i nagłówki skryptów (`generate.sh`, `open.sh`, `close.sh`, `demo-data.sh`).
 
 ## Ryzyka
 

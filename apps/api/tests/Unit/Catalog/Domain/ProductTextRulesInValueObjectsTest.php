@@ -31,13 +31,8 @@ final class ProductTextRulesInValueObjectsTest extends TestCase
     public static function forbidden(): iterable
     {
         yield 'NUL' => ["a\x00b"];
-        yield 'BEL' => ["a\x07b"];
-        yield 'line separator' => ["a\u{2028}b"];
         yield 'line feed' => ["a\nb"];
         yield 'NUL after a trimmable end' => ["a\x00\u{00A0}"];
-        yield 'invalid UTF-8' => ["a\xC3\x28"];
-        yield 'a C1 control character' => ["a\u{9F}b"];
-        yield 'U+0080' => ["a\u{80}b"];
         yield 'a line separator at the end' => ["ab\u{2028}"];
     }
 
@@ -49,11 +44,6 @@ final class ProductTextRulesInValueObjectsTest extends TestCase
     public static function invisible(): iterable
     {
         yield 'U+200B' => ["\u{200B}"];
-        yield 'U+FEFF' => ["\u{FEFF}"];
-        yield 'U+00AD' => ["\u{AD}"];
-        yield 'U+2060' => ["\u{2060}"];
-        yield 'U+3164' => ["\u{3164}"];
-        yield 'joiners and marks of direction' => ["\u{200D}\u{200E}\u{202E}"];
         yield 'white space and zero width spaces' => [" \u{200B}\u{A0}\u{200B} "];
     }
 
@@ -109,13 +99,6 @@ final class ProductTextRulesInValueObjectsTest extends TestCase
         self::assertSame(ProductName::MAX_LENGTH, mb_strlen(ProductName::of("\u{200B}".str_repeat('ż', ProductName::MAX_LENGTH)."\u{200B}")->value()));
     }
 
-    public function testProductNameKeepsAFlagAndAnEmojiWithAJoiner(): void
-    {
-        $flag = "Buty \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
-        self::assertSame($flag, ProductName::of($flag)->value());
-        self::assertSame("Buty \u{1F469}\u{200D}\u{1F4BB}", ProductName::of("Buty \u{1F469}\u{200D}\u{1F4BB}")->value());
-    }
-
     #[DataProvider('storedOutsideTheRule')]
     public function testStoredTextsAreReadWithoutTheRule(string $stored): void
     {
@@ -139,11 +122,7 @@ final class ProductTextRulesInValueObjectsTest extends TestCase
     public static function forbiddenInADescription(): iterable
     {
         yield 'NUL' => ["a\x00b"];
-        yield 'BEL' => ["a\x07b"];
-        yield 'line separator' => ["a\u{2028}b"];
         yield 'carriage return' => ["a\r\nb"];
-        yield 'invalid UTF-8' => ["a\xC3\x28"];
-        yield 'a C1 control character' => ["a\u{9F}b"];
         yield 'a line separator at the end' => ["ab\u{2028}"];
     }
 

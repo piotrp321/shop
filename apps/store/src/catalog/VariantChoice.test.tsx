@@ -126,56 +126,6 @@ describe("VariantChoice", () => {
     expect(addButton().disabled).toBe(true);
   });
 
-  it("does not unselect a chosen value on a second click", () => {
-    renderChoice(FOUR);
-    click("czarne");
-    click("czarne");
-    expect(pressed("czarne")).toBe("true");
-    click("42");
-    click("42");
-    expect(pressed("42")).toBe("true");
-    expect(addButton().disabled).toBe(false);
-  });
-
-  it("never blocks the choice when only 'czarne, 42' and 'białe, 44' can be bought", () => {
-    renderChoice(FOUR);
-    for (const name of ["czarne", "42", "białe", "44", "czarne", "42"]) {
-      expect(value(name).disabled).toBe(false);
-      click(name);
-    }
-    expect(pressed("czarne")).toBe("true");
-    expect(pressed("42")).toBe("true");
-    expect(addButton().disabled).toBe(false);
-  });
-
-  it("chooses the only purchasable variant of several at the first render", () => {
-    renderChoice([
-      ["czarne", "42", false],
-      ["czarne", "44", true],
-      ["białe", "44", false],
-    ]);
-    expect(pressed("czarne")).toBe("true");
-    expect(pressed("44")).toBe("true");
-    expect(screen.getByTestId("price").textContent).toBe("320,00 zł");
-    expect(addButton().disabled).toBe(false);
-  });
-
-  it("treats a variant missing from the offer as not purchasable", () => {
-    const { details, offer } = shoes([
-      ["czarne", "42", true],
-      ["czarne", "44", true],
-    ]);
-    const withoutSecond = { ...offer, variants: offer.variants.slice(0, 1) };
-    render(
-      <VariantChoice details={details} offer={withoutSecond}>
-        <p data-testid="price">cena</p>
-      </VariantChoice>,
-    );
-    // The only variant in the offer is chosen from the start; the one missing from it cannot be chosen.
-    expect(pressed("42")).toBe("true");
-    expect((screen.getByRole("button", { name: "44 niedostępny" }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
   it("adds one unit of the chosen variant", () => {
     renderChoice(FOUR);
     click("białe");

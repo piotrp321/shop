@@ -241,8 +241,8 @@ ProductCreated, ProductChanged → RabbitMQ (events) ─┬→ Catalog IndexProd
 - Konsument `RepriceOnTaxClassChange` (`Pricing_Infrastructure`, transport `events`, integracyjne `ProductChanged`
   z `Catalog_Application`): warianty produktu i jego klasa z Catalog `ListProductVariants([productId],
   includeDrafts: true)` przez port Pricing (także szkic, bo jego ceny też mogą istnieć). Każda cena z klasą inną niż
-  klasa produktu jest przeliczana tą samą logiką co `pricing:reconcile-tax --apply`: pętla „reprice, zapis, jedno
-  ponowienie przy konflikcie wersji” jest w `PriceReconciler`, używanym przez `ReconcileTax` i `RepriceProductPrices`
+  klasa produktu jest przeliczana pętlą „reprice, zapis, jedno
+  ponowienie przy konflikcie wersji” z `PriceReconciler`, używanym przez `RepriceProductPrices`
   (`reprice`: to samo brutto, źródło `tax_reconciliation`, zdarzenie `VariantPriceChanged`). Klasa bez stawki →
   wiadomość do `failed` z komunikatem. Drugi konflikt wersji albo zmiana klasy produktu w trakcie przeliczania
   (`TaxClassChangedWhileRepricing`) → wyjątek i ponowienie wiadomości. Powtórzone zdarzenie nic nie zmienia.
@@ -325,7 +325,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   `POST` tej ścieżki do 71 MiB, powyżej `post_max_size` (`docs/features/abuse-limits/spec.md`, D10); większe ciało to 413
   z Caddy bez nagłówków CORS, dlatego panel sprawdza rozmiar pliku przed wysłaniem według `maxBytes` z
   `GET /product-images/limits` (sekcja „Panel”). Limity PHP nie działają w kernelu testów funkcjonalnych, więc te dwie ścieżki sprawdza
-  test HTTP na działającym stosie (E2E `catalog-admin.spec.ts`).
+  test HTTP na działającym stosie (E2E `request-body-limit.spec.ts`).
 - `ImageSize::Thumbnail` (1:1, szerokości 96 i 192, WebP) na liście rozmiarów; jedyny rozmiar odpowiedzi panelu.
 - OpenAPI w `openapi-admin.json`, klient panelu wygenerowany; `openapi.json` sklepu nie zawiera endpointów panelu.
 
@@ -503,7 +503,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 - Sklep (Vitest): `revalidate` przyjmuje `product-slug-<slug>`, `loadProduct` taguje szczegóły.
 - E2E `catalog-admin.spec.ts`: `marketing` tworzy produkt ze zdjęciem i wariantem, publikuje, `admin` ustawia cenę
   i przyjęcie; strona produktu pokazuje nazwę, zdjęcie i cenę; zmiana nazwy widoczna na stronie; wycofanie → 404.
-  Drugi test sprawdza pasek zapisu (pole z fokusem nad paskiem) i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”).
+  Pasek zapisu i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”) sprawdzają `SaveBar.test.ts` i `useUnsavedChangesGuard.test.ts`.
   Na buildzie produkcyjnym: wejście na slug przed publikacją (404), po publikacji strona produktu, po wycofaniu 404.
   Upload przez API: obraz przyjęty, plik ponad `upload_max_filesize` i żądanie ponad `post_max_size` → 422 „Plik jest
   za duży.”; w panelu pliki 72 MiB i 65 MiB są odrzucone bez wysyłania z komunikatem limitu, a mniejszy przechodzi.
@@ -528,8 +528,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 - Dokumenty szkiców zostają w indeksie (tombstone): indeks rośnie o szkice, a każde zapytanie sklepu musi mieć
   filtr `published` (nowe zapytanie bez filtra pokazałoby szkice; pilnują tego testy).
 - Wyścig ustawienia ceny ze zmianą klasy: `SetVariantPrice`, który przeczytał starą klasę i zapisał cenę po
-  obsłużeniu `ProductChanged`, zostawia cenę w starej klasie do następnej zmiany produktu albo
-  `pricing:reconcile-tax --apply`.
+  obsłużeniu `ProductChanged`, zostawia cenę w starej klasie do następnej zmiany produktu.
 - Nowe pole `status` zmienia `definition_hash` indeksu: na istniejącym stosie `catalog:search-index:setup` ostrzega
   i podaje instrukcję `catalog:reindex`, kończąc się kodem 0 (jak w SEARCH); `make seed` przebudowuje indeks.
 - Po publikacji literówki w wartości wariantu nie da się poprawić w miejscu (K5): trzeba dodać nowy wariant,

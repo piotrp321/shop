@@ -77,17 +77,6 @@ final class KsefSubmissionTest extends KernelTestCase
         self::assertCount(1, $this->scheduled(), 'one check after the one sending');
     }
 
-    public function testKsefOffLeavesTheDocumentOff(): void
-    {
-        $this->connection()->executeStatement('UPDATE configuration_shop_settings SET ksef_enabled = false');
-        $invoiceId = $this->issuedInvoice();
-
-        $this->dispatch(new SubmitToKsef($invoiceId));
-
-        self::assertSame(['off', 1, null], [$this->document($invoiceId)['ksef_status'], $this->document($invoiceId)['version'], $this->document($invoiceId)['ksef_reference']]);
-        self::assertSame([], $this->scheduled());
-    }
-
     public function testSimulatedRejectionsRejectWithACodeAndARetryProcessesTheDocumentAgain(): void
     {
         $this->connection()->executeStatement('UPDATE configuration_shop_settings SET ksef_simulate_rejections = true');

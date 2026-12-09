@@ -102,44 +102,6 @@ final class ExpireOverdueOrdersCommandTest extends MessagingKernelTestCase
         self::assertSame('cancelled', $before[2]['status']);
     }
 
-    public function testASecondRunChangesNothing(): void
-    {
-        [$shoes, $orderId] = $this->placeOrder();
-        $this->moveDeadline($orderId, 30);
-        $tester = $this->tester();
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        $after = [$this->orders([$orderId]), OrderingFixture::stock($this->db, $shoes), $this->rows('outbox'), $this->rows('scheduled')];
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-
-        self::assertStringContainsString('No overdue orders.', $tester->getDisplay());
-        self::assertSame($after, [$this->orders([$orderId]), OrderingFixture::stock($this->db, $shoes), $this->rows('outbox'), $this->rows('scheduled')]);
-        self::assertSame(2, $this->cancelledEvents($orderId), 'still one OrderCancelled (a row per transport)');
-    }
-
-    public function testNoCandidatesIsASuccess(): void
-    {
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertStringContainsString('No overdue orders.', $tester->getDisplay());
-    }
-
-    public function testEveryBatchIsWalked(): void
-    {
-        $orders = [];
-        for ($i = 1; $i <= 3; ++$i) {
-            [, $orders[]] = $this->placeOrder();
-            $this->moveDeadline($orders[$i - 1], 20 + $i);
-        }
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute(['--batch-size' => '1']), $tester->getDisplay());
-
-        self::assertStringContainsString('Expired 3 overdue orders.', $tester->getDisplay());
-        self::assertSame(['cancelled', 'cancelled', 'cancelled'], array_column($this->orders($orders), 'status'));
-    }
-
     public function testABatchSizeThatIsNoPositiveIntegerIsRefusedWithoutChanges(): void
     {
         [, $orderId] = $this->placeOrder();

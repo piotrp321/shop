@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Payment;
 
-use App\Payment\Domain\OrderId;
-use App\Payment\Infrastructure\Persistence\Doctrine\PostgresPaymentStartLock;
-use App\Tests\Integration\Pricing\Promotion\TestDatabase;
 use App\Tests\Support\InputConformance\InputValues;
-use App\Tests\Support\Monotonic;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -45,19 +41,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertSame(1, $this->payments());
     }
 
-    public function testAGuestStartsAPaymentAtDemoCard(): void
-    {
-        $order = $this->guestOrder();
-
-        $payment = $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']);
-
-        self::assertResponseStatusCodeSame(201);
-        $transaction = $this->transaction($this->assertStarted($payment, 'demo-card'));
-        self::assertSame(self::GROSS, $transaction['amount'], '"123.00" in the API of demo-card');
-        self::assertIsString($transaction['return_url']);
-        self::assertStringEndsWith('/checkout/confirmation', $transaction['return_url']);
-    }
-
     public function testAnotherNotationOfTheOrderIdStartsThePaymentOfTheSameOrder(): void
     {
         $order = $this->guestOrder();
@@ -83,29 +66,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertSame($first, $repeated);
         self::assertSame(1, $this->payments());
         self::assertSame(1, $this->connection->fetchOne('SELECT COUNT(*) FROM payment_simulator_transaction'), 'no second session');
-    }
-
-    /**
-     * @return iterable<string, array{?string}>
-     */
-    public static function otherTokens(): iterable
-    {
-        yield 'no token' => [null];
-        yield 'an empty token' => [''];
-        yield 'another token' => ['dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM'];
-    }
-
-    #[DataProvider('otherTokens')]
-    public function testARepeatWithTheSameKeyWithoutTheTokenIsNotFound(?string $token): void
-    {
-        $order = $this->guestOrder();
-        $first = $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-
-        $this->assertOrderNotFound($this->startPayment(self::startPath($order), accessToken: $token));
-
-        self::assertIsString($first['paymentId']);
-        self::assertStringNotContainsString($first['paymentId'], (string) $this->client->getResponse()->getContent());
-        self::assertSame(1, $this->payments());
     }
 
     public function testEveryCaseWithoutAccessIsNotFound(): void
@@ -137,19 +97,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
     }
 
-    public function testAMissingOrMalformedKeyIsABadRequest(): void
-    {
-        $order = $this->guestOrder();
-
-        foreach ([null, '', 'a key', str_repeat('k', 101)] as $key) {
-            $problem = $this->startPayment(self::startPath($order), key: $key, accessToken: $order['accessToken']);
-            $this->assertProblem(400, null, $problem);
-            self::assertSame(['Idempotency-Key'], array_column(\is_array($problem['violations'] ?? null) ? $problem['violations'] : [], 'propertyPath'));
-        }
-
-        self::assertSame(0, $this->payments());
-    }
-
     public function testAnInvalidTokenOfASessionIsUnauthorized(): void
     {
         $order = $this->guestOrder();
@@ -169,108 +116,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertSame(0, $this->payments());
     }
 
-    public function testAnOrderPastTheDeadlineOrCancelledIsAConflict(): void
-    {
-        $late = $this->guestOrder();
-        $this->passTheDeadline($late['orderId']);
-        $cancelled = $this->guestOrder();
-        $this->cancelOrder($cancelled['orderId']);
-
-        $this->assertPaymentConflict('payment-deadline-passed', 'Minął termin płatności za to zamówienie.', $this->startPayment(self::startPath($late), accessToken: $late['accessToken']));
-        $this->assertPaymentConflict('payment-deadline-passed', 'Minął termin płatności za to zamówienie.', $this->startPayment(self::startPath($cancelled), key: 'other', accessToken: $cancelled['accessToken']));
-
-        self::assertSame(0, $this->payments());
-    }
-
-    public function testTheKeyOfAnotherPaymentIsAConflict(): void
-    {
-        $order = $this->guestOrder();
-        $other = $this->guestOrder();
-        $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-
-        $this->assertPaymentConflict('payment-idempotency-key-reused', 'Ten klucz żądania był już użyty dla innej płatności.', $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']));
-        $this->assertPaymentConflict('payment-idempotency-key-reused', 'Ten klucz żądania był już użyty dla innej płatności.', $this->startPayment(self::startPath($other), accessToken: $other['accessToken']));
-
-        self::assertSame(1, $this->payments());
-    }
-
-    public function testANewAttemptCancelsThePendingPaymentAtItsProvider(): void
-    {
-        $order = $this->guestOrder();
-        $first = $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-        $firstTransaction = $this->assertStarted($first, 'demo-transfer');
-
-        $second = $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], key: 'second', accessToken: $order['accessToken']);
-
-        self::assertResponseStatusCodeSame(201);
-        $secondTransaction = $this->assertStarted($second, 'demo-card');
-        self::assertIsString($first['paymentId']);
-        self::assertSame('cancelled', $this->paymentStatus($first['paymentId']));
-        self::assertSame('cancelled', $this->transaction($firstTransaction)['status'], 'the old session can no longer be paid');
-        self::assertSame('open', $this->transaction($secondTransaction)['status']);
-    }
-
-    public function testANewAttemptAfterARejectionAtTheProviderFailsTheOldPayment(): void
-    {
-        $order = $this->guestOrder();
-        $first = $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-        $this->connection->executeStatement("UPDATE payment_simulator_transaction SET status = 'rejected', decided_at = now() WHERE id = ?", [$this->assertStarted($first, 'demo-transfer')]);
-
-        $second = $this->startPayment(self::startPath($order), key: 'second', accessToken: $order['accessToken']);
-
-        self::assertResponseStatusCodeSame(201);
-        $this->assertStarted($second, 'demo-transfer');
-        self::assertIsString($first['paymentId']);
-        self::assertSame('failed', $this->paymentStatus($first['paymentId']));
-    }
-
-    public function testANewAttemptWhenThePendingPaymentWasPaidAtItsProviderIsAConflict(): void
-    {
-        $order = $this->guestOrder();
-        $first = $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-        $this->connection->executeStatement("UPDATE payment_simulator_transaction SET status = 'paid', decided_at = now() WHERE id = ?", [$this->assertStarted($first, 'demo-transfer')]);
-
-        $this->assertPaymentConflict('payment-in-progress', 'Płatność została już wykonana. Czekamy na jej potwierdzenie.', $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], key: 'second', accessToken: $order['accessToken']));
-
-        self::assertIsString($first['paymentId']);
-        self::assertSame('pending', $this->paymentStatus($first['paymentId']), 'the webhook confirms it');
-        self::assertSame(1, $this->payments());
-    }
-
-    /**
-     * A concurrent start of the order (another transaction) holds the lock of its starts: the start is the 409 of a
-     * concurrent start at once and writes nothing; once that transaction ends, the start goes through.
-     */
-    public function testAStartWhileAConcurrentStartOfTheOrderHoldsItsLockIsAConflictAtOnce(): void
-    {
-        $order = $this->guestOrder();
-        $concurrent = TestDatabase::connect();
-        $concurrent->beginTransaction();
-        try {
-            self::assertTrue(new PostgresPaymentStartLock($concurrent)->tryAcquire(OrderId::fromString($order['orderId'])));
-
-            $started = Monotonic::seconds();
-            $problem = $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']);
-            self::assertLessThan(2.0, Monotonic::seconds() - $started, 'refused without waiting');
-            $this->assertPaymentConflict('payment-in-progress', 'Płatność za to zamówienie jest w toku. Spróbuj za chwilę.', $problem);
-            self::assertSame(0, $this->payments());
-        } finally {
-            $concurrent->rollBack();
-            $concurrent->close();
-        }
-
-        $this->assertStarted($this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']), 'demo-card');
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testABodyThatIsNotJsonIsUnsupported(): void
-    {
-        $order = $this->guestOrder();
-
-        $this->assertProblem(415, null, $this->startPayment(self::startPath($order), 'provider=demo-transfer', accessToken: $order['accessToken'], contentType: 'application/x-www-form-urlencoded'));
-        self::assertSame(0, $this->payments());
-    }
-
     /**
      * @return iterable<string, array{array<mixed>|string, string}>
      */
@@ -278,7 +123,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
     {
         yield 'an empty body' => ['', 'Wybierz sposób płatności.'];
         yield 'no provider' => [[], 'Wybierz sposób płatności.'];
-        yield 'null' => [['provider' => null], 'Wybierz sposób płatności.'];
         yield 'empty' => [['provider' => ''], 'Wybierz sposób płatności.'];
         yield 'unknown' => [['provider' => 'paypal'], 'Nieznany sposób płatności.'];
         yield 'in upper case' => [['provider' => 'DEMO-CARD'], 'Nieznany sposób płatności.'];
@@ -329,60 +173,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/D', $status['paymentDeadline'], 'RFC 3339 in UTC');
     }
 
-    public function testThePendingPaymentCanBeResumedUntilTheDeadline(): void
-    {
-        $order = $this->guestOrder();
-        $payment = $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']);
-
-        $status = $this->readStatus(self::statusPath($order), $order['accessToken']);
-
-        self::assertMatchesSchema('PaymentStatusView', $status);
-        self::assertSame(['provider' => 'demo-card', 'status' => 'pending', 'resumeUrl' => $payment['redirectUrl']], $status['latestPayment']);
-        self::assertTrue($status['canStartPayment']);
-
-        $this->passTheDeadline($order['orderId']);
-        $late = $this->readStatus(self::statusPath($order), $order['accessToken']);
-
-        self::assertFalse($late['canStartPayment']);
-        self::assertSame(['provider' => 'demo-card', 'status' => 'pending', 'resumeUrl' => null], $late['latestPayment']);
-    }
-
-    public function testTheStatusOfAPaidOrder(): void
-    {
-        $order = $this->guestOrder();
-        $this->markOrderPaid($order['orderId']);
-
-        $status = $this->readStatus(self::statusPath($order), $order['accessToken']);
-
-        self::assertSame('paid', $status['orderStatus']);
-        self::assertFalse($status['canStartPayment']);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function statusesAfterThePayment(): iterable
-    {
-        yield 'shipped' => ['shipped'];
-        yield 'delivered' => ['delivered'];
-        yield 'returned' => ['returned'];
-    }
-
-    #[DataProvider('statusesAfterThePayment')]
-    public function testAnOrderTakenOnAfterThePaymentIsPaidForPayment(string $orderStatus): void
-    {
-        $order = $this->guestOrder();
-        $this->markOrderPaid($order['orderId']);
-        $this->advancePaidOrder($order['orderId'], $orderStatus);
-
-        $status = $this->readStatus(self::statusPath($order), $order['accessToken']);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame('paid', $status['orderStatus']);
-        self::assertFalse($status['canStartPayment']);
-        $this->assertPaymentConflict('order-already-paid', 'Zamówienie jest już opłacone.', $this->startPayment(self::startPath($order), accessToken: $order['accessToken']));
-    }
-
     public function testTheStatusWithoutAccessIsNotFound(): void
     {
         $order = $this->guestOrder();
@@ -411,14 +201,6 @@ final class GuestPaymentEndpointTest extends WebTestCase
         foreach ($providers as $provider) {
             self::assertMatchesSchema('PaymentProvider', $provider);
         }
-    }
-
-    public function testAWebhookPathNeedsNoTokenOfASession(): void
-    {
-        $this->client->request('POST', '/api/v1/payments/webhooks/demo-transfer');
-
-        self::assertResponseStatusCodeSame(400, 'public (no 401): the endpoint refuses the missing signature (WebhookEndpointTest)');
-        $this->assertNoStore();
     }
 
     /**

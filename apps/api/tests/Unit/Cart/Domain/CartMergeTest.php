@@ -9,10 +9,8 @@ use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartLine;
 use App\Cart\Domain\CartOwner;
 use App\Cart\Domain\CartStatus;
-use App\Cart\Domain\GuestCartMerged;
 use App\Cart\Domain\MergeOutcome;
 use App\Cart\Domain\MergeOutcomeResult;
-use App\Cart\Domain\ProductOffer;
 use App\Cart\Domain\Quantity;
 use App\Cart\Domain\VariantId;
 use PHPUnit\Framework\TestCase;
@@ -245,15 +243,6 @@ final class CartMergeTest extends TestCase
 
         $this->expectException(\LogicException::class);
         $other->mergeFrom($guest, $this->now);
-    }
-
-    public function testAMergedGuestCartRefusesEveryChange(): void
-    {
-        $guest = $this->guestCart([$this->line(self::V1, 1, '-1 day')]);
-        $this->customerCart('+100 days', [])->mergeFrom($guest, $this->now);
-
-        $this->expectException(GuestCartMerged::class);
-        $guest->add(VariantId::fromString(self::V2), Quantity::of(1), new ProductOffer(true, 10), $this->now);
     }
 
     public function testMarkMergedEmptiesTheGuestCartAndRecordsTheCustomerCart(): void

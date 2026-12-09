@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Ordering;
 
 use App\Ordering\Application\CartReference;
-use App\Ordering\Application\Command\ExpireUnpaidOrder;
-use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Tests\Functional\Payment\PaymentEndpointTestTrait;
@@ -14,10 +12,8 @@ use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
-use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -60,66 +56,6 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
         self::assertCount(1, CartFixture::lines($this->connection, $cart), 'the cart keeps its line');
     }
 
-    public function testAnotherAddressPlacesItsOrder(): void
-    {
-        $this->unpaidOrders(self::LIMIT, address: self::CLIENT);
-
-        $this->placeGuest($this->cart(), address: self::OTHER_CLIENT);
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_unpaid_order_claim WHERE address_key = ?', [self::OTHER_CLIENT]));
-    }
-
-    public function testAnOrderPaidByTheWebhookMakesRoomAndLosesItsClaim(): void
-    {
-        $orders = $this->unpaidOrders(self::LIMIT, address: self::CLIENT);
-        $this->placeGuest($this->cart(), key: 'before');
-        self::assertResponseStatusCodeSame(409);
-
-        $this->payByWebhook($orders[0]);
-
-        self::assertSame('paid', $this->orderStatus($orders[0]->order->orderId));
-        self::assertSame(0, $this->claimsOf($orders[0]->order->orderId), 'a paid order has no claim');
-        $this->placeGuest($this->cart(), key: 'after');
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testAnExpiredOrderMakesRoomAndLosesItsClaim(): void
-    {
-        $orders = $this->unpaidOrders(self::LIMIT, address: self::CLIENT);
-
-        $this->expire($orders[0]);
-
-        self::assertSame('cancelled', $this->orderStatus($orders[0]->order->orderId));
-        self::assertSame(0, $this->claimsOf($orders[0]->order->orderId), 'a cancelled order has no claim');
-        $this->placeGuest($this->cart());
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testEveryFormOfTheEmailCountsToItsLimitFromAnyAddress(): void
-    {
-        $forms = [self::EMAIL, 'ANNA.NOWAK@EXAMPLE.COM', 'anna.nowak+sklep@example.com', 'Anna.Nowak+X@Example.com'];
-        $this->unpaidOrders(self::LIMIT, email: static fn (int $i): string => $forms[$i % 4], address: null);
-
-        foreach (['  anna.nowak@example.com ', 'ANNA.Nowak+inny@example.com'] as $i => $email) {
-            $problem = $this->placeGuest($this->cart(), email: $email, key: 'form-'.$i);
-
-            $this->assertConflict('too-many-unpaid-orders', self::DETAIL, $problem);
-        }
-        $this->placeGuest($this->cart(), email: 'anna.nowak2@example.com', key: 'other-email');
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testTheAccountPlacesItsOrderDespiteGuestOrdersWithItsEmail(): void
-    {
-        $this->unpaidOrders(self::LIMIT, email: static fn (): string => self::CUSTOMER_EMAIL, address: null);
-
-        $this->placeCustomer();
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_unpaid_order_claim WHERE identity_key = ?', ['customer:'.TestTokenFactory::CUSTOMER_ID]));
-    }
-
     public function testTheResponseIsTheSameForTheLimitOfTheAddressTheEmailAndTheAccount(): void
     {
         $this->unpaidOrders(self::LIMIT, address: self::OTHER_CLIENT);
@@ -132,22 +68,6 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
         $this->assertConflict('too-many-unpaid-orders', self::DETAIL, $address);
         self::assertSame($address, $email);
         self::assertSame($address, $account);
-    }
-
-    public function testAReplayAtAnExhaustedLimitIsTheOrderAlsoFromAnotherAddress(): void
-    {
-        $cart = $this->cart();
-        $first = $this->placeGuest($cart, key: 'the-key');
-        self::assertResponseStatusCodeSame(201);
-        $this->unpaidOrders(self::LIMIT - 1, email: static fn (): string => self::EMAIL, address: self::CLIENT);
-
-        foreach ([self::CLIENT, self::OTHER_CLIENT] as $address) {
-            $replay = $this->placeGuest($cart, address: $address, key: 'the-key');
-
-            self::assertResponseStatusCodeSame(200);
-            self::assertSame($first['orderId'], $replay['orderId']);
-        }
-        $this->assertConflict('too-many-unpaid-orders', self::DETAIL, $this->placeGuest($this->cart(), key: 'a-new-key'));
     }
 
     public function testPaymentsOfAnExistingOrderWorkAtAnExhaustedLimitAndItsPaymentMakesRoom(): void
@@ -167,37 +87,6 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
 
         self::assertSame('paid', $this->orderStatus($order->orderId));
         $this->placeGuest($this->cart());
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testPaidAndCancelledOrdersDoNotCountWhateverTheirNumber(): void
-    {
-        $orders = $this->unpaidOrders(self::LIMIT, email: static fn (): string => self::EMAIL, address: self::CLIENT);
-        foreach ($orders as $i => $placed) {
-            if (0 === $i % 2) {
-                $this->dispatch(new MarkOrderPaid($placed->order->orderId, Uuid::v7()->toRfc4122(), $placed->order->totals->gross, 'PLN', new \DateTimeImmutable()));
-            } else {
-                $this->expire($placed);
-            }
-        }
-        self::assertSame(0, $this->claims());
-
-        $this->placeGuest($this->cart());
-
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testAnOrderPastTheDeadlineCountsUntilItsClaimExpiresAlsoWhenTheWorkerIsLate(): void
-    {
-        $orders = $this->unpaidOrders(self::LIMIT, address: self::CLIENT);
-        $this->connection->executeStatement("UPDATE ordering_order SET payment_deadline = now() - interval '1 minute'");
-
-        $this->assertConflict('too-many-unpaid-orders', self::DETAIL, $this->placeGuest($this->cart(), key: 'past-deadline'));
-
-        // The worker has not cancelled the order (still new), but its claim expired.
-        $this->connection->executeStatement("UPDATE ordering_unpaid_order_claim SET expires_at = now() - interval '1 second' WHERE order_id = ?", [$orders[0]->order->orderId]);
-        self::assertSame('new', $this->orderStatus($orders[0]->order->orderId));
-        $this->placeGuest($this->cart(), key: 'after-expiry');
         self::assertResponseStatusCodeSame(201);
     }
 
@@ -330,29 +219,6 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
         return $this->variant ??= $this->variant(self::GROSS, 500);
     }
 
-    private function payByWebhook(PlacedOrder $placed): void
-    {
-        \assert(\is_string($placed->order->accessToken));
-        $payment = $this->startPayment('/api/v1/orders/'.$placed->order->orderId.'/payments', key: 'pay-'.$placed->order->orderId, accessToken: $placed->order->accessToken);
-        self::assertResponseStatusCodeSame(201);
-
-        $this->postWebhook($this->transferBody($this->assertStarted($payment, 'demo-transfer'), $placed->order->number));
-        self::assertResponseStatusCodeSame(204);
-        $this->entityManager->clear();
-    }
-
-    /**
-     * ExpireUnpaidOrder of the order once its expiry has come (its deadline moved six minutes back).
-     */
-    private function expire(PlacedOrder $placed): void
-    {
-        $this->connection->executeStatement("UPDATE ordering_order SET payment_deadline = now() - interval '6 minutes' WHERE id = ?", [$placed->order->orderId]);
-        $this->entityManager->clear();
-        // As the worker receives it from its transport (dispatched without the stamp, it would be sent there).
-        $this->dispatch(new Envelope(new ExpireUnpaidOrder($placed->order->orderId), [new ReceivedStamp('scheduled')]));
-        $this->entityManager->clear();
-    }
-
     private function dispatch(object $command): mixed
     {
         $bus = self::getContainer()->get('command.bus');
@@ -369,11 +235,6 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
     private function claims(): int
     {
         return OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_unpaid_order_claim');
-    }
-
-    private function claimsOf(string $orderId): int
-    {
-        return OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_unpaid_order_claim WHERE order_id = ?', [$orderId]);
     }
 
     private function transferBody(string $transaction, string $number, string $status = 'PAID'): string

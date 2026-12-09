@@ -25,8 +25,6 @@
     "alerts",
     "cartPurge",
     "sitemapGenerate",
-    "rateLimitCheck",
-    "queueCheck",
     "orderExpiry",
     "storage",
     "reindex",
@@ -91,8 +89,7 @@
             "api",
             "store",
             "admin",
-            "elasticsearch",
-            "profiler"
+            "elasticsearch"
           ],
           "properties": {
             "api": {
@@ -151,9 +148,6 @@
                 "pattern": "^sha256:[0-9a-f]{64}$"
               },
               "elasticsearch": {
-                "pattern": "^sha256:[0-9a-f]{64}$"
-              },
-              "profiler": {
                 "pattern": "^sha256:[0-9a-f]{64}$"
               }
             }
@@ -433,8 +427,7 @@
       "type": "object",
       "required": [
         "backoffLimit",
-        "activeDeadlineSeconds",
-        "backfillActiveDeadlineSeconds"
+        "activeDeadlineSeconds"
       ],
       "properties": {
         "backoffLimit": {
@@ -444,11 +437,6 @@
         "activeDeadlineSeconds": {
           "type": "integer",
           "minimum": 60
-        },
-        "backfillActiveDeadlineSeconds": {
-          "type": "integer",
-          "minimum": 60,
-          "description": "The deadline of the job backfill (app:backfill), which runs longer than the other jobs of a version."
         }
       }
     },
@@ -576,35 +564,6 @@
       }
     },
     "sitemapGenerate": {
-      "type": "object",
-      "required": [
-        "schedule",
-        "timeZone"
-      ],
-      "properties": {
-        "schedule": {
-          "type": "string",
-          "minLength": 1
-        },
-        "timeZone": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "rateLimitCheck": {
-      "type": "object",
-      "required": [
-        "schedule"
-      ],
-      "properties": {
-        "schedule": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "queueCheck": {
       "type": "object",
       "required": [
         "schedule",
@@ -750,7 +709,6 @@
         "imgproxy",
         "varnish",
         "job",
-        "check",
         "init",
         "demoData",
         "k6"
@@ -814,9 +772,6 @@
           "$ref": "#/definitions/resources"
         },
         "job": {
-          "$ref": "#/definitions/resources"
-        },
-        "check": {
           "$ref": "#/definitions/resources"
         },
         "init": {
@@ -1049,7 +1004,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 12,
-              "description": "The replicas of the Deployment worker-indexing when it is created and after every Job of make reindex (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+              "description": "The replicas of the Deployment worker-indexing when it is created and after every Job of make reindex (the batches of the rebuild of the search index)."
             },
             "rebuildReplicas": {
               "type": "integer",
@@ -1061,7 +1016,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 12,
-              "description": "The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas): what the budget of the node fits."
+              "description": "The most replicas of worker-indexing: what the budget of the node fits."
             }
           }
         }

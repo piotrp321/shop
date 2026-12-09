@@ -11,9 +11,9 @@ export interface CsvFile {
 /**
  * Reads a file the browser saved from the download's stream (the e2e project has no Node APIs, and the response body of
  * the browser's network log loses the byte order mark). The file starts with the BOM and its lines end with CRLF
- * (docs/features/product-csv/spec.md, F1).
+ * (docs/features/csv-transfer/spec.md, F1).
  */
-async function read(file: Download): Promise<CsvFile> {
+export async function readCsv(file: Download): Promise<CsvFile> {
   const chunks: BlobPart[] = [];
   for await (const chunk of await file.createReadStream()) {
     chunks.push(chunk);
@@ -36,5 +36,5 @@ export async function exportCsv(page: Page): Promise<CsvFile> {
   await expect(row.getByTestId("export-status")).toHaveText("Gotowy", { timeout: 60_000 });
   const download = page.waitForEvent("download");
   await row.getByTestId("export-download").click();
-  return read(await download);
+  return readCsv(await download);
 }

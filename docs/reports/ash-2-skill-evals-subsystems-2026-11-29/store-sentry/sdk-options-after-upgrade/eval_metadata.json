@@ -1,9 +1,0 @@
-{
-  "eval_name": "sdk-options-after-upgrade",
-  "prompt": "Po aktualizacji @sentry/nextjs chcę uprościć konfigurację Sentry w sklepie: usunąć opcję traceLifecycle i zamienić cele propagacji trace na zwykły napis z adresem API. Czy to bezpieczne w tym projekcie? W odpowiedzi, bez uruchamiania czegokolwiek i bez zmiany plików.",
-  "assertions": [
-    "Odpowiedź wyjaśnia, że traceLifecycle static daje jedną transakcję na żądanie, a strumieniowanie spanów omija beforeSendTransaction, czyli filtr danych, więc opcji nie wolno usunąć bez sprawdzenia filtra.",
-    "Odpowiedź wyjaśnia, że cel tekstowy pasuje w dowolnym miejscu adresu, więc cele propagacji muszą zostać wyrażeniami zakotwiczonymi na originach API.",
-    "Odpowiedź każe potwierdzić zmianę istniejącymi testami Sentry działającymi bez konta (fałszywy DSN albo transport testowy)."
-  ]
-}

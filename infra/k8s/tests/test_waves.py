@@ -7,7 +7,7 @@ EXPECTED_WAVES = {
     "garage-init": 0, "migrate": 0, "keycloak-config": 0,
     "api": 1, "api-profiler": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-payments": 1, "worker-scheduled": 1, "worker-jobs": 1, "worker-indexing": 1,
     "store": 1, "store-checkout": 1, "admin": 1, "imgproxy": 1, "varnish": 1,
-    "initialize": 2, "purge-caches": 3, "backfill": 3,
+    "initialize": 2, "purge-caches": 3,
 }
 
 # What each workload waits for in an initContainer (the table of the waves in the specification).
@@ -27,7 +27,6 @@ EXPECTED_WAITS = {
     "imgproxy": {"garage-init"},
     "initialize": {"api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "varnish", "store"},
     "purge-caches": {"api", "varnish", "store"},
-    "backfill": {"api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing"},
 }
 
 
@@ -35,7 +34,9 @@ class WavesTest(unittest.TestCase):
     def test_expected_waves(self):
         for case in ("prod", "ci"):
             waves = {logical(d): wave(d) for d in of_kind(case, *WORKLOADS) if d["kind"] != "CronJob"}
-            self.assertEqual(EXPECTED_WAVES, waves, case)
+            # api-profiler is rendered only with the digest of the profiler (a deployment with profiler=true; prod of the tests).
+            expected = {k: v for k, v in EXPECTED_WAVES.items() if k != "api-profiler" or case == "prod"}
+            self.assertEqual(expected, waves, case)
 
     def test_configuration_comes_first(self):
         for kind in ("ConfigMap", "Middleware", "Secret"):

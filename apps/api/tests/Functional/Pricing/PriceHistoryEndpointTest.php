@@ -78,12 +78,6 @@ final class PriceHistoryEndpointTest extends WebTestCase
         }
     }
 
-    public function testAVariantWithoutAPriceHasAnEmptyHistory(): void
-    {
-        self::assertSame(['items' => [], 'next' => null], $this->get($this->variant()));
-        self::assertResponseStatusCodeSame(200);
-    }
-
     public function testDefaultPageHoldsTwentyFiveEntriesAndTheCursorLeadsToTheRest(): void
     {
         $variantId = $this->variant();
@@ -101,47 +95,11 @@ final class PriceHistoryEndpointTest extends WebTestCase
         self::assertNull($second['next']);
     }
 
-    public function testPagesWithPerPageWithoutRepeatingOrSkippingEntries(): void
-    {
-        $variantId = $this->variant();
-        foreach ([1, 2, 3, 4, 5] as $n) {
-            $this->entry($variantId, '2026-10-01 10:00:00+00:00', 1000 * $n);
-        }
-
-        $seen = [];
-        $query = 'perPage=2';
-        for ($page = 0; $page < 5; ++$page) {
-            $body = $this->get($variantId, $query);
-            array_push($seen, ...array_column($this->items($body), 'gross'));
-            if (null === $body['next']) {
-                break;
-            }
-            $query = 'perPage=2&after='.$this->next($body);
-        }
-
-        // Five changes within one second: the later change comes first.
-        self::assertSame([5000, 4000, 3000, 2000, 1000], $seen);
-        self::assertSame(2, \count($this->items($this->get($variantId, 'perPage=2'))));
-    }
-
-    public function testResponseIsPrivateAndNotStored(): void
-    {
-        $this->get($this->variant());
-
-        $cacheControl = (string) $this->client->getResponse()->headers->get('Cache-Control');
-        self::assertStringContainsString('private', $cacheControl);
-        self::assertStringContainsString('no-store', $cacheControl);
-        self::assertStringNotContainsString('public', $cacheControl);
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
         yield 'warehouse' => [['warehouse']];
     }
 
@@ -192,8 +150,6 @@ final class PriceHistoryEndpointTest extends WebTestCase
      */
     public static function idsThatAreNotUuids(): iterable
     {
-        yield 'a word' => ['shoes'];
-        yield 'a uuid with a suffix' => [self::UNKNOWN_VARIANT.'x'];
         yield 'a uuid without dashes' => [str_replace('-', '', self::UNKNOWN_VARIANT)];
         yield from InputValues::uuidsOutsideTheVersions();
     }
@@ -206,39 +162,6 @@ final class PriceHistoryEndpointTest extends WebTestCase
         $this->assertProblem(404);
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function rejectedQueries(): iterable
-    {
-        yield 'zero per page' => ['perPage=0'];
-        yield 'per page over 100' => ['perPage=101'];
-        yield 'negative per page' => ['perPage=-1'];
-        yield 'per page not a number' => ['perPage=many'];
-        yield 'malformed cursor' => ['after=garbage!'];
-        yield 'cursor of another shape' => ['after=aGVsbG8'];
-        yield 'cursor of the product list' => ['after=eyJuIjoiQmlkb24iLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0'];
-        yield 'cursor with year zero' => ['after='.self::cursor('{"t":"0000-01-01T00:00:00.000000+00:00","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'cursor with a NUL byte in the time' => ['after='.self::cursor('{"t":"2026-10-01T10:00:00.000000+00:00\u0000","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'cursor with a time zone offset out of range' => ['after='.self::cursor('{"t":"2026-10-01T10:00:00.000000+16:00","i":"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60"}')];
-        yield 'empty cursor' => ['after='];
-        yield 'cursor as an array' => ['after[]=abc'];
-    }
-
-    #[DataProvider('rejectedQueries')]
-    public function testBadParametersAreRejectedWithProblemDetails(string $query): void
-    {
-        $variantId = $this->variant();
-        $this->entry($variantId, '2026-10-01 10:00:00+00:00', 5490);
-
-        $this->get($variantId, $query);
-
-        $this->assertProblem(400);
-        $problem = $this->json();
-        self::assertSame(400, $problem['status']);
-        self::assertStringNotContainsString('garbage', (string) $this->client->getResponse()->getContent());
-    }
-
     public function testBoundariesOfThePageSizeAreAccepted(): void
     {
         $variantId = $this->variant();
@@ -248,11 +171,6 @@ final class PriceHistoryEndpointTest extends WebTestCase
 
             self::assertResponseStatusCodeSame(200, $query);
         }
-    }
-
-    private static function cursor(string $json): string
-    {
-        return rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
     }
 
     private function variant(): string

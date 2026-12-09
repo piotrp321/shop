@@ -1,6 +1,6 @@
 #!/bin/sh
-# The diagnostic API of the cluster (templates/api-profiler.yaml): make -C infra/k8s profiler ON=1|0 KUBE_DIR=<directory> starts its
-# one replica and waits until it is ready, or stops it; make -C infra/k8s profiler-forward KUBE_DIR=<directory> [PROFILER_PORT=8098]
+# The diagnostic API of the cluster (templates/api-profiler.yaml): make -C infra/k8s profiler ON=1|0 starts its
+# one replica and waits until it is ready, or stops it; make -C infra/k8s profiler-forward [PROFILER_PORT=8098]
 # forwards 127.0.0.1:<port> of this computer to it until Ctrl-C. Then, in a browser or with curl on this computer:
 #   http://127.0.0.1:<port>/<path>?_profile=1        the request is profiled; its token is the header X-Debug-Token
 #   http://127.0.0.1:<port>/_profiler/                 the Symfony Profiler (Doctrine, events, security, serializer, cache)
@@ -16,7 +16,7 @@
 # CLEAN=1 with ON=1 or ON=0 deletes them all (ON=1 CLEAN=1 also empties a volume left by a stopped pod). The API, /_profiler and
 # SPX answer only the pod itself (DIAGNOSTIC_FROM; /health answers the probes), where the forward arrives.
 #
-# Environment: KUBE_DIR (required), PROFILER_CLEAN (1: delete every profile; make: CLEAN=1), KUBE_NETWORK (the Docker network of kubectl, default host; the forward runs on a Docker
+# Environment: KUBECONFIG (default ~/.kube/config), PROFILER_CLEAN (1: delete every profile; make: CLEAN=1), KUBE_NETWORK (the Docker network of kubectl, default host; the forward runs on a Docker
 # network of its own then, so that its port can be published to 127.0.0.1 only), KUBE_NAMESPACE (shop), PROFILER_PORT (8098), PROFILER_TIMEOUT (300 s).
 # Exit codes: 0 done; 1 failure (the cluster cannot be read, the pod did not become ready, the forward ended with an error);
 # 2 wrong arguments.
@@ -27,12 +27,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/tools.sh"
 
 action="${1:-}"
-if [ -z "${KUBE_DIR:-}" ]; then
-  echo "profiler: set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" >&2
-  exit 2
-fi
-[ -f "$KUBE_DIR/config" ] || { echo "profiler: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
+require_kubeconfig profiler
 namespace="${KUBE_NAMESPACE:-shop}"
 port="${PROFILER_PORT:-8098}"
 timeout="${PROFILER_TIMEOUT:-300}"
@@ -82,7 +77,7 @@ case "$action" in
     echo "profiler: http://127.0.0.1:$port/_profiler/ and http://127.0.0.1:$port/?SPX_KEY=profiler&SPX_UI_URI=/ until Ctrl-C"
     # kubectl listens on every address of its container, on a network of its own: only the published port of 127.0.0.1 reaches it.
     docker run --rm -i --name "$forward_name" -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$forward_network" -p "127.0.0.1:$port:$port" \
-      -v "$KUBE_DIR:/kube:ro" -e KUBECONFIG=/kube/config "$KUBECTL_IMAGE" \
+      -v "$KUBECONFIG:/kube/config:ro" -e KUBECONFIG=/kube/config "$KUBECTL_IMAGE" \
       -n "$namespace" port-forward --address 0.0.0.0 deployment/api-profiler "$port:80"
     ;;
   *)

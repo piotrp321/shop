@@ -42,7 +42,7 @@ final readonly class GetProductExportRecordsHandler
 
         $products = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes
+            'SELECT id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, version
              FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))',
             ['ids' => $idList],
         ) as $row) {
@@ -86,7 +86,7 @@ final readonly class GetProductExportRecordsHandler
             \assert(null === $code || \is_string($code));
             $records[] = new ProductExportRecord(
                 $id,
-                // A product the backfill has not reached yet has the code of its id (CSV-TRANSFER, K3).
+                // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
                 $code ?? ProductCode::ofId(ProductId::fromString($id))->value(),
                 self::string($product['slug']),
                 self::string($product['name']),
@@ -100,6 +100,7 @@ final readonly class GetProductExportRecordsHandler
                 array_map(static fn (array $parameter): ProductParameterView => new ProductParameterView($parameter['name'], $parameter['value']), ProductJsonColumns::parameters($product['parameters'])),
                 ProductJsonColumns::strings($product['variant_axes']),
                 $variants[$id] ?? [],
+                \is_int($product['version']) ? $product['version'] : (int) self::string($product['version']),
             );
         }
 

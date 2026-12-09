@@ -3,18 +3,16 @@
 #
 #   DEPLOY_KEY=<private SSH key> deploy-ref.sh <commit sha> <remote url> <images values file>
 #
-# Two branches move in ONE atomic push, so either both move or neither does:
-#   deploy         fast-forward to the commit of main (the approved code);
-#   deploy-images  a new snapshot commit on top: the tree of the commit plus the images values file
-#                  (infra/k8s/environments/prod/values-images.yaml: the revision and the digests of the images built for it),
-#                  with the parents <the previous deploy-images, if any> and <the commit>. Argo CD tracks this branch, so
-#                  one revision carries the chart and the images that were tested together. Nothing is merged or forced.
+# The branch deploy-images (Argo CD tracks it) gets a new snapshot commit on top: the tree of the commit plus the images values
+# file (infra/k8s/environments/prod/values-images.yaml: the revision and the digests of the images built for it), with the
+# parents <the previous deploy-images, if any> and <the commit>. One revision carries the chart and the images, the message
+# names the source commit, and a rollback is a later snapshot of an older commit (a re-run of its deployment). Nothing is
+# merged or forced.
 # The values file must be exactly what infra/k8s/scripts/images-values.sh writes for the commit and the digests it
 # contains; anything else is an error before anything is pushed. A re-run of the same commit with the same file adds
 # no snapshot (the existing one is used).
 #
-# The push never forces: git rejects what is not a fast-forward ("fetch first" or "non-fast-forward") and with --atomic
-# that rejects both branches. Without DEPLOY_KEY (the key is not set up yet) it only prints a warning and exits 0.
+# The push never forces: git rejects what is not a fast-forward ("fetch first"). Without DEPLOY_KEY (the key is not set up yet) it only prints a warning and exits 0.
 # DEPLOY_KNOWN_HOSTS is a known_hosts file to check the host key against (SSH remotes); the default is the known_hosts of
 # the user. The key is written to a private temporary file, removed on every exit, and never printed. DEPLOY_SNAPSHOT_FILE,
 # when set, receives the SHA of the deploy-images snapshot. Run it from a clone with the full history.
@@ -56,7 +54,7 @@ DIGEST_API="$(digest_of api)" DIGEST_STORE="$(digest_of store)" DIGEST_ADMIN="$(
 cmp -s "$values" "$work/expected.yaml" || fail "the values file '$values' is not what images-values.sh writes for $sha and its digests"
 
 if [ -z "${DEPLOY_KEY:-}" ]; then
-    echo "::warning::deploy-ref: the secret DEPLOY_KEY is not set, so deploy and deploy-images were not moved to $sha (set up the deploy key first)"
+    echo "::warning::deploy-ref: the secret DEPLOY_KEY is not set, so deploy-images was not moved to $sha (set up the deploy key first)"
     exit 0
 fi
 
@@ -93,6 +91,8 @@ image.api: $(digest_of api)
 image.store: $(digest_of store)
 image.admin: $(digest_of admin)
 image.elasticsearch: $(digest_of elasticsearch)"
+    [ -z "$(digest_of profiler)" ] || message="$message
+image.profiler: $(digest_of profiler)"
     parents="-p $sha"
     [ -z "$previous" ] || parents="-p $previous -p $sha"
     # No identity is configured on a CI runner: the snapshot is committed by the workflow itself.
@@ -103,10 +103,10 @@ image.elasticsearch: $(digest_of elasticsearch)"
         git commit-tree "$tree" $parents -m "$message")" || fail "cannot create the snapshot commit" 1
 fi
 
-# No --force and no leading +: git rejects what is not a fast-forward, and --atomic then moves neither branch.
-if git push --atomic "$remote" "$sha:refs/heads/deploy" "$snapshot:refs/heads/deploy-images"; then
-    echo "deploy-ref: deploy is at $sha, deploy-images is at $snapshot"
+# No --force and no leading +: git rejects what is not a fast-forward.
+if git push "$remote" "$snapshot:refs/heads/deploy-images"; then
+    echo "deploy-ref: deploy-images is at $snapshot (source $sha)"
     [ -z "${DEPLOY_SNAPSHOT_FILE:-}" ] || printf '%s\n' "$snapshot" > "$DEPLOY_SNAPSHOT_FILE"
 else
-    fail "could not move deploy to $sha and deploy-images to $snapshot (a commit that is behind or diverged is rejected, never forced; neither branch moved)" 1
+    fail "could not move deploy-images to $snapshot (a branch that moved meanwhile is rejected, never forced)" 1
 fi

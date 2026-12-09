@@ -16,11 +16,10 @@ use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * The export of the stock list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per variant with the sums of
- * the warehouses, the products from a snapshot of Catalog's index in the order of the id (E5), or with the `level` filter
- * from the stock records by product id ({@see ExportStock}); the stocks are read from the database with the page. The stock
- * columns are empty when the variant has no stock record, the SKU when the variant has none. The sort of the list is
- * accepted and has no effect.
+ * The export of the stock list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per SKU and warehouse in the
+ * format of the import of stock (I8), every warehouse with its units (0 without a row), the products from a snapshot of Catalog's index in the order of the id (E5), or with the `level` filter
+ * from the stock records by product id ({@see ExportStock}); the stocks are read from the database with the page. A
+ * variant without a SKU has no row, as the import could not name it. The sort of the list is accepted and has no effect.
  *
  * @implements ExportSource<StockExportQuery>
  */
@@ -57,7 +56,7 @@ final class StockExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['sku', 'produkt', 'wariant', 'stan_fizyczny', 'zarezerwowane', 'dostepne', 'id_wariantu'];
+        return ['sku', 'produkt', 'wariant', 'magazyn', 'stan_fizyczny', 'id_wariantu'];
     }
 
     public function filtersClass(): string
@@ -94,8 +93,13 @@ final class StockExportSource implements ExportSource
         $rows = [];
         foreach ($page->items as $product) {
             foreach ($product->variants as $variant) {
-                $stock = $variant->stock;
-                $rows[] = [$variant->sku, $product->name, $variant->label, $stock?->physical, $stock?->reserved, $stock?->available, $variant->variantId];
+                if ('' === $variant->sku) {
+                    continue;
+                }
+                foreach ($page->warehouses as $warehouse) {
+                    $units = $page->units[$variant->variantId][$warehouse->id] ?? 0;
+                    $rows[] = [$variant->sku, $product->name, $variant->label, $warehouse->code, $units, $variant->variantId];
+                }
             }
         }
 

@@ -1,82 +1,53 @@
-# Deployment (docs/features/deploy/spec.md, "Wdrożenie nowej wersji" and D4). A version reaches the server only on a
-# request of the user or of the night mode (docs/features/night-mode/spec.md): `gh workflow run deploy.yml --ref main`.
-# Nothing deploys on a push.
+# Deployment (docs/features/deploy/spec.md). Every push to main deploys it: main admits only a PR with green full CI
+# (`checks` and `e2e`, ruleset of main), so what reaches main is what was tested. A run by hand
+# (`gh workflow run deploy.yml --ref main [-f profiler=true]`) deploys main again, optionally with the diagnostic image.
 #
-#   workflow_dispatch   on main (refs/heads/main): images -> smoke -> deploy, with k8s-check next to images and smoke.
-#     on main           Builds the four production images and pushes them to GitHub Container Registry tagged with the
-#                       commit SHA and writes the images values file (the revision and the four digests,
-#                       infra/k8s/scripts/images-values.sh) once. The smoke test installs the chart with that very file, so
-#                       the cluster pulls the images from the registry by digest. k8s-check runs `make -C infra/k8s check`
-#                       on the commit: CI runs it only for a change under infra/k8s/** or .github/workflows/** or of
-#                       infra/docker-compose.yml, so a change elsewhere that the chart must mirror (Keycloak realms) is
-#                       caught here. Only after both pass, and after the render of prod with that file is checked,
-#                       does one atomic push move the branch `deploy` to the commit by fast-forward and add a
-#                       snapshot commit (the commit plus the file) to the branch `deploy-images`, which Argo CD
-#                       tracks (.github/scripts/deploy-ref.sh, deploy key from the secret DEPLOY_KEY of the
-#                       environment production; without the secret it ends with a warning, not an error).
-#   workflow_dispatch   on any other branch: smoke only, on that branch; the images are built from the GitHub Actions
-#                       cache, nothing is pushed and `deploy` does not move. GitHub offers it only once this file is on the
-#                       default branch (main), so a change of this file is rehearsed with it once it is on main.
-# Nothing starts on a pull request (into develop, epic/* or main): the smoke test is a gate of a deployment, and a
-# change of the images or the chart is checked by `quick`, the promotion candidate and, before every deployment, here.
+#   images   builds the four production images (and the image profiler only with the input profiler), pushes them to
+#            GitHub Container Registry tagged with the commit SHA and writes the images values file (the revision and the
+#            digests, infra/k8s/scripts/images-values.sh).
+#   deploy   checks the render of prod with that file, adds a snapshot commit (the commit plus the file) to the branch
+#            `deploy-images`, which Argo CD tracks (.github/scripts/deploy-ref.sh, deploy key from the secret DEPLOY_KEY of
+#            the environment production), and waits until the API of the domain reports the new revision on /health and
+#            the store answers. A closed shop (make -C infra/k8s close) answers 502, so the wait then fails.
+#            A run with the input profiler for a revision that is already deployed passes the wait at once: api-profiler is
+#            confirmed by make -C infra/k8s profiler ON=1, which waits until its pod is ready.
 #
-# Source maps (docs/features/sentry/spec.md, P3, D10): the builds of the store and the admin in the job `images` upload
-# their source maps to Sentry, matched by debug ID, when the secret SENTRY_AUTH_TOKEN exists, and the maps never stay in the
-# image. The token is passed only as a build secret (the `secrets:` input of those two builds, read by the Dockerfile from a
-# secret mount); everywhere else the workflow compares it with the empty string and nothing more. The flag SENTRY_UPLOAD
-# is a build argument, so it is part of the cache key: a layer built without an upload (the smoke test, which builds without
-# the secret and the flag, also on a rehearsal) is never reused for one. The organisation and the projects are the
-# repository variables SENTRY_ORG, SENTRY_PROJECT_STORE and SENTRY_PROJECT_ADMIN. Without the secret the upload is skipped
-# and the summary says so; with it, a failing upload fails the build of the image and nothing is deployed.
+# Source maps (docs/features/sentry/spec.md, D10): the builds of the store and the admin upload their source maps to Sentry
+# when the secret SENTRY_AUTH_TOKEN of the environment `sentry` exists; the token is passed only as a build secret.
+# A secret of Actions other than GITHUB_TOKEN is used only in a job whose environment admits main only (tests/test_deploy_workflow.py).
 #
-# env.DEPLOY ("true" for a dispatch on main) is the one switch of everything above; the jobs `images` and `deploy` repeat
-# the same expression because the env context is not available in a job's `if`.
-#
-# The job `deploy` runs in the environment `production`, which admits main only and needs no approval (the night mode
-# deploys without the user; docs/adr/agent-security.md). A secret of Actions other than GITHUB_TOKEN is used only in a job whose environment admits main only:
-# `production` in `deploy` (DEPLOY_KEY) and `sentry` in `images` (SENTRY_AUTH_TOKEN; no approval); tests/test_deploy_workflow.py.
-#
-# Runs for main are never cancelled: one runs, at most one waits, and a waiting one is replaced by the newer request, which
-# runs on the then latest commit, so the latest commit is deployed. A run for any other ref is superseded by the next one
-# for the same ref.
+# Deployments never run in parallel and are never cancelled: one runs, at most one waits, and a newer one replaces the
+# waiting one, so the latest commit of main is deployed. A rollback is a revert on main (or a re-run of an older run).
 name: Deploy
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      profiler:
+        description: Build the diagnostic image profiler and deploy api-profiler (until the next deployment without it)
+        type: boolean
+        default: false
 
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: deploy
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-# Every run: step gets `bash --noprofile --norc -eo pipefail {0}`. Without `shell:` GitHub uses `bash -e {0}`, where the
-# status of `make smoke | tee log` is that of `tee`, so a red smoke test would give a green job and deploy would run.
 defaults:
   run:
     shell: bash
 
 env:
-  # A deployment: a dispatch on main (the string "true" or "false"). Pushing images, the images values file and `deploy` hang
-  # on it, nothing else; see the header.
-  DEPLOY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
-  # The images of the chart (image.registry); k3s pulls them without credentials once the packages are public.
   IMAGE_PREFIX: ghcr.io/piotrp321/shop
-  # The registry name the smoke test expects for the cluster of COMPOSE_PROJECT_NAME (infra/k8s/scripts/smoke.sh:
-  # shop-smoke-sm-<project>); it fails with "image ... is missing" if the two ever differ.
-  COMPOSE_PROJECT_NAME: deploy
-  SMOKE_REGISTRY: shop-smoke-sm-deploy
 
 jobs:
-  # Builds and pushes the five production images with the tag <commit sha>, always: an image already in the registry under
-  # that tag is never taken over, because any run of this repository with `packages: write` can push a tag (a re-run of the
-  # same commit rebuilds from the cache and moves the tag). Only the digests returned by the builds of this job go on.
   images:
-    needs: ci-verified
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    # The environment `sentry`: no approval, branch policy "main only". SENTRY_AUTH_TOKEN is its secret, so a workflow on any
-    # other branch cannot read it; the job runs only for a dispatch on main (infra/k8s/README.md).
+    if: github.ref == 'refs/heads/main'
+    # The environment `sentry`: no approval, branch policy "main only"; SENTRY_AUTH_TOKEN is its secret.
     environment: sentry
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -84,14 +55,7 @@ jobs:
       contents: read
       packages: write
     outputs:
-      api: ${{ steps.digests.outputs.api }}
-      store: ${{ steps.digests.outputs.store }}
-      admin: ${{ steps.digests.outputs.admin }}
-      elasticsearch: ${{ steps.digests.outputs.elasticsearch }}
-      profiler: ${{ steps.digests.outputs.profiler }}
-      # The images values file, generated here once; the jobs that need it write these bytes and check the checksum.
       values: ${{ steps.values.outputs.values }}
-      values_sha256: ${{ steps.values.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,10 +152,11 @@ jobs:
           cache-from: type=gha,scope=deploy-elasticsearch
           cache-to: type=gha,mode=max,scope=deploy-elasticsearch
 
-      # The diagnostic image of the API (target profiler of apps/api): the same code as api with the Symfony Profiler and
-      # SPX, for the Deployment api-profiler, which has no replicas unless switched on (infra/k8s/CLAUDE.md).
+      # The diagnostic image of the API (target profiler of apps/api), only on request: api-profiler is rendered only with
+      # its digest, and the next deployment without it removes it (infra/k8s/charts/shop/templates/api-profiler.yaml).
       - name: Build and push profiler
         id: build-profiler
+        if: inputs.profiler
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/api
@@ -202,318 +167,79 @@ jobs:
           cache-from: type=gha,scope=deploy-profiler
           cache-to: type=gha,mode=max,scope=deploy-profiler
 
-      # The digests of the five images, for the job outputs and the summary. Argo CD deploys by digest.
-      - name: Digests of the images
-        id: digests
-        env:
-          BUILT_API: ${{ steps.build-api.outputs.digest }}
-          BUILT_STORE: ${{ steps.build-store.outputs.digest }}
-          BUILT_ADMIN: ${{ steps.build-admin.outputs.digest }}
-          BUILT_ELASTICSEARCH: ${{ steps.build-elasticsearch.outputs.digest }}
-          BUILT_PROFILER: ${{ steps.build-profiler.outputs.digest }}
-        run: |
-          {
-            echo "### Images of $GITHUB_SHA"
-            echo
-            echo '| image | digest |'
-            echo '| --- | --- |'
-          } >> "$GITHUB_STEP_SUMMARY"
-          for app in api store admin elasticsearch profiler; do
-            upper="$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')"
-            built="BUILT_$upper"
-            digest="${!built:-}"
-            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-              echo "::error::no valid digest for $app (got '$digest')"
-              exit 1
-            fi
-            echo "$app=$digest" >> "$GITHUB_OUTPUT"
-            echo "| \`$IMAGE_PREFIX/$app:$GITHUB_SHA\` | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
-          done
-
-      # The file that Argo CD, the smoke test and the check of the render all use (scripts/images-values.sh refuses a
-      # malformed digest). Its content goes to the job output between a delimiter that the content cannot contain.
+      # images-values.sh refuses a malformed digest. The file goes to the job output between a delimiter it cannot contain.
       - name: Images values file
         id: values
         env:
-          DIGEST_API: ${{ steps.digests.outputs.api }}
-          DIGEST_STORE: ${{ steps.digests.outputs.store }}
-          DIGEST_ADMIN: ${{ steps.digests.outputs.admin }}
-          DIGEST_ELASTICSEARCH: ${{ steps.digests.outputs.elasticsearch }}
-          DIGEST_PROFILER: ${{ steps.digests.outputs.profiler }}
+          DIGEST_API: ${{ steps.build-api.outputs.digest }}
+          DIGEST_STORE: ${{ steps.build-store.outputs.digest }}
+          DIGEST_ADMIN: ${{ steps.build-admin.outputs.digest }}
+          DIGEST_ELASTICSEARCH: ${{ steps.build-elasticsearch.outputs.digest }}
+          DIGEST_PROFILER: ${{ steps.build-profiler.outputs.digest }}
         run: |
           sh infra/k8s/scripts/images-values.sh "$GITHUB_SHA" "$RUNNER_TEMP/values-images.yaml"
-          sum="$(sha256sum "$RUNNER_TEMP/values-images.yaml" | cut -d' ' -f1)"
           {
             echo 'values<<IMAGES_VALUES_EOF'
             cat "$RUNNER_TEMP/values-images.yaml"
             echo 'IMAGES_VALUES_EOF'
-            echo "sha256=$sum"
           } >> "$GITHUB_OUTPUT"
-          echo "values-images.yaml sha256: $sum"
-          {
-            echo
-            echo "values-images.yaml (sha256 \`$sum\`):"
-            echo '```yaml'
-            cat "$RUNNER_TEMP/values-images.yaml"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```yaml'; cat "$RUNNER_TEMP/values-images.yaml"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # The smoke test (make -C infra/k8s smoke) on an empty k3d cluster. On a deployment the first install uses the images values
-  # file of the job above, so the cluster pulls the pushed images from the registry by digest (the later phases of the
-  # test run on the same images, loaded from the local daemon); otherwise it runs on images built here from the cache of
-  # GitHub Actions.
-  smoke:
-    needs: [images, ci-verified]
-    # `images` and `ci-verified` are skipped unless this is a dispatch on main; a failed or cancelled one stops the smoke test
-    # (a deployment without the evidence of the full CI builds nothing).
-    if: ${{ !cancelled() && (needs.ci-verified.result == 'success' || needs.ci-verified.result == 'skipped') && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # A docker-container builder (the cache of GitHub Actions needs it) that is not made the current one: smoke.sh
-      # builds its broken images with a plain `docker build` FROM the images loaded below, which only the local daemon
-      # (the default builder) sees. The builds below name this builder and load their result into the daemon.
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        id: buildx
-        if: env.DEPLOY != 'true'
-        with:
-          use: false
-
-      - name: Write the images values file
-        if: env.DEPLOY == 'true'
-        env:
-          IMAGES_VALUES: ${{ needs.images.outputs.values }}
-          IMAGES_VALUES_SHA256: ${{ needs.images.outputs.values_sha256 }}
-        run: |
-          printf '%s\n' "$IMAGES_VALUES" > "$RUNNER_TEMP/values-images.yaml"
-          echo "$IMAGES_VALUES_SHA256  $RUNNER_TEMP/values-images.yaml" | sha256sum -c -
-
-      # The later phases of the smoke test (new revisions, a broken migration) build on the images in the local daemon.
-      - name: Pull the pushed images by digest
-        if: env.DEPLOY == 'true'
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DIGEST_API: ${{ needs.images.outputs.api }}
-          DIGEST_STORE: ${{ needs.images.outputs.store }}
-          DIGEST_ADMIN: ${{ needs.images.outputs.admin }}
-          DIGEST_ELASTICSEARCH: ${{ needs.images.outputs.elasticsearch }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for app in api store admin elasticsearch; do
-            upper="$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')"
-            digest="DIGEST_$upper"
-            docker pull --quiet "$IMAGE_PREFIX/$app@${!digest}"
-            docker tag "$IMAGE_PREFIX/$app@${!digest}" "$SMOKE_REGISTRY/$app:r1"
-          done
-
-      - name: Build api image
-        if: env.DEPLOY != 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/api
-          target: prod
-          builder: ${{ steps.buildx.outputs.name }}
-          load: true
-          tags: ${{ env.SMOKE_REGISTRY }}/api:r1
-          cache-from: type=gha,scope=deploy-api
-          cache-to: type=gha,mode=max,scope=deploy-api
-
-      - name: Build store image
-        if: env.DEPLOY != 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/store
-          target: prod
-          builder: ${{ steps.buildx.outputs.name }}
-          load: true
-          tags: ${{ env.SMOKE_REGISTRY }}/store:r1
-          cache-from: type=gha,scope=deploy-store
-          cache-to: type=gha,mode=max,scope=deploy-store
-
-      - name: Build admin image
-        if: env.DEPLOY != 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/admin
-          target: prod
-          builder: ${{ steps.buildx.outputs.name }}
-          load: true
-          tags: ${{ env.SMOKE_REGISTRY }}/admin:r1
-          cache-from: type=gha,scope=deploy-admin
-          cache-to: type=gha,mode=max,scope=deploy-admin
-
-      - name: Build elasticsearch image
-        if: env.DEPLOY != 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: infra/elasticsearch
-          builder: ${{ steps.buildx.outputs.name }}
-          load: true
-          tags: ${{ env.SMOKE_REGISTRY }}/elasticsearch:r1
-          cache-from: type=gha,scope=deploy-elasticsearch
-          cache-to: type=gha,mode=max,scope=deploy-elasticsearch
-
-      # The runner is sampled every 10 s while the test runs, so the summary shows the peak memory and disk used
-      # (smoke.sh adds the peaks of the cluster itself to its log).
-      # On a deployment SMOKE_VALUES is the images values file: the first install pulls the images from the registry by digest, with
-      # the token of the run (packages: read) given to k3d in a private registries file that is never printed.
-      - name: Smoke test
-        env:
-          SMOKE_GHCR_USER: ${{ env.DEPLOY == 'true' && github.actor || '' }}
-          SMOKE_GHCR_TOKEN: ${{ env.DEPLOY == 'true' && secrets.GITHUB_TOKEN || '' }}
-        run: |
-          if [ "$DEPLOY" = true ]; then
-            export SMOKE_VALUES="$RUNNER_TEMP/values-images.yaml"
-          fi
-          df -m --output=used,size / | tail -n 1 > "$RUNNER_TEMP/disk-start"
-          (
-            while :; do
-              echo "$(free -m | awk '/^Mem:/ {print $3, $2}') $(df -m --output=used,size / | tail -n 1)" >> "$RUNNER_TEMP/samples"
-              sleep 10
-            done
-          ) &
-          sampler=$!
-          status=0
-          SMOKE_BUILD=0 make -C infra/k8s smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log" || status=$?
-          kill "$sampler" 2> /dev/null || true
-          exit "$status"
-
-      - name: Resources in the summary
-        if: always()
-        run: |
-          {
-            echo "### Smoke test ($GITHUB_EVENT_NAME, $GITHUB_SHA)"
-            echo
-            echo "Status of the job so far: ${{ job.status }}"
-            echo
-            if [ -s "$RUNNER_TEMP/samples" ]; then
-              awk 'BEGIN { m = 0; d = 0 } { if ($1 > m) m = $1; if ($3 > d) d = $3; mt = $2; dt = $4 }
-                END { printf "- runner peak memory: %d MiB of %d MiB\n- runner peak disk used: %d MiB of %d MiB\n", m, mt, d, dt }' \
-                "$RUNNER_TEMP/samples"
-              read -r start_used _ < "$RUNNER_TEMP/disk-start" || true
-              echo "- runner disk used before the test: ${start_used:-?} MiB"
-            else
-              echo "- no resource samples (the test did not start)"
-            fi
-            if [ -f "$RUNNER_TEMP/smoke.log" ]; then
-              echo
-              echo '```'
-              grep -E '^smoke: (peak|image|docker disk usage|   )|^smoke: (ok|FAILED)' "$RUNNER_TEMP/smoke.log" || true
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # The static checks of the chart (make -C infra/k8s check) on the commit being deployed, next to `images` and `smoke`;
-  # `deploy` needs it, so a failed or cancelled check publishes nothing. No secret, no package access.
-  k8s-check:
-    needs: ci-verified
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+  deploy:
+    needs: images
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: make -C infra/k8s check
-        run: make -C infra/k8s check
-
-  # The Lighthouse measurement and the ISR cache check on the production build (.github/workflows/store-checks.yml), which the
-  # standard CI does not run: `deploy` needs them (docs/features/ci/spec.md). It reads the registry only and never pulls the
-  # CI images from it: they are built in the job from the GitHub Actions cache.
-  store-checks:
-    needs: ci-verified
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/store-checks.yml
-    permissions:
-      contents: read
-      packages: read
-
-  # The commit being deployed has passed the full CI (.github/scripts/ci-verified.sh): the tree of the commit has the evidence
-  # that ci.yml records when a full run ends with `checks` and `e2e` green, so a commit that was only merged or never tested
-  # in full cannot be deployed. It is the first gate: `images`, `smoke`, `k8s-check` and `store-checks` need it,
-  # so without the evidence nothing is built or pushed, and `deploy` needs it too. Without the evidence the job fails and says how to get it:
-  # `gh workflow run ci.yml --ref main` runs the full CI on main and records it. Reads Actions (artifacts and runs) only.
-  ci-verified:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: The full CI has passed for the tree of this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then
-            echo "::error::No full CI run is on record for the tree of $GITHUB_SHA. Run it with: gh workflow run ci.yml --ref main"
-            exit 1
-          fi
-
-  # Publishes the version after a green smoke test, a green k8s-check, green store checks and the evidence of the full CI (D4): checks the render of prod with the images
-  # values file, then one atomic push moves `deploy` to the commit by fast-forward and adds the snapshot to `deploy-images`.
-  # Without the secret DEPLOY_KEY the job ends with a warning. A failed check or push publishes nothing.
-  deploy:
-    needs: [images, smoke, k8s-check, store-checks, ci-verified]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # The environment production admits main only (Settings > Environments > production: branch policy main, no required
-    # reviewer), and DEPLOY_KEY is a secret of this environment: a workflow on another branch does not get the key (infra/k8s/README.md, "Environment production").
+    # The environment production admits main only and needs no approval (the night mode deploys without the user);
+    # DEPLOY_KEY is its secret.
     environment: production
     permissions:
       contents: read
     steps:
-      # The full history, so the push can tell a fast-forward from a commit that is behind or has diverged.
+      # The full history: the snapshot needs the commit and the previous snapshot.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Write the images values file
+      - name: Check the render of prod with the images values file
         env:
           IMAGES_VALUES: ${{ needs.images.outputs.values }}
-          IMAGES_VALUES_SHA256: ${{ needs.images.outputs.values_sha256 }}
         run: |
           printf '%s\n' "$IMAGES_VALUES" > "$RUNNER_TEMP/values-images.yaml"
-          echo "$IMAGES_VALUES_SHA256  $RUNNER_TEMP/values-images.yaml" | sha256sum -c -
+          sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"
 
-      - name: Check the render of prod with the images values file
-        run: sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"
-
-      - name: Publish deploy and deploy-images
+      - name: Publish deploy-images
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           META_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "$DEPLOY_KEY" ]; then
-            # The host keys of GitHub, from its API over TLS (the key never leaves this step). The request carries the
-            # token of the job and is retried: an anonymous one shares the rate limit of the runner's address and gets 403.
-            curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -H "Authorization: Bearer $META_TOKEN" \
-              https://api.github.com/meta \
-              | python3 -c 'import json, sys; [print("github.com " + key) for key in json.load(sys.stdin)["ssh_keys"]]' \
-              > "$RUNNER_TEMP/known_hosts"
-            export DEPLOY_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts"
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the secret DEPLOY_KEY of the environment production is not set (infra/k8s/README.md)"
+            exit 1
           fi
-          export DEPLOY_SNAPSHOT_FILE="$RUNNER_TEMP/snapshot"
-          sh .github/scripts/deploy-ref.sh "$GITHUB_SHA" "git@github.com:$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/values-images.yaml"
-          echo "### deploy" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$DEPLOY_KEY" ]; then
-            echo "The branch deploy is at \`$GITHUB_SHA\`, the branch deploy-images at \`$(cat "$DEPLOY_SNAPSHOT_FILE")\`." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "The secret DEPLOY_KEY is not set: the branches deploy and deploy-images did not move." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # The host keys of GitHub, from its API over TLS, with the token of the job (an anonymous request may get 403).
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -H "Authorization: Bearer $META_TOKEN" \
+            https://api.github.com/meta \
+            | python3 -c 'import json, sys; [print("github.com " + key) for key in json.load(sys.stdin)["ssh_keys"]]' \
+            > "$RUNNER_TEMP/known_hosts"
+          DEPLOY_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" DEPLOY_SNAPSHOT_FILE="$RUNNER_TEMP/snapshot" \
+            sh .github/scripts/deploy-ref.sh "$GITHUB_SHA" "git@github.com:$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/values-images.yaml"
+          echo "deploy-images is at \`$(cat "$RUNNER_TEMP/snapshot")\` (source \`$GITHUB_SHA\`)." >> "$GITHUB_STEP_SUMMARY"
+
+      # Argo CD polls the branch (about every 3 minutes) and syncs; the API reports its revision once the version Jobs
+      # (migrations) passed and its pods rolled out.
+      - name: Wait until the new revision is ready
+        run: |
+          domain="$(sed -n 's/^  domain: //p' infra/k8s/environments/prod/values.yaml | head -n 1)"
+          deadline=$((SECONDS + 35 * 60))
+          until [ "$(curl -fsS --max-time 10 "https://api.$domain/health" 2> /dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin).get("release", ""))' 2> /dev/null)" = "$GITHUB_SHA" ]; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::https://api.$domain/health does not report $GITHUB_SHA after 35 minutes (Argo CD application shop, Jobs of the version, or a closed shop)"
+              exit 1
+            fi
+            sleep 20
+          done
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retry-all-errors --retry-delay 10 "https://$domain/")"
+          [ "$code" = 200 ] || { echo "::error::https://$domain/ answers $code"; exit 1; }
+          echo "Revision \`$GITHUB_SHA\` is ready on $domain." >> "$GITHUB_STEP_SUMMARY"

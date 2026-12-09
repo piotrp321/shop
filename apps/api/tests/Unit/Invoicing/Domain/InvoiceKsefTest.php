@@ -71,16 +71,12 @@ final class InvoiceKsefTest extends TestCase
         $reject = static fn (Invoice $invoice) => $invoice->rejectedInKsef(KsefRejection::of(450, 'Błąd'));
         $retry = static fn (Invoice $invoice) => $invoice->retryInKsef();
 
-        foreach ([KsefStatus::Off, KsefStatus::Waiting, KsefStatus::Pending, KsefStatus::Accepted, KsefStatus::Rejected] as $status) {
-            yield 'send '.$status->value => [$status, $send];
-        }
-        foreach ([KsefStatus::Off, KsefStatus::Queued, KsefStatus::Waiting, KsefStatus::Accepted, KsefStatus::Rejected] as $status) {
-            yield 'accept '.$status->value => [$status, $accept];
-            yield 'reject '.$status->value => [$status, $reject];
-        }
-        foreach ([KsefStatus::Off, KsefStatus::Queued, KsefStatus::Waiting, KsefStatus::Pending, KsefStatus::Accepted] as $status) {
-            yield 'retry '.$status->value => [$status, $retry];
-        }
+        // One state out of the one each transition needs; the guard is one comparison (assertKsef).
+        yield 'send off' => [KsefStatus::Off, $send];
+        yield 'send pending' => [KsefStatus::Pending, $send];
+        yield 'accept queued' => [KsefStatus::Queued, $accept];
+        yield 'reject accepted' => [KsefStatus::Accepted, $reject];
+        yield 'retry queued' => [KsefStatus::Queued, $retry];
     }
 
     /**

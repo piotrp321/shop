@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
+use App\Shared\Domain\CodeText;
+
 /**
  * The optional SKU of a variant, the code the seller gives it, by the rule of CodeText. Unique among all the variants of all
  * the products: the handler asks before the write, the unique index of the table decides.

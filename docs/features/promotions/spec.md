@@ -43,7 +43,7 @@ Decyzje użytkownika:
 | Q4 | Wariant jest najwyżej w jednej promocji w danej chwili: okresy promocji o wspólnym wariancie nie mogą się nakładać (409). |
 | Q5 | Promocja ma obowiązkowy koniec, najwyżej 90 dni po początku. Po rozpoczęciu można zmienić tylko nazwę i koniec (wcześniej albo później, nie przed „teraz”); zaplanowaną można zmieniać całą i usunąć; zakończonej nie można zmienić ani usunąć. |
 | Q11 | Sklep przy wariancie w promocji: cena promocyjna, oznaczenie „Promocja” i linia „Najniższa cena z 30 dni przed obniżką: X zł”; bez przekreślonej ceny katalogowej. Oznaczenie zawsze z linią Omnibus (kafelek: wariant ceny „od” albo wybrany; strona produktu: wybrany wariant). Koszyk bez oznaczenia. Wariant, który przed startem promocji nie miał ceny, pokazuje cenę promocyjną bez oznaczenia i bez linii Omnibus (nie było obniżki). |
-| Q13 | Ceny katalogowej wariantu w aktywnej promocji nie można zmienić (409 `price-locked-by-promotion`); zmiana wymaga zakończenia promocji. `pricing:reconcile-tax` działa bez zmian (brutto zostaje). Przy zaplanowanej promocji cena się zmienia. Wariant bez ceny nie może trafić do promocji (422), więc blokada nie zostawia wariantu bez ceny na czas promocji. |
+| Q13 | Ceny katalogowej wariantu w aktywnej promocji nie można zmienić (409 `price-locked-by-promotion`); zmiana wymaga zakończenia promocji. Przeliczenie po zmianie klasy działa bez zmian (brutto zostaje). Przy zaplanowanej promocji cena się zmienia. Wariant bez ceny nie może trafić do promocji (422), więc blokada nie zostawia wariantu bez ceny na czas promocji. |
 
 Decyzje architektoniczne:
 
@@ -117,7 +117,7 @@ Decyzje architektoniczne:
 - Handler bierze tę samą blokadę doradczą co zapisy promocji, w trybie współdzielonym (`pg_advisory_xact_lock_shared`),
   więc zapis ceny i równoległy zapis promocji „od teraz” idą po kolei. Handlery zapisu promocji i `SetVariantPrice`
   pobierają `now` dopiero po uzyskaniu blokady, więc `changed_at` ceny < `startsAt` promocji zapisanej po niej.
-- `ReconcileTax` (`reprice`, brutto bez zmian) i seed cen (przed seedem promocji) nie są blokowane.
+- Przeliczenie po zmianie klasy (`reprice`, brutto bez zmian) i seed cen (przed seedem promocji) nie są blokowane.
 
 ### Cena skuteczna
 
@@ -296,7 +296,7 @@ i `marketing`, pozostali 403):
   resetem, a nazwa z białymi znakami albo znakami niewidocznymi na brzegach trafia do planu przycięta.
 - Promocje demo omijają produkty i kategorie używane przez E2E: produkty „Hantle regulowane Lumora Para 10”, „Buty
   szosowe Tarvik Asfalt 200”, produkt testu `promotions.spec.ts` i całą kategorię Bieganie > Buty biegowe
-  (`listing-filters.spec.ts` sprawdza jej zakres cen); test kontraktu fixtures sprawdza tę listę.
+  (`listing-filters.spec.ts` filtruje ją po kolorze i rozmiarze); test kontraktu fixtures sprawdza tę listę.
 - Omnibus po seedzie: historia ma tylko wpis seeda, więc cena Omnibus = cena katalogowa.
 
 ## Scenariusze błędów

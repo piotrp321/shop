@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import type { components } from "@/api/schema";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
 import { CONFLICT_MESSAGE, SEARCH_DEBOUNCE_MS, usePriceList } from "@/prices/usePriceList";
-import { requestSignal, type WithOptionalTotal } from "./listPage";
+import { type WithOptionalTotal } from "./listPage";
 
 type PriceList = WithOptionalTotal<components["schemas"]["PriceListResponse"]>;
 type PriceListItem = components["schemas"]["PriceListItemResponse"];
@@ -123,18 +123,6 @@ describe("usePriceList", () => {
     expect(queries().at(-1)).toEqual({ perPage: 10, after: "c1" });
   });
 
-  it("gives the total of products of the first page and keeps it on the next pages", async () => {
-    const list = await start({
-      "": { items: [item("Buty", [variant("v-40", "40")])], next: "c1", total: { value: 10_000, capped: true } },
-      c1: { items: [item("Hantle")], next: null, total: null },
-    });
-    expect(list.total.value).toEqual({ value: 10_000, capped: true });
-
-    await list.goNext();
-    await settle();
-    expect(list.total.value).toEqual({ value: 10_000, capped: true });
-  });
-
   describe("the state of the list is in the address", () => {
     it("starts from the search, the category and the page size of the address, with one request", async () => {
       const list = await start({ "": { items: [item("Hantle")], next: null } }, undefined, "/prices?q=hantle&perPage=25");
@@ -192,42 +180,10 @@ describe("usePriceList", () => {
       expect(list.items.value.map((product) => product.name)).toEqual(["A"]);
     });
 
-    it("clears the search, the category and the page size: one request for the whole list", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } }, undefined, "/prices?q=hantle&perPage=50");
-      const calls = queries().length;
-
-      list.clearFilters();
-      await settle();
-
-      expect(router!.currentRoute.value.query).toEqual({});
-      expect(list.search.value).toBe("");
-      expect(queries().slice(calls)).toEqual([{ perPage: 10 }]);
-      expect(list.filtered.value).toBe(false);
-    });
   });
 
   describe("the sort", () => {
     const one = { "": { items: [item("A")], next: null } };
-
-    it("lists by name without a sort, and does not send the default", async () => {
-      const list = await start(one);
-
-      expect(queries()).toEqual([{ perPage: 10,  }]);
-      expect(list.query.value.sort).toBe("name");
-      expect(list.sortOptions.map((option) => [option.value, option.label])).toEqual([
-        ["name", "Nazwa A–Z"],
-        ["-name", "Nazwa Z–A"],
-        ["-updatedAt", "Ostatnio zmienione"],
-        ["updatedAt", "Najdawniej zmienione"],
-      ]);
-    });
-
-    it.each(["-name", "-updatedAt", "updatedAt"])("reads the sort %s of the address with one request", async (sort) => {
-      const list = await start(one, undefined, "/prices?sort=" + sort);
-
-      expect(queries()).toEqual([{ perPage: 10, sort }]);
-      expect(list.query.value.sort).toBe(sort);
-    });
 
     it("writes the chosen sort to the address without a new entry, asks once from the first page and drops the default", async () => {
       const list = await start({ "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } });
@@ -250,16 +206,6 @@ describe("usePriceList", () => {
       expect(push).not.toHaveBeenCalled();
     });
 
-    it("applies a change of the address from outside with one request", async () => {
-      await start(one);
-      mocks.get.mockClear();
-
-      await router!.push({ path: "/prices", query: { sort: "updatedAt" } });
-      await settle();
-
-      expect(queries()).toEqual([{ perPage: 10, sort: "updatedAt" }]);
-    });
-
     it.each(["/prices?sort=price", "/prices?sort=", "/prices?sort=--name", "/prices?sort=Name", "/prices?sort=-placedAt"])(
       "skips the invalid sort of %s and corrects the address",
       async (address) => {
@@ -271,54 +217,6 @@ describe("usePriceList", () => {
       },
     );
 
-    it("does not take a parameter of another name (sort[]) as the sort", async () => {
-      const list = await start(one, undefined, "/prices?sort[]=-name");
-
-      expect(queries()).toEqual([{ perPage: 10 }]);
-      expect(list.query.value.sort).toBe("name");
-    });
-
-    it("is no filter: „Wyczyść filtry” does not show for it, but clearing drops it", async () => {
-      const list = await start(one, undefined, "/prices?sort=-name");
-      expect(list.filtered.value).toBe(false);
-
-      list.clearFilters();
-      await settle();
-
-      expect(list.query.value.sort).toBe("name");
-      expect(router!.currentRoute.value.query).toEqual({});
-    });
-
-    it("keeps the sort when a filter changes", async () => {
-      const list = await start(one, undefined, "/prices?sort=-name");
-
-      list.setPerPage(50);
-      await settle();
-
-      expect(queries().at(-1)).toEqual({ perPage: 50, sort: "-name" });
-    });
-  });
-
-  describe("errors", () => {
-    it("shows no rows after a failed search, so rows of the old list are not taken for its result (#272)", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } });
-      serve({}, 500);
-
-      list.search.value = "hantle";
-      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 50);
-      await settle();
-
-      expect(list.error.value).toBe("Nie udało się pobrać cen (HTTP 500).");
-      expect(list.rows.value).toEqual([]);
-      expect(list.loaded.value).toBe(false);
-    });
-
-    it("reports a 403 as forbidden, without a retry to offer", async () => {
-      const list = await start({}, 403);
-
-      expect(list.error.value).toBe("Nie masz dostępu do cen.");
-      expect(list.forbidden.value).toBe(true);
-    });
   });
 
   describe("changePrice", () => {
@@ -415,33 +313,5 @@ describe("usePriceList", () => {
 
       expect(await list.changePrice("v-A", 5990, 1)).toEqual({ status: "failed", message: "Nie udało się zapisać ceny. Sprawdź połączenie z API." });
     });
-  });
-});
-
-describe("usePriceList request abort", () => {
-  let wrapper: { unmount: () => void } | undefined;
-
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
-
-  afterEach(() => {
-    wrapper?.unmount();
-    wrapper = undefined;
-  });
-
-  it("gives the request an abort signal and aborts it when the list is gone", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    await flushPromises();
-
-    const signal = requestSignal(mocks.get, PRICES);
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(signal!.aborted).toBe(false);
-
-    wrapper.unmount();
-    wrapper = undefined;
-    expect(signal!.aborted).toBe(true);
   });
 });

@@ -120,10 +120,10 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
 ## Pricing: zdarzenie zmiany ceny
 
 - `VariantPriceChanged {variantId, occurredAt}` (`Pricing_Domain`, `DomainEvent`) rejestruje agregat `VariantPrice`
-  przy każdej zapisanej zmianie: nowa cena, `changeGross`, `reprice` (zmiana z panelu, seed, `pricing:reconcile-tax`).
+  przy każdej zapisanej zmianie: nowa cena, `changeGross`, `reprice` (zmiana z panelu, seed, przeliczenie po zmianie klasy).
 - Zdarzenie niesie też źródło zmiany (`PriceChangeSource`: `staff`, `seed`, `tax_reconciliation`).
 - Publikuje je `DoctrineVariantPriceRepository::save` (outbox) w tej samej transakcji co zapis ceny i historii, jedno
-  zdarzenie na zapis. To jedno miejsce obejmuje każdą ścieżkę zapisu, także `ReconcileTax`, który woła `save` bez
+  zdarzenie na zapis. To jedno miejsce obejmuje każdą ścieżkę zapisu, także przeliczenie po zmianie klasy, które woła `save` bez
   `command.bus`. Zapis odrzucony (konflikt wersji, rollback) nie zostawia zdarzenia w outboxie.
 
 ## Inventory: zdarzenie zmiany poziomu dostępności
@@ -476,11 +476,10 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   i ten sam stan `aria-current`. Od `lg` Tab idzie: miniatury, zdjęcia paska, strzałki; poniżej `lg`: zdjęcia paska,
   strzałki, miniatury.
 - **Testy:** Vitest (`ProductGallery.test.tsx`, `ProductGallery.server.test.tsx` na HTML serwera) i E2E
-  (`e2e/tests/product-gallery.spec.ts`, produkt demo „Narty skiturowe Stavro Grań 95” z trzema zdjęciami): mysz,
-  klawiatura, dotyk na 375 px (rzeczywiste zdarzenia dotyku z `Input.dispatchTouchEvent`), brak zmiany adresu po
-  miniaturze, ta sama pozycja nazwy i „Do koszyka” z JavaScriptem i bez, brak pobrania pliku 2560 px, axe (także z
-  otwartym powiększeniem) na 1440 i 375 px; kolejność elementów galerii w dokumencie równa ich położeniu i sekwencja
-  Tab na 1440 i 375 px.
+  (`e2e/tests/product-gallery.spec.ts`, produkt demo „Narty skiturowe Stavro Grań 95” z trzema zdjęciami): ta sama
+  pozycja nazwy i „Do koszyka” z JavaScriptem i bez oraz hydratacja bez błędu, axe (także z otwartym powiększeniem) na
+  1440 px; kolejność elementów galerii w dokumencie równa ich położeniu na 1440 i 375 px. Mysz, klawiaturę, dotyk,
+  adres po miniaturze i pobranie pliku sprawdzają `ProductGallery.test.tsx` i `ProductGallery.server.test.tsx`.
 
 ## Kryteria akceptacji
 
@@ -507,7 +506,6 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   `StockLevelChanged` tylko przy zmianie poziomu (przejścia `out_of_stock`↔`low_stock`↔`in_stock`, operacje bez
   zmiany, zatwierdzenie); konsumenci z dublerem `StorefrontCache` (kolejność, wariant nieznany, źródło `seed` bez
   unieważnienia, błąd).
-- Integracyjne zdarzeń: `ReconcileTax` z odrzuconym zapisem (konflikt) nie zostawia zdarzenia w outboxie.
 - Integracyjne: `GetProductBySlug` (ścieżka kategorii, zdjęcia w kolejności i w rozmiarze `zoom`, warianty i wartości, nieznany slug);
   zdarzenia trafiają do outboxu w transakcji i znikają przy rollbacku (także savepoint w Inventory); `StorefrontCache`
   wobec dublera HTTP (nagłówki, kolejność, błąd purge zatrzymuje rewalidację, błąd rewalidacji to wyjątek).

@@ -38,7 +38,7 @@ class ProductRecord
     #[ORM\Column(length: 200)]
     public string $slug;
 
-    /** The code of the product (CSV-TRANSFER, K1); null only for a product stored before the code, until the backfill. */
+    /** The code of the product (CSV-TRANSFER, K1); null only for a product stored before the code. */
     #[ORM\Column(length: 40, nullable: true)]
     public ?string $code = null;
 

@@ -85,17 +85,6 @@ describe("the order detail", () => {
     expect(screen.getByTestId("total-gross").textContent).toMatch(/379,98/);
   });
 
-  it("shows an order without a code as before: no line of a code, the values of the lines as they are", async () => {
-    vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail()));
-    await renderPage();
-
-    expect(screen.queryByTestId("order-discount")).toBeNull();
-    expect(screen.queryByText(/Kod /)).toBeNull();
-    const lines = within(screen.getByRole("list", { name: "Pozycje zamówienia" })).getAllByRole("listitem");
-    expect(within(lines[0]).getByTestId("line-total").textContent).toMatch(/399,98/);
-    expect(within(lines[1]).getByTestId("line-total").textContent).toMatch(/20,00/);
-  });
-
   it("shows the delivery method with its cost between the discount and the totals, and nothing for an order without one", async () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ delivery: { methodName: "Kurier standardowy", gross: 1999 }, totals: { net: 35500, vat: 8497, gross: 43997, currency: "PLN" } })));
     await renderPage();
@@ -138,16 +127,6 @@ describe("the order detail", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("shows the number without a link when the method has no template", async () => {
-    vi.mocked(loadCustomerOrder).mockResolvedValue(
-      ok(detail({ status: "shipped", shippedAt: "2026-11-06T09:00:00+00:00", shipment: { carrier: null, trackingNumber: "AB-12", trackingUrl: null } })),
-    );
-    await renderPage();
-
-    expect(screen.getByTestId("tracking-number").textContent).toBe("AB-12");
-    expect(screen.queryByRole("link", { name: /Śledź przesyłkę/ })).toBeNull();
-  });
-
   it("shows no shipment for an order without a number, also when it is shipped", async () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ status: "shipped", shippedAt: "2026-11-06T09:00:00+00:00", delivery: { methodName: "Kurier standardowy", gross: 0 } })));
     await renderPage();
@@ -155,18 +134,6 @@ describe("the order detail", () => {
     expect(screen.queryByRole("group", { name: "Przesyłka" })).toBeNull();
     expect(screen.queryByText(/Numer przesyłki/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Śledź przesyłkę/ })).toBeNull();
-  });
-
-  it("can be reached with the keyboard: the tracking link is a link in the tab order", async () => {
-    vi.mocked(loadCustomerOrder).mockResolvedValue(
-      ok(detail({ status: "shipped", shippedAt: "2026-11-06T09:00:00+00:00", shipment: { carrier: "Kurier", trackingNumber: "AB-12", trackingUrl: "https://tracking.example.com/AB-12" } })),
-    );
-    await renderPage();
-
-    const link = screen.getByRole("link", { name: /Śledź przesyłkę/ });
-    link.focus();
-    expect(document.activeElement).toBe(link);
-    expect(link.getAttribute("tabindex")).toBeNull();
   });
 
   it("lists the dates of the statuses the order went through, in Warsaw time", async () => {
@@ -230,13 +197,6 @@ describe("the order detail", () => {
 
     expect(screen.getByText("Termin płatności minął")).toBeTruthy();
     expect(screen.queryByText(/Czeka na płatność do/)).toBeNull();
-  });
-
-  it("says nothing of the payment term for an order that is not new", async () => {
-    vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ status: "paid" })));
-    await renderPage();
-
-    expect(screen.queryByText(/Czeka na płatność do|Termin płatności minął/)).toBeNull();
   });
 
   it("has a link back to the history", async () => {

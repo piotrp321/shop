@@ -32,7 +32,7 @@ final class ProductByCode
             return null;
         }
         $id = $code->hasTheFormOfAnId()
-            // A product the backfill has not reached yet has the code of its id (K3): its primary key finds it.
+            // A product stored without a code has the code of its id (K3): its primary key finds it.
             ? $connection->fetchOne('SELECT id FROM catalog_product WHERE code = :code OR (code IS NULL AND id = CAST(:code AS uuid))', ['code' => $code->value()])
             : $connection->fetchOne('SELECT id FROM catalog_product WHERE code = :code', ['code' => $code->value()]);
 

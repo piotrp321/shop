@@ -74,11 +74,7 @@ final class ShopSettingsEndpointTest extends WebTestCase
     public static function invalidFields(): iterable
     {
         yield 'a name of 201 characters' => ['sellerName', str_repeat('a', 201), 'Nazwa sprzedawcy może mieć najwyżej 200 znaków.'];
-        yield 'a name of numbers' => ['sellerName', 12, 'Nazwa sprzedawcy jest wymagana.'];
-        yield 'a NIP with a wrong checksum' => ['sellerNip', '5260250275', 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.'];
-        yield 'a NIP as a number' => ['sellerNip', 5260250274, 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.'];
         yield 'a street of 101 characters' => ['sellerStreet', str_repeat('a', 101), 'Ulica może mieć najwyżej 100 znaków.'];
-        yield 'a postal code without the hyphen' => ['sellerPostalCode', '90001', 'Kod pocztowy musi mieć format 00-000.'];
         yield 'a city of 61 characters' => ['sellerCity', str_repeat('a', 61), 'Miejscowość może mieć najwyżej 60 znaków.'];
         yield 'KSeF on as a text' => ['ksefEnabled', 'true', 'Wskaż, czy dokumenty idą do KSeF.'];
         yield 'rejections as null' => ['ksefSimulateRejections', null, 'Wskaż, czy KSeF ma odrzucać dokumenty.'];

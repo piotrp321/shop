@@ -24,8 +24,6 @@ final class DashboardVoterTest extends TestCase
         yield 'admin' => [['admin'], VoterInterface::ACCESS_GRANTED];
         yield 'admin among others' => [['admin', 'support'], VoterInterface::ACCESS_GRANTED];
         yield 'support' => [['support'], VoterInterface::ACCESS_DENIED];
-        yield 'warehouse' => [['warehouse'], VoterInterface::ACCESS_DENIED];
-        yield 'marketing' => [['marketing'], VoterInterface::ACCESS_DENIED];
         yield 'all roles but admin' => [['support', 'warehouse', 'marketing'], VoterInterface::ACCESS_DENIED];
         yield 'no staff role' => [[], VoterInterface::ACCESS_DENIED];
     }

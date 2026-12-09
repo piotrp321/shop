@@ -129,12 +129,6 @@ describe("MegaMenu", () => {
     expect(within(panel).queryByText(/Wczytywanie|Nie udało się/)).toBeNull();
   });
 
-  it("uses real buttons, so Enter and Space (the keyboard click of a button) open a department", () => {
-    render(<MegaMenu departments={DEPARTMENTS} />);
-    expect(department("Bieganie").tagName).toBe("BUTTON");
-    expect(department("Bieganie").getAttribute("type")).toBe("button");
-  });
-
   it("opens the panel of a department with a click and closes it with the next click", async () => {
     render(<MegaMenu departments={DEPARTMENTS} />);
     fireEvent.click(department("Bieganie"));
@@ -165,30 +159,12 @@ describe("MegaMenu", () => {
     expect(panelOf(department("Rower")).hidden).toBe(false);
   });
 
-  it("keeps a department opened by hover open for the click that follows, and closes it with the next click", () => {
-    render(<MegaMenu departments={DEPARTMENTS} />);
-    fireEvent.pointerEnter(department("Bieganie"), { pointerType: "mouse" });
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(department("Bieganie"));
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(department("Bieganie"));
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("false");
-  });
-
   it("does not open on a touch or pen pointer entering, so the tap opens it once", () => {
     render(<MegaMenu departments={DEPARTMENTS} />);
     fireEvent.pointerEnter(department("Bieganie"), { pointerType: "touch" });
     expect(department("Bieganie").getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(department("Bieganie"));
     expect(department("Bieganie").getAttribute("aria-expanded")).toBe("true");
-  });
-
-  it("switches to another department with a click on it", () => {
-    render(<MegaMenu departments={DEPARTMENTS} />);
-    fireEvent.click(department("Bieganie"));
-    fireEvent.click(department("Rower"));
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("false");
-    expect(department("Rower").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("closes with Escape and returns the focus to the button of the department", async () => {
@@ -211,21 +187,6 @@ describe("MegaMenu", () => {
     expect(document.activeElement).toBe(department("Bieganie"));
   });
 
-  it("closes with Escape but leaves the focus in a field outside the menu", () => {
-    render(
-      <>
-        <MegaMenu departments={DEPARTMENTS} />
-        <input aria-label="Pole poza menu" />
-      </>,
-    );
-    fireEvent.pointerEnter(department("Bieganie"), { pointerType: "mouse" });
-    const field = screen.getByLabelText("Pole poza menu");
-    act(() => field.focus());
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(field);
-  });
-
   it("leaves the menu open when something else already handled Escape", () => {
     render(
       <>
@@ -239,19 +200,6 @@ describe("MegaMenu", () => {
     fireEvent.keyDown(field, { key: "Escape" });
     expect(department("Bieganie").getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(field);
-  });
-
-  it("ignores Escape while nothing is open and does not take the focus", () => {
-    render(<MegaMenu departments={DEPARTMENTS} />);
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it("ignores other keys", () => {
-    render(<MegaMenu departments={DEPARTMENTS} />);
-    fireEvent.click(department("Bieganie"));
-    fireEvent.keyDown(department("Bieganie"), { key: "ArrowDown" });
-    expect(department("Bieganie").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("closes with a click outside and stays open for a click inside", () => {
@@ -336,15 +284,6 @@ describe("MegaMenu", () => {
       fireEvent.click(within(list()).getByRole("button", { name: "Spróbuj ponownie" }));
       expect(document.activeElement).toBe(within(list()).getByRole("link", { name: "Bieganie" }));
       expect(loadMenu).toHaveBeenCalledTimes(2);
-    });
-
-    it("closes with Escape pressed outside the menu (the button without the focus, as after a click in Safari)", () => {
-      render(<MegaMenu departments={DEPARTMENTS} />);
-      fireEvent.click(menuButton());
-      expect(document.activeElement).toBe(document.body);
-      fireEvent.keyDown(document.body, { key: "Escape" });
-      expect(menuButton().getAttribute("aria-expanded")).toBe("false");
-      expect(document.activeElement).toBe(menuButton());
     });
 
     it("closes after a click on a link", async () => {

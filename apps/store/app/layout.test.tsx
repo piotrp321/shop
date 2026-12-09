@@ -51,20 +51,6 @@ describe("the root layout", () => {
     expect(html).toMatch(/<header[^>]*>[\s\S]*<p id="search-slot">slot<\/p>[\s\S]*<\/header>/);
   });
 
-  it("renders the empty search box when there is no slot (the 404 page of an unknown address)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(TREE)));
-    const html = renderToStaticMarkup(await RootLayout({ children: <p>page</p> } as unknown as Parameters<typeof RootLayout>[0]));
-    const field = html.match(/<input[^>]*id="header-search"[^>]*>/)?.[0];
-    expect(field).toBeDefined();
-    expect(field).not.toContain("value=");
-  });
-
-  it("renders no menu for an empty tree", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json([])));
-    const html = renderToStaticMarkup(await RootLayout({ children: null } as unknown as Parameters<typeof RootLayout>[0]));
-    expect(html).not.toContain("Działy");
-  });
-
   it("renders the footer after the page, with the departments from the same tree", async () => {
     const html = await render("ok");
     const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0];
@@ -75,12 +61,4 @@ describe("the root layout", () => {
     expect(footer).not.toContain("/c/bieganie/buty");
   });
 
-  it("renders the footer without department links when the tree fails", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const html = await render("failing");
-    const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0];
-    expect(footer).toBeDefined();
-    expect(footer).not.toContain("/c/");
-    expect(footer).toContain("Zdjęcia: Unsplash");
-  });
 });

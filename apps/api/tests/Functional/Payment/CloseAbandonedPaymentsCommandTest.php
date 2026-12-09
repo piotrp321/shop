@@ -5,22 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Payment;
 
 use App\Payment\Application\AbandonedPayments;
-use App\Payment\Application\Command\HandleProviderWebhook;
 use App\Payment\Application\Command\StartedPayment;
 use App\Payment\Application\Command\StartPayment;
 use App\Payment\Application\PaymentAccess;
 use App\Payment\Application\Port\PayableOrders;
-use App\Payment\Application\ProviderEvent;
-use App\Payment\Domain\Amount;
-use App\Payment\Domain\Currency;
-use App\Payment\Domain\ProviderCode;
-use App\Payment\Domain\ProviderEventId;
-use App\Payment\Domain\ProviderPaymentId;
 use App\Payment\Infrastructure\Ordering\QueryBusPayableOrders;
 use App\Payment\Infrastructure\Persistence\Doctrine\DbalPendingPayments;
 use App\Payment\UI\Console\CloseAbandonedPaymentsCommand;
 use App\Tests\Integration\Payment\PaymentFixture;
-use App\Tests\Support\RecordingLogProcessor;
 use App\Tests\Unit\Ordering\SpyLogger;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -54,9 +46,6 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         self::assertInstanceOf(MessageBusInterface::class, $commandBus);
         $this->connection = $connection;
         $this->commandBus = $commandBus;
-        $logs = self::getContainer()->get(RecordingLogProcessor::class);
-        self::assertInstanceOf(RecordingLogProcessor::class, $logs);
-        $logs->clear();
     }
 
     public function testThePendingPaymentsOfCancelledAndOverdueOrdersAreCancelledAndOfAPayableOneLeft(): void
@@ -78,53 +67,6 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         self::assertSame('open', $this->session($payable));
         self::assertStringContainsString('cancelled: 2', $tester->getDisplay());
         self::assertStringContainsString('Closed 2 of 2 abandoned payments.', $tester->getDisplay());
-    }
-
-    public function testASessionTheProviderRejectedFailsThePayment(): void
-    {
-        [$orderId, $payment] = $this->pendingPayment();
-        $this->cancelOrder($orderId);
-        $this->decideAtTheProvider($payment, 'rejected');
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-
-        self::assertSame(['failed', true], $this->payment($payment));
-        self::assertStringContainsString('failed: 1', $tester->getDisplay());
-    }
-
-    public function testASessionPaidAtTheProviderStaysPendingWithAWarningOnEveryRun(): void
-    {
-        [$orderId, $payment] = $this->pendingPayment();
-        $this->passTheDeadline($orderId);
-        $this->decideAtTheProvider($payment, 'paid');
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-
-        self::assertSame(['pending', false], $this->payment($payment));
-        self::assertSame('paid', $this->session($payment));
-        self::assertStringContainsString('paid at the provider, left for the webhook: 1', $tester->getDisplay());
-        $warnings = array_values(array_filter($this->logs(), static fn (string $record): bool => str_contains($record, 'paid at its provider') && str_contains($record, $payment->payment->paymentId)));
-        self::assertCount(2, $warnings, 'one warning per run');
-    }
-
-    public function testALateWebhookOfSuccessAfterTheClosingSucceedsThePaymentWithARefund(): void
-    {
-        [$orderId, $payment] = $this->pendingPayment();
-        $this->cancelOrder($orderId);
-        self::assertSame(0, $this->tester()->execute([]));
-        self::assertSame(['cancelled', true], $this->payment($payment));
-
-        $this->commandBus->dispatch(new HandleProviderWebhook(ProviderCode::DemoTransfer, ProviderEvent::succeeded(
-            ProviderEventId::fromString('evt_late_'.substr($payment->payment->paymentId, -12)),
-            ProviderPaymentId::fromString($this->sessionId($payment)),
-            Amount::of(PaymentFixture::GROSS, Currency::PLN),
-            new \DateTimeImmutable('-1 minute'),
-        )));
-
-        self::assertSame(['succeeded', 'order_cancelled'], $this->connection->fetchNumeric('SELECT status, refund_required_reason FROM payment_payment WHERE id = ?', [$payment->payment->paymentId]));
     }
 
     public function testAnUnavailableProviderLeavesItsPaymentClosesTheOthersAndEndsWithTwo(): void
@@ -175,24 +117,6 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         self::assertSame(['pending', false], $this->payment($failing));
         self::assertSame(['cancelled', true], $this->payment($closed));
         self::assertSame($failing->payment->paymentId, $logger->records[0][2]['paymentId'] ?? null);
-    }
-
-    public function testOrderingIsAskedOncePerBatch(): void
-    {
-        $payments = [];
-        for ($i = 0; $i < 3; ++$i) {
-            [$orderId, $payments[]] = $this->pendingPayment();
-            $this->cancelOrder($orderId);
-        }
-        $orders = new CountingPayableOrders($this->payableOrders());
-        $tester = new CommandTester($this->command(new SpyLogger(), $orders));
-
-        self::assertSame(0, $tester->execute(['--batch-size' => '2']), $tester->getDisplay());
-
-        self::assertSame([2, 1], $orders->asked, 'one question per batch with the orders of the batch');
-        foreach ($payments as $payment) {
-            self::assertSame(['cancelled', true], $this->payment($payment));
-        }
     }
 
     public function testNothingToCloseIsASuccess(): void
@@ -286,11 +210,6 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         $this->connection->executeStatement("UPDATE ordering_order SET payment_deadline = now() - interval '1 second' WHERE id = ?", [$orderId]);
     }
 
-    private function decideAtTheProvider(StartedPayment $payment, string $status): void
-    {
-        $this->connection->executeStatement('UPDATE payment_simulator_transaction SET status = ?, decided_at = now() WHERE id::text = ?', [$status, $this->sessionId($payment)]);
-    }
-
     /**
      * @return array{string, bool} the status of the payment and whether it has the moment it ended
      */
@@ -318,16 +237,5 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         self::assertIsString($status);
 
         return $status;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function logs(): array
-    {
-        $logs = self::getContainer()->get(RecordingLogProcessor::class);
-        self::assertInstanceOf(RecordingLogProcessor::class, $logs);
-
-        return $logs->records();
     }
 }

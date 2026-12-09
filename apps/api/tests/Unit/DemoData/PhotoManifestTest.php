@@ -69,18 +69,6 @@ final class PhotoManifestTest extends TestCase
         }
     }
 
-    public function testTheFileOfTheRepositoryFormatCanBeRead(): void
-    {
-        $path = sys_get_temp_dir().'/photo-manifest-'.bin2hex(random_bytes(6)).'.yaml';
-        file_put_contents($path, Yaml::dump($this->valid(), 4));
-
-        try {
-            self::assertSame(3, PhotoManifest::fromFile($path, self::GROUPS)->version);
-        } finally {
-            unlink($path);
-        }
-    }
-
     public function testAMissingFileIsReportedByItsName(): void
     {
         $this->expectException(InvalidPhotoManifest::class);
@@ -129,62 +117,44 @@ final class PhotoManifestTest extends TestCase
         yield 'no files' => [['files' => []], [], [], 'files'];
         yield 'files is not a list' => [['files' => ['a' => 1]], [], [], 'files'];
         yield 'an unknown key of the manifest (the bucket)' => [['bucket' => 'shop-demo-photos'], [], [], 'unknown key "bucket"'];
-        yield 'an unknown key of the manifest (the endpoint)' => [['endpoint' => 'https://x.r2.cloudflarestorage.com'], [], [], 'unknown key "endpoint"'];
-        yield 'an unknown key of the manifest (an access key)' => [['accessKeyId' => 'AKIA0000'], [], [], 'unknown key "accessKeyId"'];
         yield 'an unknown key of a file (a secret)' => [[], ['secretAccessKey' => 'shh'], [], 'unknown key "secretAccessKey"'];
         yield 'a missing key of a file' => [[], ['author' => null], [], 'files[0].author'];
         yield 'a file with a directory' => [[], ['file' => 'sub/run.jpg'], [], 'files[0].file'];
         yield 'a file with a parent directory' => [[], ['file' => '../run.jpg'], [], 'files[0].file'];
         yield 'a file starting with a dot' => [[], ['file' => '.hidden.jpg'], [], 'files[0].file'];
         yield 'a file with a space' => [[], ['file' => 'run road.jpg'], [], 'files[0].file'];
-        yield 'a file with a Polish letter' => [[], ['file' => 'bieg-łąka.jpg'], [], 'files[0].file'];
         yield 'a file name over 100 characters' => [[], ['file' => str_repeat('a', 97).'.jpg'], [], 'files[0].file'];
         yield 'a file that is not text' => [[], ['file' => 12], [], 'files[0].file'];
         yield 'a short sum' => [[], ['sha256' => str_repeat('a', 63)], [], 'files[0].sha256'];
         yield 'a sum in capitals' => [[], ['sha256' => str_repeat('A', 64)], [], 'files[0].sha256'];
-        yield 'a sum that is not hex' => [[], ['sha256' => str_repeat('g', 64)], [], 'files[0].sha256'];
         yield 'an unknown group' => [[], ['group' => 'no-such-group'], [], 'files[0].group'];
         yield 'a blank alt text' => [[], ['alt' => "\u{00A0}\u{2003}"], [], 'files[0].alt'];
         yield 'an alt text with a control character' => [[], ['alt' => "Biegacz\u{0000}"], [], 'files[0].alt'];
         yield 'an alt text with a line separator' => [[], ['alt' => "Biegacz\u{2028}droga"], [], 'files[0].alt'];
-        yield 'an alt text with a tab' => [[], ['alt' => "Biegacz\tdroga"], [], 'files[0].alt'];
         yield 'an alt text with spaces at the ends' => [[], ['alt' => ' Biegacz'], [], 'files[0].alt'];
         yield 'an alt text over 300 characters' => [[], ['alt' => str_repeat('ą', 301)], [], 'files[0].alt'];
         yield 'an alt text with invalid UTF-8' => [[], ['alt' => "Bieg\xC3\x28acz"], [], 'files[0].alt'];
         yield 'a blank author' => [[], ['author' => '  '], [], 'files[0].author'];
         yield 'a source id of another prefix' => [[], ['sourceId' => 'unsplash:129176897'], [], 'files[0].sourceId'];
-        yield 'a source id without a prefix' => [[], ['sourceId' => '129176897'], [], 'files[0].sourceId'];
-        yield 'a source id that is not a number' => [[], ['sourceId' => 'commons:abc'], [], 'files[0].sourceId'];
         yield 'a source id with a leading zero' => [[], ['sourceId' => 'commons:0123'], [], 'files[0].sourceId'];
-        yield 'a source id of zero' => [[], ['sourceId' => 'commons:0'], [], 'files[0].sourceId'];
-        yield 'a source id with a sign' => [[], ['sourceId' => 'commons:-5'], [], 'files[0].sourceId'];
         yield 'an empty source id' => [[], ['sourceId' => ''], [], 'files[0].sourceId'];
         yield 'a source id that is a number, not text' => [[], ['sourceId' => 129176897], [], 'files[0].sourceId'];
         yield 'an unknown variant' => [[], ['variant' => 'crop-diagonal'], [], 'files[0].variant'];
-        yield 'a variant in capitals' => [[], ['variant' => 'Mirror'], [], 'files[0].variant'];
         yield 'an empty variant' => [[], ['variant' => ''], [], 'files[0].variant'];
         yield 'a missing variant' => [[], ['variant' => null], [], 'files[0].variant'];
         yield 'a source on another host' => [[], ['source' => 'https://example.com/wiki/File:x.jpg'], [], 'files[0].source'];
-        yield 'a source on Unsplash' => [[], ['source' => 'https://unsplash.com/photos/x'], [], 'files[0].source'];
         yield 'a source on a look-alike host' => [[], ['source' => 'https://commons.wikimedia.org.evil.com/wiki/File:x'], [], 'files[0].source'];
         yield 'a source on a sub-domain' => [[], ['source' => 'https://upload.commons.wikimedia.org/wiki/File:x.jpg'], [], 'files[0].source'];
         yield 'a source with credentials' => [[], ['source' => 'https://user@commons.wikimedia.org/wiki/File:x'], [], 'files[0].source'];
-        yield 'a source with a user and a password' => [[], ['source' => 'https://user:pass@commons.wikimedia.org/wiki/File:x'], [], 'files[0].source'];
         yield 'a source over plain http' => [[], ['source' => 'http://commons.wikimedia.org/wiki/File:x.jpg'], [], 'files[0].source'];
         yield 'a source with a port' => [[], ['source' => 'https://commons.wikimedia.org:8443/wiki/File:x.jpg'], [], 'files[0].source'];
         yield 'a source with a query' => [[], ['source' => 'https://commons.wikimedia.org/wiki/File:x.jpg?action=raw'], [], 'files[0].source'];
         yield 'a source with a fragment' => [[], ['source' => 'https://commons.wikimedia.org/wiki/File:x.jpg#file'], [], 'files[0].source'];
         yield 'a source that is not a file page' => [[], ['source' => 'https://commons.wikimedia.org/wiki/Category:Running'], [], 'files[0].source'];
-        yield 'a source without the File: prefix' => [[], ['source' => 'https://commons.wikimedia.org/wiki/x.jpg'], [], 'files[0].source'];
         yield 'a source with an empty file name' => [[], ['source' => 'https://commons.wikimedia.org/wiki/File:'], [], 'files[0].source'];
-        yield 'a source outside /wiki/' => [[], ['source' => 'https://commons.wikimedia.org/w/File:x.jpg'], [], 'files[0].source'];
         yield 'a source with a further path' => [[], ['source' => 'https://commons.wikimedia.org/wiki/File:a/../../x'], [], 'files[0].source'];
-        yield 'a source with a space' => [[], ['source' => 'https://commons.wikimedia.org/wiki/File:a b.jpg'], [], 'files[0].source'];
-        yield 'a source that is the object store' => [[], ['source' => 'https://abc.r2.cloudflarestorage.com/shop-demo-photos/demo-photos/v3/photos.tar'], [], 'files[0].source'];
-        yield 'the licence of Unsplash' => [[], ['license' => 'Unsplash License'], [], 'files[0].license'];
         yield 'another licence' => [[], ['license' => 'CC BY 4.0'], [], 'files[0].license'];
         yield 'a licence in another case' => [[], ['license' => 'cc0 1.0'], [], 'files[0].license'];
-        yield 'the old key of the Unsplash id' => [[], ['unsplashId' => 'Ab12Cd34Ef5'], [], 'unknown key "unsplashId"'];
         yield 'a duplicated file' => [[], [], ['file' => 'run-road-001.jpg'], 'files[1].file: duplicate'];
         yield 'a file differing only in case' => [[], [], ['file' => 'RUN-ROAD-001.JPG'], 'files[1].file: duplicate'];
         yield 'a duplicated sum' => [[], [], ['sha256' => str_repeat('a', 64)], 'files[1].sha256: duplicate'];

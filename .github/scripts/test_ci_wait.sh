@@ -84,6 +84,9 @@ run_script "$sha"
 expect "a green run of the commit" 0 "success sha=$sha run=111 https://example.test/runs/111"
 expect_calls "the run is looked up by the commit and the event" "run list .*--commit $sha .*--event pull_request"
 expect_calls "the run that was found is the one watched" "run watch 111 "
+if grep -q -- "run list .*--workflow" "$CASE/calls"; then
+    echo "FAIL a pull request is looked up in any workflow (quick.yml or ci.yml)"; failures=$((failures + 1)); else
+    echo "ok   a pull request is looked up in any workflow (quick.yml or ci.yml)"; fi
 
 new_case late
 : > "$CASE/run-list.1"
@@ -114,6 +117,7 @@ echo "completed success $sha https://example.test/runs/556" > "$CASE/run-view.la
 run_script --event workflow_dispatch "$sha"
 expect "a manual run is waited for" 0 "success sha=$sha run=556"
 expect_calls "the manual run is looked up by its event" "run list .*--event workflow_dispatch"
+expect_calls "a run that is not of a pull request is looked up in ci.yml" "run list --workflow ci.yml "
 
 new_case red
 echo 333 > "$CASE/run-list.last"

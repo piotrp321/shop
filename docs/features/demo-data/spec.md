@@ -182,7 +182,7 @@ tylko dane z `demo = false`.
      (krok 7). Tabela powiadomień nie jest kryterium, bo nie gwarantuje kompletności.
 
   Zakres numerów służy wyłącznie tej migracji. Po niej jedynym kryterium, także w retencji i w każdym kolejnym kodzie,
-  jest flaga. Bez osobnego kroku `app:backfill`, komendy i blokady retencji; przestój na czas migracji jest na etapie
+  jest flaga. Bez osobnej komendy i blokady retencji; przestój na czas migracji jest na etapie
   demo dopuszczalny.
 
 ### Profile
@@ -268,7 +268,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   Żaden context od niego nie zależy, on od żadnego contextu.
 - Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i, dla profilu
   innego niż `small`, puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
-  kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache, `app:backfill --force` i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
+  kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
   `storefront:cache:purge-all`. Skrypt niczego nie weryfikuje: `demo-data:verify` to osobne polecenie (niżej). Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
   procesów (`--processes`) z argumentów; w `prod` wymaga `--force-reset` jak seedy. Błąd kroku przerywa skrypt
   z niezerowym kodem; przerwane generowanie zaczyna się od nowa (reset seedów to `TRUNCATE`).
@@ -287,10 +287,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      zamówień profilu; nigdy wstecz);
   8. modele odczytu i statystyki, których kroki 1–6 z pominięciem komend nie wypełniają: `ordering:read-models:rebuild`
      (sprzedaż godzinowa i klienci panelu z zamówień) i `ANALYZE` wypełnionych tabel (pulpit liczy produkty ze
-     statystyk `catalog_product`). Zastępuje to kroki `app:backfill --force`, które pomija wywołanie
-  `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
-  `catalog_product` `ANALYZE` kroku 8. Wpisy ukończonych kroków w dzienniku `app:backfill` zostają z poprzednich
-  przebiegów (reset ich nie kasuje), więc Job `backfill` następnego wdrożenia nie przelicza wygenerowanych danych.
+     statystyk `catalog_product`). Rekordy stanów robi krok 6.
   9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
      „Dokumenty”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
@@ -619,10 +616,6 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   per profil (`small` 30 min, `medium` 1 h, `server` 9 h, `full` 20 h: około dwukrotność czasu generatora, w górę do
   pełnej godziny; `medium` z pomiaru, `server` i `full` z ekstrapolacji, niezweryfikowanej; w `prod` `medium` 6 h
   i `server` 24 h, bez pomiaru na tym serwerze), bez ponowień.
-- Test dymny (`make -C infra/k8s smoke`, w CI w `deploy.yml`) uruchamia Job z tego CronJoba z profilem `small`
-  i sprawdza kod 0. Job powstaje dopiero, gdy wszystkie StatefulSety zakończą rollout: poprzednia faza (upgrade r4)
-  kończy się celowo nieudanym `initialize`, a nowa rewizja zmienia obraz Elasticsearcha, więc jego pod jest wtedy
-  jeszcze wymieniany, a generator zaczyna od resetu indeksu wyszukiwarki.
 - `make -C infra/k8s load`: opcja `LOAD_DATA=seed|medium|server|full` (domyślnie `seed`, jak dziś). Dla pozostałych
   po `initialize` uruchamia Job generatora i czeka na niego (osobny limit czasu), potem pomiar jak dziś. Zamiast
   podnoszenia stanu wszystkich wariantów (dziś jedno `UPDATE` na każdym wariancie ze stanem, około 30 mln wierszy
@@ -904,27 +897,26 @@ powtórzy DEMO-SCALE).
 8. Przebudowa indeksu ponawia przejściowe błędy (pozycje partii i całe żądanie) i kończy się sukcesem po kilku
    nieudanych próbach; trwały błąd i wyczerpane próby kończą przebudowę błędem (nowy indeks usunięty, alias bez zmian).
 9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości; profil
-   `load` bez kopii; `make -C infra/k8s check` przechodzi, a selftest łapie brak `suspend` (CronJob w `prod`:
+   `load` bez kopii; `make -C infra/k8s check` przechodzi, a test renderu łapie brak `suspend` (CronJob w `prod`:
    DEMO-SCALE, kryterium 1).
-10. (część 2) Test dymny k3d uruchamia Job generatora z profilem `small` i kończy się sukcesem.
-11. (część 2) `make -C infra/k8s load` z `LOAD_DATA`: ścieżki błędu (nieznany profil, Job generatora zakończony błędem albo
+10. (część 2) `make -C infra/k8s load` z `LOAD_DATA`: ścieżki błędu (nieznany profil, Job generatora zakończony błędem albo
     po czasie) testowane jak istniejące ścieżki `load`; bez opcji działa jak dziś. Zapas miejsca (W2): test skryptu
     odmawia startu, gdy VM albo host ma mniej niż 1,25 × `diskPeakGb` (także dokładnie na granicy minus 1 GB),
     i przerywa przebieg z kodem 2, gdy w trakcie miejsce spada poniżej progu (miejsce podawane przez podmienione
     polecenie w teście).
-12. (część 2) Przebieg `LOAD_DATA=medium` w zadaniu (k3d na komputerze użytkownika) kończy się kodem 0; PR podaje tempo
+11. (część 2) Przebieg `LOAD_DATA=medium` w zadaniu (k3d na komputerze użytkownika) kończy się kodem 0; PR podaje tempo
     ładowania (wiersze/s na tabelę), czas kont i przebudowy indeksu, rozmiary, szczyt pamięci Postgresa i Joba,
     uaktualnione `diskPeakGb` i ekstrapolację dla `server` i `full` opisaną jako niezweryfikowana (W3).
-13. (część 2) `load/lib/data.js` działa na danych z seeda jak dziś (`make load-smoke` w CI).
-14. Dokumentacja części 1: `docs/vision.md` („Dane demo”: generator i profile), `apps/api/CLAUDE.md` (moduł
+12. (część 2) `load/lib/data.js` działa na danych z seeda jak dziś (`make load-smoke` w CI).
+13. Dokumentacja części 1: `docs/vision.md` („Dane demo”: generator i profile), `apps/api/CLAUDE.md` (moduł
     `DemoData`, wyjątki persystencji i outboxu, komendy, sposób testów), `docs/features/search/spec.md`. Część 2:
     `docs/vision.md` („Skala docelowa”: pomiar na danych w skali, pomiar `full` odłożony; bez twierdzenia, że pełna
     skala jest zweryfikowana, W3), runbook `infra/k8s/README.md`
     i komentarz przy celu make (opis `LOAD_DATA` i CronJoba `demo-data`), `infra/k8s/CLAUDE.md` (tylko zasada, np.
     wymóg zgody użytkownika), `docs/features/hardening/spec.md` (opis `load`), `load/README.md`.
-15. `make seed-scale PROFILE=small` na stosie kończy się kodem 0 (cały skrypt na prawdziwych usługach), a `make seed`
+14. `make seed-scale PROFILE=small` na stosie kończy się kodem 0 (cały skrypt na prawdziwych usługach), a `make seed`
     po nim przywraca dane E2E.
-16. Pula zdjęć (P10): obiekt archiwum w prywatnym buckecie istnieje pod kluczem z manifestu, sumy plików zgadzają
+15. Pula zdjęć (P10): obiekt archiwum w prywatnym buckecie istnieje pod kluczem z manifestu, sumy plików zgadzają
     się z manifestem, pula ma 4317 plików (1142 zdjęcia i ich warianty) bez powtórzonej pary `sourceId` i `variant` i 100–300
     plików na grupę zdjęć (test pliku `photos.yaml`: 3500–4500 plików), każdy plik spełnia reguły
     uploadu Catalog, bucket nie ma dostępu publicznego, a skrypt wysyłki

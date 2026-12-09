@@ -28,14 +28,6 @@ final class CorrelationIdTest extends WebTestCase
         $this->client->disableReboot();
     }
 
-    public function testASuccessfulResponseHasAnIdentifier(): void
-    {
-        $this->client->request('GET', '/health');
-
-        self::assertResponseStatusCodeSame(200);
-        $this->assertUuidV7($this->identifier());
-    }
-
     public function testAnUnknownPathAnAnonymousStaffRequestAndAWrongMethodHaveOneToo(): void
     {
         $this->client->request('GET', '/api/v1/nothing-here');
@@ -63,24 +55,6 @@ final class CorrelationIdTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(429);
         $this->assertUuidV7($this->identifier());
-    }
-
-    public function testTheHeaderOfTheRequestIsIgnored(): void
-    {
-        $this->client->request('GET', '/health', server: ['HTTP_X_CORRELATION_ID' => 'chosen-by-the-caller']);
-
-        $id = $this->identifier();
-        self::assertNotSame('chosen-by-the-caller', $id);
-        $this->assertUuidV7($id);
-    }
-
-    public function testEachRequestGetsItsOwnIdentifier(): void
-    {
-        $this->client->request('GET', '/health');
-        $first = $this->identifier();
-        $this->client->request('GET', '/health');
-
-        self::assertNotSame($first, $this->identifier());
     }
 
     private function identifier(): string

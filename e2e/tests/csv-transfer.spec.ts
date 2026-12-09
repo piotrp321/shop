@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
-import { type CsvFile, exportCsv } from "../support/csv";
+import { type CsvFile, exportCsv, readCsv } from "../support/csv";
 import { loginStaff } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -30,37 +30,37 @@ test("„Eksportuj CSV” of the price list exports the prices of the products t
   expect(lines[1]).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;\\d+,\\d{2};[0-9a-f-]{36}$`));
 });
 
-test("„Eksportuj CSV” of the stock list exports the stock of the products the list found", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.warehouse);
+test("a price file goes from the browser to Garage, is validated, approved and reports its invalid row", async ({ page }) => {
+  // The import of prices (docs/features/csv-transfer/spec.md, I1–I4, I7, I13, P3, S3, S6): the exported price of the
+  // product comes back unchanged, so the import changes no data; the unknown SKU is the one invalid row.
+  test.setTimeout(180_000);
+  await loginStaff(page, staff.admin);
+  const exported = await exportList(page, "/prices");
+  const [sku, , , price] = exported.lines[1]!.split(";");
+  const file = `sku;cena_brutto\r\n${sku};${price}\r\nE2E-NIEZNANY-SKU;10,00\r\n`;
 
-  const { name, lines } = await exportList(page, "/inventory");
+  await page.goto(`${urls.admin}/imports`);
+  await page.getByTestId("import-new").click();
+  await page.getByTestId("import-type").click();
+  await page.getByRole("option", { name: "Ceny" }).click();
+  await page.getByTestId("import-file").setInputFiles({ name: "ceny-e2e.csv", mimeType: "text/csv", buffer: Buffer.from(new TextEncoder().encode(file)) });
+  await page.getByTestId("import-start").click();
+  await expect(page.getByTestId("import-dialog")).toBeHidden({ timeout: 30_000 });
 
-  expect(name).toMatch(FILE_NAME("stany"));
-  expect(lines[0]).toBe("sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu");
-  expect(lines).toHaveLength(2);
-  expect(lines[1]).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;\\d*;\\d*;\\d*;[0-9a-f-]{36}$`));
-});
+  const row = page.getByTestId("import-row").first();
+  await expect(row.getByTestId("import-status")).toHaveText("Do zatwierdzenia", { timeout: 60_000 });
+  await expect(row).toContainText("ceny-e2e.csv");
+  await row.getByTestId("import-approve").click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Wiersze: 2, poprawne: 1, błędne: 1.");
+  await expect(dialog).toContainText("Zmienione: 0, bez zmian: 1.");
+  await dialog.getByRole("button", { name: "Zatwierdź import" }).click();
+  await expect(row.getByTestId("import-status")).toHaveText("Zakończony z błędami", { timeout: 60_000 });
 
-test("„Eksportuj CSV” of the product list exports the products in the import format for a role without changes to products", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.support);
-
-  const { name, lines } = await exportList(page, "/products");
-
-  expect(name).toMatch(FILE_NAME("produkty"));
-  expect(lines[0]).toMatch(/^kod_produktu;slug;nazwa;marka;.*;sku;ean;id_produktu;id_wariantu$/);
-  expect(lines.slice(1).filter((line) => line.includes(PRODUCT))).not.toHaveLength(0);
-});
-
-test("a finished export is deleted from „Eksporty” after the confirmation", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.marketing);
-  await exportList(page, "/prices");
-  const rows = await page.getByTestId("export-row").count();
-
-  await page.getByTestId("export-row").first().getByTestId("export-delete").click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Usuń eksport" }).click();
-
-  await expect(page.getByTestId("export-row")).toHaveCount(rows - 1);
+  const download = page.waitForEvent("download");
+  await row.getByTestId("import-report").click();
+  const report = await readCsv(await download);
+  expect(report.name).toBe("ceny-bledy.csv");
+  expect(report.lines[0]).toBe("wiersz;kolumna;przyczyna");
+  expect(report.lines.slice(1)).toEqual([expect.stringMatching(/^3;sku;.+/)]);
 });

@@ -219,7 +219,7 @@ osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 WRITE_RATE=5 WRITE_SECONDS=30 WRITE_SAMPLE=20 WRITES_OUT=<istniejący katalog> sh load/writes.sh 2>&1 | tee <plik logu>
 
 # wobec serwera, wyłącznie za zgodą właściciela na ten przebieg (okno pomiarowe, konta testowe włączone) i najpierw lokalnie
-make -C infra/k8s staff-token KUBE_DIR=<katalog> TOKEN_FILE=<plik poza repo>
+make -C infra/k8s staff-token TOKEN_FILE=<plik poza repo>
 PANEL_TOKEN=<ten plik> API_URL=https://api.<domena> KEYCLOAK_URL=https://auth.<domena> SITEMAP_URL=https://<domena> WRITE_RATE=50 \
   WRITES_OUT=<katalog> sh load/writes.sh
 ```
@@ -347,7 +347,7 @@ oczekiwany i to, przy których cenach ±1 gr indeks pokazuje wariant) i błąd p
 czas do zgodności. Kontrola zakłada, że w trakcie przebiegu nikt poza scenariuszem nie zmienia wariantów próby i nie zaczyna się promocja, która je obejmuje (zamówienie
 klienta może dać fałszywą niezgodność).
 
-Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze `make -C infra/k8s failed HOST=<user>@<adres>`,
+Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze ekran „Stan systemu” panelu albo `kubectl -n shop exec deploy/worker-scheduled -- bin/console messenger:failed:show`,
 lokalnie `docker compose exec api bin/console messenger:failed:show`.
 
 ### Trwałe skutki i stan po przerwaniu

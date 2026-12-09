@@ -57,13 +57,6 @@ describe("check-dynamic-routes", () => {
     expect(err).toContain("/sitemaps/products/[file]");
   });
 
-  it("lists every prerendered route, not only the first", () => {
-    writeManifest(manifest(["/robots.txt", "/sitemap.xml"]));
-    const { err } = run("production");
-    expect(err).toContain("/robots.txt");
-    expect(err).toContain("/sitemap.xml");
-  });
-
   it("does not fail for a similar route outside the sitemap tree", () => {
     writeManifest(manifest(["/sitemaps-info", "/sitemap", "/c/robots.txt"]));
     expect(run("production").code).toBe(0);

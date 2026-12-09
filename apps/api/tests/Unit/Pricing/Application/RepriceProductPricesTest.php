@@ -90,8 +90,8 @@ final class RepriceProductPricesTest extends TestCase
     }
 
     /**
-     * Only a price with a class other than the product's is repriced; a stale rate of the right class is left to
-     * pricing:reconcile-tax.
+     * Only a price with a class other than the product's is repriced; a stale rate of the right class is left
+     * as it is.
      */
     public function testAnOutdatedRateInTheClassOfTheProductIsLeftAsItIs(): void
     {

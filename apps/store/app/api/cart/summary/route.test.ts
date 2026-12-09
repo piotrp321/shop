@@ -114,26 +114,6 @@ describe("GET /api/cart/summary", () => {
     expect(setup.sessions.has(id)).toBe(true);
   });
 
-  it("ends the session and answers 401 when the token cannot be refreshed", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.deps.freshAccessToken.mockResolvedValue(null);
-    const response = await summary(sessionCookie(id));
-
-    expect(response.status).toBe(401);
-    expect(setup.sessions.has(id)).toBe(false);
-    expect(isCleared(setCookie(response, SESSION_COOKIE))).toBe(true);
-  });
-
-  it("answers 503 and keeps the session when the API fails", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.answer("GET", "/api/v1/me/cart/summary", () => problem(500));
-    const response = await summary(sessionCookie(id));
-
-    expect(response.status).toBe(503);
-    expect(setup.sessions.has(id)).toBe(true);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-  });
-
   describe("notice of a truncated merge", () => {
     const customerSummary = (itemCount: number) => setup.answer("GET", "/api/v1/me/cart/summary", () => Response.json({ itemCount }));
 

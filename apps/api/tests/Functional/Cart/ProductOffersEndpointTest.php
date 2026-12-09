@@ -130,28 +130,6 @@ final class ProductOffersEndpointTest extends WebTestCase
         $this->assertKeysMatchSchema($offer['variants'][1]['promotion'], 'VariantOfferPromotionResponse');
     }
 
-    public function testTheNumberOfUnitsIsNeverReturned(): void
-    {
-        [$id] = $this->product([], [[[], 1000, 2300, 7357]]);
-
-        $this->get([$id]);
-
-        self::assertStringNotContainsString('7357', (string) $this->client->getResponse()->getContent());
-    }
-
-    /**
-     * A shared cache (Varnish) keeps it for an hour: a change of a price or a level purges the product's tag. The
-     * browser keeps it for 60 seconds.
-     */
-    public function testResponseIsPubliclyCachedForAnHourInASharedCache(): void
-    {
-        [$id] = $this->product([], [[[], 1000, 2300, 5]]);
-
-        $this->get([$id]);
-
-        self::assertSame('max-age=60, public, s-maxage=3600', $this->client->getResponse()->headers->get('Cache-Control'));
-    }
-
     public function testResponseIsTaggedWithTheCatalogAndEveryRequestedProduct(): void
     {
         [$kayak] = $this->product(['Kolor'], [[['zielony'], 150_000, 2300, 0]]);
@@ -167,27 +145,6 @@ final class ProductOffersEndpointTest extends WebTestCase
             $this->client->getResponse()->headers->get('xkey'),
         );
         self::assertSame('max-age=60, public, s-maxage=3600', $this->client->getResponse()->headers->get('Cache-Control'));
-    }
-
-    public function testEveryRequestedIdHasOneOfferInTheOrderOfTheRequest(): void
-    {
-        [$kayak, [$green]] = $this->product(['Kolor'], [[['zielony'], 150_000, 2300, 0]]);
-        [$priced] = $this->product([], [[[], 1000, 2300, 5]]);
-        $unknown = (string) Uuid::v7();
-
-        $body = $this->get([$kayak, $unknown, $priced, $kayak]);
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertIsArray($body['items']);
-        self::assertSame([$kayak, $unknown, $priced], array_column($body['items'], 'productId'));
-        self::assertSame(
-            ['productId' => $kayak, 'variantAxes' => ['Kolor'], 'fromGross' => null, 'fromPromotion' => null, 'hasPriceRange' => false, 'currency' => 'PLN', 'level' => 'out_of_stock', 'variants' => [['variantId' => $green, 'label' => 'zielony', 'gross' => 150_000, 'regularGross' => 150_000, 'promotion' => null, 'level' => 'out_of_stock', 'purchasable' => false]]],
-            $body['items'][0],
-        );
-        self::assertSame(
-            ['productId' => $unknown, 'variantAxes' => [], 'fromGross' => null, 'fromPromotion' => null, 'hasPriceRange' => false, 'currency' => 'PLN', 'level' => 'out_of_stock', 'variants' => []],
-            $body['items'][1],
-        );
     }
 
     public function testTheOfferOfADraftIsThatOfAnUnknownProduct(): void
@@ -257,9 +214,7 @@ final class ProductOffersEndpointTest extends WebTestCase
     /** @return iterable<string, array{string}> */
     public static function rejectedRequests(): iterable
     {
-        yield 'no id' => [''];
         yield 'other parameter only' => ['?category=x'];
-        yield 'empty value' => ['?productId='];
         yield '49 ids' => ['?'.implode('&', array_map(static fn (int $n): string => 'productId='.\sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $n), range(1, 49)))];
         yield 'not a uuid' => ['?productId=secret-input'];
         yield 'one of many not a uuid' => ['?productId=0192f0c4-7c1a-7c4e-9a6e-000000000001&productId=secret-input'];

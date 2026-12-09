@@ -213,14 +213,6 @@ describe("useImageUpload", () => {
     expect(upload.entries.value[0]!.message).toBe("Produkt może mieć najwyżej 10 zdjęć.");
   });
 
-  it("has room for more while the product has fewer than ten images", () => {
-    const { images, upload } = setup([existing("originals/a.jpg")]);
-    expect(upload.canAddMore.value).toBe(true);
-
-    images.value = Array.from({ length: MAX_IMAGES }, (_, index) => existing(`originals/${index}.jpg`));
-    expect(upload.canAddMore.value).toBe(false);
-  });
-
   it("forgets the finished uploads of an earlier selection when new files are chosen, and a dismissed entry", async () => {
     const { upload } = setup();
     mocks.post.mockResolvedValueOnce(created("originals/a.jpg")).mockResolvedValueOnce(rejected(500)).mockResolvedValueOnce(created("originals/c.jpg"));

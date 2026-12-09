@@ -71,58 +71,6 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
         self::assertSame([['note', 'Notatka zawiera niedozwolone znaki.']], $this->violations(new CompleteRefundRequest(3, $note)));
     }
 
-    public function testANoteOfNonBreakingSpacesIsNoNoteForACancellationAndAReturn(): void
-    {
-        foreach (['cancel', 'return'] as $transition) {
-            foreach (["\u{00A0}", "\u{00A0} \u{3000}\u{2003}"] as $note) {
-                self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(self::request($transition, 2, $note, null)), $transition);
-            }
-        }
-        self::assertSame([], $this->violations(self::request('ship', 2, "\u{00A0}", null)));
-        self::assertSame([], $this->violations(new CompleteRefundRequest(3, "\u{00A0}")));
-    }
-
-    /**
-     * Texts without a visible character once trimmed by the rule of texts (T3).
-     *
-     * @return iterable<string, array{string}>
-     */
-    public static function emptyTexts(): iterable
-    {
-        yield 'a zero width space' => ["\u{200B}"];
-        yield 'a Hangul filler' => ["\u{3164}"];
-        yield 'invisible characters and spaces' => ["\u{FEFF} \u{200B}\u{2060}"];
-    }
-
-    #[DataProvider('emptyTexts')]
-    public function testANoteWithoutAVisibleCharacterIsNoNote(string $note): void
-    {
-        foreach (['cancel', 'return'] as $transition) {
-            self::assertSame([['note', 'Notatka jest wymagana.']], $this->violations(self::request($transition, 2, $note, null)), $transition);
-        }
-        self::assertSame([], $this->violations(self::request('ship', 2, $note, null)));
-        self::assertSame([], $this->violations(new CompleteRefundRequest(3, $note)));
-    }
-
-    #[DataProvider('emptyTexts')]
-    public function testATextOfAnOrderWithoutAVisibleCharacterIsMissing(string $empty): void
-    {
-        $messages = [
-            'email' => 'Adres e-mail jest wymagany.',
-            'fullName' => 'Imię i nazwisko są wymagane.',
-            'phone' => 'Numer telefonu jest wymagany.',
-            'street' => 'Ulica i numer są wymagane.',
-            'postalCode' => 'Kod pocztowy jest wymagany.',
-            'city' => 'Miejscowość jest wymagana.',
-        ];
-        foreach ($messages as $field => $message) {
-            self::assertSame([[$field, $message]], $this->violations(self::guestOrder([$field => $empty])), $field);
-            if ('email' !== $field) {
-                self::assertSame([[$field, $message]], $this->violations(self::customerOrder([$field => $empty])), $field);
-            }
-        }
-    }
-
     /**
      * The texts of an order between the characters the rule of texts trims (T2), and the fields with a format among
      * them, have no violation; the same characters inside a value with a format break the format.

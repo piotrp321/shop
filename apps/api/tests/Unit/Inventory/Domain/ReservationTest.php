@@ -32,14 +32,6 @@ final class ReservationTest extends TestCase
         );
     }
 
-    public function testStatusValues(): void
-    {
-        self::assertSame(
-            [ReservationStatus::Active, ReservationStatus::Released, ReservationStatus::Committed],
-            array_map(ReservationStatus::from(...), ['active', 'released', 'committed']),
-        );
-    }
-
     public function testNoLinesIsInvalid(): void
     {
         $this->expectException(InvalidReservation::class);

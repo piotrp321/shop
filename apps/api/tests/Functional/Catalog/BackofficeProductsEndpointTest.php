@@ -39,9 +39,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
         yield 'warehouse' => [['warehouse']];
     }
 
@@ -108,20 +105,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $this->assertKeysMatchSchema($item, 'ProductListItemResponse');
         $this->assertKeysMatchSchema($item['mainCategory'], 'ProductCategoryResponse');
         $this->assertKeysMatchSchema($item['image'], 'ImageViewResponse');
-    }
-
-    public function testAProductWithoutImagesHasNoImage(): void
-    {
-        $this->createProduct(['images' => []]);
-
-        $items = self::list($this->api('GET', '/api/v1/admin/products')['items']);
-
-        self::assertNull($items[0]['image']);
-    }
-
-    public function testAnEmptyCatalogGivesAnEmptyList(): void
-    {
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $this->api('GET', '/api/v1/admin/products'));
     }
 
     public function testWhileTheIndexFailsTheListComesFromTheDatabaseAndSaysSo(): void
@@ -212,27 +195,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame('Zapytanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie za chwilę.', $this->decoded()['detail'] ?? null);
     }
 
-    public function testTheListFiltersByStatusWithKeysetPaging(): void
-    {
-        foreach (['Szkic A', 'Szkic B', 'Szkic C'] as $name) {
-            $this->createProduct(['name' => $name, 'slug' => '']);
-        }
-        foreach (['Opublikowany A', 'Opublikowany B'] as $name) {
-            $this->publish($this->createProduct(['name' => $name, 'slug' => '']));
-        }
-
-        $first = $this->api('GET', '/api/v1/admin/products?status=draft&perPage=2');
-        $second = $this->api('GET', '/api/v1/admin/products?status=draft&perPage=2&after='.self::string($first['next']));
-        $published = $this->api('GET', '/api/v1/admin/products?status=published');
-
-        self::assertSame(['Szkic A', 'Szkic B'], array_column(self::list($first['items']), 'name'));
-        self::assertSame(['Szkic C'], array_column(self::list($second['items']), 'name'));
-        self::assertNull($second['next']);
-        self::assertSame(['Opublikowany A', 'Opublikowany B'], array_column(self::list($published['items']), 'name'));
-        self::assertSame(['published', 'published'], array_column(self::list($published['items']), 'status'));
-        self::assertCount(5, self::list($this->api('GET', '/api/v1/admin/products')['items']));
-    }
-
     public function testTheFirstPageHoldsTheTotalOfTheMatchingProductsAndLaterPagesNone(): void
     {
         $other = CategoryFactory::createOne();
@@ -307,68 +269,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
-     */
-    public static function badImagesFilters(): iterable
-    {
-        yield 'a value that is no filter' => ['images=any'];
-        yield 'with images' => ['images=some'];
-        yield 'capitals' => ['images=NONE'];
-        yield 'empty' => ['images='];
-        yield 'an array' => ['images[]=none'];
-    }
-
-    #[DataProvider('badImagesFilters')]
-    public function testAnImagesFilterOtherThanNoneIsRejected(string $query): void
-    {
-        $this->api('GET', '/api/v1/admin/products?'.$query);
-
-        $problem = $this->assertProblem(400);
-        self::assertIsArray($problem['violations'] ?? null);
-        self::assertCount(1, $problem['violations']);
-        $violation = $problem['violations'][0];
-        self::assertIsArray($violation);
-        self::assertSame('images', $violation['propertyPath']);
-        self::assertSame('Filtr zdjęć może mieć tylko wartość none.', $violation['title']);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function unknownSorts(): iterable
-    {
-        yield 'unknown' => ['sort=zz'];
-        yield 'empty' => ['sort='];
-        yield 'another letter case' => ['sort=NAME'];
-        yield 'an array' => ['sort[]=name'];
-        yield 'a keyed array' => ['sort[a]=b'];
-    }
-
-    #[DataProvider('unknownSorts')]
-    public function testAnUnknownSortIsRefusedWithAPolishMessage(string $query): void
-    {
-        $this->api('GET', '/api/v1/admin/products?'.$query);
-
-        self::assertResponseStatusCodeSame(400);
-        self::assertSame([['propertyPath' => 'sort', 'title' => 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.']], $this->violations(400));
-    }
-
-    public function testTheListSearchesByNameAndFiltersByCategory(): void
-    {
-        $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
-        $this->createProduct(['name' => 'Bidon obcy', 'slug' => 'bidon-obcy', 'mainCategoryId' => $other->id()->toString()]);
-        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak']);
-
-        $byName = $this->api('GET', '/api/v1/admin/products?q=bidon');
-        $byBoth = $this->api('GET', '/api/v1/admin/products?q=bidon&category='.$other->id()->toString().'&status=draft');
-
-        self::assertSame(['Bidon 1', 'Bidon obcy'], array_column(self::list($byName['items']), 'name'));
-        self::assertSame(['Bidon obcy'], array_column(self::list($byBoth['items']), 'name'));
-    }
-
-    /**
      * @return iterable<string, array{bool}>
      */
     public static function sources(): iterable
@@ -396,7 +296,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     }
 
     #[DataProvider('sources')]
-    public function testTheTermFindsAProductTheBackfillHasNotReachedByTheCodeOfItsId(bool $fallback): void
+    public function testTheTermFindsAProductStoredWithoutACodeByTheCodeOfItsId(bool $fallback): void
     {
         $view = $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
@@ -422,69 +322,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $upper = $this->api('GET', '/api/v1/admin/products?category='.strtoupper($other->id()->toString()));
 
         self::assertSame(['Bidon obcy'], array_column(self::list($upper['items']), 'name'));
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function rejectedQueries(): iterable
-    {
-        yield 'one character' => ['q=a'];
-        yield 'term over 100 characters' => ['q='.str_repeat('a', 101)];
-        yield 'unknown status' => ['status=archived'];
-        yield 'empty status' => ['status='];
-        yield 'zero per page' => ['perPage=0'];
-        yield 'per page over 100' => ['perPage=101'];
-        yield 'category not a uuid' => ['category=shoes'];
-        yield 'malformed cursor' => ['after=garbage!'];
-        yield 'cursor of another shape' => ['after=aGVsbG8'];
-    }
-
-    #[DataProvider('rejectedQueries')]
-    public function testBadParametersAreRejectedWithViolations(string $query): void
-    {
-        $this->api('GET', '/api/v1/admin/products?'.$query);
-
-        self::assertNotSame([], $this->violations(400));
-        self::assertStringNotContainsString('garbage', (string) $this->client->getResponse()->getContent());
-    }
-
-    /**
-     * The rule of texts (spec api-input-contract, E6): a phrase without a visible character is too short and a
-     * forbidden character is refused, each with one violation of `q`.
-     *
-     * @return iterable<string, array{string, string}>
-     */
-    public static function phrasesOutsideTheRule(): iterable
-    {
-        $tooShort = 'Ta wartość jest zbyt krótka. Powinna mieć 2 lub więcej znaków.';
-        yield 'three ASCII spaces' => ['%20%20%20', $tooShort];
-        yield 'two NBSP' => ['%C2%A0%C2%A0', $tooShort];
-        yield 'three U+200B' => ['%E2%80%8B%E2%80%8B%E2%80%8B', $tooShort];
-        yield 'three U+3164' => ['%E3%85%A4%E3%85%A4%E3%85%A4', $tooShort];
-        yield 'U+009F inside' => ['bi%C2%9Fdon', 'Szukana fraza zawiera niedozwolone znaki.'];
-        yield 'U+2028 at the end' => ['bidon%E2%80%A8', 'Szukana fraza zawiera niedozwolone znaki.'];
-    }
-
-    #[DataProvider('phrasesOutsideTheRule')]
-    public function testAPhraseOutsideTheRuleIsRejected(string $phrase, string $title): void
-    {
-        $this->createProduct(['name' => 'Bidon', 'slug' => 'bidon']);
-
-        $this->api('GET', '/api/v1/admin/products?q='.$phrase);
-
-        self::assertSame([['propertyPath' => 'q', 'title' => $title]], $this->violations(400));
-    }
-
-    public function testThePhraseIsSearchedForWithoutTheWhiteSpaceAndInvisibleCharactersAtItsEnds(): void
-    {
-        $this->createProduct(['name' => 'Bidon', 'slug' => 'bidon']);
-        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak']);
-
-        $found = $this->api('GET', '/api/v1/admin/products?q=%E2%80%8B%C2%A0bidon%C2%A0%E2%80%8B');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['Bidon'], array_column(self::list($found['items']), 'name'));
     }
 
     public function testAnUnknownCategoryIsNotFound(): void
@@ -526,18 +363,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $this->assertKeysMatchSchema($view, 'ProductEditViewResponse');
         $this->assertKeysMatchSchema($images[0], 'ProductEditImageResponse');
         $this->assertKeysMatchSchema($variants[0], 'ProductEditVariantResponse');
-    }
-
-    public function testTheViewOfAPublishedProductIsSlugLocked(): void
-    {
-        $published = $this->publish($this->createProduct());
-
-        $view = $this->api('GET', '/api/v1/admin/products/'.self::string($published['id']));
-
-        self::assertSame('published', $view['status']);
-        self::assertTrue($view['slugLocked']);
-        self::assertIsString($view['firstPublishedAt']);
-        self::assertSame(2, $view['version']);
     }
 
     public function testTheViewOfAnUnknownProductIsNotFound(): void

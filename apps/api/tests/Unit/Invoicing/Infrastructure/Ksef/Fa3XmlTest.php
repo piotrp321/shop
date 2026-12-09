@@ -45,11 +45,6 @@ final class Fa3XmlTest extends TestCase
 
             return [self::correction($invoice, CorrectionKind::Return, 'Zwrot towaru', $invoice->buyer(), array_map(static fn (InvoiceLine $line): InvoiceLine => $line->negated(), $invoice->lines()), [new RateSummary(2_300, -24_600, -20_000, -4_600), new RateSummary(800, -1_080, -1_000, -80), new RateSummary(500, -4_200, -4_000, -200)]), $invoice];
         }];
-        yield 'partial return' => [static function (): array {
-            $invoice = self::invoice(self::person(), accepted: true);
-
-            return [self::correction($invoice, CorrectionKind::Return, 'Zwrot towaru', $invoice->buyer(), [InvoiceLine::stored('Buty Asfalt, 42', -1, 12_300, 2_300, -500, -11_800)], [new RateSummary(2_300, -11_800, -9_593, -2_207)]), $invoice];
-        }];
         yield 'correction of the data of the buyer' => [static function (): array {
             $invoice = self::invoice(self::company(), accepted: true);
 

@@ -9,7 +9,7 @@ i zwroty płatności, akcje masowe i eksport, globalna wyszukiwarka, dziennik zm
 i osobną specyfikację; ta część nie zależy od niczego z części 2.
 
 Issues: #461, #408
-Zakres: `apps/api/src/Backoffice`, `apps/api/src/Catalog`, `apps/api/src/Ordering`, `apps/api/src/Inventory`, `apps/api/src/Pricing`, `apps/api/src/Shared`, `apps/api/tests/Unit/Backoffice`, `apps/api/tests/Unit/Catalog`, `apps/api/tests/Unit/Ordering`, `apps/api/tests/Unit/Inventory`, `apps/api/tests/Unit/Pricing`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Integration/Backoffice`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Integration/Ordering`, `apps/api/tests/Integration/Inventory`, `apps/api/tests/Integration/Pricing`, `apps/api/tests/Integration/Shared`, `apps/api/tests/Functional/Backoffice`, `apps/api/tests/Functional/Catalog`, `apps/api/tests/Functional/Ordering`, `apps/api/tests/Functional/Inventory`, `apps/api/tests/Functional/Pricing`, `apps/api/tests/Functional/Shared`, `apps/api/tests/Support`, `apps/api/tests/Factory`, `apps/api/tests/Unit/Bin`, `apps/api/config/packages/security.yaml`, `apps/api/config/packages/messenger.yaml`, `apps/api/bin/seed-demo`, `apps/api/deptrac.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/api/CLAUDE.md`, `apps/admin/src`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/app/c`, `apps/store/tests`, `apps/store/CLAUDE.md`, `infra/varnish`, `infra/docker-compose.yml`, `infra/k8s/charts/shop`, `docs/vision.md`, `docs/adr/admin-ui-library.md`, `docs/features/admin-design/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/inventory/spec.md`, `docs/features/pricing/spec.md`, `docs/features/order-management/spec.md`, `docs/features/demo-data/spec.md`, `e2e/tests/staff-dashboard.spec.ts`, `e2e/tests/admin-design.spec.ts`, `e2e/tests/admin-screens-inventory.spec.ts`, `e2e/tests/admin-screens-orders.spec.ts`, `e2e/tests/admin-screens-prices.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/support`, `e2e/CLAUDE.md`, `infra/k8s/CLAUDE.md`
+Zakres: `apps/api/src/Backoffice`, `apps/api/src/Catalog`, `apps/api/src/Ordering`, `apps/api/src/Inventory`, `apps/api/src/Pricing`, `apps/api/src/Shared`, `apps/api/tests/Unit/Backoffice`, `apps/api/tests/Unit/Catalog`, `apps/api/tests/Unit/Ordering`, `apps/api/tests/Unit/Inventory`, `apps/api/tests/Unit/Pricing`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Integration/Backoffice`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Integration/Ordering`, `apps/api/tests/Integration/Inventory`, `apps/api/tests/Integration/Pricing`, `apps/api/tests/Integration/Shared`, `apps/api/tests/Functional/Backoffice`, `apps/api/tests/Functional/Catalog`, `apps/api/tests/Functional/Ordering`, `apps/api/tests/Functional/Inventory`, `apps/api/tests/Functional/Pricing`, `apps/api/tests/Functional/Shared`, `apps/api/tests/Support`, `apps/api/tests/Factory`, `apps/api/tests/Unit/Bin`, `apps/api/config/packages/security.yaml`, `apps/api/config/packages/messenger.yaml`, `apps/api/bin/seed-demo`, `apps/api/deptrac.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/api/CLAUDE.md`, `apps/admin/src`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/app/c`, `apps/store/tests`, `apps/store/CLAUDE.md`, `infra/varnish`, `infra/docker-compose.yml`, `infra/k8s/charts/shop`, `docs/vision.md`, `docs/adr/admin-ui-library.md`, `docs/features/admin-design/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/inventory/spec.md`, `docs/features/pricing/spec.md`, `docs/features/order-management/spec.md`, `docs/features/demo-data/spec.md`, `e2e/tests/staff-dashboard.spec.ts`, `e2e/tests/admin-design.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/support`, `e2e/CLAUDE.md`, `infra/k8s/CLAUDE.md`
 
 ## Cel i zakres
 
@@ -26,7 +26,7 @@ Skala (`docs/vision.md`: 10 mln produktów; profil `full` danych demo: 50 mln za
 zapytanie żądania nie liczy `count(*)` po całej tabeli ani nie sumuje zamówień, nic nie ładuje całej tabeli do
 pamięci.
 
-### Wdrożenie: schemat w migracjach, wypełnienie po rolloucie
+### Wdrożenie: tylko schemat w migracjach
 
 - Migracje tej części zmieniają tylko schemat: nowe tabele, kolumny z wartościami domyślnymi albo `NULL`, indeksy.
   Indeksy na dużych tabelach (`ordering_order`, `catalog_product`, `inventory_stock_item`, a także indeksy
@@ -34,16 +34,10 @@ pamięci.
   EXISTS`, poprzedzone `DROP INDEX CONCURRENTLY IF EXISTS` indeksu o tej nazwie w stanie `INVALID` (po nieudanej
   próbie), więc ponowienie Joba `migrate` przechodzi. Zasada jest w `apps/api/CLAUDE.md`. Migracje nie wołają kodu
   aplikacji i nie aktualizują dużych tabel.
-- Pierwsze wypełnienie danych (rekordy stanów z `product_id`, szacunek liczby produktów, modele odczytu sprzedaży
-  i klientów) robi komenda `app:backfill` (Shared UI), uruchamiana **po rolloucie** `api` i workerów (`worker`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`): w klastrze Job
-  `backfill` w fali po `waitRollout` (jak `purge-caches`; własny limit czasu `jobs.backfillActiveDeadlineSeconds`,
-  21 600 s), lokalnie na końcu `bin/seed-demo` (z `--force`). Komenda uruchamia po kolei zarejestrowane kroki
-  (`BackfillStep`, kolejność z priorytetu): `inventory:stock-records:sync`, `catalog:analyze-products`
-  (`ANALYZE catalog_product`), `ordering:read-models:rebuild:sales` i `ordering:read-models:rebuild:customers`. Każdy
-  krok jest idempotentny, działa partiami w osobnych transakcjach, a po zakończeniu zapisuje się w `app_backfill (name
-  PK, completed_at)`, więc kolejne wdrożenia go pomijają (opcja `--force` liczy od nowa). Do końca wypełnienia pulpit
-  i lista klientów mogą pokazywać niepełne dane (okno wdrożenia, zapisane w ryzykach).
-- Wypełnienie jest poprawne przy ruchu: przebudowa każdej godziny sprzedaży i każdej partii klientów zakłada brakujące
+- Dane tych tabel (rekordy stanów z `product_id`, modele odczytu sprzedaży i klientów, szacunek liczby produktów)
+  wypełnia generator danych demo albo seed (`bin/generate-demo`, `bin/seed-demo`); po wdrożeniu dane demo trzeba odtworzyć
+  generatorem.
+- Przebudowa (`ordering:read-models:rebuild`) jest poprawna przy ruchu: przebudowa każdej godziny sprzedaży i każdej partii klientów zakłada brakujące
   wiersze docelowe, blokuje je (`SELECT … FOR UPDATE`), dopiero potem liczy wartości z zamówień i zapisuje je w tej samej
   transakcji. Równoległy `MarkOrderPaid` albo `PlaceOrder` czeka na blokadę: jego zamówienie, niezatwierdzone w chwili
   liczenia, dolicza potem przyrostowo, a zatwierdzone wcześniej przebudowa liczy sama i nadpisuje wiersz, więc żadne
@@ -114,7 +108,7 @@ tras.
 - **Liczba produktów** (`catalog.productCount`) nigdy nie jest `count(*)`: to szacunek z `pg_class.reltuples`
   (`{value, estimated: true}`; panel „ok. 10 mln”, `KpiTile` dostaje oznaczenie wartości szacunkowej). Statystyki
   aktualizuje autovacuum, a po masowych zmianach jawne `ANALYZE catalog_product`: na końcu `catalog:seed-demo`
-  i generatora danych demo oraz jako krok `app:backfill` (`catalog:analyze-products`). Szacunek niedostępny
+  i generatora danych demo. Szacunek niedostępny
   (`reltuples` < 0: tabela jeszcze nie analizowana) daje `productCount: null`; panel pokazuje w kaflu „—” z opisem
   „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”, a pulpit działa dalej. `categoryCount` jest
   dokładny (mała tabela). Produkty bez zdjęć liczy kolejka `queues.productsWithoutImages`, nie sekcja `catalog`.
@@ -141,8 +135,8 @@ Kolejki i filtr poziomu stanu liczą się w Inventory, bez złączeń z tabelami
   physical = 0 AND reserved = 0` (rekord ze stanem, który pojawił się równolegle z usunięciem wariantu, zostaje;
   historia ruchów zostaje zawsze). Do czasu obsłużenia zdarzenia wariant bez rekordu pokazuje się bez stanu
   (`stock: null`), a rekord bez `product_id` nie należy do filtra poziomu ani kolejek.
-- Kolumna `inventory_stock_item.product_id` dopuszcza `NULL`. `inventory:stock-records:sync` (krok `app:backfill`,
-  partiami po 100 produktów z Catalog przez port) zakłada rekordy 0/0 dla istniejących wariantów bez rekordu
+- Kolumna `inventory_stock_item.product_id` dopuszcza `NULL`. Rekordy 0/0 dla istniejących wariantów bez rekordu
+  zakłada `StockRecordSync` (partiami po 100 produktów z Catalog przez port; woła go generator) i uzupełnia rekordy 0/0 dla istniejących wariantów bez rekordu
   i uzupełnia `product_id`; `inventory:seed-demo` zakłada rekord z `product_id` każdemu wariantowi.
 - Indeksy częściowe na wyrażeniu `physical - reserved`: `(product_id) WHERE (physical - reserved) = 0`
   (`inventory_stock_item_out_of_stock_idx`) i `(product_id) WHERE (physical - reserved) BETWEEN 1 AND 5`
@@ -178,8 +172,7 @@ Kolejki i filtr poziomu stanu liczą się w Inventory, bez złączeń z tabelami
   indeks `ordering_order (paid_at) WHERE paid_at IS NOT NULL`.
 - `ordering:read-models:rebuild` (komenda Ordering, idempotentna) przebudowuje `ordering_sales_hour` godzina po
   godzinie i `ordering_customer` partiami klientów z zamówień, z blokadą wierszy docelowych przed liczeniem (sekcja
-  „Wdrożenie”); jej dwie części to kroki `app:backfill` (pierwsze wypełnienie po rolloucie; `bin/seed-demo` woła je
-  na końcu, po `ordering:seed-demo`), a generator danych demo woła ją po wstawieniu zamówień.
+  „Wdrożenie”); generator danych demo woła ją po wstawieniu zamówień.
 - Panel: trzy kafle `KpiTile` (przychód; w stopce liczba zamówień i średnia; etykieta zmiany „+12,5% vs wczoraj”
   albo „vs poprzednie 7 dni”, ton `success` / `danger`, bez porównania „brak danych do porównania”) i podpis „Dane do
   <godzina>”, tylko przy `sales`.
@@ -468,7 +461,7 @@ części 2 (ADMIN-TOOLS).
 4. Każdy wariant ma rekord stanu z `product_id` po zdarzeniu Catalog i po `inventory:stock-records:sync`, także gdy
    przyjęcie wyprzedziło zdarzenie; rekord ze stanem nie jest usuwany; filtr `level` i kolejki stanów zgadzają się
    z poziomem z `AvailabilityLevel`. Migracje zmieniają tylko schemat, ponowienie migracji z indeksem `INVALID`
-   przechodzi, a `app:backfill` uruchomiony drugi raz nic nie zmienia.
+   przechodzi.
 5. Formularz produktu pokazuje ceny i stany wariantów z akcjami według ról; zapis w oknie nie gubi zmian formularza;
    wariant bez ceny ma ostrzeżenie.
 6. Listy sortują się po kluczach z sekcji 3 w obu kierunkach z kursorem; kursor innego sortu i niedozwolone połączenia
@@ -483,29 +476,27 @@ części 2 (ADMIN-TOOLS).
     zgodny z zamówieniami po przebudowie i po kolejnych złożeniach (także powtórzonych) i płatnościach.
 11. Każda droga z „Modelu zagrożeń” ma swoje sprawdzenie.
 12. Pulpit, ekran kategorii (drzewo i okna) oraz lista i karta klienta są bez naruszeń axe WCAG 2.2 A/AA przy 1280
-    i 768 px i przechodzą reflow 320 px (E2E `admin-design.spec.ts`, `catalog-admin.spec.ts`, `admin-customers.spec.ts`);
-    każda akcja na drzewie kategorii działa samą klawiaturą, bez przeciągania (E2E `catalog-admin.spec.ts`).
-13. `make check`, testy `apps/api`, `apps/admin`, `apps/store` i E2E przechodzą; E2E obejmują pulpit z kolejkami
-    i sprzedażą (`staff-dashboard.spec.ts`), ekran kategorii i zmianę sluga z przekierowaniem w sklepie
-    (`catalog-admin.spec.ts`) oraz kartę klienta (`admin-customers.spec.ts`).
+    i 768 px i przechodzą reflow 320 px (E2E `admin-design.spec.ts`);
+    każda akcja na drzewie kategorii działa samą klawiaturą, bez przeciągania (`CategoryTreeInteraction.test.ts`).
+13. `make check`, testy `apps/api`, `apps/admin`, `apps/store` i E2E przechodzą; E2E obejmują pulpit i Stan systemu
+    (`staff-dashboard.spec.ts`; kolejki i sprzedaż pokrywają `DashboardView.test.ts` i `DashboardSalesEndpointTest`), ekran kategorii i zmianę sluga z przekierowaniem w sklepie
+    (`catalog-admin.spec.ts`) a kartę klienta pokrywają `CustomerDetailView.test.ts` i `BackofficeCustomersEndpointTest`.
 
 ## Weryfikacja
 
 Kryteria akceptacji sprawdzają testy automatyczne w CI: `make check`, testy `apps/api` (jednostkowe, integracyjne
 z PostgreSQL i procesami równoległymi, funkcjonalne po trasach z routera), `apps/admin`, `apps/store` i E2E. Spójność
 całości ze specyfikacją i regresje istniejących funkcji sprawdza przegląd gałęzi przed merge'em, w tym wdrożenie:
-kolejność migracji, migracje tylko schematu, Job `backfill` po rolloucie, transport `jobs` w `worker-jobs` compose i chartu.
+kolejność migracji, migracje tylko schematu, transport `jobs` w `worker-jobs` compose i chartu.
 
 ## Dokumenty opisujące funkcję
 
 - `docs/vision.md`: klienci w panelu z modelu odczytu Ordering (sekcja „Klienci i pracownicy”, tabela contextów),
   kolejność kategorii w mega menu ustawiana przez pracownika i przekierowanie 308 starych adresów kategorii (sekcja
   SEO i „Przyjazne adresy”).
-- `docs/features/deploy/spec.md` („Chart `shop`”): Job `backfill` po rolloucie. `infra/k8s/CLAUDE.md` („Chart
-  a compose”): transport `jobs` w `worker-jobs` chartu jak w compose.
+- `infra/k8s/CLAUDE.md` („Chart a compose”): transport `jobs` w `worker-jobs` chartu jak w compose.
 - `apps/api/CLAUDE.md`: wyjątki DBAL (sprzedaż, klienci, ścieżki poddrzewa, rekordy stanów), migracje
-  `CONCURRENTLY`, transport `jobs` i łańcuch partii, reguły liczników ograniczonych, szacunku `reltuples` i sortowania,
-  `app:backfill` i zasady jego kroków.
+  `CONCURRENTLY`, transport `jobs` i łańcuch partii, reguły liczników ograniczonych, szacunku `reltuples` i sortowania.
 - `apps/admin/CLAUDE.md`: sortowanie w `ListToolbar`, moduły `categories` i `customers`; brak `@tanstack/vue-table`
   i zaznaczania wierszy.
 - `apps/store/CLAUDE.md`: przekierowania kategorii, kolejność drzewa.
@@ -544,7 +535,7 @@ klienta, RODO (usunięcie konta i anonimizacja).
 - **Migracje na dużych tabelach**: indeksy `CONCURRENTLY` trwają przy 50 mln zamówień długo i muszą zmieścić się
   w `activeDeadlineSeconds` Joba `migrate` (1800 s); przy profilu `full` (k3d) to do sprawdzenia, przy demo na
   serwerze bez znaczenia.
-- **Okno wypełnienia**: od migracji do końca `app:backfill` (Job po rolloucie) pulpit, kolejki stanów i klienci
-  pokazują niepełne dane; przy 50 mln zamówień przebudowa trwa długo, ale jest poprawna przy ruchu i wznawialna.
+- **Okno po wdrożeniu**: do odtworzenia danych demo generatorem pulpit, kolejki stanów i klienci pokazują niepełne
+  dane.
 - **Koszt zapisu przy składaniu zamówienia**: indeksy `ordering_order` (GIN trigram i GIN bigramów fragmentu oraz dwa pod sort po kwocie)
   i upsert `ordering_customer` wydłużają `PlaceOrder`; mierzy to test obciążeniowy checkoutu (`load/`).

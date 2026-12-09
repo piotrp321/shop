@@ -48,6 +48,15 @@ interface VariantSource
     public function ofProducts(array $ids): array;
 
     /**
+     * The variants of SKUs as stored (CodeText), of drafts too; a SKU of no variant is left out.
+     *
+     * @param list<string> $skus
+     *
+     * @return array<string, string> the variant id by SKU
+     */
+    public function idsBySku(array $skus): array;
+
+    /**
      * @param int $limit at least 1
      *
      * @return list<array{id: string, productSlug: string, values: list<string>, taxClass: string}> ordered by id, starting after $after

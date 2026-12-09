@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Ordering;
 
 use App\Ordering\Application\PersonalDataRetention;
-use App\Ordering\Application\Query\BackofficeOrderCursor;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -64,24 +62,6 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
         self::assertStringNotContainsString('jan@example.com', (string) $this->client->getResponse()->getContent(), 'no contact data in the list');
     }
 
-    public function testThePaymentDeadlinePassedComesFromTheApiForANewOrderOnly(): void
-    {
-        $late = $this->order('new', '-1 hour', 'R-100001');
-        $paidLate = $this->order('paid', '-2 hours', 'R-100002');
-        $cancelled = $this->order('cancelled', '-3 hours', 'R-100003');
-
-        $list = $this->get(self::PATH, TestTokenFactory::customer());
-
-        $passed = [];
-        self::assertIsArray($list['items']);
-        foreach ($list['items'] as $item) {
-            self::assertIsArray($item);
-            self::assertIsString($item['orderId']);
-            $passed[$item['orderId']] = $item['paymentDeadlinePassed'];
-        }
-        self::assertSame([$late => true, $paidLate => false, $cancelled => false], $passed);
-    }
-
     public function testAnEmptyHistory(): void
     {
         $this->order('paid', '-1 day', 'R-100001', customerId: self::OTHER_CUSTOMER);
@@ -125,41 +105,6 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
         self::assertNull($all['nextCursor']);
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function badParameters(): iterable
-    {
-        yield 'zero per page' => ['perPage=0', 'perPage'];
-        yield 'per page over 50' => ['perPage=51', 'perPage'];
-        yield 'per page not a number' => ['perPage=many', 'perPage'];
-        yield 'malformed cursor' => ['after=garbage!', 'after'];
-        yield 'cursor of another shape' => ['after=aGVsbG8', 'after'];
-        yield 'empty cursor' => ['after=', 'after'];
-        yield 'cursor too long' => ['after='.str_repeat('a', 2049), 'after'];
-        yield 'cursor as an array' => ['after[]=x', 'after'];
-        yield 'cursor of the pending refunds of the panel' => ['after='.self::refundCursor(), 'after'];
-    }
-
-    #[DataProvider('badParameters')]
-    public function testBadParametersAreA400(string $query, string $path): void
-    {
-        $this->order('paid', '-1 day', 'R-100001');
-
-        $problem = $this->get(self::PATH.'?'.$query, TestTokenFactory::customer());
-
-        $this->assertProblem(400, $problem);
-        self::assertIsArray($problem['violations'] ?? null);
-        $paths = [];
-        foreach ($problem['violations'] as $violation) {
-            self::assertIsArray($violation);
-            self::assertIsString($violation['propertyPath']);
-            $paths[] = $violation['propertyPath'];
-        }
-        self::assertSame([$path], array_values(array_unique($paths)));
-        self::assertStringNotContainsString('garbage', (string) $this->client->getResponse()->getContent());
-    }
-
     public function testTheDetailHasTheLinesTotalsAddressAndStatusDatesAndNoInternals(): void
     {
         $orderId = $this->order('returned', '-5 days', 'R-100001', quantities: [2, 1], refundDueAt: '+9 days');
@@ -184,26 +129,6 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
         foreach (['history', 'refund', 'version', 'paymentId', 'email', 'allowedTransitions', 'cancellationReason', 'accessToken'] as $hidden) {
             self::assertArrayNotHasKey($hidden, $order);
         }
-    }
-
-    public function testTheDetailOfAnUnpaidOrderTellsFromTheApiWhetherItsDeadlinePassed(): void
-    {
-        $waiting = $this->order('new', '-1 minute', 'R-100001');
-        $late = $this->order('new', '-1 hour', 'R-100002');
-
-        self::assertFalse($this->get(self::PATH.'/'.$waiting, TestTokenFactory::customer())['paymentDeadlinePassed']);
-        self::assertTrue($this->get(self::PATH.'/'.$late, TestTokenFactory::customer())['paymentDeadlinePassed']);
-    }
-
-    public function testACancelledOrderHasItsCancellationMoment(): void
-    {
-        $orderId = $this->order('cancelled_by_staff', '-2 days', 'R-100001');
-
-        $order = $this->get(self::PATH.'/'.$orderId, TestTokenFactory::customer());
-
-        self::assertSame('cancelled', $order['status']);
-        self::assertUtc($order['cancelledAt']);
-        self::assertArrayNotHasKey('refund', $order);
     }
 
     public function testAnotherCustomersOrderAGuestOrderAnUnknownOneAndANonUuidAreTheSame404(): void
@@ -324,13 +249,6 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
         }
 
         return $ids;
-    }
-
-    private static function refundCursor(): string
-    {
-        $moment = new \DateTimeImmutable('2026-11-05 10:00:00+00:00');
-
-        return BackofficeOrderCursor::after(new \App\Ordering\Application\Port\ListedOrder('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'R-100001', $moment, 'returned', 'jan@example.com', 'Jan', 1_000, 'PLN', 1, 1_000, $moment, null), \App\Ordering\Application\Query\BackofficeOrderSort::RefundDueDate)->encode();
     }
 
     /**

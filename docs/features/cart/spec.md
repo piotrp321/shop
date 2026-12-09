@@ -834,16 +834,14 @@ Zakazane (brak reguły, Deptrac zgłasza błąd): `Catalog_*`, `Pricing_*`, `Inv
   koszyk zostaje) zmienia ilość na 3, wartość linii i suma są równe 3 × cena z kafelka, usuwa pozycję, koszyk jest
   pusty także po odświeżeniu. Dwie karty jednego kontekstu przeglądarki bez `store_cart` klikają równocześnie
   „Do koszyka” na dwóch różnych produktach (z wyborem wariantu, gdy kafelek go ma); po odświeżeniu licznik pokazuje 2, a `/cart` ma oba produkty.
-- `store-ux-cart.spec.ts`: „Usuń” zaraz po wpisaniu ilości (mysz przy 1280 px, dotyk przy 375 px, bez opóźnienia
+- `store-ux-cart.spec.ts` (dotyk, Tab, powrót do koszyka, przepełnienia tekstu i komunikaty błędów pokrywa `CartPage.test.tsx`): „Usuń” zaraz po wpisaniu ilości (mysz przy 1280 px, bez opóźnienia
   i ze zmianą ilości wstrzymaną w przeglądarce na 3 s): usunięta jest wskazana pozycja, wpisana ilość zostaje zapisana,
-  wychodzi jedna zmiana i jedno usunięcie na próbę, a po odświeżeniu serwer ma to samo; powrót do koszyka linkiem
-  nagłówka, zanim akcje opuszczonej strony się skończą, pokazuje koszyk po nich; tekst usunięcia bez przewijania poziomego przy 320
-  i 375 px; „Przejdź do kasy” przy zmianie ilości wstrzymanej w przeglądarce (kliknięcie przy 1280 px, dotyk przy 375 px,
-  Tab i Enter: adres zostaje `/cart`, link z `aria-disabled` i fokusem, tekst regionu, wpis w innym polu, „Usuń” i druga
-  aktywacja bez skutku, po zwolnieniu kasa z zapisaną ilością i kwotą z serwera jako nawigacja w sklepie (znacznik na `window` zostaje), jedna zmiana; zamówienie gościa złożone
+  wychodzi jedna zmiana i jedno usunięcie na próbę, a po odświeżeniu serwer ma to samo; „Przejdź do kasy” przy zmianie
+  ilości wstrzymanej w przeglądarce (kliknięcie: adres zostaje `/cart`, link z `aria-disabled` i fokusem, po zwolnieniu
+  kasa z zapisaną ilością i kwotą z serwera jako nawigacja w sklepie, jedna zmiana; zamówienie gościa złożone
   z tej kasy ma tę ilość), zmiana ilości zatwierdzona w koszyku, gdy nawigacja do kasy po oczekiwaniu jest wstrzymana
-  (kasa czyta koszyk po jej odpowiedzi, pokazuje i zamawia nową ilość, koszyk po zamówieniu jest pusty), przejście linkiem nagłówka w trakcie oczekiwania (adres zostaje, serwer ma zmiany), oraz tekst
-  regionu i komunikat po błędzie 500 bez przewijania poziomego przy 320 i 375 px.
+  (kasa czyta koszyk po jej odpowiedzi, pokazuje i zamawia nową ilość, koszyk po zamówieniu jest pusty), oraz przejście
+  linkiem nagłówka w trakcie oczekiwania (adres zostaje, serwer ma zmiany).
 - `cart-merge.spec.ts` (wybór pierwszego dostępnego wariantu, gdy kafelek ma wybór): Jan loguje się, opróżnia swój koszyk w UI, dodaje B i wylogowuje się; jako gość dodaje A i B;
   po zalogowaniu licznik pokazuje 3, ciasteczko `store_cart` znika, a koszyk ma A × 1 i B × 2; drugi kontekst
   przeglądarki zalogowany jako Jan widzi ten sam koszyk.

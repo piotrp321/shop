@@ -101,7 +101,7 @@ final class ProductExportSourceTest extends KernelTestCase
         self::assertSame(array_diff_key($first, array_flip(['wartosc_1', 'wartosc_2', 'sku', 'ean', 'id_wariantu'])), array_diff_key($second, array_flip(['wartosc_1', 'wartosc_2', 'sku', 'ean', 'id_wariantu'])), 'the fields of the product repeat');
 
         $withoutVariants = array_values(array_filter($byColumn, static fn (array $row): bool => $row['id_produktu'] === $mug))[0];
-        self::assertSame(ProductCode::ofId(ProductId::fromString($mug))->value(), $withoutVariants['kod_produktu'], 'a product the backfill has not reached has the code of its id');
+        self::assertSame(ProductCode::ofId(ProductId::fromString($mug))->value(), $withoutVariants['kod_produktu'], 'a product stored without a code has the code of its id');
         self::assertSame(['szkic', 'reduced', $this->slugOf($this->root), '', '', '', '', '', '', '', ''], [$withoutVariants['status'], $withoutVariants['klasa_podatkowa'], $withoutVariants['kategoria_glowna'], $withoutVariants['kategorie_dodatkowe'], $withoutVariants['os_1'], $withoutVariants['wartosc_1'], $withoutVariants['os_2'], $withoutVariants['wartosc_2'], $withoutVariants['sku'], $withoutVariants['ean'], $withoutVariants['id_wariantu']]);
     }
 

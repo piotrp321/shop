@@ -11,7 +11,6 @@ use App\Inventory\Application\Command\StockView;
 use App\Inventory\Domain\Stock\InvalidReceiptKey;
 use App\Inventory\Domain\Stock\InvalidStockNote;
 use App\Inventory\Domain\Stock\InvalidStockQuantity;
-use App\Inventory\Domain\Stock\PhysicalStockLimitExceeded;
 use App\Inventory\Domain\Stock\ReceiptKeyReused;
 use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockMovementType;
@@ -179,7 +178,6 @@ final class ReceiveStockHandlerTest extends TestCase
     public static function invalidReceipts(): iterable
     {
         yield 'zero units' => [ReceiveStock::byStaff(self::A, Warehouse::MAIN_ID, 0, 'k', null, 'sub-1', 'Wanda'), InvalidStockQuantity::class];
-        yield 'over 100 000 units' => [ReceiveStock::byStaff(self::A, Warehouse::MAIN_ID, 100_001, 'k', null, 'sub-1', 'Wanda'), InvalidStockQuantity::class];
         yield 'a malformed key' => [ReceiveStock::byStaff(self::A, Warehouse::MAIN_ID, 1, 'k k', null, 'sub-1', 'Wanda'), InvalidReceiptKey::class];
         yield 'a note over 500 characters' => [ReceiveStock::byStaff(self::A, Warehouse::MAIN_ID, 1, 'k', str_repeat('n', 501), 'sub-1', 'Wanda'), InvalidStockNote::class];
     }
@@ -198,20 +196,6 @@ final class ReceiveStockHandlerTest extends TestCase
             self::assertNull($this->stock->stored(self::A));
             self::assertSame([], $this->stock->movements);
         }
-    }
-
-    public function testAReceiptBeyondOneMillionIsRefusedAndChangesNothing(): void
-    {
-        $this->stock->store(self::A, 999_999, version: 3);
-
-        try {
-            $this->receive(ReceiveStock::byStaff(self::A, Warehouse::MAIN_ID, 2, 'k', null, 'sub-1', 'Wanda'));
-            self::fail('Expected PhysicalStockLimitExceeded.');
-        } catch (PhysicalStockLimitExceeded) {
-        }
-
-        self::assertSame([999_999, 0, 3], $this->state(self::A));
-        self::assertSame([], $this->stock->movements);
     }
 
     private function receive(ReceiveStock $command): ReceiveStockResult

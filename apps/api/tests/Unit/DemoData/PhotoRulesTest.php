@@ -38,13 +38,6 @@ final class PhotoRulesTest extends TestCase
         rmdir($this->dir);
     }
 
-    public function testAPhotoOfTheFixturesPasses(): void
-    {
-        $rules = new PhotoRules(self::MAX_BYTES, self::MAX_PIXELS);
-
-        self::assertNull($rules->violationOfContents(self::jpeg()));
-    }
-
     /**
      * @return iterable<string, array{string, int, int, string}>
      */

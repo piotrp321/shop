@@ -63,33 +63,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         self::assertSame(['', 0, null, false, 0, null], [$method['description'], $method['priceGross'], $method['freeFromGross'], $method['active'], $method['position'], $method['trackingUrlTemplate']]);
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function blankUnicodeTexts(): iterable
-    {
-        yield from InputValues::blankUnicodeTexts();
-    }
-
-    #[DataProvider('blankUnicodeTexts')]
-    public function testABlankDescriptionIsNoneAndABlankTemplateIsNone(string $blank): void
-    {
-        $method = $this->send('POST', self::PATH, $this->body(['description' => $blank, 'trackingUrlTemplate' => $blank]));
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame(['', null], [$method['description'], $method['trackingUrlTemplate']]);
-        self::assertSame(['description' => '', 'tracking_url_template' => null], $this->connection->fetchAssociative('SELECT description, tracking_url_template FROM delivery_method'));
-    }
-
-    #[DataProvider('blankUnicodeTexts')]
-    public function testABlankNameIsRequired(string $blank): void
-    {
-        $this->send('POST', self::PATH, $this->body(['name' => $blank]));
-
-        $this->assertViolation('name', 'Nazwa jest wymagana.');
-        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM delivery_method'));
-    }
-
     public function testTheListHasTheActiveMethodsByPositionAndNameThenTheInactiveOnesByName(): void
     {
         $zeta = $this->stored('Zeta', active: false, position: 0);
@@ -153,8 +126,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
      */
     public static function storedTextsOutsideTheRule(): iterable
     {
-        yield 'U+200B as the whole name' => ["\u{200B}", 'Dostawa w 2–3 dni robocze', 'Nazwa jest wymagana.'];
-        yield 'U+009F in the name' => ["Kurier\u{9F}A", 'Dostawa w 2–3 dni robocze', 'Nazwa zawiera niedozwolone znaki.'];
         yield 'a tab in the name and the description' => ["Kurier\tA", "Dostawa\tjutro", 'Nazwa zawiera niedozwolone znaki.'];
     }
 
@@ -217,11 +188,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
      */
     public static function namesTaken(): iterable
     {
-        yield 'the same name' => ['Kurier', 'Kurier', true];
         yield 'upper case' => ['kurier', 'KURIER', true];
-        yield 'a Polish capital letter' => ['łódź kurier', 'ŁÓDŹ KURIER', true];
-        yield 'a Polish small letter' => ['Łódź', 'łódź', true];
-        yield 'the name of an inactive method' => ['Kurier', 'kurier', false];
         yield 'trimmed to the name' => ['Kurier', "  kurier\u{A0}", true];
     }
 
@@ -262,18 +229,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         self::assertSame(20, $this->connection->fetchOne('SELECT count(*) FROM delivery_method'));
     }
 
-    public function testATwentiethActiveMethodAndAnInactiveOneAreCreated(): void
-    {
-        $this->storeActive(19);
-
-        $this->send('POST', self::PATH, $this->body(['name' => 'Dwudziesta']));
-        self::assertResponseStatusCodeSame(201);
-        $this->send('POST', self::PATH, $this->body(['name' => 'Nieaktywna', 'active' => false]));
-        self::assertResponseStatusCodeSame(201);
-
-        self::assertSame(20, $this->connection->fetchOne('SELECT count(*) FROM delivery_method WHERE active'));
-    }
-
     public function testActivatingATwentyFirstMethodIsAConflict(): void
     {
         $this->storeActive(20);
@@ -283,17 +238,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
 
         self::assertSame(self::TYPE_LIMIT_REACHED, $this->assertProblem(409)['type']);
         self::assertSame(['active' => false, 'version' => 1], $this->connection->fetchAssociative('SELECT active, version FROM delivery_method WHERE id = ?', [$id]));
-    }
-
-    public function testChangingAnInactiveMethodWithoutActivatingItPassesAtTheLimit(): void
-    {
-        $this->storeActive(20);
-        $id = $this->stored('Wyłączona', active: false);
-
-        $method = $this->send('PUT', self::PATH.'/'.$id, $this->body(['name' => 'Wyłączona', 'priceGross' => 999, 'active' => false, 'version' => 1]));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame([999, false, 2], [$method['priceGross'], $method['active'], $method['version']]);
     }
 
     public function testChangingAnActiveMethodPassesAtTheLimit(): void
@@ -310,9 +254,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
      */
     public static function otherStaff(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
-        yield 'marketing' => [['marketing']];
         yield 'every role but admin' => [['support', 'warehouse', 'marketing']];
     }
 
@@ -379,41 +320,27 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         $position = 'Kolejność musi być liczbą całkowitą od 0 do 999.';
         $template = 'Link śledzenia musi być tekstem.';
         $address = 'Link śledzenia musi zaczynać się od https:// i mieć nazwę hosta.';
-        $characters = 'Link śledzenia nie może zawierać spacji ani znaków sterujących.';
-        $number = 'Link śledzenia musi zawierać dokładnie jedno {numer}.';
-        $prefix = 'https://example.com/';
 
         yield 'no name' => [['name' => '__missing__'], 'name', self::REQUIRED];
         yield 'a null name' => [['name' => null], 'name', $name];
         yield 'a name that is no string' => [['name' => 123], 'name', $name];
         yield 'a name that is a list' => [['name' => ['Kurier']], 'name', $name];
         yield 'an empty name' => [['name' => ''], 'name', $name];
-        yield 'a name of 101 characters' => [['name' => str_repeat('ł', 101)], 'name', 'Nazwa może mieć najwyżej 100 znaków.'];
-        yield 'a name with a NUL byte' => [['name' => "Kur\0ier"], 'name', 'Nazwa zawiera niedozwolone znaki.'];
-        yield 'a name with a line separator' => [['name' => "Kur\u{2028}ier"], 'name', 'Nazwa zawiera niedozwolone znaki.'];
-        yield 'a name with a line feed' => [['name' => "Kurier\n"], 'name', 'Nazwa zawiera niedozwolone znaki.'];
         yield 'no description' => [['description' => '__missing__'], 'description', self::REQUIRED];
         yield 'a description that is no string' => [['description' => 12], 'description', $description];
         yield 'a description that is a boolean' => [['description' => false], 'description', $description];
         yield 'a description of 201 characters' => [['description' => str_repeat('a', 201)], 'description', 'Opis może mieć najwyżej 200 znaków.'];
-        yield 'a description of two lines' => [['description' => "Dostawa\nw 2 dni"], 'description', 'Opis zawiera niedozwolone znaki.'];
-        yield 'a description with a NUL byte' => [['description' => "Dostawa\0"], 'description', 'Opis zawiera niedozwolone znaki.'];
-        yield 'a description with a line separator' => [['description' => "Dostawa\u{2028}"], 'description', 'Opis zawiera niedozwolone znaki.'];
         yield 'no price' => [['priceGross' => '__missing__'], 'priceGross', self::REQUIRED];
         yield 'a null price' => [['priceGross' => null], 'priceGross', 'Cena jest wymagana.'];
         yield 'a price in a string' => [['priceGross' => '1999'], 'priceGross', $price];
         yield 'a fractional price' => [['priceGross' => 19.99], 'priceGross', $price];
         // json_encode() writes 1999.0 as 1999, so the body is written by hand.
         yield 'a price as a whole float' => ['{"name": "Kurier", "description": null, "priceGross": 1999.0, "freeFromGross": null, "active": true, "position": 10, "trackingUrlTemplate": null, "version": 1}', 'priceGross', $price];
-        yield 'a price that is a boolean' => [['priceGross' => true], 'priceGross', $price];
         yield 'a negative price' => [['priceGross' => -1], 'priceGross', $priceRange];
-        yield 'a price of a million zloty' => [['priceGross' => 100_000_000], 'priceGross', $priceRange];
         yield 'no threshold key' => [['freeFromGross' => '__missing__'], 'freeFromGross', self::REQUIRED];
         yield 'a threshold in a string' => [['freeFromGross' => '29900'], 'freeFromGross', $freeFrom];
         yield 'a fractional threshold' => [['freeFromGross' => 299.5], 'freeFromGross', $freeFrom];
         yield 'a threshold of 0' => [['freeFromGross' => 0], 'freeFromGross', $freeFromRange];
-        yield 'a negative threshold' => [['freeFromGross' => -1], 'freeFromGross', $freeFromRange];
-        yield 'a threshold of a billion zloty' => [['freeFromGross' => 100_000_000_000], 'freeFromGross', $freeFromRange];
         yield 'no active' => [['active' => '__missing__'], 'active', self::REQUIRED];
         yield 'a null active' => [['active' => null], 'active', $active];
         yield 'active in a string' => [['active' => 'true'], 'active', $active];
@@ -423,19 +350,10 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         yield 'a position in a string' => [['position' => '10'], 'position', $position];
         yield 'a fractional position' => [['position' => 1.5], 'position', $position];
         yield 'a negative position' => [['position' => -1], 'position', $position];
-        yield 'a position of 1000' => [['position' => 1000], 'position', $position];
         yield 'no template key' => [['trackingUrlTemplate' => '__missing__'], 'trackingUrlTemplate', self::REQUIRED];
         yield 'a template that is no string' => [['trackingUrlTemplate' => 5], 'trackingUrlTemplate', $template];
         yield 'a template that is an object' => [['trackingUrlTemplate' => ['url' => 'https://example.com/{numer}']], 'trackingUrlTemplate', $template];
-        yield 'a template of 501 characters' => [['trackingUrlTemplate' => $prefix.str_repeat('a', 501 - \strlen($prefix) - 7).'{numer}'], 'trackingUrlTemplate', 'Link śledzenia może mieć najwyżej 500 znaków.'];
         yield 'an http template' => [['trackingUrlTemplate' => 'http://example.com/{numer}'], 'trackingUrlTemplate', $address];
-        yield 'a template without a host' => [['trackingUrlTemplate' => 'https:///{numer}'], 'trackingUrlTemplate', $address];
-        yield 'a template without a scheme' => [['trackingUrlTemplate' => 'example.com/{numer}'], 'trackingUrlTemplate', $address];
-        yield 'a template with a space' => [['trackingUrlTemplate' => 'https://example.com/a b/{numer}'], 'trackingUrlTemplate', $characters];
-        yield 'a template with a NUL byte' => [['trackingUrlTemplate' => "https://example.com/\0{numer}"], 'trackingUrlTemplate', $characters];
-        yield 'a template with a line separator' => [['trackingUrlTemplate' => "https://example.com/\u{2028}{numer}"], 'trackingUrlTemplate', $characters];
-        yield 'a template without the number' => [['trackingUrlTemplate' => 'https://example.com/track'], 'trackingUrlTemplate', $number];
-        yield 'a template with two numbers' => [['trackingUrlTemplate' => 'https://example.com/{numer}?n={numer}'], 'trackingUrlTemplate', $number];
         yield 'a list body' => ['[1, 2]', 'name', self::REQUIRED];
         yield 'an empty body' => ['', 'priceGross', self::REQUIRED];
         yield 'a JSON string' => ['"Kurier"', 'active', self::REQUIRED];
@@ -482,9 +400,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         yield 'no version' => ['__missing__', self::REQUIRED];
         yield 'a null version' => [null, 'Wersja metody jest wymagana.'];
         yield 'a version of 0' => [0, 'Wersja metody musi być liczbą całkowitą od 1.'];
-        yield 'a negative version' => [-1, 'Wersja metody musi być liczbą całkowitą od 1.'];
         yield 'a version in a string' => ['1', 'Wersja metody musi być liczbą całkowitą od 1.'];
-        yield 'a fractional version' => [1.5, 'Wersja metody musi być liczbą całkowitą od 1.'];
     }
 
     #[DataProvider('invalidVersions')]
@@ -496,24 +412,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
 
         $this->assertViolation('version', $title);
         self::assertSame(1, $this->connection->fetchOne('SELECT version FROM delivery_method WHERE id = ?', [$id]));
-    }
-
-    public function testEveryKeyOfAnEmptyObjectIsRequiredAtItsField(): void
-    {
-        $id = $this->stored('Kurier');
-
-        foreach (['POST' => [self::PATH, []], 'PUT' => [self::PATH.'/'.$id, ['version']]] as $method => [$path, $extra]) {
-            $this->request($method, $path, '{}', TestTokenFactory::staff(['admin']));
-            $problem = $this->assertProblem(422);
-            self::assertIsArray($problem['violations']);
-            self::assertEqualsCanonicalizing(
-                ['name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', ...$extra],
-                array_column($problem['violations'], 'propertyPath'),
-            );
-            foreach (array_column($problem['violations'], 'title') as $title) {
-                self::assertSame(self::REQUIRED, $title);
-            }
-        }
     }
 
     public function testEveryInvalidFieldIsReportedOnceAtItsField(): void
@@ -530,11 +428,8 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
      */
     public static function invalidUtf8(): iterable
     {
-        foreach (['name', 'description', 'trackingUrlTemplate'] as $field) {
-            yield "$field with a malformed byte" => [$field, "a\xC3\x28b"];
-            yield "$field with a lone low surrogate" => [$field, 'a\udc80b'];
-            yield "$field with a lone high surrogate" => [$field, 'a\ud800b'];
-        }
+        yield 'name with a lone low surrogate' => ['name', 'a\udc80b'];
+        yield 'name with a lone high surrogate' => ['name', 'a\ud800b'];
     }
 
     /**

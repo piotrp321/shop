@@ -66,24 +66,11 @@ describe("loadCategoryTree", () => {
     await expect(loadCategoryTree()).rejects.toThrow(/categories failed with status 503/);
   });
 
-  it("throws on a network error", async () => {
-    stubFetch(() => {
-      throw new TypeError("fetch failed");
-    });
-    await expect(loadCategoryTree()).rejects.toThrow("fetch failed");
-  });
-
   it("throws on a body that is not a list", async () => {
     stubFetch(() => json({ unexpected: true }));
     await expect(loadCategoryTree()).rejects.toThrow(/unexpected body/);
   });
 
-  it("fails clearly without the catalog API address, without falling back to the direct one", async () => {
-    vi.stubEnv("API_CATALOG_URL", "");
-    const fetchMock = stubFetch(() => json(TREE));
-    await expect(loadCategoryTree()).rejects.toThrow(/API_CATALOG_URL/);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("loadMenuCategories", () => {

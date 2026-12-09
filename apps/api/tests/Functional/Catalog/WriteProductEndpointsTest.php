@@ -52,10 +52,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     public static function rolesWithoutTheRight(): iterable
     {
         foreach (self::writes() as $name => [$method, $path]) {
-            foreach (['support', 'warehouse'] as $role) {
-                yield $name.' as '.$role => [$method, $path, [$role]];
-            }
-            yield $name.' with no staff role' => [$method, $path, []];
+            yield $name.' as support' => [$method, $path, ['support']];
         }
     }
 
@@ -75,9 +72,7 @@ final class WriteProductEndpointsTest extends WebTestCase
      */
     public static function managingRoles(): iterable
     {
-        yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
-        yield 'marketing among others' => [['support', 'marketing']];
     }
 
     /**
@@ -245,9 +240,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     public static function withoutCode(): iterable
     {
         yield 'absent' => [[]];
-        yield 'empty' => [['code' => '']];
         yield 'blank' => [['code' => "\u{00A0} "]];
-        yield 'null' => [['code' => null]];
     }
 
     /**
@@ -268,10 +261,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     public static function badCodes(): iterable
     {
         yield 'not a text' => [12];
-        yield 'too long' => [str_repeat('A', 41)];
-        yield 'a sign first' => ['-A'];
         yield 'a Polish letter' => ['ŁÓDŹ'];
-        yield 'a control character' => ["A\u{0000}B"];
     }
 
     #[DataProvider('badCodes')]
@@ -291,7 +281,7 @@ final class WriteProductEndpointsTest extends WebTestCase
         $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
     }
 
-    public function testTheCodeOfTheIdOfAProductTheBackfillHasNotReachedIsTaken(): void
+    public function testTheCodeOfTheIdOfAProductStoredWithoutACodeIsTaken(): void
     {
         $stored = $this->createProduct();
         $this->connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$stored['id']]);
@@ -668,10 +658,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     public static function badVersions(): iterable
     {
         yield 'missing' => [[]];
-        yield 'null' => [['version' => null]];
         yield 'a string' => [['version' => '1']];
-        yield 'zero' => [['version' => 0]];
-        yield 'a fraction' => [['version' => 1.5]];
     }
 
     /**

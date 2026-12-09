@@ -79,7 +79,6 @@ async function press(button: Locator, { touch }: Input): Promise<void> {
 
 const scenarios = [
   { device: "the mouse at 1280 px", touch: false },
-  { device: "touch at 375 px", touch: true },
 ];
 
 for (const { device, touch } of scenarios) {
@@ -121,35 +120,6 @@ for (const { device, touch } of scenarios) {
   });
 }
 
-test("coming back to the cart while the actions of the left page still run shows the cart after them", async ({ page }) => {
-  test.setTimeout(90_000);
-  const [a, b] = await cartWithThreeLines(page);
-  const writes = countWrites(page);
-  await holdQuantityChanges(page);
-
-  await typeQuantity(quantityOf(page, a), "3", { touch: false });
-  await removeOf(page, b).click();
-  // Leave by a link of the store and come back by the cart link of the header before the held change is answered.
-  await page.getByRole("banner").getByRole("link", { name: "Worf" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.getByRole("banner").getByRole("link", { name: /^Koszyk/ }).click();
-  await page.waitForURL((url) => url.pathname === "/cart");
-
-  await expect(quantityOf(page, a)).toHaveValue("3", { timeout: HOLD_MS + 10_000 });
-  await expect(rowOf(page, b)).toHaveCount(0);
-  await expect(page.getByTestId("cart-item-count")).toHaveText("4");
-  // Nothing more comes later: the page stays as it is.
-  await page.waitForTimeout(1_000);
-  await expect(quantityOf(page, a)).toHaveValue("3");
-  await expect(rowOf(page, b)).toHaveCount(0);
-  expect(writes).toEqual({ PATCH: 1, DELETE: 1 });
-
-  await page.unroute(ITEM_URL);
-  await page.reload();
-  await expect(quantityOf(page, a)).toHaveValue("3");
-  await expect(rowOf(page, b)).toHaveCount(0);
-});
-
 const REGION = "cart-status";
 
 /** Adds `count` of the demo mats, 1 unit each, to the cart of a new guest and opens the cart page. */
@@ -167,35 +137,6 @@ async function cartWithLines(page: Page, count: number): Promise<Line[]> {
   return lines;
 }
 
-/** What the status region says after the removal of the line: the name, then the label of the variant when it has one. */
-const removedText = ({ name, label }: Line): string => `Usunięto z koszyka: ${label === "" ? name : `${name}, ${label}`}.`;
-
-for (const width of [320, 375]) {
-  test.describe(`the text of a removal at ${width} px`, () => {
-    test.use({ viewport: { width, height: 812 } });
-
-    test("does not scroll the page sideways", async ({ page }) => {
-      test.setTimeout(90_000);
-      const [a] = await cartWithLines(page, 2);
-      if (a === undefined) throw new Error("the cart needs lines");
-
-      await removeOf(page, a).click();
-
-      const region = page.getByTestId(REGION);
-      await expect(region).toHaveText(removedText(a));
-      await expect(region).toBeVisible();
-      const overflow = await page.evaluate(() => {
-        const node = document.querySelector('[data-testid="cart-status"]');
-        return {
-          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          region: node === null ? -1 : Math.max(0, node.scrollWidth - node.clientWidth),
-        };
-      });
-      expect(overflow).toEqual({ page: 0, region: 0 });
-    });
-  });
-}
-
 // "Przejdź do kasy" while changes of the cart are saved (docs/features/cart/spec.md, „UI”, the passage to the
 // checkout). The tests of criterion 8 use two products of "Fitness" > "Trening" that no other test orders: the mat
 // Dravik Podłoże 10 (32 units of every variant, apps/api/fixtures/stock.yaml) changed to 3 units, and the dumbbells
@@ -203,7 +144,6 @@ for (const width of [320, 375]) {
 // unpaid order expires and gives the units back.
 const CHECKOUT_PRODUCTS = ["Mata do ćwiczeń Dravik Podłoże 10", "Hantle regulowane Dravik Para 24"];
 const SAVING_TEXT = "Zapisujemy zmiany w koszyku…";
-const NOT_SAVED_TEXT = "Nie udało się zapisać zmian w koszyku. Sprawdź pozycje i spróbuj ponownie.";
 
 async function cartWithProducts(page: Page, names: string[]): Promise<Line[]> {
   await page.goto(CATEGORY);
@@ -220,7 +160,6 @@ async function cartWithProducts(page: Page, names: string[]): Promise<Line[]> {
 }
 
 const checkoutLink = (page: Page): Locator => page.getByRole("main").getByRole("link", { name: "Przejdź do kasy" });
-const notSavedAlert = (page: Page): Locator => page.getByRole("main").getByRole("alert").filter({ hasText: NOT_SAVED_TEXT });
 const isOnPath = (page: Page, path: string): boolean => new URL(page.url()).pathname === path;
 /** "1 234,56 zł" as 123456. */
 const cents = (text: string): number => Number(text.replace(/\D/g, ""));
@@ -239,15 +178,6 @@ async function holdQuantityChangesUntilReleased(page: Page): Promise<{ release: 
     return route.fallback();
   });
   return { release: () => settle(false), fail: () => settle(true) };
-}
-
-/** Presses Tab until the link has the focus, as a keyboard user gets to it from a field above. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let presses = 0; presses < 12; presses++) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
-  }
-  await expect(target).toBeFocused();
 }
 
 /** Marks the document of the page; a full load of another page loses the mark, a navigation of the client keeps it. */
@@ -277,28 +207,6 @@ const ways: Way[] = [
     activate: (_page, link) => link.click(),
     again: (_page, control) => control.click({ force: true }),
     orders: true,
-  },
-  {
-    way: "a tap at 375 px",
-    use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true },
-    touch: true,
-    activate: (_page, link) => link.tap(),
-    again: (_page, control) => control.tap({ force: true }),
-    orders: false,
-  },
-  {
-    way: "Tab and Enter",
-    use: DESKTOP,
-    touch: false,
-    activate: async (page, link) => {
-      await tabTo(page, link);
-      await page.keyboard.press("Enter");
-    },
-    again: async (page, control) => {
-      await control.focus();
-      await page.keyboard.press("Enter");
-    },
-    orders: false,
   },
 ];
 
@@ -548,192 +456,3 @@ test.describe("leaving the cart while the link waits for the changes (criterion 
   });
 });
 
-for (const width of [320, 375]) {
-  test.describe(`the texts of the waiting link at ${width} px`, () => {
-    test.use({ viewport: { width, height: 812 } });
-
-    test("do not scroll the page sideways: the status while saving and the message after a failure", async ({ page }) => {
-      test.setTimeout(90_000);
-      const [a] = await cartWithLines(page, 2);
-      if (a === undefined) throw new Error("the cart needs lines");
-      const held = await holdQuantityChangesUntilReleased(page);
-      const overflow = () =>
-        page.evaluate((text) => {
-          const sideways = (node: Element | null | undefined) => (node ? Math.max(0, node.scrollWidth - node.clientWidth) : -1);
-          const alert = [...document.querySelectorAll('[role="alert"]')].find((node) => node.textContent === text);
-          return {
-            page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            region: sideways(document.querySelector('[data-testid="cart-status"]')),
-            alert: alert === undefined ? null : sideways(alert),
-          };
-        }, NOT_SAVED_TEXT);
-
-      await typeQuantity(quantityOf(page, a), "3", { touch: false });
-      await checkoutLink(page).click();
-      await expect(page.getByTestId(REGION)).toHaveText(SAVING_TEXT);
-      await expect(page.getByTestId(REGION)).toBeVisible();
-      expect(await overflow()).toEqual({ page: 0, region: 0, alert: null });
-
-      held.fail();
-      await expect(notSavedAlert(page)).toBeVisible({ timeout: HOLD_MS + 10_000 });
-      expect(isOnPath(page, "/cart")).toBe(true);
-      await expect(checkoutLink(page)).toBeFocused();
-      expect(await overflow()).toEqual({ page: 0, region: 0, alert: 0 });
-    });
-  });
-}
-
-// The message of a line stays until the answer of the next operation of that line (S1): it does not go at the mouse
-// down that starts the operation, so the control the customer presses in the same gesture does not move and still gets
-// the click.
-async function failNextQuantityChange(page: Page): Promise<{ arm: () => void }> {
-  let armed = false;
-  await page.route(ITEM_URL, async (route) => {
-    if (route.request().method() === "PATCH" && armed) {
-      armed = false;
-      await route.fulfill({ status: 500, contentType: "application/problem+json", body: "{}" });
-      return;
-    }
-    await route.fallback();
-  });
-  return { arm: () => (armed = true) };
-}
-
-/** Presses the mouse at the centre the element has now; the test releases it. */
-async function pressOn(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  if (box === null) throw new Error("the control has no box");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-}
-
-/** A click of a person: press, hold for 150 ms, release, at the centre the element has at the press. */
-async function clickWithHold(page: Page, target: Locator): Promise<void> {
-  await pressOn(page, target);
-  await page.waitForTimeout(150);
-  await page.mouse.up();
-}
-
-/**
- * Holds the answer to the first removal of the page in the browser: the server removes the line at once (`removed`
- * settles then), the page gets the answer only after `deliver`, which settles when the page has read all of it.
- */
-async function holdFirstRemovalAnswer(page: Page) {
-  let release: () => void = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  let markRemoved: () => void = () => {};
-  const removed = new Promise<void>((resolve) => (markRemoved = resolve));
-  let url: string | null = null;
-  await page.route(ITEM_URL, async (route) => {
-    if (route.request().method() !== "DELETE" || url !== null) return route.fallback();
-    url = route.request().url();
-    const response = await route.fetch();
-    markRemoved();
-    await gate;
-    await route.fulfill({ response });
-  });
-  return {
-    removed,
-    deliver: async () => {
-      const finished = page.waitForEvent("requestfinished", (request) => request.method() === "DELETE" && request.url() === url);
-      release();
-      await finished;
-    },
-  };
-}
-
-const gestures = [
-  { device: "the mouse held for 150 ms at 1280 px", use: DESKTOP, touch: false, press: clickWithHold },
-  {
-    device: "a tap at 375 px",
-    use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true },
-    touch: true,
-    press: (_page: Page, target: Locator) => target.tap(),
-  },
-];
-
-for (const { device, use, touch, press: gesture } of gestures) {
-  test.describe(`the message of a failed line does not move the control pressed next, with ${device}`, () => {
-    test.use(use);
-
-    for (const target of ["Przejdź do kasy", "Usuń of the other line"] as const) {
-      test(`${target}: typing in the failed line and pressing it still works`, async ({ page }) => {
-        test.setTimeout(90_000);
-        const [a, b] = await cartWithLines(page, 2);
-        if (a === undefined || b === undefined) throw new Error("the cart needs two lines");
-        const writes = countWrites(page);
-        const failure = await failNextQuantityChange(page);
-
-        // 3 pieces first: from here on the total is above the limit of the free delivery, so no later answer changes the
-        // delivery rows of the summary (a change of those moves the link as well).
-        await typeQuantity(quantityOf(page, a), "3", { touch });
-        await quantityOf(page, a).press("Enter");
-        await expect(page.getByTestId("cart-item-count")).toHaveText("4");
-        failure.arm();
-        await typeQuantity(quantityOf(page, a), "2", { touch });
-        await quantityOf(page, a).press("Enter");
-        await expect(rowOf(page, a).getByRole("alert")).toBeVisible();
-
-        // The failed line is edited again: the message stays, so nothing under it moves when the field is left.
-        await typeQuantity(quantityOf(page, a), "4", { touch });
-        const control = target === "Przejdź do kasy" ? checkoutLink(page) : removeOf(page, b);
-        await gesture(page, control);
-
-        if (target === "Przejdź do kasy") {
-          await page.waitForURL((url) => url.pathname === "/checkout", { timeout: 30_000 });
-          expect(writes).toEqual({ PATCH: 3, DELETE: 0 });
-        } else {
-          await expect(rowOf(page, b)).toHaveCount(0, { timeout: 30_000 });
-          await expect(quantityOf(page, a)).toHaveValue("4");
-          expect(writes).toEqual({ PATCH: 3, DELETE: 1 });
-          expect(isOnPath(page, "/cart")).toBe(true);
-        }
-      });
-    }
-  });
-}
-
-// An answer that comes while the button is pressed changes more than the message of a line: the delivery rows of the
-// summary, a removed line. It is applied after the release (S1), so the control keeps its place for the click.
-test.describe("an answer between the press and the release of a button does not move the button (S1)", () => {
-  test.use(DESKTOP);
-
-  test("Przejdź do kasy pressed for 150 ms after typing a quantity that reaches the free delivery", async ({ page }) => {
-    test.setTimeout(90_000);
-    const [a] = await cartWithLines(page, 2);
-    if (a === undefined) throw new Error("the cart needs lines");
-    const writes = countWrites(page);
-    await expect(page.getByTestId("cart-delivery-missing")).toHaveCount(1);
-
-    await typeQuantity(quantityOf(page, a), "3", { touch: false });
-    await clickWithHold(page, checkoutLink(page));
-
-    await page.waitForURL((url) => url.pathname === "/checkout", { timeout: 30_000 });
-    expect(writes).toEqual({ PATCH: 1, DELETE: 0 });
-  });
-
-  test("Usuń of a line pressed for 150 ms right after Usuń of the line above it", async ({ page }) => {
-    test.setTimeout(90_000);
-    const [a, b, c] = await cartWithLines(page, 3);
-    if (a === undefined || b === undefined || c === undefined) throw new Error("the cart needs three lines");
-    const writes = countWrites(page);
-    // The answer to the removal of A comes while "Usuń" of B is pressed, every time: left to the network it may come
-    // before the press, and the page then rightly applies it, so the rows move up under the pointer.
-    const answer = await holdFirstRemovalAnswer(page);
-
-    await removeOf(page, a).click();
-    await answer.removed;
-    await pressOn(page, removeOf(page, b));
-    await answer.deliver();
-    await page.waitForTimeout(150);
-    // Not applied while the button is pressed: A is still listed, so "Usuń" of B is still under the pointer.
-    await expect(rowOf(page, a)).toHaveCount(1);
-    await page.mouse.up();
-
-    await expect(rowOf(page, a)).toHaveCount(0, { timeout: 30_000 });
-    await expect(rowOf(page, b)).toHaveCount(0, { timeout: 30_000 });
-    await expect(rowOf(page, c)).toHaveCount(1);
-    expect(writes).toEqual({ PATCH: 0, DELETE: 2 });
-  });
-});

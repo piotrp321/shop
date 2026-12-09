@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering;
 
-use App\Ordering\Infrastructure\Backfill\RebuildCustomersStep;
-use App\Ordering\Infrastructure\Backfill\RebuildSalesStep;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -16,7 +14,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 /**
  * ordering:read-models:rebuild through the kernel on shop_test (rolled back after each test): the hourly sales are
  * rebuilt from the paid orders and then the customers from their orders, and a failure of either ends the command
- * with 1 and a message. The steps of app:backfill run the same rebuilds.
+ * with 1 and a message.
  */
 final class RebuildReadModelsCommandTest extends KernelTestCase
 {
@@ -80,22 +78,6 @@ final class RebuildReadModelsCommandTest extends KernelTestCase
         self::assertStringContainsString('forced failure of the customers', (string) preg_replace('/\s+/', ' ', $tester->getDisplay()));
     }
 
-    public function testTheBackfillStepRunsTheCustomerRebuild(): void
-    {
-        OrderingFixture::order($this->connection, customerId: 'kc-command-a');
-        $step = self::getContainer()->get(RebuildCustomersStep::class);
-        self::assertInstanceOf(RebuildCustomersStep::class, $step);
-        $lines = [];
-
-        $step->run(static function (string $line) use (&$lines): void {
-            $lines[] = $line;
-        });
-
-        self::assertSame('ordering:read-models:rebuild:customers', $step->name());
-        self::assertSame(['customers: 1 customers rebuilt in 1 batches, 1 orders'], $lines);
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM ordering_customer'));
-    }
-
     public function testAFailureEndsWithOneAndAMessage(): void
     {
         OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:10:00+00:00');
@@ -107,22 +89,6 @@ final class RebuildReadModelsCommandTest extends KernelTestCase
         // The command hands the error on to the console, which ends with 1 (a CommandTester would not catch it).
         self::assertSame(Command::FAILURE, $tester->run(['command' => 'ordering:read-models:rebuild']));
         self::assertStringContainsString('forced failure of the sales', $tester->getDisplay());
-    }
-
-    public function testTheBackfillStepRunsTheSalesRebuild(): void
-    {
-        OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:10:00+00:00');
-        $step = self::getContainer()->get(RebuildSalesStep::class);
-        self::assertInstanceOf(RebuildSalesStep::class, $step);
-        $lines = [];
-
-        $step->run(static function (string $line) use (&$lines): void {
-            $lines[] = $line;
-        });
-
-        self::assertSame('ordering:read-models:rebuild:sales', $step->name());
-        self::assertSame(['sales: 1 hours rebuilt, 1 orders, 1230 grosze'], $lines);
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT CAST(SUM(order_count) AS int) FROM ordering_sales_hour'));
     }
 
     private function applicationTester(): ApplicationTester

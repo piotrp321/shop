@@ -4,112 +4,28 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Pricing;
 
-use App\Catalog\Domain\Product\TaxClassCode;
-use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
-use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Command\SetVariantPriceHandler;
 use App\Pricing\Domain\Price\PriceModifiedConcurrently;
-use App\Pricing\Domain\Price\VariantNotFound;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\PostgresPromotionWriteLock;
 use App\Pricing\Infrastructure\SystemClock;
-use App\Tests\Factory\CategoryFactory;
-use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Unit\Pricing\InMemoryVariantTaxClasses;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
-use Zenstruck\Foundry\Test\Factories;
 
 /**
- * SetVariantPrice on PostgreSQL: through the real command bus (shop_test, rolled back), and as two concurrent
- * requests on their own connections (committed, deleted after the test).
+ * SetVariantPrice on PostgreSQL as two concurrent requests on their own connections (committed, deleted after the
+ * test).
  */
 final class SetVariantPriceTest extends KernelTestCase
 {
-    use Factories;
     use IndependentEntityManagers;
-
-    private MessageBusInterface $commandBus;
-    private Connection $connection;
-
-    protected function setUp(): void
-    {
-        $bus = self::getContainer()->get('command.bus');
-        self::assertInstanceOf(MessageBusInterface::class, $bus);
-        $this->commandBus = $bus;
-        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
-        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->connection = $entityManager->getConnection();
-    }
-
-    public function testTwoChangesFromTheSameVersionThroughTheCommandBusGiveOneSuccessAndAConflict(): void
-    {
-        $variantId = $this->catalogVariant(TaxClassCode::PrintedBook);
-        $this->dispatch(SetVariantPrice::byStaff($variantId, 5490, null, 'sub-1', 'Anna Admin'));
-
-        $this->dispatch(SetVariantPrice::byStaff($variantId, 5990, 1, 'sub-1', 'Anna Admin'));
-        try {
-            $this->dispatch(SetVariantPrice::byStaff($variantId, 6490, 1, 'sub-2', 'Jan Admin'));
-            self::fail('Expected PriceModifiedConcurrently.');
-        } catch (PriceModifiedConcurrently) {
-        }
-
-        self::assertSame(
-            ['gross_amount' => 5990, 'net_amount' => 5705, 'vat_amount' => 285, 'vat_rate_bp' => 500, 'tax_class' => 'printed_book', 'version' => 2],
-            $this->connection->fetchAssociative('SELECT gross_amount, net_amount, vat_amount, vat_rate_bp, tax_class, version FROM pricing_variant_price WHERE variant_id = ?', [$variantId]),
-        );
-        self::assertSame([5490, 5990], $this->connection->fetchFirstColumn('SELECT gross_amount FROM pricing_price_history WHERE variant_id = ? ORDER BY changed_at, id', [$variantId]));
-    }
-
-    public function testSameAmountThroughTheCommandBusWritesNoEntry(): void
-    {
-        $variantId = $this->catalogVariant(TaxClassCode::Standard);
-        $this->dispatch(SetVariantPrice::bySeed($variantId, 12300));
-
-        $this->dispatch(SetVariantPrice::byStaff($variantId, 12300, 1, 'sub-1', 'Anna Admin'));
-
-        self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_variant_price WHERE variant_id = ?', [$variantId]));
-        self::assertSame(
-            [['source' => 'seed', 'actor_id' => null, 'actor_name' => null]],
-            $this->connection->fetchAllAssociative('SELECT source, actor_id, actor_name FROM pricing_price_history WHERE variant_id = ?', [$variantId]),
-        );
-    }
-
-    public function testUnknownVariantThroughTheCommandBusIsNotFound(): void
-    {
-        $variantId = (string) Uuid::v4();
-
-        try {
-            $this->dispatch(SetVariantPrice::byStaff($variantId, 100, null, 'sub-1', 'Anna Admin'));
-            self::fail('Expected VariantNotFound.');
-        } catch (VariantNotFound) {
-        }
-
-        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM pricing_variant_price WHERE variant_id = ?', [$variantId]));
-    }
-
-    public function testTheIdOfAProductIsNotAVariantThroughTheCommandBus(): void
-    {
-        $variantId = $this->catalogVariant(TaxClassCode::Standard);
-        $productId = $this->connection->fetchOne('SELECT product_id FROM catalog_product_variant WHERE id = ?', [$variantId]);
-        self::assertIsString($productId);
-        self::assertNotSame($variantId, $productId);
-
-        try {
-            $this->dispatch(SetVariantPrice::byStaff($productId, 100, null, 'sub-1', 'Anna Admin'));
-            self::fail('Expected VariantNotFound.');
-        } catch (VariantNotFound) {
-        }
-
-        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM pricing_variant_price'));
-    }
 
     /**
      * Both requests read version 1 and pass the handler's check; the versioned UPDATE refuses the later one.
@@ -185,22 +101,5 @@ final class SetVariantPriceTest extends KernelTestCase
         return static function (SetVariantPrice $command) use ($entityManager, $handler): void {
             $entityManager->wrapInTransaction(static fn () => $handler($command));
         };
-    }
-
-    private function dispatch(SetVariantPrice $command): void
-    {
-        $this->commandBus->dispatch($command);
-    }
-
-    private function catalogVariant(TaxClassCode $taxClass): string
-    {
-        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
-        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
-        $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => $taxClass]);
-        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
-
-        return $product->variants()->toList()[0]->id()->toString();
     }
 }

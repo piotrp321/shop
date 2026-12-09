@@ -406,7 +406,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
   (podsumowania, pozycje zamówień), `Badge` (status zamówienia), `Label`, `Separator`, `Button` (także jako link
   `variant="link"`). Wybór płatności zostaje natywnym polem `radio` (stylowanym tokenami), bo zachowanie i testy
   opierają się na jego `checked` i `labels`. `app/error.tsx` ma ramę strony 404.
-- Weryfikacja interfejsu (D8; skill `ui`, agent `verifier`) przy zmianie frontu sklepu ocenia, oprócz użyteczności i dostępności także:
+- Weryfikacja interfejsu (D8; skill `qa`, agent `verifier`) przy zmianie frontu sklepu ocenia, oprócz użyteczności i dostępności także:
   responsywność (375, 768 i 1440 px: układ, brak poziomego przewijania, cele dotyku, obrazy w rozmiarze ekranu),
   dostępność (klawiatura, fokus, nazwy, `alt`, kontrast, axe), spójność komponentów (te same przyciski, pola, karty
   i komunikaty na wszystkich ekranach, tylko tokeny) i jakość wizualną (zgodność z „Wybranym kierunkiem” i tokenami,
@@ -445,8 +445,8 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
    `make e2e-agent` zostają w katalogu wyników poza repo; zgodność ocenia weryfikacja interfejsu (D8). Pomocnik
    siatki produktów w E2E (`e2e/support/listing.ts`) znajduje kafelki po `data-testid="product-grid"`, nie po poziomie
    nagłówka (na `/` w stanie domyślnym nazwy produktów to `h3`); testy wyboru wariantu na kafelku
-   (`e2e/tests/cart-variants.spec.ts`, `e2e/tests/listing-tile-variants.spec.ts`, `e2e/support/variants.ts`, testy
-   Vitest `TileOffer` i `ProductTile`) opisują jedną akcję „Wybierz wariant” i przyciski wariantów zamiast `<select>`.
+   (`e2e/tests/cart-variants.spec.ts`, `e2e/support/variants.ts`, testy
+   Vitest `VariantChoice`, `TileOffer` i `ProductTile`) opisują jedną akcję „Wybierz wariant” i przyciski wariantów zamiast `<select>`.
 10. Galeria: miniatury, przyciski i powiększenie działają myszą, klawiaturą (Tab, Enter, Spacja, ← →, Escape, powrót
     fokusu) i dotykiem (przesunięcie w pasku i w powiększeniu zmienia zdjęcie; E2E z emulacją urządzenia dotykowego
     375 px, gest przez CDP `Input.dispatchTouchEvent`); kliknięcie miniatury z JavaScriptem nie zmienia adresu; każde zdjęcie ma `alt` z API, a przycisk powiększenia ma go w nazwie; miniatury `alt=""` w linku z nazwą; bez JavaScriptu wszystkie zdjęcia
@@ -461,7 +461,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
     bez zmian (istniejące testy przechodzą).
 13. Dostępność: axe (`@axe-core/playwright`, już w `e2e`) bez naruszeń `serious` i `critical` na stronie głównej,
     listingu, karcie produktu (także z otwartym powiększeniem), koszyku, kasie i stronie 404, na 1440 i 375 px; brak
-    poziomego przewijania przy 375 px na tych stronach (`site-header.spec.ts` i nowe testy).
+    poziomego przewijania przy 375 px na tych stronach (`site-header.spec.ts`, `home.spec.ts`, `listing-tile-variants.spec.ts`).
 14. Skill `ui` opisuje ocenę responsywności,
     dostępności, spójności komponentów i jakości wizualnej z sekcji „Pozostałe ekrany (VISUAL-DESIGN-9) i agent UX (VISUAL-DESIGN-10)”.
 15. Zdjęcia w danych demo (VISUAL-DESIGN-11): w kategorii Kajaki każdy z czterech modeli ma własne zdjęcie; przy

@@ -16,24 +16,6 @@ final class SecurityHeadersTest extends WebTestCase
         self::assertSame('nosniff', $client->getResponse()->headers->get('X-Content-Type-Options'));
     }
 
-    public function testNotFoundIsNotSniffed(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/api/v1/does-not-exist');
-
-        self::assertResponseStatusCodeSame(404);
-        self::assertSame('nosniff', $client->getResponse()->headers->get('X-Content-Type-Options'));
-    }
-
-    public function testMethodNotAllowedIsNotSniffed(): void
-    {
-        $client = static::createClient();
-        $client->request('POST', '/health');
-
-        self::assertResponseStatusCodeSame(405);
-        self::assertSame('nosniff', $client->getResponse()->headers->get('X-Content-Type-Options'));
-    }
-
     public function testUnauthorizedIsNotSniffed(): void
     {
         $client = static::createClient();

@@ -17,8 +17,8 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * The invoice of a shipped order through command.bus on shop_test, rolled back after each test (F5): the copies of the
- * seller, the buyer, the lines and the sums, the number of the series of the month, InvoiceIssued in the outbox, and
- * nothing more on a repeat.
+ * seller, the buyer, the lines and the sums, the number of the series of the month, InvoiceIssued in the outbox.
+ * A repeat: InvoiceNumberingConcurrencyTest and IssueInvoiceOnShipmentFlowTest.
  */
 final class IssueInvoiceForOrderTest extends KernelTestCase
 {
@@ -64,17 +64,6 @@ final class IssueInvoiceForOrderTest extends KernelTestCase
         self::assertSame(OrderingFixture::count($connection, 'SELECT total_gross FROM ordering_order WHERE id = ?', [$orderId]), $invoice['total_gross']);
         self::assertSame('queued', $invoice['ksef_status']);
         self::assertFalse($invoice['personal_data_removed']);
-        self::assertSame(1, $this->issuedEvents($orderId));
-    }
-
-    public function testARepeatIssuesNothingMore(): void
-    {
-        $orderId = InvoicingFixture::shippedOrder($this->connection());
-
-        $this->issue($orderId);
-        $this->issue($orderId);
-
-        self::assertCount(1, InvoicingFixture::invoices($this->connection(), $orderId));
         self::assertSame(1, $this->issuedEvents($orderId));
     }
 

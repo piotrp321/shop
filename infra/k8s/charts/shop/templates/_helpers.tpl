@@ -354,11 +354,12 @@ spec:
 {{/*
 A Job of a version (D11): the name is <job>-<checksum of the pod template and of the settings of the Job>, so a new
 revision or a changed configuration of the Job gives a new Job and the same state does not run it again. No
-ttlSecondsAfterFinished: the finished Job stays; `make -C infra/k8s rerun JOB=<name>` runs a failed one again.
+ttlSecondsAfterFinished: the finished Job stays; a failed one runs again after `kubectl -n shop delete job <name>` and a
+sync of the application shop in Argo CD.
 Parameters: root, name, wave, template (YAML of the pod template: metadata and spec).
 */}}
 {{- define "shop.job" -}}
-{{- $settings := dict "backoffLimit" .root.Values.jobs.backoffLimit "activeDeadlineSeconds" (.activeDeadlineSeconds | default .root.Values.jobs.activeDeadlineSeconds) -}}
+{{- $settings := dict "backoffLimit" .root.Values.jobs.backoffLimit "activeDeadlineSeconds" .root.Values.jobs.activeDeadlineSeconds -}}
 apiVersion: batch/v1
 kind: Job
 metadata:

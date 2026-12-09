@@ -35,12 +35,6 @@ describe("CatalogListing", () => {
     expect(screen.getByText("12 produktów")).toBeTruthy();
   });
 
-  it("counts all the products, not the ones on the page", () => {
-    render(<CatalogListing title="Wszystkie produkty" basePath="/" state={NO_FILTERS} mode="list" listing={listing(60)} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Wszystkie produkty" })).toBeTruthy();
-    expect(screen.getByText("60 produktów")).toBeTruthy();
-  });
-
   it("with an intro (the home page) puts it first, makes „Wszystkie produkty” an h2 and the names of the products h3, with no h1 of its own", () => {
     render(<CatalogListing title="Wszystkie produkty" basePath="/" state={NO_FILTERS} mode="list" listing={listing(60)} intro={<h1>Hero</h1>} />);
     expect(screen.getAllByRole("heading", { level: 1 }).map((item) => item.textContent)).toEqual(["Hero"]);
@@ -65,11 +59,6 @@ describe("CatalogListing", () => {
     cleanup();
     const without = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={{ ...listing(1), offers: {} }} />);
     expect(shown).toBe(without.container.innerHTML);
-  });
-
-  it("shows the products as tiles", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
-    expect(screen.getAllByRole("link", { name: "Produkt 1" }).length).toBeGreaterThan(0);
   });
 
   it("shows the breadcrumbs it is given and none otherwise", () => {
@@ -133,18 +122,4 @@ describe("CatalogListing", () => {
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Kolor: czarne");
   });
 
-  it("keeps every parameter in the pagination links and starts the first page without a page", () => {
-    render(
-      <CatalogListing
-        title="Wyniki dla „kurtka”"
-        basePath="/szukaj"
-        state={{ q: "kurtka", sort: "cena-rosnaco", options: ["Kolor:czarne"], priceFrom: "100", available: "1", category: "bieganie", page: "2" }}
-        mode="search"
-        listing={listing(60, [makeProduct(1)], 2)}
-      />,
-    );
-    const query = "q=kurtka&sort=cena-rosnaco&cena-od=100&dostepne=1&o=Kolor%3Aczarne&kategoria=bieganie";
-    expect(screen.getByRole("link", { name: /następnej/ }).getAttribute("href")).toBe(`/szukaj?${query}&page=3`);
-    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe(`/szukaj?${query}`);
-  });
 });

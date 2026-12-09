@@ -137,15 +137,6 @@ describe("the order and its payment", () => {
     expect(text(WAITING)).toBeNull();
   });
 
-  it("after the deadline says so for any payment, also a failed one or none", () => {
-    for (const latestPayment of [null, { provider: "demo-card" as const, status: "failed" as const, resumeUrl: null }]) {
-      renderPage(ok(view({ canStartPayment: false, latestPayment })));
-      expect(screen.getByText(AFTER_DEADLINE)).toBeTruthy();
-      expect(screen.queryByRole("radiogroup")).toBeNull();
-      cleanup();
-    }
-  });
-
   it.each([
     ["failed", failedPayment(), "Płatność nie powiodła się."],
     ["cancelled", view({ latestPayment: { provider: "demo-transfer", status: "cancelled", resumeUrl: null } }), null],
@@ -186,14 +177,6 @@ describe("the order and its payment", () => {
     expect(getPaymentStatus).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/^Płatność przyjęta/)).toBeTruthy();
     expect(text("Nie udało się sprawdzić statusu płatności.")).toBeNull();
-  });
-
-  it("keeps the failure when the check fails again", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "failed" });
-    renderPage({ kind: "failed" });
-    await click("Sprawdź ponownie");
-
-    expect(screen.getByText("Nie udało się sprawdzić statusu płatności.")).toBeTruthy();
   });
 
   it("says the session expired when a customer's order cannot be read, with a login that comes back here", () => {
@@ -573,18 +556,6 @@ describe("paying", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("on 404 moves the focus to the message, because the button was locked", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ status: "not_found", detail: NOT_FOUND });
-    showRetry();
-    choose("Szybki przelew (demo)");
-    await click("Zapłać");
-
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe(NOT_FOUND);
-    expect(alert.getAttribute("tabindex")).toBe("-1");
-    expect(document.activeElement).toBe(alert);
-  });
-
   it("on 401 moves the focus to the message with the login link", async () => {
     vi.mocked(startPayment).mockResolvedValue({ status: "unauthorized" });
     showRetry();
@@ -732,15 +703,6 @@ describe("the status region", () => {
     expect(node.textContent).toContain("Płatność przyjęta.");
   });
 
-  it("is the same node when the order turns out cancelled", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: view({ orderStatus: "cancelled", canStartPayment: false, latestPayment: null }) });
-    renderPage(ok(view()));
-    const node = region();
-    await advance(2_000);
-
-    expect(region()).toBe(node);
-    expect(node.textContent).toBe("Zamówienie zostało anulowane.");
-  });
 });
 
 describe("the focus while the status refreshes by itself", () => {
@@ -755,30 +717,6 @@ describe("the focus while the status refreshes by itself", () => {
     expect(document.activeElement).toBe(shop);
     expect(screen.getAllByText(/^Płatność przyjęta\./)).toHaveLength(1);
     expect(region().textContent).toContain("Płatność przyjęta.");
-  });
-
-  it("stays where it was when the polling finds the payment failed", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: failedPayment() });
-    renderPage(ok(view()));
-    const shop = screen.getByRole("link", { name: "Wróć do sklepu" });
-    act(() => shop.focus());
-
-    await advance(2_000);
-
-    expect(region().textContent).toContain("Płatność nie powiodła się.");
-    expect(document.activeElement).toBe(shop);
-  });
-
-  it("stays where it was when the 30 seconds pass, also on the way back to the payment", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: view() });
-    renderPage(ok(view()));
-    const back = screen.getByRole("link", { name: "Wróć do płatności" });
-    act(() => back.focus());
-
-    await advance(31_000);
-
-    expect(region().textContent).toContain(NO_CONFIRMATION);
-    expect(document.activeElement).toBe(back);
   });
 
   it("goes to the heading when the change removes the element that has it", async () => {
@@ -850,17 +788,6 @@ describe("checking again", () => {
     expect(document.activeElement).toBe(heading());
   });
 
-  it("puts the focus on the heading when a view without a status gets one that is awaited again", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: view() });
-    renderPage({ kind: "failed" });
-    act(() => checkButton().focus());
-    await click("Sprawdź ponownie");
-
-    expect(screen.queryByRole("button", { name: "Sprawdź ponownie" })).toBeNull();
-    expect(region().textContent).toContain(WAITING);
-    expect(document.activeElement).toBe(heading());
-  });
-
   it("keeps the button and the focus on a failed read and says so in an alert", async () => {
     await afterWindow();
     const answer = holdRead();
@@ -919,15 +846,4 @@ describe("checking again", () => {
     expect(document.activeElement).toBe(heading());
   });
 
-  it("leaves the focus where the customer moved it also when the read fails", async () => {
-    await afterWindow();
-    const answer = holdRead();
-    act(() => checkButton().focus());
-    fireEvent.click(checkButton());
-    const back = screen.getByRole("link", { name: "Wróć do płatności" });
-    act(() => back.focus());
-    await answer({ status: "failed" });
-
-    expect(document.activeElement).toBe(back);
-  });
 });

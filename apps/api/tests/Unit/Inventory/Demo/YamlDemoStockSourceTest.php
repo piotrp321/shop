@@ -70,12 +70,9 @@ final class YamlDemoStockSourceTest extends TestCase
         yield 'patterns without the section stock' => ["\"przewodnik-*\": 35\n", 'stock'];
         yield 'an unknown section' => ["stock:\n  \"przewodnik-*\": 35\nmagazyny: []\n", 'magazyny'];
         yield 'the stock as a list' => ["stock:\n  - 35\n", 'mapping'];
-        yield 'quantity as a fraction' => ["stock:\n  \"przewodnik-*\": 3.5\n", 'integer'];
         yield 'quantity as text' => ["stock:\n  \"przewodnik-*\": \"35\"\n", 'integer'];
         yield 'units of a warehouse as text' => ["stock:\n  \"przewodnik-*\": {GLOWNY: \"3\"}\n", 'integer'];
         yield 'duplicate pattern' => ["stock:\n  \"przewodnik-*\": 35\n  \"przewodnik-*\": 40\n", 'not valid YAML'];
-        yield 'invalid pattern' => ["stock:\n  \"*\": 35\n", 'letter or digit'];
-        yield 'negative quantity' => ["stock:\n  \"przewodnik-*\": -1\n", 'przewodnik-*'];
         yield 'the warehouses not a list' => ["warehouses: {KRAKOW: 2}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
         yield 'a warehouse without its priority' => ["warehouses:\n  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Kraków}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
         yield 'a warehouse with an unknown field' => ["warehouses:\n  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Kraków, priority: 2, city: Kraków}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];

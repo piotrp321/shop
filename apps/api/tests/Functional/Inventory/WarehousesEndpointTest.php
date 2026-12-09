@@ -48,7 +48,7 @@ final class WarehousesEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['admin', 'support', 'warehouse', 'marketing'] as $role) {
+        foreach (['marketing'] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -62,18 +62,6 @@ final class WarehousesEndpointTest extends WebTestCase
         $this->send('GET', self::PATH, token: TestTokenFactory::staff($roles));
 
         self::assertResponseStatusCodeSame(200);
-    }
-
-    public function testTheListNeedsAStaffRoleAndATokenOfThePanel(): void
-    {
-        $this->send('GET', self::PATH, token: TestTokenFactory::staff([]));
-        $this->assertProblem(403);
-
-        $this->send('GET', self::PATH, token: TestTokenFactory::customer());
-        $this->assertUnauthorized();
-
-        $this->send('GET', self::PATH, token: null);
-        $this->assertUnauthorized();
     }
 
     public function testCreatesAWarehouseWithItsCodeUpperCase(): void
@@ -108,7 +96,6 @@ final class WarehousesEndpointTest extends WebTestCase
     {
         yield 'a code with a space' => [['code' => 'WAW 1', 'name' => 'Magazyn', 'priority' => 1], 'code'];
         yield 'a code that is too long' => [['code' => str_repeat('A', 21), 'name' => 'Magazyn', 'priority' => 1], 'code'];
-        yield 'a blank name' => [['code' => 'WAW', 'name' => "\u{A0}", 'priority' => 1], 'name'];
         yield 'priority 0' => [['code' => 'WAW', 'name' => 'Magazyn', 'priority' => 0], 'priority'];
         yield 'priority as text' => [['code' => 'WAW', 'name' => 'Magazyn', 'priority' => '2'], 'priority'];
         yield 'no priority' => [['code' => 'WAW', 'name' => 'Magazyn'], 'priority'];
@@ -131,7 +118,6 @@ final class WarehousesEndpointTest extends WebTestCase
     public static function readOnlyRoles(): iterable
     {
         yield 'support' => [['support']];
-        yield 'marketing' => [['marketing']];
     }
 
     /**

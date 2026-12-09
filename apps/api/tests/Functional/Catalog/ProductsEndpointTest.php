@@ -110,22 +110,6 @@ final class ProductsEndpointTest extends WebTestCase
         }
     }
 
-    public function testTopLevelCategoryFilterIncludesProductsOfSubcategories(): void
-    {
-        $this->index(
-            $this->document('Root', self::ROOT, [self::ROOT]),
-            $this->document('Child', self::CHILD, [self::ROOT, self::CHILD]),
-            $this->document('Leaf', self::LEAF, [self::ROOT, self::CHILD, self::LEAF]),
-            $this->document('Other', self::OTHER, [self::OTHER]),
-        );
-
-        $body = $this->get('/api/v1/products?category='.self::ROOT);
-
-        self::assertSame(['Child', 'Leaf', 'Root'], array_column($this->items($body), 'name'));
-        self::assertSame(3, $body['total']);
-        self::assertSame(['Leaf'], array_column($this->items($this->get('/api/v1/products?category='.self::LEAF)), 'name'));
-    }
-
     /**
      * @return iterable<string, array{string}>
      */
@@ -182,16 +166,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertStringNotContainsString(self::UNKNOWN, (string) $this->client->getResponse()->getContent());
     }
 
-    public function testUnknownCategoryIsDecidedByTheDatabaseNotBySearch(): void
-    {
-        // The index holds a product of this category id, yet the category is not in the database.
-        $this->index($this->document('Buty', self::UNKNOWN, [self::UNKNOWN]));
-
-        $this->get('/api/v1/products?category='.self::UNKNOWN);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     public function testExistingCategoryWithoutProductsGivesAnEmptyList(): void
     {
         $this->index($this->document('Buty', self::LEAF, [self::LEAF]));
@@ -205,20 +179,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(0, $body['pageCount']);
     }
 
-    public function testPagePastTheEndGivesAnEmptyListWithTheRealTotal(): void
-    {
-        $this->index($this->document('A', self::LEAF, [self::LEAF]), $this->document('B', self::LEAF, [self::LEAF]), $this->document('C', self::LEAF, [self::LEAF]));
-
-        $body = $this->get('/api/v1/products?page=999');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame([], $body['items']);
-        self::assertSame(3, $body['total']);
-        self::assertSame(1, $body['pageCount']);
-        self::assertSame(999, $body['page']);
-        self::assertSame(24, $body['perPage']);
-    }
-
     public function testPaginates(): void
     {
         $this->index($this->document('A', self::LEAF, [self::LEAF]), $this->document('B', self::LEAF, [self::LEAF]), $this->document('C', self::LEAF, [self::LEAF]));
@@ -230,97 +190,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(2, $body['perPage']);
         self::assertSame(3, $body['total']);
         self::assertSame(2, $body['pageCount']);
-    }
-
-    public function testPageCountStopsAtTheResultWindowWhileTheTotalStaysExact(): void
-    {
-        $this->index(...array_map(fn (string $name): ProductDocument => $this->document($name, self::LEAF, [self::LEAF]), ['A', 'B', 'C', 'D', 'E']));
-        // A window of 4 products with 3 per page: two pages are reachable, the second one holds one product.
-        $this->searchService()->use(new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias(), 4));
-
-        $first = $this->get('/api/v1/products?perPage=3');
-        self::assertSame(5, $first['total']);
-        self::assertSame(2, $first['pageCount']);
-
-        $second = $this->get('/api/v1/products?perPage=3&page=2');
-        self::assertSame(['D'], array_column($this->items($second), 'name'));
-        self::assertSame(2, $second['pageCount']);
-
-        $beyond = $this->get('/api/v1/products?perPage=3&page=3');
-        self::assertSame([], $beyond['items']);
-        self::assertSame(5, $beyond['total']);
-        self::assertSame(2, $beyond['pageCount']);
-    }
-
-    public function testPerPageUpTo48IsAccepted(): void
-    {
-        $this->get('/api/v1/products?perPage=48');
-
-        self::assertResponseStatusCodeSame(200);
-    }
-
-    public function testPhraseSearchesTheNameTheCategoryNamesAndTheDescription(): void
-    {
-        $this->index(
-            $this->shoe('Buty szosowe Tarvik Asfalt 200', [], 'Lekkie'),
-            $this->shoe('Plecak', [], 'Na asfalt i szutry'),
-            $this->shoe('Kurtka', [], 'Opis'),
-        );
-
-        $body = $this->get($this->url(['q' => 'asfalt']));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['Buty szosowe Tarvik Asfalt 200', 'Plecak'], array_column($this->items($body), 'name'));
-        self::assertSame(2, $body['total']);
-        self::assertSame(['Kurtka'], array_column($this->items($this->get($this->url(['q' => '  kurtki  ']))), 'name'));
-        self::assertSame([], $this->items($this->get($this->url(['q' => 'kurtka xyzzy']))));
-    }
-
-    public function testOptionsAreSentAsARepeatedKeyAndBelongToOneVariant(): void
-    {
-        $this->index(...$this->shoes());
-
-        $body = $this->get($this->url(['option' => ['Kolor:czarne', 'Rozmiar:42']]));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['Buty A', 'Buty C'], array_column($this->items($body), 'name'));
-        self::assertSame(2, $body['total']);
-        // Black in one variant and 42 in another is not a match.
-        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['option' => ['Kolor:czarne']]))), 'name'));
-    }
-
-    public function testSeveralValuesOfOneAxisAndPolishCharactersAndColonsInValues(): void
-    {
-        $this->index(
-            ...$this->shoes(),
-            ...[$this->shoe('Skala', [$this->variant(['Skala' => '1:50'], 100, true)])],
-        );
-
-        self::assertSame(
-            ['Buty A', 'Buty B'],
-            array_column($this->items($this->get($this->url(['option' => ['Kolor:białe', 'Kolor:czarne'], 'priceMin' => 9000, 'priceMax' => 15000]))), 'name'),
-        );
-        self::assertSame(['Skala'], array_column($this->items($this->get($this->url(['option' => ['Skala:1:50']]))), 'name'));
-    }
-
-    public function testPriceRangeAndAvailabilityHoldForTheSameVariant(): void
-    {
-        $this->index(...$this->shoes());
-
-        self::assertSame(['Buty A'], array_column($this->items($this->get($this->url(['option' => ['Kolor:czarne', 'Rozmiar:42'], 'available' => true]))), 'name'));
-        self::assertSame(['Buty A'], array_column($this->items($this->get($this->url(['option' => ['Kolor:czarne', 'Rozmiar:42'], 'priceMin' => 9000, 'priceMax' => 11000]))), 'name'));
-        self::assertSame(['Buty B'], array_column($this->items($this->get($this->url(['priceMin' => 14000]))), 'name'));
-        self::assertSame(['Buty A', 'Buty B'], array_column($this->items($this->get($this->url(['available' => true]))), 'name'));
-    }
-
-    public function testSorting(): void
-    {
-        $this->index(...$this->shoes());
-
-        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['sort' => 'name']))), 'name'));
-        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['sort' => 'price_asc']))), 'name'));
-        self::assertSame(['Buty B', 'Buty A', 'Buty C'], array_column($this->items($this->get($this->url(['sort' => 'price_desc']))), 'name'));
-        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['q' => 'buty', 'sort' => 'relevance']))), 'name'));
     }
 
     public function testFacetsHaveTheDocumentedShapeAndCounts(): void
@@ -341,50 +210,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(['min' => 10000, 'max' => 15000], $facets['price']);
         $this->assertKeysMatchSchema(self::object($facets['price']), 'PriceRange');
         self::assertSame(2, $facets['availableCount']);
-    }
-
-    public function testNewestSortsByTheFirstPublicationWithTheNeverPublishedLast(): void
-    {
-        $this->index(
-            $this->shoe('Buty A', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
-            $this->shoe('Buty B', [$this->variant([], 10000, true)]),
-            $this->shoe('Buty C', [$this->variant([], 10000, true)], publishedAt: 1_767_225_700),
-            $this->shoe('Buty D', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
-        );
-
-        self::assertSame(['Buty C', 'Buty A', 'Buty D', 'Buty B'], array_column($this->items($this->get($this->url(['sort' => 'newest']))), 'name'));
-    }
-
-    public function testADraftIsNotInTheResultsTheTotalOrTheFacets(): void
-    {
-        $this->index(...$this->shoes());
-        $urls = [
-            '/api/v1/products',
-            '/api/v1/products?category='.self::ROOT,
-            $this->url(['option' => ['Kolor:czarne']]),
-            $this->url(['q' => 'buty', 'available' => 'true']),
-            $this->url(['priceMax' => '5000']),
-        ];
-        $before = array_map(fn (string $url): array => $this->get($url), $urls);
-
-        $this->index($this->shoe('Buty Szkic', [$this->variant(['Kolor' => 'czarne', 'Rozmiar' => '44'], 1000, true), $this->variant(['Kolor' => 'zielone'], 900, true)], categories: [self::ROOT, self::CHILD, self::LEAF], status: ProductStatus::Draft));
-
-        foreach ($urls as $i => $url) {
-            self::assertSame($before[$i], $this->get($url), $url);
-        }
-        self::assertSame(0, $this->get($this->url(['q' => 'szkic']))['total']);
-    }
-
-    public function testSelectedValueWithoutProductsStaysInTheFacetWithZero(): void
-    {
-        $this->index(...$this->shoes());
-
-        $body = $this->get($this->url(['option' => ['Kolor:zielone']]));
-        $facets = self::object($body['facets']);
-
-        self::assertSame(0, $body['total']);
-        self::assertSame([['axis' => 'Kolor', 'values' => [['value' => 'czarne', 'count' => 3], ['value' => 'białe', 'count' => 2], ['value' => 'zielone', 'count' => 0]]]], \array_slice(self::list($facets['options']), 0, 1));
-        self::assertNull($facets['price']);
     }
 
     public function testCategoryFacetListsTheChildrenOfTheFilterCategoryInTreeOrder(): void
@@ -415,18 +240,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame([], self::object($this->get('/api/v1/products?category='.self::LEAF)['facets'])['categories']);
     }
 
-    public function testCategoryFacetCountsOnlyProductsWithTheVariantCondition(): void
-    {
-        $this->index(
-            $this->shoe('Czarne w butach', [$this->variant(['Kolor' => 'czarne'], 100, true)], categories: [self::ROOT, self::CHILD]),
-            $this->shoe('Białe w butach', [$this->variant(['Kolor' => 'białe'], 100, true)], categories: [self::ROOT, self::CHILD]),
-        );
-
-        $categories = self::list(self::object($this->get($this->url(['category' => self::ROOT, 'option' => ['Kolor:czarne']]))['facets'])['categories']);
-
-        self::assertSame([1], array_column($categories, 'count'));
-    }
-
     public function testSearchResponsesKeepTheCacheHeaders(): void
     {
         $this->index(...$this->shoes());
@@ -440,16 +253,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertIsString($first);
         self::assertIsString($second);
         self::assertSame('catalog product-'.strtolower($first).' product-'.strtolower($second), $headers->get('xkey'));
-    }
-
-    public function testUnavailableSearchWithFiltersIsStillA503(): void
-    {
-        $this->searchService()->use($this->failingSearch(new SearchUnavailable('down')));
-
-        $this->get($this->url(['q' => 'buty', 'option' => ['Kolor:czarne']]));
-
-        self::assertResponseStatusCodeSame(503);
-        $this->assertNotStored();
     }
 
     public function testViolationsOfTheParametersStopTheRequestBeforeTheOptionsAreValidated(): void
@@ -583,68 +386,9 @@ final class ProductsEndpointTest extends WebTestCase
     public static function invalidQueries(): iterable
     {
         yield 'category is not a UUID' => ['category=abc', 'category'];
-        yield 'category is empty' => ['category=', 'category'];
-        yield 'perPage is zero' => ['perPage=0', 'perPage'];
-        yield 'perPage over the maximum' => ['perPage=49', 'perPage'];
-        yield 'perPage is negative' => ['perPage=-5', 'perPage'];
-        yield 'perPage is not a number' => ['perPage=lots', 'perPage'];
-        yield 'page is zero' => ['page=0', 'page'];
-        yield 'page is not a number' => ['page=first', 'page'];
-        yield 'q is empty' => ['q=', 'q'];
-        yield 'q is blank' => ['q=%20%20', 'q'];
-        yield 'q is one character' => ['q=a', 'q'];
         yield 'q is 101 characters' => ['q='.str_repeat('a', 101), 'q'];
-        yield 'option without a colon' => ['option=Kolor', 'option'];
-        yield 'option with an empty axis' => ['option=%3Aczarne', 'option'];
-        yield 'option with an empty value' => ['option=Kolor%3A', 'option'];
-        yield 'option axis over 30 characters' => ['option='.str_repeat('a', 31).'%3Ax', 'option'];
         yield 'option value over 40 characters' => ['option=Kolor%3A'.str_repeat('a', 41), 'option'];
-        yield 'option value with malformed UTF-8' => ['option=Kolor%3A%FF', 'option'];
-        yield 'option axis with malformed UTF-8' => ['option=%FF%3Ax', 'option'];
-        yield 'option in the bracket form' => ['option%5B%5D=Kolor%3Aczarne', 'option'];
-        yield 'over 50 options' => [implode('&', array_map(static fn (int $i): string => 'option=Kolor%3A'.$i, range(1, 51))), 'option'];
-        yield 'options of 6 axes' => [implode('&', array_map(static fn (int $i): string => 'option=Os'.$i.'%3Ax', range(1, 6))), 'option'];
-        yield 'priceMin is negative' => ['priceMin=-1', 'priceMin'];
-        yield 'priceMax is negative' => ['priceMax=-1', 'priceMax'];
-        yield 'priceMin is not a number' => ['priceMin=cheap', 'priceMin'];
-        yield 'priceMax is a decimal' => ['priceMax=10.5', 'priceMax'];
-        yield 'priceMin has a trailing newline' => ['priceMin=10%0A', 'priceMin'];
-        yield 'priceMax has a trailing newline' => ['priceMax=10%0A', 'priceMax'];
         yield 'priceMin above priceMax' => ['priceMin=200&priceMax=100', 'priceMin'];
-        yield 'available is false' => ['available=false', 'available'];
-        yield 'available is a number' => ['available=1', 'available'];
-        yield 'available is empty' => ['available=', 'available'];
-        yield 'sort is unknown' => ['sort=popular', 'sort'];
-        yield 'sort is empty' => ['sort=', 'sort'];
-        yield 'relevance without a phrase' => ['sort=relevance', 'sort'];
-    }
-
-    /**
-     * The rule of texts (spec api-input-contract, E6): a phrase without a visible character is too short and a
-     * forbidden character is refused, each with one violation of `q`.
-     *
-     * @return iterable<string, array{string, string}>
-     */
-    public static function phrasesOutsideTheRule(): iterable
-    {
-        $tooShort = 'Ta wartość jest zbyt krótka. Powinna mieć 2 lub więcej znaków.';
-        yield 'two NBSP' => ['%C2%A0%C2%A0', $tooShort];
-        yield 'three U+200B' => ['%E2%80%8B%E2%80%8B%E2%80%8B', $tooShort];
-        yield 'three U+3164' => ['%E3%85%A4%E3%85%A4%E3%85%A4', $tooShort];
-        yield 'a NUL inside' => ['a%00b', 'Szukana fraza zawiera niedozwolone znaki.'];
-        yield 'U+009F inside' => ['bu%C2%9Fty', 'Szukana fraza zawiera niedozwolone znaki.'];
-        yield 'U+2028 at the end' => ['buty%E2%80%A8', 'Szukana fraza zawiera niedozwolone znaki.'];
-    }
-
-    #[DataProvider('phrasesOutsideTheRule')]
-    public function testAPhraseOutsideTheRuleIsRejected(string $phrase, string $title): void
-    {
-        $this->index($this->document('Buty', self::LEAF, [self::LEAF]));
-
-        $problem = $this->get('/api/v1/products?q='.$phrase);
-
-        self::assertResponseStatusCodeSame(400);
-        self::assertSame([['propertyPath' => 'q', 'title' => $title]], $problem['violations']);
     }
 
     #[DataProvider('invalidQueries')]

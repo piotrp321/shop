@@ -17,7 +17,7 @@ STATELESS = {
 }
 WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing")
 FRANKENPHP = REPO / "apps/api/docker/frankenphp"
-VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
+VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
 # switched on, recreated because its volume of profiles is ReadWriteOnce.
 DIAGNOSTIC = {"api-profiler"}
@@ -386,11 +386,11 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertCaught(init("StatefulSet", "redis"), "redis 9.00 GiB")
 
     def test_a_cronjob_of_the_ordinary_work_counts_with_its_request(self):
-        """The probe of the review: queue-check at 9Gi."""
+        """The probe of the review: order-expiry at 9Gi."""
         def change(copy):
-            resources = budget.containers(budget.find(copy, "CronJob", "queue-check"))[0]["resources"]
+            resources = budget.containers(budget.find(copy, "CronJob", "order-expiry"))[0]["resources"]
             resources["requests"]["memory"] = resources["limits"]["memory"] = "9Gi"
-        new = self.assertCaught(change, "queue-check 9.00 GiB")
+        new = self.assertCaught(change, "order-expiry 9.00 GiB")
         self.assertTrue(any(v.startswith("scenario ordinary") for v in new), new)
 
     def test_a_version_job_counts_in_the_scenario_of_its_wave(self):
@@ -579,7 +579,8 @@ class ExplicitSettingsTest(unittest.TestCase):
         modes = {"Caddyfile": default.group(1), "compose": self.compose_environment("api", "API_PHP_MODE").split(":-")[-1].rstrip("}")}
         for case in self.CASES:
             workloads = by_logical(case, "Deployment")
-            for workload in ("api", "api-profiler"):
+            # api-profiler is rendered only with the digest of the profiler (prod of the tests).
+            for workload in ("api", "api-profiler") if case == "prod" else ("api",):
                 modes[f"{case}/{workload}"] = env_of(containers(workloads[workload])[0]).get("API_PHP_MODE")
         self.assertEqual("classic", modes["prod/api-profiler"], "SPX of the diagnostic API profiles one request only in the classic mode")
         for where, mode in modes.items():

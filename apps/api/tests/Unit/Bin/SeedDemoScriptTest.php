@@ -58,7 +58,7 @@ final class SeedDemoScriptTest extends TestCase
         [$code] = $this->runScript(['APP_ENV' => 'dev']);
 
         self::assertSame(0, $code);
-        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all', 'app:backfill --force'], $this->calls());
+        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'], $this->calls());
     }
 
     public function testForTheGeneratorOnlyTheSeedsRunAndTheCatalogSeedGetsTheOption(): void
@@ -94,7 +94,6 @@ final class SeedDemoScriptTest extends TestCase
                 'catalog:reindex',
                 'catalog:sitemap:generate',
                 'storefront:cache:purge-all',
-                'app:backfill --force',
             ],
             $this->calls(),
         );
@@ -126,37 +125,12 @@ final class SeedDemoScriptTest extends TestCase
         );
     }
 
-    public function testAFailingPurgeStopsTheScriptBeforeTheBackfill(): void
+    public function testAFailingPurgeStopsTheScript(): void
     {
         [$code] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'storefront:cache:purge-all']);
 
         self::assertSame(3, $code);
         self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'], $this->calls());
-    }
-
-    public function testAFailingBackfillFailsTheScript(): void
-    {
-        [$code, $stderr] = $this->runScript(['APP_ENV' => 'prod', 'FAKE_FAIL_ON' => 'app:backfill']);
-
-        self::assertSame(3, $code);
-        self::assertStringContainsString('boom in app:backfill', $stderr);
-    }
-
-    public function testAFailingReindexStopsTheScriptBeforeTheCut(): void
-    {
-        [$code] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:reindex']);
-
-        self::assertSame(3, $code);
-        self::assertSame([...self::SEEDS, 'catalog:reindex'], $this->calls());
-    }
-
-    public function testAFailingSitemapGenerationStopsTheScriptBeforeThePurge(): void
-    {
-        [$code, $stderr] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:sitemap:generate']);
-
-        self::assertSame(3, $code);
-        self::assertStringContainsString('boom in catalog:sitemap:generate', $stderr);
-        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate'], $this->calls());
     }
 
     /**

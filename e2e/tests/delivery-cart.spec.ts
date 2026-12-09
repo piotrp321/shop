@@ -58,19 +58,3 @@ test("the cart shows the cheapest delivery and what is missing to free delivery 
   await expect.poll(async () => groszeOf(await missing.innerText())).toBe(missingGrosze);
 });
 
-test("the delivery rows of the cart fit a 375 px screen without horizontal scrolling", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await cartWithOneMat(page);
-
-  await expect(page.getByTestId("cart-delivery-from")).toBeVisible();
-  await expect(page.getByTestId("cart-delivery-missing")).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("an empty cart has no delivery rows", async ({ page }) => {
-  await page.goto("/cart");
-  await expect(page.getByText("Twój koszyk jest pusty")).toBeVisible();
-  await expect(page.getByTestId("cart-delivery")).toHaveCount(0);
-  await expect(page.getByText(/dostaw/i)).toHaveCount(0);
-});

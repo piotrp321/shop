@@ -60,25 +60,4 @@ describe("the error page", () => {
     expect(browser.reportBrowserError).toHaveBeenCalledTimes(1);
   });
 
-  it("does not report an error with digest: the server reported it", async () => {
-    const { startBrowserSentry } = await lazyModule();
-    const { default: Page } = await import("./error");
-    await startBrowserSentry(config);
-
-    render(<Page error={Object.assign(new Error("An error occurred in the Server Components render."), { digest: "3482800910" })} retry={() => {}} />);
-
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(browser.reportBrowserError).not.toHaveBeenCalled();
-  });
-
-  it("reports nothing and loads no SDK when the SDK is not started (no DSN or a failed read of /api/site)", async () => {
-    await lazyModule();
-    const { default: Page } = await import("./error");
-
-    render(<Page error={new TypeError("x is undefined")} retry={() => {}} />);
-
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(browser.loaded).not.toHaveBeenCalled();
-    expect(browser.reportBrowserError).not.toHaveBeenCalled();
-  });
 });

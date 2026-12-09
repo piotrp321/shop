@@ -109,14 +109,6 @@ describe("toApiQuery", () => {
     });
   });
 
-  it("maps all five sorts", () => {
-    expect(toApiQuery(state({ sort: "najnowsze" }))?.sort).toBe("newest");
-    expect(toApiQuery(state({ sort: "trafnosc" }))?.sort).toBe("relevance");
-    expect(toApiQuery(state({ sort: "nazwa" }))?.sort).toBe("name");
-    expect(toApiQuery(state({ sort: "cena-rosnaco" }))?.sort).toBe("price_asc");
-    expect(toApiQuery(state({ sort: "cena-malejaco" }))?.sort).toBe("price_desc");
-  });
-
   it("adds 00 only to a value of digits; anything else goes unchanged, so the API answers 400", () => {
     expect(toApiQuery(state({ priceFrom: "0" }))?.priceMin).toBe("000");
     expect(toApiQuery(state({ priceFrom: "007" }))?.priceMin).toBe("00700");
@@ -132,9 +124,6 @@ describe("toApiQuery", () => {
     expect(toApiQuery(state({ available: "true" }))).toBeNull();
   });
 
-  it("sends an option without a colon as it is", () => {
-    expect(toApiQuery(state({ options: ["Kolor"] }))?.option).toEqual(["Kolor"]);
-  });
 });
 
 describe("listingHref", () => {

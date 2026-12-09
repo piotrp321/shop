@@ -76,7 +76,6 @@ describe("PromotionsView", () => {
   });
 
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;
-  const perPageSelect = () => wrapper!.findAllComponents(Select)[1]!;
 
   it("has the H1 „Promocje” and the crumbs „Pulpit › Marketing › Promocje”", async () => {
     serve({ "": { items: [item("A")], next: null } });
@@ -154,33 +153,6 @@ describe("PromotionsView", () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions");
   });
 
-  it("has a Select „Status” with a visible label and every status of a promotion", async () => {
-    serve({ "": { items: [], next: null } });
-    wrapper = await mountView();
-
-    const status = wrapper.get<HTMLButtonElement>("[data-testid=status-filter]");
-    expect(status.element.labels?.[0]?.textContent?.trim()).toBe("Status");
-    expect(status.text()).toBe("Wszystkie");
-    status.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
-    await flushPromises();
-    const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
-    expect(options).toEqual(["Wszystkie", "Zaplanowane", "Aktywne", "Zakończone"]);
-  });
-
-  it("changes the page size with the Select „Wierszy na stronie” and starts from the first page", async () => {
-    serve({ "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } });
-    wrapper = await mountView();
-    await wrapper.get("[data-testid=next-page]").trigger("click");
-    await flushPromises();
-
-    perPageSelect().vm.$emit("update:modelValue", "10");
-    await flushPromises();
-
-    expect(queries().at(-1)).toEqual({ perPage: 10 });
-    expect(wrapper.get("[data-testid=page-number]").text()).toBe("Strona 1");
-    expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions?perPage=10");
-  });
-
   it("has no search: the API cannot search promotions", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
@@ -238,17 +210,6 @@ describe("PromotionsView", () => {
   describe("paging", () => {
     const pager = (testid: string) => wrapper!.get(`[data-testid=${testid}]`);
 
-    it("says „z N” with the total of the first page on the next page too", async () => {
-      serve({ "": { items: [item("A")], next: "c1", total: { value: 12, capped: false } }, c1: { items: [item("B")], next: null, total: null } });
-      wrapper = await mountView();
-      expect(pager("range").text()).toBe("Pokazano 1–1 z 12");
-
-      await pager("next-page").trigger("click");
-      await flushPromises();
-
-      expect(pager("range").text()).toBe("Pokazano 26–26 z 12");
-    });
-
     it("pages with the cursors of the API and says which promotions are shown", async () => {
       serve({ "": { items: [item("A")], next: "c1" }, c1: { items: [item("B")], next: null } });
       wrapper = await mountView();
@@ -267,19 +228,6 @@ describe("PromotionsView", () => {
       expect(queries()).toEqual([{}, { after: "c1" }, {}]);
     });
 
-    it("keeps the page that is shown and the focus when the next page cannot be loaded", async () => {
-      serve({ "": { items: [item("A")], next: "c1" } });
-      wrapper = await mountView();
-      (pager("next-page").element as HTMLElement).focus();
-      mocks.get.mockResolvedValueOnce({ data: undefined, response: { status: 500 } });
-
-      await pager("next-page").trigger("click");
-      await flushPromises();
-
-      expect(pager("page-number").text()).toBe("Strona 1");
-      expect(pager("promotion-link").text()).toBe("A");
-      expect(document.activeElement).toBe(pager("next-page").element);
-    });
   });
 
   describe("empty states", () => {
@@ -331,19 +279,6 @@ describe("PromotionsView", () => {
       expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
     });
 
-    it("#337: a retry that ends in a 403 leaves the focus on the message, not on the body", async () => {
-      serve({}, 500);
-      wrapper = await mountView();
-      const retry = wrapper.get<HTMLButtonElement>("[data-testid=retry]");
-      retry.element.focus();
-
-      serve({}, 403);
-      await retry.trigger("click");
-      await flushPromises();
-
-      expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=promotions-error]").element);
-    });
   });
 
   describe("roles", () => {

@@ -374,7 +374,8 @@ node="k3d-$cluster-server-0"
 registry="shop-load-$cluster"
 KUBE_NETWORK="k3d-$cluster"
 mkdir -p "$TOOLS_CACHE"
-KUBE_DIR="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
+load_dir="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
+KUBECONFIG="$load_dir/config"
 apps="api store admin elasticsearch"
 sampler_pids=""
 built=0
@@ -392,8 +393,8 @@ sleep_limit=120
 sleep_failed=0
 k6_name="k6-$cluster"
 main_pid=$$
-space_reason_file="$KUBE_DIR/space-reason"
-space_warned_file="$KUBE_DIR/space-log-warned"
+space_reason_file="$load_dir/space-reason"
+space_warned_file="$load_dir/space-log-warned"
 
 # k6 (the client of docker run and its container) stops. The client is killed and waited for first, and only then the container
 # is removed by its name: a stop that comes while Docker is still making the container finds no container to remove, and a
@@ -440,7 +441,7 @@ cleanup() {
   if [ "$built" = 1 ]; then
     for app in $apps; do docker rmi -f "$registry/$app:r1" >/dev/null 2>&1 || true; done
   fi
-  rm -rf "$KUBE_DIR"
+  rm -rf "$load_dir"
   case "$status" in
     0) echo "load: done; the results are in $out" ;;
     *)
@@ -518,12 +519,12 @@ check_failures() {
   fi
 }
 
-# Every version job complete (there must be six, backfill among them; a running job has no succeeded, and its line must
+# Every version job complete (there must be five; a running job has no succeeded, and its line must
 # count), all deployments and statefulsets rolled out with the new pods ready.
 all_ready() {
   # name=succeeded per job: a job that still runs is "name=" and is not ready.
   jobs="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}={.status.succeeded}{"\n"}{end}')"
-  [ "$(echo "$jobs" | grep -c .)" -ge 6 ] || return 1
+  [ "$(echo "$jobs" | grep -c .)" -ge 5 ] || return 1
   [ -z "$(echo "$jobs" | grep . | grep -v '=1$' || true)" ] || return 1
   # name generation observedGeneration spec.replicas status.replicas updatedReplicas readyReplicas availableReplicas. Every Deployment has
   # the replicas the chart gives it (at least one; the profile load has several of store, store-checkout and worker-notifications),
@@ -773,7 +774,7 @@ k3d cluster delete "$cluster" >/dev/null 2>&1 || true
 # metrics-server stays on (kubectl top for the report); the load balancer is not needed.
 k3d cluster create "$cluster" --no-lb --image "$K3S_IMAGE" --wait --timeout 300s --k3s-arg '--disable=servicelb@server:*' >/dev/null \
   || fail "the cluster $cluster could not be created (is the Docker VM out of resources?)"
-k3d kubeconfig get "$cluster" | sed -E "s#server: https://[^:]+:[0-9]+#server: https://$node:6443#" > "$KUBE_DIR/config"
+k3d kubeconfig get "$cluster" | sed -E "s#server: https://[^:]+:[0-9]+#server: https://$node:6443#" > "$KUBECONFIG"
 # shellcheck disable=SC2046 # the names have no spaces
 sh "$here/import-images.sh" "$cluster" "$node" $(for app in $apps; do echo "$registry/$app:r1"; done) \
   || fail "the images could not be imported into the node $node"

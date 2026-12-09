@@ -34,8 +34,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **P2. Przeglądarka sklepu.** Sklep w przeglądarce zgłasza tylko błędy, bez trace'ów i bez Session Replay; SDK
   przeglądarki ładuje się dopiero po odczycie DSN z `/api/site` (osobny chunk), więc bez DSN strona nie pobiera kodu
   Sentry, a budżety Lighthouse się nie zmieniają. Błędy przeglądarki sprzed inicjalizacji SDK są pomijane (przyjęte).
-- **P3. Mapy źródeł.** Wysyłane z budowania obrazów `prod` w jobie `images` workflowu `deploy.yml` (tylko
-  `workflow_dispatch` na `main`) tokenem `SENTRY_AUTH_TOKEN` (sekret środowiska GitHub `sentry` bez zatwierdzenia i tylko dla `main`, w którym działa job `images`; montowany jako sekret budowania), dopasowane przez debug
+- **P3. Mapy źródeł.** Wysyłane z budowania obrazów `prod` w jobie `images` workflowu `deploy.yml` (push do `main` albo ręczne
+  uruchomienie na `main`) tokenem `SENTRY_AUTH_TOKEN` (sekret środowiska GitHub `sentry` bez zatwierdzenia i tylko dla `main`, w którym działa job `images`; montowany jako sekret budowania), dopasowane przez debug
   ID; po wysłaniu usuwane z obrazu. Bez sekretu krok wysyłki się pomija i obraz powstaje bez map. Panel używa zależności
   deweloperskiej `@sentry/vite-plugin`, sklep wtyczki z `@sentry/nextjs`.
 - **P4. Próbkowanie trace'ów.** `tracesSampleRate` z wartości chartu, domyślnie i w `prod` 0: trace'y są
@@ -123,7 +123,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
     wyjątków w konfiguracji Sentry. Handler błędów PHP SDK (`register_error_handler`) jest wyłączony.
   - Konsola: listener konsoli bundla (nieobsłużony wyjątek komendy); `services.yaml` definiuje go jako zgłaszający, bo
     przy wyłączonym listenerze błędów bundla sam by nie zgłaszał. Komendy, które łapią błąd (`cart:purge-expired`,
-    `ordering:read-models:rebuild`, `pricing:reconcile-tax`, `app:backfill`), po komunikacie dla operatora rzucają go
+    `ordering:read-models:rebuild`), po komunikacie dla operatora rzucają go
     dalej jako nieobsłużony, z pierwotnym wyjątkiem w `previous` i kodem wyjścia z dokumentacji komendy w `getCode()`:
     jedno zdarzenie ze śladem stosu i jeden wpis kanału `console` (`ErrorListener`, co najmniej `error`); komenda nie
     loguje wyjątku sama.
@@ -196,8 +196,7 @@ Strony: Sentry SaaS (zewnętrzny procesor danych), każdy, kto zna DSN (jest jaw
    `check_no_source_maps` w smoke teście (`infra/k8s/smoke/checks.py`): sklep i panel nie serwują map skryptów strony
    głównej ani komentarza `sourceMappingURL` w nich; Dockerfile usuwa `.map` z etapu `prod`.
 8. Token wysyłki map w obrazie, logu albo w budowaniu kodu z PR → D10. Test `deploy.yml`: `SENTRY_AUTH_TOKEN` tylko
-   jako sekret budowania (`secrets:`) w krokach joba `images`, nigdy w `build-args`, `env` innego kroku ani w jobie
-   `smoke`; flaga wysyłki jest argumentem budowania; Dockerfile czyta token z montowania `--mount=type=secret`.
+   jako sekret budowania (`secrets:`) w krokach joba `images`, nigdy w `build-args`, `env` innego kroku ani w innym jobie; flaga wysyłki jest argumentem budowania; Dockerfile czyta token z montowania `--mount=type=secret`.
 9. Wymuszenie śledzenia z internetu na serwerze sklepu → D7, P8. Test sklepu: żądanie z `sentry-trace` z decyzją
    próbkowania 1 nie zmienia decyzji serwera (nowy trace).
 

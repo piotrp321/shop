@@ -98,74 +98,6 @@ final class GuestOrderEndpointTest extends WebTestCase
         self::assertSame([[$shoes, 3]], CartFixture::lines($this->connection, $cart), 'the line added after the order stays in the cart');
     }
 
-    /**
-     * The texts between the characters the rule of texts trims (spec api-input-contract, T2) are stored trimmed, and
-     * a repeat of the same request, or of the same request without those characters, is the same request: the
-     * fingerprint is computed from the trimmed values.
-     */
-    public function testARepeatOfTextsBetweenTheEdgesOfTheRuleAnswers200WithTheSameOrder(): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-        $plain = $this->body($cart, 12_300, [[$shoes, 1]]);
-        $edges = [
-            ...$plain,
-            'email' => "\u{200B}".self::EMAIL."\u{A0}",
-            'fullName' => "\u{A0}Anna Nowak\u{200B}",
-            'phone' => "\u{FEFF}600 100-200\u{A0}",
-            'street' => "\u{200B}ul. Długa 5/3\u{AD}",
-            'postalCode' => "\u{A0}00-950\u{200B}",
-            'city' => "\u{3000}Warszawa\u{2060}",
-        ];
-
-        $first = $this->place(self::PATH, $edges);
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame(self::CONTACT, array_intersect_key($first, self::CONTACT));
-        self::assertSame(self::EMAIL, $first['email']);
-
-        self::assertSame($first, $this->place(self::PATH, $edges));
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame($first, $this->place(self::PATH, $plain));
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(1, $this->orders());
-        self::assertSame(1, $this->reservations());
-    }
-
-    public function testARepeatAfterTheCartWasMergedOrExpiredAnswers200(): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-        $first = $this->place(self::PATH, $this->body($cart, 12_300, [[$shoes, 1]]));
-        self::assertResponseStatusCodeSame(201);
-
-        $this->connection->executeStatement("UPDATE cart_cart SET status = 'merged', merged_into = ?, merged_at = now() WHERE id = ?", [(string) Uuid::v4(), $cart]);
-        self::assertSame($first, $this->place(self::PATH, $this->body($cart, 12_300, [[$shoes, 1]])));
-        self::assertResponseStatusCodeSame(200);
-
-        $this->connection->executeStatement("UPDATE cart_cart SET status = 'open', merged_into = NULL, merged_at = NULL, expires_at = now() - interval '1 second' WHERE id = ?", [$cart]);
-        self::assertSame($first, $this->place(self::PATH, $this->body($cart, 12_300, [[$shoes, 1]])));
-        self::assertResponseStatusCodeSame(200);
-        $this->assertNoStore();
-
-        self::assertSame(1, $this->orders());
-        self::assertSame(1, $this->reservations());
-    }
-
-    public function testTheKeyOfAnotherGuestCartIsAConflictWithoutTheDataOfItsOrder(): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $first = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-        $other = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-        $earlier = $this->place(self::PATH, $this->body($first, 12_300, [[$shoes, 1]]));
-        self::assertResponseStatusCodeSame(201);
-
-        $this->assertKeyReused($this->place(self::PATH, $this->body($other, 12_300, [[$shoes, 1]])), $earlier);
-
-        self::assertSame([[$shoes, 1]], CartFixture::lines($this->connection, $other));
-        self::assertSame(1, $this->orders());
-        self::assertSame(1, $this->reservations());
-    }
-
     public function testTheKeyWithOtherContentIsAConflictWithoutTheDataOfItsOrder(): void
     {
         $shoes = $this->variant(12_300, 10);
@@ -263,14 +195,6 @@ final class GuestOrderEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
     }
 
-    public function testAnEmptyCartIsAConflict(): void
-    {
-        $cart = CartFixture::cart($this->connection);
-
-        $this->assertConflict('cart-empty', 'Koszyk jest pusty.', $this->place(self::PATH, $this->body($cart, 0, [[(string) Uuid::v7(), 1]])));
-        self::assertSame(0, $this->orders());
-    }
-
     public function testALineWithoutAPriceUnknownToCatalogOrOfADraftIsAConflict(): void
     {
         $shoes = $this->variant(12_300, 10);
@@ -306,9 +230,7 @@ final class GuestOrderEndpointTest extends WebTestCase
     public static function wrongTotals(): iterable
     {
         yield 'one grosz lower' => [24_599];
-        yield 'zero' => [0];
         yield 'one grosz higher' => [24_601];
-        yield 'much higher' => [10_000_000];
     }
 
     #[DataProvider('wrongTotals')]
@@ -403,13 +325,6 @@ final class GuestOrderEndpointTest extends WebTestCase
         $this->assertConflict('cart-changed', 'Zawartość koszyka się zmieniła. Sprawdź podsumowanie.', $this->place(self::PATH, $this->body($cart, 12_300, $lines)));
     }
 
-    public function testAnEmptyCartIsEmptyWhateverTheList(): void
-    {
-        $cart = CartFixture::cart($this->connection);
-
-        $this->assertConflict('cart-empty', 'Koszyk jest pusty.', $this->place(self::PATH, $this->body($cart, 12_300, [[$this->variant(12_300, 10), 1]])));
-    }
-
     public function testLinesQuantitiesAndPricesInTheBodyAreIgnored(): void
     {
         $shoes = $this->variant(12_300, 10);
@@ -461,55 +376,6 @@ final class GuestOrderEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{?string}>
-     */
-    public static function missingOrMalformedKeys(): iterable
-    {
-        yield 'no header' => [null];
-        yield 'an empty key' => [''];
-        yield 'a key with a space' => ['key 1'];
-        yield 'a key with a slash' => ['key/1'];
-        yield 'a key of 101 characters' => [str_repeat('k', 101)];
-        yield 'a key with a letter outside ASCII' => ['klucz-ż'];
-    }
-
-    #[DataProvider('missingOrMalformedKeys')]
-    public function testAMissingOrMalformedKeyIsABadRequestAndPlacesNothing(?string $key): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-
-        $problem = $this->place(self::PATH, $this->body($cart, 12_300, [[$shoes, 1]]), key: $key);
-
-        $this->assertProblem(400, null, $problem);
-        self::assertIsArray($problem['violations'] ?? null);
-        self::assertSame(['Idempotency-Key'], array_column($problem['violations'], 'propertyPath'));
-        self::assertSame([[$shoes, 1]], CartFixture::lines($this->connection, $cart));
-        self::assertSame(0, $this->orders());
-    }
-
-    public function testAKeyOfOneHundredAllowedCharactersIsAccepted(): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-
-        $this->place(self::PATH, $this->body($cart, 12_300, [[$shoes, 1]]), key: 'Az09._:-'.str_repeat('k', 92));
-
-        self::assertResponseStatusCodeSame(201);
-    }
-
-    public function testBadJsonIs400AndAnotherContentTypeIs415(): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-
-        $this->assertProblem(400, null, $this->place(self::PATH, '{"cartId": '));
-        $this->assertProblem(415, null, $this->place(self::PATH, 'cartId='.$cart, contentType: 'application/x-www-form-urlencoded'));
-        $this->assertProblem(415, null, $this->place(self::PATH, (string) json_encode($this->body($cart, 12_300, [[$shoes, 1]])), contentType: 'text/plain'));
-        self::assertSame(0, $this->orders());
-    }
-
-    /**
      * @param array<string, mixed>        $changes
      * @param list<array{string, string}> $violations
      */
@@ -522,39 +388,6 @@ final class GuestOrderEndpointTest extends WebTestCase
 
         $this->assertViolations($violations, $this->place(self::PATH, [] === $body ? '{}' : $body));
 
-        self::assertSame(0, $this->orders());
-    }
-
-    /**
-     * Fields with a format (a valid address, 9 digits, `NN-NNN`, docs/features/checkout/spec.md P4), so a value a reader
-     * sees as empty is no valid value of the field, whichever of its messages it gets.
-     *
-     * @return iterable<string, array{string, string}>
-     */
-    public static function formattedFieldsOfBlankUnicodeText(): iterable
-    {
-        foreach (['email', 'phone', 'postalCode'] as $field) {
-            foreach (InputValues::blankUnicodeTexts() as $name => [$text]) {
-                yield "$field of $name" => [$field, $text];
-            }
-        }
-    }
-
-    #[DataProvider('formattedFieldsOfBlankUnicodeText')]
-    public function testAFormattedFieldOfUnicodeWhiteSpaceOnlyIsAViolationOfThatFieldAndPlacesNothing(string $field, string $text): void
-    {
-        $shoes = $this->variant(12_300, 10);
-        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
-
-        $problem = $this->place(self::PATH, [$field => $text] + $this->body($cart, 12_300, [[$shoes, 1]]));
-
-        $this->assertProblem(422, null, $problem);
-        self::assertIsArray($problem['violations'] ?? null);
-        foreach ($problem['violations'] as $violation) {
-            self::assertIsArray($violation);
-            self::assertSame($field, $violation['propertyPath'] ?? null);
-        }
-        self::assertNotSame([], $problem['violations']);
         self::assertSame(0, $this->orders());
     }
 

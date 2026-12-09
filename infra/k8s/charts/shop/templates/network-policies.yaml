@@ -9,7 +9,8 @@ api created by the script, not by the chart, so it is added to $api here. Varnis
 Traefik (k3s, namespace kube-system) reaches only the S3 API of Garage (3900): the host files.<domain>, where the panel
 downloads and uploads CSV files with presigned URLs (docs/features/csv-transfer/spec.md, S1).
 */ -}}
-{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "transfers-purge" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
+{{- $api := list "api" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "cart-purge-expired" "transfers-purge" "order-expiry" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
+{{- if .Values.image.digests.profiler }}{{- $api = append $api "api-profiler" }}{{- end }}
 {{- $services := list
   (dict "name" "postgres" "clients" (concat $api (list "keycloak")) "metrics" 5432)
   (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)

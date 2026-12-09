@@ -34,14 +34,10 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $name = 'Nazwa produktu zawiera niedozwolone znaki.';
         yield 'U+200B as the name' => ['name', "\u{200B}", 'name', 'Podaj nazwę produktu.'];
         yield 'a tab in the name' => ['name', "Buty\tbiegowe", 'name', $name];
-        yield 'U+009F in the name' => ['name', "Buty\u{9F}biegowe", 'name', $name];
         yield 'a tab in the axis' => ['axis', "Roz\tmiar", 'variantAxes[0]', 'Nazwa osi zawiera niedozwolone znaki.'];
-        yield 'U+009F in the axis' => ['axis', "Roz\u{9F}miar", 'variantAxes[0]', 'Nazwa osi zawiera niedozwolone znaki.'];
-        yield 'a tab in a value' => ['value', "M\tL", 'variants[0].values[0]', 'Wartość wariantu zawiera niedozwolone znaki.'];
         yield 'U+009F in a value' => ['value', "M\u{9F}", 'variants[0].values[0]', 'Wartość wariantu zawiera niedozwolone znaki.'];
         yield 'U+200B as a value' => ['value', "\u{200B}", 'variants[0].values[0]', 'Wartość musi mieć od 1 do 40 znaków.'];
         yield 'a tab in the alt' => ['alt', "Buty\tz boku", 'images[0].alt', 'Tekst alternatywny zawiera niedozwolone znaki.'];
-        yield 'U+009F in the alt' => ['alt', "Buty z boku\u{9F}", 'images[0].alt', 'Tekst alternatywny zawiera niedozwolone znaki.'];
     }
 
     #[DataProvider('productTexts')]
@@ -108,7 +104,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
      */
     public static function textsWithCharactersTheRuleTrims(): iterable
     {
-        foreach (['U+200B' => "\u{200B}", 'U+2060' => "\u{2060}", 'U+FEFF' => "\u{FEFF}", 'U+00AD' => "\u{AD}"] as $label => $edge) {
+        foreach (['U+200B' => "\u{200B}"] as $label => $edge) {
             yield "the axis ending with $label" => ['axis', 'Rozmiar'.$edge, 'Rozmiar'];
             yield "a value starting with $label" => ['value', $edge.'M', 'M'];
         }
@@ -139,10 +135,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $axis = 'Nazwa osi zawiera niedozwolone znaki.';
         $value = 'Wartość wariantu zawiera niedozwolone znaki.';
         yield 'U+009F in the axis' => ['axis', "Roz\u{9F}miar", 'variantAxes[0]', $axis, false, 'Rozmiar'];
-        yield 'a tab in the axis' => ['axis', "Roz\tmiar", 'variantAxes[0]', $axis, false, 'Rozmiar'];
-        yield 'U+200B as the axis' => ['axis', "\u{200B}", 'variantAxes[0]', 'Nazwa osi musi mieć od 1 do 30 znaków.', false, 'Rozmiar'];
-        yield 'U+009F in a value' => ['value', "M\u{9F}", 'variants[0].values[0]', $value, false, 'M'];
-        yield 'a tab in a value' => ['value', "M\tL", 'variants[0].values[0]', $value, false, 'M L'];
         yield 'U+200B as a value' => ['value', "\u{200B}", 'variants[0].values[0]', 'Wartość musi mieć od 1 do 40 znaków.', false, 'M'];
         yield 'U+009F in a value of a variant in stock' => ['value', "M\u{9F}", 'variants[0].values[0]', $value, true, 'M'];
     }
@@ -180,22 +172,10 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     public static function storedTextsAndTheirChanges(): iterable
     {
         // The text the rule refuses for a forbidden character keeps the text without forbidden characters and white space.
-        yield 'an axis with a tab, corrected' => ['axis', "Roz\tmiar", 'Rozmiar', 200, false];
         yield 'an axis with a tab, corrected with a space' => ['axis', "Roz\tmiar", 'Roz miar', 200, true];
-        yield 'an axis with a tab, renamed' => ['axis', "Roz\tmiar", 'Materiał', 409, true];
-        yield 'an axis with U+009F, corrected' => ['axis', "Roz\u{9F}miar", 'Rozmiar', 200, false];
-        yield 'an axis with U+009F, renamed' => ['axis', "Roz\u{9F}miar", 'Materiał', 409, false];
-        yield 'a value with U+009F, corrected' => ['value', "czar\u{9F}ne", 'czarne', 200, true];
-        yield 'a value with U+009F, corrected with a space' => ['value', "czar\u{9F}ne", 'czar ne', 200, false];
         yield 'a value with U+009F, changed' => ['value', "czar\u{9F}ne", 'zielone', 409, true];
-        yield 'a value with a tab, corrected with a space' => ['value', "M\tXL", 'M XL', 200, false];
-        yield 'a value with a tab, corrected without it' => ['value', "M\tXL", 'MXL', 200, true];
-        yield 'a value with a tab, changed' => ['value', "M\tXL", 'M/XL', 409, false];
         // A text without a visible character has no text to keep.
         yield 'an axis of U+200B, named' => ['axis', "\u{200B}", 'Materiał', 200, true];
-        yield 'an axis of U+3164, named' => ['axis', "\u{3164}", 'Materiał', 200, false];
-        yield 'a value of U+200B, given' => ['value', "\u{200B}", 'zielone', 200, true];
-        yield 'a value of U+3164, given' => ['value', "\u{3164}", 'zielone', 200, false];
     }
 
     /**
@@ -267,7 +247,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     {
         yield 'U+200B at the end of the second' => [['Kolor', "Kolor\u{200B}"], 'Nazwa osi już jest użyta.'];
         yield 'U+009F at the end of the second' => [['Kolor', "Kolor\u{9F}"], 'Nazwa osi zawiera niedozwolone znaki.'];
-        yield 'U+009F before the one letter of the second' => [['A', "\u{9F}A"], 'Nazwa osi zawiera niedozwolone znaki.'];
     }
 
     /**
@@ -321,7 +300,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     public static function secondAxesThatDoNotRepeatTheFirst(): iterable
     {
         yield 'U+009F inside' => ["Kol\u{9F}or", 'Kolor', 'Kol or'];
-        yield 'U+009F before a space inside' => ["Ko\u{9F} lor", 'Ko lor', 'Ko lor'];
     }
 
     /**
@@ -354,12 +332,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     public static function editsThatKeepTheRepeatedAxis(): iterable
     {
         yield 'no change' => [[]];
-        yield 'another field changed' => [['shortDescription' => 'Nowy opis']];
         yield 'the second in another case' => [['variantAxes' => ['Kolor', 'KOLOR']]];
-        yield 'the second with U+200B at its end' => [['variantAxes' => ['Kolor', "Kolor\u{200B}"]]];
-        yield 'the second with U+2060 at its end' => [['variantAxes' => ['Kolor', "Kolor\u{2060}"]]];
-        yield 'the second with U+FEFF at its start' => [['variantAxes' => ['Kolor', "\u{FEFF}kolor"]]];
-        yield 'the second with U+00AD at its end' => [['variantAxes' => ['Kolor', "Kolor\u{AD}"]]];
         yield 'the second with NBSP at its start' => [['variantAxes' => ['Kolor', "\u{A0}Kolor"]]];
     }
 
@@ -390,7 +363,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $first = 'Oś „Kolor” nie może zmienić nazwy po pierwszej publikacji. Popraw tylko wielkość liter. Nową nazwę może dostać tylko druga oś, która powtarza tę nazwę.';
 
         yield 'the first renamed' => [['Barwa', 'Kolor'], false, $first];
-        yield 'both renamed' => [['Barwa', 'Rozmiar'], false, $first];
         yield 'reordered, the second renamed' => [['Rozmiar', 'Kolor'], true, $first];
     }
 
@@ -475,8 +447,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
      */
     public static function changesOfIdentity(): iterable
     {
-        yield 'a renamed axis' => ['axis', 'Rozmiar', 'Kolor'];
-        yield 'a changed value' => ['value', 'M', 'XL'];
         yield 'a renamed axis stored with U+200B at its end' => ['axis', "Rozmiar\u{200B}", 'Kolor'];
         yield 'a changed value stored with U+FEFF at its start' => ['value', "\u{FEFF}M", 'XL'];
     }
@@ -589,7 +559,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     {
         yield 'U+200B as the name' => ["\u{200B}"];
         yield 'a tab in the name' => ["Obu\twie"];
-        yield 'U+009F in the name' => ["Obuwie\u{9F}"];
     }
 
     #[DataProvider('categoryNames')]

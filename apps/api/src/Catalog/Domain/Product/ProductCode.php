@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
+use App\Shared\Domain\CodeText;
+
 /**
  * The code of a product (CSV-TRANSFER, K1, K2): the key of a product in the files of export and import, by the rule of
  * CodeText, given at creation and never changed. A product created without one gets the code of its id. Unique among
@@ -45,7 +47,7 @@ final readonly class ProductCode
 
     /**
      * Whether the code has the form of the code of an id (32 hexadecimal digits), so it may be the code a stored product
-     * without one reads as until the backfill reaches it (CSV-TRANSFER, K3).
+     * without one reads as (CSV-TRANSFER, K3).
      */
     public function hasTheFormOfAnId(): bool
     {

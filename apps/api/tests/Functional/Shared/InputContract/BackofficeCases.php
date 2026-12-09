@@ -16,6 +16,7 @@ final class BackofficeCases
 {
     private const string STAFF = 'GET /api/v1/admin/staff';
     private const string EXPORTS = 'GET /api/v1/admin/exports';
+    private const string IMPORTS = 'GET /api/v1/admin/imports';
     private const string BAD_AUTHOR = 'Autor może mieć tylko wartość mine albo all.';
 
     /**
@@ -36,10 +37,13 @@ final class BackofficeCases
 
         $none = InputContractFixtures::NONE;
         $cursor = new ExportListCursor(new \DateTimeImmutable(), Uuid::v7()->toRfc4122())->encode();
-        yield from ValidatorRows::perPage(self::EXPORTS, $staff, $none, 100);
-        yield from ValidatorRows::after(self::EXPORTS, $staff, $none, $cursor);
-        yield InputCase::query(self::EXPORTS, $staff, $none, 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', 'Kursor stronicowania jest nieprawidłowy.']]);
-        yield ValidatorRows::ofAnotherKind(self::EXPORTS, $staff, $none, 'author', 'author=mine', self::BAD_AUTHOR);
-        yield InputCase::query(self::EXPORTS, $staff, $none, 'author', 'author=everyone', 'author=mine', 'author=everyone', [['author', self::BAD_AUTHOR]]);
+        // The lists of the export and the import jobs read the same query.
+        foreach ([self::EXPORTS, self::IMPORTS] as $list) {
+            yield from ValidatorRows::perPage($list, $staff, $none, 100);
+            yield from ValidatorRows::after($list, $staff, $none, $cursor);
+            yield InputCase::query($list, $staff, $none, 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', 'Kursor stronicowania jest nieprawidłowy.']]);
+            yield ValidatorRows::ofAnotherKind($list, $staff, $none, 'author', 'author=mine', self::BAD_AUTHOR);
+            yield InputCase::query($list, $staff, $none, 'author', 'author=everyone', 'author=mine', 'author=everyone', [['author', self::BAD_AUTHOR]]);
+        }
     }
 }

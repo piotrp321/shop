@@ -320,7 +320,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 ## W7. Statystyki (P14)
 
 - Sprzedaż (pulpit, `ordering_sales_hour`): `MarkOrderPaidHandler` dopisuje `totals()->goodsGross()` zamiast
-  `totals()->gross()` (`:64`); przebudowa (`DbalSalesHours`, `:102-108`, także `app:backfill` i
+  `totals()->gross()` (`:64`); przebudowa (`DbalSalesHours`, `:102-108`, także
   `ordering:read-models:rebuild`) liczy `SUM(total_gross - delivery_gross)`. Przychód, liczba zamówień, średnia
   wartość i zmiana liczą się więc z towarów po rabatach, bez dostawy.
 - Suma klienta (`ordering_customer.paid_gross`): bez zmian, `totals()->gross()` z dostawą (`:67`) i

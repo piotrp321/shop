@@ -12,6 +12,7 @@ use App\Catalog\Domain\Product\ProductRepository;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
+use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\SlugAlreadyTaken;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 
@@ -85,6 +86,17 @@ final class InMemoryProductRepository implements ProductRepository
         }
 
         return array_values(array_filter($skus, static fn (Sku $sku): bool => isset($held[$sku->value()])));
+    }
+
+    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool
+    {
+        foreach ($this->products as $storedId => $stored) {
+            if ($storedId !== $product->toString() && $stored->slug()->value() === $slug->value()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function count(): int

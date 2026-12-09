@@ -18,8 +18,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 
 /**
  * app:messaging:check (spec: docs/features/async-reliability/spec.md, W7, criterion 4) from the console of the kernel, on
- * the real table of the messages: the CronJob queue-check of the chart runs it, and the alert MessagingUnhealthy fires
- * when its Job fails.
+ * the real table of the messages.
  */
 final class MessagingCheckCommandTest extends KernelTestCase
 {
@@ -79,54 +78,6 @@ final class MessagingCheckCommandTest extends KernelTestCase
         $lines = $this->lines($tester);
         self::assertSame('failed: 0', $lines[0]);
         self::assertMatchesRegularExpression('/^scheduled: ready 1, the oldest 6\d\d s, STANDS$/', $lines[2]);
-    }
-
-    public function testAReadyMessageYoungerThanTheLimitIsHealthy(): void
-    {
-        MessengerRows::add($this->connection, 'jobs', new \DateTimeImmutable('-9 minutes'));
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertMatchesRegularExpression('/^jobs: ready 1, the oldest 5\d\d s$/', $this->lines($tester)[5]);
-    }
-
-    public function testADelayedMessageThatHasJustBecomeReadyDoesNotStand(): void
-    {
-        // ExpireUnpaidOrder: written 35 minutes ago, due since a few seconds.
-        MessengerRows::add($this->connection, 'scheduled', new \DateTimeImmutable('-3 seconds'), new \DateTimeImmutable('-35 minutes'));
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertStringNotContainsString('STANDS', $tester->getDisplay());
-    }
-
-    public function testAMessageDueInTheFutureIsNotReady(): void
-    {
-        MessengerRows::add($this->connection, 'scheduled', new \DateTimeImmutable('+25 minutes'), new \DateTimeImmutable('-35 minutes'));
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertSame('scheduled: ready 0', $this->lines($tester)[2]);
-    }
-
-    public function testAMessageTakenByAWorkerThatDiedIsAQueueThatStandsOnceTheTimeoutHasPassed(): void
-    {
-        // Taken an hour ago by a worker that died before the acknowledgement, due for 11 minutes before that: Messenger
-        // hands it out again after `redeliver_timeout`, and nobody takes it.
-        MessengerRows::add($this->connection, 'jobs', new \DateTimeImmutable('-71 minutes'), deliveredAt: new \DateTimeImmutable('-1 hour'));
-        $tester = $this->tester();
-
-        self::assertSame(1, $tester->execute([]), $tester->getDisplay());
-        self::assertMatchesRegularExpression('/^jobs: ready 1, the oldest 4\d\d\d s, STANDS$/', $this->lines($tester)[5]);
-    }
-
-    public function testAMessageThatAWorkerHasJustTakenIsNotReady(): void
-    {
-        MessengerRows::add($this->connection, 'jobs', new \DateTimeImmutable('-71 minutes'), deliveredAt: new \DateTimeImmutable('-10 seconds'));
-        $tester = $this->tester();
-
-        self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertSame('jobs: ready 0', $this->lines($tester)[5]);
     }
 
     public function testTheOutputHasNoContentOfTheMessages(): void

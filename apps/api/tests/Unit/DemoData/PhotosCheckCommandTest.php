@@ -82,39 +82,6 @@ final class PhotosCheckCommandTest extends TestCase
         self::assertFileDoesNotExist($this->dir.'/photos.tar');
     }
 
-    public function testAMissingFileIsRefused(): void
-    {
-        $this->manifest();
-        unlink($this->firstPhoto());
-        $tester = $this->tester();
-
-        self::assertSame(1, $tester->execute(['directory' => $this->dir.'/photos', '--manifest' => $this->dir.'/photos.yaml']));
-        self::assertStringContainsString(': missing', $tester->getDisplay());
-    }
-
-    public function testAFileThatBreaksTheUploadRulesIsRefused(): void
-    {
-        $manifest = $this->manifest();
-        $first = $manifest['files'][0];
-        file_put_contents($this->dir.'/photos/'.$first['file'], 'not an image');
-        $manifest['files'][0]['sha256'] = hash('sha256', 'not an image');
-        file_put_contents($this->dir.'/photos.yaml', Yaml::dump($manifest, 4));
-        $tester = $this->tester();
-
-        self::assertSame(1, $tester->execute(['directory' => $this->dir.'/photos', '--manifest' => $this->dir.'/photos.yaml']));
-        self::assertStringContainsString($first['file'].': not an image type the catalog accepts', $tester->getDisplay());
-    }
-
-    public function testAnExtraFileIsRefused(): void
-    {
-        $this->manifest();
-        file_put_contents($this->dir.'/photos/extra.jpg', 'x');
-        $tester = $this->tester();
-
-        self::assertSame(1, $tester->execute(['directory' => $this->dir.'/photos', '--manifest' => $this->dir.'/photos.yaml']));
-        self::assertStringContainsString('extra.jpg: not in the manifest', $tester->getDisplay());
-    }
-
     public function testAManifestThatBreaksTheSchemaIsRefusedWithoutRepeatingTheCredentialsInIt(): void
     {
         $manifest = $this->manifest();

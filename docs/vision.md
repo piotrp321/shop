@@ -5,7 +5,7 @@
 Platformę e-commerce w monorepo: API w Symfony, sklep dla klientów i panel administracyjny.
 Branża: sport i outdoor, szeroki asortyment w kilku działach. Nazwa sklepu: „Worf” (domena worf.pl).
 
-Shop jest demonstracyjną platformą e-commerce i projektem pokazowym ASH 2.0 (`docs/features/ash-2/spec.md`), a nie
+Shop jest demonstracyjną platformą e-commerce i projektem pokazowym pracy agentów (`docs/adr/agentic-software-house.md`), a nie
 sklepem do prowadzenia rzeczywistej sprzedaży. Projekt ma dwa cele:
 
 1. Działający sklep z realistyczną domeną (katalog, ceny, koszyk, checkout, zamówienia, płatności,
@@ -435,11 +435,9 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
   zdarzenia klastra i metryki z listy dozwolonych. Logi są maskowane w Alloy przed wysłaniem (hasła, tokeny, nagłówki
   `Authorization` i ciasteczka, adresy e-mail i IP, parametry zapytań Doctrine; linie `DETAIL` i `STATEMENT` Postgresa
   odrzucone), a Mailpit nie jest zbierany. Alloy czyta z klastra tylko sekret z tokenami Grafana Cloud.
-- **Alerty**: osiem reguł `PrometheusRule` w chartcie (tylko `prod`), które Alloy synchronizuje do Grafana Cloud jako reguły
-  zarządzane przez Grafanę (powiadomienia e-mailem):
-  wyłączone limitery tras (Redis, który nie przyjmuje
-  zapisu), wiadomość w transporcie `failed` albo stojąca kolejka (CronJob `queue-check`), nieudane albo brakujące wygaszanie
-  zamówień po terminie i zamykanie porzuconych płatności (CronJob `order-expiry`), zajęty dysk węzła, brak sygnału z klastra, niegotowy workload sklepu i repliki `worker-indexing` ponad maksimum.
+- **Alerty**: cztery reguły `PrometheusRule` w chartcie (tylko `prod`), które Alloy synchronizuje do Grafana Cloud jako reguły
+  zarządzane przez Grafanę (powiadomienia e-mailem): nieudane wygaszanie zamówień po terminie i zamykanie porzuconych
+  płatności (CronJob `order-expiry`), zajęty dysk węzła, brak sygnału z klastra i niegotowy workload sklepu.
 - **Poczta**: Brevo SMTP dla Keycloaka i (za przełącznikiem) potwierdzeń zamówień; SPF, DKIM, DMARC w Cloudflare.
 - **Świadomie bez Ranchera**: przy jednym klastrze to narzut bez korzyści.
 

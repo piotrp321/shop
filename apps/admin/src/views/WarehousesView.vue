@@ -3,12 +3,14 @@ import { Pencil, Plus } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { toast } from "vue-sonner";
 import { canManageWarehouses } from "@/auth/permissions";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { canExport, type ExportFilters } from "@/csv/csvExport";
 import { type Warehouse, warehouseLabel } from "@/inventory/warehouses";
 import { useAuthStore } from "@/stores/auth";
 import WarehouseFormDialog, { type WarehouseDraft } from "@/warehouses/WarehouseFormDialog.vue";
@@ -21,6 +23,8 @@ const { items, loading, loaded, error } = screen;
 // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
 const canManage = computed(() => canManageWarehouses(auth.staff));
+// „Eksportuj CSV” of the whole list: it has neither filters nor a search.
+const noFilters = (): ExportFilters => ({});
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const headingElement = computed<HTMLElement | null>(() => header.value?.heading ?? null);
@@ -80,15 +84,22 @@ function submit(draft: { code: string; name: string; priority: number }) {
         <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
           Wysyłka pobiera sztuki z magazynów według priorytetu (najpierw najniższy), a przy równym priorytecie według kodu.
         </p>
-        <Button
-          v-if="canManage"
-          type="button"
-          data-testid="add-warehouse"
-          @click="openAdd"
-        >
-          <Plus aria-hidden="true" />
-          Dodaj magazyn
-        </Button>
+        <div class="flex flex-wrap items-start gap-2">
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'warehouses')"
+            type="warehouses"
+            :filters="noFilters"
+          />
+          <Button
+            v-if="canManage"
+            type="button"
+            data-testid="add-warehouse"
+            @click="openAdd"
+          >
+            <Plus aria-hidden="true" />
+            Dodaj magazyn
+          </Button>
+        </div>
       </div>
 
       <DataTable

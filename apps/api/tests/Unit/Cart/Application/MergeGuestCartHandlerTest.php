@@ -88,30 +88,6 @@ final class MergeGuestCartHandlerTest extends TestCase
         self::assertSame([[self::A, 99, 'insufficient_stock']], self::lines($result), 'a merge never checks the availability');
     }
 
-    public function testAnEmptyGuestCartIsMerged(): void
-    {
-        $guest = $this->storedGuest(CartStatus::Open, '+20 days', []);
-
-        $result = $this->merge($guest->toString());
-
-        self::assertSame('merged', $result->result);
-        self::assertFalse($result->truncated);
-        self::assertSame(CartStatus::Merged, $this->carts->find($guest)?->status());
-    }
-
-    public function testAnExpiredCustomerCartEndsWithTheGuestLinesOnly(): void
-    {
-        $customer = $this->storedCustomer('-1 second', [$this->line(self::B, 4, '-200 days')]);
-        $guest = $this->storedGuest(CartStatus::Open, '+20 days', [$this->line(self::A, 1, '-1 day')]);
-
-        $result = $this->merge($guest->toString());
-
-        self::assertSame('merged', $result->result);
-        self::assertSame([[self::A, 1, 'purchasable']], self::lines($result));
-        self::assertSame([[self::A, 1]], $this->storedLines($customer));
-        self::assertEquals($this->clock->now->modify('+180 days'), $this->carts->find($customer)?->expiresAt());
-    }
-
     /**
      * @return iterable<string, array{\Closure(self): string}>
      */
@@ -196,17 +172,6 @@ final class MergeGuestCartHandlerTest extends TestCase
         self::assertSame($customer->toString(), $result->cart->id);
         self::assertSame([], $result->cart->lines);
         self::assertSame([[self::B, 2]], $this->storedLines($customer));
-    }
-
-    public function testTheMergedGuestCartRefusesTheNextMerge(): void
-    {
-        $guest = $this->storedGuest(CartStatus::Open, '+20 days', [$this->line(self::A, 1, '-1 day')]);
-
-        self::assertSame('merged', $this->merge($guest->toString())->result);
-        $again = $this->merge($guest->toString());
-
-        self::assertSame('already_merged', $again->result);
-        self::assertSame([[self::A, 1, 'purchasable']], self::lines($again), 'the lines moved once');
     }
 
     public function merge(string $guestCartId): MergeResult

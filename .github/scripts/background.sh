@@ -36,8 +36,11 @@ case "$action" in
         # The status file is written last and in one rename, so `wait` never reads it half written. Standard streams
         # are detached, so the step that starts the command ends at once.
         (
+            started="$(date +%s)"
             "$@" > "$log" 2>&1
-            echo $? > "$status_file.tmp"
+            status=$?
+            echo "background.sh: '$name' took $(($(date +%s) - started)) s" >> "$log"
+            echo $status > "$status_file.tmp"
             mv "$status_file.tmp" "$status_file"
         ) < /dev/null > /dev/null 2>&1 &
         ;;

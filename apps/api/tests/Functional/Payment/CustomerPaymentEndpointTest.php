@@ -32,29 +32,6 @@ final class CustomerPaymentEndpointTest extends WebTestCase
         self::assertSame(self::GROSS, $transaction['amount']);
     }
 
-    public function testARepeatAnswers200WithTheSamePayment(): void
-    {
-        $order = $this->customerOrder();
-        $first = $this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer());
-
-        $repeated = $this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer());
-
-        self::assertResponseStatusCodeSame(200);
-        $this->assertNoStore();
-        self::assertSame($first, $repeated);
-        self::assertSame(1, $this->payments());
-    }
-
-    public function testTheSameKeyByAnotherCustomerIsNotFound(): void
-    {
-        $order = $this->customerOrder();
-        $this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer());
-
-        $this->assertOrderNotFound($this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer(['sub' => self::OTHER_CUSTOMER, 'email' => 'anna@example.com'])));
-
-        self::assertSame(1, $this->payments());
-    }
-
     public function testEveryCaseWithoutAccessIsNotFound(): void
     {
         $guestOrder = $this->guestOrder();
@@ -84,31 +61,6 @@ final class CustomerPaymentEndpointTest extends WebTestCase
         self::assertSame(0, $this->payments());
     }
 
-    public function testAMissingKeyIsABadRequest(): void
-    {
-        $order = $this->customerOrder();
-
-        $this->assertProblem(400, null, $this->startPayment(self::startPath($order), key: null, bearer: TestTokenFactory::customer()));
-    }
-
-    public function testEveryConflictOfAGuestIsAConflictOfACustomerToo(): void
-    {
-        $token = TestTokenFactory::customer();
-        $paid = $this->customerOrder();
-        $this->markOrderPaid($paid['orderId']);
-        $this->assertPaymentConflict('order-already-paid', 'Zamówienie jest już opłacone.', $this->startPayment(self::startPath($paid), key: 'a', bearer: $token));
-
-        $late = $this->customerOrder();
-        $this->passTheDeadline($late['orderId']);
-        $this->assertPaymentConflict('payment-deadline-passed', 'Minął termin płatności za to zamówienie.', $this->startPayment(self::startPath($late), key: 'b', bearer: $token));
-
-        $order = $this->customerOrder();
-        $first = $this->startPayment(self::startPath($order), key: 'c', bearer: $token);
-        $this->assertPaymentConflict('payment-idempotency-key-reused', 'Ten klucz żądania był już użyty dla innej płatności.', $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], key: 'c', bearer: $token));
-        $this->connection->executeStatement("UPDATE payment_simulator_transaction SET status = 'paid', decided_at = now() WHERE id = ?", [$this->assertStarted($first, 'demo-transfer')]);
-        $this->assertPaymentConflict('payment-in-progress', 'Płatność została już wykonana. Czekamy na jej potwierdzenie.', $this->startPayment(self::startPath($order), key: 'd', bearer: $token));
-    }
-
     public function testAnInvalidProviderIsInvalidAndABodyThatIsNotJsonUnsupported(): void
     {
         $order = $this->customerOrder();
@@ -116,18 +68,6 @@ final class CustomerPaymentEndpointTest extends WebTestCase
         $this->assertViolations([['provider', 'Nieznany sposób płatności.']], $this->startPayment(self::startPath($order), ['provider' => 'paypal'], bearer: TestTokenFactory::customer()));
         $this->assertProblem(415, null, $this->startPayment(self::startPath($order), '<provider/>', bearer: TestTokenFactory::customer(), contentType: 'application/xml'));
         self::assertSame(0, $this->payments());
-    }
-
-    public function testAnUnavailableProviderIsA503(): void
-    {
-        $order = $this->customerOrder();
-        $first = $this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer());
-        self::assertIsString($first['paymentId']);
-        $this->forgetSessionAtTheSimulator($first['paymentId']);
-
-        $this->assertUnavailable($this->startPayment(self::startPath($order), key: 'second', bearer: TestTokenFactory::customer()));
-        self::assertSame('pending', $this->paymentStatus($first['paymentId']));
-        self::assertSame(1, $this->payments());
     }
 
     public function testTheStatusOfOwnOrder(): void

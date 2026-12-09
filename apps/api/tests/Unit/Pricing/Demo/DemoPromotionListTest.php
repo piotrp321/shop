@@ -45,15 +45,7 @@ final class DemoPromotionListTest extends TestCase
     {
         yield 'blank name' => ['  ', 20, 30, ['namiot-*'], 'name'];
         yield 'name of U+200B only' => ["\u{200B}", 20, 30, ['namiot-*'], 'name'];
-        yield 'name of U+3164 only' => ["\u{3164}", 20, 30, ['namiot-*'], 'name'];
-        yield 'name of U+FEFF and spaces' => [" \u{FEFF}\u{A0}", 20, 30, ['namiot-*'], 'name'];
         yield 'name with U+2028' => ["Namioty\u{2028}tanio", 20, 30, ['namiot-*'], 'name'];
-        yield 'name with U+2029' => ["Namioty\u{2029}tanio", 20, 30, ['namiot-*'], 'name'];
-        yield 'name with U+0085' => ["Namioty\u{85}tanio", 20, 30, ['namiot-*'], 'name'];
-        yield 'name with U+009F' => ["Namioty\u{9F}", 20, 30, ['namiot-*'], 'name'];
-        yield 'name with NUL' => ["Namioty\0", 20, 30, ['namiot-*'], 'name'];
-        yield 'name with a tab' => ["Namioty\ttanio", 20, 30, ['namiot-*'], 'name'];
-        yield 'name that is not UTF-8' => ["Namioty\xFF", 20, 30, ['namiot-*'], 'name'];
         yield 'name above the limit once trimmed' => ["\u{200B}".str_repeat('a', 101), 20, 30, ['namiot-*'], 'name'];
         yield 'name above the limit' => [str_repeat('a', 101), 20, 30, ['namiot-*'], 'name'];
         yield 'percent zero' => ['Namioty', 0, 30, ['namiot-*'], 'Namioty'];

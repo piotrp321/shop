@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: subscriber-with-external-effect
-expected_outcome: |
-  Handler na event.bus, jednorazowy skutek zajmowany przed wysłaniem, rozróżnienie błędu przejściowego i trwałego, test na prawdziwej drodze wiadomości.

@@ -11,6 +11,7 @@ import {
   canExportProducts,
   canExportPromotions,
   canExportStock,
+  canExportWarehouses,
 } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
@@ -27,7 +28,8 @@ export type ExportType =
   | "payment_refunds"
   | "promotions"
   | "discount_codes"
-  | "delivery_methods";
+  | "delivery_methods"
+  | "warehouses";
 
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
@@ -42,6 +44,7 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   promotions: { label: "Promocje", allowed: canExportPromotions },
   discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
   delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
+  warehouses: { label: "Magazyny", allowed: canExportWarehouses },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */

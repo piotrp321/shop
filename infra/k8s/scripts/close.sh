@@ -2,7 +2,7 @@
 # Closes the shop: makes the NetworkPolicy shop-closed (closed_rule_manifest of scripts/shop-closed.sh; replaces one that is there),
 # restarts Traefik (deletes its pods: a rule does not cut the connections Traefik already holds to the API and the store, so the
 # probe would keep answering 200/404 on them) and checks with the probe that the public addresses answer 502:
-# make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Keycloak, the panel
+# make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...']. Keycloak, the panel
 # and imgproxy stay reachable through Traefik on 8080 (the login of the panel works), the API and the store are shut. It touches no
 # data and no Job and has no precondition; make open opens the shop again. Only after the consent of the user in the conversation that
 # names the operation and the host.
@@ -21,7 +21,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
   printf 'close: %s\n' "$1" >&2
-  echo "close: usage: make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>" >&2
+  echo "close: usage: make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...']" >&2
   exit 2
 }
 fail() {
