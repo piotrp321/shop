@@ -10,7 +10,7 @@
 
 services:
   postgres:
-    image: postgres:18.7
+    image: postgres:19.0
     env_file:
       - path: ./.env.local
         required: true
@@ -42,7 +42,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:8.10.3
+    image: redis:8.12.0
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
     # No command before AUTH: the password is REDIS_PASSWORD of .env.local, read by the shell of the container ($$: not
@@ -69,7 +69,7 @@ services:
   # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
   # No command before AUTH, with a password of its own (REDIS_CACHE_PASSWORD of .env.local), started like the Redis above.
   redis-cache:
-    image: redis:8.10.3
+    image: redis:8.12.0
     command: ["sh", "-c", ": \"$${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_CACHE_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru --save \"\" --appendonly no"]
     env_file:
       - path: ./.env.local
@@ -101,7 +101,7 @@ services:
       start_period: 30s
 
   rabbitmq:
-    image: rabbitmq:4.4.0-management
+    image: rabbitmq:4.4.1-management
     environment:
       RABBITMQ_DEFAULT_USER: shop
     env_file:
@@ -122,7 +122,7 @@ services:
       start_period: 20s
 
   rabbitmq-init:
-    image: curlimages/curl:8.18.0
+    image: curlimages/curl:8.23.0
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -195,7 +195,7 @@ services:
       start_period: 40s
 
   garage:
-    image: dxflrs/garage:v2.4.0
+    image: dxflrs/garage:v2.6.0
     env_file:
       - path: ./.env.local
         required: true
@@ -219,7 +219,7 @@ services:
   garage-init:
     build:
       dockerfile_inline: |
-        FROM dxflrs/garage:v2.4.0 AS garage
+        FROM dxflrs/garage:v2.6.0 AS garage
         FROM alpine:3.22
         COPY --from=garage /garage /usr/local/bin/garage
     depends_on:
