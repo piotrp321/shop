@@ -88,6 +88,11 @@ final readonly class StockImportApplier implements ImportApplier
         return ['produkt', 'wariant', 'id_wariantu'];
     }
 
+    public function pairs(): array
+    {
+        return [];
+    }
+
     public function template(): array
     {
         return [[self::SKU, self::WAREHOUSE, self::PHYSICAL], ['KOSZULKA-CZARNA-M', 'GLOWNY', '25']];
