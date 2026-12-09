@@ -35,10 +35,13 @@ final readonly class ExportStockHandler
      */
     public function __invoke(ExportStock $query): StockExportPage
     {
+        // A SKU is a row per warehouse: a page reads fewer products, so its rows stay near the limit.
+        $warehouses = $this->warehouses->all();
+        $limit = max(1, intdiv($query->limit, max(1, \count($warehouses))));
         if (null === $query->level) {
-            $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $query->limit);
+            $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $limit);
 
-            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended));
+            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended), $warehouses);
         }
 
         $level = AvailabilityLevel::tryFrom($query->level);
@@ -49,7 +52,7 @@ final readonly class ExportStockHandler
             throw InvalidStockList::levelWithFilters();
         }
         $after = self::positionOf($query->cursor);
-        $ids = $this->levels->page($level, $after, $query->limit);
+        $ids = $this->levels->page($level, $after, $limit);
 
         $described = [];
         foreach (array_chunk($ids, self::DESCRIBED_AT_ONCE) as $chunk) {
@@ -59,14 +62,16 @@ final readonly class ExportStockHandler
         $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $ids)));
         $last = [] === $ids ? $after : $ids[array_key_last($ids)];
 
-        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $query->limit));
+        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $limit), $warehouses);
     }
 
     /**
      * The page with every warehouse and the units of its variants in them, so the file has a row per SKU and warehouse
      * in the format of the import (I8); the list itself shows the sums.
+     *
+     * @param list<WarehouseSummary> $warehouses
      */
-    private function withWarehouses(StockExportPage $page): StockExportPage
+    private function withWarehouses(StockExportPage $page, array $warehouses): StockExportPage
     {
         $variants = [];
         foreach ($page->items as $product) {
@@ -79,7 +84,7 @@ final readonly class ExportStockHandler
             $page->items,
             $page->cursor,
             $page->ended,
-            $this->warehouses->all(),
+            $warehouses,
             [] === $variants ? [] : $this->warehouses->unitsOf($variants),
         );
     }
