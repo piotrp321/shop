@@ -80,7 +80,7 @@ final readonly class DbalCustomerSummaries implements CustomerSummaries, Custome
 
     public function addPayment(string $customerId, OrderId $orderId, int $gross): void
     {
-        // A customer without a row has orders placed before the rollout that the backfill has not reached yet: the row
+        // A customer without a row has orders written past the commands (the generator): the row
         // is made from the paid order itself (its contact and moment, counted once and paid), never a row of NULLs.
         $this->connection->executeStatement(
             "INSERT INTO ordering_customer AS c (customer_id, email, full_name, phone, order_count, paid_count, paid_gross, first_order_at, last_order_at, last_order_id)

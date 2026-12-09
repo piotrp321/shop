@@ -61,39 +61,6 @@ final class ConsoleCommandFailureTest extends KernelTestCase
         self::assertStringContainsString('forced failure of the sales', $this->flat($tester));
     }
 
-    public function testReconcilingTheTaxReportsTheFailureAndExitsWithTwo(): void
-    {
-        $this->connection->executeStatement('DELETE FROM pricing_price_history');
-        $this->connection->executeStatement('DELETE FROM pricing_variant_price');
-        // A price with a rate that is not the current one of its class: --apply saves it.
-        $this->connection->executeStatement(
-            "INSERT INTO pricing_variant_price (variant_id, currency, gross_amount, net_amount, vat_amount, vat_rate_bp, tax_class, version, updated_at) VALUES ('0192f0c4-7c1a-7c4e-9a6e-0000000000f1', 'PLN', 1000, 926, 74, 800, 'standard', 1, now())",
-        );
-        $this->failWrites('pricing_variant_price', 'UPDATE', 'forced failure of a reprice');
-
-        $tester = $this->runConsole('pricing:reconcile-tax', ['--apply' => true]);
-
-        $this->assertReported('forced failure of a reprice');
-        self::assertSame(2, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('The reconciliation stopped: ', $this->flat($tester));
-        self::assertStringContainsString('forced failure of a reprice', $this->flat($tester));
-    }
-
-    public function testTheBackfillReportsTheFailureOfAStepAndExitsWithOne(): void
-    {
-        $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
-        $this->connection->executeStatement('DELETE FROM ordering_customer');
-        OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:10:00+00:00');
-        $this->failWrites('ordering_sales_hour', 'INSERT', 'forced failure of the sales');
-
-        $tester = $this->runConsole('app:backfill', ['--force' => true]);
-
-        $this->assertReported('forced failure of the sales');
-        self::assertSame(1, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('ordering:read-models:rebuild:sales: failed: ', $this->flat($tester));
-        self::assertStringContainsString('The steps after it did not run.', $this->flat($tester));
-    }
-
     private function failWrites(string $table, string $operation, string $message): void
     {
         $function = 'pg_temp.fail_'.$table;

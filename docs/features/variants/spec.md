@@ -249,7 +249,6 @@ w Cart; indeks Elasticsearch ich nie zawiera). Listy panelu stronicują po produ
   produktach), ich warianty z etykietami jednym zapytaniem (Catalog `ListProductVariants`) i ceny wariantów jednym
   zapytaniem. Wynik: produkty strony, a w każdym jego warianty w kolejności pozycji.
 - `GetPriceHistory(variantId, …)`: nieznany wariant 404; wariant bez ceny: pusta lista.
-- `ReconcileTax`: przechodzi ceny wariantów; klasa z Catalog `ListVariantIdentities`.
 - Przeliczenie po zmianie klasy podatkowej (`RepriceOnTaxClassChange` na integracyjnym `ProductChanged`): warianty
   i klasa produktu z Catalog `ListProductVariants([productId], includeDrafts: true)`, `reprice` każdej ceny z klasą
   inną niż klasa produktu, każdej w osobnej transakcji (`docs/features/pricing/spec.md`).

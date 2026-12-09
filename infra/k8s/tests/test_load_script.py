@@ -89,7 +89,7 @@ case "$1" in
           *"get crd"*) ;;
           *"get jobs"*succeeded*)
             # The version jobs as "name=succeeded" (a running job has no value); a jsonpath without the name gets the values only.
-            for job in ${STUB_JOBS:-a=1 b=1 c=1 d=1 e=1 f=1}; do
+            for job in ${STUB_JOBS:-a=1 b=1 c=1 d=1 e=1}; do
               case "$*" in *metadata.name*) printf '%s\n' "$job" ;; *) printf '%s\n' "${job#*=}" ;; esac
             done ;;
           # name generation observedGeneration spec status updated ready available; api-profiler has no replicas, so no counters.
@@ -455,21 +455,21 @@ class LoadScript(unittest.TestCase):
         self.assertEqual([], [call for call in self.calls() if "grafana/k6" in call])
 
     def test_a_running_version_job_is_not_ready_even_when_the_others_have_succeeded(self):
-        """A job that still runs has no succeeded: its empty line must not be skipped, or the six jobs look like five."""
+        """A job that still runs has no succeeded: its empty line must not be skipped, or the five jobs look like four."""
         result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", LOAD_BUILD="0", STUB_READY="1",
-                               STUB_JOBS="a=1 b=1 c=1 d=1 e=1 f=")
+                               STUB_JOBS="a=1 b=1 c=1 d=1 e=")
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertIn("not ready", result.stderr)
         self.assertNotIn("stocks", result.stderr)
 
-    def test_fewer_than_six_version_jobs_are_not_ready(self):
+    def test_fewer_than_five_version_jobs_are_not_ready(self):
         result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", LOAD_BUILD="0", STUB_READY="1",
-                               STUB_JOBS="a=1 b=1 c=1 d=1 e=1")
+                               STUB_JOBS="a=1 b=1 c=1 d=1")
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertIn("not ready", result.stderr)
         self.assertNotIn("stocks", result.stderr)
 
-    def test_six_succeeded_version_jobs_are_ready(self):
+    def test_five_succeeded_version_jobs_are_ready(self):
         result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", LOAD_BUILD="0", STUB_READY="1", STUB_UPDATE_STATUS="1")
         self.assertIn("all jobs complete", result.stdout)
         self.assertNotIn("not ready", result.stderr)

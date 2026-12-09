@@ -1,6 +1,6 @@
 ---
 name: persistence
-description: "Doctrine i PostgreSQL w API, wykonanie: migracje na dużych tabelach bez blokady zapisów (indeks CONCURRENTLY odporny na ponowienie, CHECK NOT VALID z osobnym VALIDATE, krok app:backfill), lock_timeout a CONCURRENTLY, mapowanie indeksów równe schematowi, testy planów zapytań list panelu i statystyki planera w testach generatora. Użyj przed napisaniem migracji, dodaniem indeksu albo klucza sortu, zmianą mapowania rekordu albo testem planu zapytania w apps/api."
+description: "Doctrine i PostgreSQL w API, wykonanie: migracje na dużych tabelach bez blokady zapisów (indeks CONCURRENTLY odporny na ponowienie, CHECK NOT VALID z osobnym VALIDATE), lock_timeout a CONCURRENTLY, mapowanie indeksów równe schematowi, testy planów zapytań list panelu i statystyki planera w testach generatora. Użyj przed napisaniem migracji, dodaniem indeksu albo klucza sortu, zmianą mapowania rekordu albo testem planu zapytania w apps/api."
 ---
 
 # Persystencja: Doctrine i PostgreSQL
@@ -9,13 +9,11 @@ Zasady stałe (domena bez Doctrine, rekordy, `reconstitute()`, wyjątki od persy
 między contextami, migracje, limity czasu): `apps/api/CLAUDE.md` („Architektura”, „Reguły modelu”,
 „Infrastruktura”, „Testy”). Tu: wzorce migracji na dużych tabelach, mapowanie i testy planów.
 
-## Migracje i backfill
+## Migracje na dużych tabelach
 
-Kiedy stosować trzy wzorce ciągłości działania (są nieobowiązkowe na etapie demo): `apps/api/CLAUDE.md`,
+Kiedy stosować dwa wzorce ciągłości działania (są nieobowiązkowe na etapie demo): `apps/api/CLAUDE.md`,
 „Infrastruktura”, punkt o migracjach.
 
-- Krok `app:backfill` (`Shared\Infrastructure\Backfill\BackfillStep` w warstwie Infrastructure modułu) rejestruje tag
-  z interfejsu, a kolejność kroków wyznacza `#[AsTaggedItem(priority: …)]` malejąco.
 - Indeks na dużej tabeli tworzony bez blokady zapisów powstaje w osobnej migracji
   nietransakcyjnej (`isTransactional(): false`, bo `CONCURRENTLY` nie działa w transakcji; `all_or_nothing` jest
   wyłączone): `up()` sprawdza w `pg_index.indisvalid`, czy indeks o tej nazwie jest `INVALID` (zostawia go nieudane albo

@@ -88,7 +88,7 @@ final readonly class DoctrineVariantPriceRepository implements VariantPriceRepos
      * that version and the primary key refuses a second first price, both inside the transaction that appends
      * the history entries. The VariantPriceChanged of the write goes to the outbox in the same transaction, after
      * the row is written: this is the one place every path of a price change passes (command.bus handlers, the demo
-     * seed, pricing:reconcile-tax outside the bus), and a refused or rolled back write leaves no event. Any failure
+     * seed, the repricing after a change of the tax class), and a refused or rolled back write leaves no event. Any failure
      * rolls the transaction back and closes the entity manager; the services resetter (kernel.reset) gives the next
      * request or message a new one.
      */

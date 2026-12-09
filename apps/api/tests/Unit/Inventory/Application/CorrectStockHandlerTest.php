@@ -106,8 +106,8 @@ final class CorrectStockHandlerTest extends TestCase
     }
 
     /**
-     * The panel showed the variant without a record (version null), and the consumer of the product events or the
-     * backfill stored its empty record (0/0, version 0) since: that equals no stock at all, so it is no conflict.
+     * The panel showed the variant without a record (version null), and the consumer of the product events
+     * stored its empty record (0/0, version 0) since: that equals no stock at all, so it is no conflict.
      */
     public function testTheNullVersionTakesAnEmptyRecordStoredSinceTheView(): void
     {

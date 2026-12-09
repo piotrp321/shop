@@ -18,7 +18,7 @@ use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * StockRecordSync::ofCatalog (the step inventory:stock-records:sync of app:backfill) on PostgreSQL (shop_test, rolled
+ * StockRecordSync::ofCatalog on PostgreSQL (shop_test, rolled
  * back after each test), on data from before the stock record of every variant: variants without a record and records without the product.
  */
 final class StockRecordSyncTest extends KernelTestCase

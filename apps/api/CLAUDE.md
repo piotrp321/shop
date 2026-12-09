@@ -19,7 +19,7 @@ Z katalogu głównego: `make -C apps/api <cel>`.
 
 Dane demo:
 - `make seed` (główny `Makefile`) uruchamia `bin/seed-demo`: seedy `*:seed-demo` wszystkich modułów, potem
-  `catalog:reindex`, `storefront:cache:purge-all` i `app:backfill --force`. Błąd dowolnego kroku przerywa skrypt
+  `catalog:reindex` i `storefront:cache:purge-all`. Błąd dowolnego kroku przerywa skrypt
   z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` przekazuje go seedom, gdy sam go
   dostanie; nie dodaje go sam). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
 - `make seed-scale` (`bin/generate-demo`) i `make upload-demo-photos DIR=apps/api/var/demo-photos`
@@ -28,17 +28,8 @@ Dane demo:
   i `eval`) z pliku poza repo i przekazują kontenerowi samą nazwą (`-e NAME`); błędy podają nazwy zmiennych, nigdy
   wartości. Obraz `rclone` wyłącznie przypięty `@sha256:`.
 
-Narzędzia uruchamiane świadomie (nie woła ich `make init`, `up` ani `seed`): `pricing:reconcile-tax [--apply]`,
-`cart:purge-expired`, `storefront:cache:purge-all`.
-`ordering:read-models:rebuild` i `inventory:stock-records:sync` są krokami `app:backfill` (niżej).
-
-`app:backfill [--force]` (`Shared_UI`; w klastrze Job `backfill` po rolloucie `api` i workerów, lokalnie koniec
-`bin/seed-demo`) wypełnia dane, dla których migracje dodały tylko schemat (wzorzec nieobowiązkowy na etapie demo:
-„Infrastruktura”, punkt o migracjach) (`docs/features/admin-features/spec.md`,
-„Wdrożenie: schemat w migracjach, wypełnienie po rolloucie”). Nowy krok implementuje `Shared\Infrastructure\Backfill\BackfillStep` w warstwie Infrastructure modułu
-(rejestracja i kolejność: skill `persistence`), jest idempotentny, działa
-partiami w osobnych transakcjach i jest poprawny przy ruchu. Ukończony krok nie uruchomi się drugi raz bez `--force`,
-więc nowy model odczytu dostaje własny krok, a nie zmianę istniejącego.
+Narzędzia uruchamiane świadomie (nie woła ich `make init`, `up` ani `seed`): `cart:purge-expired`,
+`storefront:cache:purge-all`, `ordering:read-models:rebuild` (woła go też `bin/generate-demo`).
 
 Komenda konsoli nie połyka `\Throwable`: po komunikacie dla operatora rzuca dalej `\RuntimeException(…, $kodWyjścia,
 $e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. Test ścieżki błędu używa
@@ -194,12 +185,11 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
 - Migracje nie wołają kodu aplikacji. Zmiana struktury danych ma migrację wyłącznie schematu (z danymi referencyjnymi,
   których schemat wymaga, np. wiersz magazynu głównego), bez kopii, synchronizacji i naprawy danych: dane demo odtwarza
   generator albo seed.
-  Trzy wzorce ciągłości działania (dane wypełniane po rolloucie krokiem `app:backfill`, indeks `CONCURRENTLY`, CHECK `NOT VALID`
-  z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
+  Dwa wzorce ciągłości działania (indeks `CONCURRENTLY`, CHECK `NOT VALID` z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
   tabeli (`ordering_order`, `catalog_product`, `inventory_stock_item`) trwałaby na danych serwera demo dłużej, niż
-  można przyjąć jako przestój, albo gdy wymaga tego zadanie. Istniejących migracji i kroków `app:backfill` nie
+  można przyjąć jako przestój, albo gdy wymaga tego zadanie. Istniejących migracji nie
   przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
-  CHECK `NOT VALID` z późniejszym `VALIDATE`, rejestracja kroku `app:backfill`) z wzorami w repo: skill `persistence`.
+  CHECK `NOT VALID` z późniejszym `VALIDATE`) z wzorami w repo: skill `persistence`.
 - Listy panelu (`docs/features/admin-features/spec.md`): kursor keyset niosący klucz sortu, `sort` z zamkniętą listą
   kluczy. Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
   pierwszej strony bez węzła `Sort` (skill `persistence`). Licznik to `BoundedCounter`, wołany tylko na pierwszej

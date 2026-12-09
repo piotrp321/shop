@@ -39,7 +39,7 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
   panelu, w porcie `ProductDirectory::taxClassOf` (`ProductTaxClass`) i w `RepriceProductPrices`) i nie importuje kodu Catalog. Adapter mapuje kod klasy z Catalog na `TaxClass`
   Pricing. Klasa podatkowa wariantu to klasa jego produktu.
 - Odczyt cen (`GetCurrentPrices`) czyta wyłącznie tabele Pricing (ceny, promocje, historia), bez odczytu z Catalog.
-- Każdy zapis zmiany ceny (panel, seed, `pricing:reconcile-tax`, przeliczenie po zmianie klasy) publikuje `VariantPriceChanged {variantId, source,
+- Każdy zapis zmiany ceny (panel, seed, przeliczenie po zmianie klasy) publikuje `VariantPriceChanged {variantId, source,
   occurredAt}`: `DoctrineVariantPriceRepository::save` wpisuje je do outboxu w transakcji zapisu ceny i historii, więc
   zapis odrzucony albo wycofany nie zostawia zdarzenia. Konsument `RefreshProductOnPriceChange` (`Pricing_Infrastructure`, transport `events`, handler
   wsadowy do 100 zdarzeń) jednym odczytem wariantów wsadu (`GetVariants`) reindeksuje ich produkty, a potem unieważnia ich cache sklepu
@@ -169,7 +169,7 @@ Decyzje A2 i A3 w `docs/features/promotions/spec.md`: obie są liczone przy odcz
   historii mają czas odczytany po blokadzie, więc cena zapisana równolegle z promocją „od teraz” ma `changed_at` przed
   jej startem albo jest odrzucona, nigdy zmieniona w aktywnej promocji. Przy promocji zaplanowanej i zakończonej cena
   się zmienia.
-- `ReconcileTax` i przeliczenie po zmianie klasy (`reprice`, brutto bez zmian) nie biorą blokady. Seed cen idzie
+- Przeliczenie po zmianie klasy (`reprice`, brutto bez zmian) nie biorą blokady. Seed cen idzie
   przez `SetVariantPrice` (`bySeed`), więc bierze blokadę współdzieloną i ma tę samą odmowę dla wariantu w aktywnej
   promocji.
 
@@ -357,7 +357,6 @@ Pricing:
   i stronicowania.
 - `GetPriceHistory(variantId, after, perPage)`: od najnowszych, stronicowanie keyset. Nieznany wariant: 404; wariant
   bez ceny: pusta lista.
-- `ReconcileTax(apply)`: opis w sekcji „Reconcile”.
 - Dane demo: `pricing:seed-demo`. `fixtures/prices.yaml` przypisuje brutto do wzorców kluczy wariantów demo
   (`key` = `<slug produktu>/<slug etykiety>`, wariant domyślny `<slug produktu>/standard`; `*` dopasowuje dowolny
   ciąg znaków, także `/`; np. `przewodnik-*/oprawa-twarda: 5990`; ceny różnią się między wariantami przewodników,
@@ -386,25 +385,9 @@ Catalog (zapytania o warianty opisuje `docs/features/variants/spec.md`):
   `name`, `-name`, `-updatedAt`, `updatedAt`), kursor keyset z kluczem sortu (kursor innego sortu to błąd kursora), bez
   liczenia wszystkich wyników.
 
-## Reconcile
+## Zmiana stawki
 
-`pricing:reconcile-tax [--apply]` to świadomie uruchamiane narzędzie kontrolno-naprawcze. Nie wywołuje go
-`make init`, `make up` ani `make seed`.
-
-- Przechodzi wszystkie ceny wariantów partiami (keyset po `variant_id`) i wykrywa: stawkę różną od `PolishVatRates`
-  dla klasy ceny oraz klasę ceny różną od bieżącej klasy produktu wariantu w Catalog (zbiorczo przez
-  `ListVariantIdentities`, partiami po `variantId` obok cen).
-- Bez `--apply` tylko raportuje. Z `--apply` przelicza `reprice` (brutto bez zmian) ze źródłem `tax_reconciliation`,
-  każdą cenę w osobnej transakcji. Pętlę „reprice, zapis, jedno ponowienie przy konflikcie wersji” robi `PriceReconciler`
-  (`Pricing_Application`), wspólny z przeliczeniem po zmianie klasy.
-- Idempotentne: kolejne uruchomienie po naprawie nic nie znajduje.
-- Konflikt wersji z równoległą edycją: ponowny odczyt tej ceny i jedna kolejna próba, potem pozycja w raporcie.
-- Cena, dla której klasa z Catalog nie ma stawki, zostaje bez zmian i trafia do raportu. Cena wariantu, którego nie
-  ma w Catalog, zachowuje swoją klasę.
-- Kod wyjścia: 0 – spójne albo naprawione, 1 – bez `--apply` znaleziono rozbieżności albo z `--apply` zostały
-  nienaprawione (konflikt po ponownej próbie, klasa bez stawki), 2 – błąd (np. niedostępna baza).
-
-Procedura zmiany stawki: zmiana w `PolishVatRates` i wdrożenie, potem `pricing:reconcile-tax --apply`. Do tego
+Procedura zmiany stawki: zmiana w `PolishVatRates`, wdrożenie i odtworzenie danych demo generatorem. Do tego
 czasu ceny z nieaktualną stawką są niedostępne w sklepie (bezpieczne zachowanie), a panel oznacza je
 `vatRateOutdated`.
 
@@ -417,12 +400,11 @@ occurredAt}` przez outbox. Ceny przelicza konsument `RepriceOnTaxClassChange` (`
 - Klasa i warianty produktu z Catalog `ListProductVariants([productId], includeDrafts: true)` przez port
   `ProductDirectory::taxClassOf` (także szkic, bo jego ceny też mogą istnieć). Ceny wariantów jednym odczytem
   (`findMany`); wariant bez ceny jest pomijany.
-- Każda cena z klasą inną niż klasa produktu przechodzi przez `PriceReconciler`, jak w `pricing:reconcile-tax --apply`:
+- Każda cena z klasą inną niż klasa produktu przechodzi przez `PriceReconciler`, tak jak `reprice`:
   `reprice` (to samo brutto, klasa produktu i jej bieżąca stawka, źródło `tax_reconciliation`, bez pracownika;
   pracownika zmiany klasy wskazuje `updated_by` produktu), wpis historii i `VariantPriceChanged`, każda cena w osobnej
   transakcji, konflikt wersji: ponowny odczyt i jedna kolejna próba.
-- Cena w klasie produktu nie jest zapisywana (bez wpisu historii), także z nieaktualną stawką: tę naprawia
-  `pricing:reconcile-tax`.
+- Cena w klasie produktu nie jest zapisywana (bez wpisu historii), także z nieaktualną stawką.
 - Idempotencja i kolejność: klasa nie pochodzi ze zdarzenia, tylko z bieżącego stanu Catalog, więc kilka zmian
   (A → B → A) obsłużonych w dowolnej kolejności, także wielokrotnie, kończy się cenami w klasie bieżącej. Gdy cokolwiek
   zapisano, konsument czyta klasę ponownie: inna klasa (zmiana zapisana w trakcie, której zdarzenie mogło już zostać
@@ -431,10 +413,9 @@ occurredAt}` przez outbox. Ceny przelicza konsument `RepriceOnTaxClassChange` (`
   `failed`, ceny bez zmian; drugi konflikt wersji → `PriceModifiedConcurrently` po zapisie pozostałych cen i ponowienie
   wiadomości (ponowienia transportu `events`, potem `failed`); produkt nieznany Catalogowi → wiadomość obsłużona bez
   zmian; identyfikator produktu w złym formacie → `failed`.
-- `pricing:reconcile-tax` wykrywa rozjazd klasy, gdyby jednak do niego doszło (np. wiadomość w `failed`).
 - Znany przypadek: pierwsza cena wariantu (`SetVariantPriceHandler` bierze klasę z Catalog przed zapisem) zapisana
   równolegle ze zmianą klasy produktu może powstać w starej klasie, gdy konsument przeliczenia odczyta ceny wcześniej.
-  Brutto jest poprawne, rozbicie VAT nie; rozjazd wykrywa i naprawia `pricing:reconcile-tax`.
+  Brutto jest poprawne, rozbicie VAT nie; rozjazd znika po odtworzeniu danych demo.
 
 ## API
 
@@ -569,8 +550,7 @@ z tokenem realmu `shop`: 401):
 4. Zapis z nieaktualną wersją kończy się 409 bez nadpisania.
 5. Sklep pokazuje brutto albo „Cena niedostępna”. `GetCurrentPrices` nie zwraca ceny z nieaktualną stawką.
 6. Catalog nie zależy od Pricing; Deptrac odrzuca próby obejścia.
-7. `pricing:reconcile-tax` domyślnie raportuje, z `--apply` naprawia, jest idempotentne i nie jest uruchamiane
-   automatycznie.
+7. Przeliczenie po zmianie klasy jest idempotentne.
 8. Po `make seed` każdy wariant demo ma cenę. Stawki są oznaczone jako przykładowe.
 9. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `check` i `test` sklepu i panelu oraz `make e2e`.
 
@@ -633,5 +613,4 @@ z tokenem realmu `shop`: 401):
 
 - `docs/vision.md`: „kategoria podatkowa (`taxCategory`)” → „klasa podatkowa (`taxClass`)” w regułach domenowych
   i na liście decyzji; stawki dla PL w kodzie Pricing.
-- `apps/api/CLAUDE.md`: `pricing:reconcile-tax` jako narzędzie uruchamiane świadomie.
 - `apps/api/deptrac.yaml`: warstwy Pricing oraz komentarze do reguł Pricing → Catalog i Pricing → Backoffice_Application.

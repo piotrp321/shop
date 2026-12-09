@@ -86,7 +86,7 @@ final readonly class GetProductExportRecordsHandler
             \assert(null === $code || \is_string($code));
             $records[] = new ProductExportRecord(
                 $id,
-                // A product the backfill has not reached yet has the code of its id (CSV-TRANSFER, K3).
+                // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
                 $code ?? ProductCode::ofId(ProductId::fromString($id))->value(),
                 self::string($product['slug']),
                 self::string($product['name']),
