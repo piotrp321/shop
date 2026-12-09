@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("loadCategoryRedirect", () => {
-  it("reads the current path of an old one from API_CATALOG_URL with the catalog cache tag", async () => {
+  it("reads the current path of an old one from API_CATALOG_URL", async () => {
     const fetchMock = stubFetch(() => json({ path: "turystyka/namioty-nowe" }));
     expect(await loadCategoryRedirect("turystyka/namioty")).toBe("turystyka/namioty-nowe");
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -29,14 +29,14 @@ describe("loadCategoryRedirect", () => {
     expect(new URL(input instanceof Request ? input.url : String(input)).href).toBe(
       "http://catalog.test/api/v1/categories/redirect?path=turystyka%2Fnamioty",
     );
-    expect(init).toMatchObject({ next: { tags: ["catalog"] } });
+    expect(init).toBeUndefined();
   });
 
   it("sets no cache mode, like the category tree", async () => {
     const fetchMock = stubFetch(() => json({ path: "a" }));
     await loadCategoryRedirect("b");
     const [input, init] = fetchMock.mock.calls[0];
-    expect(init).not.toHaveProperty("cache");
+    expect(init).toBeUndefined();
     expect((input as Request).cache).toBe("default");
   });
 

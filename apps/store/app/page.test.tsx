@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
-vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn(), loadMenuCategories: vi.fn() }));
+vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 
-import { loadCategoryTreeForRequest as loadTree, loadMenuCategories as loadMenu } from "@/catalog/category-tree";
+import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
 import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
 import Home, { generateMetadata } from "./page";
@@ -19,12 +19,10 @@ const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
   products: { items, page, perPage: 24, total: items.length, pageCount: 1, facets: EMPTY_FACETS },
   offers: { [makeProduct(1).id]: makeOffer(1) },
-  offersFailed: false,
 });
 
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
-  vi.mocked(loadMenu).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
   vi.stubEnv("STORE_URL", "http://store.test");
 });
@@ -34,12 +32,12 @@ afterEach(() => {
 });
 
 describe("Home page", () => {
-  it("lists all the products with the count, without breadcrumbs and without reading the tree itself", async () => {
+  it("lists all the products with the count, without breadcrumbs, reading the tree once for the header", async () => {
     const markup = renderToStaticMarkup(await Home(props({ page: ["2", "3"] })));
     expect(markup).toMatch(/<h1[^>]*>Wszystkie produkty<\/h1><p[^>]*>1 produkt<\/p>/);
     expect(markup).not.toContain('aria-label="Ścieżka"');
     expect(loadCatalog).toHaveBeenCalledWith({ page: "2" });
-    expect(loadTree).not.toHaveBeenCalled();
+    expect(loadTree).toHaveBeenCalledOnce();
   });
 
   describe("filters and sorting", () => {
@@ -128,7 +126,7 @@ describe("Home page", () => {
       expect(headings(markup, 2)).toEqual(["Bieganie", "Rower", "Wszystkie produkty"]);
       expect(markup).toContain('href="/c/bieganie"');
       expect(markup).toContain('href="/c/rower"');
-      expect(loadMenu).toHaveBeenCalled();
+      expect(loadTree).toHaveBeenCalled();
     });
 
     it("keeps the count next to „Wszystkie produkty” and names the products with h3", async () => {
@@ -144,7 +142,6 @@ describe("Home page", () => {
       expect(headings(markup, 3)).toEqual([]);
       expect(markup).not.toContain("Sprzęt na każdy szlak");
       expect(markup).not.toContain("<picture");
-      expect(loadMenu).not.toHaveBeenCalled();
     });
 
     it("gives the loading priority only to the hero in the default state, and to the first tiles of the listing otherwise", async () => {
@@ -153,22 +150,12 @@ describe("Home page", () => {
       expect(priorityImages(renderToStaticMarkup(await Home(props({ page: "2" }))))).toBe(2);
     });
 
-    it("has the hero without a link and no tiles when the tree cannot be read, and still the listing", async () => {
-      vi.mocked(loadMenu).mockResolvedValue(null);
-      const markup = renderToStaticMarkup(await Home(props()));
-      expect(headings(markup, 1)).toEqual(["Sprzęt na każdy szlak"]);
-      expect(markup).not.toContain("Zobacz Turystykę");
-      expect(markup).not.toContain('aria-label="Działy sklepu"');
-      expect(headings(markup, 2)).toEqual(["Wszystkie produkty"]);
-      expect(headings(markup, 3)).toEqual(["Produkt 1"]);
-    });
-
     it("has the hero without a link when the tree has no Turystyka", async () => {
       expect(renderToStaticMarkup(await Home(props()))).not.toContain("Zobacz Turystykę");
     });
 
     it("links the hero to Turystyka when the tree has it", async () => {
-      vi.mocked(loadMenu).mockResolvedValue([...TREE, { id: "turystyka", name: "Turystyka", slug: "turystyka", path: "turystyka", children: [] }]);
+      vi.mocked(loadTree).mockResolvedValue([...TREE, { id: "turystyka", name: "Turystyka", slug: "turystyka", path: "turystyka", children: [] }]);
       expect(renderToStaticMarkup(await Home(props()))).toContain('href="/c/turystyka"');
     });
 
@@ -289,30 +276,14 @@ describe("Home page", () => {
   });
 });
 
-describe("Home page when the products cannot be loaded now", () => {
-  beforeEach(() => {
-    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+describe("Home page when a read fails", () => {
+  it("rejects when the products cannot be loaded, so the page is a 5xx that Varnish does not keep", async () => {
+    vi.mocked(loadCatalog).mockRejectedValue(new Error("catalog unavailable"));
+    await expect(Home(props())).rejects.toThrow("catalog unavailable");
   });
 
-  it("keeps the hero and the title, says it in a live region and links to the same address again, without a list", async () => {
-    const markup = renderToStaticMarkup(await Home(props()));
-    expect(markup).toContain('data-catalog-state="unavailable"');
-    expect(markup).toContain("Wszystkie produkty");
-    expect(markup).toMatch(/role="status"[^>]*>Nie udało się teraz wczytać produktów\./);
-    expect(markup).toContain('href="/"');
-    expect(markup).not.toContain('data-catalog-state="ok"');
-    expect(markup).not.toContain("<form");
-    expect(loadMenu).toHaveBeenCalled();
-  });
-
-  it("keeps the filters of the address in the link that tries again", async () => {
-    const markup = renderToStaticMarkup(await Home(props({ sort: "cena-malejaco", dostepne: "1" })));
-    expect(markup).toContain('href="/?sort=cena-malejaco&amp;dostepne=1"');
-  });
-
-  it("is a 200 with the metadata of the home page, without noindex", async () => {
-    const metadata = await generateMetadata(metaProps());
-    expect(metadata.title).toBe("Wszystkie produkty | Worf");
-    expect(metadata.robots).toBeUndefined();
+  it("rejects when the category tree cannot be read, instead of a page without the menu", async () => {
+    vi.mocked(loadTree).mockRejectedValue(new Error("GET /api/v1/categories failed with status 503."));
+    await expect(Home(props())).rejects.toThrow(/503/);
   });
 });

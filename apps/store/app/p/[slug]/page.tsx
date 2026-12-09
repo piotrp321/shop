@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { loadProductForRequest } from "@/catalog/load-product";
 import { buildBreadcrumbJsonLd, buildProductJsonLd, serializeJsonLd } from "@/catalog/product-json-ld";
 import { buildProductMetadata } from "@/catalog/product-metadata";
 import { ProductDetailsView } from "@/catalog/ProductDetailsView";
-
-// ISR: the HTML is kept for an hour at most; a change of the product revalidates it earlier by the cache tags of the
-// reads (see `loadProduct`). Products are rendered at the first visit, none at build time.
-export const revalidate = 3600;
-
-export async function generateStaticParams() {
-  return [];
-}
 
 function storeUrl(): string {
   const url = process.env.STORE_URL;
@@ -33,7 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Prom
 
 export default async function ProductPage({ params }: PageProps<"/p/[slug]">) {
   const { slug } = await params;
-  const product = await loadProductForRequest(slug);
+  // The tree of the header, read strictly: a page without the menu must fail, not be kept by Varnish.
+  const [product] = await Promise.all([loadProductForRequest(slug), loadCategoryTreeForRequest()]);
   if (product.kind === "not-found") {
     notFound();
   }

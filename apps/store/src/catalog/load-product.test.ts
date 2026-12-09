@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeDetails, makeOffer } from "./fixtures";
-import { nextCacheTagOf } from "./isr-tags";
 import { loadProduct } from "./load-product";
 
 const json = (body: unknown, status = 200, contentType = "application/json") =>
@@ -10,7 +9,7 @@ const problem = (status: number) => json({ type: "about:blank", title: "Error", 
 const DETAILS = makeDetails(1);
 const OFFER = makeOffer(1, { fromGross: 5490 });
 
-type Call = { url: URL; init: (RequestInit & { next?: { tags?: string[] } }) | undefined };
+type Call = { url: URL; init: RequestInit | undefined };
 
 function stubApi(handler: (url: URL) => Response | Promise<Response>) {
   const calls: Call[] = [];
@@ -23,12 +22,6 @@ function stubApi(handler: (url: URL) => Response | Promise<Response>) {
     }),
   );
   return calls;
-}
-
-/** The tags of a read: catalog and the tag of the API that revalidates it. */
-function expectTags(tags: string[] | undefined, apiTag: string) {
-  expect(tags).toEqual(["catalog", nextCacheTagOf(apiTag)]);
-  expect(tags?.[1]).toBe(apiTag);
 }
 
 const okApi = (url: URL) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json({ items: [OFFER] }));
@@ -59,23 +52,13 @@ describe("loadProduct", () => {
     ]);
   });
 
-  it("tags the details with catalog and the slug tag, and the offer with catalog and the product tag", async () => {
+  it("reads without Next.js data cache options", async () => {
     const calls = stubApi(okApi);
     await loadProduct("produkt-1");
-    expectTags(calls[0].init?.next?.tags, "product-slug-produkt-1");
-    expectTags(calls[1].init?.next?.tags, `product-${DETAILS.id}`);
-  });
-
-  it("tags the read of a slug that is not found with its slug tag, so the publication of the product revalidates it", async () => {
-    const calls = stubApi(() => problem(404));
-    await loadProduct("kurtka-puchowa-2");
-    expectTags(calls[0].init?.next?.tags, "product-slug-kurtka-puchowa-2");
-  });
-
-  it("tags a slug of 200 characters with its slug tag (213 characters, within the 256 of Next.js)", async () => {
-    const calls = stubApi(() => problem(404));
-    await loadProduct("a".repeat(200));
-    expectTags(calls[0].init?.next?.tags, `product-slug-${"a".repeat(200)}`);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.init).toBeUndefined();
+    }
   });
 
   it.each([
@@ -95,15 +78,6 @@ describe("loadProduct", () => {
     const calls = stubApi(okApi);
     expect(await loadProduct(slug)).toEqual({ kind: "not-found" });
     expect(calls).toHaveLength(0);
-  });
-
-  it("takes the product tag with the id in lower case, as the API revalidates it", async () => {
-    const id = "ABCDEF00-0000-4000-8000-00000000000A";
-    const calls = stubApi((url) =>
-      url.pathname.startsWith("/api/v1/products/") ? json({ ...DETAILS, id }) : json({ items: [{ ...OFFER, productId: id }] }),
-    );
-    await loadProduct("produkt-1");
-    expectTags(calls[1].init?.next?.tags, `product-${id.toLowerCase()}`);
   });
 
   it("answers not-found for a 404 of the details, without asking for the offer", async () => {

@@ -14,7 +14,6 @@ const listing = (total: number, items = [makeProduct(1)], page = 1, facets = EMP
   kind: "ok" as const,
   products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets },
   offers: { [makeProduct(1).id]: makeOffer(1) },
-  offersFailed: false,
 });
 
 const NO_FILTERS: ListingState = { options: [] };
@@ -45,20 +44,10 @@ describe("CatalogListing", () => {
     expect(main.firstElementChild!.textContent).toBe("Hero");
   });
 
-  // docs/features/overload-protection/spec.md, R3: a list whose offers could not be read is a degraded answer for the
-  // measurements; the page shows the same products (without prices) as before.
-  it("marks the listing ok, and degraded when the offers could not be read, with the same products shown", () => {
+  it("always marks the listing ok, also without offers, with the same products shown", () => {
     const { container } = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
+    expect(container.querySelectorAll("[data-catalog-state]")).toHaveLength(1);
     expect(container.querySelector("[data-catalog-state]")!.getAttribute("data-catalog-state")).toBe("ok");
-    cleanup();
-    const failed = { ...listing(1), offers: {}, offersFailed: true };
-    const degraded = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={failed} />);
-    expect(degraded.container.querySelectorAll("[data-catalog-state]")).toHaveLength(1);
-    expect(degraded.container.querySelector("[data-catalog-state]")!.getAttribute("data-catalog-state")).toBe("degraded");
-    const shown = degraded.container.innerHTML.replace('data-catalog-state="degraded"', 'data-catalog-state="ok"');
-    cleanup();
-    const without = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={{ ...listing(1), offers: {} }} />);
-    expect(shown).toBe(without.container.innerHTML);
   });
 
   it("shows the breadcrumbs it is given and none otherwise", () => {

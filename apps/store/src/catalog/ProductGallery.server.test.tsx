@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeDetails } from "./fixtures";
 import { ProductGallery } from "./ProductGallery";
 
-// What the server sends (and the ISR cache keeps): the whole gallery, working without JavaScript, the same for everybody.
+// What the server sends (and Varnish shares): the whole gallery, working without JavaScript, the same for everybody.
 const details = makeDetails(1);
 const html = renderToStaticMarkup(<ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />);
 

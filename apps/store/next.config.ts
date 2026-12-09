@@ -4,7 +4,8 @@ import type { NextConfig } from "next";
 
 /**
  * Security headers of every response of the store (spec: docs/features/hardening/spec.md, D10). There is no
- * `script-src`: a nonce makes every page dynamic, which would switch ISR off. HSTS is set by the ingress, not here.
+ * `script-src`: a nonce would differ in every response, so Varnish could not share the HTML of a page. HSTS is set by
+ * the ingress, not here.
  */
 const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -20,11 +21,6 @@ const nextConfig: NextConfig = {
   output: process.env.STORE_STANDALONE === "1" ? "standalone" : undefined,
   // Stops `next dev` from generating AGENTS.md. Its guidance lives in CLAUDE.md.
   agentRules: false,
-  // The incremental cache (pages, 404 pages included, and the fetch cache) is shared by the replicas in the cache Redis
-  // (cache-handler.mjs; spec: docs/features/product-page/spec.md, "Cache ISR"): a revalidation through one replica
-  // reaches all. No cache of one process in front of it, and never the disk of the pod.
-  cacheHandler: createRequire(__filename).resolve("./cache-handler.mjs"),
-  cacheMaxMemorySize: 0,
   // Cloudflare compresses the responses for the browser (docs/adr/k3s-argo-cd.md); gzip here cost about 1.35 ms of CPU
   // per listing page. Without Cloudflare in front, compression has to be switched back on in the server.
   compress: false,
@@ -32,7 +28,6 @@ const nextConfig: NextConfig = {
     // No upgrade reminders: they write a block into AGENTS.md during `next dev` and stop a `next build` run by a coding
     // agent. Upgrades of dependencies are decided by the project (npm audit in `make check`).
     agentUpgrade: false,
-    isrFlushToDisk: false,
     // `.next` lives in the bind-mounted source tree, so the Turbopack dev cache outlives the container. A dev server
     // started on a cache written for other sources (e.g. a new stack after a checkout) sends HMR `restart` in a loop.
     turbopackFileSystemCacheForDev: false,

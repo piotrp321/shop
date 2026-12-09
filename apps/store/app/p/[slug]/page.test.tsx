@@ -3,9 +3,11 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/catalog/load-product", () => ({ loadProductForRequest: vi.fn() }));
+vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 
+import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { loadProductForRequest as loadProduct } from "@/catalog/load-product";
-import { makeDetails, makeOffer, makeVariant } from "@/catalog/fixtures";
+import { TREE, makeDetails, makeOffer, makeVariant } from "@/catalog/fixtures";
 import ProductPage, * as route from "./page";
 
 const props = (slug = "produkt-1") => ({ params: Promise.resolve({ slug }) }) as unknown as Parameters<typeof ProductPage>[0];
@@ -13,6 +15,7 @@ const metadataProps = (slug = "produkt-1") => ({ params: Promise.resolve({ slug 
 
 beforeEach(() => {
   vi.mocked(loadProduct).mockReset();
+  vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.stubEnv("STORE_URL", "http://store.test");
 });
 
@@ -22,13 +25,6 @@ afterEach(() => {
 });
 
 const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer });
-
-describe("route configuration", () => {
-  it("is regenerated at most once an hour and prerenders no product at build time", async () => {
-    expect(route.revalidate).toBe(3600);
-    expect(await route.generateStaticParams()).toEqual([]);
-  });
-});
 
 describe("product page", () => {
   it("loads the product by the slug of the address", async () => {
@@ -45,6 +41,12 @@ describe("product page", () => {
 
   it("does not catch a failing detail or offer: the error reaches app/error.tsx", async () => {
     vi.mocked(loadProduct).mockRejectedValue(new Error("GET /api/v1/product-offers failed with status 503."));
+    await expect(ProductPage(props())).rejects.toThrow("status 503");
+  });
+
+  it("fails (the error page) when the category tree of the header cannot be read, so Varnish keeps no page without the menu", async () => {
+    vi.mocked(loadProduct).mockResolvedValue(ok());
+    vi.mocked(loadTree).mockRejectedValue(new Error("GET /api/v1/categories failed with status 503."));
     await expect(ProductPage(props())).rejects.toThrow("status 503");
   });
 

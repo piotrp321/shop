@@ -8,6 +8,10 @@ import { DemoNotice, SiteSwitchesProvider } from "@/components/SiteSwitches";
 import { fontVariables } from "@/styles/fonts";
 import "./globals.css";
 
+// Every page is rendered at the request: the HTML is kept only by Varnish, never by Next.js (no ISR, no prerendering;
+// docs/adr/storefront-framework.md, docs/features/frontend-cache/spec.md).
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: STORE_NAME,
   description: `Sklep internetowy ${STORE_NAME}`,
@@ -18,8 +22,10 @@ export const metadata: Metadata = {
  * an address no route has gets no slot at all, so the layout puts in the empty box itself.
  */
 export default async function RootLayout({ children, search }: LayoutProps<"/">) {
-  // The tree is read once per request (shared with the page and its metadata) and serves the header and the footer. A failure gives a header without the
-  // menu, so the pages that do not need the catalog (the cart) keep working.
+  // The tree is read once per request (shared with the page and its metadata) and serves the header and the footer. A
+  // failure gives a header without the menu, so the pages that do not need the catalog (the cart) keep working; the
+  // catalog pages read the same tree strictly (`loadCategoryTreeForRequest`), so they fail instead and Varnish keeps no
+  // page without the menu.
   const categories = await loadMenuCategories();
   return (
     <html lang="pl" className={fontVariables}>

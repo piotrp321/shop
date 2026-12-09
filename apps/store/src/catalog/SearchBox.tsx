@@ -53,7 +53,7 @@ function CurrentPhrase() {
 
 /**
  * The search box of the header: a GET form to `/szukaj`. `phrase` is the phrase of `/szukaj` in the server HTML (the
- * `@search` slot of the root layout); elsewhere the HTML is the same for everybody (product pages are ISR) and the field
+ * `@search` slot of the root layout); elsewhere the HTML is the same for everybody (Varnish shares it) and the field
  * is empty. After that the browser keeps the field in step with the address. The form and the field are outside
  * `Suspense`, which only holds the part that reads the address.
  *

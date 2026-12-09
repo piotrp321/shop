@@ -25,9 +25,7 @@ vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal
 
 import { loadMenuCategories } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { listingCachePath } from "@/catalog/listing-cache";
 import CategoryPage, { generateMetadata as categoryMetadata } from "./c/[...path]/page";
-import CachedCategoryPage, { generateMetadata as cachedCategoryMetadata } from "./listing-cache/[query]/c/[...path]/page";
 import RootLayout from "./layout";
 import Home, { generateMetadata } from "./page";
 import SearchPage, { generateMetadata as searchMetadata } from "./szukaj/page";
@@ -84,14 +82,6 @@ describe("catalogue page requests", () => {
   it("makes one request per endpoint for a category page too", async () => {
     const request = categoryProps(["bieganie", "buty"], { page: "2" });
     await Promise.all([loadMenuCategories(), categoryMetadata(request as never), CategoryPage(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
-  });
-
-  // The check of the path against the tree reads the same tree as the layout and the page.
-  it("makes one request per endpoint for a category page rendered for the HTML cache", async () => {
-    const [query] = listingCachePath("/c/bieganie/buty", new URLSearchParams("page=2"))!.split("/").slice(2);
-    const request = { params: Promise.resolve({ query, path: ["bieganie", "buty"] }), searchParams: Promise.resolve({}) } as unknown as Parameters<typeof CachedCategoryPage>[0];
-    await Promise.all([loadMenuCategories(), cachedCategoryMetadata(request), CachedCategoryPage(request)]);
     expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
   });
 

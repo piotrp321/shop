@@ -1,12 +1,11 @@
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import { categoryHref } from "./catalog-href";
-import { CATALOG_TAG } from "./isr-tags";
 import type { SearchParams } from "./listing-query";
 
 /**
  * The current slug path of a category address it no longer has (`GET /api/v1/categories/redirect`) through Varnish
- * (`API_CATALOG_URL`) with the `catalog` tag, like the tree: a change of the tree purges and revalidates it. `null`
+ * (`API_CATALOG_URL`) like the tree. `null`
  * is the 404 of the API (the address leads to no category) and its 400 (not a category path at all; the store does not
  * repeat the check of the slug format). Any other failure throws, like a failed read of the tree.
  */
@@ -15,7 +14,7 @@ export async function loadCategoryRedirect(path: string): Promise<string | null>
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  const { data, response } = await createApiClient({ baseUrl, tags: [CATALOG_TAG], timeoutMs: CATALOG_READ_TIMEOUT_MS }).GET("/api/v1/categories/redirect", { params: { query: { path } } });
+  const { data, response } = await createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS }).GET("/api/v1/categories/redirect", { params: { query: { path } } });
   if (data === undefined) {
     if (response.status === 404 || response.status === 400) {
       return null;

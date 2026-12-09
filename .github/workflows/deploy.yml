@@ -116,6 +116,7 @@ jobs:
           push: true
           provenance: false
           build-args: |
+            NEXT_DEPLOYMENT_ID=${{ github.sha }}
             SENTRY_UPLOAD=${{ steps.sentry.outputs.upload }}
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT_STORE }}

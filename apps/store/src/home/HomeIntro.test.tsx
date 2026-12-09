@@ -21,17 +21,14 @@ describe("HomeIntro: the hero", () => {
     expect(screen.getByRole("link", { name: "Zobacz Turystykę" }).getAttribute("href")).toBe("/c/turystyka");
   });
 
-  it("has no link when the department is not in the tree, and none when the tree could not be read", () => {
+  it("has no link when the department is not in the tree", () => {
     render(<HomeIntro categories={TREE} />);
-    expect(screen.queryByRole("link", { name: "Zobacz Turystykę" })).toBeNull();
-    cleanup();
-    render(<HomeIntro categories={null} />);
     expect(screen.queryByRole("link", { name: "Zobacz Turystykę" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Sprzęt na każdy szlak" })).toBeTruthy();
   });
 
   it("is a picture: the phone crop up to 767 px in three widths (the widest 828), the wide crop in two as the image", () => {
-    const { container } = render(<HomeIntro categories={null} />);
+    const { container } = render(<HomeIntro categories={[]} />);
     const picture = container.querySelector("picture")!;
     const source = picture.querySelector("source")!;
     expect(source.getAttribute("media")).toBe("(max-width: 767px)");
@@ -65,10 +62,7 @@ describe("HomeIntro: the department tiles", () => {
     expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/c/bieganie", "/c/turystyka", "/c/kemping"]);
   });
 
-  it("has no tiles when the tree could not be read or is empty", () => {
-    render(<HomeIntro categories={null} />);
-    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
-    cleanup();
+  it("has no tiles when the tree is empty", () => {
     render(<HomeIntro categories={[]} />);
     expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
   });

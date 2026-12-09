@@ -65,7 +65,7 @@ describe("isMenuTree", () => {
 });
 
 describe("loadMenuTree", () => {
-  it("reads the tree through API_CATALOG_URL into the data cache with the catalog tag and an hour's limit, and trims it to the menu", async () => {
+  it("reads the tree through API_CATALOG_URL without the Next.js data cache, and trims it to the menu", async () => {
     const fetchMock = vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
       void input;
       void init;
@@ -75,8 +75,7 @@ describe("loadMenuTree", () => {
     expect(await loadMenuTree()).toEqual(menuTree(DEEP));
     const [input, init] = fetchMock.mock.calls[0];
     expect(input instanceof Request ? input.url : String(input)).toBe("http://catalog.test/api/v1/categories");
-    // The time limit heals a missed revalidation and a cached 200 with a body that is not a tree.
-    expect(init).toMatchObject({ next: { tags: ["catalog"], revalidate: 3600 } });
+    expect(init).toBeUndefined();
     expect(input instanceof Request ? input.cache : init?.cache).toBe("default");
   });
 
