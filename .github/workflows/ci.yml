@@ -79,6 +79,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Scope script tests
+        run: sh .github/scripts/test_scope.sh
+
       # A pull request against its base, a push to main by the commits it adds (`before` is all zeros or unknown when
       # there is no earlier commit to compare with: scope.sh then answers full and yes). A manual run is the full scope
       # with the `k8s` part. A pull request into main from a branch promote/* is the full scope with the `k8s` part

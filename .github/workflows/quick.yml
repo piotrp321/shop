@@ -53,6 +53,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Scope script tests
+        if: ${{ !github.event.pull_request.draft }}
+        run: sh .github/scripts/test_scope.sh
+
       # parts: what has work (scope.sh --quick), plus `contract` when an app is touched (the OpenAPI files and the generated
       # clients tie the three apps together). images: the CI images those parts need.
       - name: Plan
