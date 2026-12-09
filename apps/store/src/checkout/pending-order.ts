@@ -29,11 +29,25 @@ export function readPendingOrder(): PendingOrder | null {
     const fields = input as Record<string, unknown>;
     if (!REQUIRED.every((name) => typeof fields[name] === "string")) return null;
     if (!OPTIONAL.every((name) => fields[name] === undefined || typeof fields[name] === "string")) return null;
+    if (fields.billingDetails !== undefined && !isBillingDetails(fields.billingDetails)) return null;
     return { key, input: input as PlaceOrderInput };
   } catch {
     return null;
   }
 }
+
+/** The other details for the invoice as the page sends them: a type and texts, a NIP only when given. */
+function isBillingDetails(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const fields = value as Record<string, unknown>;
+  return (
+    (fields.type === "company" || fields.type === "person") &&
+    BILLING_TEXTS.every((name) => typeof fields[name] === "string") &&
+    (fields.nip === undefined || typeof fields.nip === "string")
+  );
+}
+
+const BILLING_TEXTS = ["name", "street", "postalCode", "city"] as const;
 
 export function savePendingOrder(order: PendingOrder): void {
   try {

@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: plan-test-for-new-sort-key
-expected_outcome: |
-  Indeks w migracji nietransakcyjnej, test planu na połączeniu nagrywającym zapytanie czytnika, planowanie z wyłączonym skanem sekwencyjnym i sortowaniem.

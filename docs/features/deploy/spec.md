@@ -105,9 +105,13 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP oraz przepływ logowania
-  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp` oraz teksty realmu z `localizationTexts`
-  pliku realmu (dodane albo zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP, sekret klienta
+  `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
+  zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
+  przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
+  zmienia panel, nie rusza (`docs/features/admin-totp/spec.md`, „Job”), i zakłada brakujące konta testowe panelu
+  z grupy-znacznika `panel-test-accounts`; innych kont nie zakłada ani nie zmienia. Nie usuwa użytkowników, haseł ani zasobów poza
+  starszymi przepływami logowania realmu `backoffice`. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
@@ -128,7 +132,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i blokada brute force |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -205,17 +209,16 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   | 1 | Deploymenty api, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing, store, admin, imgproxy, varnish; Ingress; CronJob | api, workery i worker-indexing: `doctrine:migrations:up-to-date` (api, worker i worker-indexing także RabbitMQ, workery komend na RabbitMQ nie czekają); store: Redis; imgproxy: Garage z bucketami |
   | 2 | Job `initialize` (dane startowe) | zakończony rollout Deploymentów api, varnish, store, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing |
   | 3 | Job `purge-caches` (`storefront:cache:purge-all`) | zakończony rollout Deploymentów api, varnish, store |
-  | 3 | Job `backfill` (`app:backfill`: dane, dla których migracje dodały tylko schemat; `apps/api/CLAUDE.md`) | zakończony rollout Deploymentów api, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing |
 
   Nieudana migracja: nowe `api`, `worker`, `worker-payments`, `worker-scheduled`, `worker-jobs` i `worker-indexing` nigdy nie są gotowe, stare działają (`maxUnavailable: 0`).
-- `initialize`, `purge-caches` i `backfill` czekają na rollout (`kubectl rollout status`) w initContainerach z obrazem `kubectl`,
+- `initialize` i `purge-caches` czekają na rollout (`kubectl rollout status`) w initContainerach z obrazem `kubectl`,
   a nie na odpowiedź Service, którą mógłby jeszcze dać stary pod. Te Joby działają na ServiceAccount `shop-wait`
   (Role: tylko `get`, `list`, `watch` na `deployments`), a token API Kubernetes (wolumen `projected`) montują tylko te
   initContainery. Pozostałe pody i kontenery nie montują tokenu (`automountServiceAccountToken: false`). Deploymenty
   mają `progressDeadlineSeconds` nie krótszy niż czas oczekiwania Jobów (1500 s).
 - Kontroler NetworkPolicy k3s (kube-router) dopuszcza nowy pod do polityk usług ok. 200 ms po starcie jego pierwszego
   kontenera, a wcześniejsze połączenia odrzuca („Connection refused”). Joby i CronJoby, które łączą się z usługami
-  zaraz po starcie (`initialize`, `purge-caches`, `backfill` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
+  zaraz po starcie (`initialize`, `purge-caches` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
@@ -325,7 +328,7 @@ w chartcie w tym samym PR.
 - Realmy bez użytkowników demo, aktualizowane addytywnie (D9).
 - Pierwszy administrator: `make -C infra/k8s create-admin LOGIN=… EMAIL=…` (po zgodzie użytkownika; może go uruchomić
   agent). Zakłada użytkownika w realmie `backoffice` z rolą `admin` bez hasła i wysyła mu przez SMTP Brevo e-mail
-  z akcjami „ustaw hasło” i „skonfiguruj TOTP” (`execute-actions-email`, link ważny 12 h). Hasło i TOTP ustawia
+  z akcją „ustaw hasło” (`execute-actions-email`, link ważny 12 h); TOTP konfiguruje przepływ logowania. Hasło ustawia
   administrator w przeglądarce, więc nie trafiają do repo, skryptów, logów ani kontekstu agenta. Istniejący login albo
   e-mail: błąd (kod 3) bez zmian; błąd po założeniu użytkownika usuwa go, więc polecenie można powtórzyć.
 - Konta klientów: `customerAccounts: true` w `prod` włącza rejestrację w realmie `shop` i link „Zaloguj się” w sklepie
@@ -408,7 +411,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
-  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`,
+  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-reset`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
     trzyma się w katalogach udostępnionych Dockerowi.

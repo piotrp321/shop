@@ -1,7 +1,7 @@
 """The logs that leave the cluster (docs/features/deploy-ops/spec.md, O7): the stages of the application monitoring run in a real
 Alloy (scripts/masking.sh) on a corpus of the logs of every source with secrets and personal data planted in it, and the output of
-loki.echo is read here. The stages are the ones of the manifest (extraLogProcessingStages): the same for the logs of the pods and for
-the cluster events. The sources that cannot be masked are not collected at all (extraDiscoveryRules)."""
+loki.echo is read here. The stages are the ones of the manifest (destinations.grafana-logs.logProcessingStages): the same for the logs
+of the pods and for the cluster events, which both go through that destination. The sources that cannot be masked are not collected at all (extraDiscoveryRules)."""
 
 import json
 import re
@@ -131,30 +131,48 @@ def corpus_lines(source):
     return (CORPUS / f"{source}.log").read_text().splitlines()
 
 
-class Stages(unittest.TestCase):
-    def test_the_pods_and_the_events_get_the_same_non_empty_stages_from_one_block_of_the_manifest(self):
-        pods = values()["podLogsViaKubernetesApi"].get("extraLogProcessingStages")
-        events = values()["clusterEvents"].get("extraLogProcessingStages")
-        self.assertTrue(pods, "podLogsViaKubernetesApi has no extraLogProcessingStages: the logs of the pods are not masked")
-        self.assertEqual(pods, events, "the logs of the pods and the events do not get the same stages")
-        text = (REPO / "infra/k8s/argocd/apps/monitoring.yaml").read_text()
-        self.assertEqual(1, len(re.findall(r"^\s*extraLogProcessingStages: &\w+ \|", text, re.M)), "the stages are not written once")
-        self.assertEqual(1, len(re.findall(r"^\s*extraLogProcessingStages: \*\w+\s*$", text, re.M)), "the events do not use the same block")
+def destination_stages():
+    return values()["destinations"]["grafana-logs"].get("logProcessingStages") or ""
 
-    def test_the_rendered_configuration_has_the_stages_in_the_pods_and_in_the_events(self):
+
+def stage_lines(text):
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def processes(config):
+    """The loki.process components of the rendered configuration as (name, body)."""
+    return re.findall(r'loki\.process "(\w+)" \{(.*?)\} // loki\.process "\1"', config, re.S)
+
+
+def has_stages(body, wanted):
+    have = stage_lines(body)
+    return any(have[i : i + len(wanted)] == wanted for i in range(len(have)))
+
+
+class Stages(unittest.TestCase):
+    def test_the_stages_are_written_once_on_the_destination_every_log_goes_through(self):
+        self.assertTrue(destination_stages(), "the destination grafana-logs has no logProcessingStages: the logs are not masked")
+        self.assertEqual(
+            ["grafana-logs"],
+            [name for name, destination in values()["destinations"].items() if destination.get("logProcessingStages")],
+            "the stages are on another destination too",
+        )
+        for feature in ("podLogsViaKubernetesApi", "clusterEvents"):
+            self.assertNotIn("extraLogProcessingStages", values()[feature], f"{feature} has its own stages: the destination masks it")
+        text = (REPO / "infra/k8s/argocd/apps/monitoring.yaml").read_text()
+        self.assertEqual(0, len(re.findall(r"extraLogProcessingStages", text)), "a block of stages is still written for a feature")
+        self.assertEqual(1, len(re.findall(r"^\s*logProcessingStages: \|", text, re.M)), "the stages are not written once")
+
+    def test_the_rendered_configuration_has_the_stages_once_in_the_process_of_the_destination(self):
         config = (RENDER / "monitoring-config.alloy").read_text()
-        stages = values()["podLogsViaKubernetesApi"].get("extraLogProcessingStages") or ""
-        self.assertTrue(stages)
-        wanted = [line.strip() for line in stages.splitlines() if line.strip()]
-        for component in ('loki.process "pod_logs"', 'loki.process "cluster_events"'):
-            block = config.split(component + " {", 1)[1].split("\n  } // " + component, 1)[0]
-            have = [line.strip() for line in block.splitlines() if line.strip()]
-            start = have.index(wanted[0]) if wanted[0] in have else -1
-            self.assertGreaterEqual(start, 0, f"the stages are not in {component} of the rendered configuration")
-            self.assertEqual(wanted, have[start : start + len(wanted)], f"the stages in {component} are not the ones of the manifest")
+        wanted = stage_lines(destination_stages())
+        self.assertTrue(wanted)
+        holders = [name for name, body in processes(config) if has_stages(body, wanted)]
+        self.assertEqual(1, len(holders), f"the stages are in the processes {holders} of the rendered configuration, not in one")
+        self.assertNotIn(holders[0], ("pod_logs", "cluster_events"), "the stages sit in a feature, not in the destination")
 
     def test_every_stage_is_an_alloy_process_stage_and_the_masking_is_the_replacement(self):
-        stages = values()["podLogsViaKubernetesApi"].get("extraLogProcessingStages") or ""
+        stages = destination_stages()
         self.assertTrue(stages)
         self.assertIn("[REDACTED]", stages)
         self.assertIn("stage.drop", stages)

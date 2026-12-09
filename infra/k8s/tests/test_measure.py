@@ -82,7 +82,7 @@ class ShopSettings(unittest.TestCase):
 
     def test_a_setting_of_the_stage_itself_or_a_value_that_could_break_the_manifest_is_refused(self):
         for env in (
-            "ADMIN_REFRESH_TOKEN=abc",  # the token comes from the environment only
+            "PANEL_TOKEN=/tmp/token.json", "STAFF_PASSWORD=x",  # the panel session comes from the login of the Job only
             "STORE_URL=http://elsewhere", "CHECKOUT_URL=http://x", "API_URL=http://x", "KEYCLOAK_URL=http://x", "STORE_ORIGIN=https://x",
             "SHOP_PROFILE=soak", "SHOP_RESULT=/tmp/x", "HOME=/", "K6_PROMETHEUS_RW_SERVER_URL=http://x", "K6_NO_THRESHOLDS=true",
             # the seed and the pool of the stage: LOAD_SEED from the environment, the file the Job reads itself
@@ -127,7 +127,7 @@ class ShopSettings(unittest.TestCase):
             stub = tmp / "bin/docker"
             stub.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit 1\n')
             stub.chmod(0o755)
-            environment = {k: v for k, v in os.environ.items() if k != "ADMIN_REFRESH_TOKEN"}
+            environment = dict(os.environ)
             environment.update(PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", KUBE_DIR=str(tmp / "kube"), MEASURE_OUT=str(tmp / "out"),
                                MEASURE_STAGES="shop", **extra)
             result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True)
@@ -137,14 +137,11 @@ class ShopSettings(unittest.TestCase):
             return result.stderr
 
     def test_a_refused_shop_run_creates_nothing_in_the_cluster(self):
-        self.assertIn("set ADMIN_REFRESH_TOKEN", self.refused())
-        self.assertIn("set ADMIN_REFRESH_TOKEN", self.refused(MEASURE_SHOP_ENV="SHOP_SCENARIOS=browse,writes"))
-        self.assertIn("is not a token", self.refused(ADMIN_REFRESH_TOKEN='abc"\n  evil: x'))
-        self.assertIn("unknown MEASURE_SHOP_PROFILE", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="stress"))
-        self.assertIn("ADMIN_REFRESH_TOKEN is set by the stage", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_ENV="ADMIN_REFRESH_TOKEN=x"))
+        self.assertIn("unknown MEASURE_SHOP_PROFILE", self.refused(MEASURE_SHOP_PROFILE="stress"))
+        self.assertIn("PANEL_TOKEN is set by the stage", self.refused(MEASURE_SHOP_ENV="PANEL_TOKEN=/tmp/token.json"))
         # The Job would be killed before k6 ends (7200 s of soak, its setup and the copy of the result): refused, not started.
-        self.assertIn("MEASURE_TIMEOUT of at least 9000", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="soak", MEASURE_SHOP_ENV="CAPACITY_SCALE=0.8"))
-        self.assertIn("MEASURE_TIMEOUT of at least 2400", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_TIMEOUT="2399"))
+        self.assertIn("MEASURE_TIMEOUT of at least 9000", self.refused(MEASURE_SHOP_PROFILE="soak", MEASURE_SHOP_ENV="CAPACITY_SCALE=0.8"))
+        self.assertIn("MEASURE_TIMEOUT of at least 2400", self.refused(MEASURE_TIMEOUT="2399"))
 
 
 class Outcome(unittest.TestCase):
@@ -266,6 +263,11 @@ case "$*" in
   *" get job perf-measure"*)
     if [ -e "$STUB_DIR/fetched" ] || [ -n "${STUB_NO_EXEC:-}" ]; then echo 1/; else echo /; fi ;;
   *" get deployment store "*) printf '%s' "${STUB_ORIGIN-https://shop.example.test}" ;;
+  *" get deployment api "*)
+    case "$*" in
+      *KEYCLOAK_PUBLIC_URL*) printf '%s' "${STUB_KEYCLOAK-https://auth.example.test}" ;;
+      *ADMIN_URL*) printf '%s' "${STUB_ADMIN-https://admin.example.test}" ;;
+    esac ;;
   *" get cronjob queue-check"*)
     case "${STUB_NO_QUEUE_CHECK:-}/$*" in 1/* | late/*" -o jsonpath="*) exit 1 ;; esac
     case "$*" in
@@ -385,14 +387,12 @@ class Results(unittest.TestCase):
             run = subprocess.run(["sh", "-c", f". {LIB}\nneed_file single single.jsonl; cat single.jsonl 2>/dev/null"], cwd=pod, capture_output=True, text=True)
             self.assertEqual("##FAILED single no single.jsonl\n", run.stdout + run.stderr)
 
-    TOKEN = "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl-_x"
-
     def shop(self, full, **extra):
-        settings = {"MEASURE_STAGES": "shop", "ADMIN_REFRESH_TOKEN": self.TOKEN, "MEASURE_SHOP_PROFILE": "capacity", "MEASURE_DEMO_PROFILE": "server",
+        settings = {"MEASURE_STAGES": "shop", "MEASURE_SHOP_PROFILE": "capacity", "MEASURE_DEMO_PROFILE": "server",
                     "MEASURE_SHOP_ENV": "CAPACITY_SCALES=0.5,1 DISCOVER_PRODUCTS=600", **extra}
         return self.measure(full, "", **settings)
 
-    def test_the_stage_shop_runs_shop_js_with_the_token_only_in_a_secret(self):
+    def test_the_stage_shop_runs_shop_js_with_the_session_of_its_own_login(self):
         full = "##BEGIN shop\nverdict: ok\n##K6 shop exit=0\n##JSONL shop\n{\"profile\": \"capacity\"}\n##END shop\n##DONE\n"
         result, out = self.shop(full)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -400,19 +400,20 @@ class Results(unittest.TestCase):
         self.assertEqual(full, (out / "measure-shop.log").read_text())
         self.assertIn("it WRITES", result.stdout)
         applied = (out.parent / "applied.yaml").read_text()
-        secret, rest = applied.split("---\n", 1)
-        self.assertIn("kind: Secret", secret)
-        self.assertIn(self.TOKEN, secret)
-        self.assertNotIn(self.TOKEN, rest)
-        # Never a command line, the output or a file of the results.
-        self.assertNotIn(self.TOKEN, (out.parent / "docker.log").read_text())
-        self.assertNotIn(self.TOKEN, result.stdout + result.stderr)
-        for path in out.iterdir():
-            self.assertNotIn(self.TOKEN, path.read_text(errors="replace"), path.name)
-        job = rest[rest.index("kind: Job"):]
+        self.assertNotIn("kind: Secret", applied)  # the password stays in shop-secrets, the session in the pod
+        config = next(part for part in applied.split("---\n") if "kind: ConfigMap" in part and "-shop\n" in part)
+        self.assertIn("  kc_login.py: |\n    ", config)
+        job = applied[applied.index("kind: Job"):]
+        # An initContainer logs the test account in with the password of the Secret of the chart and leaves the session to k6.
+        login = job[job.index("        - name: login\n"):job.index("      containers:")]
+        for line in ("python3 -I /m/kc_login.py staff --json --account test-admin --keycloak", "--keycloak-via http://keycloak:8080 > /token/token.json",
+                     "- https://auth.example.test\n", "- https://admin.example.test\n",
+                     "{name: STAFF_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secrets, key: PANEL_TEST_PASSWORD}}}", "{name: token, mountPath: /token}"):
+            self.assertIn(line, login)
+        self.assertIn("- name: token\n          emptyDir: {medium: Memory, sizeLimit: 1Mi}", job)
         for line in ('{name: STORE_ORIGIN, value: "https://shop.example.test"}', '{name: SHOP_PROFILE, value: "capacity"}',
                      '{name: CAPACITY_SCALES, value: "0.5,1"}', '{name: DISCOVER_PRODUCTS, value: "600"}', '{name: API_URL, value: "http://api"}',
-                     "secretKeyRef: {name: perf-measure-", "monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"):
+                     "{name: PANEL_TOKEN, value: /token/token.json}", "monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"):
             self.assertIn(line, job)
         self.assertIn('{name: LOAD_SEED, value: "1"}', job)
         self.assertNotIn("name: POOL_FILE", job)  # pool.js must not read the file it writes
@@ -421,16 +422,24 @@ class Results(unittest.TestCase):
         self.assertIn("k6 run --quiet pool.js > /tmp/k6.out 2>&1 &&\n  POOL_FILE=/out/pool.json k6 run --quiet --out experimental-prometheus-rw --tag testid=perf-measure-", script)
         self.assertIn("k6_outcome shop $rc /out/shop.json", script)
         self.assertEqual(0, subprocess.run(["sh", "-n", str(out / "measure-shop-job.sh")]).returncode)
-        deleted = [line for line in (out.parent / "docker.log").read_text().splitlines() if " delete " in line]
-        self.assertTrue(any(" delete secret perf-measure-" in line and "-shop-token" in line for line in deleted), deleted)
 
-    def test_a_run_without_the_writes_has_no_token_and_no_secret(self):
+    def test_the_addresses_of_the_login_come_plain_from_the_deployment_api_or_nothing_starts(self):
+        for name, value in (("STUB_KEYCLOAK", ""), ("STUB_ADMIN", "ftp://x"), ("STUB_KEYCLOAK", 'https://x" evil'), ("STUB_ADMIN", "https://x\n  evil: y")):
+            with self.subTest(name=name, value=value):
+                result, out = self.shop("##DONE\n", **{name: value})
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                self.assertIn("no plain KEYCLOAK_PUBLIC_URL and ADMIN_URL", result.stderr)
+                self.assertFalse((out.parent / "applied.yaml").exists())
+
+    def test_a_run_without_the_writes_has_no_login(self):
         full = "##BEGIN shop\n##K6 shop exit=99\n##JSONL shop\n{}\n##END shop\n##DONE\n"
-        result, out = self.shop(full, ADMIN_REFRESH_TOKEN="", MEASURE_SHOP_ENV="SHOP_SCENARIOS=browse,api_listing")
+        result, out = self.shop(full, MEASURE_SHOP_ENV="SHOP_SCENARIOS=browse,api_listing")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)  # a threshold crossed (99) is a result
         applied = (out.parent / "applied.yaml").read_text()
-        self.assertNotIn("kind: Secret", applied)
-        self.assertNotIn("{name: ADMIN_REFRESH_TOKEN", applied)
+        job = applied[applied.index("kind: Job"):]
+        self.assertNotIn("- name: login", job)
+        self.assertNotIn("PANEL_TOKEN", job)
+        self.assertNotIn(" get deployment api ", (out.parent / "docker.log").read_text())
 
     def test_a_failed_k6_or_no_store_address_fails_the_stage(self):
         result, _ = self.shop("##BEGIN shop\n##FAILED k6-shop exit=107\n##JSONL shop\n##END shop\n##DONE\n")
@@ -661,7 +670,7 @@ class NetworkReady(unittest.TestCase):
                 self.check(job, ["store:3000", "varnish:80"])
 
     def test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak_and_w13_for_postgres(self):
-        jobs = self.jobs(MEASURE_STAGES="shop", ADMIN_REFRESH_TOKEN=Results.TOKEN, MEASURE_DEMO_PROFILE="server")
+        jobs = self.jobs(MEASURE_STAGES="shop", MEASURE_DEMO_PROFILE="server")
         shop = jobs[next(name for name in jobs if name.endswith("-shop"))]
         self.check(shop, ["store:3000", "store-checkout:3000", "api:80", "keycloak:8080"])
         # The routes of the checkout go to store-checkout, as the ingress sends them (load/lib/config.js, CHECKOUT_PATHS).

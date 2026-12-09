@@ -280,6 +280,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Login of the staff
+         * @description Whether TOTP is required of the staff. Administrators only.
+         */
+        get: operations["getLoginSettings"];
+        /**
+         * Change the login of the staff
+         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.
+         */
+        put: operations["updateLoginSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff accounts
+         * @description The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.
+         */
+        get: operations["listStaffAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A staff account
+         * @description Administrators only.
+         */
+        get: operations["getStaffAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/totp-exemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Exempt a staff account from TOTP
+         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.
+         */
+        put: operations["grantTotpExemption"];
+        post?: never;
+        /**
+         * End the exemption of a staff account from TOTP
+         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.
+         */
+        delete: operations["revokeTotpExemption"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/totp-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset the TOTP of a staff account
+         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.
+         */
+        post: operations["resetTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/me": {
         parameters: {
             query?: never;
@@ -536,6 +644,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/shop-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The business settings of the shop
+         * @description Administrators only.
+         */
+        get: operations["getShopSettings"];
+        /**
+         * Change the business settings of the shop
+         * @description Sends every setting as it should be, based on the `version` seen. Administrators only. The next invoice copies the seller as saved, without a deployment; documents already issued keep their copy.
+         */
+        put: operations["reviseShopSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/delivery-methods": {
         parameters: {
             query?: never;
@@ -748,6 +880,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices and corrections
+         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.
+         */
+        get: operations["listBackofficeInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The card of a document
+         * @description The copy of a document as issued (seller, buyer, lines, sums by rate), what it corrects, its state in KSeF, the documents of its order and the actions its state allows. Administrators and support only.
+         */
+        get: operations["getBackofficeInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The PDF of a document
+         * @description The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Administrators and support only.
+         */
+        get: operations["getBackofficeInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The XML FA(3) of a document
+         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-1-12-2026.xml). Administrators and support only.
+         */
+        get: operations["getBackofficeInvoiceXml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/upo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The UPO of a document accepted in KSeF
+         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Administrators and support only.
+         */
+        get: operations["getBackofficeInvoiceUpo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a document to its buyer again
+         * @description Sends the email of the document with its PDF to the address of its buyer again, at once. Limited per document, whoever sends it. A document whose personal data the retention removed has no address: a 422. Administrators and support only.
+         */
+        post: operations["resendBackofficeInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/ksef-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a rejected document to KSeF again
+         * @description Queues a document that KSeF rejected for KSeF again (state `queued`); a document in another state is a 409. Administrators and support only.
+         */
+        post: operations["retryBackofficeInvoiceKsef"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices/{invoiceId}/buyer-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct the buyer of the current invoice of an order
+         * @description Corrects the buyer of the invoice by the rules of the documents of an order (docs/features/invoicing/spec.md): the same NIP (or a person) gives a correction of the data, another NIP a correction to zero and a new invoice. Only the current invoice of its order, at the `version` the staff member saw. Administrators and support only.
+         */
+        post: operations["correctBackofficeInvoiceBuyer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices of an order
+         * @description The invoices and corrections of an order, oldest first; an order without documents and an unknown one give an empty list. Administrators and support only.
+         */
+        get: operations["listBackofficeOrderInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{orderId}/notes": {
         parameters: {
             query?: never;
@@ -859,7 +1171,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back (`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -922,6 +1234,26 @@ export interface paths {
          * @description Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot zamówienia <number>" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
          */
         post: operations["restockOrderReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/return-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quote the refund of a return
+         * @description The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register returns (administrators and support).
+         */
+        post: operations["quoteOrderReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1247,7 +1579,7 @@ export interface components {
         };
         BackofficeOrderListRefund: {
             /**
-             * @description The gross total of the order, in grosze, in its currency.
+             * @description The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
              * @example 39998
              */
             amount: number;
@@ -1302,6 +1634,8 @@ export interface components {
              */
             phone: string;
             shippingAddress: components["schemas"]["BackofficeOrderAddress"];
+            /** @description Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data). */
+            billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | null;
             lines: components["schemas"]["BackofficeOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["BackofficeOrderDiscount"] | null;
@@ -1374,6 +1708,28 @@ export interface components {
             /** @enum {string} */
             country: "PL";
         };
+        BackofficeOrderBillingDetails: {
+            /** @enum {string} */
+            type: "company" | "person";
+            /**
+             * @description The name of the company or the full name of the person.
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string;
+            /**
+             * @description The 10 digits of the NIP of a company; null for a person.
+             * @example 5260250274
+             */
+            nip: string | null;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @enum {string} */
+            country: "PL";
+        };
         BackofficeOrderLine: {
             /** Format: uuid */
             variantId: string;
@@ -1410,6 +1766,8 @@ export interface components {
             promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
             /** @description The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock. */
             restockedQuantity: number | null;
+            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            returnedQuantity: number | null;
         };
         /** @description The copy of a promotion in a line of an order. */
         BackofficeOrderLinePromotion: {
@@ -1546,10 +1904,20 @@ export interface components {
             /** @example anna */
             staffUsername: string;
         };
+        /** @description The refund a return of the given pieces would make, counted as the return counts it. */
+        ReturnQuote: {
+            /**
+             * @description The refund in grosze; the cost of the delivery is in it only when every piece comes back.
+             * @example 12300
+             */
+            amount: number;
+            /** @example PLN */
+            currency: string;
+        };
         /** @description The money the order owes the customer back; made by hand outside the system, then marked made. */
         BackofficeOrderRefund: {
             /**
-             * @description The gross total of the order, in grosze.
+             * @description The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
              * @example 39998
              */
             amount: number;
@@ -1752,6 +2120,223 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /**
+         * @description `invoice` (a VAT invoice) or `correction`.
+         * @enum {string}
+         */
+        BackofficeInvoiceKind: "invoice" | "correction";
+        /**
+         * @description What a correction corrects: `return` (returned pieces), `buyer` (the data of the buyer), `zero` (the whole invoice to zero, before a new invoice for another NIP); null for an invoice.
+         * @enum {string|null}
+         */
+        BackofficeInvoiceCorrectionKind: "return" | "buyer" | "zero" | null;
+        /**
+         * @description The state of the document in KSeF: `off` (not sent), `queued`, `waiting` (KSeF unavailable, retried), `pending` (sent, no answer yet), `accepted`, `rejected`.
+         * @enum {string}
+         */
+        BackofficeKsefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected";
+        /** @description A page of the invoice list. */
+        BackofficeInvoiceList: {
+            items: components["schemas"]["BackofficeInvoiceListItem"][];
+            /** @description Opaque cursor of the next page (send it as `after` with the same filters and sort), null on the last page. */
+            nextCursor: string | null;
+            /** @description How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
+            total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        /** @description A document in the list. Amounts in grosze. */
+        BackofficeInvoiceListItem: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/1/12/2026 */
+            number: string;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             * @example 2026-12-02T09:00:00+00:00
+             */
+            issuedAt: string;
+            /**
+             * @description The gross of the document; negative for a correction of a return or to zero.
+             * @example 12300
+             */
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * @description Empty when the retention removed the personal data of the buyer.
+             * @example Anna Nowak
+             */
+            buyerName: string;
+            /**
+             * @description The NIP of a company buyer; null for a person.
+             * @example 5260250274
+             */
+            buyerNip: string | null;
+            personalDataRemoved: boolean;
+            ksefStatus: components["schemas"]["BackofficeKsefStatus"];
+        };
+        /** @description The seller as the document shows it. */
+        BackofficeInvoiceSeller: {
+            name: string;
+            /** @example 1234563218 */
+            nip: string;
+            street: string;
+            /** @example 00-001 */
+            postalCode: string;
+            city: string;
+            /** @example PL */
+            country: string;
+        };
+        /** @description The buyer as the document shows it. */
+        BackofficeInvoiceBuyer: {
+            /**
+             * @description `company`, `person`, or `removed` (the retention removed the personal data; the other fields are empty).
+             * @enum {string}
+             */
+            type: "company" | "person" | "removed";
+            name: string;
+            /** @description The NIP of a company; null otherwise. */
+            nip: string | null;
+            street: string;
+            /** @example 00-001 */
+            postalCode: string;
+            city: string;
+            /** @example PL */
+            country: string;
+        };
+        /** @description A document of an order. Amounts in grosze. */
+        BackofficeInvoiceDocument: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/1/12/2026 */
+            number: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            issuedAt: string;
+            totalGross: number;
+            /** @enum {string} */
+            currency: "PLN";
+            ksefStatus: components["schemas"]["BackofficeKsefStatus"];
+            /**
+             * Format: uuid
+             * @description The invoice a correction corrects; null for an invoice.
+             */
+            correctedInvoiceId: string | null;
+        };
+        /** @description The documents of an order, oldest first. */
+        BackofficeOrderInvoices: {
+            items: components["schemas"]["BackofficeInvoiceDocument"][];
+        };
+        /** @description The address the email of the document went to. */
+        BackofficeInvoiceEmail: {
+            /** @example anna.nowak@example.com */
+            email: string;
+        };
+        /** @description The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points. */
+        BackofficeInvoice: {
+            /** Format: uuid */
+            invoiceId: string;
+            kind: components["schemas"]["BackofficeInvoiceKind"];
+            correctionKind: components["schemas"]["BackofficeInvoiceCorrectionKind"];
+            /** @example FV/1/12/2026 */
+            number: string;
+            /**
+             * @description Send it as `version` of the correction of the buyer.
+             * @example 1
+             */
+            version: number;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            issuedAt: string;
+            /**
+             * Format: date
+             * @description The day of the sale (Europe/Warsaw).
+             * @example 2026-12-02
+             */
+            saleDate: string;
+            /**
+             * Format: date-time
+             * @description When the order was paid (RFC 3339, UTC); null for a document without the payment.
+             */
+            paidAt: string | null;
+            seller: components["schemas"]["BackofficeInvoiceSeller"];
+            buyer: components["schemas"]["BackofficeInvoiceBuyer"];
+            /** @description Where the document is sent; null when the retention removed it. */
+            buyerEmail: string | null;
+            personalDataRemoved: boolean;
+            lines: {
+                name: string;
+                quantity: number;
+                unitGross: number;
+                /** @example 2300 */
+                rateBp: number;
+                discount: number;
+                gross: number;
+            }[];
+            /** @description The sums by VAT rate. */
+            rates: {
+                rateBp: number;
+                gross: number;
+                net: number;
+                vat: number;
+            }[];
+            totalGross: number;
+            totalNet: number;
+            totalVat: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /** @description The invoice a correction corrects; null for an invoice. */
+            corrected: {
+                /** Format: uuid */
+                invoiceId: string;
+                number: string;
+            } | null;
+            /** @description The reason a correction gives; null for an invoice. */
+            correctionReason: string | null;
+            ksef: {
+                status: components["schemas"]["BackofficeKsefStatus"];
+                /** @description The reference number of the sending; null before it. */
+                reference: string | null;
+                /** @description The KSeF number of an accepted document. */
+                number: string | null;
+                /** Format: date-time */
+                acceptedAt: string | null;
+                /** @description Why KSeF rejected the document; null otherwise. */
+                error: {
+                    code: number;
+                    description: string;
+                } | null;
+            };
+            /** @description The documents of the order, this one among them, oldest first. */
+            related: components["schemas"]["BackofficeInvoiceDocument"][];
+            /** @description What the state of the document allows, computed by the API. */
+            actions: {
+                /** @description Accepted in KSeF. */
+                downloadUpo: boolean;
+                /** @description Rejected in KSeF. */
+                retryKsef: boolean;
+                /** @description The document has the address of its buyer. */
+                resendEmail: boolean;
+                /** @description The current invoice of its order, with the personal data of its buyer. */
+                correctBuyer: boolean;
+            };
+        };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
@@ -1815,6 +2400,22 @@ export interface components {
                 /** @description The `ETag` header of the answer to the PUT of the part. */
                 etag: string;
             }[];
+        };
+        /** @description The login of the staff to the panel. */
+        LoginSettingsRequest: {
+            /**
+             * @description True ends every session of the staff, also the one of this request, before and after the change.
+             * @example true
+             */
+            totpRequired: boolean;
+        };
+        StaffListQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            page: number | null;
+            /** @default null */
+            perPage: number | null;
         };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
@@ -2126,6 +2727,49 @@ export interface components {
              */
             version: number | null;
         };
+        /** @description The business settings of the shop as they should be. */
+        ReviseShopSettingsRequest: {
+            /**
+             * @description 1 to 200 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Sklep Demo sp. z o.o.
+             */
+            sellerName: string;
+            /**
+             * @description Ten digits with a valid checksum; spaces and hyphens are removed.
+             * @example 123-456-32-18
+             */
+            sellerNip: string;
+            /**
+             * @description The street with its number: 1 to 100 characters once trimmed, by the rule of texts.
+             * @example ul. Prosta 1
+             */
+            sellerStreet: string;
+            /**
+             * @description NN-NNN once trimmed.
+             * @example 00-001
+             */
+            sellerPostalCode: string;
+            /**
+             * @description 1 to 60 characters once trimmed, by the rule of texts.
+             * @example Warszawa
+             */
+            sellerCity: string;
+            /**
+             * @description New documents are sent to the KSeF fake.
+             * @example true
+             */
+            ksefEnabled: boolean;
+            /**
+             * @description The KSeF fake refuses the documents sent to it.
+             * @example false
+             */
+            ksefSimulateRejections: boolean;
+            /**
+             * @description The `version` of the settings the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -2320,6 +2964,77 @@ export interface components {
              */
             version: number;
         };
+        InvoiceListQuery: {
+            /** @default null */
+            q: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            kind: "invoice" | "correction" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            ksefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected" | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            issuedFrom: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            issuedTo: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
+        /** @description The corrected buyer of the current invoice of an order. */
+        CorrectBuyerRequest: {
+            /**
+             * @description The `version` of the invoice the correction is based on.
+             * @example 1
+             */
+            version: number;
+            /**
+             * @description A company (with a NIP) or a person (without one).
+             * @enum {string}
+             */
+            type: "company" | "person";
+            /**
+             * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string;
+            /**
+             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.
+             * @example 526-025-02-74
+             */
+            nip: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters once trimmed by the rule of texts.
+             * @example ul. Długa 5/3
+             */
+            street: string;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @example 00-950
+             */
+            postalCode: string;
+            /**
+             * @description City in Poland, 1 to 60 characters once trimmed by the rule of texts.
+             * @example Warszawa
+             */
+            city: string;
+        };
         /** @description An internal note on an order, seen only by staff. */
         AddOrderNoteRequest: {
             /**
@@ -2415,6 +3130,16 @@ export interface components {
                 /** @description Units of the variant taken from the warehouse. */
                 quantity: number;
             }[] | null;
+            /** @description The returned pieces, for `return` only: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null returns the whole order, and is the only value of the other transitions. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Returned pieces, at most the quantity of the line. */
+                quantity: number;
+            }[] | null;
         };
         /** @description The tracking number of a shipped or delivered order, based on the version of the order the staff member saw. */
         ChangeTrackingNumberRequest: {
@@ -2470,6 +3195,19 @@ export interface components {
                 /** @description Pieces fit for sale, at most the quantity of the line. */
                 quantity: number;
             }[];
+        };
+        /** @description The pieces of an order a return would take back. */
+        ReturnQuoteRequest: {
+            /** @description The returned pieces as a return takes them: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null for the whole order. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Returned pieces, at most the quantity of the line. */
+                quantity: number;
+            }[] | null;
         };
         PaymentRefundListQuery: {
             /**
@@ -2992,6 +3730,51 @@ export interface components {
              */
             url: string;
         };
+        /** @description The login of the staff to the panel. */
+        LoginSettingsResponse: {
+            /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
+            totpRequired: boolean;
+        };
+        /** @description A staff account of the panel with the state of its two-step login (TOTP). */
+        StaffAccountResponse: {
+            /**
+             * Format: uuid
+             * @description Account id (the `sub` of its tokens).
+             * @example f05dcc92-3f9f-41ba-a905-5325ece4a239
+             */
+            id: string;
+            /** @example jan.nowak */
+            username: string;
+            /** @example Jan */
+            firstName?: string | null;
+            /** @example Nowak */
+            lastName?: string | null;
+            /** @example jan.nowak@example.com */
+            email?: string | null;
+            /** @description The account may log in. */
+            enabled: boolean;
+            /**
+             * @description Staff roles, without any other realm role; empty for an account without access to the panel.
+             * @example [
+             *       "support"
+             *     ]
+             */
+            roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /** @description The account has a TOTP credential (an authenticator application). */
+            totpConfigured: boolean;
+            /** @description The account is exempt from TOTP: it logs in with its password only, also when TOTP is required. */
+            totpExempt: boolean;
+            /** @description A test account of the panel (the tests, the load tests and the measurements log in with it). */
+            testAccount: boolean;
+        };
+        /** @description A page of the staff accounts, by username. */
+        StaffListResponse: {
+            items: components["schemas"]["StaffAccountResponse"][];
+            /** @description The accounts of every page. */
+            total: number;
+            page: number;
+            perPage: number;
+        };
         /** @description The staff member identified by the access token. */
         StaffMeResponse: {
             /**
@@ -3263,6 +4046,42 @@ export interface components {
              */
             key: string;
             preview: components["schemas"]["ImagePreviewResponse"];
+        };
+        /** @description The business settings of the shop: the seller of the invoices and the KSeF fake. */
+        ShopSettingsResponse: {
+            /** @example Sklep Demo sp. z o.o. */
+            sellerName: string;
+            /**
+             * @description Ten digits.
+             * @example 1234563218
+             */
+            sellerNip: string;
+            /** @example ul. Prosta 1 */
+            sellerStreet: string;
+            /** @example 00-001 */
+            sellerPostalCode: string;
+            /** @example Warszawa */
+            sellerCity: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            sellerCountry: string;
+            /**
+             * @description New documents are sent to the KSeF fake.
+             * @example true
+             */
+            ksefEnabled: boolean;
+            /**
+             * @description The KSeF fake refuses the documents sent to it.
+             * @example false
+             */
+            ksefSimulateRejections: boolean;
+            /**
+             * @description Version of the settings, for the optimistic locking of changes.
+             * @example 1
+             */
+            version: number;
         };
         /** @description A delivery method of the panel. Amounts in grosze. */
         DeliveryMethodResponse: {
@@ -5194,6 +6013,430 @@ export interface operations {
             };
         };
     };
+    getLoginSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateLoginSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSettingsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key is missing or not a boolean (problem details with `violations`, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStaffAccounts: {
+        parameters: {
+            query?: {
+                /** @description A part of the username, of a name or of the e-mail address, without regard to case. */
+                q?: string;
+                /** @description Page number. */
+                page?: number;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the accounts. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    grantTotpExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revokeTotpExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the reset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getStaffMe: {
         parameters: {
             query?: never;
@@ -6370,6 +7613,140 @@ export interface operations {
             };
         };
     };
+    getShopSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseShopSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseShopSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopSettingsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is no administrator (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The settings changed since the given version (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listDeliveryMethods: {
         parameters: {
             query?: never;
@@ -7342,6 +8719,626 @@ export interface operations {
             };
         };
     };
+    listBackofficeInvoices: {
+        parameters: {
+            query?: {
+                /** @description The number of a document (FV/1/12/2026), of an order (R-100001) or a NIP (10 digits). */
+                q?: string;
+                /** @description Invoices or corrections only. */
+                kind?: "invoice" | "correction";
+                /** @description The state in KSeF. */
+                ksefStatus?: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected";
+                /** @description The first day of the issue (Europe/Warsaw). */
+                issuedFrom?: string;
+                /** @description The last day of the issue (Europe/Warsaw), not before `issuedFrom`. */
+                issuedTo?: string;
+                /** @description By the moment of the issue or by the gross; `-` for descending. */
+                sort?: "-issuedAt" | "issuedAt" | "-total" | "total";
+                /** @description The `nextCursor` of the previous page of the same sort. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoiceList"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor, also a cursor of another sort or the sort by the total with a filter outside a search (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.pdf */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoiceXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The XML. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=<number>.xml */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackofficeInvoiceUpo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The UPO. */
+            200: {
+                headers: {
+                    /** @description attachment; filename=UPO-<number>.xml */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not accepted in KSeF (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resendBackofficeInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The email went to the address of the buyer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoiceEmail"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document has no address of its buyer (problem details). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document was sent again too many times: the rate limit per document. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail transport did not take the email, or the keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retryBackofficeInvoiceKsef: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the document (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not rejected in KSeF (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correctBackofficeInvoiceBuyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the invoice (UUID). */
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectBuyerRequest"];
+            };
+        };
+        responses: {
+            /** @description The invoice with the new documents of its order among `related`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeInvoice"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document is not the current invoice of its order, or it changed since the `version` sent (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBackofficeOrderInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the order (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The documents. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrderInvoices"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     addOrderNote: {
         parameters: {
             query?: never;
@@ -7782,7 +9779,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8080,6 +10077,105 @@ export interface operations {
                 };
             };
             /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    quoteOrderReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The refund of the return. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnQuote"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see orders, or may not register returns (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The status of the order allows no return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key is missing, or the pieces are of a wrong shape, not of the order, over its quantities or none at all (problem details with Polish `violations` at `lines`, `lines[i].variantId` or `lines[i].quantity`). */
             422: {
                 headers: {
                     [name: string]: unknown;

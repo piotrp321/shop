@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: admin-endpoint-for-one-role
-expected_outcome: |
-  Uprawnienie roli sprawdzane w API ponad ROLE_STAFF, macierz statusów dla ról i realmów, wejście przez DTO.

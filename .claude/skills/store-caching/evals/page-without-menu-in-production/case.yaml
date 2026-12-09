@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: page-without-menu-in-production
-expected_outcome: |
-  Build nie woła API, menu przychodzi z rewalidacją tagu catalog, strona ISR zapisana bez menu zostaje do rewalidacji; to nie błąd layoutu.

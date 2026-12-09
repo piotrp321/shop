@@ -66,7 +66,7 @@ if verb == "get" and rest[1] == "cronjob":
     if state["cronjob"] is None:
         fail('Error from server (NotFound): cronjobs.batch "reindex" not found')
     assert rest[2:] == ["reindex", "-o", 'jsonpath={.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-up")].args[2]} '
-                        '{.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[2]}'], rest
+                        '{.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[3]}'], rest
     # The argument of the init container that scales worker-indexing for the rebuild and that of the preStop of the sidecar that scales
     # it back; None: a CronJob of a chart without it (kubectl prints nothing for a missing field).
     up, back = state["rebuild_replicas"], state["back_replicas"]
@@ -143,7 +143,7 @@ def initial_state(**changes):
         "indexing_ready": 2,
         "jobs": {
             "migrate-2b": {"state": "Complete"},
-            "backfill-6f": {"state": "Complete"},
+            "initialize-6f": {"state": "Complete"},
             "queue-check-29384755": {"state": "Running", "owner": "queue-check"},
         },
         # The answers of Elasticsearch for the index of the alias, one per question; the last one stays.

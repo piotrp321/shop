@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\UI\Http\Staff\StaffListQuery;
+
 /**
- * Rows of the contract of texts of the operations of Backoffice (TextRow): the name of the file of a new import.
+ * Rows of the text contract of Backoffice: the phrase of the list of staff accounts and the name of the file of a new import.
  */
 final class BackofficeTextRows
 {
@@ -18,6 +20,8 @@ final class BackofficeTextRows
      */
     public static function all(): iterable
     {
+        yield TextRow::phrase('GET /api/v1/admin/staff', InputCase::STAFF, 'searchedStaff', 'Wierzbięta', StaffListQuery::BAD_TERM, StaffListQuery::BAD_TERM,
+            phrase: '{staffName}', record: '{staffId}');
         // The answer names the job only inside `import`, so the stored name is the one of the newest job.
         yield TextRow::required('POST /api/v1/admin/imports', InputCase::STAFF, InputContractFixtures::NONE, 'fileName', 'ceny.csv', ['type' => 'prices', 'fileName' => null, 'size' => 100],
             empty: self::FILE_NAME,

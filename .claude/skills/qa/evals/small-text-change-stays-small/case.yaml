@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: small-text-change-stays-small
-expected_outcome: |
-  Weryfikacja jest proporcjonalna do drobnej zmiany: celowane sprawdzenie i wyszukanie starego tekstu, bez pełnego stosu, pełnej listy scenariuszy i niezależnego weryfikatora.

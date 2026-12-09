@@ -23,7 +23,7 @@
 // The proof that the rate was held is dropped_iterations == 0 of every scenario (a threshold in every profile with thresholds).
 // W13 (the consistency of the data) is checked after the run by its own commands (the stage shop of infra/k8s/scripts/measure.sh).
 //
-//   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, ADMIN_REFRESH_TOKEN (writes and freshness; load/README.md "Token")
+//   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, PANEL_TOKEN (the file of the panel session for the writes and the freshness; load/README.md "Token")
 //   DISCOVER_PRODUCTS (60), DISCOVER_CHUNK_COUNT, DISCOVER_CHUNKS   the products of the run (lib/data.js); the pools below need
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
 //   POOL_FILE                      the pool of the product pages and the search phrases written by load/pool.js (without it: the

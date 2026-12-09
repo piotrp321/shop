@@ -15,8 +15,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * The customer summaries on PostgreSQL, in the transaction DAMA rolls back after each test: an order counts and gives
  * its contact when it is the newest one of the customer (by the moment of placement, then by the order id), a payment
- * counts the order as paid with its gross total, and a payment of a customer without a summary (an order placed before
- * the rollout, before the backfill) makes one from the order itself, so the row breaks no constraint.
+ * counts the order as paid with its gross total, and a payment of a customer without a summary (an order written past the commands) makes one from the order itself, so the row breaks no constraint.
  */
 final class DbalCustomerSummariesTest extends KernelTestCase
 {
@@ -103,7 +102,7 @@ final class DbalCustomerSummariesTest extends KernelTestCase
 
     public function testAPaymentOfACustomerWithoutASummaryMakesOneFromItsOrder(): void
     {
-        // Placed before the rollout of the customers: the summary is made by the backfill, the payment comes first.
+        // Written past the commands: no summary yet, the payment comes first.
         $orderId = OrderingFixture::order($this->connection, email: 'ola@example.com', customerId: self::CUSTOMER, fullName: 'Ola Lis', placedAt: '2031-05-01 09:00:00+00:00', phone: '+48500100200');
 
         $this->customers->addPayment(self::CUSTOMER, OrderId::fromString($orderId), 1_230);

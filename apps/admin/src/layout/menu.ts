@@ -1,7 +1,7 @@
-import { Activity, FileDown, FileUp, LayoutDashboard, Package, Percent, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
+import { Activity, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -107,6 +107,7 @@ export const MENU: MenuSection[] = [
             matches: named("payment-refunds"),
             visible: canCompleteRefunds,
           },
+          { kind: "leaf", id: "invoices", label: "Faktury", to: { name: "invoices" }, matches: named("invoices", "invoice"), visible: canManageInvoices },
         ],
       },
       { kind: "leaf", id: "customers", label: "Klienci", to: { name: "customers" }, icon: Users, matches: named("customers", "customer"), visible: canViewCustomers },
@@ -152,6 +153,17 @@ export const MENU: MenuSection[] = [
       { kind: "leaf", id: "exports", label: "Eksporty", to: { name: "exports" }, icon: FileDown, matches: named("exports"), visible: canExportAny },
       { kind: "leaf", id: "imports", label: "Importy", to: { name: "imports" }, icon: FileUp, matches: named("imports"), visible: canImportAny },
       { kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem },
+      {
+        kind: "leaf",
+        id: "shop-settings",
+        label: "Ustawienia sklepu",
+        to: { name: "shop-settings" },
+        icon: Settings,
+        matches: named("shop-settings"),
+        visible: canManageShopSettings,
+      },
+      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: canManageStaffSecurity },
+      { kind: "leaf", id: "login-settings", label: "Ustawienia logowania", to: { name: "login-settings" }, icon: Settings, matches: named("login-settings"), visible: canManageStaffSecurity },
     ],
   },
 ];

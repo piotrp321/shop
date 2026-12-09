@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\CancellationReason;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\Currency;
@@ -101,6 +102,22 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertSame(['owner_type' => 'customer', 'total_net' => 63_626, 'total_vat' => 14_174, 'total_gross' => 77_800, 'currency' => 'PLN', 'country' => 'PL', 'request_fingerprint' => $order->requestFingerprint()->toString()], $row);
         $line = $this->connection->fetchAssociative('SELECT position, quantity, unit_net, unit_vat, unit_gross, vat_rate_bp, tax_class, line_net, line_vat, line_gross FROM ordering_order_line WHERE order_id = ? ORDER BY position LIMIT 1', [$order->id()->toString()]);
         self::assertSame(['position' => 0, 'quantity' => 2, 'unit_net' => 30_000, 'unit_vat' => 6_900, 'unit_gross' => 36_900, 'vat_rate_bp' => 2300, 'tax_class' => 'standard', 'line_net' => 60_000, 'line_vat' => 13_800, 'line_gross' => 73_800], $line);
+    }
+
+    public function testBillingDetailsAreStoredAndReadBackAndAnOrderWithoutThemHasNone(): void
+    {
+        $with = $this->order('key-billing', billing: BillingDetails::of('company', 'Firma Żółw', '5260250274', 'Polna 2', '31-000', 'Kraków'));
+        $without = $this->order('key-no-billing');
+        $this->orders->add($with);
+        $this->orders->add($without);
+        $this->entityManager->clear();
+
+        $billing = $this->orders->get($with->id())->billingDetails();
+
+        self::assertNotNull($billing);
+        self::assertSame(['company', 'Firma Żółw', '5260250274', 'Polna 2', '31-000', 'Kraków'], [$billing->type(), $billing->name(), $billing->nip(), $billing->street(), $billing->postalCode(), $billing->city()]);
+        self::assertNull($this->orders->get($without->id())->billingDetails());
+        self::assertNull($this->connection->fetchOne('SELECT billing_details FROM ordering_order WHERE id = ?', [$without->id()->toString()]), 'SQL NULL, not JSON null');
     }
 
     public function testAnAnonymizedOrderIsReadBackWithAnEmptyPostalCodeNotThePaddingOfTheColumn(): void
@@ -434,6 +451,38 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         );
     }
 
+    public function testThePiecesOfAPartialReturnAreStoredInTheRowOfTheOrderAndReadBack(): void
+    {
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+        $lines = $order->lines();
+        $anna = StaffActor::of('kc-staff-1', 'anna');
+        $this->change($order->id(), static fn (Order $o) => $o->markPaid(PaymentId::fromString(Uuid::v7()->toRfc4122()), 77_800, 'PLN', $o->placedAt(), $o->placedAt()));
+        $this->change($order->id(), static fn (Order $o) => $o->ship($anna, null, null, $o->placedAt()->modify('+1 hour')));
+
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn($anna, 'Wróciła mapa', $o->placedAt()->modify('+2 hours'), [new ReturnedQuantity($lines[2]->variantId(), 1)]));
+        $this->entityManager->clear();
+
+        $stored = $this->orders->get($order->id());
+        self::assertSame([$lines[2]->variantId()->toString() => 1], $stored->returnedQuantities());
+        $line = $lines[2];
+        self::assertSame(intdiv(2 * $line->lineGross()->amount() + $line->quantity(), 2 * $line->quantity()), $stored->refund()?->amount()->amount(), 'one piece of the line, half up');
+        $json = $this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$order->id()->toString()]);
+        self::assertIsString($json);
+        self::assertSame([['quantity' => 1, 'variantId' => $lines[2]->variantId()->toString()]], json_decode($json, true));
+    }
+
+    public function testAReturnStoredWithoutItsPiecesIsReadAsTheWholeOrder(): void
+    {
+        $order = $this->returnedOrder();
+        $this->connection->executeStatement('UPDATE ordering_order SET return_lines = NULL WHERE id = ?', [$order->id()->toString()]);
+        $this->entityManager->clear();
+
+        $stored = $this->orders->get($order->id());
+
+        self::assertTrue($stored->isReturnedInFull());
+    }
+
     public function testARestockOfNothingIsStoredAsAnEmptyListAndReadBack(): void
     {
         $order = $this->returnedOrder();
@@ -593,6 +642,8 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'a restock without its lines' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna' WHERE id = :id", '23514'];
         yield 'restock lines that are not a list' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_lines = '{}' WHERE id = :id", '23514'];
         yield 'a restock note without a restock' => ["UPDATE ordering_order SET restock_note = 'x' WHERE id = :id", '23514'];
+        yield 'returned pieces of an order that is not returned' => ["UPDATE ordering_order SET return_lines = '[]' WHERE id = :id", '23514'];
+        yield 'returned pieces that are not a list' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), return_lines = '{}' WHERE id = :id", '23514'];
     }
 
     /**
@@ -605,6 +656,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'cancelled by staff before the payment, without a refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff' WHERE id = :id"];
         yield 'delivered' => ["UPDATE ordering_order SET status = 'delivered', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), delivered_at = now() WHERE id = :id"];
         yield 'returned with its goods restocked' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_note = 'Ok', restock_lines = '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]' WHERE id = :id"];
+        yield 'returned with its pieces' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), return_lines = '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]' WHERE id = :id"];
         yield 'a copy of a discount code' => ["UPDATE ordering_order SET discount_code = 'MINUS50', discount_kind = 'amount', discount_value = 5000, discount_gross = 5000 WHERE id = :id"];
     }
 
@@ -659,7 +711,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $this->orders->save($order);
     }
 
-    private function order(string $key, ?OrderOwner $owner = null, ?OrderDelivery $delivery = null): Order
+    private function order(string $key, ?OrderOwner $owner = null, ?OrderDelivery $delivery = null, ?BillingDetails $billing = null): Order
     {
         $contact = Contact::of(EmailAddress::fromString('jan@example.com'), 'Jan Kowalski', '600 100 200');
         $address = ShippingAddress::inPoland('Długa 1', '00-950', 'Warszawa');
@@ -683,6 +735,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
             IdempotencyKey::fromString($key),
             RequestFingerprint::of('guest:'.$key, $contact, $address, 77_800),
             new \DateTimeImmutable('@'.time()),
+            $billing,
         );
     }
 

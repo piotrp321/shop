@@ -54,10 +54,10 @@ trait BackofficeOrderEndpointTestTrait
      *
      * @return array{string, string} the id of the order and the variant
      */
-    private function paidOrder(string $email = 'jan@example.com'): array
+    private function paidOrder(string $email = 'jan@example.com', int $deliveryGross = 0): array
     {
-        [$orderId, $variant] = $this->newOrder($email);
-        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), 2 * 12_300, 'PLN', new \DateTimeImmutable()));
+        [$orderId, $variant] = $this->newOrder($email, $deliveryGross);
+        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), 2 * 12_300 + $deliveryGross, 'PLN', new \DateTimeImmutable()));
         $this->entityManager->clear();
 
         return [$orderId, $variant];
@@ -66,11 +66,12 @@ trait BackofficeOrderEndpointTestTrait
     /**
      * @return array{string, string} the id of a new order (version 1, unpaid) of 2 units and its variant (5 units)
      */
-    private function newOrder(string $email = 'jan@example.com'): array
+    private function newOrder(string $email = 'jan@example.com', int $deliveryGross = 0): array
     {
         [$variant] = OrderingFixture::variant($this->connection, 10_000, 5);
         $cart = CartFixture::cart($this->connection, expiresAt: '+3 days', lines: [[$variant, 2]]);
-        $placed = $this->dispatch(new PlaceOrder(CartReference::guest($cart), $email, 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', OrderingFixture::freeDeliveryMethod($this->connection), 2 * 12_300, OrderingFixture::expectedOfCart($this->connection, $cart), 'key-'.$cart));
+        $method = 0 === $deliveryGross ? OrderingFixture::freeDeliveryMethod($this->connection) : OrderingFixture::deliveryMethod($this->connection, $deliveryGross);
+        $placed = $this->dispatch(new PlaceOrder(CartReference::guest($cart), $email, 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', $method, 2 * 12_300 + $deliveryGross, OrderingFixture::expectedOfCart($this->connection, $cart), 'key-'.$cart));
         self::assertInstanceOf(PlacedOrder::class, $placed);
         $this->entityManager->clear();
 

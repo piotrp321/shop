@@ -16,12 +16,29 @@ use Symfony\Component\DependencyInjection\Definition;
  */
 final class ConfigurationOfEnvironment extends Kernel
 {
+    /**
+     * The definitions by environment, compiled once per PHPUnit process: a compiled container keeps tens of MB in the
+     * process, so the configuration tests compiling `prod` each on its own pushed a long integration run past
+     * memory_limit.
+     *
+     * @var array<string, array<string, Definition>>
+     */
+    private static array $compiled = [];
+
     private ?CapturingPass $capture = null;
 
     /**
      * @return array<string, Definition> every definition of the container before the removing passes, by id
      */
     public static function definitions(string $environment): array
+    {
+        return self::$compiled[$environment] ??= self::compile($environment);
+    }
+
+    /**
+     * @return array<string, Definition>
+     */
+    private static function compile(string $environment): array
     {
         $kernel = new self($environment, false);
         $kernel->initializeBundles();

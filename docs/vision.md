@@ -5,7 +5,7 @@
 Platformę e-commerce w monorepo: API w Symfony, sklep dla klientów i panel administracyjny.
 Branża: sport i outdoor, szeroki asortyment w kilku działach. Nazwa sklepu: „Worf” (domena worf.pl).
 
-Shop jest demonstracyjną platformą e-commerce i projektem pokazowym ASH 2.0 (`docs/features/ash-2/spec.md`), a nie
+Shop jest demonstracyjną platformą e-commerce i projektem pokazowym pracy agentów (`docs/adr/agentic-software-house.md`), a nie
 sklepem do prowadzenia rzeczywistej sprzedaży. Projekt ma dwa cele:
 
 1. Działający sklep z realistyczną domeną (katalog, ceny, koszyk, checkout, zamówienia, płatności,
@@ -88,7 +88,7 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 | Realm Keycloak | `shop` | `backoffice` |
 | Klient OIDC | `store` (Authorization Code + PKCE) | `admin` (Authorization Code + PKCE) |
 | Rejestracja | samodzielna, w sklepie | tylko zakładany przez administratora |
-| Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP) |
+| Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP); wyjątek konta i globalne wyłączenie ustawia administrator w panelu |
 | Sesja | długa (zapamiętaj mnie) | krótka, wygasa po bezczynności |
 | Role | brak (klient ma dostęp tylko do swoich danych) | `admin`, `support`, `warehouse`, `marketing` |
 | Usunięcie | samodzielnie w konsoli konta Keycloaka; dane osobowe zamówień anonimizowane po okresie przechowywania | dezaktywacja konta, historia działań zostaje |
@@ -207,6 +207,7 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 | Payment | Dostawcy płatności za jednym portem, status płatności, webhooki dostawców |
 | Delivery | Metody dostawy kurierem (cena, próg darmowej dostawy, kolejność, szablon linku śledzenia) i wycena dostawy dla wartości towarów (`docs/features/delivery/spec.md`) |
 | Inventory | Stany magazynowe, rezerwacja przy zamówieniu, zwolnienie przy anulowaniu |
+| Configuration | Ustawienia biznesowe sklepu edytowane w panelu bez wdrożenia: dane sprzedawcy, fakturowanie i KSeF (`docs/features/invoicing/spec.md`, „Configuration”). Sekrety i konfiguracja infrastruktury zostają w zmiennych środowiska |
 | Customer | Profil klienta, adresy; sama tożsamość jest w Keycloak (klient to tożsamość z tokenu, a klientów w panelu daje model odczytu Ordering) |
 
 Contexty nie importują nawzajem swojego kodu domenowego. Komunikują się przez zdarzenia domenowe
@@ -392,6 +393,11 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
 5. Wiele magazynów: stany w więcej niż jednym magazynie; rezerwacja zostaje per wariant, a magazyn wybiera wysyłka (`docs/features/warehouses/spec.md`).
 6. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, osłony operacji, izolacja
    sekretów i sieci.
+7. Faktury i korekty jako dokumenty demonstracyjne fikcyjnego sprzedawcy, jednoznacznie oznaczone jako demo i bez
+   skutków prawnych, z lokalną atrapą KSeF zamiast komunikacji z Ministerstwem Finansów
+   (`docs/features/invoicing/spec.md`, D0). Przed prawdziwą sprzedażą potrzebne są: prawdziwy KSeF (obowiązkowy od
+   1.01.2027), retencja dokumentów do przedawnienia, decyzja o kasie fiskalnej albo zwolnieniu, tabela stawek
+   sprawdzona przez księgową i reguły faktur zaliczkowych.
 
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
 w backlogu.
@@ -440,7 +446,8 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 ## Poza zakresem
 
 - Rzeczywista sprzedaż i wszystko, czego wymaga tylko ona: prawdziwy operator płatności i zwroty przez jego API,
-  integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), faktury i KSeF, prawdziwa poczta
+  integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), komunikacja z prawdziwym KSeF i ewidencja
+  sprzedaży, prawdziwa poczta
   zamówień, regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
 - Publiczne konta demo w panelu: wymagałyby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
 - Wiele walut, wiele języków, funkcje marketplace.

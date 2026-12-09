@@ -51,7 +51,7 @@ nie ma pola kodu.
 | Paczkomaty, punkty odbioru, odbiór osobisty, etykiety, integracja z przewoźnikiem albo brokerem, webhooki statusów przesyłki | Poza celem demo (`docs/vision.md`, „Poza zakresem”; P3, P11). |
 | Osobne stany zamówienia, płatności i przesyłki | P1. |
 | Pobranie (płatność przy odbiorze) | Decyzja właściciela. |
-| Zwroty częściowe, zwrot bez kosztu dostawy | P13. |
+| Zwrot bez kosztu dostawy przy zwrocie wszystkich sztuk | P13. |
 | Kody rabatowe na darmową dostawę | Decyzja właściciela; kod nie obniża kosztu dostawy (P6). |
 | Cena zależna od wagi lub gabarytu | P5: katalog nie ma wagi. |
 | Wysyłki częściowe | P10. |
@@ -77,7 +77,7 @@ Decyzje właściciela:
 | P10 | „Dostarczone” i brak wysyłek częściowych bez zmian. |
 | P11 | Bez integracji z przewoźnikiem i bez nowych zależności; porównanie integracji z budową: sekcja „Integracja czy własna budowa”. |
 | P12 | Implementacja zaczyna się po scaleniu epiku ASYNC-RELIABILITY do `main` (gałąź `feat/async-reliability`); przed startem `paths` planu są sprawdzane na `main`. |
-| P13 | Anulowanie przez pracownika i zwrot oddają pełną kwotę zamówienia z dostawą (dzisiejsze `Refund::due(totals->gross)`, `Order.php:270,288`, teraz jawna decyzja). Zwroty częściowe są poza zakresem. |
+| P13 | Anulowanie przez pracownika i zwrot wszystkich sztuk oddają pełną kwotę zamówienia z dostawą; zwrot części sztuk oddaje ich wartość bez dostawy (`docs/features/invoicing/spec.md`, D7). |
 | P14 | Statystyki sprzedaży (podsumowania sprzedaży na pulpicie) liczą towary po rabatach, BEZ dostawy. „Suma zamówień” klienta w panelu liczy pełne kwoty zamówień Z dostawą. Anulowanie i zwrot nie zmieniają żadnego z tych podsumowań, jak dziś (W7). |
 | P15 | Wdrożenie: `deliveryMethodId` jest wymagany od pierwszego wydania, bez warstwy zgodności. Żądanie bez klucza dostaje 422 przy polu `deliveryMethodId` z komunikatem „Kasa została zaktualizowana. Odśwież stronę i wybierz sposób dostawy.”. Stara karta kasy pokazuje go bez zmian po swojej stronie, a klient sam odświeża stronę. Nowa kasa sprawdza wybór przed wysłaniem („Wybierz sposób dostawy.”). Stara karta panelu: wysyłka bez klucza `trackingNumber` dostaje 422 do przeładowania karty (zaakceptowane). |
 | P16 | Metod się nie usuwa, tylko wyłącza. Limit: 20 aktywnych metod (lista w panelu bez stronicowania, ograniczona wycena). |
@@ -309,8 +309,8 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - `Order::place(…, OrderDelivery $delivery)`: każde nowe zamówienie ma metodę (P15). Odtworzenie zamówienia z bazy
   przyjmuje `null` (zamówienia sprzed epiku i wygenerowane, P17).
 - `OrderTotals::of($lines, ?OrderDelivery $delivery)`: netto, VAT i brutto obejmują dostawę; `goodsGross()` = Σ brutto
-  linii (towary po rabacie). Płatność, kontrola kwoty `markPaid` i zwrot (`Refund::due(totals->gross)`) biorą sumę
-  z dostawą bez zmian kodu (P13).
+  linii (towary po rabacie). Płatność, kontrola kwoty `markPaid`, anulowanie
+  i zwrot wszystkich sztuk biorą sumę z dostawą (P13).
 - Widoki: `OrderView`, JSON klienta (`CustomerOrderJson`), JSON zamówienia gościa i JSON panelu dostają
   `delivery: {methodName, gross} | null` (`null` dla zamówienia bez metody); `totals` obejmują dostawę. Kontrakty
   w `openapi.json` i `openapi-admin.json`, klienci wygenerowani.
@@ -320,7 +320,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 ## W7. Statystyki (P14)
 
 - Sprzedaż (pulpit, `ordering_sales_hour`): `MarkOrderPaidHandler` dopisuje `totals()->goodsGross()` zamiast
-  `totals()->gross()` (`:64`); przebudowa (`DbalSalesHours`, `:102-108`, także `app:backfill` i
+  `totals()->gross()` (`:64`); przebudowa (`DbalSalesHours`, `:102-108`, także
   `ordering:read-models:rebuild`) liczy `SUM(total_gross - delivery_gross)`. Przychód, liczba zamówień, średnia
   wartość i zmiana liczą się więc z towarów po rabatach, bez dostawy.
 - Suma klienta (`ordering_customer.paid_gross`): bez zmian, `totals()->gross()` z dostawą (`:67`) i

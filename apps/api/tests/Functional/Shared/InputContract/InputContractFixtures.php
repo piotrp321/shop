@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Staff\StaffAccount;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Domain\Category\Category;
@@ -12,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
@@ -28,8 +30,10 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
+use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
+use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\OriginalImages;
 use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -92,7 +96,10 @@ final readonly class InputContractFixtures
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
+            'invoice' => $this->invoice(),
             'searchedCustomer' => $this->searchedCustomer(),
+            'staffDirectory' => $this->staffDirectory(),
+            'searchedStaff' => $this->searchedStaff(),
             // A payment of an unknown order paid twice: its refund is to do.
             'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -397,6 +404,53 @@ final readonly class InputContractFixtures
         );
 
         return ['customerId' => $customerId, 'customerName' => $name];
+    }
+
+    /**
+     * The invoice of a shipped order of a person (version 1), what the panel corrects the buyer of.
+     *
+     * @return array{invoiceId: string, orderId: string}
+     */
+    private function invoice(): array
+    {
+        $connection = $this->entityManager->getConnection();
+        $orderId = InvoicingFixture::shippedOrder($connection);
+        $this->dispatch(new IssueInvoiceForOrder($orderId));
+        $invoiceId = InvoicingFixture::invoices($connection, $orderId)[0]['id'];
+        \assert(\is_string($invoiceId));
+        $this->entityManager->clear();
+
+        return ['invoiceId' => $invoiceId, 'orderId' => $orderId];
+    }
+
+    /**
+     * The staff accounts of the in-memory Keycloak of the tests, emptied and answering.
+     *
+     * @return array<string, string>
+     */
+    private function staffDirectory(): array
+    {
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $directory->reset();
+
+        return [];
+    }
+
+    /**
+     * A staff account of the in-memory Keycloak under a name no other account has, what the search of the staff list finds.
+     *
+     * @return array{staffId: string, staffName: string}
+     */
+    private function searchedStaff(): array
+    {
+        $this->staffDirectory();
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $id = Uuid::v4()->toRfc4122();
+        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
+
+        return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
     }
 
     private function dispatch(object $command): mixed

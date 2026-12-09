@@ -406,7 +406,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
   (podsumowania, pozycje zamówień), `Badge` (status zamówienia), `Label`, `Separator`, `Button` (także jako link
   `variant="link"`). Wybór płatności zostaje natywnym polem `radio` (stylowanym tokenami), bo zachowanie i testy
   opierają się na jego `checked` i `labels`. `app/error.tsx` ma ramę strony 404.
-- Weryfikacja interfejsu (D8; skill `ui`, agent `verifier`) przy zmianie frontu sklepu ocenia, oprócz użyteczności i dostępności także:
+- Weryfikacja interfejsu (D8; skill `qa`, agent `verifier`) przy zmianie frontu sklepu ocenia, oprócz użyteczności i dostępności także:
   responsywność (375, 768 i 1440 px: układ, brak poziomego przewijania, cele dotyku, obrazy w rozmiarze ekranu),
   dostępność (klawiatura, fokus, nazwy, `alt`, kontrast, axe), spójność komponentów (te same przyciski, pola, karty
   i komunikaty na wszystkich ekranach, tylko tokeny) i jakość wizualną (zgodność z „Wybranym kierunkiem” i tokenami,

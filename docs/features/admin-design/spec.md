@@ -198,7 +198,7 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   |---|---|---|---|
   | Główne | Pulpit (`/`) | — | wszyscy |
   | Sklep | Katalog | Produkty (Lista produktów `/products`, Dodaj produkt `/products/new`), Ceny `/prices`, Stany magazynowe `/inventory` | wszyscy; „Dodaj produkt” tylko `admin` i `marketing` |
-  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` i Zwroty płatności `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty) | `admin`, `support`, `warehouse` |
+  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` i Zwroty płatności `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty), Faktury `/invoices` (`admin`, `support`) | `admin`, `support`, `warehouse` |
   | Sklep | Klienci `/customers` | — | `admin`, `support` |
   | Sklep | Dostawa `/delivery` | — | `admin` |
   | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | wszyscy |
@@ -207,7 +207,7 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   Grupa (Katalog, Zamówienia, Produkty) to przycisk z `aria-expanded` i strzałką; grupa z bieżącą trasą jest rozwinięta
   przy wejściu i przy każdej zmianie trasy (zamyka ją tylko jej przycisk). Bieżąca pozycja ma `aria-current="page"` i tylko ona jest wyróżniona: „Pulpit” jest aktywny wyłącznie
   na `/` (#251 F15). Formularze i szczegóły podświetlają pozycję listy (`/products/:id` → „Lista produktów”,
-  `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/delivery/new` i `/delivery/:id` → „Dostawa”); `/orders?refund=pending` podświetla „Zwroty do
+  `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/invoices/:id` → „Faktury”, `/delivery/new` i `/delivery/:id` → „Dostawa”); `/orders?refund=pending` podświetla „Zwroty do
   wykonania”, a nie „Lista zamówień” (rola bez tej pozycji ma podświetloną „Listę zamówień”). Pozycje do czasu wczytania `/me` wymagające roli są ukryte.
 - **Topbar**: na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…”
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
@@ -682,7 +682,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 
 - **Testy automatyczne** (CI): kryteria akceptacji niżej, w tym axe przy 1280 i 768 px, reflow przy 320 px i okna
   przy 375 px.
-- **Weryfikacja interfejsu** (skill `ui`, agent `verifier`) ocenia każdy ekran panelu przy 1280, 768 i 375 px:
+- **Weryfikacja interfejsu** (skill `qa`, agent `verifier`) ocenia każdy ekran panelu przy 1280, 768 i 375 px:
   - użyteczność i dostępność;
   - wygląd według tej specyfikacji (tokeny, układ powłoki, karty, kafle, tabela, pasek zapisu, okna) na zrzutach
     ekranu każdego ekranu i otwartego okna;
@@ -837,7 +837,7 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D11. Zgłoszenia z opisu epiku są zamykane w całości (także #250, #260, #304, #337 i #393, w opisie „częściowo”);
   każde zamyka dopiero pozytywny wynik jego weryfikacji (sekcja „Zgłoszenia zamykane przez epik”). Ten epik zamyka
   #250, #251 i #346, pozostałe zamyka ADMIN-SCREENS.
-- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `ui` i agent `verifier` przy 1280, 768 i 375 px (także
+- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `qa` i agent `verifier` przy 1280, 768 i 375 px (także
   wizualnie i przejściem klawiaturą), zrzuty ekranu każdego ekranu do przeglądu, ręczne sprawdzenie klawiaturą przez
   właściciela przy odbiorze.
 - D13. TanStack Table nie jest w panelu: `DataTable` stoi na komponencie `Table` shadcn-vue, a sortowanie to `Select`

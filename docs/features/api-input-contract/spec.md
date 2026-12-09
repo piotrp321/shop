@@ -460,6 +460,7 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `trackingNumber` | `POST /admin/orders/{orderId}/status-changes`, `PUT /admin/orders/{orderId}/tracking-number` | format z własnym przycinaniem (`order-management`) |
 | `trackingUrlTemplate` | `POST /admin/delivery-methods`, `PUT /admin/delivery-methods/{id}` | format z własnym przycinaniem (`delivery`) |
 | `discountCode` (treść zamówienia) | `POST /orders`, `POST /me/orders` | tekst pusty to złożenie bez kodu, a zły kod jest odrzuceniem kodu, nie błędem wejścia |
+| `q` (fraza listy faktur) | `GET /admin/invoices` | zamknięty format, nigdy fragment: pełny numer dokumentu, numer zamówienia albo NIP; T1 na wartości, jak przyszła, potem T2, potem format (`invoicing`, F14) |
 | `type` (typ eksportu) | `POST /admin/exports` | zamknięta lista wartości z rejestru typów eksportu (`csv-transfer`) |
 | `filters.*` (filtry eksportu) | `POST /admin/exports` | parametry listy siatki, sprawdzane regułami tej listy (`csv-transfer`, P1) |
 | `type` (typ importu) | `POST /admin/imports` | zamknięta lista wartości z rejestru typów importu (`csv-transfer`) |

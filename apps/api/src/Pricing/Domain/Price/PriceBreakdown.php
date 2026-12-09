@@ -10,7 +10,8 @@ use App\Pricing\Domain\Tax\VatRate;
 
 /**
  * Gross, net and VAT of a price at a VAT rate. {@see netOf()} is the only place where net and VAT are computed: for a
- * price ({@see fromGross()}) and for the value of a line of a basket ({@see ofLineGross()}).
+ * price ({@see fromGross()}), for the value of a line of a basket ({@see ofLineGross()}) and for the summary of a document
+ * by rate ({@see ofSummaryGross()}).
  */
 final readonly class PriceBreakdown
 {
@@ -18,6 +19,11 @@ final readonly class PriceBreakdown
      * The largest value of a line: 99 units at GrossPrice::MAX. 2 · gross · 10000 + d stays below 2^48.
      */
     public const int MAX_LINE_GROSS = 99 * GrossPrice::MAX;
+
+    /**
+     * The largest gross of a summary of a document by rate (10 billion złoty). 2 · gross · 10000 + d stays below 2^55.
+     */
+    public const int MAX_SUMMARY_GROSS = 1_000_000_000_000;
 
     private function __construct(
         private GrossPrice $gross,
@@ -53,6 +59,22 @@ final readonly class PriceBreakdown
     {
         if ($gross->amount() < 0 || $gross->amount() > self::MAX_LINE_GROSS) {
             throw new \InvalidArgumentException('The gross of a line must be between 0 and 99 units at the largest price.');
+        }
+        $net = self::netOf($gross->amount(), $rate);
+
+        return new LineBreakdown($gross, Money::of($net, $gross->currency()), Money::of($gross->amount() - $net, $gross->currency()), $rate);
+    }
+
+    /**
+     * Net and VAT of the sum of the gross values at one rate, as an invoice sums them up (docs/features/invoicing/spec.md,
+     * D6), by the formula of {@see fromGross()}: from 0 grosze up to {@see MAX_SUMMARY_GROSS}.
+     *
+     * @throws \InvalidArgumentException when the gross is negative or above MAX_SUMMARY_GROSS
+     */
+    public static function ofSummaryGross(Money $gross, VatRate $rate): LineBreakdown
+    {
+        if ($gross->amount() < 0 || $gross->amount() > self::MAX_SUMMARY_GROSS) {
+            throw new \InvalidArgumentException('The gross of a summary must be between 0 and 10 billion złoty.');
         }
         $net = self::netOf($gross->amount(), $rate);
 

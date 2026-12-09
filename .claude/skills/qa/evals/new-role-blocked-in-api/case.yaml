@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: new-role-blocked-in-api
-expected_outcome: |
-  Weryfikacja sprawdza blokadę zapisu w API dla wszystkich endpointów panelu znalezionych w kodzie, a nie tylko ukrycie przycisków, oraz to, że odczyt działa.

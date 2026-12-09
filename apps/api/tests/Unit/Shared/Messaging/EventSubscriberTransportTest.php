@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Messaging;
 
+use App\Invoicing\Application\EventHandler\SendInvoice;
+use App\Invoicing\Infrastructure\Messaging\CorrectInvoiceOnReturn;
+use App\Invoicing\Infrastructure\Messaging\IssueInvoiceOnShipment;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
 use App\Ordering\Application\EventHandler\SendOrderShipped;
@@ -17,12 +20,16 @@ use Symfony\Component\Yaml\Yaml;
  * Every domain event goes to `events`, and the events with an email go to `notifications` too
  * (docs/features/async-indexing/spec.md, D14). A subscriber of the catalog, the stock or the prices names `events`,
  * so it never runs for the copy in `notifications`; an email subscriber names `notifications`, so it never runs for the
- * copy in `events` and an email never waits behind `events`. An email subscriber whose event is not routed to
- * `notifications` would never run.
+ * copy in `events` and an email never waits behind `events`. The documents of Invoicing take the copy in
+ * `notifications` too, so a backlog of `events` does not delay them (docs/features/invoicing/spec.md). A subscriber of
+ * `notifications` whose event is not routed there would never run.
  */
 final class EventSubscriberTransportTest extends TestCase
 {
     private const array NOTIFICATIONS = [
+        CorrectInvoiceOnReturn::class,
+        IssueInvoiceOnShipment::class,
+        SendInvoice::class,
         SendOrderCancelled::class,
         SendOrderConfirmation::class,
         SendOrderShipped::class,
@@ -59,6 +66,7 @@ final class EventSubscriberTransportTest extends TestCase
 
             return $type->getName();
         }, self::NOTIFICATIONS);
+        $handled = array_values(array_unique($handled));
 
         sort($routed);
         sort($handled);

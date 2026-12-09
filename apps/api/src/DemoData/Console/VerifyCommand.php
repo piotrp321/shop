@@ -6,6 +6,7 @@ namespace App\DemoData\Console;
 
 use App\DemoData\Profile\RunContextFactory;
 use App\DemoData\Verify\CatalogVerifier;
+use App\DemoData\Verify\InvoicesVerifier;
 use App\DemoData\Verify\OrdersVerifier;
 use App\DemoData\Verify\PricingVerifier;
 use App\DemoData\Verify\VerifiedState;
@@ -29,6 +30,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * a payment of its total, lines less the discount that are not the total, an order with a code without its usage, a
  * customer outside the generated accounts, a line price that is not the effective price at the placement (a sample of
  * the orders in the large profiles; `--orders` overrides the count).
+ * The document checks (not with `--scoped`): a generated order shipped by the anchor without one invoice of its total, one
+ * returned by the anchor without the correction of its return, a series of numbers with a gap or a repeated number.
  * After a run of the load scenario (W13 of docs/features/performance-program/plan.md): the line prices of every order past
  * the range of the generator are checked, `--wait-load-orders=<s>` waits first until no order of the scenario is new
  * (paid or expired; one still new after the wait is a violation) and `--only-orders` runs only the order and stock checks (the catalog and the prices change under the writes of the scenario).
@@ -50,6 +53,7 @@ final readonly class VerifyCommand
         private CatalogVerifier $catalog,
         private PricingVerifier $pricing,
         private OrdersVerifier $orders,
+        private InvoicesVerifier $invoices,
         private VerifiedState $verified,
     ) {
     }
@@ -107,6 +111,9 @@ final readonly class VerifyCommand
             $violations = [...$violations, ...$this->catalog->violations($context), ...$this->pricing->violations($context)];
         }
         $violations = [...$violations, ...$this->orders->violations($context, $since)];
+        if (!$scoped) {
+            $violations = [...$violations, ...$this->invoices->violations($context)];
+        }
         if ([] !== $violations) {
             if (!$scoped) {
                 $this->verified->forget();

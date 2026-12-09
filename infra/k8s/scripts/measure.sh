@@ -62,9 +62,10 @@
 #                             a list in one value with commas (CAPACITY_SCALES=0.5,1); only those settings (SHOP_SETTINGS of
 #                             measure-lib.sh), anything else is refused (exit 2) before the cluster is touched. MEASURE_TIMEOUT
 #                             holds the run of the profile and 1800 s more (setup, result), or the stage is refused: soak needs 9000
-#   ADMIN_REFRESH_TOKEN       the refresh token of a panel session (load/README.md, "Token"), required when the writes or the freshness
-#                             run (the default); it reaches the cluster only as a Secret of the run, through the standard input of
-#                             kubectl, never a command line, the output or MEASURE_OUT, and the Secret is deleted at the end
+#   The writes and the freshness (run by default) go through the panel as the test account test-admin: an initContainer of the Job
+#                             logs it in (e2e/support/kc_login.py, the password PANEL_TEST_PASSWORD of the Secret shop-secrets by
+#                             secretKeyRef, Keycloak at http://keycloak:8080 with the Host of its public address) into an emptyDir
+#                             read by k6 (PANEL_TOKEN); the account must be enabled (make test-accounts ON=1, the window of the measurement)
 #   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
 #                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
 #   LOAD_SEED=1               the seed of every draw of k6 (load/lib/random.js): the same seed and the same catalog give the same pool
@@ -141,8 +142,6 @@ if has shop; then
   [ "$timeout" -ge "$shop_need" ] || { echo "measure: the stage shop with the profile $shop_profile needs MEASURE_TIMEOUT of at least $shop_need s, got $timeout" >&2; exit 2; }
   if shop_writes_panel "$shop_env"; then
     shop_token=1
-    [ -n "${ADMIN_REFRESH_TOKEN:-}" ] || { echo "measure: the stage shop writes through the panel: set ADMIN_REFRESH_TOKEN (load/README.md, \"Token\")" >&2; exit 2; }
-    case "$ADMIN_REFRESH_TOKEN" in *[!A-Za-z0-9._-]*) echo "measure: ADMIN_REFRESH_TOKEN is not a token (A-Z a-z 0-9 . _ -)" >&2; exit 2 ;; esac
   fi
 fi
 if has shop || has w13; then
@@ -189,6 +188,20 @@ if has shop; then
     https://* | http://*) ;;
     *) echo "measure: STORE_URL of the Deployment store is no http(s) address: $store_origin; nothing changed" >&2; exit 1 ;;
   esac
+  if [ "$shop_token" = 1 ]; then
+    # The public addresses of Keycloak and of the panel (the redirect of the client admin) for the login of the test account.
+    api_env() { kc get deployment api -o "jsonpath={.spec.template.spec.containers[0].env[?(@.name==\"$1\")].value}" < /dev/null; }
+    unreadable="measure: cannot read the Deployment api of the namespace $namespace; nothing changed"
+    keycloak_public="$(api_env KEYCLOAK_PUBLIC_URL)" || { echo "$unreadable" >&2; exit 1; }
+    admin_url="$(api_env ADMIN_URL)" || { echo "$unreadable" >&2; exit 1; }
+    for url in "$keycloak_public" "$admin_url"; do
+      case "$url" in
+        http://* | https://*) case "$url" in *[!A-Za-z0-9.:/_-]*) url= ;; esac ;;
+        *) url= ;;
+      esac
+      [ -n "$url" ] || { echo "measure: the Deployment api has no plain KEYCLOAK_PUBLIC_URL and ADMIN_URL (http(s) addresses); nothing changed" >&2; exit 1; }
+    done
+  fi
 fi
 
 echo "measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:"
@@ -261,7 +274,6 @@ cleanup() {
   trap - EXIT
   kc delete job "$job" "$job-k6" "$job-shop" "$job-w13" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
   kc delete configmap "$config" "$config-k6" "$config-shop" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
-  kc delete secret "$job-shop-token" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -422,6 +434,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -486,6 +499,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -535,26 +549,36 @@ if has shop; then
     echo "hold_results /tmp/r $hold"
   } > "$shop_script"
   token_env=
+  login=
   if [ "$shop_token" = 1 ]; then
-    # The token goes to kubectl on its standard input (a here-document), never in a command line.
-    kc apply -f - > /dev/null <<EOF
-apiVersion: v1
-kind: Secret
-metadata:
-  name: $job-shop-token
-  labels: {app.kubernetes.io/name: perf-measure}
-type: Opaque
-stringData:
-  token: "$ADMIN_REFRESH_TOKEN"
-EOF
+    # The panel session of the run: the initContainer login writes it to the emptyDir token, k6 reads it (lib/admin.js). The password
+    # reaches only that container, by secretKeyRef; the session never leaves the pod.
     token_env="
-            - {name: ADMIN_REFRESH_TOKEN, valueFrom: {secretKeyRef: {name: $job-shop-token, key: token}}}"
+            - {name: PANEL_TOKEN, value: /token/token.json}"
+    login="
+        - name: login
+          image: $PYTHON_IMAGE
+          command: [sh, -c]
+          args:
+            - python3 -I /m/kc_login.py staff --json --account test-admin --keycloak \"\$0\" --admin \"\$1\" --keycloak-via http://keycloak:8080 > /token/token.json
+            - $keycloak_public
+            - $admin_url
+          env:
+            - {name: STAFF_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secrets, key: PANEL_TEST_PASSWORD}}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: token, mountPath: /token}"
   fi
   {
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-shop\ndata:\n  run.sh: |\n' "$config"
     sed 's/^/    /' "$shop_script"
     printf '  lib.sh: |\n'
     sed 's/^/    /' "$here/measure-lib.sh"
+    printf '  kc_login.py: |\n'
+    sed 's/^/    /' "$repo/e2e/support/kc_login.py"
     printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/pool.js load/shop.js | base64 | tr -d '\n')"
   } | kc apply -f - > /dev/null
   extra_env=
@@ -570,6 +594,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $timeout
   template:
     metadata:
@@ -578,7 +603,7 @@ spec:
       restartPolicy: Never
       enableServiceLinks: false
       automountServiceAccountToken: false
-$(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)
+$(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)$login
       containers:
         - name: k6
           image: $k6_image
@@ -601,11 +626,14 @@ $(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: out, mountPath: /out}
+            - {name: token, mountPath: /token}
       volumes:
         - name: m
           configMap: {name: $config-shop}
         - name: out
           emptyDir: {}
+        - name: token
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
 EOF
   echo "measure: Job $job-shop started at $(date -u +%H:%M:%S) UTC"
   wait_job "$job-shop" measure-shop /tmp/r shop
@@ -640,6 +668,7 @@ metadata:
   labels: {app.kubernetes.io/name: perf-measure-w13}
 spec:
   backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
   activeDeadlineSeconds: $((w13_deadline + 600))
   template:
     metadata:

@@ -17,8 +17,8 @@
 # The steps, in order: a check of the options (nothing is changed), the order number sequence (moved past the whole range of
 # the generator's orders at once, before the reset, which leaves it where it is: an order placed in the shop during or after the
 # run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
-# own tail: the index, the sitemap files and the caches are done by the end of this script, the data of the backfill by
-# the stock, the read models and ANALYZE below, and the
+# own tail: the index, the sitemap files and the caches are done by the end of this script, the stock, the read models and ANALYZE
+# are filled below, and the
 # originals in the bucket stay) and the files of the photos into
 # the bucket of the originals (in the background, awaited before ANALYZE: the products already carry the keys of the
 # files, which they take from fixtures/images or the manifest of the photo pool, so the upload reads and writes no table; it
@@ -26,7 +26,7 @@
 # the parts of the products with their photos (one process per part group, run in parallel, each awaited), the parts of the prices
 # (like the products), the promotions and discount codes, the parts of the orders (like the prices), then two chains side by
 # side: the read models of the orders (ordering:read-models:rebuild, which reads only the orders) in the background, and the
-# stock after the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
+# stock after the orders, the invoices and corrections of the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
 # worker-indexing: catalog:reindex --async --wait); then the sitemap files and the caches of the store. The script leaves
 # Keycloak untouched: the generated accounts are reconciled by demo-data:accounts, a separate command. The script does not verify the data: demo-data:verify is a separate command (`make seed-scale` runs it
 # after this script and reports its result). The first failing step stops the script with its exit code, so the later steps
@@ -295,10 +295,14 @@ run_parts demo-data:orders || exit "$?"
 # batches, so the memory of a long rebuild would grow until the limit.
 start_background rebuild "$console" ordering:read-models:rebuild --no-debug
 
-# The stock after the orders (one pass of SQL), then the statistics of the filled tables (the photos are awaited first, so the
-# script ends with every file in the bucket).
+# The stock after the orders (one pass of SQL), the invoices and corrections of the orders (one pass of SQL, numbered in their
+# series), then the statistics of the filled tables (the photos are awaited first, so the script ends with every file in the
+# bucket).
 # shellcheck disable=SC2086
 "$console" demo-data:stock $common
+check_background || exit "$?"
+# shellcheck disable=SC2086
+"$console" demo-data:invoices $common
 check_background || exit "$?"
 await_background photos || exit "$?"
 "$console" demo-data:analyze

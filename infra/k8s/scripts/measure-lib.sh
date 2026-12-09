@@ -39,7 +39,7 @@ SPIKE_AT TRAFFIC WRITE_PRICE_SHARE WRITE_VARIANTS ZIPF_S"
 SHOP_RAMP_SECONDS=10
 
 # shop_env_valid "<settings>": the settings of load/shop.js for the stage shop, NAME=value separated by spaces: a name of SHOP_SETTINGS
-# (the stage sets the addresses, the token, the profile and the result itself), a non-empty value of A-Z, a-z, 0-9 and . , : _ -
+# (the stage sets the addresses, the panel session, the profile and the result itself), a non-empty value of A-Z, a-z, 0-9 and . , : _ -
 # (several values in one: commas, e.g. CAPACITY_SCALES=0.5,1); SHOP_SECONDS whole seconds above 0, CAPACITY_STEP_SECONDS whole seconds
 # above the ramp. Prints the reason to stderr and returns 1 on the first problem; creates nothing.
 shop_env_valid() {
@@ -49,8 +49,8 @@ shop_env_valid() {
     [ "$name" != "$setting" ] || { echo "measure: a setting of MEASURE_SHOP_ENV looks like NAME=value, got '$setting'" >&2; return 1; }
     case "$name" in "" | [!A-Z]* | *[!A-Z0-9_]*) echo "measure: not a name of a setting in MEASURE_SHOP_ENV: '$setting'" >&2; return 1 ;; esac
     case "$name" in
-      STORE_URL | CHECKOUT_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | LOAD_SEED | POOL_FILE | K6_*)
-        echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, ADMIN_REFRESH_TOKEN and LOAD_SEED from the environment): '$setting'" >&2
+      STORE_URL | CHECKOUT_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | PANEL_TOKEN | STAFF_PASSWORD | SHOP_PROFILE | SHOP_RESULT | HOME | LOAD_SEED | POOL_FILE | K6_*)
+        echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, LOAD_SEED from the environment, the panel session by its own login): '$setting'" >&2
         return 1
         ;;
     esac
@@ -94,7 +94,7 @@ shop_seconds() {
 }
 
 # shop_writes_panel "<settings>": returns 0 when the run writes through the panel (the scenario writes or freshness is on: all are by
-# default, SHOP_SCENARIOS=<a,b> of the settings picks), so it needs the token of a panel session.
+# default, SHOP_SCENARIOS=<a,b> of the settings picks), so it needs a panel session (the login of the test account test-admin).
 shop_writes_panel() {
   scenarios="browse api_listing checkout writes freshness"
   for setting in $1; do

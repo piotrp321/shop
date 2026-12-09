@@ -11,6 +11,7 @@ const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
   canManagePromotions: ["admin", "marketing"],
   canManageDiscountCodes: ["admin", "marketing"],
   canManageDelivery: ["admin"],
+  canManageShopSettings: ["admin"],
   canChangePrices: ["admin"],
   canChangeStock: ["admin", "warehouse"],
   canManageWarehouses: ["admin", "warehouse"],
@@ -29,7 +30,9 @@ const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
   canImportPrices: ["admin"],
   canViewAllImports: ["admin"],
   canViewCustomers: ["admin", "support"],
+  canManageInvoices: ["admin", "support"],
   canViewSystem: ["admin"],
+  canManageStaffSecurity: ["admin"],
 };
 const ROLES: StaffMe["roles"] = ["admin", "marketing", "support", "warehouse"];
 

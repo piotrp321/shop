@@ -47,7 +47,7 @@ final readonly class ProductCode
 
     /**
      * Whether the code has the form of the code of an id (32 hexadecimal digits), so it may be the code a stored product
-     * without one reads as until the backfill reaches it (CSV-TRANSFER, K3).
+     * without one reads as (CSV-TRANSFER, K3).
      */
     public function hasTheFormOfAnId(): bool
     {

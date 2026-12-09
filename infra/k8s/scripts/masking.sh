@@ -1,14 +1,14 @@
 #!/bin/sh
 # Runs the log processing stages of the application monitoring in a real Grafana Alloy (docs/features/deploy-ops/spec.md, O7):
-# the stages are read from argocd/apps/monitoring.yaml (extraLogProcessingStages of podLogsViaKubernetesApi for the logs of the pods
-# and of clusterEvents for the cluster events, never copied), the input is the corpus tests/log-corpus (a file per source, in the
-# format of that source, with the secrets and personal data of customers planted in it), the output goes through loki.echo.
-# The corpus goes through both pipelines: the one of the pods (CRI lines, as the container runtime writes them, read by stage.cri
-# before the stages, as the chart does) and the one of the events. The rendered Alloy configuration of the chart is validated
-# by the same Alloy. tests/test_log_masking.py reads the result.
+# the stages are read from argocd/apps/monitoring.yaml (destinations.grafana-logs.logProcessingStages, the one place of the stages,
+# never copied: every log that goes to that destination gets them), the input is the corpus tests/log-corpus (a file per source, in
+# the format of that source, with the secrets and personal data of customers planted in it), the output goes through loki.echo.
+# The corpus goes through the same stages twice: as the logs of the pods (CRI lines, as the container runtime writes them, read by
+# stage.cri before the stages, as the chart does) and as the cluster events. The rendered Alloy configuration of the chart is
+# validated by the same Alloy. tests/test_log_masking.py reads the result.
 #
 #   <outdir>/masking-output.log        the lines of loki.echo (component loki.echo.pods and loki.echo.events)
-#   <outdir>/masking-stages-pods.alloy, masking-stages-events.alloy   the stages as read from the manifest
+#   <outdir>/masking-stages.alloy      the stages as read from the manifest
 #
 # Usage: masking.sh <outdir>   (outdir inside TOOLS_CACHE; needs monitoring-render.sh to have run there)
 set -eu
@@ -28,12 +28,10 @@ mkdir -p "$work"
 # stages <path in the values>: the text of the stages ("null" is none: a manifest without stages must give the test a failure
 # to report, not a configuration error).
 stages() {
-  # explode: the stages of the events are an alias of the block of the pods.
-  text="$(yq "explode(.) | .spec.source.helm.valuesObject.$1.extraLogProcessingStages" < "$app")"
+  text="$(yq "explode(.) | .spec.source.helm.valuesObject.$1" < "$app")"
   [ "$text" = null ] || printf '%s\n' "$text"
 }
-stages podLogsViaKubernetesApi > "$out/masking-stages-pods.alloy"
-stages clusterEvents > "$out/masking-stages-events.alloy"
+stages 'destinations["grafana-logs"].logProcessingStages' > "$out/masking-stages.alloy"
 
 sources=""
 for file in "$corpus"/*.log; do
@@ -54,7 +52,7 @@ done
     printf '  ]\n  forward_to = [loki.process.%s.receiver]\n}\n\n' "$pipeline"
     printf 'loki.process "%s" {\n' "$pipeline"
     [ "$pipeline" != pods ] || printf '  stage.cri {}\n'
-    sed 's/^/  /' "$out/masking-stages-$pipeline.alloy"
+    sed 's/^/  /' "$out/masking-stages.alloy"
     printf '  forward_to = [loki.echo.%s.receiver]\n}\n\nloki.echo "%s" {}\n\n' "$pipeline" "$pipeline"
   done
 } > "$work/config.alloy"

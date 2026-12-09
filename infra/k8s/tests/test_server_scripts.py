@@ -29,7 +29,8 @@ KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0
 # the NetworkPolicy shop-closed answers with STUB_CLOSED, the Jobs initialize with STUB_INIT_JOBS (one name per line, the newest last) and their log with STUB_INIT_LOG
 # (nothing with STUB_INIT_NO_PODS), the Jobs with the types of their true conditions with STUB_JOB_STATES ("<name> <types>" lines),
 # the Secret of the photo pool that the CronJob demo-data reads with STUB_PHOTO_SECRET (demo-photos) and that Secret with
-# STUB_SECRET; the read of the Job demo-data-run answers "<name> <types>" with STUB_RUN_JOB (nothing: there is no Job); the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
+# STUB_SECRET; the read of the Job demo-data-run answers "<name> <types>" with STUB_RUN_JOB (nothing: there is no Job); the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING;
+# the status of the test accounts of the panel in the Keycloak container answers with STUB_TEST_ACCOUNTS.
 SSH = r"""#!/bin/sh
 printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 n="$(wc -l < "$STUB_LOG" | tr -d ' ')"
@@ -41,6 +42,7 @@ case "$*" in
   *kubectl*)
     case "$*" in *"${STUB_FAIL_MATCH:-@@never@@}"*) echo "stub: failing" >&2; exit 1 ;; esac
     case "$*" in
+      *"exec -i deploy/keycloak -c keycloak -- sh -s -- status"*) printf '%b' "${STUB_TEST_ACCOUNTS-test-admin enabled=false\ntest-support enabled=false\n}" ;;
       *"get deployment worker-indexing"*) printf '%s' "${STUB_INDEXING-4 8}" ;;
       *"get job demo-data-run"*) printf '%s' "${STUB_RUN_JOB-}" ;;
       *"get networkpolicy shop-closed"*) printf '%s' "${STUB_CLOSED:-}" ;;
@@ -249,8 +251,11 @@ class Status(ServerScripts):
         result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS)
         self.assertEqual(0, result.returncode, result.stderr)
         calls = self.calls()
-        self.assertEqual(2 + 4 + self.DEMO_READS, len(calls))
-        for call in calls:
+        self.assertEqual(2 + 4 + self.DEMO_READS + 1, len(calls))
+        # The last call reads the test accounts of the panel: test-accounts-keycloak.sh status in the Keycloak container.
+        self.assertIn("exec -i deploy/keycloak -c keycloak -- sh -s -- status", calls[-1])
+        self.assertEqual((SCRIPTS / "test-accounts-keycloak.sh").read_text(), (self.stub / f"stdin-{len(calls)}").read_text())
+        for call in calls[:-1]:
             self.assertRegex(call, r" (get|logs) ")
             call = call.split("k3s kubectl", 1)[1]
             for verb in ("apply", "delete", "create", "exec", "patch", "edit", "replace", "scale"):
@@ -263,7 +268,43 @@ class Status(ServerScripts):
         result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS="bad;name True\n$(id) True\n")
         self.assertEqual(1, result.returncode)
         self.assertIn("unexpected name", result.stderr)
-        self.assertEqual(4 + self.DEMO_READS, len(self.calls()))
+        self.assertEqual(4 + self.DEMO_READS + 1, len(self.calls()))
+
+    def test_it_lists_the_test_accounts_of_the_panel(self):
+        result = self.run_script("status.sh", "deploy@203.0.113.7")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("test-admin enabled=false\ntest-support enabled=false\n", result.stdout)
+        self.assertNotIn("WARNING: test accounts", result.stdout)
+
+    def test_an_enabled_test_account_without_a_window_of_the_server_is_a_warning(self):
+        enabled = "test-admin enabled=true\ntest-support enabled=false\n"
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("WARNING: test accounts of the panel are enabled", result.stdout)
+        self.assertIn("test-accounts ON=0", result.stdout)
+        pathlib.Path(self.tmp.name, ".shop-server-window").write_text("session measure until 12:00\n")
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertNotIn("WARNING: test accounts", result.stdout)
+
+    def test_an_enabled_test_account_under_an_expired_window_is_a_warning(self):
+        enabled = "test-admin enabled=true\ntest-support enabled=false\n"
+        pathlib.Path(self.tmp.name, ".shop-server-window").write_text("session measure, panel, do 00:00\n")
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("WARNING: test accounts of the panel are enabled", result.stdout)
+        pathlib.Path(self.tmp.name, ".shop-server-window").write_text("session measure, panel, do 23:59\n")
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=enabled)
+        self.assertNotIn("WARNING: test accounts", result.stdout)
+
+    def test_test_accounts_that_cannot_be_read_are_an_error_and_other_output_is_not_printed(self):
+        for answer in ("", "test-admin enabled=maybe\n$(id)\n"):
+            result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_TEST_ACCOUNTS=answer)
+            self.assertEqual(1, result.returncode, repr(answer))
+            self.assertIn("could not read the test accounts", result.stderr)
+            self.assertNotIn("$(id)", result.stdout)
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_FAIL_MATCH="deploy/keycloak")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("could not read the test accounts", result.stderr)
 
 
 if __name__ == "__main__":

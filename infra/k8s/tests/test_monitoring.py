@@ -389,12 +389,13 @@ class Rbac(unittest.TestCase):
                 continue
             self.assertEqual("monitoring", namespace, f"{doc['kind']}/{name(doc)}")
 
-    def test_the_operator_changes_only_its_alloy_and_makes_only_deployments(self):
+    def test_the_operator_changes_only_its_alloy_and_makes_only_its_workloads(self):
         # Argo CD makes the Alloy resource; the operator reads it, keeps its finalizer and status, and makes of it, through the Alloy
-        # chart (presets: deployment), a Deployment, its service account and its Service, all named like the resource, and keeps its
-        # Helm releases (Secrets of changing names). It may create other objects of those kinds (create cannot be limited to a name),
-        # but change and delete only those of its Alloy: not kube-state-metrics, node-exporter or itself. No DaemonSet, no
-        # StatefulSet, no ConfigMap, no pod.
+        # chart (presets: daemonset, clustered), a DaemonSet (the collector), its service account and its
+        # Service, all named like the resource, and keeps its Helm releases (Secrets of changing names). It may create other objects
+        # of those kinds (create cannot be limited to a name), but change and delete only those of its Alloy: not kube-state-metrics,
+        # node-exporter or itself. A Deployment is read, and changed or deleted only by the name of its Alloy (the Deployment of the
+        # release before the switch to the DaemonSet is deleted by the Helm upgrade), but not created. No StatefulSet, ConfigMap, pod.
         alloy = name(of_kind("monitoring", "Alloy")[0])
         operator_role = [r for r in of_kind("monitoring", "Role") if name(r) == OPERATOR["name"]]
         self.assertEqual(1, len(operator_role))
@@ -410,7 +411,9 @@ class Rbac(unittest.TestCase):
             ("", ["secrets"], ["get", "list", "watch", "create", "update", "patch", "delete"], [None]),
             ("", ["serviceaccounts", "services"], ["get", "list", "watch", "create"], [None]),
             ("", ["serviceaccounts", "services"], ["update", "patch", "delete"], [alloy]),
-            ("apps", ["deployments"], ["get", "list", "watch", "create"], [None]),
+            ("apps", ["daemonsets"], ["get", "list", "watch", "create"], [None]),
+            ("apps", ["daemonsets"], ["update", "patch", "delete"], [alloy]),
+            ("apps", ["deployments"], ["get", "list", "watch"], [None]),
             ("apps", ["deployments"], ["update", "patch", "delete"], [alloy]),
             ("coordination.k8s.io", ["leases"], ["get", "list", "watch", "create", "update", "patch", "delete"], [None]),
             ("", ["events"], ["create", "patch"], [None]),
@@ -425,6 +428,8 @@ BASELINE_CAPABILITIES = {"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSET
                          "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"}
 HOST_ACCESS = ("hostNetwork", "hostPID", "hostIPC", "hostPath", "hostPort", "privileged", "capabilities")
 NODE_EXPORTER = "monitoring-node-exporter"
+LOG_COLLECTOR = "monitoring-alloy"
+OPERATOR_USER = "system:serviceaccount:monitoring:monitoring-alloy-operator"
 DAEMON_SET_CONTROLLER = "system:serviceaccount:kube-system:daemon-set-controller"
 POLICY_HOST_ACCESS = "monitoring-no-host-access"
 POLICY_TOKENS = "monitoring-no-service-account-tokens"
@@ -503,19 +508,24 @@ class AdmissionPolicies(unittest.TestCase):
         listed = set(re.findall(r"'([A-Z_]+)'", allowed.group(1)))
         self.assertEqual(BASELINE_CAPABILITIES, listed, "the capabilities the policy allows")
 
-    def test_the_only_exception_is_node_exporter_which_the_operator_cannot_forge(self):
+    def test_the_exceptions_are_node_exporter_and_the_log_collector_which_the_operator_cannot_forge(self):
         policy = self.objects("ValidatingAdmissionPolicy")[POLICY_HOST_ACCESS]
         text = self.text(policy)
         # The pods: made by the controller of DaemonSets (its own service account in k3s, which nobody in monitoring can act as) for
-        # the DaemonSet of node-exporter; the DaemonSet: by its name, from anybody but a service account of monitoring. Labels are no
-        # proof: whoever makes a pod chooses them.
+        # the DaemonSet of node-exporter, or for the DaemonSet of the collector (monitoring-alloy, made by the operator); the DaemonSets:
+        # by their names, from anybody but a service account of monitoring. Labels are no proof: whoever makes a pod chooses them.
         self.assertIn(f"request.userInfo.username == '{DAEMON_SET_CONTROLLER}'", text)
         self.assertIn("ownerReferences", text)
         self.assertIn("!request.userInfo.username.startsWith('system:serviceaccount:monitoring:')", text)
         self.assertNotIn("labels", text)
         names = set(re.findall(r"'([a-z0-9-]+)'", text)) & {name(d) for d in docs("monitoring")}
-        self.assertEqual({NODE_EXPORTER}, names, "the policy names other objects of the render")
+        self.assertEqual({NODE_EXPORTER, LOG_COLLECTOR}, names, "the policy names other objects of the render")
         self.assertIn(NODE_EXPORTER, self.objects("DaemonSet"))
+        # The collector may mount /var/log and nothing else of the host, and only read-only.
+        self.assertIn("'/var/log'", text)
+        self.assertIn("m.readOnly", text)
+        self.assertIn(f"object.metadata.name == '{LOG_COLLECTOR}'", text)
+        self.assertIn(f"request.userInfo.username == '{OPERATOR_USER}'", text)
 
     def test_only_node_exporter_of_the_render_needs_access_to_the_host(self):
         needing = {f"{d['kind']}/{name(d)}": host_access(pod_spec(d)) for d in of_kind("monitoring", "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob")}
@@ -526,6 +536,12 @@ class AdmissionPolicies(unittest.TestCase):
                 self.assertLessEqual(added, BASELINE_CAPABILITIES, part)
             self.assertFalse(alloy["spec"].get("controller", {}).get("hostNetwork"))
             self.assertFalse(any("hostPath" in v for v in alloy["spec"].get("controller", {}).get("volumes", {}).get("extra", [])))
+            # The node logs: the collector is a clustered DaemonSet that mounts /var/log (alloy.mounts.varlog) and not
+            # /var/lib/docker/containers.
+            self.assertEqual("daemonset", alloy["spec"].get("controller", {}).get("type"))
+            self.assertIs(True, alloy["spec"].get("alloy", {}).get("mounts", {}).get("varlog"))
+            # Not in the render: the chart default (false) applies, so the key is absent.
+            self.assertFalse(alloy["spec"].get("alloy", {}).get("mounts", {}).get("dockercontainers"))
 
     def test_no_pod_and_no_template_of_a_pod_gets_a_priority_class_of_the_system(self):
         # system-cluster-critical and system-node-critical are allowed in every namespace: a pod of monitoring with one would

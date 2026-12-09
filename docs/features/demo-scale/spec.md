@@ -72,7 +72,7 @@ Z Grafana Cloud (node-exporter, kubelet) i `make -C infra/k8s status`:
 | Baza `shop` | seed: 191 produktów, 0 zamówień (log Joba `initialize` z 2026-11-18) |
 | Wolumeny | `local-path` na tym samym dysku; rozmiary z `storage.*` nie są egzekwowane |
 
-Szacunek szczytu dysku dla `server` (149 GB, `profiles.yaml`; rachunek w `docs/features/demo-data/spec.md`) jest ekstrapolacją z `medium` na innym sprzęcie. Miejsce
+Szacunek szczytu dysku dla `server` (171 GB, `profiles.yaml`; rachunek w `docs/features/demo-data/spec.md`) jest ekstrapolacją z `medium` na innym sprzęcie. Miejsce
 wystarcza z zapasem, ale bezpieczeństwo przebiegu zapewnia strażnik miejsca (niżej), nie ten szacunek.
 
 ## Założenia techniczne i eksperymenty
@@ -332,12 +332,12 @@ Funkcje odczytu pliku puli zdjęć, tworzenia sekretu, rozmiarów i miejsca, kt�
 
 ### Kolejne wdrożenia
 
-- Dane zostają w wolumenach `local-path`; `initialize` ich nie rusza (Z6), `migrate`, `purge-caches` i `backfill`
+- Dane zostają w wolumenach `local-path`; `initialize` ich nie rusza (Z6), `migrate` i `purge-caches`
   działają jak dziś.
 - Wdrożenie nie powinno zaczynać się w trakcie generowania: restartuje pody, których generator potrzebuje (Z4).
   Wdrożenie przy zamkniętym sklepie jest możliwe (reguła zostaje), ale po nieudanym przebiegu dane są niepełne
   i Job `initialize` może skończyć się błędem stanu mieszanego bez zmian (Z6) i zatrzymać synchronizację przed
-  `purge-caches` i `backfill`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo ręczna
+  `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo ręczna
   synchronizacja aplikacji `shop` w Argo CD (krok użytkownika). Po błędzie wymagającym poprawki kodu kolejność to:
   seed, wdrożenie poprawki, ponowne generowanie.
 - `make -C infra/k8s status` pokazuje dodatkowo ostatnią linię logu najnowszego Joba `initialize` (liczby wierszy).

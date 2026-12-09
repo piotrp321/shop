@@ -22,6 +22,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       # The next run is an hour away: no retry of the Job. The deadline is far above the run (seconds, minutes under load).
       backoffLimit: 0
       activeDeadlineSeconds: 1800

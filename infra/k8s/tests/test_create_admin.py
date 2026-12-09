@@ -84,7 +84,8 @@ class CreateAdminInKeycloakTest(unittest.TestCase):
         self.assertEqual("add-roles -r backoffice --uid id-new --rolename admin", " ".join(role.split()[:7]))
         self.assertTrue(email.startswith("update users/id-new/execute-actions-email -r backoffice"), email)
         self.assertIn("lifespan=43200", email.split())
-        self.assertIn('["UPDATE_PASSWORD","CONFIGURE_TOTP"]', email.split())
+        self.assertIn('["UPDATE_PASSWORD"]', email.split())
+        self.assertNotIn("CONFIGURE_TOTP", email)
         self.assertIn("jan", result.stdout)
         self.assertIn("12 h", result.stdout)
 
@@ -168,7 +169,7 @@ class CreateAdminTest(unittest.TestCase):
     def test_it_says_what_it_will_do_before_it_asks(self):
         result, _, _ = self.run_script("jan", "jan@example.com", answer="nie\n")
         before = result.stdout.split("tak")[0]
-        for part in ("jan", "jan@example.com", "backoffice", "admin", "12 h", "UPDATE_PASSWORD", "CONFIGURE_TOTP", "shop"):
+        for part in ("jan", "jan@example.com", "backoffice", "admin", "12 h", "UPDATE_PASSWORD", "shop"):
             self.assertIn(part, before)
 
     def test_without_the_word_tak_nothing_runs(self):

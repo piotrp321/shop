@@ -58,6 +58,7 @@ describe("the order history", () => {
     await renderPage();
 
     expect(screen.getByRole("link", { name: "Dane konta i usunięcie konta" }).getAttribute("href")).toBe("/auth/account");
+    expect(screen.getByRole("link", { name: "Dane do faktury" }).getAttribute("href")).toBe("/konto/dane-do-faktury");
   });
 
   it("says there are no orders yet", async () => {

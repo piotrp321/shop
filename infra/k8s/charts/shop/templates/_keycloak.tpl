@@ -6,31 +6,41 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             from it, or adds what is missing to an existing one (partialImport, existing resources skipped)
   <realm>.settings.json     the values of the realm the job sets on every run: the SMTP of keycloak.mail and the
                             passwordPolicy of the realm file (an existing realm does not take it from the file); for shop
-                            also the registration (customerAccounts) and the e-mail verification, for backoffice the
-                            login flow of keycloak.backofficeOtp (required and off: browser-otp, conditional: the
-                            built-in browser)
-  backoffice.otp-form.json  the requirement of the OTP form of the flow browser-otp, set on every run: REQUIRED, or
-                            DISABLED for keycloak.backofficeOtp=off
+                            also the registration (customerAccounts) and the e-mail verification. The login flow of
+                            backoffice is not among them: the job pins it itself once the flow is complete, and never
+                            changes the requirement of its TOTP form, which the panel sets (docs/features/admin-totp)
   <realm>.localization.<locale>.json
                             per language of localizationTexts of the realm file, set on every run: the texts of the realm
                             (an import does not change them in an existing realm), with the addresses of this environment
+  <realm>.test-account.<login>.json
+                            per test account of the panel of the realm file (group panel-test-accounts): its profile (the
+                            e-mail and the name, which Keycloak asks for after the password when missing), enabled as
+                            keycloak.testAccountsEnabled says, the password ${PANEL_TEST_PASSWORD}; the job creates a
+                            missing one from it
   <realm>.client.<id>.json  per client of the realm file, set on every run: redirectUris, webOrigins and the post-logout
-                            redirect URIs (the addresses of the domain) and, for the confidential client, its secret
+                            redirect URIs (the addresses of the domain), for a confidential client its secret, and for a
+                            client with a service account serviceAccountsEnabled (the update creates the account when an
+                            older import did not)
 
-${STORE_CLIENT_SECRET}, ${SMTP_USER} and ${SMTP_PASSWORD} stay placeholders: the job puts in the values of the secrets,
-so no secret is in the ConfigMap. The argument is the top-level context.
+${STORE_CLIENT_SECRET}, ${BACKOFFICE_API_CLIENT_SECRET}, ${PANEL_TEST_PASSWORD}, ${SMTP_USER} and ${SMTP_PASSWORD} stay placeholders: the job
+puts in the values of the secrets, so no secret is in the ConfigMap. The argument is the top-level context.
 */}}
 {{- define "shop.keycloak.realmsData" -}}
 {{- $smtp := include "shop.keycloak.smtp" . | fromJson -}}
-{{- $browserFlow := ternary "browser" "browser-otp" (eq .Values.keycloak.backofficeOtp "conditional") -}}
-{{- $otpRequirement := ternary "DISABLED" "REQUIRED" (eq .Values.keycloak.backofficeOtp "off") -}}
 {{- range $realm := list "shop" "backoffice" }}
 {{- $text := $.Files.Get (printf "files/realms/%s.json" $realm) }}
 {{- $text = replace "${STORE_URL}" (include "shop.url" (dict "root" $ "sub" "")) $text }}
 {{- $text = replace "${ADMIN_URL}" (include "shop.url" (dict "root" $ "sub" "admin")) $text }}
-{{- $text = replace "${BACKOFFICE_BROWSER_FLOW}" $browserFlow $text }}
-{{- $text = replace "${BACKOFFICE_OTP_REQUIREMENT}" $otpRequirement $text }}
 {{- $document := fromJson $text }}
+{{- range $user := $document.users | default list }}
+{{- if has "/panel-test-accounts" ($user.groups | default list) }}
+{{- $account := omit $user "credentials" "realmRoles" }}
+{{- $_ := set $account "enabled" $.Values.keycloak.testAccountsEnabled }}
+{{- $_ := set $account "credentials" (list (dict "type" "password" "value" "${PANEL_TEST_PASSWORD}" "temporary" false)) }}
+{{ $realm }}.test-account.{{ $user.username }}.json: |
+  {{- toPrettyJson $account | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- $_ := unset $document "users" }}
 {{ $realm }}.json: |
   {{- toPrettyJson $document | nindent 2 }}
@@ -38,15 +48,9 @@ so no secret is in the ConfigMap. The argument is the top-level context.
 {{- if eq $realm "shop" }}
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}
-{{- else }}
-{{- $_ := set $settings "browserFlow" $browserFlow }}
 {{- end }}
 {{ $realm }}.settings.json: |
   {{- toPrettyJson $settings | nindent 2 }}
-{{- if eq $realm "backoffice" }}
-backoffice.otp-form.json: |
-  {{- toPrettyJson (dict "requirement" $otpRequirement) | nindent 2 }}
-{{- end }}
 {{- range $locale, $texts := $document.localizationTexts | default dict }}
 {{ $realm }}.localization.{{ $locale }}.json: |
   {{- toPrettyJson $texts | nindent 2 }}
@@ -55,6 +59,9 @@ backoffice.otp-form.json: |
 {{- $values := dict "redirectUris" ($client.redirectUris | default list) "webOrigins" ($client.webOrigins | default list) }}
 {{- if hasKey $client "secret" }}
 {{- $_ := set $values "secret" $client.secret }}
+{{- end }}
+{{- if $client.serviceAccountsEnabled }}
+{{- $_ := set $values "serviceAccountsEnabled" true }}
 {{- end }}
 {{- $logout := index ($client.attributes | default dict) "post.logout.redirect.uris" }}
 {{- if $logout }}

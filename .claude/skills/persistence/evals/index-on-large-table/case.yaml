@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: index-on-large-table
-expected_outcome: |
-  Migracja nietransakcyjna z CONCURRENTLY odporna na ponowienie, mapowanie równe schematowi, wzór z repo.

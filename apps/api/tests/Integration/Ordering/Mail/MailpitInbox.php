@@ -24,7 +24,7 @@ final readonly class MailpitInbox
     }
 
     /**
-     * @return list<array{subject: string, from: string, to: list<string>, text: string}>
+     * @return list<array{subject: string, from: string, to: list<string>, text: string, attachments: list<string>}>
      */
     public function messages(): array
     {
@@ -37,12 +37,13 @@ final readonly class MailpitInbox
             $message = $this->http->request('GET', 'api/v1/message/'.$summary['ID'])->toArray();
             \assert(\is_string($message['Subject']) && \is_string($message['Text']));
             \assert(\is_array($message['From']) && \is_string($message['From']['Name']) && \is_string($message['From']['Address']));
-            \assert(\is_array($message['To']));
+            \assert(\is_array($message['To']) && \is_array($message['Attachments']));
             $messages[] = [
                 'subject' => $message['Subject'],
                 'from' => '' === $message['From']['Name'] ? $message['From']['Address'] : $message['From']['Name'].' <'.$message['From']['Address'].'>',
                 'to' => array_values(array_map(static fn (mixed $to): string => \is_array($to) && \is_string($to['Address']) ? $to['Address'] : '', $message['To'])),
                 'text' => $message['Text'],
+                'attachments' => array_values(array_map(static fn (mixed $file): string => \is_array($file) && \is_string($file['FileName']) && \is_string($file['ContentType']) ? $file['FileName'].' '.$file['ContentType'] : '', $message['Attachments'])),
             ];
         }
 
@@ -54,7 +55,7 @@ final readonly class MailpitInbox
      * message a moment after SMTP accepted it). Returns what is there when the time runs out, so a test asserting
      * "exactly N" still sees extra messages and one asserting a lack fails on its own assertion, not on the wait.
      *
-     * @return list<array{subject: string, from: string, to: list<string>, text: string}>
+     * @return list<array{subject: string, from: string, to: list<string>, text: string, attachments: list<string>}>
      */
     public function awaitMessages(int $expected): array
     {

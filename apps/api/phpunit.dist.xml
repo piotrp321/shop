@@ -11,6 +11,7 @@
     <php>
         <ini name="display_errors" value="1"/>
         <ini name="error_reporting" value="-1"/>
+        <ini name="memory_limit" value="512M"/>
         <server name="KERNEL_CLASS" value="App\Kernel" force="true"/>
         <server name="APP_ENV" value="test" force="true"/>
         <server name="APP_DEBUG" value="0" force="true"/>
@@ -36,10 +37,12 @@
             <directory>tests/Integration/DemoData</directory>
             <exclude>tests/Integration/DemoData/OrderStepsTest.php</exclude>
             <exclude>tests/Integration/DemoData/OrderVerifyTest.php</exclude>
+            <exclude>tests/Integration/DemoData/InvoiceStepTest.php</exclude>
         </testsuite>
         <testsuite name="demo-data-orders">
             <file>tests/Integration/DemoData/OrderStepsTest.php</file>
             <file>tests/Integration/DemoData/OrderVerifyTest.php</file>
+            <file>tests/Integration/DemoData/InvoiceStepTest.php</file>
         </testsuite>
         <testsuite name="functional">
             <directory>tests/Functional</directory>

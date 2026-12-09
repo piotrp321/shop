@@ -20,7 +20,7 @@ final class ScriptedOutcomeHandler
     /** A plain error: Messenger retries it only as far as the retry strategy of the transport allows. */
     public const string ERROR = 'error';
     public const string UNRECOVERABLE = 'unrecoverable';
-    /** Messenger retries it whatever the retry strategy says, after RECOVERABLE_DELAY_MS (like NotificationSender). */
+    /** Messenger retries it whatever the retry strategy says, after RECOVERABLE_DELAY_MS (like OnceSender). */
     public const string RECOVERABLE = 'recoverable';
 
     public const int RECOVERABLE_DELAY_MS = 60_000;

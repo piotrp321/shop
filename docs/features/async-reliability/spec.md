@@ -188,13 +188,13 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   (`:15-31`) daje osobną instancję alertu na każdy nieudany Job. Ostatnia nieudana próba daje zdarzenie Sentry
   (`apps/api/config/packages/sentry.yaml:36-37`). `messenger:failed:*` nie występuje w celach make ani w runbooku;
   jedyna wzmianka to `docs/features/payment/spec.md:651-652`.
-- **Reindeksacja przy uzgodnieniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
+- **Reindeksacja przy przeliczeniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
   (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
   tylko brutto.
 - **Serializacja.** Transporty Doctrine (`outbox` ze zdarzeniami domenowymi, `scheduled`, `payment_simulator`,
   `promotions`, `jobs`, `failed`) używają domyślnego serializera PHP; tylko `events` ma Symfony Serializer (JSON,
-  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Zgodność wersji”)
+  `messenger.yaml:42`). Wiadomości to klasy `final readonly`. Zasada zgodności w `apps/api/CLAUDE.md` („Wiadomości”)
   każe dodawać pola jako opcjonalne, co serializer PHP łamie w obie strony.
 - **Pamięć i zasoby.** `memory_limit = 256M` (`apps/api/docker/php/conf.d/app.ini:2`); worker: `values.yaml:193`
   (100m, 256Mi, limit 768Mi), `prod`: `environments/prod/values.yaml:102` (500m, 512Mi, limit 1Gi). Kolumny
@@ -207,7 +207,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 |---|---|---|
 | RabbitMQ niedostępny | worker pada na odbiorze `events` i restartuje się w pętli; anulowania, webhooki symulatora, granice promocji i partie zadań stoją; po powrocie anulowania idą przed webhookami | workery komend działają dalej (nie łączą się z brokerem i na niego nie czeka); `worker` restartuje się w pętli (`WorkloadNotReady` po 10 min); zdarzenia czekają w outboxie przez około 3 godziny ponowień; dłuższa awaria: wpisy outboxa w `failed` (alert, ponowienie) |
 | Elasticsearch, Varnish, SMTP albo sklep niedostępne dłużej niż 13 s | zdarzenia z tego okna w `failed`, nikt o tym nie wie | ponowienia `events` przez około 26 minut; dłuższa przerwa: `failed`, alert w ciągu 15 minut |
-| Duża seria zdarzeń (`pricing:reconcile-tax --apply`, masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; uzgodnienie VAT nie reindeksuje ani nie unieważnia cache |
+| Duża seria zdarzeń (masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; przeliczenie VAT nie reindeksuje ani nie unieważnia cache |
 | `ExpireUnpaidOrder` w `failed` (błąd logiczny, błąd nowej wersji) | zamówienie `new` na zawsze, towar i kod zajęte, brak sygnału | CronJob `order-expiry` wygasza zamówienie najpóźniej około 15 minut po terminie wygaśnięcia; wiadomość w `failed` daje alert; trwały błąd wygaszania daje alert `OrderExpiryFailed` |
 | Wiadomość opóźniona utracona (zamówienie sprzed migracji, ręczne czyszczenie kolejki) | zamówienie `new` na zawsze | jak wyżej, CronJob |
 | CronJob `order-expiry` nie startuje (wstrzymany ręcznie) | — | alert `OrderExpiryMissing` po 30 minutach bez udanego przebiegu |
@@ -235,7 +235,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Test `test_worker_consumes_the_transports_of_compose` porównuje komendy workerów z compose (`prod` i `ci`) i ich
   sondy; zbiór transportów wszystkich workerów razem (także `worker-indexing`, `docs/features/async-indexing/spec.md`) to
   wszystkie transporty z `messenger.yaml` poza `failed` (nowy transport bez workera kończy test błędem).
-- Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobach `initialize` i `backfill`,
+- Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobie `initialize`,
   listy podów i faza nieudanej migracji w teście dymnym, DSN Sentry api (`tests/test_sentry.py`), rejestr
   workloadów `WorkloadNotReady` (z `shop.deployment`), lista workloadów wdrażanych hypercare
   (`docs/features/oncall/spec.md`, K1–K3).
@@ -377,7 +377,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   `backoffLimit: 0`, `activeDeadlineSeconds: 120`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`.
 - CronJob `order-expiry`: co 5 minut (przesunięty względem `queue-check`), `Forbid`, `startingDeadlineSeconds: 240`,
   `backoffLimit: 1`, `activeDeadlineSeconds: 600`; kontener uruchamia `ordering:expire-overdue`, `payment:close-abandoned`,
-  potem retencję danych osobowych `ordering:anonymize-expired` (`docs/features/privacy/spec.md`), zawsze wszystkie, i kończy
+  potem retencję danych osobowych `ordering:anonymize-expired` (`docs/features/privacy/spec.md`) i dokumentów
+  `invoicing:anonymize-expired` (`docs/features/invoicing/spec.md`, D10), zawsze wszystkie, i kończy
   się błędem, gdy którakolwiek się nie udała.
 - Harmonogramy i strefa w wartościach chartu, jak `cartPurge`.
 - Reguły w `00-alerts.yaml`, grupa `shop-messaging`, przy `alerts.enabled`:
@@ -426,7 +427,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Po aktualizacji Symfony albo przy nowej klasie dochodzi nowy zapis obok starych. Celowa zmiana niezgodna (etap demo,
   `docs/vision.md`) wymienia zapis zmienianej klasy w tym samym PR, razem z opisem przejścia przy wdrożeniu; zapis
   klasy usuniętej z kodu znika razem z jej handlerem.
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
+- `apps/api/CLAUDE.md`, „Wiadomości”: zasada etapu demo, fakty o serializerze PHP i odwołanie do testu; „pola
   opcjonalne” to własność JSON, nie transportów Doctrine.
 
 ### W12. Ręczne ponowienie zachowuje wiadomość w `failed` (D6)
@@ -506,7 +507,7 @@ Opis działania (workery i transporty, handlery, endpoint, komendy CronJobów, C
 i w kodzie; zadania nie dopisują go do `CLAUDE.md` aplikacji ani obszaru (zasada dokumentacji z nowego głównego
 `CLAUDE.md`, #737). `CLAUDE.md` zmieniają tylko dwa zadania, bo zmieniają zasady albo polecenia dla agentów:
 
-- `apps/api/CLAUDE.md`, „Zgodność wersji”: zasada z D3 (W11), w zadaniu testu zgodności wiadomości.
+- `apps/api/CLAUDE.md`, „Wiadomości”: zasada z D3 (W11), w zadaniu testu zgodności wiadomości.
 - `infra/k8s/CLAUDE.md`, „Cele Makefile”: nowe cele `failed`, `failed-retry`, `failed-remove`, którymi agent może
   operować na serwerze, i zgoda użytkownika na dwa ostatnie (W10), w zadaniu tych celów.
 
@@ -516,7 +517,7 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
   alerty i cele `failed*` (W1, W9, W10).
 - `docs/vision.md` („Alerty”), `docs/adr/observability.md` (lista reguł), `docs/features/deploy-ops/spec.md` (alerty), `docs/features/deploy/spec.md`
   (worker, fale, oczekiwanie na rollout, nieudana migracja), `docs/features/admin-features/spec.md` (transport `jobs`
-  w workerze, `backfill` po rolloucie), `docs/features/oncall/spec.md` (workloady wdrażane, planowany) (W1, W9).
+  w workerze), `docs/features/oncall/spec.md` (workloady wdrażane, planowany) (W1, W9).
 - `docs/features/payment/spec.md` („Ryzyka i ograniczenia”: kolejność transportów, `ExpireUnpaidOrder` w `failed`,
   porzucone `pending`) (W1, W5, W6), `docs/features/demo-data/spec.md` („`new` wygasa tylko przez wiadomość”) (W5),
   `docs/features/product-page/spec.md` (ponowienia `events`) i `docs/features/pricing/spec.md` (konsumenci zdarzenia ceny

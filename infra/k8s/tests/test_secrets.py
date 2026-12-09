@@ -12,7 +12,8 @@ API = {
     "VARNISH_PURGE_SECRET", "STORE_REVALIDATE_SECRET", "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
     "PAYMENT_DEMO_CARD_WEBHOOK_SECRET", "REDIS_PASSWORD",
 }
-# The step of the accounts of the generator logs in to Keycloak as its administrator.
+# The step of the accounts of the generator and the command invoicing:forget-deleted-accounts of the CronJob order-expiry log in to
+# Keycloak as its administrator.
 DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD"}
 GARAGE_KEYS = {"GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY"}
 STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "STORE_REVALIDATE_SECRET", "REDIS_PASSWORD", "REDIS_CACHE_PASSWORD"}
@@ -25,7 +26,10 @@ KEYS = {
     # The cache Redis has a password of its own: its pod never learns the one of the sessions.
     ("redis-cache", "redis-cache"): {"REDIS_CACHE_PASSWORD"},
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
-    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET"},
+    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD"},
+    # Only the Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md): not the workers,
+    # CronJobs or the profiler of the same image.
+    ("api", "api"): API | {"BACKOFFICE_API_CLIENT_SECRET"},
     ("garage", "garage"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"},
     ("garage-init", "garage-init"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"} | GARAGE_KEYS,
     ("imgproxy", "wait-for-garage-init"): {"GARAGE_ADMIN_TOKEN", "GARAGE_ACCESS_KEY_ID"},
@@ -34,6 +38,7 @@ KEYS = {
     ("store-checkout", "store-checkout"): STORE,
     ("varnish", "varnish"): {"VARNISH_PURGE_SECRET"},
     ("demo-data", "demo-data"): DEMO_DATA,
+    ("order-expiry", "order-expiry"): DEMO_DATA,
 }
 
 

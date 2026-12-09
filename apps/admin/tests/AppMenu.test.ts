@@ -40,8 +40,17 @@ function createTestRouter() {
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/warehouses", name: "warehouses", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/settings", name: "shop-settings", component: empty },
       { path: "/exports", name: "exports", component: empty },
       { path: "/imports", name: "imports", component: empty },
+      {
+        path: "/staff",
+        children: [
+          { path: "", name: "staff", component: empty },
+          { path: ":staffId", name: "staff-member", component: empty },
+        ],
+      },
+      { path: "/settings/login", name: "login-settings", component: empty },
       {
         path: "/orders",
         children: [
@@ -50,6 +59,13 @@ function createTestRouter() {
         ],
       },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
+      {
+        path: "/invoices",
+        children: [
+          { path: "", name: "invoices", component: empty },
+          { path: ":invoiceId", name: "invoice", component: empty },
+        ],
+      },
       {
         path: "/customers",
         children: [
@@ -112,6 +128,7 @@ const ADMIN_LINKS = [
   ["Lista zamówień", "/orders"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
   ["Zwroty płatności", "/payment-refunds"],
+  ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
   ["Dostawa", "/delivery"],
   ["Promocje", "/promotions"],
@@ -119,9 +136,13 @@ const ADMIN_LINKS = [
   ["Eksporty", "/exports"],
   ["Importy", "/imports"],
   ["Stan systemu", "/system"],
+  ["Ustawienia sklepu", "/settings"],
+  ["Pracownicy", "/staff"],
+  ["Ustawienia logowania", "/settings/login"],
 ];
-// What only the administrators see: the system status, the delivery methods and the imports (only of prices so far).
-const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => label !== "Stan systemu" && label !== "Dostawa" && label !== "Importy");
+// What only the administrators see: the system status, the delivery methods, the settings of the shop, the staff, the login settings and the imports (only of prices so far).
+const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
+const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
 // What only admin and marketing see: the promotions and the discount codes.
 const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
 
@@ -140,10 +161,12 @@ describe("AppMenu: structure and roles", () => {
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia"]);
   });
 
-  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu to %s, whose System section has Eksporty only", async (role) => {
+  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
     const { wrapper: menu } = await mountMenu("/", [role]);
 
-    expect(menu.text()).not.toContain("Stan systemu");
+    for (const label of ["Stan systemu", "Pracownicy", "Ustawienia logowania"]) {
+      expect(menu.text()).not.toContain(label);
+    }
     expect(links(menu)).toContainEqual(["Eksporty", "/exports"]);
   });
 
@@ -178,10 +201,22 @@ describe("AppMenu: structure and roles", () => {
     }
   });
 
+  it("links Ustawienia sklepu for admin only, marks it current on its page, and hides it while the staff member is unknown", async () => {
+    const { wrapper: admin } = await mountMenu("/settings", ["support", "admin"]);
+    expect(links(admin)).toContainEqual(["Ustawienia sklepu", "/settings"]);
+    expect(current(admin)).toEqual(["Ustawienia sklepu|page"]);
+    admin.unmount();
+    for (const roles of [["marketing"], ["support"], ["warehouse"], [], null] as (Role[] | null)[]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Ustawienia sklepu");
+      menu.unmount();
+    }
+  });
+
   it("links the products, the new product and no orders for marketing", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
-    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
 
@@ -194,7 +229,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the list of the orders but neither the refunds to do nor the new product for warehouse", async () => {
     const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
 
-    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
   });
 
   it("links the refunds to do for a member with the role among others", async () => {
@@ -213,6 +248,19 @@ describe("AppMenu: structure and roles", () => {
     for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
       const { wrapper: menu } = await mountMenu("/", roles);
       expect(menu.text()).not.toContain("Klienci");
+      menu.unmount();
+    }
+  });
+
+  it("links the invoices for admin and support, also among other roles, and for no other role", async () => {
+    for (const roles of [["admin"], ["support"], ["warehouse", "support"]] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(links(menu)).toContainEqual(["Faktury", "/invoices"]);
+      menu.unmount();
+    }
+    for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Faktury");
       menu.unmount();
     }
   });
@@ -280,6 +328,9 @@ describe("AppMenu: the current item", () => {
     ["/orders?refund=overdue", "Zwroty do wykonania"],
     ["/payment-refunds", "Zwroty płatności"],
     ["/payment-refunds?state=completed", "Zwroty płatności"],
+    ["/invoices", "Faktury"],
+    ["/invoices?kind=correction", "Faktury"],
+    ["/invoices/i-1", "Faktury"],
     ["/customers", "Klienci"],
     ["/customers?sort=name", "Klienci"],
     ["/customers/c-1", "Klienci"],
@@ -288,6 +339,9 @@ describe("AppMenu: the current item", () => {
     ["/delivery/0192f0c4", "Dostawa"],
     ["/system", "Stan systemu"],
     ["/exports", "Eksporty"],
+    ["/staff", "Pracownicy"],
+    ["/staff/6f1d0b8e", "Pracownicy"],
+    ["/settings/login", "Ustawienia logowania"],
     ["/imports", "Importy"],
   ])("marks only %s as current: %s", async (path, label) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);

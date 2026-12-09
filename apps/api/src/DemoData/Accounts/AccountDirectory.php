@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\DemoData\Accounts;
 
 /**
- * The accounts of one realm, as the reconciliation needs them (KeycloakAdmin is the adapter, the admin REST of
- * Keycloak). Every method fails with a RuntimeException when the directory cannot answer.
+ * The accounts of one realm, as the reconciliation needs them (KeycloakRealmDirectory is the adapter, the admin
+ * REST of Keycloak). Every method fails with a RuntimeException when the directory cannot answer.
  */
 interface AccountDirectory
 {

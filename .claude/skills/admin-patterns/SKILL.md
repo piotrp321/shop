@@ -6,7 +6,7 @@ description: "Wzorce i pułapki ekranów panelu administracyjnego (Vue, Reka UI)
 # Panel: wzorce ekranów, okien i list
 
 Zasady (standard listy i formularza, ochrona szkicu, tokeny, reguły ESLint) są w `apps/admin/CLAUDE.md`, „Wygląd”;
-ogólna weryfikacja interfejsu w skillu `ui`. Tu jest to, jak istniejące elementy panelu są zbudowane i co przy nich
+ogólna weryfikacja interfejsu w skillu `qa`. Tu jest to, jak istniejące elementy panelu są zbudowane i co przy nich
 łatwo zepsuć.
 
 ## Menu, trasy i `aria-current`

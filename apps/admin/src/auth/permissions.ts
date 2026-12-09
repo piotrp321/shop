@@ -10,6 +10,7 @@ const ALLOWED = {
   managePromotions: ["admin", "marketing"],
   manageDiscountCodes: ["admin", "marketing"],
   manageDelivery: ["admin"],
+  manageShopSettings: ["admin"],
   changePrices: ["admin"],
   changeStock: ["admin", "warehouse"],
   manageWarehouses: ["admin", "warehouse"],
@@ -28,7 +29,9 @@ const ALLOWED = {
   importPrices: ["admin"],
   viewAllImports: ["admin"],
   viewCustomers: ["admin", "support"],
+  manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
+  manageStaffSecurity: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
 
 function allows(staff: StaffMe | null, permission: keyof typeof ALLOWED): boolean {
@@ -41,6 +44,8 @@ export const canManageProducts = (staff: StaffMe | null): boolean => allows(staf
 export const canManagePromotions = (staff: StaffMe | null): boolean => allows(staff, "managePromotions");
 export const canManageDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "manageDiscountCodes");
 export const canManageDelivery = (staff: StaffMe | null): boolean => allows(staff, "manageDelivery");
+/** „Ustawienia sklepu” (docs/features/invoicing/spec.md, C1). */
+export const canManageShopSettings = (staff: StaffMe | null): boolean => allows(staff, "manageShopSettings");
 export const canChangePrices = (staff: StaffMe | null): boolean => allows(staff, "changePrices");
 export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, "changeStock");
 /** „Dodaj magazyn” and „Edytuj” of the warehouses (docs/features/warehouses/spec.md, P1); every staff member reads the list. */
@@ -67,5 +72,9 @@ export const canImportPrices = (staff: StaffMe | null): boolean => allows(staff,
 export const canViewAllImports = (staff: StaffMe | null): boolean => allows(staff, "viewAllImports");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
+/** The invoices: their list, cards and actions, and the section „Faktury” of an order (docs/features/invoicing/spec.md, F16). */
+export const canManageInvoices = (staff: StaffMe | null): boolean => allows(staff, "manageInvoices");
 /** „Stan systemu”. */
 export const canViewSystem = (staff: StaffMe | null): boolean => allows(staff, "viewSystem");
+/** „Pracownicy” and „Ustawienia logowania”: the staff accounts, their TOTP and the global requirement of TOTP (docs/features/admin-totp/spec.md, T9). */
+export const canManageStaffSecurity = (staff: StaffMe | null): boolean => allows(staff, "manageStaffSecurity");

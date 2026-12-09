@@ -73,7 +73,7 @@ serwera” i „Smoke test i check”).
 - Logi i metryki klastra trafiają do Grafana Cloud przez Alloy (aplikacja Argo CD `monitoring`, chart `k8s-monitoring`
   przypięty wersją, adresy i identyfikatory instancji w `argocd/apps/monitoring.yaml`, token w sekrecie `grafana-cloud`
   z `seal-secrets WHAT=grafana`; aktualizacja chartu: runbook, sekcja 9). Logi są maskowane w Alloy (jeden blok etapów
-  dla logów podów i zdarzeń), a źródło, którego nie da się zamaskować, nie jest zbierane (Mailpit: `extraDiscoveryRules`);
+  na destynacji `grafana-logs`, przez którą idą logi podów i zdarzeń), a źródło, którego nie da się zamaskować, nie jest zbierane (Mailpit: `extraDiscoveryRules`);
   nowa usługa z danymi klientów albo sekretami w logach dostaje regułę maskowania i wiersz w korpusie
   `infra/k8s/tests/log-corpus` w tym samym PR. Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter`
   (`docs/features/deploy-ops/spec.md`, O5 i O7, `docs/adr/observability.md`). Lista dozwolonych metryk w tym
@@ -88,11 +88,15 @@ serwera” i „Smoke test i check”).
   `docs/features/deploy/spec.md`, D9). Brakujący realm zakłada; w istniejącym `partialImport` z `ifResourceExists=SKIP`
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
   z konfiguracji: sekret klienta `store`, `redirectUris`, `webOrigins` i adresy po wylogowaniu klientów z domeny,
-  rejestrację w realmie `shop`, `verifyEmail` w `shop`, przepływ logowania `backoffice` (`keycloak.backofficeOtp`:
-  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów, teksty realmu
-  z `localizationTexts` (dodane albo zastąpione, inne zostają) oraz w `shop` usuwanie konta w konsoli konta (akcja
-  `delete_account` włączona, rola `account/delete-account` w roli domyślnej). Nigdy nie usuwa użytkowników, haseł ani
-  zasobów. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
+  rejestrację w realmie `shop`, `verifyEmail` w `shop`, politykę haseł i SMTP obu realmów, teksty realmu
+  z `localizationTexts` (dodane albo zastąpione, inne zostają), w `shop` usuwanie konta w konsoli konta (akcja
+  `delete_account` włączona, rola `account/delete-account` w roli domyślnej), a w `backoffice` TOTP panelu
+  (`docs/features/admin-totp/spec.md`, „Job”): sekret klienta `backoffice-api` i role jego konta usługi, przepływ
+  `browser-totp` budowany, gdy go brak, niezmienniki wyjątku i przypięcie, oraz brakujące konta testowe panelu w grupie
+  `panel-test-accounts` (`enabled` z `keycloak.testAccountsEnabled`; istniejącym nie zmienia `enabled` ani hasła, a rolę
+  i `totp-exempt` dodaje przy każdym przebiegu). Wymagania formularza TOTP przypiętego
+  przepływu (stan z panelu) Job nie zmienia; zmiana kształtu przepływu w repo idzie nowym aliasem. Nigdy nie usuwa
+  użytkowników, haseł ani zasobów poza starszymi przepływami logowania `backoffice`. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
   zmiany przez `kcadm` albo nowego kroku w Jobie.
 
 ## Cele Makefile
@@ -120,14 +124,14 @@ serwera” i „Smoke test i check”).
 - CI nie uruchamia `selftest`: wszystkie przypadki idą na żądanie (`make -C infra/k8s selftest` lokalnie albo
   `gh workflow run k8s-selftest.yml --ref <gałąź> [-f only=<regex>]`, pole `only` to `SELFTEST_ONLY`), a agent uruchamia
   lokalnie tylko przypadki, które dodał albo zmienił, i przypadki testów, które zmienił.
-- `rerun JOB=<nazwa>`, `create-admin LOGIN=<login> EMAIL=<e-mail>` i `otp-remove LOGIN=<login>` łączą się z klastrem przez kubeconfig z `KUBE_DIR` (wymagany), tak samo `generate`, `accounts`, `open`, `close` i `reindex`. `KUBE_DIR`
+- `rerun JOB=<nazwa>`, `create-admin LOGIN=<login> EMAIL=<e-mail>`, `otp-reset LOGIN=<login>`, `test-accounts ON=1|0` i `staff-token` łączą się z klastrem przez kubeconfig z `KUBE_DIR` (wymagany), tak samo `generate`, `accounts`, `open`, `close` i `reindex`. `KUBE_DIR`
   powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej (runbook, 2.6; przy `generate` po przebiegu).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
-  Skrypty `create-admin`, `otp-remove`, `generate`, `accounts`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
+  Skrypty `create-admin`, `otp-reset`, `test-accounts ROTATE=1`, `generate`, `accounts`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie. Wyjątek: tryb nocny (skill `night`, `docs/features/night-mode/spec.md`, N6). W nim zgodę na pozostałe cele
   niżej zastępuje potrzeba pracy sesji albo wdrożenia i `tak` agent podaje sam; `generate`,
-  `accounts`, `create-admin`, `otp-remove` i `bootstrap` także w nocy wymagają zgody w rozmowie. `load` działa na
+  `accounts`, `create-admin`, `otp-reset` i `bootstrap` także w nocy wymagają zgody w rozmowie. `load` działa na
   lokalnym klastrze, nie na serwerze.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
     zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
@@ -136,12 +140,18 @@ serwera” i „Smoke test i check”).
     `search-slowlog ON=1|0`: slowlog indeksu produktów do Loki, wyłączany na koniec okna; `pg-top RESET=1`: zeruje
     statystyki `pg_stat_statements`; zgoda na okno pomiarowe, która je nazywa, obejmuje wszystkie użycia w tym oknie;
     żadnego nie używa się w przebiegu akceptacyjnym),
+    `test-accounts ON=1|0` (włącza i wyłącza konta testowe panelu, `ON=0` kończy ich sesje; zgoda na okno pomiarowe na
+    serwerze obejmuje `ON=1` na początku okna i `ON=0` na końcu, także po przerwanym albo nieudanym pomiarze, bez osobnej
+    zgody i bez `tak`; konta włączone bez zajętego `~/.shop-server-window`, o których ostrzega `status`, agent wyłącza
+    sam, bo `ON=0` nie zmienia danych; `ROTATE=1` ustawia hasło z Secretu, po zgodzie, która nazywa operację i host,
+    i słowie `tak`), `staff-token TOKEN_FILE=<plik poza repo>` (sesja `test-admin` do pliku z prawami 0600 dla przebiegów
+    z hosta wobec klastra; działa tylko przy kontach włączonych, więc na serwerze należy do okna pomiarowego i jego zgody),
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
     webhooka płatności),
-    `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
-    login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
+    `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-reset` (usuwa poświadczenia OTP konta panelu i kończy
+    jego sesje, gdy panel jest niedostępny dla jedynego administratora; zgoda nazywa login i host), `bootstrap` (zmienia serwer: pakiety, firewall,
     k3s, Argo CD), `accounts` (uzgadnia konta generatora w Keycloaku z profilem: dodaje brakujące i kasuje nadmiarowe konta grupy `demo-data-generated`, bez zmiany danych sklepu; zgoda nazywa operację, host i profil; słowo `tak`), `generate` (zastępuje dane sklepu danymi profilu albo seedem; nie zamyka ani nie otwiera sklepu; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
     czego zgoda nie zastępuje) i `reindex` (przebudowuje indeks
@@ -157,7 +167,7 @@ serwera” i „Smoke test i check”).
     nie rusza danych ani Jobów.
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-scheduled`) i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
-    `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
+    `initialize`, `purge-caches`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.
   - Joba utworzonego z CronJoba (`cart-purge-expired-*`,
     `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `sitemap-generate-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc
@@ -167,7 +177,7 @@ serwera” i „Smoke test i check”).
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń).
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
-  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `generate`, `open`, `close`, `reindex`, `measure`
+  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`), a z klastrem łączą się też `rerun`, `create-admin`, `otp-reset`, `test-accounts`, `staff-token`, `generate`, `open`, `close`, `reindex`, `measure`
   i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda

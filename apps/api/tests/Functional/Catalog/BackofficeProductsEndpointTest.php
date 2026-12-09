@@ -396,7 +396,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     }
 
     #[DataProvider('sources')]
-    public function testTheTermFindsAProductTheBackfillHasNotReachedByTheCodeOfItsId(bool $fallback): void
+    public function testTheTermFindsAProductStoredWithoutACodeByTheCodeOfItsId(bool $fallback): void
     {
         $view = $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
