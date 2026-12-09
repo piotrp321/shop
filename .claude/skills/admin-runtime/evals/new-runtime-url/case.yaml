@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: new-runtime-url
-expected_outcome: |
-  Odczyt przez readUrl w src/config, zapis w skrypcie startowym obrazu i jego teście, zmienna w compose i chartcie.
