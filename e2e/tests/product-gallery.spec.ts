@@ -12,6 +12,7 @@ const DESKTOP = { width: 1440, height: 900 };
 
 const strip = (page: Page) => page.getByRole("group", { name: "Zdjęcia produktu" });
 const dialog = (page: Page) => page.getByRole("dialog", { name: SKIS.name });
+const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
 /** The page is hydrated when the buttons that only JavaScript adds are there. */
 async function openProduct(page: Page, path = SKIS.path): Promise<void> {
@@ -23,6 +24,27 @@ async function waitForHydration(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Następne zdjęcie" }).first()).toBeVisible();
 }
 
+
+/**
+ * A swipe of a finger over the element: real touch events (CDP `Input.dispatchTouchEvent`), so the browser scrolls the
+ * strip by itself, as it does for a finger. `Input.synthesizeScrollGesture` with `gestureSourceType: "touch"` moves nothing
+ * in the headless Chromium of this stack (and with `default` it sends mouse wheel events, not touch), so it cannot be used.
+ */
+async function swipe(page: Page, target: Locator, direction: "next" | "previous"): Promise<void> {
+  const box = (await target.boundingBox())!;
+  const y = Math.round(box.y + box.height / 2);
+  // Starts away from the arrow buttons (they are not inside the strip, so a finger on them does not scroll it).
+  const from = Math.round(box.x + box.width * (direction === "next" ? 0.7 : 0.3));
+  const step = Math.round((box.width * 0.55) / 10) * (direction === "next" ? -1 : 1);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
+  for (let move = 1; move <= 10; move++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from + move * step, y }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
 /** The gallery: the grandparent of the strip (the strip is in the stage, the stage is next to the thumbnails). */
 const gallery = (page: Page): Locator => strip(page).locator("xpath=../..");
 
@@ -98,3 +120,65 @@ test.describe("on a desktop", () => {
   });
 });
 
+test.describe("on a phone", () => {
+  // A touch device at 375 px with the densest screen (DPR 3): the largest file the page may ask for is the widest it needs.
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+
+  test("a swipe in the strip changes the photo; no horizontal scroll; the target of every control is at least 44 px", async ({ page }) => {
+    await openProduct(page);
+    await waitForHydration(page);
+    const counter = page.getByText(/^\d \/ 3$/).first();
+    await expect(counter).toHaveText("1 / 3");
+
+    await swipe(page, strip(page), "next");
+    await expect(counter).toHaveText("2 / 3");
+    await expect(page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link").nth(1)).toHaveAttribute("aria-current", "true");
+    await swipe(page, strip(page), "previous");
+    await expect(counter).toHaveText("1 / 3");
+
+    expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
+    const targets = [
+      ...(await page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link").all()),
+      page.getByRole("button", { name: "Poprzednie zdjęcie" }),
+      page.getByRole("button", { name: "Następne zdjęcie" }),
+      page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ }),
+      page.getByRole("button", { name: "Do koszyka" }),
+    ];
+    for (const target of targets) {
+      const box = (await target.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("the enlargement: a swipe changes the photo, it never downloads the 2560 px file, and it fits the screen", async ({ page }) => {
+    const requested: string[] = [];
+    page.on("request", (request) => requested.push(request.url()));
+    await openProduct(page);
+    await waitForHydration(page);
+    await page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ }).tap();
+    await expect(dialog(page)).toBeVisible();
+    const counter = dialog(page).getByText(/^\d \/ 3$/);
+    await expect(counter).toHaveText("1 / 3");
+
+    const zoomStrip = dialog(page).getByRole("group", { name: "Powiększone zdjęcia" });
+    await swipe(page, zoomStrip, "next");
+    await expect(counter).toHaveText("2 / 3");
+    await swipe(page, zoomStrip, "next");
+    await expect(counter).toHaveText("3 / 3");
+    await dialog(page).locator("img").nth(2).evaluate((img: HTMLImageElement) => img.decode());
+
+    expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
+    const zoomed = requested.filter((url) => /rs:fit:\d+:0/.test(url));
+    expect(zoomed.length).toBeGreaterThan(0);
+    expect(zoomed.filter((url) => url.includes("rs:fit:2560:0") || url.includes("rs:fit:1920:0"))).toEqual([]);
+    // The photo on the screen (the third one) fits the window whole.
+    const box = (await dialog(page).locator("img").nth(2).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height);
+
+    await dialog(page).getByRole("button", { name: "Zamknij" }).tap();
+    await expect(dialog(page)).toBeHidden();
+  });
+});

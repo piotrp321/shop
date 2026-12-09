@@ -147,6 +147,13 @@ describe("thumbnails and counter", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("scrolls without animation when the visitor asks for reduced motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query }));
+    renderGallery();
+    fireEvent.click(screen.getAllByRole("link", { name: "Pokaż zdjęcie 2 z 3" })[0]);
+    expect(scrollTo).toHaveBeenCalledWith({ left: STRIP_WIDTH, behavior: "auto" });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("previous and next buttons", () => {
@@ -160,6 +167,13 @@ describe("previous and next buttons", () => {
       vi.advanceTimersByTime(1000);
     });
     fireEvent.click(screen.getByRole("button", { name: "Poprzednie zdjęcie" }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: STRIP_WIDTH * 2, behavior: "smooth" });
+  });
+
+  it("two quick clicks move two photos, not one twice", () => {
+    renderGallery();
+    fireEvent.click(screen.getByRole("button", { name: "Następne zdjęcie" }));
+    fireEvent.click(screen.getByRole("button", { name: "Następne zdjęcie" }));
     expect(scrollTo).toHaveBeenLastCalledWith({ left: STRIP_WIDTH * 2, behavior: "smooth" });
   });
 
