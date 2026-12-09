@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { changePriceInPanel, formatPln, normalize } from "../support/price-change";
 
-// The price event purges the product in Varnish and revalidates its page in the store (no waiting for a cache time):
+// The price event purges the product in Varnish (no waiting for a cache time):
 // the new price must show up on the product page and on the list within this time after the change.
 const STORE_PRICE_WAIT_MS = 20_000;
 // A demo product without variant axes (apps/api/fixtures/catalog.yaml): it has the default variant only, so the panel
@@ -24,7 +24,7 @@ const storeTile = (page: Page, name: string) =>
 test("a price changed in the panel shows up on the product page and on the store list", async ({ page, context }) => {
   test.setTimeout(STORE_PRICE_WAIT_MS + 90_000);
 
-  // Both readings come before the change, so Varnish (and the ISR cache) hold the old price.
+  // Both readings come before the change, so Varnish holds the old price.
   const store = await context.newPage();
   await store.goto(PRODUCT_PATH);
   const pageBefore = normalize(await store.getByTestId("price").innerText());

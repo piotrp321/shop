@@ -15,7 +15,7 @@ mapfile -t urls < <(node -p "require('$config').ci.collect.url.join('\n')")
 mkdir -p "$results"
 find "$results" -mindepth 1 -delete
 
-# One request per address fills the ISR cache of the product and listing pages, so the runs measure a cached page.
+# One request per address fills the HTML cache (Varnish) of the pages, so the runs measure a cached page.
 for url in "${urls[@]}"; do
   status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$url" || true)"
   if [ "$status" != "200" ]; then

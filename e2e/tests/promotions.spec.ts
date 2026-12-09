@@ -8,7 +8,7 @@ import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
 // The promotion reaches the store through the boundary message of the worker (PromotionPricesChanged purges the product
-// in Varnish and revalidates its page): the page and the list show it within this time after it was saved.
+// in Varnish): the page and the list show it within this time after it was saved.
 const STORE_PROMOTION_WAIT_MS = 70_000;
 // A demo product that no other test uses and no promotion of the demo data covers (apps/api/fixtures/promotions.yaml,
 // apps/api/tests/Unit/Pricing/Demo/RealDemoPromotionsTest.php): two variants of one price, in Fitness > Odżywki > Suplementy.

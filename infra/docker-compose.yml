@@ -678,7 +678,7 @@ services:
     ipc: host
     init: true
     environment:
-      # The mode the store runs in: tests of the production build (ISR cache) run only when it is `production`.
+      # The mode the store runs in: tests of the production build run only when it is `production`.
       STORE_MODE: ${STORE_MODE:-dev}
       STORE_PORT: ${STORE_PORT:-3000}
       ADMIN_PORT: ${ADMIN_PORT:-5173}

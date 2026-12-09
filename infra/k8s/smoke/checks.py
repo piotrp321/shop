@@ -81,7 +81,7 @@ def check_api_and_store():
     status, _, text = through_ingress("/health", "api")
     expect(status == 200 and '"status":"ok"' in text.replace(" ", ""), "the /health of the API answers ok")
 
-    # The page is rendered on the first request (ISR) from the catalog the job `initialize` loaded.
+    # The page is rendered on the first request (then kept by Varnish) from the catalog the job `initialize` loaded.
     def home():
         status, headers, text = through_ingress("/")
         return (status, headers, text) if status == 200 and 'href="/p/' in text else None

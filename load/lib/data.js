@@ -60,7 +60,7 @@ function chunkKeys() {
 
 // The pool of the pages of the store: the slugs of /p/<slug> and the phrases of the search made of them. Unlike the products of
 // the cart and the checkout it needs no details and no stock, only the sitemap, so it can be big and wide. A small pool would be
-// served from the caches (ISR, Varnish, Elasticsearch) after the first visits and make the results better than a visitor of a big
+// served from the caches (Varnish, Elasticsearch) after the first visits and make the results better than a visitor of a big
 // catalog gets, so lib/mix.js refuses the realistic traffic of a measurement on a pool that does not stand for the catalog.
 //
 // readPagePool(wanted, maxChunks, keysOf, slugsOf): up to `wanted` slugs from up to `maxChunks` chunks chosen at random from all the chunks of the

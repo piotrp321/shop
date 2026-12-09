@@ -90,7 +90,7 @@ test("a product created in the panel shows its brand, description, parameters, c
     await adminContext.close();
   }
 
-  // The structured data (a plain request, so also the ISR page in the production build) has both offers with a price.
+  // The structured data (a plain request, the HTML that Varnish keeps) has both offers with a price.
   let seen = await readJsonLd(request, path);
   await expect
     .poll(
