@@ -34,7 +34,9 @@ class WavesTest(unittest.TestCase):
     def test_expected_waves(self):
         for case in ("prod", "ci"):
             waves = {logical(d): wave(d) for d in of_kind(case, *WORKLOADS) if d["kind"] != "CronJob"}
-            self.assertEqual(EXPECTED_WAVES, waves, case)
+            # api-profiler is rendered only with the digest of the profiler (a deployment with profiler=true; prod of the tests).
+            expected = {k: v for k, v in EXPECTED_WAVES.items() if k != "api-profiler" or case == "prod"}
+            self.assertEqual(expected, waves, case)
 
     def test_configuration_comes_first(self):
         for kind in ("ConfigMap", "Middleware", "Secret"):

@@ -1,18 +1,17 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # usage is defined by the script that sources this file
 # Sourced by generate.sh, open.sh, close.sh, reindex.sh, accounts.sh, measure.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what
-# they read before the cluster, the cluster through kubectl (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace, the rule of a closed
+# they read before the cluster, the cluster through kubectl (KUBECONFIG, KUBE_NETWORK) in the namespace $namespace, the rule of a closed
 # shop and the probe of the public addresses. The caller defines usage <message> (exit 2).
 #
-#   read_environment            KUBE_DIR, KUBE_NETWORK, KUBE_NAMESPACE and the seconds of GENERATE_CLOSE_WAIT (120), GENERATE_OPEN_WAIT
+#   read_environment            KUBECONFIG, KUBE_NETWORK, KUBE_NAMESPACE and the seconds of GENERATE_CLOSE_WAIT (120), GENERATE_OPEN_WAIT
 #                               (300), GENERATE_POLL (30), GENERATE_PROBE_POLL (5)
 #   read_probe_environment      GENERATE_PROBE_URL and GENERATE_PROBE_HOST (open.sh and close.sh; generate.sh never touches the shop)
 #   kc <arguments>              kubectl in the namespace
 #   active_jobs [all]           the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces; without all, a
-#                               Job owned by one of the CronJobs of the short checks (check_cronjobs: rate-limit-check, queue-check and
-#                               order-expiry, every 5 minutes for at most 60, 120 and 600 s, and sitemap-generate, every hour) is not counted. The owner decides, not
-#                               the name: a Job made by hand counts. They may run while the data is replaced: rate-limit-check
-#                               writes only a control key of Redis, queue-check only reads the queues, order-expiry changes only
+#                               Job owned by one of the CronJobs of the short checks (check_cronjobs: order-expiry, every 5 minutes for
+#                               at most 600 s, and sitemap-generate, every hour) is not counted. The owner decides, not
+#                               the name: a Job made by hand counts. They may run while the data is replaced: order-expiry changes only
 #                               new orders past their deadline and pending payments, which the generator never writes
 #                               (docs/features/demo-data/spec.md, P8), and sitemap-generate only reads the keys of the products and writes the
 #                               sitemap files to Garage, which the generator writes again at its end
@@ -30,10 +29,8 @@ closed_rule_manifest='{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy
 
 # shellcheck disable=SC2034 # close_wait, open_wait and poll are read by the scripts that source this file
 read_environment() {
-  [ -n "${KUBE_DIR:-}" ] || usage "set KUBE_DIR to the directory with the kubeconfig (file config) of the cluster"
-  [ -f "$KUBE_DIR/config" ] || usage "no kubeconfig at $KUBE_DIR/config (set KUBE_DIR)"
-  KUBE_NETWORK="${KUBE_NETWORK:-host}"
-  namespace="${KUBE_NAMESPACE:-shop}"
+    require_kubeconfig "$script"
+    namespace="${KUBE_NAMESPACE:-shop}"
   for setting in GENERATE_CLOSE_WAIT GENERATE_OPEN_WAIT GENERATE_POLL GENERATE_PROBE_POLL; do
     case "$(printenv "$setting" || true)" in
       *[!0-9]*) usage "$setting must be a whole number of seconds" ;;
@@ -65,7 +62,7 @@ kc() { kubectl -n "$namespace" "$@"; }
 
 # The CronJobs of the short checks: the Redis of the rate limiters, the queues of messages, the expiry of the orders, and the files of
 # the sitemap (its Job only reads the keys of the products and writes the files to Garage, and the generator writes them again).
-check_cronjobs="rate-limit-check queue-check order-expiry sitemap-generate"
+check_cronjobs="order-expiry sitemap-generate"
 
 active_jobs() {
   kc get jobs -o json | py -c '

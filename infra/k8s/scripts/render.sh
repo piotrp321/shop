@@ -53,13 +53,11 @@ render() {
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,
 # which scripts/images-values.sh writes (no --set). The file is in the output directory, which the helm container
 # mounts as /cache/<name of the directory>.
-DIGEST_API="$(digest a)" DIGEST_STORE="$(digest b)" DIGEST_ADMIN="$(digest c)" DIGEST_ELASTICSEARCH="$(digest d)" DIGEST_PROFILER="$(digest e)" \
+# An ordinary deployment: no profiler image.
+DIGEST_API="$(digest a)" DIGEST_STORE="$(digest b)" DIGEST_ADMIN="$(digest c)" DIGEST_ELASTICSEARCH="$(digest d)" \
   sh "$here/images-values.sh" "$rev1" "$out/values-images.yaml"
 render prod-images-file prod -f "/cache/${out##*/}/values-images.yaml"
 render ci ci --set image.tag=$rev1
-# The smoke test with SMOKE_VALUES: the profile ci, the images file and the arguments smoke.sh adds (tools.sh).
-# shellcheck disable=SC2046 # smoke_pull_args prints options
-render ci-images-file ci -f "/cache/${out##*/}/values-images.yaml" $(smoke_pull_args)
 render ci-rev2 ci --set image.tag=$rev2
 # The refresh interval of the search index from the values (tests/test_reindex.py): SEARCH_REFRESH_INTERVAL of every container
 # of the API.

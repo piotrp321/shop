@@ -1,11 +1,11 @@
 #!/bin/sh
 # The most expensive statements of Postgres of the cluster since the last reset of pg_stat_statements
-# (infra/postgres/top-statements.sql; docs/features/performance-program/plan.md, "Proces"): make -C infra/k8s pg-top KUBE_DIR=<directory>
-# [PG_TOP=20] reads them; make -C infra/k8s pg-top RESET=1 KUBE_DIR=<directory> sets the statistics to zero, which is the start of a
+# (infra/postgres/top-statements.sql; docs/features/performance-program/plan.md, "Proces"): make -C infra/k8s pg-top
+# [PG_TOP=20] reads them; make -C infra/k8s pg-top RESET=1 sets the statistics to zero, which is the start of a
 # measured run (the statistics of the statements are lost, nothing else changes; the agent runs it only within a measurement the
 # user consented to). The texts are normalized by Postgres (no values), so the output can go into a report. psql runs as postgres
 # in the pod postgres-0, over its socket.
-# Environment: KUBE_DIR (required), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), PG_TOP (20), RESET (empty or 1).
+# Environment: KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop), PG_TOP (20), RESET (empty or 1).
 # Exit codes: 0 done; 1 failure (no kubeconfig, the pod cannot be reached, an error of psql); 2 wrong arguments.
 set -eu
 
@@ -14,12 +14,7 @@ repo="$(cd "$here/../../.." && pwd)"
 # shellcheck source=tools.sh
 . "$here/tools.sh"
 
-if [ -z "${KUBE_DIR:-}" ]; then
-  echo "pg-top: set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" >&2
-  exit 2
-fi
-[ -f "$KUBE_DIR/config" ] || { echo "pg-top: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
+require_kubeconfig pg-top
 namespace="${KUBE_NAMESPACE:-shop}"
 top="${PG_TOP:-20}"
 case "$top" in "" | *[!0-9]* | 0*) echo "pg-top: PG_TOP is not a positive number: $top" >&2; exit 2 ;; esac

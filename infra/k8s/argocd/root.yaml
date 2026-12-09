@@ -18,10 +18,11 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
+  # No selfHeal: a change of an Application on the cluster (e.g. sync turned off for a rollback) stays until the next
+  # revision of deploy-images.
   syncPolicy:
     automated:
       prune: true
-      selfHeal: true
     retry:
       limit: 5
       backoff:

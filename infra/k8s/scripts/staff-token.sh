@@ -8,9 +8,8 @@
 # enabled (make test-accounts ON=1: the window of the measurement), else Keycloak refuses the login and nothing is written.
 #
 # Usage: TOKEN_FILE=<file> staff-token.sh
-# Environment: TOKEN_FILE (required, outside the repository), KUBE_DIR (required: the directory with the kubeconfig `config` of the
-# cluster), KUBE_NETWORK (the Docker network kubectl runs on, default host), KUBE_NAMESPACE (default shop).
-# Exit codes: 0 written; 1 a failure (nothing written); 2 bad arguments or no KUBE_DIR.
+# Environment: TOKEN_FILE (required, outside the repository), KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (the Docker network kubectl runs on, default host), KUBE_NAMESPACE (default shop).
+# Exit codes: 0 written; 1 a failure (nothing written); 2 bad arguments or no kubeconfig.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,9 +20,7 @@ repo="$(cd "$here/../../.." && pwd)"
 fail() { echo "staff-token: $1" >&2; exit "${2:-1}"; }
 
 [ -n "${TOKEN_FILE:-}" ] || fail "set TOKEN_FILE to a file outside the repository (the session of test-admin)" 2
-[ -n "${KUBE_DIR:-}" ] || fail "set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" 2
-[ -f "$KUBE_DIR/config" ] || fail "no kubeconfig at $KUBE_DIR/config (set KUBE_DIR)"
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
+require_kubeconfig staff-token
 namespace="${KUBE_NAMESPACE:-shop}"
 target_dir="$(cd "$(dirname "$TOKEN_FILE")" 2> /dev/null && pwd)" || fail "the directory of TOKEN_FILE does not exist: $TOKEN_FILE" 2
 case "$target_dir/" in "$repo"/*) fail "TOKEN_FILE must be outside the repository: $TOKEN_FILE" 2 ;; esac

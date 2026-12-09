@@ -63,8 +63,8 @@ class CronJobTest(unittest.TestCase):
             self.assertEqual("Never", job["template"]["spec"]["restartPolicy"], case)
 
     def test_the_jobs_carry_the_label_of_the_generator_themselves(self):
-        """rerun refuses a Job with this label (make generate creates the Jobs of the generator); the Job has it from the jobTemplate,
-        not only from the template of its pod."""
+        """The Job has the label of the generator from the jobTemplate, not only from the template of its pod (kubectl get jobs
+        -l app.kubernetes.io/name=demo-data lists the Jobs of the generator)."""
         for case in ALL_CASES:
             labels = demo_data(case)["spec"]["jobTemplate"].get("metadata", {}).get("labels", {})
             self.assertEqual("demo-data", labels.get("app.kubernetes.io/name"), case)

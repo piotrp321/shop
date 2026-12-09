@@ -1,7 +1,7 @@
 #!/bin/sh
 # Measures the deployed shop from inside the cluster (docs/features/performance-program/plan.md): the catalog path, GET only (PERF-0:
 # W1-W4, W8 and the rise of the rate towards W9), and the stage shop, the one scenario of the shop with its writes (load/shop.js):
-# make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory>.
+# make -C infra/k8s measure MEASURE_OUT=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host.
 #
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
@@ -14,7 +14,7 @@
 # measure.log; top.log: kubectl top of the pods and the node every 15 s, the pod of the measurement included): single (every address once cold, at once again warm), then open at the rates of MEASURE_RATES (product pages) and
 # MEASURE_LISTING_RATES (listings leaf and leaf_filter), MEASURE_STEP_SECONDS each (a new list of addresses for each step), then burst of MEASURE_BURST addresses released together, three rounds.
 #
-#   KUBE_DIR (required)       the directory with the kubeconfig (file 'config') of the cluster; KUBE_NAMESPACE=shop
+#   KUBECONFIG                the kubeconfig of the cluster (default ~/.kube/config); KUBE_NAMESPACE=shop
 #   MEASURE_OUT (required)    an existing directory outside the repository for the results
 #   MEASURE_RATES="2 5 10 20 40"   requests per second of the open steps of the product pages (an address is used once)
 #   MEASURE_LISTING_RATES="1 2 4 8 16"   the same for the listings of the kinds leaf and leaf_filter
@@ -33,7 +33,7 @@
 #   and 99 (a threshold failed: the result says which) are a measurement.
 #   After the Job of the stage shop (also one that failed: its writes may have run; a Job that failed or timed out is deleted
 #   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
-#   the CronJob queue-check, with its own resources (not in a pod that serves the shop) and the label perf-measure-w13, a client of
+#   the CronJob order-expiry, with its own resources (not in a pod that serves the shop) and the label perf-measure-w13, a client of
 #   the services of data in templates/network-policies.yaml (the other Jobs of the script reach only the store, the API and Keycloak). Its two commands write nothing to the
 #   data of the shop (a temporary table of the session and the record of the verification aside): bin/console demo-data:verify
 #   --only-orders --wait-load-orders (the stock against the reservations and the movements, the totals
@@ -50,7 +50,7 @@
 #   at its start, every scoped one after it at its own start). It relies on that record and refuses (exit 1: "no full verification
 #   is recorded", nothing checked) without it, so the FIRST thing of a window of measurements is a full verification of its initial
 #   state, and the LAST (and any time the state is in doubt, after a generation of the data) another one:
-#     make -C infra/k8s measure KUBE_DIR=<dir> MEASURE_OUT=<dir> MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profile> MEASURE_W13_WAIT=0
+#     make -C infra/k8s measure MEASURE_OUT=<dir> MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profile> MEASURE_W13_WAIT=0
 #   The stage w13 alone runs only W13 (no measurement, no write but the record), the full one by default (MEASURE_W13=full):
 #   the checks of the data as a whole (on the server profile its stock query alone took 38.5 s on 30M variants in EXPLAIN). The scoped one checks only what the run changed, but finds it by the times of rows that have no index (the history of the orders, the payments, the reservations, the stock records and movements): it reads those tables sequentially, about 10 GB on the server profile, 3 s in EXPLAIN with the tables in the cache of the operating system, so on a cold disk it is bounded by the speed of the disk.
 #   MEASURE_DEMO_PROFILE (required with shop and w13)   the profile of the demo data on the cluster (demo-data:verify --demo-profile)
@@ -76,8 +76,8 @@
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
-# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-generate is active in the
-# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
+# Refuses, without any change, while a Job other than the CronJobs order-expiry and sitemap-generate is active in the
+# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
 # it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
@@ -92,17 +92,16 @@ repo="$(cd "$here/../../.." && pwd)"
 . "$here/shop-closed.sh"
 . "$here/measure-lib.sh"
 
-if [ -z "${KUBE_DIR:-}" ] || [ -z "${MEASURE_OUT:-}" ]; then
-  echo "measure: set KUBE_DIR (the kubeconfig of the cluster) and MEASURE_OUT (an existing directory outside the repository)" >&2
+if [ -z "${MEASURE_OUT:-}" ]; then
+  echo "measure: set MEASURE_OUT (an existing directory outside the repository)" >&2
   exit 2
 fi
-[ -f "$KUBE_DIR/config" ] || { echo "measure: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
+require_kubeconfig measure
 [ -f "$repo/load/baseline.py" ] || { echo "measure: no $repo/load/baseline.py" >&2; exit 1; }
 [ -d "$MEASURE_OUT" ] || { echo "measure: MEASURE_OUT is not a directory: $MEASURE_OUT" >&2; exit 2; }
 case "$(cd "$MEASURE_OUT" && pwd)/" in
   "$repo"/*) echo "measure: MEASURE_OUT must be outside the repository" >&2; exit 2 ;;
 esac
-KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
 rates="${MEASURE_RATES:-2 5 10 20 40}"
 listing_rates="${MEASURE_LISTING_RATES:-1 2 4 8 16}"
@@ -176,8 +175,8 @@ for svc in $services; do
   kc get service "$svc" > /dev/null < /dev/null || { echo "measure: no Service $svc in the namespace $namespace; nothing changed" >&2; exit 1; }
 done
 if has shop || has w13; then
-  kc get cronjob queue-check > /dev/null < /dev/null ||
-    { echo "measure: no CronJob queue-check in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
+  kc get cronjob order-expiry > /dev/null < /dev/null ||
+    { echo "measure: no CronJob order-expiry in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
 fi
 store_origin=
 if has shop; then
@@ -204,7 +203,7 @@ if has shop; then
   fi
 fi
 
-echo "measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:"
+echo "measure: in the namespace $namespace of the cluster of $KUBECONFIG:"
 if has single || has open || has burst; then
   cat <<EOF
   - a Job $job runs load/baseline.py (GET only) against http://varnish and http://store:3000 inside the cluster;
@@ -233,10 +232,6 @@ if has shop || has w13; then
     sequential reads of the tables of the orders, the payments and the stock to the load of the database: about 10 GB on the server profile) and app:messaging:check (no message in failed).
 EOF
 fi
-printf 'measure: type tak to go on: '
-answer=""
-read -r answer || true
-[ "$answer" = tak ] || { echo "measure: nothing changed"; exit 1; }
 
 k6_image=
 if has k6 || has shop; then
@@ -645,16 +640,16 @@ if has shop || has w13; then
   w13="$MEASURE_OUT/w13.txt"
   : > "$w13"
   w13_problem=
-  # The image, the environment and the wait for Postgres of the CronJob queue-check (a JSON list is a YAML flow sequence).
+  # The image, the environment and the wait for Postgres of the CronJob order-expiry (a JSON list is a YAML flow sequence).
   spec='{.spec.jobTemplate.spec.template.spec'
   if [ "${outcome:-succeeded}" != succeeded ] &&
     ! kc delete job "$job-shop" --ignore-not-found --cascade=foreground --wait=true --timeout=300s > /dev/null 2>&1 < /dev/null; then
     w13_problem="the Job $job-shop (${outcome:-succeeded}) could not be deleted, it may still write"
-  elif ! { w13_image="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].image}" < /dev/null)" && [ -n "$w13_image" ] &&
-    w13_env="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].env}" < /dev/null)" &&
-    w13_env_from="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].envFrom}" < /dev/null)" &&
-    w13_init="$(kc get cronjob queue-check -o "jsonpath=$spec.initContainers}" < /dev/null)"; }; then
-    w13_problem="the CronJob queue-check could not be read"
+  elif ! { w13_image="$(kc get cronjob order-expiry -o "jsonpath=$spec.containers[0].image}" < /dev/null)" && [ -n "$w13_image" ] &&
+    w13_env="$(kc get cronjob order-expiry -o "jsonpath=$spec.containers[0].env}" < /dev/null)" &&
+    w13_env_from="$(kc get cronjob order-expiry -o "jsonpath=$spec.containers[0].envFrom}" < /dev/null)" &&
+    w13_init="$(kc get cronjob order-expiry -o "jsonpath=$spec.initContainers}" < /dev/null)"; }; then
+    w13_problem="the CronJob order-expiry could not be read"
   else
     # The wait of the script ends before the deadline of the Job, so that the pod and its log are still there.
     w13_deadline=$((w13_wait + timeout))

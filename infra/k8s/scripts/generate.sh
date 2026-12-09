@@ -1,13 +1,13 @@
 #!/bin/sh
 # Replaces the data of the shop with the demo data of a profile, or with the seed again:
-# make -C infra/k8s generate PROFILE=<seed|profile> KUBE_DIR=<directory>. It REPLACES the data, so it runs only after the consent of the
-# user in the conversation that names the operation, the host and the profile, and asks for tak. It neither closes nor opens the shop and
+# make -C infra/k8s generate PROFILE=<seed|profile>. It REPLACES the data, so it runs only after the consent of the
+# user in the conversation that names the operation, the host and the profile. It neither closes nor opens the shop and
 # does not touch the rule shop-closed: the shop stays as it was (make close and make open change it). The run and the checks:
 # docs/features/demo-scale/spec.md, "Cel make -C infra/k8s generate".
 #
 # Environment:
 #   PROFILE                 seed, or the profile of the CronJob demo-data (demoData.profile of the deployed values)
-#   KUBE_DIR (required), KUBE_NETWORK (host), KUBE_NAMESPACE (shop)
+#   KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop)
 #   DEMO_PHOTOS_ENV_FILE    the read access of the photo pool (~/.config/shop/demo-photos.env), when the CronJob reads its Secret
 #   GENERATE_PROFILES_FILE  diskPeakGb of the profiles (apps/api/fixtures/demo-data/profiles.yaml)
 #   GENERATE_POLL (30)      seconds between two readings of the Job
@@ -17,14 +17,14 @@
 # migration must not run under the generator; the Jobs of the short checks do not count), the file
 # of the photo pool when the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables
 # it truncates and the search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
-# profile (the seed has no such requirement). Then it says what will be deleted and asks for tak; then it reads the active Jobs again
+# profile (the seed has no such requirement). Then it says what will be deleted, reads the active Jobs again
 # (one started since the checks stops the run before anything changes), and only then the Secret of the photo pool, the
 # Job, the wait and the log. The Secret is deleted on every exit (HUP, INT and TERM too); a KILL leaves it, and the next run replaces it.
 # The Job has its own floor of the plain free space (demoData.minFreeGb, charts/shop/files/scripts/demo-data.sh): it refuses to start below it
 # (exit 74) and stops the generator when the space falls below it; so a profile is refused here too when the plain free space of a node is
 # below that floor, before anything is deleted. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was, and this target says so.
 #
-# Exit codes: 0 the Job completed; 1 refused, not confirmed or failed (the message says which step); 2 wrong arguments or environment.
+# Exit codes: 0 the Job completed; 1 refused or failed (the message says which step); 2 wrong arguments or environment.
 set -eu
 set -f
 
@@ -41,7 +41,7 @@ DEMO_DATA_TOOL=generate
 
 usage() {
   printf 'generate: %s\n' "$1" >&2
-  echo "generate: usage: make -C infra/k8s generate PROFILE=<seed or the profile of the CronJob demo-data> KUBE_DIR=<directory>" >&2
+  echo "generate: usage: make -C infra/k8s generate PROFILE=<seed or the profile of the CronJob demo-data>" >&2
   echo "generate: nothing was changed" >&2
   exit 2
 }
@@ -50,7 +50,7 @@ refuse() {
   echo "generate: nothing was changed" >&2
   exit 1
 }
-# fail <reason>: after tak. The shop is never closed or opened by this target, so only the data depends on the stage.
+# fail <reason>: after the checks. The shop is never closed or opened by this target, so only the data depends on the stage.
 stage=checked
 fail() {
   printf 'generate: FAILED: %s\n' "$1" >&2
@@ -67,8 +67,8 @@ printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || usage "PROFILE '$
 read_environment
 profiles_file="${GENERATE_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"
 DEMO_PHOTOS_ENV_FILE="${DEMO_PHOTOS_ENV_FILE:-$HOME/.config/shop/demo-photos.env}"
-# The answer is read from the standard input of the script; every other command reads nothing (docker run -i would take it).
-exec 3<&0 < /dev/null
+# No command reads the standard input of the script (docker run -i would take it).
+exec < /dev/null
 job=demo-data-run
 secret_made=0 job_made=0
 cleanup() {
@@ -176,17 +176,12 @@ case "$counts" in *"|"*) ;; *) counts="unknown|unknown" ;; esac
 rule="$(kc get networkpolicy shop-closed --ignore-not-found -o name)" || rule=""
 if [ -n "$rule" ]; then shop_text="closed (the rule shop-closed)"; else shop_text="open (no rule shop-closed)"; fi
 cat <<EOT
-generate: the cluster $server ($KUBE_DIR/config), namespace $namespace
+generate: the cluster $server ($KUBECONFIG), namespace $namespace
   - DELETED now: ${counts%%|*} products and ${counts#*|} orders, with the rest of the data of the catalog, pricing, inventory, ordering and payment modules; REPLACED with PROFILE=$profile (a Job $job of the CronJob demo-data)
   - the reset frees $freed_text
   - the free space: $free_text (needed: $need_text; the Job itself needs $min_free_text of plain free space)
   - the shop stays as it is, $shop_text: this target does not close or open it
 EOT
-printf 'generate: type tak to go on: '
-answer=""
-IFS= read -r answer <&3 || answer=""
-echo
-[ "$answer" = tak ] || refuse "not confirmed (no 'tak')"
 
 # 3. The generation. Right before the Secret, once more: a Job started since the checks (another generator, a reindex) stops the run
 # before anything changes, so an active Job demo-data-run is never deleted. This does not exclude two operators who confirm at the same

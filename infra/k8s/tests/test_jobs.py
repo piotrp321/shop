@@ -73,27 +73,6 @@ class JobCommandsTest(unittest.TestCase):
             self.assertIn(job["spec"]["template"]["spec"]["restartPolicy"], ("Never", "OnFailure"))
 
 
-class RateLimitCheckTest(unittest.TestCase):
-    """L12, D16 (docs/features/abuse-limits/spec.md): the CronJob that checks the Redis of the rate limiters, whose success the alert
-    RateLimitsOff counts."""
-
-    CASES = ("prod", "prod-noinit", "ci", "load")
-
-    def cron(self, case):
-        return by_logical(case, "CronJob")["rate-limit-check"]
-
-    def test_it_is_in_every_profile_and_runs_the_command_every_five_minutes(self):
-        for case in self.CASES:
-            cron = self.cron(case)
-            self.assertEqual("*/5 * * * *", cron["spec"]["schedule"], case)
-            self.assertIn("bin/console rate-limit:check", command_line(cron), case)
-            self.assertEqual(1, wave(cron), case)
-
-    def test_it_is_never_suspended_in_prod(self):
-        for case in ("prod",):
-            self.assertIn(self.cron(case)["spec"].get("suspend", False), (False,), case)
-
-
 class SitemapGenerateCronJobTest(unittest.TestCase):
     """The CronJob that writes the files of the sitemap to Garage and purges Varnish every hour, so the sitemap is at most an hour old."""
 
@@ -123,22 +102,21 @@ class SitemapGenerateCronJobTest(unittest.TestCase):
             self.assertEqual("Never", pod_spec(self.cron(case))["restartPolicy"], case)
 
 
-class MessagingCronJobsTest(unittest.TestCase):
-    """W9 (docs/features/async-reliability/spec.md): the CronJobs queue-check (app:messaging:check) and order-expiry
-    (ordering:expire-overdue, payment:close-abandoned, ordering:anonymize-expired, invoicing:anonymize-expired, then invoicing:forget-deleted-accounts), whose failed Jobs and missing successes the alerts of the group
-    shop-messaging count."""
+class OrderExpiryCronJobTest(unittest.TestCase):
+    """W9 (docs/features/async-reliability/spec.md): the CronJob order-expiry (ordering:expire-overdue, payment:close-abandoned,
+    ordering:anonymize-expired, invoicing:anonymize-expired, then invoicing:forget-deleted-accounts), whose failed Jobs the alert
+    OrderExpiryFailed counts."""
 
     CASES = ("prod", "prod-noinit", "ci", "load")
     SPECS = {
         # name: (schedule, backoffLimit, activeDeadlineSeconds)
-        "queue-check": ("*/5 * * * *", 0, 120),
         "order-expiry": ("2-59/5 * * * *", 1, 600),
     }
 
     def cron(self, case, name):
         return by_logical(case, "CronJob")[name]
 
-    def test_both_are_in_every_profile_with_the_schedule_of_the_values_and_the_zone(self):
+    def test_it_is_in_every_profile_with_the_schedule_of_the_values_and_the_zone(self):
         for case in self.CASES:
             for name, (schedule, _, _) in self.SPECS.items():
                 cron = self.cron(case, name)
@@ -146,14 +124,10 @@ class MessagingCronJobsTest(unittest.TestCase):
                 self.assertEqual("Europe/Warsaw", cron["spec"]["timeZone"], f"{case} {name}")
                 self.assertEqual(1, wave(cron), f"{case} {name}")
 
-    def test_they_are_never_suspended_in_prod(self):
+    def test_it_is_never_suspended_in_prod(self):
         for case in ("prod",):
             for name in self.SPECS:
                 self.assertFalse(self.cron(case, name)["spec"].get("suspend", False), f"{case} {name}")
-
-    def test_queue_check_runs_the_check_of_the_messages(self):
-        for case in self.CASES:
-            self.assertEqual(["bin/console", "app:messaging:check"], containers(self.cron(case, "queue-check"))[0]["command"], case)
 
     def test_the_limits_of_the_runs(self):
         for case in self.CASES:
