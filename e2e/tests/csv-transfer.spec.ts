@@ -76,7 +76,7 @@ test("a price file goes from the browser to Garage, is validated, approved and r
 
   await page.goto(`${urls.admin}/imports`);
   await page.getByTestId("import-new").click();
-  await page.getByTestId("import-file").setInputFiles({ name: "ceny-e2e.csv", mimeType: "text/csv", buffer: Buffer.from(file, "utf-8") });
+  await page.getByTestId("import-file").setInputFiles({ name: "ceny-e2e.csv", mimeType: "text/csv", buffer: Buffer.from(new TextEncoder().encode(file)) });
   await page.getByTestId("import-start").click();
   await expect(page.getByTestId("import-dialog")).toBeHidden({ timeout: 30_000 });
 
