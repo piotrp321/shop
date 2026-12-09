@@ -182,7 +182,7 @@ tylko dane z `demo = false`.
      (krok 7). Tabela powiadomień nie jest kryterium, bo nie gwarantuje kompletności.
 
   Zakres numerów służy wyłącznie tej migracji. Po niej jedynym kryterium, także w retencji i w każdym kolejnym kodzie,
-  jest flaga. Bez osobnego kroku `app:backfill`, komendy i blokady retencji; przestój na czas migracji jest na etapie
+  jest flaga. Bez osobnej komendy i blokady retencji; przestój na czas migracji jest na etapie
   demo dopuszczalny.
 
 ### Profile
@@ -268,7 +268,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   Żaden context od niego nie zależy, on od żadnego contextu.
 - Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i, dla profilu
   innego niż `small`, puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
-  kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache, `app:backfill --force` i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
+  kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
   `storefront:cache:purge-all`. Skrypt niczego nie weryfikuje: `demo-data:verify` to osobne polecenie (niżej). Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
   procesów (`--processes`) z argumentów; w `prod` wymaga `--force-reset` jak seedy. Błąd kroku przerywa skrypt
   z niezerowym kodem; przerwane generowanie zaczyna się od nowa (reset seedów to `TRUNCATE`).
@@ -287,10 +287,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      zamówień profilu; nigdy wstecz);
   8. modele odczytu i statystyki, których kroki 1–6 z pominięciem komend nie wypełniają: `ordering:read-models:rebuild`
      (sprzedaż godzinowa i klienci panelu z zamówień) i `ANALYZE` wypełnionych tabel (pulpit liczy produkty ze
-     statystyk `catalog_product`). Zastępuje to kroki `app:backfill --force`, które pomija wywołanie
-  `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
-  `catalog_product` `ANALYZE` kroku 8. Wpisy ukończonych kroków w dzienniku `app:backfill` zostają z poprzednich
-  przebiegów (reset ich nie kasuje), więc Job `backfill` następnego wdrożenia nie przelicza wygenerowanych danych.
+     statystyk `catalog_product`). Rekordy stanów robi krok 6.
   9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
      „Dokumenty”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7

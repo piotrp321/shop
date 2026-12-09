@@ -7,7 +7,7 @@ EXPECTED_WAVES = {
     "garage-init": 0, "migrate": 0, "keycloak-config": 0,
     "api": 1, "api-profiler": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-payments": 1, "worker-scheduled": 1, "worker-jobs": 1, "worker-indexing": 1,
     "store": 1, "store-checkout": 1, "admin": 1, "imgproxy": 1, "varnish": 1,
-    "initialize": 2, "purge-caches": 3, "backfill": 3,
+    "initialize": 2, "purge-caches": 3,
 }
 
 # What each workload waits for in an initContainer (the table of the waves in the specification).
@@ -27,7 +27,6 @@ EXPECTED_WAITS = {
     "imgproxy": {"garage-init"},
     "initialize": {"api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "varnish", "store"},
     "purge-caches": {"api", "varnish", "store"},
-    "backfill": {"api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing"},
 }
 
 

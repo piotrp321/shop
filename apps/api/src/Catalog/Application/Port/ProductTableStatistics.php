@@ -19,7 +19,7 @@ interface ProductTableStatistics
     public function estimatedProductCount(): ?int;
 
     /**
-     * Refreshes the statistics of the table (ANALYZE), which a mass change of products (seed, import, backfill) has to
+     * Refreshes the statistics of the table (ANALYZE), which a mass change of products (seed, import) has to
      * do, because the autovacuum may come late.
      */
     public function refresh(): void;

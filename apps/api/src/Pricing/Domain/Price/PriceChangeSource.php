@@ -10,6 +10,6 @@ enum PriceChangeSource: string
     case Staff = 'staff';
     /** The demo data (`pricing:seed-demo`). */
     case Seed = 'seed';
-    /** `pricing:reconcile-tax --apply` after a rate or class change. */
+    /** The repricing after a change of the tax class. */
     case TaxReconciliation = 'tax_reconciliation';
 }

@@ -37,7 +37,6 @@ NETWORK = {
     "demo-data": {"postgres", "elasticsearch", "garage", "keycloak"},
     "initialize": {"postgres", "elasticsearch", "garage", "varnish", "store"},
     "purge-caches": {"varnish", "store"},
-    "backfill": {"postgres"},
 }
 # Job or CronJob -> why it has no network-ready. The first four start with a wait that retries the same service with no deadline
 # of its own: during an installation the service may still be starting, which a deadline of 60 s would not survive.

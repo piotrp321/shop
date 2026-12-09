@@ -209,17 +209,16 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   | 1 | Deploymenty api, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing, store, admin, imgproxy, varnish; Ingress; CronJob | api, workery i worker-indexing: `doctrine:migrations:up-to-date` (api, worker i worker-indexing także RabbitMQ, workery komend na RabbitMQ nie czekają); store: Redis; imgproxy: Garage z bucketami |
   | 2 | Job `initialize` (dane startowe) | zakończony rollout Deploymentów api, varnish, store, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing |
   | 3 | Job `purge-caches` (`storefront:cache:purge-all`) | zakończony rollout Deploymentów api, varnish, store |
-  | 3 | Job `backfill` (`app:backfill`: dane, dla których migracje dodały tylko schemat; `apps/api/CLAUDE.md`) | zakończony rollout Deploymentów api, worker, worker-payments, worker-scheduled, worker-jobs, worker-indexing |
 
   Nieudana migracja: nowe `api`, `worker`, `worker-payments`, `worker-scheduled`, `worker-jobs` i `worker-indexing` nigdy nie są gotowe, stare działają (`maxUnavailable: 0`).
-- `initialize`, `purge-caches` i `backfill` czekają na rollout (`kubectl rollout status`) w initContainerach z obrazem `kubectl`,
+- `initialize` i `purge-caches` czekają na rollout (`kubectl rollout status`) w initContainerach z obrazem `kubectl`,
   a nie na odpowiedź Service, którą mógłby jeszcze dać stary pod. Te Joby działają na ServiceAccount `shop-wait`
   (Role: tylko `get`, `list`, `watch` na `deployments`), a token API Kubernetes (wolumen `projected`) montują tylko te
   initContainery. Pozostałe pody i kontenery nie montują tokenu (`automountServiceAccountToken: false`). Deploymenty
   mają `progressDeadlineSeconds` nie krótszy niż czas oczekiwania Jobów (1500 s).
 - Kontroler NetworkPolicy k3s (kube-router) dopuszcza nowy pod do polityk usług ok. 200 ms po starcie jego pierwszego
   kontenera, a wcześniejsze połączenia odrzuca („Connection refused”). Joby i CronJoby, które łączą się z usługami
-  zaraz po starcie (`initialize`, `purge-caches`, `backfill` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
+  zaraz po starcie (`initialize`, `purge-caches` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę

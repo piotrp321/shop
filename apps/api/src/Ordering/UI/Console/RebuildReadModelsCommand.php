@@ -14,7 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Rebuilds the read models of Ordering from the orders: the hourly sales of the dashboard, hour by hour (SalesRebuild),
  * then the customers of the panel, in batches of customers (CustomerRebuild); each hour and each batch in a
  * transaction of its own, correct while orders are placed and paid. Idempotent: a second run leaves the same rows.
- * The first fill after the rollout is the steps of app:backfill; run it by hand after orders were written past the
+ * bin/generate-demo runs it after the orders are generated; run it by hand after orders were written past the
  * commands.
  * Exit codes: 0 rebuilt, 1 stopped by an error (the command prints a message and hands the error on to the console;
  * the hours and batches rebuilt before it stay rebuilt; a new run starts again).

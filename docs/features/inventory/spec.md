@@ -98,18 +98,18 @@ z tabelami Catalog.
     reserved = 0` (rekord ze stanem, który pojawił się równolegle z usunięciem wariantu, zostaje; historia zostaje
     zawsze). Warunek `physical - reserved = 0` pozwala użyć indeksu częściowego braków.
   Powtórzone zdarzenie nic nie zmienia; produkt nieznany Catalogowi to wiadomość obsłużona bez zmian; zdarzenie bez
-  poprawnego UUID produktu idzie do `failed`. Synchronizacje jednego produktu (zdarzenia w kilku workerach, backfill)
+  poprawnego UUID produktu idzie do `failed`. Synchronizacje jednego produktu (zdarzenia w kilku workerach)
   idą po kolei, a każda czyta warianty pod blokadą, więc późniejsza widzi to, co Catalog zatwierdził przed końcem
   wcześniejszej: starszy odczyt nigdy nie nadpisuje nowszego (nie usuwa pustego rekordu nowego wariantu ani nie
   zakłada rekordu usuniętemu). Edycja zatwierdzona po odczycie publikuje własne `ProductChanged`, którego
   synchronizacja czyta warianty od nowa, więc rekordy kończą tak, jak warianty w Catalog.
 - Rekord bez `product_id` (przyjęcie przed zdarzeniem albo dane sprzed kolumny) nie należy do list ani liczników
   poziomów. Rekord wariantu usuniętego przed wprowadzeniem kolumny zostaje bez `product_id`.
-- Krok `app:backfill` o nazwie `inventory:stock-records:sync` (`apps/api/CLAUDE.md`) przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
+- `StockRecordSync::ofCatalog` (woła go seed i generator danych demo) przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
   `SearchBackofficeProducts`, kursor po `(name, id)`) i każdą stronę synchronizuje jak zdarzenie (`ofCatalog`), w osobnej
   transakcji. Idempotentna: drugi przebieg zapisuje 0 rekordów. Produkt przemianowany w trakcie może zostać pominięty
   albo odwiedzony dwa razy; jego `ProductChanged` i tak go synchronizuje. Raportuje liczbę produktów, zapisanych
-  rekordów i usuniętych pustych rekordów; błąd przerywa krok, a zapisane wcześniej partie zostają.
+  rekordów i usuniętych pustych rekordów; błąd przerywa przebieg, a zapisane wcześniej partie zostają.
 - Indeksy częściowe po produkcie na wyrażeniu `physical - reserved`: `inventory_stock_item_out_of_stock_idx
   (product_id) WHERE physical - reserved = 0` i `inventory_stock_item_low_stock_idx (product_id) WHERE physical -
   reserved BETWEEN 1 AND 5` (5 to `AvailabilityLevel::LOW_STOCK_THRESHOLD`; `InventorySchemaTest` nie przechodzi,

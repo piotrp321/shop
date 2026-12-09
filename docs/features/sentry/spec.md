@@ -123,7 +123,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
     wyjątków w konfiguracji Sentry. Handler błędów PHP SDK (`register_error_handler`) jest wyłączony.
   - Konsola: listener konsoli bundla (nieobsłużony wyjątek komendy); `services.yaml` definiuje go jako zgłaszający, bo
     przy wyłączonym listenerze błędów bundla sam by nie zgłaszał. Komendy, które łapią błąd (`cart:purge-expired`,
-    `ordering:read-models:rebuild`, `pricing:reconcile-tax`, `app:backfill`), po komunikacie dla operatora rzucają go
+    `ordering:read-models:rebuild`), po komunikacie dla operatora rzucają go
     dalej jako nieobsłużony, z pierwotnym wyjątkiem w `previous` i kodem wyjścia z dokumentacji komendy w `getCode()`:
     jedno zdarzenie ze śladem stosu i jeden wpis kanału `console` (`ErrorListener`, co najmniej `error`); komenda nie
     loguje wyjątku sama.

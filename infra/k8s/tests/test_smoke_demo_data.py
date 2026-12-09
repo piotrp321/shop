@@ -168,7 +168,7 @@ class TrafficRun(unittest.TestCase):
 
 # One line per call in $STUB_LOG (kubectl and docker). The CronJob demo-data has the command bin/generate-demo --profile=$STUB_PROFILE
 # (and the arguments of the chart one per line for the floor of the free space); the StatefulSet elasticsearch is in a rolling update for
-# the first STUB_ROLLING reads; a Job backfill is active for the first STUB_ACTIVE reads of the Jobs, then complete; the Jobs that generate
+# the first STUB_ROLLING reads; a Job purge-caches is active for the first STUB_ACTIVE reads of the Jobs, then complete; the Jobs that generate
 # made are the lines of $STUB_DIR/jobs; the rule shop-closed exists while $STUB_DIR/rule does; the database has the numbers of
 # $STUB_DIR/db-*. Every read of the kind STUB_FAILS (statefulsets, deployments or jobs) fails. STUB_RATE_LIMIT adds a running Job of the
 # CronJob rate-limit-check. The Jobs come as `<name> <conditions>` lines (jsonpath) or as JSON (-o json) with the conditions and the owner.
@@ -193,7 +193,7 @@ case "$*" in
     n="$(reads jobs)"
     {
       echo "initialize-r4 Failed"
-      if [ "${STUB_ACTIVE:-0}" = always ] || [ "$n" -le "${STUB_ACTIVE:-0}" ]; then echo "backfill-r4 "; else echo "backfill-r4 Complete"; fi
+      if [ "${STUB_ACTIVE:-0}" = always ] || [ "$n" -le "${STUB_ACTIVE:-0}" ]; then echo "purge-caches-r4 "; else echo "purge-caches-r4 Complete"; fi
       cat "$STUB_DIR/jobs" 2>/dev/null || true
       [ -z "${STUB_RATE_LIMIT:-}" ] || echo "rate-limit-check-29000000 "
     } > "$STUB_DIR/job-lines"

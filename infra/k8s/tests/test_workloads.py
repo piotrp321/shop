@@ -17,7 +17,7 @@ STATELESS = {
 }
 WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing")
 FRANKENPHP = REPO / "apps/api/docker/frankenphp"
-VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
+VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
 # switched on, recreated because its volume of profiles is ReadWriteOnce.
 DIAGNOSTIC = {"api-profiler"}

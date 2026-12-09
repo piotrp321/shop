@@ -518,12 +518,12 @@ check_failures() {
   fi
 }
 
-# Every version job complete (there must be six, backfill among them; a running job has no succeeded, and its line must
+# Every version job complete (there must be five; a running job has no succeeded, and its line must
 # count), all deployments and statefulsets rolled out with the new pods ready.
 all_ready() {
   # name=succeeded per job: a job that still runs is "name=" and is not ready.
   jobs="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}={.status.succeeded}{"\n"}{end}')"
-  [ "$(echo "$jobs" | grep -c .)" -ge 6 ] || return 1
+  [ "$(echo "$jobs" | grep -c .)" -ge 5 ] || return 1
   [ -z "$(echo "$jobs" | grep . | grep -v '=1$' || true)" ] || return 1
   # name generation observedGeneration spec.replicas status.replicas updatedReplicas readyReplicas availableReplicas. Every Deployment has
   # the replicas the chart gives it (at least one; the profile load has several of store, store-checkout and worker-notifications),

@@ -78,7 +78,7 @@ final readonly class DbalStockRecords implements StockRecords
      * `physical - reserved = 0` is the predicate of the out-of-stock index by product, so the records of the products
      * are found through it; physical = reserved = 0 is the condition. Its row locks do not follow the order of
      * lockMany(): a reservation of the removed variant at the same moment may deadlock with it, which PostgreSQL
-     * detects by failing one of the two transactions (the event is retried, the backfill run again). The warehouse
+     * detects by failing one of the two transactions (the event is retried). The warehouse
      * rows of a removed record go with it in the same statement: its sum is 0, so each of them holds 0.
      */
     public function removeEmptyOfRemovedVariants(array $variantsByProduct): int
