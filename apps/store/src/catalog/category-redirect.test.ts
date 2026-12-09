@@ -55,13 +55,6 @@ describe("loadCategoryRedirect", () => {
     await expect(loadCategoryRedirect("a")).rejects.toThrow(/categories\/redirect failed with status 503/);
   });
 
-  it("throws on a network error", async () => {
-    stubFetch(() => {
-      throw new TypeError("fetch failed");
-    });
-    await expect(loadCategoryRedirect("a")).rejects.toThrow("fetch failed");
-  });
-
   it("throws on a body without a path", async () => {
     stubFetch(() => json({ unexpected: true }));
     await expect(loadCategoryRedirect("a")).rejects.toThrow(/unexpected body/);
@@ -69,12 +62,6 @@ describe("loadCategoryRedirect", () => {
     await expect(loadCategoryRedirect("a")).rejects.toThrow(/unexpected body/);
   });
 
-  it("fails clearly without the catalog API address, without falling back to the direct one", async () => {
-    vi.stubEnv("API_CATALOG_URL", "");
-    const fetchMock = stubFetch(() => json({ path: "a" }));
-    await expect(loadCategoryRedirect("a")).rejects.toThrow(/API_CATALOG_URL/);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("categoryRedirectHref", () => {

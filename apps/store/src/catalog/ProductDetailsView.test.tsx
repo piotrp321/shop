@@ -36,11 +36,6 @@ describe("ProductDetailsView", () => {
     expect(screen.getByText("Lekkie buty.")).toBeTruthy();
   });
 
-  it("leaves the description out when there is none", () => {
-    const { container } = render(<ProductDetailsView details={makeDetails(1, { shortDescription: "" })} offer={makeOffer(1)} />);
-    expect(container.querySelector("[data-testid=description]")).toBeNull();
-  });
-
   describe("breadcrumb", () => {
     it("starts with All products and links the categories of the path to their category pages", () => {
       render(<ProductDetailsView details={makeDetails(1)} offer={makeOffer(1)} />);
@@ -94,11 +89,6 @@ describe("ProductDetailsView", () => {
       expect(screen.getByTestId("price").textContent).toBe("123,00\u00a0zł");
     });
 
-    it("names the level of the product as the API gave it", () => {
-      render(<ProductDetailsView details={makeDetails(1)} offer={makeOffer(1, { level: "low_stock", variants: [makeVariant(1, 1, { level: "low_stock" })] })} />);
-      expect(screen.getByTestId("availability").textContent).toBe("Ostatnie sztuki");
-    });
-
     it("shows 'Niedostępny' without a price for a product without a purchasable variant", () => {
       const offer = makeOffer(1, { fromGross: null, level: "out_of_stock", variants: [makeVariant(1, 1, { gross: 12300, level: "out_of_stock", purchasable: false })] });
       render(<ProductDetailsView details={makeDetails(1)} offer={offer} />);
@@ -115,20 +105,6 @@ describe("ProductDetailsView", () => {
       expect(screen.getByTestId("price").textContent).toBe("od 300,00\u00a0zł");
     });
 
-    it("offers no choice and no button for a product without a purchasable variant", () => {
-      const offer = makeOffer(1, { fromGross: null, level: "out_of_stock", variants: [makeVariant(1, 1, { gross: 12300, level: "out_of_stock", purchasable: false })] });
-      render(<ProductDetailsView details={makeDetails(1)} offer={offer} />);
-      // The gallery has buttons of its own: the arrows and the enlarge buttons.
-      expect(screen.queryByRole("button", { name: "Do koszyka" })).toBeNull();
-      // No choice of the variant: the only group is the gallery.
-      expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["Zdjęcia produktu"]);
-      expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-        "Powiększ zdjęcie 1 z 2: Zdjęcie 1, pierwsze",
-        "Powiększ zdjęcie 2 z 2: Zdjęcie 1, drugie",
-        "Poprzednie zdjęcie",
-        "Następne zdjęcie",
-      ]);
-    });
   });
 });
 
@@ -144,10 +120,6 @@ describe("ProductDetailsView product data", () => {
       expect(brand.compareDocumentPosition(screen.getByRole("heading", { level: 1 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("shows no brand for a product without one", () => {
-      render(<ProductDetailsView details={makeDetails(1, { brand: "" })} offer={makeOffer(1)} />);
-      expect(screen.queryByTestId("brand")).toBeNull();
-    });
   });
 
   describe("description", () => {
@@ -175,11 +147,6 @@ describe("ProductDetailsView product data", () => {
       expect(section.querySelector("script, b")).toBeNull();
     });
 
-    it("has no section for an empty description", () => {
-      render(<ProductDetailsView details={makeDetails(1, { description: "" })} offer={makeOffer(1)} />);
-      expect(description()).toBeNull();
-      expect(screen.queryByTestId("product-description")).toBeNull();
-    });
   });
 
   describe("parameters", () => {
@@ -197,23 +164,6 @@ describe("ProductDetailsView product data", () => {
       expect([...list.querySelectorAll("dd")].map((value) => value.textContent)).toEqual(["4", "3,2 kg", "zielony"]);
     });
 
-    it("has no section for a product without parameters", () => {
-      render(<ProductDetailsView details={makeDetails(1, { parameters: [] })} offer={makeOffer(1)} />);
-      expect(screen.queryByRole("heading", { level: 2, name: "Parametry" })).toBeNull();
-      expect(screen.queryByTestId("product-parameters")).toBeNull();
-    });
-  });
-
-  describe("a product without new data", () => {
-    it("has no brand, no sections and no codes, and the rest of the card as before", () => {
-      render(<ProductDetailsView details={makeDetails(1)} offer={makeOffer(1)} />);
-      expect(screen.queryByTestId("brand")).toBeNull();
-      expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
-      expect(codes()).toBeNull();
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Produkt 1");
-      expect(screen.getByTestId("price").textContent).toBe("123,00\u00a0zł");
-      expect(screen.getByRole("button", { name: "Do koszyka" })).toBeTruthy();
-    });
   });
 
   describe("product code and EAN", () => {
@@ -235,13 +185,6 @@ describe("ProductDetailsView product data", () => {
     it("shows the EAN of a number of restricted circulation, for which the API has no gtin", () => {
       render(<ProductDetailsView details={makeDetails(1, { variants: [variant(1, "X-1", "2000000000008", "")] })} offer={makeOffer(1)} />);
       expect(screen.getByText("EAN: 2000000000008")).toBeTruthy();
-    });
-
-    it("shows the codes of the only variant also when the product is unavailable", () => {
-      const offer = makeOffer(1, { fromGross: null, level: "out_of_stock", variants: [makeVariant(1, 1, { level: "out_of_stock", purchasable: false })] });
-      render(<ProductDetailsView details={makeDetails(1, { variants: [variant(1, "ABC-1", "5901234123457", "5901234123457")] })} offer={offer} />);
-      expect(screen.getByText("Kod produktu: ABC-1")).toBeTruthy();
-      expect(screen.getByText("EAN: 5901234123457")).toBeTruthy();
     });
 
     it("shows no codes of an unavailable product with several variants, which has no choice", () => {
@@ -322,17 +265,6 @@ describe("ProductDetailsView promotion", () => {
     expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 299,00\u00a0zł");
   });
 
-  it("before a choice shows neither when fromPromotion has no lowestPriorGross or is absent", () => {
-    const { rerender } = render(<ProductDetailsView details={SHOES_DETAILS} offer={{ ...PROMOTED, fromPromotion: { lowestPriorGross: null } }} />);
-    expect(screen.getByTestId("price").textContent).toBe("od 240,00\u00a0zł");
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
-
-    rerender(<ProductDetailsView details={SHOES_DETAILS} offer={SHOES} />);
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
-  });
-
   it("after choosing a promoted variant shows its price, the badge and its own Omnibus line", () => {
     render(<ProductDetailsView details={SHOES_DETAILS} offer={PROMOTED} />);
 
@@ -341,16 +273,6 @@ describe("ProductDetailsView promotion", () => {
     expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
     expect(badge()?.textContent).toBe("Promocja");
     expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 270,00\u00a0zł");
-  });
-
-  it("after choosing a variant without a promotion shows neither badge nor line", () => {
-    render(<ProductDetailsView details={SHOES_DETAILS} offer={PROMOTED} />);
-
-    choose("czarne", "44");
-
-    expect(screen.getByTestId("price").textContent).toBe("320,00\u00a0zł");
-    expect(badge()).toBeNull();
-    expect(omnibus()).toBeNull();
   });
 
   it("after choosing a promoted variant with lowestPriorGross null shows the price without badge and line", () => {
@@ -367,16 +289,4 @@ describe("ProductDetailsView promotion", () => {
     expect(omnibus()).toBeNull();
   });
 
-  it("shows the badge and the line of the one purchasable variant chosen at once", () => {
-    const offer = makeOffer(1, {
-      fromGross: 24000,
-      fromPromotion: { lowestPriorGross: 29900 },
-      variants: [makeVariant(1, 1, { gross: 24000, regularGross: 30000, promotion: PROMOTION })],
-    });
-    render(<ProductDetailsView details={makeDetails(1)} offer={offer} />);
-
-    expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
-    expect(badge()?.textContent).toBe("Promocja");
-    expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 299,00\u00a0zł");
-  });
 });

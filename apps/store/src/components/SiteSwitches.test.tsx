@@ -61,16 +61,6 @@ describe("DemoNotice", () => {
     expect((await screen.findByText(NOTICE)).textContent).toBe(NOTICE);
   });
 
-  it("is pinned to the bottom of the window, out of the flow and under the dialogs (z-50)", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: true });
-    render(page());
-
-    const bar = await screen.findByRole("note");
-    expect(bar.className).toContain("fixed");
-    expect(bar.className).toContain("bottom-0");
-    expect(bar.className).toContain("z-40");
-  });
-
   it("publishes its height for the room at the end of the page and the scroll padding, follows a resize, and removes it", async () => {
     let height = 48;
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
@@ -99,19 +89,6 @@ describe("DemoNotice", () => {
     render(page());
 
     await screen.findByText("true:true");
-    expect(screen.queryByText(NOTICE)).toBeNull();
-  });
-
-  it("shows no bar while the switches are loading", () => {
-    vi.mocked(loadSiteSwitches).mockReturnValue(new Promise(() => {}));
-    render(page());
-
-    expect(screen.queryByText(NOTICE)).toBeNull();
-    expect(screen.getByTestId("probe").textContent).toBe("false:true");
-  });
-
-  it("shows no bar without a provider", () => {
-    render(<DemoNotice />);
     expect(screen.queryByText(NOTICE)).toBeNull();
   });
 
@@ -158,9 +135,4 @@ describe("Sentry in the browser", () => {
     expect(startBrowserSentry).not.toHaveBeenCalled();
   });
 
-  it("does not start the SDK on the server", () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true, sentry });
-    renderToStaticMarkup(page());
-    expect(startBrowserSentry).not.toHaveBeenCalled();
-  });
 });

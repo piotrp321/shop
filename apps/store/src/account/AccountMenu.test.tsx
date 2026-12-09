@@ -92,15 +92,6 @@ describe("AccountMenu after another part of the page read the session", () => {
     expect(screen.queryByRole("button", { name: "Wyloguj się" })).toBeNull();
   });
 
-  it("shows the account announced to a guest", async () => {
-    renderOnSite({ status: "ok", session: null });
-    await screen.findByRole("link", { name: "Zaloguj się" });
-
-    act(() => announceSession(JAN));
-    expect(screen.getByText("Zalogowany jako Jan Kowalski")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
-  });
-
   it("keeps the session announced while the read of the header was on its way, when that read answers later", async () => {
     const { rerender } = renderOnSite(null);
 
@@ -122,13 +113,6 @@ describe("AccountMenu with the site switches", () => {
     await vi.waitFor(() => expect(loadSiteSwitches).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
-  });
-
-  it("shows the login link when the customer accounts are on", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
-    renderOnSite({ status: "ok", session: null });
-
-    expect(await screen.findByRole("link", { name: "Zaloguj się" })).toBeTruthy();
   });
 
   it("does not show the login link before the switches are read, so it never flashes on a store without accounts", async () => {

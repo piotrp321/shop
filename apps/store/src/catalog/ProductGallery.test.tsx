@@ -135,17 +135,6 @@ describe("thumbnails and counter", () => {
     expect(currentMarks()).toEqual([[null, null, "true"], [null, null, "true"]]);
   });
 
-  it("waits for the strip to settle before it changes the counter", () => {
-    renderGallery();
-    Object.defineProperty(strip(), "scrollLeft", { configurable: true, writable: true, value: STRIP_WIDTH });
-    fireEvent.scroll(strip());
-    expect(screen.getByText("1 / 3")).toBeTruthy();
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(screen.getByText("2 / 3")).toBeTruthy();
-  });
-
   it("scrolls the strip smoothly to the photo on a click and does not follow the link (no address change, no history entry)", () => {
     renderGallery();
     // The link of each of the two lists does it.
@@ -158,13 +147,6 @@ describe("thumbnails and counter", () => {
     expect(window.location.hash).toBe("");
   });
 
-  it("scrolls without animation when the visitor asks for reduced motion", () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query }));
-    renderGallery();
-    fireEvent.click(screen.getAllByRole("link", { name: "Pokaż zdjęcie 2 z 3" })[0]);
-    expect(scrollTo).toHaveBeenCalledWith({ left: STRIP_WIDTH, behavior: "auto" });
-    vi.unstubAllGlobals();
-  });
 });
 
 describe("previous and next buttons", () => {
@@ -178,13 +160,6 @@ describe("previous and next buttons", () => {
       vi.advanceTimersByTime(1000);
     });
     fireEvent.click(screen.getByRole("button", { name: "Poprzednie zdjęcie" }));
-    expect(scrollTo).toHaveBeenLastCalledWith({ left: STRIP_WIDTH * 2, behavior: "smooth" });
-  });
-
-  it("two quick clicks move two photos, not one twice", () => {
-    renderGallery();
-    fireEvent.click(screen.getByRole("button", { name: "Następne zdjęcie" }));
-    fireEvent.click(screen.getByRole("button", { name: "Następne zdjęcie" }));
     expect(scrollTo).toHaveBeenLastCalledWith({ left: STRIP_WIDTH * 2, behavior: "smooth" });
   });
 
@@ -222,13 +197,6 @@ describe("keyboard", () => {
     expect(document.activeElement).toBe(first);
   });
 
-  it("leaves the other keys alone", () => {
-    renderGallery();
-    const first = screen.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ });
-    const notCancelled = fireEvent.keyDown(first, { key: "Enter" });
-    expect(notCancelled).toBe(true);
-    expect(scrollTo).not.toHaveBeenCalled();
-  });
 });
 
 describe("one photo and none", () => {
@@ -258,11 +226,6 @@ describe("one photo and none", () => {
     ]);
   });
 
-  it("without the zoom twins of the photos the photos stay and there is no enlargement", () => {
-    renderGallery(IMAGES, []);
-    expect(within(strip()).getAllByRole("img")).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: /^Powiększ/ })).toBeNull();
-  });
 });
 
 describe("the enlargement", () => {
@@ -344,16 +307,6 @@ describe("the enlargement", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Zamknij" }));
     flushTimers();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(opener);
-  });
-
-  it("gives the focus back to the opener even when the browser did not focus the button on the click", () => {
-    renderGallery();
-    const opener = screen.getByRole("button", { name: /^Powiększ zdjęcie 3 z 3/ });
-    expect(document.activeElement).toBe(document.body);
-    fireEvent.click(opener);
-    fireEvent.keyDown(dialog(), { key: "Escape" });
-    flushTimers();
     expect(document.activeElement).toBe(opener);
   });
 

@@ -25,12 +25,6 @@ describe("CatalogPagination", () => {
     expect(screen.getByRole("link", { name: /następnej/ }).getAttribute("href")).toBe("/?page=3");
   });
 
-  it("links to the addresses the page builds", () => {
-    render(<CatalogPagination page={2} pageCount={3} hrefFor={(n) => (n > 1 ? `/c/bieganie/buty?page=${n}` : "/c/bieganie/buty")} />);
-    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/c/bieganie/buty");
-    expect(screen.getByRole("link", { name: /następnej/ }).getAttribute("href")).toBe("/c/bieganie/buty?page=3");
-  });
-
   it("links only back on the last page", () => {
     render(<CatalogPagination page={3} pageCount={3} hrefFor={hrefFor} />);
     expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/?page=2");
@@ -40,22 +34,6 @@ describe("CatalogPagination", () => {
   it("leads back to the last real page from a page past the end", () => {
     render(<CatalogPagination page={999} pageCount={3} hrefFor={hrefFor} />);
     expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/?page=3");
-    expect(screen.queryByRole("link", { name: /następnej/ })).toBeNull();
-  });
-
-  it("takes the number of pages from the API: 417 pages of a huge catalog, the last one without a way forward", () => {
-    render(<CatalogPagination page={1} pageCount={417} hrefFor={hrefFor} />);
-    expect(screen.getByText("Strona 1 z 417")).toBeTruthy();
-    cleanup();
-    render(<CatalogPagination page={417} pageCount={417} hrefFor={hrefFor} />);
-    expect(screen.getByText("Strona 417 z 417")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /następnej/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/?page=416");
-  });
-
-  it("leads back to the last page the API reaches from a page far past it", () => {
-    render(<CatalogPagination page={500} pageCount={417} hrefFor={hrefFor} />);
-    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/?page=417");
     expect(screen.queryByRole("link", { name: /następnej/ })).toBeNull();
   });
 

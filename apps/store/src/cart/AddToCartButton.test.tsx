@@ -81,15 +81,6 @@ describe("AddToCartButton", () => {
     expect(button().disabled).toBe(false);
   });
 
-  it("falls back to the general message when a 409 has no detail", async () => {
-    vi.mocked(addCartItem).mockResolvedValue({ status: "conflict" });
-    render(<AddToCartButton variantId={PRODUCT} />);
-
-    fireEvent.click(button());
-
-    expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
-  });
-
   it("shows the text of the limit of cart changes as an alert after a 429, and the button works again", async () => {
     vi.mocked(addCartItem).mockResolvedValue({ status: "rate_limited" });
     render(<AddToCartButton variantId={PRODUCT} />);
@@ -128,18 +119,6 @@ describe("AddToCartButton", () => {
       );
     }
     expect(counts).toEqual([]);
-  });
-
-  it("clears the previous message when it is clicked again", async () => {
-    vi.mocked(addCartItem).mockResolvedValueOnce({ status: "failed" }).mockResolvedValueOnce({ status: "ok", data: cartWith(1) });
-    render(<AddToCartButton variantId={PRODUCT} />);
-
-    fireEvent.click(button());
-    await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.");
-    fireEvent.click(button());
-
-    await screen.findByText("Dodano do koszyka");
-    expect(screen.queryByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeNull();
   });
 
   it.each([

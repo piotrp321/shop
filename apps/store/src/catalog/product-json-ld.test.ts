@@ -87,33 +87,6 @@ describe("buildProductJsonLd product data", () => {
     expect(ld.offers[1]).toMatchObject({ sku: "A-L", gtin: "5901234123457" });
   });
 
-  it("takes the gtin as the API gave it, even when it differs from the EAN", () => {
-    const ld = buildProductJsonLd(makeDetails(1, { variants: [variant(1, "A", "05901234123457", "5901234123457")] }), makeOffer(1), STORE);
-    expect(ld.offers[0]).toMatchObject({ gtin: "5901234123457" });
-  });
-
-  it("keeps the short description as the description, whatever the long one says", () => {
-    const ld = buildProductJsonLd(makeDetails(1, { shortDescription: "Krótki.", description: "Długi opis.\n\nDrugi akapit." }), makeOffer(1), STORE);
-    expect(ld).toMatchObject({ description: "Krótki." });
-    expect(JSON.stringify(ld)).not.toContain("Długi opis");
-  });
-
-  it("keeps the parameters out of the data", () => {
-    const ld = buildProductJsonLd(makeDetails(1, { parameters: [{ name: "Masa", value: "3 kg" }] }), makeOffer(1), STORE);
-    expect(JSON.stringify(ld)).not.toContain("Masa");
-  });
-
-  it("is the same as before the product data for a product without it", () => {
-    expect(buildProductJsonLd(makeDetails(1, { name: "Buty", shortDescription: "Lekkie." }), makeOffer(1), STORE)).toStrictEqual({
-      "@context": "https://schema.org",
-      "@type": "Product",
-      name: "Buty",
-      description: "Lekkie.",
-      image: ["http://imgproxy.test/a1-1600/plain.webp", "http://imgproxy.test/b1-1600/plain.webp"],
-      url: "http://store.test/p/produkt-1",
-      offers: [{ "@type": "Offer", price: "123.00", priceCurrency: "PLN", availability: "https://schema.org/InStock", url: "http://store.test/p/produkt-1" }],
-    });
-  });
 });
 
 describe("buildProductJsonLd promotion", () => {

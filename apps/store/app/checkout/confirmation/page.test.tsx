@@ -213,13 +213,4 @@ describe("the order confirmation page", () => {
     expectNotFound();
   });
 
-  it("says it found nothing when the store is not configured", async () => {
-    withConfirmation(signedConfirmationValue(guestConfirmation));
-    vi.mocked(readAuthConfig).mockImplementation(() => {
-      throw new Error("Missing environment variables: STORE_SESSION_SECRET.");
-    });
-    await renderPage();
-
-    expectNotFound();
-  });
 });

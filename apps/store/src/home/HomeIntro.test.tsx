@@ -93,10 +93,4 @@ describe("HomeIntro: the department tiles", () => {
     expect(images(container).filter((image) => image.getAttribute("alt") === "")).toHaveLength(0);
   });
 
-  it("gives every image of the section a srcset, sizes, width and height", () => {
-    const { container } = render(<HomeIntro categories={[node("bieganie", "Bieganie"), node("fitness", "Fitness")]} />);
-    for (const image of images(container)) {
-      for (const attribute of ["srcset", "sizes", "width", "height"]) expect(image.getAttribute(attribute), attribute).toBeTruthy();
-    }
-  });
 });

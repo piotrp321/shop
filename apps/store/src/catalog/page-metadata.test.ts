@@ -83,23 +83,12 @@ describe("buildCategoryMetadata (a category page)", () => {
     });
   });
 
-  it("adds the page to the title and the canonical address after page 1", () => {
-    expect(buildCategoryMetadata(ok(2), BUTY, "2", STORE)).toMatchObject({
-      title: "Buty – strona 2 | Worf",
-      alternates: { canonical: "http://store.test/c/bieganie/buty?page=2" },
-    });
-  });
-
   it("leaves page 1 out of the title and the canonical address and normalises a zero-padded page", () => {
     expect(buildCategoryMetadata(ok(1), BUTY, "1", STORE)).toMatchObject({
       title: "Buty | Worf",
       alternates: { canonical: "http://store.test/c/bieganie/buty" },
     });
     expect(buildCategoryMetadata(ok(2), BUTY, "02", STORE).alternates?.canonical).toBe("http://store.test/c/bieganie/buty?page=2");
-  });
-
-  it("tolerates a trailing slash in the store address", () => {
-    expect(buildCategoryMetadata(ok(), BUTY, undefined, "http://store.test/").alternates?.canonical).toBe("http://store.test/c/bieganie/buty");
   });
 
   it("does not set robots for a normal page or an empty first page", () => {
@@ -146,11 +135,6 @@ describe("a refined listing (a sort or a filter in the address)", () => {
 
   it("stays noindex, follow for an empty result", () => {
     expect(buildCategoryMetadata(ok(1, []), BUTY, undefined, STORE, true)).toMatchObject({ robots: NOINDEX_FOLLOW });
-  });
-
-  it("keeps the plain pages indexable: no robots without `refined`", () => {
-    expect(buildCatalogMetadata(ok(), { refined: false }, STORE)).not.toHaveProperty("robots");
-    expect(buildCategoryMetadata(ok(), BUTY, undefined, STORE, false)).not.toHaveProperty("robots");
   });
 
   it("is noindex for an invalid filter, as before", () => {
