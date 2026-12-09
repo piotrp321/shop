@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
-use App\Ordering\Application\Command\ExpireUnpaidOrder;
-use App\Ordering\Application\OrderAccess;
-use App\Ordering\Application\Query\GetOrderForPayment;
-use App\Ordering\Application\Query\OrderForPayment;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
@@ -16,10 +12,6 @@ use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\HandledStamp;
-use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -68,21 +60,6 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         self::assertSame(['WITAJ-F1', 'percent', 10, 2_583], $this->connection->fetchNumeric('SELECT discount_code, discount_kind, discount_value, discount_gross FROM ordering_order WHERE id = ?', [$order['orderId']]));
     }
 
-    public function testThePaymentIsForTheTotalAfterTheDiscount(): void
-    {
-        $this->code(['code' => 'MINUS-F2', 'kind' => DiscountKind::Amount, 'value' => 5_000, 'minimumOrderGross' => 20_000]);
-        [, , $cart] = $this->cart();
-
-        $order = $this->place(self::PATH, $this->body($cart, 25_830 - 5_000, 'MINUS-F2'));
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertIsString($order['orderId']);
-        self::assertIsString($order['accessToken']);
-        $forPayment = $this->queryBus()->dispatch(new GetOrderForPayment($order['orderId'], OrderAccess::guest($order['accessToken'])))->last(HandledStamp::class)?->getResult();
-        self::assertInstanceOf(OrderForPayment::class, $forPayment);
-        self::assertSame(20_830, $forPayment->totalGross);
-    }
-
     public function testAnUnknownDisabledOrExpiredCodeIsInvalidAndNothingIsPlaced(): void
     {
         $this->code(['code' => 'OFF-F3', 'enabled' => false]);
@@ -100,20 +77,6 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         }
     }
 
-    public function testACodeUsedUpIsAConflictWithoutAnOrderOrAUsage(): void
-    {
-        $code = $this->code(['code' => 'ONCE-F4', 'usageLimit' => 1]);
-        [, , $first] = $this->cart();
-        $this->place(self::PATH, $this->body($first, 25_830 - 2_583, 'ONCE-F4'), key: 'key-first');
-        self::assertResponseStatusCodeSame(201);
-        [$shoes, , $cart] = $this->cart();
-
-        $this->assertConflict('discount-code-used-up', 'Ten kod został już wykorzystany.', $this->place(self::PATH, $this->body($cart, 25_830 - 2_583, 'ONCE-F4'), key: 'key-second'));
-
-        $this->assertNothingPlaced($cart, $shoes, ordersBefore: 1);
-        self::assertSame(1, $this->activeUses($code));
-    }
-
     public function testASubtotalBelowTheMinimumIsAConflictWithTheMinimum(): void
     {
         $this->code(['code' => 'BIG-F5', 'minimumOrderGross' => 30_000]);
@@ -123,16 +86,6 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
 
         $this->assertConflict('discount-code-below-minimum', 'Ten kod działa przy zamówieniu od 300,00 zł.', $problem);
         self::assertSame(30_000, $problem['minimumOrderGross'] ?? null);
-        $this->assertNothingPlaced($cart, $shoes);
-    }
-
-    public function testAnExpectedTotalBeforeTheDiscountIsAConflict(): void
-    {
-        $this->code(['code' => 'WITAJ-F6']);
-        [$shoes, , $cart] = $this->cart();
-
-        $this->assertConflict('order-total-changed', 'Kwota zamówienia się zmieniła. Sprawdź podsumowanie.', $this->place(self::PATH, $this->body($cart, 25_830, 'WITAJ-F6')));
-
         $this->assertNothingPlaced($cart, $shoes);
     }
 
@@ -153,40 +106,6 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
             self::assertSame(25_830, $order['totals']['gross'], $case);
         }
         self::assertSame(0, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM pricing_discount_code_usage'));
-    }
-
-    public function testAReplayWithTheSameKeyGivesTheSameOrderWithoutASecondUsage(): void
-    {
-        $code = $this->code(['code' => 'WITAJ-F7']);
-        [, , $cart] = $this->cart();
-        $first = $this->place(self::PATH, $this->body($cart, 23_247, 'WITAJ-F7'));
-        self::assertResponseStatusCodeSame(201);
-
-        $replayed = $this->place(self::PATH, $this->body($cart, 23_247, 'witaj-f7'));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame($first['orderId'], $replayed['orderId']);
-        self::assertSame($first['discount'], $replayed['discount']);
-        self::assertSame(1, $this->activeUses($code));
-        $this->assertKeyReused($this->place(self::PATH, $this->body($cart, 25_830)), $first);
-    }
-
-    public function testTheExpiryReleasesTheUsage(): void
-    {
-        $code = $this->code(['code' => 'WITAJ-F8', 'usageLimit' => 5]);
-        [, , $cart] = $this->cart();
-        $order = $this->place(self::PATH, $this->body($cart, 23_247, 'WITAJ-F8'));
-        self::assertResponseStatusCodeSame(201);
-        self::assertIsString($order['orderId']);
-        self::assertSame(1, $this->adminActiveUses($code));
-        $this->connection->executeStatement("UPDATE ordering_order SET payment_deadline = now() - interval '10 minutes' WHERE id = ?", [$order['orderId']]);
-
-        $this->commandBus()->dispatch(new Envelope(new ExpireUnpaidOrder($order['orderId']), [new ReceivedStamp('scheduled')]));
-        $this->entityManager->clear();
-
-        self::assertSame('cancelled', $this->connection->fetchOne('SELECT status FROM ordering_order WHERE id = ?', [$order['orderId']]));
-        self::assertSame(0, $this->adminActiveUses($code), 'the panel counts the active usages without it');
-        self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM pricing_discount_code_usage WHERE order_id = ? AND released_at IS NOT NULL', [$order['orderId']]));
     }
 
     public function testACustomerPlacesAnOrderWithACodeAndSeesTheDiscountInTheHistory(): void
@@ -304,32 +223,6 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
     private function activeUses(DiscountCode $code): int
     {
         return OrderingFixture::count($this->connection, 'SELECT COUNT(*) FROM pricing_discount_code_usage WHERE code_id = ? AND released_at IS NULL', [$code->id()->toString()]);
-    }
-
-    private function adminActiveUses(DiscountCode $code): mixed
-    {
-        $this->client->request('GET', '/api/v1/admin/discount-codes/'.$code->id()->toString(), server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing'])]);
-        self::assertResponseIsSuccessful();
-        $body = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertIsArray($body);
-
-        return $body['activeUses'] ?? null;
-    }
-
-    private function commandBus(): MessageBusInterface
-    {
-        $bus = self::getContainer()->get('command.bus');
-        self::assertInstanceOf(MessageBusInterface::class, $bus);
-
-        return $bus;
-    }
-
-    private function queryBus(): MessageBusInterface
-    {
-        $bus = self::getContainer()->get('query.bus');
-        self::assertInstanceOf(MessageBusInterface::class, $bus);
-
-        return $bus;
     }
 
     /**

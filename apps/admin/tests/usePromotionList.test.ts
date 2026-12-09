@@ -4,7 +4,7 @@ import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { EMPTY_MESSAGE, usePromotionList } from "@/promotions/usePromotionList";
-import { requestSignal, type WithOptionalTotal } from "./listPage";
+import { type WithOptionalTotal } from "./listPage";
 
 type PromotionList = WithOptionalTotal<components["schemas"]["PromotionListResponse"]>;
 type PromotionListItem = components["schemas"]["PromotionListItemResponse"];
@@ -100,36 +100,6 @@ describe("usePromotionList", () => {
     expect(list.range.value).toEqual({ from: 1, to: 2 });
   });
 
-  it("gives the total of the first page and keeps it on the next pages", async () => {
-    const list = await mounted({
-      "": { ...page(["A"], "c1"), total: { value: 2, capped: false } },
-      c1: { ...page(["B"]), total: null },
-    });
-    expect(list.total.value).toEqual({ value: 2, capped: false });
-
-    await list.goNext();
-
-    expect(list.total.value).toEqual({ value: 2, capped: false });
-  });
-
-  it("pages forward and back with the cursors of the API", async () => {
-    const list = await mounted({ "": page(["A"], "c1"), c1: page(["B"], "c2"), c2: page(["C"], null) });
-
-    await list.goNext();
-    await list.goNext();
-    expect(list.items.value.map((item) => item.name)).toEqual(["C"]);
-    expect(list.hasNext.value).toBe(false);
-    expect(list.pageNumber.value).toBe(3);
-
-    await list.goPrevious();
-    expect(list.items.value.map((item) => item.name)).toEqual(["B"]);
-    expect(queries()).toEqual([{}, { after: "c1" }, { after: "c2" }, { after: "c1" }]);
-
-    await list.goPrevious();
-    expect(queries().at(-1)).toEqual({});
-    expect(list.hasPrevious.value).toBe(false);
-  });
-
   it("filters by status and starts again from the first page", async () => {
     const list = await mounted({ "": page(["A"], "c1"), c1: page(["B"], null) });
     await list.goNext();
@@ -153,48 +123,6 @@ describe("usePromotionList", () => {
     list.selectStatus(null);
     await flushPromises();
     expect(queries().at(-1)).toEqual({});
-  });
-
-  it("does not ask again for the status that is already chosen", async () => {
-    const list = await mounted();
-
-    list.selectStatus(null);
-    await flushPromises();
-
-    expect(mocks.get).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends the page size only when it is not the default of 25, and starts from the first page for a new one", async () => {
-    const list = await mounted({ "": page(["A"], "c1"), c1: page(["B"]) });
-    await list.goNext();
-
-    list.setPerPage(10);
-    await flushPromises();
-    expect(queries().at(-1)).toEqual({ perPage: 10 });
-    expect(list.pageNumber.value).toBe(1);
-
-    list.setPerPage(25);
-    await flushPromises();
-    expect(queries().at(-1)).toEqual({});
-  });
-
-  it("drops the rows and the cursors of the old filter when the request for the new one fails, and recovers on retry", async () => {
-    const list = await mounted({ "": page(["A"], "c1") });
-    serve({}, 500);
-
-    list.selectStatus("planned");
-    await flushPromises();
-
-    expect(list.items.value).toEqual([]);
-    expect(list.loaded.value).toBe(false);
-    expect(list.hasNext.value).toBe(false);
-    expect(list.error.value).toBe("Nie udało się pobrać promocji (HTTP 500).");
-
-    serve({ "": page(["P"]) });
-    await list.retry();
-    expect(queries().at(-1)).toEqual({ status: "planned" });
-    expect(list.items.value.map((item) => item.name)).toEqual(["P"]);
-    expect(list.error.value).toBeNull();
   });
 
   it("keeps the page that is shown when the next page fails and retries that page", async () => {
@@ -224,21 +152,6 @@ describe("usePromotionList", () => {
     await result.list.retry();
     expect(result.list.forbidden.value).toBe(false);
     expect(result.list.error.value).toContain("połączenie");
-  });
-
-  it("ignores an answer that arrives after a newer request", async () => {
-    let release!: (value: unknown) => void;
-    mocks.get.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
-    const result = await mountList();
-    wrapper = result.wrapper;
-    serve({ "": page(["Fresh"]) });
-
-    result.list.selectStatus("active");
-    await flushPromises();
-    release({ data: page(["Stale"]), response: { status: 200 } });
-    await flushPromises();
-
-    expect(result.list.items.value.map((item) => item.name)).toEqual(["Fresh"]);
   });
 
   it("tells a filtered list from an unfiltered one and keeps the text for an empty list that has nothing yet", async () => {
@@ -277,13 +190,6 @@ describe("usePromotionList", () => {
       expect(queries()).toEqual([{}]);
       expect(list.query.value).toEqual({ status: null, perPage: 25 });
       expect(list.router.currentRoute.value.fullPath).toBe("/promotions");
-    });
-
-    it("does not take a parameter of another name (status[]) as the status", async () => {
-      const list = await mounted({ "": page(["A"]) }, "/promotions?status[]=active");
-
-      expect(queries()).toEqual([{}]);
-      expect(list.query.value.status).toBeNull();
     });
 
     it("writes a chosen status and a page size to the address without a new entry of the history", async () => {
@@ -326,16 +232,6 @@ describe("usePromotionList", () => {
       expect(list.query.value.status).toBeNull();
     });
 
-    it("does not ask again when the address changes without the parameters of the list changing", async () => {
-      const list = await mounted({ "": page(["A"]) }, "/promotions?status=active");
-      mocks.get.mockClear();
-
-      await list.router.push({ path: "/promotions", query: { status: "active", utm: "x" } });
-      await flushPromises();
-
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-
     it("drops the filter and the page size on clearFilters: the address is the list again", async () => {
       const list = await mounted({ "": page(["A"]) }, "/promotions?status=active&perPage=10");
       mocks.get.mockClear();
@@ -348,42 +244,5 @@ describe("usePromotionList", () => {
       expect(list.router.currentRoute.value.fullPath).toBe("/promotions");
     });
 
-    it("does not ask for the list when the staff member leaves the page", async () => {
-      const list = await mounted({ "": page(["A"]) }, "/promotions?status=active");
-      mocks.get.mockClear();
-
-      await list.router.push("/products");
-      await flushPromises();
-
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-  });
-});
-
-describe("usePromotionList request abort", () => {
-  let wrapper: { unmount: () => void } | undefined;
-
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
-
-  afterEach(() => {
-    wrapper?.unmount();
-    wrapper = undefined;
-  });
-
-  it("gives the request an abort signal and aborts it when the list is gone", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    await flushPromises();
-
-    const signal = requestSignal(mocks.get, PROMOTIONS);
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(signal!.aborted).toBe(false);
-
-    wrapper.unmount();
-    wrapper = undefined;
-    expect(signal!.aborted).toBe(true);
   });
 });

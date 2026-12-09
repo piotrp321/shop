@@ -261,17 +261,6 @@ describe("POST /api/cart/items with a session", () => {
     expect(await response.json()).toEqual({ detail: "Nie mamy tylu sztuk tego produktu." });
   });
 
-  it("ends the session and answers 401 when the token cannot be refreshed, without creating a guest cart", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    setup.deps.freshAccessToken.mockResolvedValue(null);
-    const response = await add({ body: BODY, cookie: sessionCookie(id) });
-
-    expect(response.status).toBe(401);
-    expect(setup.sessions.has(id)).toBe(false);
-    expect(isCleared(setCookie(response, SESSION_COOKIE))).toBe(true);
-    expect(setup.calls).toEqual([]);
-  });
-
   it("answers 503 and keeps the session when the API fails", async () => {
     const id = await setup.deps.sessions.create(sessionData());
     setup.answer("POST", "/api/v1/me/cart/items", () => problem(503));

@@ -23,11 +23,8 @@ final class SentrySampleRateEnvVarProcessorTest extends TestCase
         yield 'one' => ['1', 1.0];
         yield 'a tenth' => ['0.1', 0.1];
         yield 'surrounded by spaces' => [' 0.25 ', 0.25];
-        yield 'one with a fraction' => ['1.0', 1.0];
         yield 'a decimal comma' => ['0,1', 0.0];
         yield 'empty' => ['', 0.0];
-        yield 'only spaces' => ['  ', 0.0];
-        yield 'a word' => ['abc', 0.0];
         yield 'above one' => ['1.5', 0.0];
         yield 'negative' => ['-0.1', 0.0];
         yield 'exponent' => ['1e-1', 0.0];

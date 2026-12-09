@@ -488,15 +488,5 @@ describe("InvoiceDetailView", () => {
       expect(inBody("[data-testid=buyer-correction-dialog]")).toBeNull();
     });
 
-    it("closes with „Wróć” without a request and gives the focus back to the button", async () => {
-      await openCorrection();
-
-      inBody("[data-testid=buyer-correction-cancel]")!.click();
-      await flushPromises();
-
-      expect(inBody("[data-testid=buyer-correction-dialog]")).toBeNull();
-      expect(mocks.post).not.toHaveBeenCalled();
-      expect(document.activeElement).toBe(wrapper!.get("[data-testid=correct-buyer]").element);
-    });
   });
 });

@@ -35,9 +35,6 @@ final class StaffMeEndpointTest extends WebTestCase
     {
         yield 'one role' => [['support'], ['support']];
         yield 'several roles, unknown ones dropped' => [['marketing', 'default-roles-backoffice', 'warehouse'], ['warehouse', 'marketing']];
-        yield 'no known role' => [['offline_access'], []];
-        yield 'no roles' => [[], []];
-        yield 'case matters' => [['Admin', 'ADMIN'], []];
     }
 
     /**

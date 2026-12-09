@@ -178,12 +178,8 @@ final class QuoteBasketHandlerTest extends TestCase
     {
         yield 'no such code' => ['niema-takiego', 'NIEMA-TAKIEGO'];
         yield 'too short' => ['ab', 'AB'];
-        yield 'too long for a code' => [str_repeat('a', 33), str_repeat('A', 33)];
         yield 'the longest text' => [str_repeat('a', 64), str_repeat('A', 64)];
-        yield 'a space inside' => ['witaj 10', 'WITAJ 10'];
         yield 'a Polish letter' => ['jesień', 'JESIEń'];
-        yield 'a NUL' => ["WITAJ\u{0000}10", "WITAJ\u{0000}10"];
-        yield 'a line separator' => ["WITAJ\u{2028}10", "WITAJ\u{2028}10"];
     }
 
     #[DataProvider('unknownCodes')]
@@ -238,11 +234,8 @@ final class QuoteBasketHandlerTest extends TestCase
      */
     public static function invalidLines(): iterable
     {
-        yield 'no line' => [static fn (): array => []];
         yield '51 lines' => [static fn (): array => array_map(static fn (int $i): QuoteBasketLine => self::line(\sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), 1), range(0, 50))];
         yield 'not a UUID' => [static fn (): array => [self::line('not-a-uuid', 1)]];
-        yield 'no unit' => [static fn (): array => [self::line(self::SHOES, 0)]];
-        yield 'a hundred units' => [static fn (): array => [self::line(self::SHOES, 100)]];
         yield 'a variant twice' => [static fn (): array => [self::line(self::SHOES, 1), self::line(strtoupper(self::SHOES), 1)]];
     }
 

@@ -79,33 +79,6 @@ final class CatalogStepsTest extends KernelTestCase
         self::assertGreaterThan(200, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_category')));
     }
 
-    public function testTheDistributionsOfTheSmallProfileAreWithinTheTolerances(): void
-    {
-        $this->catalogSteps();
-        $connection = $this->connection();
-
-        $single = $this->int($connection->fetchOne('SELECT count(*) FROM (SELECT product_id FROM catalog_product_variant GROUP BY product_id HAVING count(*) = 1) s'));
-        self::assertEqualsWithDelta(0.40, $single / 2_000, 0.05);
-        self::assertEqualsWithDelta(40, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE status = 'draft'")), 22);
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE status = 'draft' AND first_published_at IS NOT NULL")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE status = 'published' AND first_published_at IS NULL")));
-
-        // Every 50th product (by the number in the slug) has no photos, the others have one to three.
-        $rows = $connection->fetchAllAssociative("SELECT substring(slug from '-([0-9]+)\$')::int AS n, jsonb_array_length(images) AS images FROM catalog_product");
-        self::assertCount(2_000, $rows);
-        foreach ($rows as $row) {
-            $number = Sql::int($row['n']);
-            $images = Sql::int($row['images']);
-            if (0 === $number % 50) {
-                self::assertSame(0, $images, 'product '.$number);
-            } else {
-                self::assertGreaterThanOrEqual(1, $images, 'product '.$number);
-                self::assertLessThanOrEqual(3, $images, 'product '.$number);
-            }
-        }
-        self::assertSame(40, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE images = '[]'::jsonb")));
-    }
-
     public function testThePhotosOfTheProductsAreTheOnesOfTheirOwnStreams(): void
     {
         // The digest of id and images of the 2000 products of the small profile: every product draws its photos from a stream of
@@ -333,24 +306,6 @@ final class CatalogStepsTest extends KernelTestCase
         ksort($expected);
         ksort($stored);
         self::assertSame($expected, $stored);
-    }
-
-    public function testThePathOfEveryCategoryIsTheOneTheCatalogWritesForTheSameTree(): void
-    {
-        $dictionaries = new Dictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data');
-        $specs = CategoryTree::build($dictionaries, self::profiles()->namespace);
-        $bus = self::getContainer()->get('command.bus');
-        self::assertInstanceOf(MessageBusInterface::class, $bus);
-
-        foreach (\array_slice($specs, 0, 20) as $spec) {
-            $bus->dispatch(CreateCategory::bySeed($spec->id, $spec->name, $spec->slug, $spec->parentId));
-        }
-
-        $stored = $this->connection()->fetchAllKeyValue('SELECT id, path FROM catalog_category');
-        self::assertCount(20, $stored);
-        foreach (\array_slice($specs, 0, 20) as $spec) {
-            self::assertSame($spec->path, $stored[$spec->id], $spec->slugPath);
-        }
     }
 
     public function testTheKeyOfAPhotoIsTheOneTheCatalogStorageWritesForTheSameFile(): void

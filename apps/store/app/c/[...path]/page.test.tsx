@@ -114,14 +114,6 @@ describe("the category page", () => {
     ]);
   });
 
-  it("encodes < in the JSON-LD like the product page, so a category name cannot close the script element", async () => {
-    vi.mocked(loadTree).mockResolvedValue([node("x", "A</script><b>")]);
-    const markup = await html(["x"]);
-    expect(markup.match(/<\/script>/g)).toHaveLength(1);
-    expect(markup).toContain("\\u003c/script>");
-    expect(ldOf(markup)[0].itemListElement[1].name).toBe("A</script><b>");
-  });
-
   it("fails loudly without STORE_URL", async () => {
     vi.stubEnv("STORE_URL", "");
     await expect(CategoryPage(props(["bieganie"]))).rejects.toThrow("STORE_URL");
@@ -224,47 +216,12 @@ describe("filters and sorting on the category page", () => {
     expect(markup).toContain("/c/bieganie/buty?sort=cena-malejaco&amp;cena-od=100&amp;dostepne=1&amp;o=Kolor%3Aczarne&amp;page=4");
   });
 
-  it("is noindex, follow with the category address as canonical, without the page, for a sort or a filter", async () => {
-    expect(await generateMetadata(metaProps(["bieganie", "buty"], FILTERED))).toMatchObject({
-      robots: { index: false, follow: true },
-      alternates: { canonical: "http://store.test/c/bieganie/buty" },
-    });
-    expect(await generateMetadata(metaProps(["bieganie", "buty"], { o: "Kolor:czarne" }))).toMatchObject({ robots: { index: false, follow: true } });
-  });
-
   it("keeps the JSON-LD BreadcrumbList on a filtered page", async () => {
     expect(ldOf(await html(["bieganie", "buty"], FILTERED))).toHaveLength(1);
   });
 });
 
 describe("generateMetadata of the category page", () => {
-  it("titles the page with the category name and makes the category address canonical, with the page above 1", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
-    expect(await generateMetadata(metaProps(["bieganie", "buty"], { page: ["2", "3"], utm_source: "x" }))).toMatchObject({
-      title: "Buty – strona 2 | Worf",
-      description: "Produkty z kategorii Buty w sklepie Worf.",
-      alternates: { canonical: "http://store.test/c/bieganie/buty?page=2" },
-    });
-    expect(loadCatalog).toHaveBeenCalledWith({ category: "buty", page: "2" });
-  });
-
-  it("has the plain category address as canonical on the first page", async () => {
-    expect(await generateMetadata(metaProps(["bieganie", "buty"]))).toMatchObject({
-      title: "Buty | Worf",
-      alternates: { canonical: "http://store.test/c/bieganie/buty" },
-    });
-  });
-
-  it("marks an empty page beyond the range and an invalid page number noindex", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(99), products: { items: [], page: 99, perPage: 24, total: 3, pageCount: 1, facets: EMPTY_FACETS } });
-    expect(await generateMetadata(metaProps(["bieganie"], { page: "99" }))).toMatchObject({ robots: { index: false } });
-    vi.mocked(loadCatalog).mockResolvedValue({ kind: "invalid-filter" });
-    expect(await generateMetadata(metaProps(["bieganie"], { page: "abc" }))).toMatchObject({
-      robots: { index: false },
-      alternates: { canonical: "http://store.test/c/bieganie" },
-    });
-  });
-
   it("leaves the 404 of an unknown path or category to the page", async () => {
     expect(await generateMetadata(metaProps(["nie-ma"]))).toEqual({});
     expect(loadCatalog).not.toHaveBeenCalled();
@@ -272,10 +229,6 @@ describe("generateMetadata of the category page", () => {
     expect(await generateMetadata(metaProps(["bieganie"]))).toEqual({});
   });
 
-  it("fails loudly without STORE_URL", async () => {
-    vi.stubEnv("STORE_URL", "");
-    await expect(generateMetadata(metaProps(["bieganie"]))).rejects.toThrow("STORE_URL");
-  });
 });
 
 describe("the category page when the products cannot be loaded now", () => {

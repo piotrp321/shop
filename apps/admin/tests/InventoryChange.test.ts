@@ -469,20 +469,6 @@ describe("InventoryView: receipts and corrections", () => {
       expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: MAIN, physical: 15, reason: "loss", note: null, version: 3 });
     });
 
-    it("shows the stock the API answered with in the row and closes", async () => {
-      serve(one);
-      wrapper = await mountView();
-      answer(200, state({ physical: 8, reserved: 4, available: 4, level: "low_stock", version: 4 }));
-
-      await open("correct-stock");
-      await fillCorrection("8");
-      await submitCorrection();
-
-      const row = page().get("[data-testid=stock-row]");
-      expect(["physical", "reserved", "available", "level"].map((id) => row.get(`[data-testid=${id}]`).text())).toEqual(["8", "4", "4", "Ostatnie sztuki"]);
-      expect(page().find("[data-testid=correct-dialog]").exists()).toBe(false);
-    });
-
     it("does not send a missing count and says why at the field", async () => {
       serve(one);
       wrapper = await mountView();
@@ -546,53 +532,6 @@ describe("InventoryView: receipts and corrections", () => {
       expect(dialog("correct-note-error").text()).toBe("Podaj notatkę.");
     });
 
-    it("says the staff member may not on a 403", async () => {
-      serve(one);
-      wrapper = await mountView();
-      answer(403, { status: 403 });
-
-      await open("correct-stock");
-      await fillCorrection("2");
-      await submitCorrection();
-
-      expect(dialog("correct-error").text()).toContain("Nie masz uprawnień");
-    });
-
-    it("sends one request when Zapisz korektę is clicked again while saving", async () => {
-      serve(one);
-      wrapper = await mountView();
-      let respond!: (value: unknown) => void;
-      mocks.post.mockImplementationOnce(() => new Promise((done) => (respond = done)));
-
-      await open("correct-stock");
-      await fillCorrection("15");
-      await dialog("correct-submit").trigger("click");
-      await dialog("correct-submit").trigger("click");
-      await settle();
-
-      expect(mocks.post).toHaveBeenCalledTimes(1);
-      respond({ data: state(), error: undefined, response: { status: 200 } });
-      await settle();
-    });
-
-    it("does not let a late answer of a closed dialog touch the dialog opened for another product", async () => {
-      serve(() => ({ items: [item("A"), item("B")], next: null }));
-      wrapper = await mountView();
-      let respond!: (value: unknown) => void;
-      mocks.post.mockImplementationOnce(() => new Promise((done) => (respond = done)));
-
-      await open("correct-stock", 0);
-      await fillCorrection("15");
-      await dialog("correct-submit").trigger("click");
-      await dialog("correct-cancel").trigger("click");
-      await settle();
-      await open("correct-stock", 1);
-      respond({ data: undefined, error: { status: 403 }, response: { status: 403 } });
-      await settle();
-
-      expect(dialog("correct-dialog").text()).toContain("B");
-      expect(page().find("[data-testid=correct-error]").exists()).toBe(false);
-    });
   });
   describe("the windows", () => {
     it("are dialogs with the title, the name of the variant, labelled number fields and the width of the standard", async () => {

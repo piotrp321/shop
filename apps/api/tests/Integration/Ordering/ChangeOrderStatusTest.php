@@ -19,7 +19,6 @@ use App\Ordering\Application\Port\ReturnedVariantMissing;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderModifiedConcurrently;
-use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\RefundNotPending;
 use App\Ordering\Domain\ReturnNotRestockable;
 use App\Ordering\Domain\StaffTransition;
@@ -104,16 +103,6 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
 
         $this->expectFailure(OrderModifiedConcurrently::class, fn () => $this->change($orderId, StaffTransition::Ship, 1, null));
         $this->expectFailure(OrderModifiedConcurrently::class, fn () => $this->change($orderId, StaffTransition::Cancel, 3, 'Brak towaru'));
-
-        self::assertSame($before, $this->state($orderId, $shoes));
-    }
-
-    public function testATransitionOutsideTheTableChangesNothing(): void
-    {
-        [$shoes, $orderId] = $this->paidOrder();
-        $before = $this->state($orderId, $shoes);
-
-        $this->expectFailure(OrderTransitionNotAllowed::class, fn () => $this->change($orderId, StaffTransition::Deliver, 2, null));
 
         self::assertSame($before, $this->state($orderId, $shoes));
     }

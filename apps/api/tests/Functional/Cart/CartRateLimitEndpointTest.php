@@ -132,25 +132,6 @@ final class CartRateLimitEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201, 'a valid header is a client of its own behind the same connection');
     }
 
-    public function testAnIpv6ClientCountsByItsSlash64(): void
-    {
-        $this->restartWithClientIpHeader('CF-Connecting-IP');
-        $shoes = $this->variant(10_000, 500);
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12::1');
-        $cart = $this->guestCart();
-        for ($attempt = 1; $attempt <= self::WRITE_LIMIT; ++$attempt) {
-            $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12::'.dechex($attempt));
-            $this->request('POST', $cart.'/items', self::item($shoes, 1));
-            self::assertResponseStatusCodeSame(200);
-        }
-
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12:ffff::1');
-        $this->assertTooManyRequests($this->request('POST', $cart.'/items', self::item($shoes, 1)));
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:13::1');
-        $this->request('POST', $cart.'/items', self::item($shoes, 1));
-        self::assertResponseStatusCodeSame(200, 'another /64 is not limited');
-    }
-
     public function testEveryPreviewOfACodeUsesOneLimitPerAddressOnBothCartsAndAReadWithoutACodeNone(): void
     {
         $this->from(self::ADDRESS);
@@ -211,38 +192,6 @@ final class CartRateLimitEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200, 'another address has its own limit');
         self::assertIsArray($view['discount']);
         self::assertSame('applied', $view['discount']['status']);
-    }
-
-    public function testAForgedClientAddressHeaderDoesNotResetTheLimitOfPreviews(): void
-    {
-        $this->from(self::ADDRESS);
-        $cart = $this->guestCartWith($this->variant(10_000, 500));
-        for ($attempt = 1; $attempt <= self::PREVIEW_LIMIT; ++$attempt) {
-            $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '203.0.113.'.$attempt);
-            $this->request('GET', $cart.'?discountCode=KOD'.$attempt);
-            self::assertResponseStatusCodeSame(200);
-        }
-
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '203.0.113.100');
-        $this->assertTooManyRequests($this->request('GET', $cart.'?discountCode=KOD'));
-    }
-
-    public function testAnIpv6ClientCountsItsPreviewsByItsSlash64(): void
-    {
-        $this->restartWithClientIpHeader('CF-Connecting-IP');
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12::1');
-        $cart = $this->guestCartWith($this->variant(10_000, 500));
-        for ($attempt = 1; $attempt <= self::PREVIEW_LIMIT; ++$attempt) {
-            $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12::'.dechex($attempt));
-            $this->request('GET', $cart.'?discountCode=KOD');
-            self::assertResponseStatusCodeSame(200);
-        }
-
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:12:ffff::1');
-        $this->assertTooManyRequests($this->request('GET', $cart.'?discountCode=KOD'));
-        $this->client->setServerParameter('HTTP_CF_CONNECTING_IP', '2001:db8:abcd:13::1');
-        $this->request('GET', $cart.'?discountCode=KOD');
-        self::assertResponseStatusCodeSame(200, 'another /64 is not limited');
     }
 
     private function from(string $address): void

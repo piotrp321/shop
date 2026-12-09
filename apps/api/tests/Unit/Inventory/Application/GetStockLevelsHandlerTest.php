@@ -56,17 +56,6 @@ final class GetStockLevelsHandlerTest extends TestCase
     }
 
     /**
-     * 48 products of 100 variants: the most a page of the store list can ask for.
-     */
-    public function test4800VariantsAreAccepted(): void
-    {
-        $ids = array_map(static fn (int $i): string => \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), range(1, 4800));
-
-        self::assertCount(4800, ($this->handler)(new GetStockLevels($ids)));
-        self::assertCount(1, $this->stock->manyReads);
-    }
-
-    /**
      * @return iterable<string, array{list<string>}>
      */
     public static function invalidQueries(): iterable

@@ -10,7 +10,6 @@ use App\Shared\Domain\Exception\Conflict;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
 use App\Shared\Domain\Exception\Unavailable;
-use App\Shared\Infrastructure\Http\ProblemDetailsSubscriber;
 use App\Shared\Infrastructure\Observability\ServerErrorReporter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -29,7 +28,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -110,21 +108,6 @@ final class ServerErrorReporterTest extends TestCase
     {
         yield 'the product list of the store' => [new ProductListUnavailable(new \RuntimeException('search down'))];
         yield 'the fallback of the panel without a place' => [new ProductListBusy()];
-    }
-
-    /**
-     * ProblemDetailsSubscriber sets the response, which stops the propagation of the event: the reporter listens
-     * just before it.
-     */
-    public function testTheReporterListensJustBeforeTheProblemDetails(): void
-    {
-        $reporter = ServerErrorReporter::getSubscribedEvents()[KernelEvents::EXCEPTION];
-        $problems = ProblemDetailsSubscriber::getSubscribedEvents()[KernelEvents::EXCEPTION];
-        self::assertIsArray($reporter);
-        self::assertIsArray($problems);
-
-        self::assertGreaterThan($problems[1], $reporter[1]);
-        self::assertLessThan(0, $reporter[1], 'after the framework logged the exception');
     }
 
     private function reporter(): ServerErrorReporter

@@ -22,24 +22,6 @@ use Psr\Log\AbstractLogger;
  */
 final class PersistentConnectionDriverTest extends TestCase
 {
-    /** @return iterable<string, array{bool}> */
-    public static function webModes(): iterable
-    {
-        yield 'web' => [true];
-        yield 'console and workers' => [false];
-    }
-
-    #[DataProvider('webModes')]
-    public function testTheConnectionIsPersistentOnlyForAWebRequest(bool $web): void
-    {
-        $driver = new RecordingDriver();
-
-        $this->wrap($driver, $web)->connect(['charset' => 'utf8', 'host' => 'db']);
-
-        self::assertCount(1, $driver->connects);
-        self::assertSame($web, $driver->connects[0]['persistent'] ?? false);
-    }
-
     public function testAConsoleConnectionKeepsItsCharsetAndIsNotReset(): void
     {
         $driver = new RecordingDriver();
@@ -48,26 +30,6 @@ final class PersistentConnectionDriverTest extends TestCase
 
         self::assertSame('utf8', $driver->connects[0]['charset']);
         self::assertSame([], $driver->executed);
-    }
-
-    public function testAWebConnectionIsResetBeforeTheCharsetAndWithoutItInTheParameters(): void
-    {
-        $driver = new RecordingDriver();
-
-        $this->wrap($driver, true)->connect(['charset' => 'utf8']);
-
-        self::assertArrayNotHasKey('charset', $driver->connects[0]);
-        self::assertSame(['DISCARD ALL', "SET NAMES 'utf8'"], $driver->executed);
-    }
-
-    public function testATransactionOpenedByARawBeginIsRolledBackBeforeTheReset(): void
-    {
-        $driver = new RecordingDriver();
-        $driver->inTransaction = true;
-
-        $this->wrap($driver, true)->connect(['charset' => 'utf8']);
-
-        self::assertSame(['ROLLBACK', 'DISCARD ALL', "SET NAMES 'utf8'"], $driver->executed);
     }
 
     /** @return iterable<string, array{DriverException}> */

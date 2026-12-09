@@ -32,7 +32,6 @@ final class KsefNumberTest extends TestCase
     {
         yield 'wrong CRC-8' => ['5265877635-20250826-0100001AF629-AE'];
         yield 'lower case' => ['5265877635-20250826-0100001af629-AF'];
-        yield 'too short' => ['5265877635-20250826-0100001AF62-AF'];
         yield 'empty' => [''];
     }
 

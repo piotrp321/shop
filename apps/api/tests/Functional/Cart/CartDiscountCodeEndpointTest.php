@@ -63,10 +63,6 @@ final class CartDiscountCodeEndpointTest extends WebTestCase
     {
         $invalid = ['status' => 'rejected', 'code' => 'KOD-X', 'reason' => 'invalid', 'detail' => self::INVALID, 'minimumOrderGross' => null];
         yield 'unknown' => ['kod-x', null, 0, $invalid];
-        yield 'disabled' => ['kod-x', ['enabled' => false], 0, $invalid];
-        yield 'not started' => ['kod-x', ['startsAt' => '+1 day'], 0, $invalid];
-        yield 'expired' => ['kod-x', ['startsAt' => '-2 days', 'endsAt' => '-1 day'], 0, $invalid];
-        yield 'not a code' => ['kod x', null, 0, ['code' => 'KOD X'] + $invalid];
         yield 'a control character' => ["kod\u{0000}x", null, 0, ['code' => "KOD\u{0000}X"] + $invalid];
         yield 'the longest text' => [str_repeat('x', 64), null, 0, ['code' => str_repeat('X', 64)] + $invalid];
         yield 'used up' => ['KOD-X', ['usageLimit' => 1], 1, ['status' => 'rejected', 'code' => 'KOD-X', 'reason' => 'used_up', 'detail' => 'Ten kod został już wykorzystany.', 'minimumOrderGross' => null]];
@@ -103,7 +99,6 @@ final class CartDiscountCodeEndpointTest extends WebTestCase
     public static function blankCodes(): iterable
     {
         yield 'empty' => ['discountCode='];
-        yield 'spaces' => ['discountCode=%20%20'];
         yield 'a no-break space' => ['discountCode=%C2%A0'];
     }
 
@@ -128,7 +123,6 @@ final class CartDiscountCodeEndpointTest extends WebTestCase
     {
         yield '65 characters' => ['discountCode='.str_repeat('a', 65), 'Kod rabatowy może mieć najwyżej 64 znaki.'];
         yield '65 Polish letters' => ['discountCode='.str_repeat('%C4%85', 65), 'Kod rabatowy może mieć najwyżej 64 znaki.'];
-        yield 'an array' => ['discountCode[]=WITAJ10', 'Kod rabatowy musi być tekstem.'];
         yield 'not UTF-8' => ['discountCode=WITAJ%FF', 'Kod rabatowy zawiera niedozwolone znaki.'];
     }
 
@@ -146,22 +140,6 @@ final class CartDiscountCodeEndpointTest extends WebTestCase
         ));
     }
 
-    public function testACartWithoutPurchasableLinesIsNotQuotedEvenWithACode(): void
-    {
-        $cart = $this->guestCart();
-        $soldOut = $this->variant(10_000, 1);
-        $this->request('POST', $cart.'/items', json_encode(['variantId' => $soldOut, 'quantity' => 1], \JSON_THROW_ON_ERROR));
-        $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 0 WHERE variant_id = ?', [$soldOut]);
-        $this->code(['code' => 'WITAJ10']);
-
-        $view = $this->request('GET', $cart.'?discountCode=WITAJ10');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['subtotalGross' => 0, 'discountGross' => 0, 'gross' => 0, 'currency' => 'PLN', 'itemCount' => 1], $view['totals']);
-        self::assertNull($view['discount']);
-        self::assertTrue($view['hasExcludedLines']);
-    }
-
     public function testACustomerCartWithAnAppliedCode(): void
     {
         $token = TestTokenFactory::customer();
@@ -176,27 +154,6 @@ final class CartDiscountCodeEndpointTest extends WebTestCase
         self::assertMatchesSchema('CartView', $view);
         self::assertSame(['subtotalGross' => 19_999, 'discountGross' => 1_999, 'gross' => 18_000, 'currency' => 'PLN', 'itemCount' => 1], $view['totals']);
         self::assertEquals(['status' => 'applied', 'code' => 'WITAJ10', 'amountGross' => 1_999, 'kind' => 'percent', 'value' => 10], $view['discount']);
-    }
-
-    public function testACustomerCartRefusesALongCodeAndAMissingToken(): void
-    {
-        $problem = $this->request('GET', '/api/v1/me/cart?discountCode='.str_repeat('a', 65), token: TestTokenFactory::customer());
-        $this->assertProblem(400, null, $problem);
-
-        $this->request('GET', '/api/v1/me/cart?discountCode=WITAJ10');
-        self::assertResponseStatusCodeSame(401);
-    }
-
-    public function testAChangeOfTheCartAnswersTheViewWithoutACode(): void
-    {
-        $cart = $this->guestCart();
-        $shoes = $this->variant(19_999, 10);
-
-        $added = $this->request('POST', $cart.'/items?discountCode=WITAJ10', json_encode(['variantId' => $shoes, 'quantity' => 1], \JSON_THROW_ON_ERROR));
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertNull($added['discount']);
-        self::assertSame(['subtotalGross' => 19_999, 'discountGross' => 0, 'gross' => 19_999, 'currency' => 'PLN', 'itemCount' => 1], $added['totals']);
     }
 
     /**

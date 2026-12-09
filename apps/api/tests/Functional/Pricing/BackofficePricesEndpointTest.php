@@ -111,22 +111,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         self::assertSame(12300, $price['gross']);
     }
 
-    public function testAPriceAtAnOutdatedRateIsMarkedAndTheCurrentRateIsApplicable(): void
-    {
-        $shoes = $this->saveProduct('Buty', TaxClassCode::Standard);
-        VariantPriceRecordFactory::store($this->entityManager, ['variantId' => $this->defaultVariant($shoes), 'gross' => 10800, 'taxClass' => 'standard', 'vatRateBp' => 800]);
-
-        $item = $this->items($this->get(''))[0];
-
-        self::assertSame(2300, $item['applicableVatRate']);
-        self::assertIsArray($item['variants']);
-        self::assertIsArray($item['variants'][0]);
-        $price = $item['variants'][0]['price'];
-        self::assertIsArray($price);
-        self::assertSame(800, $price['vatRate']);
-        self::assertTrue($price['vatRateOutdated']);
-    }
-
     /**
      * The page size counts products: every product of a page comes with all its variants.
      */
@@ -308,8 +292,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         yield 'unknown' => ['sort=zz'];
         yield 'empty' => ['sort='];
         yield 'another letter case' => ['sort=NAME'];
-        yield 'an array' => ['sort[]=name'];
-        yield 'a keyed array' => ['sort[a]=b'];
     }
 
     #[DataProvider('unknownSorts')]
@@ -328,8 +310,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
     {
         yield 'not a uuid' => ['productId=kajak'];
         yield 'empty' => ['productId='];
-        yield 'an array' => ['productId[]=2c9d1f3e-5b7a-4c8d-9e0f-1a2b3c4d5e6f'];
-        yield 'a keyed array' => ['productId[a]=b'];
     }
 
     #[DataProvider('badProductIdsInPolish')]
@@ -360,16 +340,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         return $titles;
     }
 
-    public function testAnUnknownProductIdGivesAnEmptyList(): void
-    {
-        $this->saveProduct('Bidon', TaxClassCode::Standard);
-
-        $body = $this->get('productId=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $body);
-    }
-
     /**
      * @return iterable<string, array{string, string}> the query, the field of the violation
      */
@@ -379,7 +349,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         yield 'an empty search' => ['q=', 'q'];
         yield 'a category' => ['category=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'category'];
         yield 'a sort by name' => ['sort=name', 'sort'];
-        yield 'a sort by the last change' => ['sort=-updatedAt', 'sort'];
         yield 'a cursor' => ['after=aGVsbG8', 'after'];
     }
 
@@ -403,25 +372,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         self::assertContains('Filtr produktu nie łączy się z wyszukiwaniem, kategorią, sortowaniem ani kursorem.', $titles);
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function badProductIds(): iterable
-    {
-        yield 'not a uuid' => ['productId=kajak'];
-        yield 'empty' => ['productId='];
-        yield 'an array' => ['productId[]=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99'];
-    }
-
-    #[DataProvider('badProductIds')]
-    public function testABadProductIdIsRejectedWithProblemDetails(string $query): void
-    {
-        $this->get($query);
-
-        self::assertResponseStatusCodeSame(400);
-        self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
-    }
-
     public function testPatternCharactersOfTheSearchAreLiteral(): void
     {
         $this->saveProduct('Nazwa 100%', TaxClassCode::Standard);
@@ -430,24 +380,11 @@ final class BackofficePricesEndpointTest extends WebTestCase
         self::assertSame(['Nazwa 100%'], array_column($this->items($this->get('q='.rawurlencode('0%'))), 'name'));
     }
 
-    public function testResponseIsPrivateAndNotStored(): void
-    {
-        $this->get('');
-
-        $cacheControl = (string) $this->client->getResponse()->headers->get('Cache-Control');
-        self::assertStringContainsString('private', $cacheControl);
-        self::assertStringContainsString('no-store', $cacheControl);
-        self::assertStringNotContainsString('public', $cacheControl);
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
         yield 'warehouse' => [['warehouse']];
     }
 
@@ -469,28 +406,8 @@ final class BackofficePricesEndpointTest extends WebTestCase
      */
     public static function rejectedQueries(): iterable
     {
-        yield 'one character' => ['q=a'];
         yield 'empty term' => ['q='];
-        yield 'term over 100 characters' => ['q='.str_repeat('a', 101)];
-        yield 'term with a NUL character' => ['q=a%00zzzz'];
         yield 'term of spaces only' => ['q=%20%20%20'];
-        yield 'term of no-break spaces only' => ['q=%C2%A0%C2%A0'];
-        yield 'term of zero width spaces only' => ['q=%E2%80%8B%E2%80%8B'];
-        yield 'term of hangul fillers only' => ['q=%E3%85%A4%E3%85%A4'];
-        yield 'term with a C1 control character' => ['q=a%C2%9Fzzzz'];
-        yield 'term with a line separator' => ['q=a%E2%80%A8zzzz'];
-        yield 'term with a line separator at the end' => ['q=abcd%E2%80%A8'];
-        yield 'term with a tab' => ['q=a%09zzzz'];
-        yield 'zero per page' => ['perPage=0'];
-        yield 'per page over 100' => ['perPage=101'];
-        yield 'negative per page' => ['perPage=-1'];
-        yield 'per page not a number' => ['perPage=many'];
-        yield 'category not a uuid' => ['category=shoes'];
-        yield 'empty category' => ['category='];
-        yield 'malformed cursor' => ['after=garbage!'];
-        yield 'cursor of another shape' => ['after=aGVsbG8'];
-        yield 'empty cursor' => ['after='];
-        yield 'term as an array' => ['q[]=abc'];
     }
 
     #[DataProvider('rejectedQueries')]

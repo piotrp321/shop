@@ -78,7 +78,7 @@ test("a product created in the panel shows its brand, description, parameters, c
   await page.getByTestId("variant-sku").nth(1).fill(skuOf(2));
   await page.getByTestId("variant-ean").nth(1).fill(RESTRICTED_EAN);
   await page.getByTestId("save").click();
-  await expect(page.locator("section[aria-live=polite]").getByText("Produkt zapisany."), "the save is announced in a toast").toBeVisible();
+  await expect(page.locator("section[aria-live=polite]").getByText("Produkt zapisany.", { exact: true }), "the save is announced in a toast").toBeVisible();
   await expect(page.getByTestId("form-error"), "the save was rejected").toHaveCount(0);
   await publishInPanel(page);
 

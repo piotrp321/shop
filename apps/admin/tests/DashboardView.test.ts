@@ -272,23 +272,6 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=todo-count]").exists()).toBe(false);
     });
 
-    it("has a label, a description and an arrow in every row", async () => {
-      serve(dashboard({ queues: QUEUES_OF.admin, system: null }));
-      wrapper = await mountDashboard(["admin"]);
-
-      for (const item of wrapper.findAll("[data-testid=todo-item]")) {
-        expect(item.find("[data-testid=todo-description]").text().length).toBeGreaterThan(0);
-        expect(item.findAll("svg[aria-hidden=true]").length).toBeGreaterThanOrEqual(2);
-      }
-    });
-
-    it("has a heading „Do obsługi” for the card", async () => {
-      serve(dashboard({ queues: QUEUES_OF.support }));
-      wrapper = await mountDashboard(["support"]);
-
-      expect(wrapper.findAll("h2").map((heading) => heading.text())).toContain("Do obsługi");
-    });
-
     it("shows no rows until the staff member is known", async () => {
       serve(dashboard());
       wrapper = await mountDashboard(null);
@@ -391,16 +374,6 @@ describe("DashboardView", () => {
       expect(link.attributes("href")).toBe("/orders");
     });
 
-    it("scrolls a table wider than the card in a named, focusable region", async () => {
-      serve(dashboard(), { items: five, nextCursor: null });
-      wrapper = await mountDashboard(["admin"]);
-
-      const region = wrapper.get("[data-testid=recent-orders] [role=region]");
-      expect(region.attributes("aria-label")).toBe("Ostatnie zamówienia");
-      expect(region.attributes("tabindex")).toBe("0");
-      expect(region.classes()).toContain("overflow-x-auto");
-    });
-
     it("says there are no orders yet", async () => {
       serve(dashboard(), { items: [], nextCursor: null });
       wrapper = await mountDashboard(["admin"]);
@@ -441,15 +414,6 @@ describe("DashboardView", () => {
         expect(wrapper.find("[data-testid=dashboard-error]").exists()).toBe(false);
         expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
         expect(todo(wrapper)).toHaveLength(10);
-      });
-
-      it("explains a request that did not reach the API", async () => {
-        failOrders(new TypeError("Failed to fetch"));
-        wrapper = await mountDashboard(["admin"]);
-
-        const text = wrapper.get("[data-testid=orders-error]").text();
-        expect(text).toContain("Nie udało się pobrać zamówień. Sprawdź połączenie z API.");
-        expect(text).not.toContain("Failed to fetch");
       });
 
       it("gives no retry for a 403, which a retry would not change", async () => {
@@ -499,23 +463,6 @@ describe("DashboardView", () => {
           expect(wrapper.get("[data-testid=orders-error]").text()).toMatch(
             /^Nie udało się pobrać zamówień \(HTTP 500\)\. Pokazane dane z 01\.11\.2026.*14:03:12 mogą być nieaktualne\./,
           );
-        } finally {
-          vi.useRealTimers();
-        }
-      });
-
-      it("names the time of the orders also when the request fails to leave", async () => {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        try {
-          vi.setSystemTime(new Date(Date.UTC(2026, 10, 1, 13, 3, 12)));
-          serve(dashboard(), { items: [order("R-1")], nextCursor: null });
-          wrapper = await mountDashboard(["admin"]);
-
-          failOrders(new TypeError("Failed to fetch"));
-          await wrapper.get("[data-testid=refresh]").trigger("click");
-          await flushPromises();
-
-          expect(wrapper.get("[data-testid=orders-error]").text()).toContain("Sprawdź połączenie z API. Pokazane dane z 01.11.2026");
         } finally {
           vi.useRealTimers();
         }

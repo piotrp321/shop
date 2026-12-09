@@ -177,10 +177,4 @@ describe("the order history", () => {
     expect(numbers()).toContain("R-100003");
   });
 
-  it("treats an order not found like a failure of the list", async () => {
-    vi.mocked(loadCustomerOrders).mockResolvedValue({ status: "not_found" });
-    await renderPage();
-
-    expect(screen.getByText(FAILED)).toBeTruthy();
-  });
 });

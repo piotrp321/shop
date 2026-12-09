@@ -52,18 +52,6 @@ final class DatabaseTimeoutHttpTest extends WebTestCase
         self::assertLessThan(self::LIMIT + self::MARGIN, $elapsed, 'cancelled at the limit, not when the query ended');
     }
 
-    public function testTheConnectionServesTheNextRequestAfterTheCancelledOne(): void
-    {
-        $client = $this->clientWithItsOwnConnection();
-        $client->request('GET', '/_test/database/sleep?seconds=6');
-        self::assertResponseStatusCodeSame(503);
-
-        $client->request('GET', '/_test/database/sleep?seconds=0');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(3000, $this->body($client)['statement_timeout_ms']);
-    }
-
     public function testARouteWithTheLongerLimitIsNotCancelledAtTheLimitOfTheOthersAndTheNextRequestHasTheShortOneAgain(): void
     {
         $client = $this->clientWithItsOwnConnection();

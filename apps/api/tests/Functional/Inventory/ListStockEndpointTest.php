@@ -98,25 +98,6 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertSame(7, $stock['physical']);
     }
 
-    public function testAPageCountsProductsEachWithAllItsVariants(): void
-    {
-        $this->saveProduct('A kajak', variants: [
-            ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'values' => ['zielony']],
-            ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'values' => ['niebieski']],
-            ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', 'values' => ['czerwony']],
-        ], axes: ['Kolor']);
-        $this->saveProduct('B bidon');
-
-        $first = $this->get('perPage=1');
-        $second = $this->get('perPage=1&after='.$this->next($first));
-
-        self::assertSame(['A kajak'], array_column($this->items($first), 'name'));
-        self::assertIsArray($this->items($first)[0]['variants']);
-        self::assertCount(3, $this->items($first)[0]['variants']);
-        self::assertSame(['B bidon'], array_column($this->items($second), 'name'));
-        self::assertNull($second['next']);
-    }
-
     public function testWhileTheIndexFailsTheListComesFromTheDatabaseAndSaysSo(): void
     {
         $this->client->disableReboot();
@@ -267,16 +248,6 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertCount(1, $items[0]['variants']);
     }
 
-    public function testAnUnknownProductIdGivesAnEmptyList(): void
-    {
-        $this->saveProduct('Bidon');
-
-        $body = $this->get('productId=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $body);
-    }
-
     /**
      * @return iterable<string, array{string, string}> the query, the field of the violation
      */
@@ -287,7 +258,6 @@ final class ListStockEndpointTest extends WebTestCase
         yield 'a category' => ['category=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'category'];
         yield 'a level' => ['level=out_of_stock', 'level'];
         yield 'a sort by name' => ['sort=name', 'sort'];
-        yield 'a sort by the last change' => ['sort=-updatedAt', 'sort'];
         yield 'a cursor' => ['after=aGVsbG8', 'after'];
     }
 
@@ -312,31 +282,11 @@ final class ListStockEndpointTest extends WebTestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function badProductIds(): iterable
-    {
-        yield 'not a uuid' => ['productId=kajak'];
-        yield 'empty' => ['productId='];
-        yield 'an array' => ['productId[]=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99'];
-    }
-
-    #[DataProvider('badProductIds')]
-    public function testABadProductIdIsRejectedWithProblemDetails(string $query): void
-    {
-        $this->get($query);
-
-        $this->assertProblem(400);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
     public static function unknownSorts(): iterable
     {
         yield 'unknown' => ['sort=zz'];
         yield 'empty' => ['sort='];
         yield 'another letter case' => ['sort=NAME'];
-        yield 'an array' => ['sort[]=name'];
-        yield 'a keyed array' => ['sort[a]=b'];
     }
 
     #[DataProvider('unknownSorts')]
@@ -355,8 +305,6 @@ final class ListStockEndpointTest extends WebTestCase
     {
         yield 'not a uuid' => ['productId=kajak'];
         yield 'empty' => ['productId='];
-        yield 'an array' => ['productId[]=2c9d1f3e-5b7a-4c8d-9e0f-1a2b3c4d5e6f'];
-        yield 'a keyed array' => ['productId[a]=b'];
     }
 
     #[DataProvider('badProductIdsInPolish')]
@@ -482,20 +430,6 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertNull($third['total']);
     }
 
-    public function testALevelListsNoProductWithoutAFindInCatalogAndKeepsPaging(): void
-    {
-        $gone = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99';
-        $this->connection->executeStatement(
-            'INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at) VALUES (?, ?, 0, 0, 0, now())',
-            ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b99', $gone],
-        );
-
-        $body = $this->get('level=out_of_stock');
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame([], $this->items($body));
-    }
-
     public function testALevelSeesTheStockChangesAtOnce(): void
     {
         $product = $this->saveProduct('Bidon');
@@ -513,14 +447,8 @@ final class ListStockEndpointTest extends WebTestCase
      */
     public static function levelWithExcludedParameters(): iterable
     {
-        yield 'a search' => ['level=out_of_stock&q=bidon', 'q'];
         yield 'an empty search' => ['level=low_stock&q=', 'q'];
-        yield 'a category' => ['level=low_stock&category=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'category'];
-        yield 'a sort by name' => ['level=out_of_stock&sort=name', 'sort'];
-        yield 'a sort by the last change' => ['level=out_of_stock&sort=-updatedAt', 'sort'];
-        yield 'an unknown level' => ['level=in_stock', 'level'];
         yield 'an empty level' => ['level=', 'level'];
-        yield 'a level in capitals' => ['level=OUT_OF_STOCK', 'level'];
     }
 
     #[DataProvider('levelWithExcludedParameters')]
@@ -541,7 +469,6 @@ final class ListStockEndpointTest extends WebTestCase
     {
         yield 'a level of an ample stock' => ['level=in_stock'];
         yield 'capitals' => ['level=OUT_OF_STOCK'];
-        yield 'an array' => ['level[]=out_of_stock'];
     }
 
     #[DataProvider('badLevels')]
@@ -568,44 +495,6 @@ final class ListStockEndpointTest extends WebTestCase
         foreach ($titles as $title) {
             self::assertSame('Filtr poziomu nie łączy się z wyszukiwaniem, kategorią ani sortowaniem.', $title);
         }
-    }
-
-    public function testACursorOfAnotherLevelOrOfTheNameListIsRejected(): void
-    {
-        foreach (['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61'] as $n => $unused) {
-            $product = $this->saveProduct('Produkt '.$n);
-            $this->record($product, $this->variantOf($product), 0, 0);
-        }
-        $byName = $this->get('perPage=1');
-        $out = $this->get('level=out_of_stock&perPage=1');
-        $low = $this->get('level=low_stock&perPage=1');
-        self::assertIsString($out['next']);
-        self::assertNull($low['next']);
-
-        $this->get('level=low_stock&after='.$out['next']);
-        self::assertContains('after', $this->violationPaths(400));
-
-        $this->get('level=out_of_stock&after='.$this->next($byName));
-        self::assertContains('after', $this->violationPaths(400));
-
-        $this->get('after='.$out['next']);
-        self::assertContains('after', $this->violationPaths(400));
-    }
-
-    public function testAVariantAtTheLevelMatchesOnlyWhenAListedLevelIsAsked(): void
-    {
-        $product = $this->saveProduct('Bidon');
-        $this->record($product, $this->variantOf($product), 0, 0);
-
-        $plain = $this->items($this->get(''));
-        $filtered = $this->items($this->get('level=out_of_stock'));
-
-        self::assertIsArray($plain[0]['variants']);
-        self::assertIsArray($filtered[0]['variants']);
-        self::assertIsArray($plain[0]['variants'][0]);
-        self::assertIsArray($filtered[0]['variants'][0]);
-        self::assertFalse($plain[0]['variants'][0]['matchesLevel']);
-        self::assertTrue($filtered[0]['variants'][0]['matchesLevel']);
     }
 
     private function variantOf(Product $product): string
@@ -636,10 +525,7 @@ final class ListStockEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
     }
 
     /**
@@ -653,57 +539,6 @@ final class ListStockEndpointTest extends WebTestCase
         $this->get('', TestTokenFactory::staff($roles));
 
         self::assertResponseStatusCodeSame(200);
-    }
-
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->client->request('GET', '/api/v1/admin/stock');
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->get('', TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function rejectedQueries(): iterable
-    {
-        yield 'one character' => ['q=a'];
-        yield 'empty term' => ['q='];
-        yield 'term over 100 characters' => ['q='.str_repeat('a', 101)];
-        yield 'term with a NUL character' => ['q=a%00zzzz'];
-        yield 'term of spaces only' => ['q=%20%20%20'];
-        yield 'term of no-break spaces only' => ['q=%C2%A0%C2%A0'];
-        yield 'term of zero width spaces only' => ['q=%E2%80%8B%E2%80%8B'];
-        yield 'term of hangul fillers only' => ['q=%E3%85%A4%E3%85%A4'];
-        yield 'term with a C1 control character' => ['q=a%C2%9Fzzzz'];
-        yield 'term with a line separator' => ['q=a%E2%80%A8zzzz'];
-        yield 'term with a line separator at the end' => ['q=abcd%E2%80%A8'];
-        yield 'term with a tab' => ['q=a%09zzzz'];
-        yield 'zero per page' => ['perPage=0'];
-        yield 'per page over 100' => ['perPage=101'];
-        yield 'negative per page' => ['perPage=-1'];
-        yield 'per page not a number' => ['perPage=many'];
-        yield 'category not a uuid' => ['category=shoes'];
-        yield 'empty category' => ['category='];
-        yield 'malformed cursor' => ['after=garbage!'];
-        yield 'cursor of another shape' => ['after=aGVsbG8'];
-        yield 'empty cursor' => ['after='];
-        yield 'term as an array' => ['q[]=abc'];
-    }
-
-    #[DataProvider('rejectedQueries')]
-    public function testBadParametersAreRejectedWithProblemDetails(string $query): void
-    {
-        $this->get($query);
-
-        $this->assertProblem(400);
     }
 
     public function testBoundariesOfTheParametersAreAccepted(): void

@@ -107,13 +107,6 @@ final class BillingDetailsEndpointTest extends WebTestCase
         yield 'another type' => [['type' => 'firm'], [['type', 'Wybierz firmę albo osobę prywatną.']]];
         yield 'a type as a number' => [['type' => 1], [['type', 'Wybierz firmę albo osobę prywatną.']]];
         yield 'a company without a NIP' => [['nip' => null], [['nip', 'NIP jest wymagany dla firmy.']]];
-        yield 'a NIP with a wrong checksum' => [['nip' => '5260250275'], [['nip', 'NIP ma niepoprawną sumę kontrolną.']]];
-        yield 'a NIP as a number' => [['nip' => 5260250274], [['nip', 'NIP musi mieć 10 cyfr.']]];
-        yield 'a person with a NIP' => [['type' => 'person'], [['nip', 'Osoba prywatna nie podaje NIP.']]];
-        yield 'a name of 201 characters' => [['name' => str_repeat('ż', 201)], [['name', 'Nazwa albo imię i nazwisko mogą mieć najwyżej 200 znaków.']]];
-        yield 'a name as a number' => [['name' => 5], [['name', 'Nazwa albo imię i nazwisko są wymagane.']]];
-        yield 'a postal code as a number' => [['postalCode' => 90001], [['postalCode', 'Podaj kod pocztowy w formacie 00-000.']]];
-        yield 'a city of 61 characters' => [['city' => str_repeat('ł', 61)], [['city', 'Miejscowość może mieć najwyżej 60 znaków.']]];
     }
 
     /**

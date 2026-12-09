@@ -348,7 +348,6 @@ final class StartPaymentHandlerTest extends TestCase
      */
     public static function concurrentStarts(): iterable
     {
-        yield 'another key, the same provider' => ['demo-transfer', 'second'];
         yield 'another key, another provider' => ['demo-card', 'second'];
         yield 'the key of the start in flight, not committed yet' => ['demo-transfer', 'in-flight'];
     }

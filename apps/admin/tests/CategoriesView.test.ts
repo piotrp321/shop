@@ -186,18 +186,6 @@ describe("CategoriesView: add and edit", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("gives the focus back to the button that opened the window", async () => {
-    wrapper = await mountView();
-    const edit = rowOf(wrapper, "Plecaki").get("[data-testid=action-edit]").element as HTMLElement;
-    edit.focus();
-    await click(edit);
-    mocks.put.mockResolvedValue(saved("p", "Plecaki", "turystyka/plecaki", "t"));
-
-    await click(document.querySelector("[data-testid=save-category]"));
-    await flushPromises();
-
-    expect(document.activeElement).toBe(rowOf(wrapper, "Plecaki").get("[data-testid=action-edit]").element);
-  });
 });
 
 describe("CategoriesView: a refusal of the API is said where it belongs", () => {

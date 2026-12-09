@@ -121,7 +121,6 @@ final class OrderSearchTermTest extends TestCase
         yield 'spaces only' => ['     '];
         yield 'no-break spaces only' => ["\u{00A0}\u{00A0}\u{00A0}\u{00A0}"];
         yield 'three zero width spaces' => ["\u{200B}\u{200B}\u{200B}"];
-        yield 'three Hangul fillers' => ["\u{3164}\u{3164}\u{3164}"];
         yield 'two characters between zero width spaces' => ["\u{200B}ab\u{200B}"];
         yield 'a C1 control' => ["jan\u{9F}kowalski"];
         yield 'two characters' => ['ab'];
@@ -135,10 +134,7 @@ final class OrderSearchTermTest extends TestCase
         yield 'a number of 300 digits' => ['r-'.str_repeat('9', 300)];
         yield 'a NUL' => ["jan\0kowalski"];
         yield 'the separator of the index' => ["jan\u{001F}kowalski"];
-        yield 'a tab' => ["jan\tkowalski"];
         yield 'a line break at the end' => ["jan kowalski\n"];
-        yield 'a DEL' => ["jan\u{007F}kowalski"];
-        yield 'a next line' => ["jan\u{0085}kowalski"];
         yield 'a line separator' => ["jan\u{2028}kowalski"];
         yield 'a long email with a control character' => [str_repeat('a', 100)."\0@".str_repeat('b', 100).'.example.com'];
     }

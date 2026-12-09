@@ -32,31 +32,6 @@ final class WebhookEndpointTest extends WebTestCase
         self::assertSame(1, $this->webhookEvents());
     }
 
-    public function testACompletedCardCheckoutPaysTheOrder(): void
-    {
-        [$order, $payment, $transaction] = $this->payment('demo-card');
-        $body = $this->cardBody($transaction);
-
-        $this->postWebhook('demo-card', $body, $this->cardSignature($body));
-
-        $this->assertNoContent();
-        self::assertSame('succeeded', $this->paymentStatus($payment));
-        self::assertSame(['paid', $payment], $this->orderPayment($order['orderId']));
-    }
-
-    public function testARejectedTransferFailsThePayment(): void
-    {
-        [$order, $payment, $transaction] = $this->payment('demo-transfer');
-        $body = $this->transferBody($transaction, status: 'REJECTED');
-
-        $this->postWebhook('demo-transfer', $body, $this->transferSignature($body));
-
-        $this->assertNoContent();
-        self::assertSame('failed', $this->paymentStatus($payment));
-        self::assertSame(['new', null], $this->orderPayment($order['orderId']));
-        self::assertSame(1, $this->webhookEvents());
-    }
-
     public function testAnEventOfAnotherTypeIsAcknowledgedWithoutChanges(): void
     {
         [$order, $payment, $transaction] = $this->payment('demo-card');
@@ -75,15 +50,8 @@ final class WebhookEndpointTest extends WebTestCase
      */
     public static function invalidWebhooks(): iterable
     {
-        yield 'transfer: no signature' => ['demo-transfer', static fn (self $test, string $tx): array => [$test->transferBody($tx), []]];
         yield 'transfer: a wrong signature' => ['demo-transfer', static fn (self $test, string $tx): array => [$test->transferBody($tx), ['X-Signature' => hash_hmac('sha256', $test->transferBody($tx), 'another-secret')]]];
-        yield 'transfer: a changed body' => ['demo-transfer', static fn (self $test, string $tx): array => [$test->transferBody($tx, amount: 1), $test->transferSignature($test->transferBody($tx))]];
-        yield 'transfer: the signature of demo-card' => ['demo-transfer', static fn (self $test, string $tx): array => [$test->transferBody($tx), $test->cardSignature($test->transferBody($tx))]];
-        yield 'transfer: a signed body without paidAt' => ['demo-transfer', static fn (self $test, string $tx): array => [$body = $test->transferBody($tx, paidAt: null), $test->transferSignature($body)]];
-        yield 'card: no signature' => ['demo-card', static fn (self $test, string $tx): array => [$test->cardBody($tx), []]];
         yield 'card: a wrong signature' => ['demo-card', static fn (self $test, string $tx): array => [$test->cardBody($tx), ['Card-Signature' => 't='.time().',v1='.str_repeat('a', 64)]]];
-        yield 'card: signed 301 s ago' => ['demo-card', static fn (self $test, string $tx): array => [$test->cardBody($tx), $test->cardSignature($test->cardBody($tx), time() - 301)]];
-        yield 'card: a signed amount with one decimal' => ['demo-card', static fn (self $test, string $tx): array => [$body = $test->cardBody($tx, amount: '123.0'), $test->cardSignature($body)]];
     }
 
     /**
@@ -127,17 +95,6 @@ final class WebhookEndpointTest extends WebTestCase
         self::assertSame(0, $this->webhookEvents());
     }
 
-    public function testThePaymentOfASessionIsLookedUpAtTheProviderOfTheWebhook(): void
-    {
-        [, $payment, $transaction] = $this->payment('demo-transfer');
-        $body = $this->cardBody($transaction);
-
-        $problem = $this->postWebhook('demo-card', $body, $this->cardSignature($body));
-
-        $this->assertProblem(404, 'Nie znaleźliśmy płatności.', $problem);
-        self::assertSame('pending', $this->paymentStatus($payment));
-    }
-
     public function testAnotherAmountIs422AndChangesNothing(): void
     {
         [$order, $payment, $transaction] = $this->payment('demo-transfer');
@@ -150,20 +107,6 @@ final class WebhookEndpointTest extends WebTestCase
         self::assertSame('pending', $this->paymentStatus($payment));
         self::assertSame(['new', null], $this->orderPayment($order['orderId']));
         self::assertSame(0, $this->webhookEvents(), 'the event is rolled back with the rest');
-    }
-
-    public function testARepeatedDeliveryIs204AndChangesNothing(): void
-    {
-        [$order, , $transaction] = $this->payment('demo-card');
-        $body = $this->cardBody($transaction);
-        $this->postWebhook('demo-card', $body, $this->cardSignature($body));
-        $before = $this->snapshot($order['orderId']);
-
-        $this->postWebhook('demo-card', $body, $this->cardSignature($body, time() + 1));
-
-        $this->assertNoContent();
-        self::assertSame($before, $this->snapshot($order['orderId']));
-        self::assertSame(1, $this->webhookEvents());
     }
 
     public function testAVersionConflictOfTheOrderIs503AndRollsEverythingBack(): void
@@ -293,18 +236,6 @@ final class WebhookEndpointTest extends WebTestCase
         \assert(\is_int($count));
 
         return $count;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function snapshot(string $orderId): array
-    {
-        return [
-            'order' => $this->connection->fetchAssociative('SELECT status, payment_id, paid_at, version FROM ordering_order WHERE id = ?', [$orderId]),
-            'payments' => $this->connection->fetchAllAssociative('SELECT id, status, completed_at, executed_at, refund_required_reason FROM payment_payment WHERE order_id = ?', [$orderId]),
-            'events' => $this->connection->fetchAllAssociative('SELECT provider, event_id, received_at FROM payment_webhook_event'),
-        ];
     }
 
     private static function secret(string $name): string

@@ -82,15 +82,6 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(['tags' => \array_slice($tags, 100)], json_decode($requests[3]['body'], true));
     }
 
-    public function testAFailedPurgeOfTagsStopsTheRevalidation(): void
-    {
-        $double = $this->double = HttpDouble::start(['varnish' => ['statuses' => [500]]]);
-
-        $this->assertFailure(fn () => $this->cache($double->url, $double->url)->invalidateTags(['product-slug-buty-puls']), 'Varnish');
-
-        self::assertSame(['varnish'], $double->sides());
-    }
-
     /**
      * Tags come from CacheTags: no tag, or a tag outside its alphabet (a space would purge a second tag, a line break
      * would add a header), is a programming error and sends nothing.

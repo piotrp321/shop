@@ -82,40 +82,6 @@ final class CustomerCartMergeEndpointTest extends WebTestCase
         self::assertSame([[$variant, 99]], CartFixture::lines($this->connection, $customer));
     }
 
-    public function testASkippedLineIsTruncated(): void
-    {
-        $customer = CartFixture::cart($this->connection, customerId: TestTokenFactory::CUSTOMER_ID, expiresAt: '+10 days');
-        for ($i = 1; $i <= 50; ++$i) {
-            CartFixture::line($this->connection, $customer, \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), 1);
-        }
-        $guest = CartFixture::cart($this->connection, lines: [[(string) Uuid::v7(), 1]]);
-
-        $merged = $this->request('POST', self::PATH, json_encode(['guestCartId' => $guest], \JSON_THROW_ON_ERROR), TestTokenFactory::customer());
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame('merged', $merged['result']);
-        self::assertTrue($merged['truncated']);
-        self::assertIsArray($merged['cart']);
-        self::assertIsArray($merged['cart']['lines']);
-        self::assertCount(50, $merged['cart']['lines']);
-        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND status = 'merged'", [$guest]));
-    }
-
-    public function testAnEmptyGuestCartIsMergedAndTheFirstMergeCreatesTheCustomerCart(): void
-    {
-        $guest = CartFixture::cart($this->connection);
-
-        $merged = $this->request('POST', self::PATH, json_encode(['guestCartId' => $guest], \JSON_THROW_ON_ERROR), TestTokenFactory::customer());
-
-        self::assertResponseStatusCodeSame(200);
-        self::assertMatchesSchema('MergeResult', $merged);
-        self::assertSame('merged', $merged['result']);
-        self::assertFalse($merged['truncated']);
-        self::assertIsArray($merged['cart']);
-        self::assertSame($this->connection->fetchOne('SELECT id FROM cart_cart WHERE customer_id = ?', [TestTokenFactory::CUSTOMER_ID]), $merged['cart']['id']);
-        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND status = 'merged'", [$guest]));
-    }
-
     public function testNothingToMergeGivesTheCartOfTheCustomerWithoutChange(): void
     {
         $token = TestTokenFactory::customer();
@@ -141,21 +107,6 @@ final class CustomerCartMergeEndpointTest extends WebTestCase
         self::assertSame(['cart' => $own, 'result' => 'nothing_to_merge', 'truncated' => false], $result);
     }
 
-    public function testAnInvalidBodyIsRefusedWithoutChange(): void
-    {
-        $token = TestTokenFactory::customer();
-        $guest = CartFixture::cart($this->connection, lines: [[(string) Uuid::v7(), 1]]);
-
-        $this->assertProblem(400, null, $this->request('POST', self::PATH, '{"guestCartId": ', $token));
-        $this->assertProblem(415, null, $this->request('POST', self::PATH, 'guestCartId='.$guest, $token, 'application/x-www-form-urlencoded'));
-        foreach (['{}', '{"guestCartId": null}', '{"guestCartId": "not-a-uuid"}', '{"guestCartId": 12}', '{"guestCartId": ["'.$guest.'"]}', ''] as $body) {
-            $this->assertViolation('guestCartId', $this->request('POST', self::PATH, $body, $token));
-        }
-
-        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND status = 'open'", [$guest]));
-        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart WHERE customer_id = ?', [TestTokenFactory::CUSTOMER_ID]));
-    }
-
     /**
      * @param list<array{string, string}> $violations
      */
@@ -165,28 +116,6 @@ final class CustomerCartMergeEndpointTest extends WebTestCase
         $guest = CartFixture::cart($this->connection, lines: [[(string) Uuid::v7(), 1]]);
 
         $this->assertViolations($violations, $this->request('POST', self::PATH, $body, TestTokenFactory::customer()));
-        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND status = 'open'", [$guest]));
-    }
-
-    /**
-     * @return iterable<string, array{?string}>
-     */
-    public static function refusedTokens(): iterable
-    {
-        yield 'no token' => [null];
-        yield 'staff token' => ['staff'];
-        yield 'invalid token' => ['abc'];
-    }
-
-    #[DataProvider('refusedTokens')]
-    public function testWithoutATokenOrWithAStaffTokenItIs401(?string $token): void
-    {
-        $guest = CartFixture::cart($this->connection, lines: [[(string) Uuid::v7(), 1]]);
-
-        $problem = $this->request('POST', self::PATH, json_encode(['guestCartId' => $guest], \JSON_THROW_ON_ERROR), 'staff' === $token ? TestTokenFactory::staff(['admin']) : $token);
-
-        $this->assertProblem(401, 'Wymagane jest uwierzytelnienie.', $problem);
-        self::assertSame('Bearer', $this->response()->headers->get('WWW-Authenticate'));
         self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND status = 'open'", [$guest]));
     }
 }

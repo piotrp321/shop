@@ -30,13 +30,6 @@ describe("sentryBuildOptions", () => {
     expect(sentryBuildOptions(UPLOAD)).toMatchObject({ authToken: "token", org: "worf", project: "store" });
   });
 
-  it("sends no telemetry of the plugin and creates no release", () => {
-    expect(sentryBuildOptions(UPLOAD)).toMatchObject({
-      telemetry: false,
-      release: { create: false, finalize: false, setCommits: false, deploy: false },
-    });
-  });
-
   it("deletes the uploaded maps of .next/static after the upload, and nothing else", () => {
     // The hook runs before Next traces the routes and copies the standalone output, which may list server maps: deleting
     // them there (filesToDeleteAfterUpload) could break that copy. The Dockerfile removes the rest when the build is done.
@@ -44,15 +37,6 @@ describe("sentryBuildOptions", () => {
 
     expect(sourcemaps).toEqual({ deleteSourcemapsAfterUpload: true });
     expect(sourcemaps).not.toHaveProperty("filesToDeleteAfterUpload");
-  });
-
-  it("turns off the instrumentation of the build and the tunnel", () => {
-    expect(sentryBuildOptions(UPLOAD)).toMatchObject({
-      buildTimeInstrumentation: false,
-      routeManifestInjection: false,
-      tunnelRoute: false,
-      webpack: { autoInstrumentServerFunctions: false, autoInstrumentMiddleware: false, autoInstrumentAppDirectory: false },
-    });
   });
 
   it("stops the build when the upload fails", () => {

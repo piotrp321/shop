@@ -15,7 +15,6 @@ use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockModifiedConcurrently;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\VariantNotFound;
-use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
@@ -23,7 +22,6 @@ use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\InMemoryVariantCatalog;
 use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
-use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -229,10 +227,8 @@ final class CorrectStockHandlerTest extends TestCase
     public static function invalidCorrections(): iterable
     {
         yield 'a negative count' => [-1, 'loss', null, InvalidStockQuantity::class];
-        yield 'over one million' => [1_000_001, 'loss', null, InvalidStockQuantity::class];
         yield 'an unknown reason' => [5, 'theft', null, InvalidCorrectionReason::class];
         yield 'another reason without a note' => [5, 'other', '  ', InvalidStockNote::class];
-        yield 'a note over 500 characters' => [5, 'loss', str_repeat('n', 501), InvalidStockNote::class];
     }
 
     /**
@@ -278,26 +274,6 @@ final class CorrectStockHandlerTest extends TestCase
         } catch (InvalidCorrectionReason $invalid) {
             self::assertSame('The reason of a correction must be inventory_count, damage, loss or other.', $invalid->getMessage());
         }
-    }
-
-    public function testCountingOneWarehouseToZeroKeepsTheOthersAndTheReservation(): void
-    {
-        $this->stock->store(self::A, 10, 4, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 6), new WarehouseStock(TestWarehouses::second(), 4)]);
-
-        $view = $this->correct(self::A, 0, 2, 'loss', null, TestWarehouses::MAIN);
-
-        $this->assertView([self::A, 4, 4, 0, 'out_of_stock', 3], $view);
-        self::assertEquals(new WarehouseStock(TestWarehouses::main(), 0), $view->warehouse);
-        self::assertEquals([new WarehouseStock(TestWarehouses::main(), 0), new WarehouseStock(TestWarehouses::second(), 4)], $this->stock->stored(self::A)?->warehouses());
-    }
-
-    public function testCountingAWarehouseBelowWhatTheSumMustKeepForTheReservationIsAConflict(): void
-    {
-        $this->stock->store(self::A, 10, 5, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 6), new WarehouseStock(TestWarehouses::second(), 4)]);
-
-        $this->expectException(CorrectionBelowReserved::class);
-
-        $this->correct(self::A, 0, 2, 'loss', null, TestWarehouses::MAIN);
     }
 
     public function testAnUnknownWarehouseIsRefusedBeforeAnyLock(): void

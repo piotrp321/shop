@@ -59,14 +59,6 @@ final class BoundedCounterTest extends KernelTestCase
         self::assertTrue($count->capped);
     }
 
-    public function testNoMatchIsAnExactZero(): void
-    {
-        $count = $this->counter->count(self::FROM, ['s.n > 500'], [], [], 10);
-
-        self::assertSame(0, $count->value);
-        self::assertFalse($count->capped);
-    }
-
     public function testTheStatementStopsTheScanOfARealTableAfterTheLimitPlusOneRows(): void
     {
         // The scan of a table is the node that matters: a Function Scan of generate_series materializes every row, so

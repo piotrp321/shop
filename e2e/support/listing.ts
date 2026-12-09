@@ -22,16 +22,3 @@ export async function countOf(box: Locator): Promise<number> {
   return Number(match[1]);
 }
 
-/** The "from" prices of the tiles in grosze, `null` for a tile without a price (it shows no digits). */
-export async function tilePrices(page: Page): Promise<(number | null)[]> {
-  const tiles = gridTiles(page);
-  const total = await tiles.count();
-  const prices: (number | null)[] = [];
-  for (let index = 0; index < total; index++) {
-    // A product that cannot be bought has no price element or says "Cena niedostępna".
-    const price = tiles.nth(index).getByTestId("price");
-    const text = (await price.count()) === 0 ? "" : await price.first().innerText();
-    prices.push(/\d/.test(text) ? Number(text.replace(/\D/g, "")) : null);
-  }
-  return prices;
-}

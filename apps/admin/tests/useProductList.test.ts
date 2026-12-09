@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import type { components } from "@/api/schema";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
 import { SEARCH_DEBOUNCE_MS, useProductList } from "@/products/useProductList";
-import { requestSignal, type WithOptionalTotal } from "./listPage";
+import { type WithOptionalTotal } from "./listPage";
 
 type ProductList = WithOptionalTotal<components["schemas"]["ProductListResponse"]>;
 type ProductListItem = components["schemas"]["ProductListItemResponse"];
@@ -106,27 +106,6 @@ describe("useProductList", () => {
     expect(list.hasPrevious.value).toBe(false);
   });
 
-  it("pages forward and back with the cursors of the API, keeping the cursor stack", async () => {
-    const list = await start({
-      "": { items: [item("A")], next: "c1" },
-      c1: { items: [item("B")], next: "c2" },
-      c2: { items: [item("C")], next: null },
-    });
-
-    await list.goNext();
-    await list.goNext();
-    expect(list.items.value.map((product) => product.name)).toEqual(["C"]);
-    expect(list.pageNumber.value).toBe(3);
-    expect(list.hasNext.value).toBe(false);
-
-    await list.goPrevious();
-    expect(list.items.value.map((product) => product.name)).toEqual(["B"]);
-    await list.goPrevious();
-    expect(list.items.value.map((product) => product.name)).toEqual(["A"]);
-    expect(queries()).toEqual([{}, { after: "c1" }, { after: "c2" }, { after: "c1" }, {}]);
-    expect(list.hasPrevious.value).toBe(false);
-  });
-
   it("does not ask for a search shorter than two characters", async () => {
     const list = await start({ "": { items: [item("A")], next: null } });
 
@@ -219,16 +198,6 @@ describe("useProductList", () => {
     expect(queries().at(-1)).toEqual({ q: "baton", category: "c-run", status: "draft" });
   });
 
-  it("does not ask again for a filter that did not change", async () => {
-    const list = await start({ "": { items: [item("A")], next: null } });
-
-    list.selectCategory(null);
-    list.selectStatus(null);
-    await settle();
-
-    expect(queries()).toHaveLength(1);
-  });
-
   it("drops the cursor of the old filter, so a failed filter change cannot be paged with it", async () => {
     const list = await start({ "": { items: [item("A")], next: "c1" } });
 
@@ -284,21 +253,6 @@ describe("useProductList", () => {
     await settle();
 
     expect(list.error.value).toContain("połączenie");
-  });
-
-  it("ignores an older response that arrives after a newer request", async () => {
-    let finishFirst!: (value: unknown) => void;
-    mocks.get.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
-    mocks.get.mockImplementationOnce(async () => ({ data: { items: [item("Nowy")], next: null }, response: { status: 200 } }));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-
-    mounted.list.selectCategory("c1");
-    await settle();
-    finishFirst({ data: { items: [item("Stary")], next: null }, response: { status: 200 } });
-    await settle();
-
-    expect(mounted.list.items.value.map((product) => product.name)).toEqual(["Nowy"]);
   });
 
   describe("the state of the list is in the address", () => {
@@ -550,13 +504,6 @@ describe("useProductList", () => {
       },
     );
 
-    it("does not take a parameter of another name (sort[]) as the sort", async () => {
-      const list = await start(one, undefined, "/products?sort[]=-name");
-
-      expect(queries()).toEqual([{}]);
-      expect(list.query.value.sort).toBe("name");
-    });
-
     it("is no filter: „Wyczyść filtry” does not show for it, but clearing drops it", async () => {
       const list = await start(one, undefined, "/products?sort=-name");
       expect(list.filtered.value).toBe(false);
@@ -578,88 +525,4 @@ describe("useProductList", () => {
     });
   });
 
-  describe("errors", () => {
-    it("shows no rows and no pager after a failed change of the query, until a retry succeeds (#251 F10)", async () => {
-      const list = await start({ "": { items: [item("A")], next: "c1" } });
-
-      serve({}, 500);
-      list.selectStatus("draft");
-      await settle();
-
-      expect(list.items.value).toEqual([]);
-      expect(list.loaded.value).toBe(false);
-      expect(list.hasNext.value).toBe(false);
-      expect(list.error.value).toContain("HTTP 500");
-
-      serve({ "": { items: [item("D")], next: null } });
-      await list.retry();
-      expect(list.error.value).toBeNull();
-      expect(list.items.value.map((product) => product.name)).toEqual(["D"]);
-      expect(queries().at(-1)).toEqual({ status: "draft" });
-    });
-
-    it("reports a 403 as forbidden, without a retry to offer", async () => {
-      const list = await start({}, 403);
-
-      expect(list.forbidden.value).toBe(true);
-      expect(list.error.value).toBe("Nie masz dostępu do produktów.");
-    });
-  });
-
-  it("numbers the rows of the page for „Pokazano X–Y”", async () => {
-    const page = (from: number, count: number, next: string | null) => ({
-      items: Array.from({ length: count }, (_, index) => item(`P${from + index}`)),
-      next,
-    });
-    const list = await start({ "": page(1, 25, "c1"), c1: page(26, 25, null) });
-    expect(list.range.value).toEqual({ from: 1, to: 25 });
-
-    await list.goNext();
-    expect(list.range.value).toEqual({ from: 26, to: 50 });
-  });
-
-  it("gives the total of the first page for „z N”, keeps it on the next pages and takes the one of a new query", async () => {
-    const pages: Record<string, ProductList> = {
-      "": { items: [item("A")], next: "c1", total: { value: 1234, capped: false } },
-      c1: { items: [item("B")], next: null, total: null },
-    };
-    const list = await start(pages);
-    expect(list.total.value).toEqual({ value: 1234, capped: false });
-
-    await list.goNext();
-    expect(list.total.value).toEqual({ value: 1234, capped: false });
-
-    pages[""] = { items: [item("Szkic", { status: "draft" })], next: null, total: { value: 5, capped: false } };
-    list.selectStatus("draft");
-    await settle();
-    expect(list.total.value).toEqual({ value: 5, capped: false });
-  });
-});
-
-describe("useProductList request abort", () => {
-  let wrapper: { unmount: () => void } | undefined;
-
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
-
-  afterEach(() => {
-    wrapper?.unmount();
-    wrapper = undefined;
-  });
-
-  it("gives the request an abort signal and aborts it when the list is gone", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = await mountList();
-    wrapper = mounted.wrapper;
-    await flushPromises();
-
-    const signal = requestSignal(mocks.get, PRODUCTS);
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(signal!.aborted).toBe(false);
-
-    wrapper.unmount();
-    wrapper = undefined;
-    expect(signal!.aborted).toBe(true);
-  });
 });

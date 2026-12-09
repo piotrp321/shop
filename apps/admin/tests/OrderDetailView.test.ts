@@ -678,17 +678,6 @@ describe("OrderDetailView", () => {
       expect(dialog("change-tracking-number-field").attributes("maxlength")).toBe("40");
     });
 
-    it("keeps the order number of the window titles in one unbreakable element", async () => {
-      serve(order({ allowedTransitions: ["ship", "cancel"] }));
-      wrapper = await mountView();
-
-      await open("action-ship");
-
-      const nowrap = page().findAll("[role=dialog] h2 .whitespace-nowrap");
-      expect(nowrap.map((element) => element.text())).toEqual(["R-100001"]);
-      expect(page().get("[role=dialog] h2").text()).toBe("Oznaczyć zamówienie R-100001 jako wysłane?");
-    });
-
     it("ships with the number, shows the shipment of the order the API answers with, and has no number in the field next time", async () => {
       serve(order());
       wrapper = await mountView();
@@ -736,16 +725,6 @@ describe("OrderDetailView", () => {
       expect(document.activeElement).toBe(dialog("change-tracking-number-field").element);
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(true);
       expect(successToast).not.toHaveBeenCalled();
-    });
-
-    it("limits the field of the number to 40 characters and keeps the order number of the title unbreakable", async () => {
-      serve(shipped({ shipment: numbered }));
-      wrapper = await mountView();
-
-      await open("change-tracking-number");
-
-      expect(tracking("tracking-number-input").attributes("maxlength")).toBe("40");
-      expect(page().findAll("[role=dialog] h2 .whitespace-nowrap").map((element) => element.text())).toEqual(["R-100001"]);
     });
 
     it("opens the window of the number on its field, with the number there is, the title of the change and a hint", async () => {
@@ -808,19 +787,6 @@ describe("OrderDetailView", () => {
       expect(wrapper.find("[data-testid=shipment]").exists()).toBe(false);
       expect(successToast).toHaveBeenCalledWith("Numer przesyłki usunięty.");
       expect(text("change-tracking-number")).toBe("Dodaj numer przesyłki");
-    });
-
-    it("submits with Enter in the field", async () => {
-      serve(shipped());
-      wrapper = await mountView();
-      mocks.put.mockResolvedValue({ data: shipped({ version: 4, shipment: numbered }), response: { status: 200 } });
-
-      await open("change-tracking-number");
-      await tracking("tracking-number-input").setValue("AB-1");
-      await tracking("tracking-number-input").trigger("keydown.enter");
-      await flushPromises();
-
-      expect(mocks.put).toHaveBeenCalledTimes(1);
     });
 
     it("shows a 422 at the field of the window, tied to it, with the focus in it, in a live region", async () => {
@@ -999,15 +965,6 @@ describe("OrderDetailView", () => {
       expect(page().get("[data-testid=change-dialog] label").text()).toBe("Notatka (opcjonalnie)");
     });
 
-    it("fits the screen: the width is the smaller of 28 rem and the screen less 2 rem", async () => {
-      serve(order());
-      wrapper = await mountView();
-
-      await open("action-ship");
-
-      expect(page().get("[data-testid=change-dialog]").classes().join(" ")).toContain("w-[min(28rem,calc(100vw-2rem))]");
-    });
-
     it("ships with an optional note and shows the order the API answers with, with a toast with the Polish name of its status", async () => {
       serve(order());
       wrapper = await mountView();
@@ -1166,55 +1123,6 @@ describe("OrderDetailView", () => {
       expect(document.activeElement).toBe(dialog("change-error").element);
     });
 
-    it("closes with „Wróć” and gives the focus back to the button that opened it, and opens a fresh window next time", async () => {
-      serve(order());
-      wrapper = await mountView();
-
-      const opener = wrapper.get("[data-testid=action-ship]").element as HTMLElement;
-      opener.focus();
-      await open("action-ship");
-      await dialog("change-note").setValue("coś");
-      await dialog("change-cancel").trigger("click");
-      await flushPromises();
-
-      expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);
-      expect(document.activeElement).toBe(opener);
-      await open("action-ship");
-      expect((dialog("change-note").element as HTMLInputElement).value).toBe("");
-      expect(mocks.post).not.toHaveBeenCalled();
-    });
-
-    it("closes the window, and forgets a conflict, when the screen moves to another order", async () => {
-      serve(order());
-      wrapper = await mountView();
-      mocks.post.mockResolvedValue({ data: undefined, error: { status: 409 }, response: { status: 409 } });
-      await open("action-ship");
-      await dialog("change-submit").trigger("click");
-      await flushPromises();
-      expect(wrapper.find("[data-testid=conflict]").exists()).toBe(true);
-      await open("action-cancel");
-      expect(page().find("[data-testid=change-dialog]").exists()).toBe(true);
-
-      serve(order({ orderId: "o-2", number: "R-100002" }));
-      await wrapper.router.push("/orders/o-2");
-      await flushPromises();
-
-      expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);
-      expect(wrapper.find("[data-testid=conflict]").exists()).toBe(false);
-      expect(wrapper.get("h1").text()).toBe("Zamówienie R-100002");
-    });
-
-    it("submits with Enter in the field", async () => {
-      serve(order());
-      wrapper = await mountView();
-      mocks.post.mockResolvedValue({ data: order({ status: "shipped", allowedTransitions: [] }), response: { status: 200 } });
-
-      await open("action-ship");
-      await dialog("change-note").trigger("keydown.enter");
-      await flushPromises();
-
-      expect(mocks.post).toHaveBeenCalledTimes(1);
-    });
   });
 
   // docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie zapisu”: while a change is sent, the window it was

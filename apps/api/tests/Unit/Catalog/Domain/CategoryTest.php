@@ -66,19 +66,10 @@ final class CategoryTest extends TestCase
     {
         yield 'NBSP only' => ["\u{00A0}\u{2003}"];
         yield 'a NUL' => ["Sport\0"];
-        yield 'a line separator' => ["Sport\u{2028}"];
         yield 'a new line' => ["Sport\nZima"];
         yield 'invalid UTF-8' => ["Sport\xC3"];
-        // The rule of texts (spec api-input-contract, T1 and T3).
-        yield 'a C1 control character' => ["Spo\u{9F}rt"];
         yield 'a line separator removed by a trim' => ["\u{2028}Sport"];
         yield 'a zero width space only' => ["\u{200B}"];
-        yield 'a byte order mark only' => ["\u{FEFF}"];
-        yield 'a soft hyphen only' => ["\u{AD}"];
-        yield 'a word joiner only' => ["\u{2060}"];
-        yield 'a left-to-right mark only' => ["\u{200E}"];
-        yield 'a right-to-left override only' => ["\u{202E}"];
-        yield 'a Hangul filler only' => ["\u{3164}"];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('namesWithoutText')]

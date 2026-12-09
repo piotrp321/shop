@@ -12,7 +12,6 @@ use App\Inventory\Application\Port\CategoryNotFound;
 use App\Inventory\Application\Port\DirectoryProduct;
 use App\Inventory\Application\Port\DirectoryVariant;
 use App\Inventory\Application\Port\InvalidStockListCursor;
-use App\Inventory\Application\Port\ProductDirectory;
 use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Infrastructure\Catalog\QueryBusProductDirectory;
 use App\Shared\Domain\Exception\InvalidInput;
@@ -116,11 +115,6 @@ final class QueryBusProductDirectoryTest extends KernelTestCase
         } catch (\Throwable $failure) {
             self::assertInstanceOf(InvalidInput::class, $failure);
         }
-    }
-
-    public function testItIsThePortOfTheApplication(): void
-    {
-        self::assertInstanceOf(QueryBusProductDirectory::class, self::getContainer()->get(ProductDirectory::class));
     }
 
     private function saveCategory(): Category

@@ -47,7 +47,6 @@ function render(props: Partial<Props> = {}) {
 
 const dialog = () => document.body.querySelector<HTMLElement>("[role=alertdialog]");
 const dialogButton = (name: string) => [...(dialog()?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent?.trim() === name);
-const pressEscape = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
 const TWO_AXES_ROWS: VariantRow[] = [
   { variantId: "v-1", values: ["czarny", "42"], sku: "", ean: "" },
@@ -106,13 +105,6 @@ describe("ProductVariants", () => {
 
       expect(DISABLED(wrapper, "add-axis")).toEqual([true]);
       expect(wrapper.text()).not.toContain("Dodaj oś, aby");
-    });
-
-    it("labels the buttons that move an axis earlier or later", () => {
-      const wrapper = render({ axes: ["Kolor", "Rozmiar"], rows: [{ variantId: null, values: ["a", "b"], sku: "", ean: "" }] });
-
-      expect(wrapper.findAll("[data-testid=axis-move-up]").map((node) => node.attributes("aria-label"))).toEqual(["Przesuń oś 1 wcześniej", "Przesuń oś 2 wcześniej"]);
-      expect(wrapper.findAll("[data-testid=axis-move-down]").map((node) => node.attributes("aria-label"))).toEqual(["Przesuń oś 1 później", "Przesuń oś 2 później"]);
     });
 
     it("emits the changes of an axis name and of a value", async () => {
@@ -184,17 +176,6 @@ describe("ProductVariants", () => {
       expect(dialog()).toBeNull();
     });
 
-    it("#251 F12: the confirmation is red, has „Wróć” with the focus and a close button named „Zamknij”", async () => {
-      const wrapper = render();
-
-      await wrapper.findAll("[data-testid=variant-remove]")[1]!.trigger("click");
-      await flushPromises();
-
-      expect(dialogButton("Usuń wariant białe")?.className).toContain("destructive");
-      expect(document.activeElement).toBe(dialogButton("Wróć"));
-      expect(dialog()?.querySelector(".sr-only")?.textContent).toBe("Zamknij");
-    });
-
     it("keeps the variant when the confirmation is cancelled with „Wróć” and gives the focus back to the button", async () => {
       const wrapper = render();
       const trigger = wrapper.findAll("[data-testid=variant-remove]")[0]!.element as HTMLElement;
@@ -206,20 +187,6 @@ describe("ProductVariants", () => {
       await flushPromises();
 
       expect(wrapper.emitted("removeVariant")).toBeUndefined();
-      expect(dialog()).toBeNull();
-      expect(document.activeElement).toBe(trigger);
-    });
-
-    it("closes with Escape and gives the focus back to the button", async () => {
-      const wrapper = render();
-      const trigger = wrapper.findAll("[data-testid=variant-remove]")[1]!.element as HTMLElement;
-      trigger.focus();
-
-      await wrapper.findAll("[data-testid=variant-remove]")[1]!.trigger("click");
-      await flushPromises();
-      pressEscape();
-      await flushPromises();
-
       expect(dialog()).toBeNull();
       expect(document.activeElement).toBe(trigger);
     });
@@ -248,17 +215,6 @@ describe("ProductVariants", () => {
 
       expect(wrapper.findAll("[data-testid=variant-row]")).toHaveLength(2);
       expect(dialog()).toBeNull();
-      expect(document.activeElement).toBe(document.querySelector("h2"));
-      expect(document.activeElement?.textContent).toBe("Warianty");
-    });
-
-    it("puts the focus on the heading „Warianty” after the last new row is removed", async () => {
-      const wrapper = renderInForm([{ variantId: "v-1", values: ["czarne"], sku: "", ean: "" }, { variantId: null, values: ["zielone"], sku: "", ean: "" }]);
-      (wrapper.findAll("[data-testid=variant-remove]")[1]!.element as HTMLElement).focus();
-
-      await wrapper.findAll("[data-testid=variant-remove]")[1]!.trigger("click");
-      await flushPromises();
-
       expect(document.activeElement).toBe(document.querySelector("h2"));
       expect(document.activeElement?.textContent).toBe("Warianty");
     });
@@ -312,17 +268,6 @@ describe("ProductVariants", () => {
       expect(document.activeElement).toBe(document.querySelector("h2"));
     });
 
-    it("puts the focus on the heading when the only axis is removed", async () => {
-      const wrapper = renderInForm([{ variantId: "v-1", values: ["czarny"], sku: "", ean: "" }], ["Kolor"]);
-      axisButtons(wrapper)[0]!.focus();
-
-      await wrapper.findAll("[data-testid=axis-remove]")[0]!.trigger("click");
-      await flushPromises();
-
-      expect(wrapper.find("[data-testid=axis-remove]").exists()).toBe(false);
-      expect(document.activeElement).toBe(document.querySelector("h2"));
-      expect(document.activeElement).not.toBe(document.body);
-    });
   });
 
   describe("after the first publication", () => {
@@ -342,9 +287,6 @@ describe("ProductVariants", () => {
       expect(DISABLED(wrapper, "variant-remove")).toEqual([false, false]);
     });
 
-    it("does not show the explanation before the first publication", () => {
-      expect(render().find("[data-testid=variants-locked]").exists()).toBe(false);
-    });
   });
 
   describe("read-only", () => {

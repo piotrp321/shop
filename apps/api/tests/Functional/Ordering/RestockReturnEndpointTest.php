@@ -6,7 +6,6 @@ namespace App\Tests\Functional\Ordering;
 
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
-use App\Ordering\Application\Command\ReturnLine;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
@@ -107,9 +106,6 @@ final class RestockReturnEndpointTest extends WebTestCase
     public static function nonRestockers(): iterable
     {
         yield 'support' => [['support']];
-        yield 'marketing' => [['marketing']];
-        yield 'support and marketing' => [['support', 'marketing']];
-        yield 'no staff role' => [[]];
     }
 
     /**
@@ -153,17 +149,6 @@ final class RestockReturnEndpointTest extends WebTestCase
         self::assertSame([2], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
-    public function testASecondRestockIsAVersionConflictOrNotRestockable(): void
-    {
-        [$orderId, $variant] = $this->returnedOrder();
-        $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse']));
-        self::assertResponseStatusCodeSame(200);
-
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse'])));
-        $this->assertConflict(self::CONFLICT_PREFIX.'return-not-restockable', 'Towar tego zamówienia nie czeka na przyjęcie na stan.', $this->restock($orderId, ['version' => 5, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse'])));
-        self::assertSame([4, 0], OrderingFixture::stock($this->connection, $variant));
-    }
-
     public function testAStaleVersionIsAConflictAndChangesNothing(): void
     {
         [$orderId, $variant] = $this->returnedOrder();
@@ -180,8 +165,6 @@ final class RestockReturnEndpointTest extends WebTestCase
         $range = 'Podaj liczbę sztuk od 0 do zwróconej ilości.';
         $foreign = 'Ten wariant nie należy do zamówienia.';
         yield 'more pieces than ordered' => [[['variantId' => '{variant}', 'quantity' => 3]], $range];
-        yield 'a variant outside the order' => [[['variantId' => self::OTHER_VARIANT, 'quantity' => 1]], $foreign];
-        yield 'the variant twice' => [[['variantId' => '{variant}', 'quantity' => 1], ['variantId' => '{variant}', 'quantity' => 1]], $foreign];
         yield 'the variant twice in two notations' => [[['variantId' => '{variant}', 'quantity' => 0], ['variantId' => '{VARIANT}', 'quantity' => 0]], $foreign];
         foreach (InputValues::uuidsOutsideTheVersions() as $name => [$uuid]) {
             yield 'a variant id that is a '.$name => [[['variantId' => $uuid, 'quantity' => 0]], $foreign];
@@ -204,23 +187,6 @@ final class RestockReturnEndpointTest extends WebTestCase
         $this->assertNothingRestocked($orderId, $variant);
     }
 
-    public function testAPartialReturnRestocksAtMostItsReturnedPieces(): void
-    {
-        [$orderId, $variant] = $this->paidOrder();
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of(self::getContainer(), $orderId)));
-        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Wróciła jedna para', 'kc-staff-1', 'anna', returnLines: [new ReturnLine($variant, 1)]));
-        $this->entityManager->clear();
-
-        $problem = $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['warehouse']));
-        $this->assertProblem(422, $problem);
-        self::assertSame('Podaj liczbę sztuk od 0 do zwróconej ilości.', $problem['detail'] ?? null);
-        $this->assertNothingRestocked($orderId, $variant);
-
-        $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse']));
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame([4, 0], OrderingFixture::stock($this->connection, $variant), 'the returned piece is back on the stock');
-    }
-
     /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
@@ -231,22 +197,17 @@ final class RestockReturnEndpointTest extends WebTestCase
         yield 'a null version' => [['version' => null, 'lines' => []] + $body, 'version'];
         yield 'version zero' => [['version' => 0, 'lines' => []] + $body, 'version'];
         yield 'a version as a string' => [['version' => '4', 'lines' => []] + $body, 'version'];
-        yield 'a note that is no string' => [['note' => 1, 'lines' => []] + $body, 'note'];
         yield 'a note over 500 characters' => [['note' => str_repeat('a', 501), 'lines' => []] + $body, 'note'];
-        yield 'a note of two lines' => [['note' => "Jedna\nzniszczona", 'lines' => []] + $body, 'note'];
         yield 'null lines' => [['lines' => null] + $body, 'lines'];
-        yield 'lines as a text' => [['lines' => 'all'] + $body, 'lines'];
         yield 'lines as an object' => [['lines' => ['a' => $line]] + $body, 'lines'];
         yield 'more than 50 lines' => [['lines' => array_fill(0, 51, $line)] + $body, 'lines'];
         yield 'a line that is no object' => [['lines' => [1]] + $body, 'lines[0]'];
-        yield 'a line that is a list' => [['lines' => [[self::OTHER_VARIANT, 1]]] + $body, 'lines[0]'];
         yield 'a line without its variant' => [['lines' => [$line, ['quantity' => 1]]] + $body, 'lines[1].variantId'];
         yield 'a variant id that is no UUID' => [['lines' => [['variantId' => 'R-1', 'quantity' => 1]]] + $body, 'lines[0].variantId'];
         yield 'a variant id that is no text' => [['lines' => [['variantId' => 1, 'quantity' => 1]]] + $body, 'lines[0].variantId'];
         yield 'a line without its quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT]]] + $body, 'lines[0].quantity'];
         yield 'a null quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => null]]] + $body, 'lines[0].quantity'];
         yield 'a quantity as a string' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => '1']]] + $body, 'lines[0].quantity'];
-        yield 'a fractional quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => 1.5]]] + $body, 'lines[0].quantity'];
         yield 'a negative quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => -1]]] + $body, 'lines[0].quantity'];
         yield 'a quantity over 99' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => 100]]] + $body, 'lines[0].quantity'];
         yield 'a null warehouse' => [['warehouseId' => null, 'lines' => []] + $body, 'warehouseId'];

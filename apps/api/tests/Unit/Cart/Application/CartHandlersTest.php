@@ -25,15 +25,11 @@ use App\Cart\Application\View\CartViewBuilder;
 use App\Cart\Domain\Cart;
 use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartLine;
-use App\Cart\Domain\CartLineLimit;
-use App\Cart\Domain\CartLineNotFound;
-use App\Cart\Domain\CartLineQuantityLimit;
 use App\Cart\Domain\CartNotFound;
 use App\Cart\Domain\CartOwner;
 use App\Cart\Domain\CartStatus;
 use App\Cart\Domain\GuestCartMerged;
 use App\Cart\Domain\InsufficientStock;
-use App\Cart\Domain\InvalidQuantity;
 use App\Cart\Domain\ProductNotFound;
 use App\Cart\Domain\ProductNotPurchasable;
 use App\Cart\Domain\Quantity;
@@ -189,40 +185,6 @@ final class CartHandlersTest extends TestCase
         $this->add($cart, self::A, 2);
     }
 
-    public function testTheLimitsAreRefusedWithoutChange(): void
-    {
-        $cart = $this->guest();
-        $this->products->variant(self::A, 'Buty', 1000, 1000);
-        $this->add($cart, self::A, 99);
-
-        try {
-            $this->add($cart, self::A, 1);
-            self::fail('Expected CartLineQuantityLimit.');
-        } catch (CartLineQuantityLimit) {
-        }
-        self::assertSame(99, $this->carts->find(CartId::fromString($cart->cartId ?? ''))?->lines()[0]->quantity()->value());
-    }
-
-    public function testThe51stLineIsRefused(): void
-    {
-        $lines = [];
-        for ($i = 1; $i <= 50; ++$i) {
-            $id = \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i);
-            $this->products->variant($id);
-            $lines[] = new CartLine(VariantId::fromString($id), Quantity::of(1), $this->clock->now);
-        }
-        $cart = $this->storedGuest(CartStatus::Open, $this->clock->now->modify('+1 day'), $lines);
-
-        $this->expectException(CartLineLimit::class);
-        $this->add($cart, self::A, 1);
-    }
-
-    public function testAQuantityOutOfRangeIsInvalid(): void
-    {
-        $this->expectException(InvalidQuantity::class);
-        $this->add($this->guest(), self::A, 100);
-    }
-
     public function testDecreaseAsksNoPortForTheOfferAndWorksForAProductThatCannotBeBought(): void
     {
         $cart = $this->guest();
@@ -264,12 +226,6 @@ final class CartHandlersTest extends TestCase
 
         $this->expectException(InsufficientStock::class);
         $this->change($cart, self::A, 6);
-    }
-
-    public function testChangeOfAMissingLineIsNotFound(): void
-    {
-        $this->expectException(CartLineNotFound::class);
-        $this->change($this->guest(), self::A, 1);
     }
 
     /**

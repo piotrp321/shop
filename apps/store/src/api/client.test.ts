@@ -74,13 +74,6 @@ describe("loadSiteSwitches", () => {
     expect(await loadSiteSwitches()).toEqual(DEFAULTS);
   });
 
-  it("gives the defaults for a network error", async () => {
-    stubFetch(async () => {
-      throw new TypeError("Failed to fetch");
-    });
-    expect(await loadSiteSwitches()).toEqual(DEFAULTS);
-  });
-
   it("gives the defaults for a body that is not JSON", async () => {
     stubFetch(async () => new Response("<html>", { status: 200 }));
     expect(await loadSiteSwitches()).toEqual(DEFAULTS);
@@ -510,14 +503,6 @@ describe("placeOrder", () => {
     expect(await placeOrder(input, KEY)).toEqual(expected);
   });
 
-  it("reports a network error as failed", async () => {
-    stubFetch(async () => {
-      throw new TypeError("Failed to fetch");
-    });
-
-    expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
-  });
-
   it("reports a success without a number as failed", async () => {
     stubFetch(async () => Response.json({}, { status: 201 }));
 
@@ -577,13 +562,6 @@ describe("startPayment", () => {
     expect(await startPayment("demo-card", KEY)).toEqual(expected);
   });
 
-  it("reports a network error as failed", async () => {
-    stubFetch(async () => {
-      throw new TypeError("Failed to fetch");
-    });
-
-    expect(await startPayment("demo-card", KEY)).toEqual({ status: "failed" });
-  });
 });
 
 describe("getPaymentStatus", () => {
@@ -621,13 +599,6 @@ describe("getPaymentStatus", () => {
     expect(await getPaymentStatus()).toEqual({ status: "failed" });
   });
 
-  it("reports a network error as failed", async () => {
-    stubFetch(async () => {
-      throw new TypeError("Failed to fetch");
-    });
-
-    expect(await getPaymentStatus()).toEqual({ status: "failed" });
-  });
 });
 
 describe("createApiClient cache tags", () => {

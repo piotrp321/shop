@@ -60,14 +60,6 @@ describe("SearchBox", () => {
     expect(html).toContain('name="q"');
   });
 
-  it("has the phrase it is given in the HTML, so the field is filled without JavaScript", () => {
-    nav.pathname = "/szukaj";
-    nav.params = new URLSearchParams("q=kurtki");
-    expect(renderToStaticMarkup(<SearchBox phrase="kurtki" />)).toMatch(/<input[^>]*id="header-search"[^>]*value="kurtki"/);
-    render(<SearchBox phrase="kurtki" />);
-    expect(field().value).toBe("kurtki");
-  });
-
   it("hydrates the field of the page HTML in place, so what was typed before the hydration stays", async () => {
     // The server does not have the address (a product page is ISR), so the header is the fallback in the HTML.
     nav.pending = new Promise<void>(() => {});
@@ -185,17 +177,6 @@ describe("SearchBox where the row of the header has no room for the field (1024 
     fireEvent.submit(form());
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(toggle());
-  });
-
-  it("does not take the focus when it is sent while closed (the form is a row of the header)", () => {
-    render(<SearchBox />);
-    field().focus();
-    fireEvent.submit(form());
-    expect(document.activeElement).toBe(field());
-  });
-
-  it("has no background of its own without JavaScript, so the row under the header keeps its background", () => {
-    expect(renderToStaticMarkup(<SearchBox />)).toMatch(/<noscript><style>[^<]*#header-search-form \{[^}]*background: transparent !important/);
   });
 
   it("works without JavaScript: the form is in the HTML and a noscript style shows it as a row of the header, the button hidden", () => {

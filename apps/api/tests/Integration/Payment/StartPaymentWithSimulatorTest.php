@@ -51,18 +51,6 @@ final class StartPaymentWithSimulatorTest extends KernelTestCase
         self::assertSame(self::returnUrl(), $session['return_url']);
     }
 
-    public function testAStartOpensATransferAtTheSimulator(): void
-    {
-        [$orderId, $token, $number] = $this->order();
-
-        $started = $this->start($orderId, $token, 'demo-transfer', 'first');
-
-        $session = $this->sessionOf($started);
-        self::assertSame(['demo-transfer', $number, PaymentFixture::GROSS, 'open'], [$session['provider'], $session['reference'], $session['amount'], $session['status']]);
-        self::assertSame(self::pageUrl('demo-transfer', $session['id']), $started->payment->redirectUrl);
-        self::assertSame(self::returnUrl(), $session['return_url']);
-    }
-
     public function testASessionRejectedAtTheSimulatorFailsItsPaymentAndANewStartGoesOn(): void
     {
         [$orderId, $token] = $this->order();

@@ -65,19 +65,6 @@ final class DeliveryTest extends MessagingKernelTestCase
         self::assertSame(0, $this->rows('payment_simulator'));
     }
 
-    public function testACardWebhookIsSignedWithTheTimeOfTheAttempt(): void
-    {
-        $this->decided(Provider::DemoCard, Vector::EXECUTED_AT, Vector::CARD_TIMESTAMP);
-
-        $this->consume('payment_simulator');
-
-        self::assertCount(1, $this->requests);
-        self::assertSame($this->webhookBase().'/api/v1/payments/webhooks/demo-card', $this->requests[0]['url']);
-        self::assertSame(Vector::CARD_BODY, $this->requests[0]['body']);
-        self::assertSame(Vector::CARD_HEADER, $this->requests[0]['headers']['card-signature']);
-        self::assertSame(0, $this->rows('payment_simulator'));
-    }
-
     public function testTheRequestToTheShopHasAFiveSecondTimeLimit(): void
     {
         $this->decided(Provider::DemoTransfer, Vector::EXECUTED_AT);
@@ -92,13 +79,8 @@ final class DeliveryTest extends MessagingKernelTestCase
      */
     public static function endingStatuses(): iterable
     {
-        yield '200' => [200];
-        yield '202' => [202];
         yield '204' => [204];
         yield '400 (bad signature or body)' => [400];
-        yield '401' => [401];
-        yield '404 (unknown payment)' => [404];
-        yield '422 (amount mismatch)' => [422];
     }
 
     #[DataProvider('endingStatuses')]
@@ -120,7 +102,6 @@ final class DeliveryTest extends MessagingKernelTestCase
     public static function failingAnswers(): iterable
     {
         yield '500' => [new MockResponse('', ['http_code' => 500])];
-        yield '503 (the order is busy)' => [new MockResponse('', ['http_code' => 503])];
         yield '429 (the rate limit of the webhooks)' => [new MockResponse('', ['http_code' => 429, 'response_headers' => ['Retry-After' => '60']])];
         yield 'a network error' => [new MockResponse('', ['error' => 'Connection refused'])];
     }

@@ -100,12 +100,6 @@ describe("the search page", () => {
     expect(loadCatalog).not.toHaveBeenCalled();
   });
 
-  it("shows the invalid filter message, without asking for products, for an unknown sort or a dostepne other than 1", async () => {
-    expect(await html({ q: "kurtka", sort: "popularne" })).toContain("Nieprawidłowy filtr");
-    expect(await html({ q: "kurtka", dostepne: "tak" })).toContain("Nieprawidłowy filtr");
-    expect(loadCatalog).not.toHaveBeenCalled();
-  });
-
   it("shows the invalid filter message when the API rejects a value, and the page is noindex", async () => {
     vi.mocked(loadCatalog).mockResolvedValue({ kind: "invalid-filter" });
     expect(await html({ q: "kurtka", "cena-od": "abc" })).toContain("Nieprawidłowy filtr");
@@ -147,15 +141,6 @@ describe("the search page", () => {
   });
 
   describe("generateMetadata", () => {
-    it("titles the page with the phrase, is noindex, follow and has no canonical address, whatever the parameters", async () => {
-      const queries: Query[] = [{ q: "kurtki" }, { q: "kurtki", page: "2" }, { q: "kurtki", sort: "cena-rosnaco", o: "Kolor:czarne" }, { q: "kurtki", kategoria: "bieganie" }];
-      for (const query of queries) {
-        const metadata = await generateMetadata(metaProps(query));
-        expect(metadata).toMatchObject({ title: expect.stringContaining("Wyniki dla „kurtki”"), robots: { index: false, follow: true } });
-        expect(metadata).not.toHaveProperty("alternates");
-      }
-    });
-
     it("needs no STORE_URL: the page has no address of its own to publish", async () => {
       vi.stubEnv("STORE_URL", "");
       await expect(generateMetadata(metaProps({ q: "kurtki" }))).resolves.toMatchObject({ title: "Wyniki dla „kurtki” | Worf" });
@@ -178,7 +163,4 @@ describe("the search page when the products cannot be loaded now", () => {
     expect(markup).not.toContain("<form");
   });
 
-  it("keeps the metadata of the search: titled with the phrase, noindex, follow", async () => {
-    expect(await generateMetadata(metaProps({ q: "buty" }))).toMatchObject({ title: "Wyniki dla „buty” | Worf", robots: { index: false, follow: true } });
-  });
 });

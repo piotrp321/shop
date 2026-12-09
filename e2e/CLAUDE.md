@@ -42,12 +42,12 @@ Skrypty Playwrighta poza repo (skill `qa`, agent `verifier`).
 
 - E2E biegnie tylko w pełnym CI: w PR kandydata `promote/*` i hotfixu do `main` albo ręcznie
   (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick` (typy pakietu `e2e`: `make e2e-check`, gdy zmiana dotyka `e2e/**`).
-- Cztery joby `e2e shard 1`…`4` (macierz `e2e-shard` w `ci.yml`), każdy ze świeżo zasianym stosem; testy dzielą stan
+- Dwa joby `e2e shard 1` i `2` (macierz `e2e-shard` w `ci.yml`), każdy ze świeżo zasianym stosem; testy dzielą stan
   stosu i biegną po kolei (`workers: 1`). Część to całe pliki spec: test nie zależy od stanu z innego pliku.
 - Podział ustawiają wagi `E2E_SHARD_WEIGHTS` (udziały testów na część; dodane testy biegną raz bez zmiany wag).
   Zadanie ani epik wag nie zmienia. Wyrównanie to osobny mały PR do `develop`: wagi z czasów plików z kilku pełnych
   zielonych przebiegów na `main`, granica w środku pliku z ≥ 8 testami; suma testów części = liczba testów zestawu
-  (`playwright test --list --shard=<i>/4` z `PWTEST_SHARD_WEIGHTS`). Jedną dodatnią wagę na część sprawdza
+  (`playwright test --list --shard=<i>/2` z `PWTEST_SHARD_WEIGHTS`). Jedną dodatnią wagę na część sprawdza
   `e2e/support/test_e2e_parts.py`.
 - Wymagany check `e2e` to lekki job, zielony tylko gdy `scope` i wszystkie części zakończyły się sukcesem (błąd albo
   anulowanie części = czerwony).

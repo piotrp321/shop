@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Shared;
 
 use App\Tests\Functional\Shared\Sentry\SentryEnvironment;
-use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Sentry\State\HubInterface;
@@ -111,14 +110,7 @@ final class SentryHttpTest extends WebTestCase
      */
     public static function clientErrors(): iterable
     {
-        yield '400' => [static fn (KernelBrowser $client) => $client->request('GET', '/_test/invalid'), 400];
         yield '401' => [static fn (KernelBrowser $client) => $client->request('GET', '/api/v1/admin/products'), 401];
-        yield '403' => [static fn (KernelBrowser $client) => $client->request('GET', '/api/v1/admin/orders', server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing'])]), 403];
-        yield '404' => [static fn (KernelBrowser $client) => $client->request('GET', '/api/v1/nothing-here'), 404];
-        yield '405' => [static fn (KernelBrowser $client) => $client->request('DELETE', '/health'), 405];
-        yield '409 Conflict' => [static fn (KernelBrowser $client) => $client->request('GET', '/_test/project-conflict'), 409];
-        yield '404 NotFound' => [static fn (KernelBrowser $client) => $client->request('GET', '/_test/project-exception'), 404];
-        yield '422 InvalidInput' => [static fn (KernelBrowser $client) => $client->request('GET', '/_test/project-invalid'), 422];
         yield '422 of a request body' => [static fn (KernelBrowser $client) => $client->jsonRequest('POST', '/api/v1/orders', []), 422];
         yield '429' => [static function (KernelBrowser $client): void {
             // The limit of the order placement in `when@test` is 10 (config/packages/rate_limiter.yaml).

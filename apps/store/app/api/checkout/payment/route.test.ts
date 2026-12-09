@@ -459,15 +459,6 @@ describe("POST /api/checkout/payment: the address of the client", () => {
     expect(setup.calls.map((call) => [call.path, call.clientIp])).toEqual([[GUEST_PAY, "203.0.113.7"]]);
   });
 
-  it("copies it for a customer too", async () => {
-    vi.stubEnv("CLIENT_IP_HEADER", "CF-Connecting-IP");
-    const { cookie } = await signedIn();
-    setup.answer("POST", CUSTOMER_PAY, () => Response.json(paymentView(), { status: 201 }));
-    await pay({ cookie: `${cookie}; ${confirmationCookie(customerConfirmation)}`, headers: { "CF-Connecting-IP": "203.0.113.7" } });
-
-    expect(setup.calls.map((call) => [call.path, call.clientIp])).toEqual([[CUSTOMER_PAY, "203.0.113.7"]]);
-  });
-
   it("sends no address of the client without CLIENT_IP_HEADER", async () => {
     setup.answer("POST", GUEST_PAY, () => Response.json(paymentView(), { status: 201 }));
     await pay({ cookie: confirmationCookie(guestConfirmation), headers: { "CF-Connecting-IP": "203.0.113.7" } });

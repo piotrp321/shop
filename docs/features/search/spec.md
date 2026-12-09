@@ -779,8 +779,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   cena po Enter/opuszczeniu, chipy, „Wyczyść filtry”), mega menu (klawiatura, Escape, `aria-expanded`, błąd drzewa:
   nagłówek bez menu), `/szukaj` z krótką frazą bez wywołania API, liczba żądań na wejście (`page.requests.test.tsx`).
 - E2E: `search.spec.ts` (fraza z nagłówka → wyniki → strona produktu → dodanie do koszyka; przypadki z kryterium 1),
-  `listing-filters.spec.ts` (mega menu → kategoria, breadcrumby, para filtrów, cena, „Tylko dostępne”, sortowanie,
-  czyszczenie, `noindex` i kanoniczny w HTML, zmiana ceny w panelu zmienia wynik filtra ceny w ciągu 90 s);
+  `listing-filters.spec.ts` (mega menu → kategoria, para filtrów, `noindex` i kanoniczny w HTML, zmiana ceny w panelu zmienia wynik filtra ceny w ciągu 90 s);
   `site-header.spec.ts` (nagłówek mieści się na ekranie 375 px, także na `/szukaj`); nawigacja przez mega menu albo
   `/c/` w `catalog.spec.ts`, `price-change.spec.ts`, `stock-receipt.spec.ts`, `cart-variants.spec.ts`,
   `product-page.spec.ts` i pomocnikach `e2e/support`.

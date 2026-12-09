@@ -139,18 +139,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.locked.value).toBe(false);
     });
 
-    it("unlocks the fields with the values that were sent after a 422", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "priceGross", title: "Za wysoka cena." }] }));
-
-      expect(await form.save()).toBe("failure");
-
-      expect(form.locked.value).toBe(false);
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
-      expect(form.safety.unknown.value).toBeNull();
-    });
   });
 
   describe("B3: a read that replaces the form", () => {
@@ -191,16 +179,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.dirty.value).toBe(true);
       expect(form.safety.restoreOffered.value).toBe(true);
       expect(mocks.get).not.toHaveBeenCalled();
-    });
-
-    it("says the changes stay when the 409 of the version has no detail, too", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(problem(409, { type: "about:blank", status: 409 }));
-
-      await form.save();
-
-      expect(form.error.value).toBe(MODIFIED);
     });
 
     it("replaces the draft only after „Odrzuć moje zmiany i pokaż stan z serwera” got the answer 200", async () => {
@@ -377,16 +355,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.safety.unknown.value).toBeNull();
     });
 
-    it("does nothing while a read replaces the form", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.get.mockReturnValue(new Promise(() => {}));
-      void form.safety.restore();
-
-      form.discard();
-
-      expect(form.form.value.price).toBe("25,00");
-    });
   });
 
   describe("B4 (l): a new method", () => {

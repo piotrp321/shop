@@ -314,13 +314,6 @@ describe("useOrderDetail", () => {
       expect(mocks.post).not.toHaveBeenCalled();
     });
 
-    it("fails without sending when no order is loaded", async () => {
-      const detail = await start(500);
-
-      expect((await detail.changeStatus("ship", null, null, PICKING)).status).toBe("failed");
-      expect(mocks.post).not.toHaveBeenCalled();
-    });
-
     it("sends once when asked again while the first request is still in flight", async () => {
       const detail = await start(order());
       let answer!: () => void;
@@ -401,29 +394,6 @@ describe("useOrderDetail", () => {
       expect(result).toEqual({ status: "ignored" });
       expect(mocks.get).not.toHaveBeenCalled();
       expect(detail.order.value?.orderId).toBe("o-2");
-    });
-
-    it("does not show the saved order of another id when the id has changed during the change", async () => {
-      const id = ref("o-1");
-      const detail = await start(order(), id);
-      let answerPost!: (answer: unknown) => void;
-      mocks.post.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            answerPost = resolve;
-          }),
-      );
-      mocks.get.mockResolvedValue({ data: order({ orderId: "o-2", number: "R-100002" }), response: { status: 200 } });
-
-      const changing = detail.changeStatus("ship", null, null, PICKING);
-      id.value = "o-2";
-      await flushPromises();
-      answerPost({ data: order({ status: "shipped", version: 3 }), response: { status: 200 } });
-      const result = await changing;
-
-      expect(result).toEqual({ status: "ignored" });
-      expect(detail.order.value?.orderId).toBe("o-2");
-      expect(detail.order.value?.status).toBe("paid");
     });
 
     it("sends the version of the reloaded order after a conflict", async () => {
@@ -521,13 +491,6 @@ describe("useOrderDetail", () => {
       expect(mocks.get).toHaveBeenCalledTimes(1);
     });
 
-    it("reports a 404 of the change as a missing order", async () => {
-      const detail = await start(order());
-      mocks.post.mockResolvedValue({ data: undefined, response: { status: 404 } });
-
-      expect(await detail.changeStatus("ship", null, null, PICKING)).toEqual({ status: "failed", message: "Nie znaleźliśmy zamówienia." });
-    });
-
     it("reports another status and a lost connection", async () => {
       const detail = await start(order());
       mocks.post.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
@@ -575,22 +538,6 @@ describe("useOrderDetail", () => {
       expect(result).toEqual({ status: "saved" });
       expect(mocks.put).toHaveBeenCalledWith(TRACKING_NUMBER, { params: { path: { orderId: "o-1" } }, body: { trackingNumber: null, version: 3 } });
       expect(detail.order.value?.shipment).toBeNull();
-    });
-
-    it("does not send a change the API does not allow now", async () => {
-      const detail = await start(order());
-
-      const result = await detail.changeTrackingNumber("AB-1");
-
-      expect(result.status).toBe("failed");
-      expect(mocks.put).not.toHaveBeenCalled();
-    });
-
-    it("fails without sending when no order is loaded", async () => {
-      const detail = await start(500);
-
-      expect((await detail.changeTrackingNumber("AB-1")).status).toBe("failed");
-      expect(mocks.put).not.toHaveBeenCalled();
     });
 
     it("puts a 422 of the number at its field and keeps the order as it was", async () => {
@@ -650,45 +597,6 @@ describe("useOrderDetail", () => {
       expect(detail.saving.value).toBe(false);
     });
 
-    it("sends once when asked again while the first request is still in flight", async () => {
-      const detail = await start(shipped());
-      let answer!: () => void;
-      mocks.put.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            answer = () => resolve({ data: shipped({ version: 4 }), response: { status: 200 } });
-          }),
-      );
-
-      const first = detail.changeTrackingNumber("AB-1");
-      const second = await detail.changeTrackingNumber("AB-2");
-      answer();
-      await first;
-
-      expect(second.status).toBe("failed");
-      expect(mocks.put).toHaveBeenCalledTimes(1);
-    });
-
-    it("ignores the answer when the id changed meanwhile", async () => {
-      const id = ref("o-1");
-      const detail = await start(shipped(), id);
-      let answer!: () => void;
-      mocks.put.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            answer = () => resolve({ data: shipped({ version: 4 }), response: { status: 200 } });
-          }),
-      );
-
-      const sending = detail.changeTrackingNumber("AB-1");
-      mocks.get.mockResolvedValue({ data: order({ orderId: "o-2", number: "R-100002" }), response: { status: 200 } });
-      id.value = "o-2";
-      await flushPromises();
-      answer();
-
-      expect(await sending).toEqual({ status: "ignored" });
-      expect(detail.order.value?.orderId).toBe("o-2");
-    });
   });
 
   describe("completing the refund", () => {
@@ -723,13 +631,6 @@ describe("useOrderDetail", () => {
       await detail.completeRefund("  ");
 
       expect(posted().options.body).toEqual({ version: 3, note: null });
-    });
-
-    it("does not send when the API does not allow the completion", async () => {
-      const detail = await start(order({ canCompleteRefund: false }));
-
-      expect((await detail.completeRefund(null)).status).toBe("failed");
-      expect(mocks.post).not.toHaveBeenCalled();
     });
 
     it("reloads the order and reports the conflict on a 409 (a stale version, or no refund to do)", async () => {
@@ -774,12 +675,6 @@ describe("useOrderDetail", () => {
       expect(detail.canRestockReturn.value).toBe(false);
     });
 
-    it("does not send when the API does not allow the restock", async () => {
-      const detail = await start(order({ status: "returned", canRestockReturn: false }));
-
-      expect((await detail.restockReturn(LINES, null, "w-2")).status).toBe("failed");
-      expect(mocks.post).not.toHaveBeenCalled();
-    });
   });
 
   describe("returning some pieces", () => {

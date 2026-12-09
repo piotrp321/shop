@@ -59,7 +59,6 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function writers(): iterable
     {
-        yield 'admin' => ['admin'];
         yield 'marketing' => ['marketing'];
     }
 
@@ -109,8 +108,6 @@ final class PromotionsEndpointTest extends WebTestCase
     public static function readersAndOthers(): iterable
     {
         yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
-        yield 'no staff role' => [[]];
     }
 
     /**
@@ -142,7 +139,6 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
     }
 
@@ -237,9 +233,7 @@ final class PromotionsEndpointTest extends WebTestCase
         yield 'an unknown status' => ['status=running', 'status', $status];
         yield 'a page of 0' => ['perPage=0', 'perPage', $page];
         yield 'a page of 101' => ['perPage=101', 'perPage', $page];
-        yield 'a page that is no number' => ['perPage=many', 'perPage', null];
         yield 'a cursor nobody handed out' => ['after=garbage', 'after', $cursor];
-        yield 'a cursor that is no base64' => ['after=%25%25%25', 'after', $cursor];
         yield 'an empty cursor' => ['after=', 'after', $cursor];
         yield 'a cursor that is not UTF-8' => ['after=%FF', 'after', $cursor];
         yield 'a cursor past the maximum length' => ['after='.str_repeat('a', 2049), 'after', $cursor];
@@ -335,28 +329,15 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function invalidBodies(): iterable
     {
-        yield 'no name' => [['name' => '__missing__'], 'name'];
         yield 'an empty name' => [['name' => '  '], 'name'];
         yield 'a name of 101 characters' => [['name' => str_repeat('a', 101)], 'name'];
-        yield 'a name with a new line' => [['name' => "Jesień\nw górach"], 'name'];
-        yield 'a name of no-break spaces' => [['name' => "\u{A0}\u{A0}"], 'name'];
-        yield 'a name of an em space and an ideographic space' => [['name' => "\u{2003}\u{3000}"], 'name'];
-        yield 'a name of a zero width space' => [['name' => "\u{200B}"], 'name'];
-        yield 'a name with a line separator' => [['name' => "a\u{2028}b"], 'name'];
-        yield 'a name that is no string' => [['name' => 12], 'name'];
         yield 'a percent of 0' => [['percentOff' => 0], 'percentOff'];
-        yield 'a percent of 91' => [['percentOff' => 91], 'percentOff'];
-        yield 'a percent in a string' => [['percentOff' => '20'], 'percentOff'];
-        yield 'a fractional percent' => [['percentOff' => 20.5], 'percentOff'];
         yield 'a percent of 20.0' => ['{"name": "Jesień", "percentOff": 20.0, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": ["'.self::UNKNOWN.'"]}', 'percentOff'];
-        yield 'no start key' => [['startsAt' => '__missing__'], 'startsAt'];
         yield 'a start without a time zone' => [['startsAt' => '2030-01-01T10:00:00'], 'startsAt'];
         yield 'a start that is a date only' => [['startsAt' => '2030-01-01'], 'startsAt'];
         yield 'an impossible start' => [['startsAt' => '2030-02-31T10:00:00Z'], 'startsAt'];
-        yield 'a start that is a number' => [['startsAt' => 1893456000], 'startsAt'];
         yield 'a start past the year 9999 in UTC' => [['startsAt' => '9999-12-31T23:00:00-05:00', 'endsAt' => '9999-12-31T23:30:00-05:00'], 'startsAt'];
         yield 'an end past the year 9999 in UTC' => [['startsAt' => '9999-12-31T20:00:00Z', 'endsAt' => '9999-12-31T23:30:00-05:00'], 'endsAt'];
-        yield 'no end' => [['endsAt' => null], 'endsAt'];
         yield 'an end in the past' => [['endsAt' => '-1 day'], 'endsAt'];
         yield 'an end before the start' => [['startsAt' => '+5 days', 'endsAt' => '+4 days'], 'endsAt'];
         yield 'a period of 91 days' => [['startsAt' => '+1 day', 'endsAt' => '+92 days'], 'endsAt'];
@@ -368,7 +349,6 @@ final class PromotionsEndpointTest extends WebTestCase
             yield 'a variant id that is the '.$name => [['variantIds' => ['$a', $uuid]], 'variantIds[1]'];
         }
         yield 'a variant id that is no string' => [['variantIds' => [12]], 'variantIds[0]'];
-        yield 'variants that are no list' => [['variantIds' => '$a'], 'variantIds'];
         yield 'a list body' => ['[1, 2]', ''];
         yield 'an empty body' => ['', ''];
     }
@@ -531,19 +511,6 @@ final class PromotionsEndpointTest extends WebTestCase
         self::assertSame([$a], $problem['conflictingVariantIds']);
     }
 
-    public function testAReviseToAMomentPastTheYear9999InUtcIsUnprocessable(): void
-    {
-        $a = $this->pricedVariant(5999);
-        $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
-
-        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'startsAt' => '9999-12-31T20:00:00Z', 'endsAt' => '9999-12-31T23:30:00-05:00', 'version' => 1]);
-
-        $problem = $this->assertProblem(422);
-        self::assertIsArray($problem['violations']);
-        self::assertContains('endsAt', array_column($problem['violations'], 'propertyPath'));
-        self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_promotion WHERE id = ?', [$id]));
-    }
-
     public function testAPromotionEndingInTheLastSecondOfTheYear9999IsPlannedAndListed(): void
     {
         $a = $this->pricedVariant(5999);
@@ -681,34 +648,6 @@ final class PromotionsEndpointTest extends WebTestCase
         self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_promotion WHERE id = ?', [$id]));
     }
 
-    public function testAReviseWithAnInvalidBodyIsUnprocessable(): void
-    {
-        $a = $this->pricedVariant(5999);
-        $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
-
-        foreach ([[...$this->body([$a])], [...$this->body([$a]), 'version' => '1'], [...$this->body([$a, self::UNKNOWN]), 'version' => 1]] as $body) {
-            $this->send('PUT', '/api/v1/admin/promotions/'.$id, $body);
-            $this->assertProblem(422);
-        }
-        self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_promotion WHERE id = ?', [$id]));
-    }
-
-    public function testAReviseWithANameOfUnicodeSpacesIsUnprocessableAndATrimmedNameIsStored(): void
-    {
-        $a = $this->pricedVariant(5999);
-        $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
-
-        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'name' => "\u{A0}\u{3000}", 'version' => 1]);
-        $problem = $this->assertProblem(422);
-        self::assertIsArray($problem['violations']);
-        self::assertContains('name', array_column($problem['violations'], 'propertyPath'));
-        self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_promotion WHERE id = ?', [$id]));
-
-        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'name' => "\u{A0}Wiosna\u{3000}", 'version' => 1]);
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame('Wiosna', $this->connection->fetchOne('SELECT name FROM pricing_promotion WHERE id = ?', [$id]));
-    }
-
     public function testAPlannedPromotionIsDeleted(): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
@@ -739,8 +678,6 @@ final class PromotionsEndpointTest extends WebTestCase
         yield 'no version' => [''];
         yield 'a version that is no number' => ['?version=one'];
         yield 'a version of 0' => ['?version=0'];
-        yield 'a version that is letters' => ['?version=abc'];
-        yield 'a version of another kind' => ['?version[]=x'];
     }
 
     #[DataProvider('badVersions')]

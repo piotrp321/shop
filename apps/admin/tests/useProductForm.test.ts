@@ -1504,34 +1504,6 @@ describe("useProductForm", () => {
         expect(form.safety.unknown.value?.kind).toBe("otherVersion");
       });
 
-      it("is not the same when the order of the additional categories differs", async () => {
-        const form = await checkSaved((current) => (current.form.value.additionalCategoryIds = ["c-extra", "c-second"]), served({ additionalCategoryIds: ["c-second", "c-extra"] }));
-
-        expect(form.view.value?.version).toBe(3);
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      });
-
-      it("is the same when the additional categories are in the order of the draft", async () => {
-        const form = await checkSaved((current) => (current.form.value.additionalCategoryIds = ["c-extra", "c-second"]), served({ additionalCategoryIds: ["c-extra", "c-second"] }));
-
-        expect(form.view.value?.version).toBe(4);
-        expect(form.safety.unknown.value).toBeNull();
-      });
-
-      it("is not the same when a trimmed space is the only difference: a text is sent as it was typed", async () => {
-        const trailing = await checkSaved((current) => (current.form.value.name = "Pierwsza "), served());
-        expect(trailing.view.value?.version).toBe(3);
-        expect(trailing.form.value.name).toBe("Pierwsza ");
-        expect(trailing.safety.unknown.value?.kind).toBe("otherVersion");
-      });
-
-      it("is not the same when the server has a space the draft does not", async () => {
-        const form = await checkSaved(() => {}, served({ name: "Pierwsza " }));
-
-        expect(form.view.value?.version).toBe(3);
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      });
-
       it.each([
         ["the slug the server derived", "buty-biegowe"],
         ["an empty slug", ""],

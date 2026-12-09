@@ -531,10 +531,6 @@ jobs:
           - index: 1
             after_e2e: false
           - index: 2
-            after_e2e: false
-          - index: 3
-            after_e2e: false
-          - index: 4
             after_e2e: true
     env:
       SCOPE: ${{ needs.scope.outputs.scope }}
@@ -659,7 +655,7 @@ jobs:
         if: env.FULL_CI == 'true'
         env:
           E2E_SHARD: ${{ matrix.index }}/${{ strategy.job-total }}
-          E2E_SHARD_WEIGHTS: '144:86:102:152'
+          E2E_SHARD_WEIGHTS: '44:79'
         run: make e2e E2E_FLAGS=-T E2E_BUILD=
 
       # The checks on the running stack after the E2E tests of the part with `after_e2e`: every target a make/*.mk

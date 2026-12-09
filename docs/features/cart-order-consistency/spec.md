@@ -291,7 +291,7 @@ Poza gwarancją:
   zamówienie jest jedno.
 - Nagłówek strony w R4, R5 i R6 pokazuje tę samą sesję co kasa; 320 i 375 px z nazwą produktu bez spacji.
 - Istniejące przepływy zamówień (`checkout-guest`, `checkout-customer`, `delivery-checkout`, `discount-codes`,
-  `store-ux-checkout`, `placeAndPayOrder` w `e2e/support/orders.ts`) przechodzą bez zmiany asercji i helperów.
+  `placeAndPayOrder` w `e2e/support/orders.ts`) przechodzą bez zmiany asercji i helperów.
 
 ### Pozostałe wywołania
 

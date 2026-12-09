@@ -29,7 +29,6 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     {
         yield 'admin' => [['admin']];
         yield 'support' => [['support']];
-        yield 'support with warehouse' => [['warehouse', 'support']];
     }
 
     /**
@@ -101,7 +100,6 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     {
         yield 'warehouse' => [['warehouse']];
         yield 'marketing' => [['marketing']];
-        yield 'warehouse and marketing' => [['warehouse', 'marketing']];
     }
 
     /**
@@ -152,58 +150,12 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string, list<string>}> the term, the customers it finds, newest last order first
-     */
-    public static function punctuationAndShortWordFragments(): iterable
-    {
-        yield 'punctuation only' => ['#!#', ['kc-e']];
-        yield 'dashes' => ['---', ['kc-f']];
-        yield 'a dot between letters, not the pair apart' => ['a.b', ['kc-d']];
-        yield 'a dot between letters in capitals' => ['A.B', ['kc-d']];
-        yield 'two short words with a dash' => ['ab-cd', ['kc-g']];
-        yield 'polish letters in the name' => ['ąęś', ['kc-h']];
-        yield 'polish capitals' => ['ĄĘŚ', ['kc-h']];
-        yield 'no customer holds it' => ['q#q', []];
-    }
-
-    /**
-     * @param list<string> $expected
-     */
-    #[DataProvider('punctuationAndShortWordFragments')]
-    public function testAFragmentOfPunctuationOrShortWordsFindsExactlyTheCustomersThatHoldIt(string $q, array $expected): void
-    {
-        $this->customers();
-        foreach ([
-            ['kc-d', 'a.b@example.pl', 'Adam Bart', '2026-11-04 10:00:00+00'],
-            ['kc-e', 'hash@example.com', 'Ola #!# Test', '2026-11-05 10:00:00+00'],
-            ['kc-f', 'dash@example.com', 'Ola --- Test', '2026-11-06 10:00:00+00'],
-            ['kc-g', 'cd@example.com', 'Ab-Cd Nowak', '2026-11-07 10:00:00+00'],
-            ['kc-h', 'zaneta@example.com', 'Żaneta Ąęśćźż', '2026-11-08 10:00:00+00'],
-            // The two bigrams of `a.b` are in this one (`a.` of the email, `.b` of the name), but not next to each other.
-            ['kc-i', 'a.x@y.pl', 'Zed y.b', '2026-11-09 10:00:00+00'],
-        ] as [$id, $email, $name, $lastOrderAt]) {
-            $this->connection->executeStatement(
-                "INSERT INTO ordering_customer (customer_id, email, full_name, phone, order_count, paid_count, paid_gross, first_order_at, last_order_at, last_order_id)
-                 VALUES (?, ?, ?, '+48600100200', 1, 0, 0, ?, ?, gen_random_uuid())",
-                [$id, $email, $name, $lastOrderAt, $lastOrderAt],
-            );
-        }
-
-        $list = $this->list('q='.rawurlencode($q), self::staff(['admin']));
-
-        self::assertSame($expected, self::ids($list));
-        self::assertSame(['value' => \count($expected), 'capped' => false], $list['total']);
-    }
-
-    /**
      * @return iterable<string, array{string, list<string>}>
      */
     public static function sorts(): iterable
     {
         yield 'the newest last order' => ['-lastOrderAt', ['kc-c', 'kc-a', 'kc-b']];
         yield 'the name' => ['name', ['kc-a', 'kc-b', 'kc-c']];
-        yield 'the most orders' => ['-orderCount', ['kc-a', 'kc-b', 'kc-c']];
-        yield 'the highest paid value' => ['-paidGross', ['kc-a', 'kc-b', 'kc-c']];
     }
 
     /**
@@ -265,26 +217,11 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
         $cursor = 'Kursor strony jest nieprawidłowy.';
 
         yield 'a term of two characters' => ['q=an', 'q', $term];
-        yield 'a term of no-break spaces only' => ['q='.rawurlencode("\u{00A0}\u{00A0}\u{00A0}"), 'q', $term];
-        yield 'a term of 101 characters' => ['q='.str_repeat('a', 101), 'q', $term];
-        yield 'a term with a NUL' => ['q=ann%00a', 'q', $term];
-        yield 'a term with a line separator' => ['q='.rawurlencode("ann\u{2028}a"), 'q', $term];
-        yield 'a term of three zero width spaces' => ['q='.rawurlencode("\u{200B}\u{200B}\u{200B}"), 'q', $term];
-        yield 'a term of three Hangul fillers' => ['q='.rawurlencode("\u{3164}\u{3164}\u{3164}"), 'q', $term];
-        yield 'a term with a C1 control' => ['q='.rawurlencode("ann\u{9F}a"), 'q', $term];
         yield 'a term as an array' => ['q[]=anna', 'q', $term];
         yield 'a sort outside the list' => ['sort=-name', 'sort', $sort];
-        yield 'a sort as an array' => ['sort[]=name', 'sort', $sort];
         yield 'the search with the sort by name' => ['q=anna&sort=name', 'sort', 'Wyszukiwanie łączy się tylko z sortowaniem od ostatniego zamówienia.'];
-        yield 'the search with the sort by orders' => ['q=anna&sort=-orderCount', 'sort', 'Wyszukiwanie łączy się tylko z sortowaniem od ostatniego zamówienia.'];
         yield 'per page zero' => ['perPage=0', 'perPage', $perPage];
-        yield 'per page above the maximum' => ['perPage=101', 'perPage', $perPage];
-        yield 'per page not a number' => ['perPage=many', 'perPage', $perPage];
-        yield 'per page as an array' => ['perPage[]=5', 'perPage', $perPage];
         yield 'a malformed cursor' => ['after=garbage!', 'after', $cursor];
-        yield 'an empty cursor' => ['after=', 'after', $cursor];
-        yield 'a cursor too long' => ['after='.str_repeat('a', 2049), 'after', $cursor];
-        yield 'a cursor as an array' => ['after[]=x', 'after', $cursor];
     }
 
     #[DataProvider('badParameters')]

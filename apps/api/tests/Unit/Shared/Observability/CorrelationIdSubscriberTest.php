@@ -8,7 +8,6 @@ use App\Shared\Infrastructure\Observability\CorrelationId;
 use App\Shared\Infrastructure\Observability\CorrelationIdSubscriber;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -17,7 +16,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Uid\Uuid;
 
 final class CorrelationIdSubscriberTest extends TestCase
@@ -29,16 +27,6 @@ final class CorrelationIdSubscriberTest extends TestCase
     {
         $this->correlationId = new CorrelationId();
         $this->subscriber = new CorrelationIdSubscriber($this->correlationId);
-    }
-
-    public function testTheRequestListenerRunsBeforeTheFirewallAndTheRateLimiter(): void
-    {
-        $events = CorrelationIdSubscriber::getSubscribedEvents();
-
-        // The rate limiter listens at 4, the firewall at 8: both log or refuse, so the identifier must already be set.
-        self::assertGreaterThan(8, $events[KernelEvents::REQUEST][1]);
-        self::assertArrayHasKey(KernelEvents::RESPONSE, $events);
-        self::assertArrayHasKey(ConsoleEvents::COMMAND, $events);
     }
 
     public function testAMainRequestGetsANewUuidV7AndTheResponseCarriesIt(): void

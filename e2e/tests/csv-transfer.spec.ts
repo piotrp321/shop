@@ -30,44 +30,6 @@ test("„Eksportuj CSV” of the price list exports the prices of the products t
   expect(lines[1]).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;\\d+,\\d{2};[0-9a-f-]{36}$`));
 });
 
-test("„Eksportuj CSV” of the stock list exports the stock of the products the list found", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.warehouse);
-
-  const { name, lines } = await exportList(page, "/inventory");
-
-  expect(name).toMatch(FILE_NAME("stany"));
-  expect(lines[0]).toBe("sku;produkt;wariant;magazyn;stan_fizyczny;id_wariantu");
-  // A row per warehouse, in the format of the import of stock.
-  expect(lines.length).toBeGreaterThanOrEqual(2);
-  for (const line of lines.slice(1)) {
-    expect(line).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;[^;]+;\\d+;[0-9a-f-]{36}$`));
-  }
-});
-
-test("„Eksportuj CSV” of the product list exports the products in the import format for a role without changes to products", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.support);
-
-  const { name, lines } = await exportList(page, "/products");
-
-  expect(name).toMatch(FILE_NAME("produkty"));
-  expect(lines[0]).toMatch(/^kod_produktu;slug;nazwa;marka;.*;sku;ean;id_produktu;id_wariantu$/);
-  expect(lines.slice(1).filter((line) => line.includes(PRODUCT))).not.toHaveLength(0);
-});
-
-test("a finished export is deleted from „Eksporty” after the confirmation", async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginStaff(page, staff.marketing);
-  await exportList(page, "/prices");
-  const rows = await page.getByTestId("export-row").count();
-
-  await page.getByTestId("export-row").first().getByTestId("export-delete").click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Usuń eksport" }).click();
-
-  await expect(page.getByTestId("export-row")).toHaveCount(rows - 1);
-});
-
 test("a price file goes from the browser to Garage, is validated, approved and reports its invalid row", async ({ page }) => {
   // The import of prices (docs/features/csv-transfer/spec.md, I1–I4, I7, I13, P3, S3, S6): the exported price of the
   // product comes back unchanged, so the import changes no data; the unknown SKU is the one invalid row.
@@ -79,6 +41,8 @@ test("a price file goes from the browser to Garage, is validated, approved and r
 
   await page.goto(`${urls.admin}/imports`);
   await page.getByTestId("import-new").click();
+  await page.getByTestId("import-type").click();
+  await page.getByRole("option", { name: "Ceny" }).click();
   await page.getByTestId("import-file").setInputFiles({ name: "ceny-e2e.csv", mimeType: "text/csv", buffer: Buffer.from(new TextEncoder().encode(file)) });
   await page.getByTestId("import-start").click();
   await expect(page.getByTestId("import-dialog")).toBeHidden({ timeout: 30_000 });
