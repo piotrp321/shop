@@ -22,13 +22,6 @@ async function tree(request: APIRequestContext, token: string): Promise<Node[]> 
   return (await response.json()) as Node[];
 }
 
-/** Creates a category by the API (the set-up of a test that is not about creating one); returns its id. */
-export async function createCategory(request: APIRequestContext, token: string, input: { name: string; slug: string; parentId: string | null }): Promise<string> {
-  const response = await request.post(`${urls.api}/api/v1/admin/categories`, { headers: authorized(token), data: input });
-  expect(response.status(), await response.text()).toBe(201);
-  return ((await response.json()) as { id: string }).id;
-}
-
 function ofTests(nodes: Node[]): Node[] {
   return nodes.flatMap((node) => (node.slug.startsWith(SLUG_PREFIX) ? [node] : ofTests(node.children)));
 }

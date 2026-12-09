@@ -6,7 +6,7 @@ listy, formularza i okien z ADMIN-DESIGN, a PrimeVue nie ma w panelu. API i wyge
 pokazuje wyłącznie dane, które API już zwraca, a wszystkie liczby (ceny, sumy, stany, poziomy, statusy) liczy API.
 
 Issues: #462, #135, #260, #261, #272, #273, #304, #336, #337, #343, #393, #446, #507, #508
-Zakres: `apps/admin`, `e2e/support/price-change.ts`, `e2e/support/panel-orders.ts`, `e2e/support/promotions.ts`, `e2e/support/catalog-admin.ts`, `e2e/tests/admin-design.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/promotions.spec.ts`, `e2e/tests/order-management.spec.ts`, `e2e/tests/panel-orders-url.spec.ts`, `e2e/tests/staff-dashboard.spec.ts`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/adr/admin-ui-library.md`, `docs/features/admin-design/spec.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/order-management/spec.md`, `docs/features/promotions/spec.md`, `docs/features/discount-codes/spec.md`, `docs/features/inventory/spec.md`, `docs/features/pricing/spec.md`
+Zakres: `apps/admin`, `e2e/support/price-change.ts`, `e2e/support/panel-orders.ts`, `e2e/support/promotions.ts`, `e2e/support/catalog-admin.ts`, `e2e/tests/admin-design.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/promotions.spec.ts`, `e2e/tests/order-management.spec.ts`, `e2e/tests/staff-dashboard.spec.ts`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/adr/admin-ui-library.md`, `docs/features/admin-design/spec.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/order-management/spec.md`, `docs/features/promotions/spec.md`, `docs/features/discount-codes/spec.md`, `docs/features/inventory/spec.md`, `docs/features/pricing/spec.md`
 
 ## Cel i zakres
 
@@ -336,9 +336,7 @@ Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy 
 - **Po zapisie** toast „Metoda dostawy zapisana.” i powrót na listę (fokus na H1 listy daje powłoka). Metoda, której nie
   da się wczytać, ma H1 „Nie udało się wczytać metody dostawy”, komunikat („Ta metoda dostawy nie istnieje.” przy 404)
   i link „Wróć do listy metod dostawy”.
-- Testy: Vitest (`DeliveryMethodsView`, `DeliveryMethodFormView`, `routerDelivery`, `AppMenu`, `noStaffRole`) i E2E
-  `e2e/tests/admin-screens-delivery.spec.ts` (dodanie, zmiana i wyłączenie własnej metody, pola zablokowane w trakcie zapisu, błędy przy polach i 409,
-  brak dostępu innej roli, wygasła sesja 401, axe i reflow ekranów).
+- Testy: Vitest (`DeliveryMethodsView`, `DeliveryMethodFormView`, `routerDelivery`, `AppMenu`, `noStaffRole`) i API (`DeliveryMethodsEndpointTest`).
 
 ## Toasty
 
@@ -477,7 +475,7 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
    `/promotions?status=active`, `/discount-codes?status=active&q=LATO` (na danych `make seed` bez wyników: stan pusty z
    „Wyczyść filtry”), `/orders?status=paid&perPage=10` i `/orders?refund=pending` pokazują przefiltrowane listy; zmiana
    filtra zmienia adres bez nowego wpisu historii; „Wyczyść filtry” wraca do adresu bez parametrów; wybór „Zwroty do
-   wykonania” w menu na otwartej liście zamówień przełącza ją bez przeładowania (E2E, `panel-orders-url.spec.ts`).
+   wykonania” w menu na otwartej liście zamówień przełącza ją bez przeładowania (`useListUrlState.test.ts`, `OrdersViewSearch.test.ts`).
 6. Ceny i Stany: druga strona przy 10 produktach na stronę mówi „Pokazano produkty 11–20” niezależnie od liczby
    wariantów; zmiana rozmiaru strony wraca na pierwszą stronę (test composable). Wiersz produktu na Cenach ma polską
    nazwę klasy podatkowej, a przy błędzie `GET /tax-classes` kod (test komponentu).

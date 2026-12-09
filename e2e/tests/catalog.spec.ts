@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { departmentMenu, openCategoryFromMenu, openDepartment } from "../support/menu";
+import { openCategoryFromMenu } from "../support/menu";
 import { urls } from "../support/urls";
 
 const grid = (page: Page) => page.getByTestId("product-grid");
@@ -80,15 +80,6 @@ test("a category page has the path, the number of products, its own canonical ad
   await expect(page).toHaveURL(/\/c\/bieganie$/);
 });
 
-test("the pages of a category are paginated under its address and the canonical address follows the page", async ({ page }) => {
-  await page.goto("/c/bieganie");
-  await page.getByRole("link", { name: "Przejdź do następnej strony" }).click();
-  await expect(page).toHaveURL(/\/c\/bieganie\?page=2$/);
-  await expect(pageIndicator(page)).toHaveText(/^Strona 2 z \d+$/);
-  await expect(page).toHaveTitle("Bieganie – strona 2 | Worf");
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/c\/bieganie\?page=2$/);
-});
-
 test("an unknown category path is a 404 that search engines do not index", async ({ page }) => {
   const response = await page.goto("/c/bieganie/nie-ma-takiej");
   expect(response?.status()).toBe(404);
@@ -105,68 +96,3 @@ test("the old address /?category=<id> redirects permanently to the category page
   expect(location.pathname + location.search).toBe("/c/bieganie?page=2");
 });
 
-test("the page carries only the departments; the panels are read once, on the first opening, with an error and a retry", async ({ page, request }) => {
-  const html = await (await request.get("/")).text();
-  expect(html).toContain('href="/c/bieganie"');
-  expect(html).not.toContain('href="/c/bieganie/buty"');
-
-  let reads = 0;
-  let failing = true;
-  await page.route("**/api/menu", async (route) => {
-    reads++;
-    if (failing) await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"x"}' });
-    else await route.continue();
-  });
-  await page.goto("/");
-  expect(reads).toBe(0);
-  const panel = await openDepartment(page, "Bieganie");
-  await expect(panel.getByText("Nie udało się wczytać kategorii.")).toBeVisible();
-  failing = false;
-  await panel.getByRole("button", { name: "Spróbuj ponownie" }).click();
-  await expect(panel.getByRole("link", { name: "Wszystko z działu" })).toBeFocused();
-  await expect(panel.getByRole("link", { name: "Buty szosowe", exact: true })).toBeVisible();
-  await openDepartment(page, "Rower");
-  expect(reads).toBe(2);
-});
-
-test("the menu opens with the mouse and the keyboard and closes with Escape", async ({ page }) => {
-  await page.goto("/");
-  const bieganie = departmentMenu(page).getByRole("button", { name: "Bieganie", exact: true });
-  await expect(bieganie).toHaveAttribute("aria-expanded", "false");
-
-  const panel = await openDepartment(page, "Bieganie");
-  await expect(panel.getByRole("link", { name: "Wszystko z działu" })).toHaveAttribute("href", "/c/bieganie");
-  await expect(panel.getByRole("link", { name: "Buty szosowe", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(bieganie).toHaveAttribute("aria-expanded", "false");
-  await expect(bieganie).toBeFocused();
-
-  await page.keyboard.press("Enter");
-  await expect(bieganie).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("Escape");
-  await expect(bieganie).toHaveAttribute("aria-expanded", "false");
-
-  await bieganie.click();
-  // The panel spans the whole width under the header, so the click outside the menu is lower on the page.
-  await page.getByRole("main").click({ position: { x: 1, y: 500 } });
-  await expect(bieganie).toHaveAttribute("aria-expanded", "false");
-});
-
-test("pagination moves between pages and keeps the listing consistent", async ({ page }) => {
-  await page.goto("/");
-  const firstPage = await productNames(page);
-  await expect(pageIndicator(page)).toHaveText(/^Strona 1 z \d+$/);
-  await expect(page.getByRole("link", { name: "Przejdź do poprzedniej strony" })).toHaveCount(0);
-
-  await page.getByRole("link", { name: "Przejdź do następnej strony" }).click();
-  await expect(page).toHaveURL(/page=2/);
-  await expect(pageIndicator(page)).toHaveText(/^Strona 2 z \d+$/);
-  const secondPage = await productNames(page);
-  expect(secondPage.length).toBeGreaterThan(0);
-  expect(secondPage).not.toEqual(firstPage);
-  expect(secondPage.filter((name) => firstPage.includes(name))).toEqual([]);
-
-  await page.getByRole("link", { name: "Przejdź do poprzedniej strony" }).click();
-  await expect(pageIndicator(page)).toHaveText(/^Strona 1 z \d+$/);
-  expect(await productNames(page)).toEqual(firstPage);
-});

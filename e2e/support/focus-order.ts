@@ -51,9 +51,6 @@ function rowsOf<T extends { x: number; cy: number }>(items: T[]): T[][] {
 /** The same elements in the order of the eye: row by row from the top, each row from the left. */
 export const visualOrder = <T extends { x: number; cy: number }>(items: T[]): T[] => rowsOf(items).flatMap((row) => row.sort((a, b) => a.x - b.x));
 
-/** How many rows the elements are on. */
-export const rowCount = (items: { x: number; cy: number }[]): number => rowsOf(items).length;
-
 /**
  * The document order of the focusable elements of `root` that are on the screen equals their order on the screen (so a
  * browser that tabs in the document order, which every browser does without a CSS reordering feature, tabs in the visual

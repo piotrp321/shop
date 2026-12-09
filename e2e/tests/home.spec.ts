@@ -43,63 +43,6 @@ test.describe("the default state of /", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fitness");
   });
 
-  test("every image of the page has srcset, sizes, width and height; the tiles are decoration with alt=\"\", only the hero has priority", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    await page.goto("/");
-    const images = await page.getByRole("main").locator("img").evaluateAll((nodes) =>
-      (nodes as HTMLImageElement[]).map((image) => ({
-        alt: image.getAttribute("alt"),
-        srcset: !!image.getAttribute("srcset"),
-        sizes: !!image.getAttribute("sizes"),
-        width: !!image.getAttribute("width"),
-        height: !!image.getAttribute("height"),
-        priority: image.getAttribute("fetchpriority"),
-        loading: image.getAttribute("loading"),
-        inHero: image.closest("picture") !== null,
-      })),
-    );
-    expect(images.length).toBeGreaterThan(DEPARTMENTS.length);
-    for (const image of images) expect(image).toMatchObject({ srcset: true, sizes: true, width: true, height: true });
-    const hero = images.filter((image) => image.inHero);
-    expect(hero).toHaveLength(1);
-    expect(hero[0]).toMatchObject({ priority: "high", alt: expect.stringContaining("Turyści") });
-    expect(images.filter((image) => image.priority === "high")).toHaveLength(1);
-    const department = images.filter((image) => !image.inHero).slice(0, DEPARTMENTS.length);
-    for (const image of department) expect(image).toMatchObject({ alt: "", loading: "lazy" });
-  });
-
-  test("at 1440 px the hero loads the wide crop (1600 px) and no phone crop", async ({ browser }) => {
-    const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    const loaded: string[] = [];
-    page.on("request", (request) => request.resourceType() === "image" && loaded.push(request.url()));
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    const hero = loaded.filter((url) => /\/hero-/.test(url));
-    expect(hero.map((url) => /hero-(wide|phone)-(\d+)/.exec(url)!.slice(1, 3).join("-"))).toEqual(["wide-1600"]);
-    await context.close();
-  });
-
-  for (const scale of [2, 3]) {
-    test(`at 375 px and DPR ${scale} the hero is the phone crop of at most 828 px and no wide-screen file is loaded`, async ({ browser }) => {
-      // Not `isMobile`: Chromium's mobile emulation evaluates the media query of the `<source>` in the preload scanner
-      // with a wider layout viewport and fetches the wide file as well, which a window of 375 px does not.
-      const context = await browser.newContext({ viewport: PHONE, deviceScaleFactor: scale, hasTouch: true });
-      const page = await context.newPage();
-      const loaded: string[] = [];
-      page.on("request", (request) => request.resourceType() === "image" && loaded.push(request.url()));
-      await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await page.waitForLoadState("networkidle");
-      const hero = loaded.filter((url) => /\/hero-/.test(url)).map((url) => /hero-(wide|phone)-(\d+)/.exec(url)!);
-      expect(hero.length, "the hero was requested").toBeGreaterThan(0);
-      expect(hero.filter((match) => match[1] === "wide")).toEqual([]);
-      for (const match of hero) expect(Number(match[2])).toBeLessThanOrEqual(828);
-      expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
-      await context.close();
-    });
-  }
-
   for (const viewport of [DESKTOP, PHONE]) {
     test(`axe finds no serious or critical violation at ${viewport.width} px and the page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize(viewport);

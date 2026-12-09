@@ -966,12 +966,8 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   bez pola e-mail), odrzuca płatność „Kartą płatniczą (demo)”, wybiera ponownie i płaci; w Mailpit e-maile na adres
   Jana z numerem tego zamówienia (wyszukiwanie po adresie i temacie z numerem, bo Jan dostaje e-maile przy każdym
   uruchomieniu).
-- `store-ux-checkout.spec.ts`: tylko to, co widać w przeglądarce: brak przewijania poziomego przy 320 i 375 px dla
-  ponowienia wczytania kasy i tekstów składania zamówienia (`POST /api/checkout` wstrzymany w przeglądarce i zakończony
-  odpowiedzią podstawioną przez test, więc bez zamówienia) oraz pusty formularz przy 375 px z dotykiem: oba błędy
-  wyboru, fokus na pierwszym sposobie dostawy w widoku, bez POST; natywne wysłanie Enterem z „Miejscowość” i Tab
-  w trakcie (jeden POST, po 500 fokus na komunikacie niepewnej próby). Pozostały fokus, regiony statusu, ponowienia, blokadę formularza
-  i link „Zaloguj się” sprawdza `CheckoutPage.test.tsx`.
+- Fokus, regiony statusu, ponowienia, brak przewijania poziomego, blokadę formularza i link „Zaloguj się” sprawdza
+  `CheckoutPage.test.tsx`.
 - `cart-order-consistency.spec.ts` (dwie karty jednego kontekstu, zmiany koszyka w drugiej karcie żądaniami do BFF
   koszyka, gość): R1 (ilości dwóch wariantów zamienione przy tej samej kwocie: 409, komunikat wymienia obie pozycje,
   podsumowanie ma nowe ilości, drugie kliknięcie składa zamówienie, a e-mail ma ilości nowego podsumowania), R2 (ilość

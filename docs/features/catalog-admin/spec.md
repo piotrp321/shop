@@ -325,7 +325,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   `POST` tej ścieżki do 71 MiB, powyżej `post_max_size` (`docs/features/abuse-limits/spec.md`, D10); większe ciało to 413
   z Caddy bez nagłówków CORS, dlatego panel sprawdza rozmiar pliku przed wysłaniem według `maxBytes` z
   `GET /product-images/limits` (sekcja „Panel”). Limity PHP nie działają w kernelu testów funkcjonalnych, więc te dwie ścieżki sprawdza
-  test HTTP na działającym stosie (E2E `catalog-admin.spec.ts`).
+  test HTTP na działającym stosie (E2E `request-body-limit.spec.ts`).
 - `ImageSize::Thumbnail` (1:1, szerokości 96 i 192, WebP) na liście rozmiarów; jedyny rozmiar odpowiedzi panelu.
 - OpenAPI w `openapi-admin.json`, klient panelu wygenerowany; `openapi.json` sklepu nie zawiera endpointów panelu.
 
@@ -503,7 +503,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 - Sklep (Vitest): `revalidate` przyjmuje `product-slug-<slug>`, `loadProduct` taguje szczegóły.
 - E2E `catalog-admin.spec.ts`: `marketing` tworzy produkt ze zdjęciem i wariantem, publikuje, `admin` ustawia cenę
   i przyjęcie; strona produktu pokazuje nazwę, zdjęcie i cenę; zmiana nazwy widoczna na stronie; wycofanie → 404.
-  Drugi test sprawdza pasek zapisu (pole z fokusem nad paskiem) i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”).
+  Pasek zapisu i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”) sprawdzają `SaveBar.test.ts` i `useUnsavedChangesGuard.test.ts`.
   Na buildzie produkcyjnym: wejście na slug przed publikacją (404), po publikacji strona produktu, po wycofaniu 404.
   Upload przez API: obraz przyjęty, plik ponad `upload_max_filesize` i żądanie ponad `post_max_size` → 422 „Plik jest
   za duży.”; w panelu pliki 72 MiB i 65 MiB są odrzucone bez wysyłania z komunikatem limitu, a mniejszy przechodzi.

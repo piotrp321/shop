@@ -59,21 +59,3 @@ test("a guest with eleven different products in the cart is told at the checkout
   await expect(page.getByRole("main").getByRole("listitem").getByRole("button", { name: /^Usuń/ })).toHaveCount(11);
 });
 
-test("a guest with eleven units of one product in the cart is told at the checkout that the order is too large, and nothing is ordered", async ({ page }) => {
-  const name = (await purchasableNames(page, 1)).at(0) ?? "";
-  await addVariantOf(page, tileNamed(page, name), 1);
-
-  await page.goto("/cart");
-  const quantity = page.getByRole("main").getByRole("listitem").first().getByRole("spinbutton");
-  await quantity.fill("11");
-  await quantity.press("Enter");
-  await expect(page.getByTestId("cart-count")).toHaveText("11");
-
-  await page.goto("/checkout");
-  await expect(page.getByRole("heading", { level: 1, name: "Kasa" })).toBeVisible();
-  await fillGuestForm(page);
-  await expectRefusedAtCheckout(page);
-
-  await page.goto("/cart");
-  await expect(page.getByTestId("cart-count")).toHaveText("11");
-});

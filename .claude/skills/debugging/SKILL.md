@@ -27,7 +27,7 @@ jednego czynnika.
 - **Wolno.** SPX i zapytania: skill `perf`.
 - **CI czerwone.** `.github/scripts/ci-wait.sh <sha>` wypisuje czerwone joby, log: `gh run view <run> --log-failed`.
   Kod 3 skryptu to brak przebiegu, zwykle konflikt PR z bazą. Zakres liczy `scope.sh`, więc część jobów bywa celowo
-  pominięta. Czerwony `e2e shard 4` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
+  pominięta. Czerwony `e2e shard 2` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
   „ci-after-e2e: failed: …”). Czerwony kandydat `promote/*` naprawia się przez PR do `develop` i nowego kandydata
   (`docs/features/ci/spec.md`). Test zielony po ponowieniu to zgłoszenie `flaky`, nie nieszkodliwość.
 - **Serwer demo.** Wdrożona jest gałąź `deploy`, nie `main` (`git log -1 origin/deploy`). Potem
@@ -72,7 +72,7 @@ jednego czynnika.
   `demo-data`, `demo-data-orders`, `functional`); jednostkowe `make -C apps/api test-unit PHPUNIT_ARGS='--filter …'`.
 - Sklep i panel nie przyjmują filtra pliku (`make -C apps/store test`, `apps/admin test`); sklep bez integracyjnych:
   `test-unit`.
-- E2E: część CI odtwarza `STORE_MODE=production make e2e E2E_SHARD=<i>/4 E2E_SHARD_WEIGHTS=<wagi>`, wagi z kroku
+- E2E: część CI odtwarza `STORE_MODE=production make e2e E2E_SHARD=<i>/2 E2E_SHARD_WEIGHTS=<wagi>`, wagi z kroku
   `make e2e` w `.github/workflows/ci.yml`; bez nich lokalna część ma inne pliki. Pojedynczy przypadek: `make e2e-agent`
   z `E2E_ARGS`. Test zielony sam, czerwony w zestawie, zależy od stanu innego pliku (`e2e/CLAUDE.md`, „CI”).
 

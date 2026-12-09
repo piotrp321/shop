@@ -16,7 +16,7 @@ zmiana trafi do `main` albo na serwer.
 |---|---|---|---|
 | 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
 | 1. `quick` | PR do `develop`, niebędący szkicem (`quick.yml`) | otwarcie PR, `gh pr ready`, push do gotowego PR | dla aplikacji, które zmiana dotyka: analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu; świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
-| 2. `checks` i `e2e` | ręcznie na gotowym epiku przed merge'em do `develop`; PR kandydata `promote/*` i hotfixu do `main` (`ci.yml`) | epik: sesja epiku; `main`: promocja na polecenie właściciela albo w trybie nocnym | poziom 1 w całości oraz testy integracyjne i funkcjonalne API, E2E w 4 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
+| 2. `checks` i `e2e` | ręcznie na gotowym epiku przed merge'em do `develop`; PR kandydata `promote/*` i hotfixu do `main` (`ci.yml`) | epik: sesja epiku; `main`: promocja na polecenie właściciela albo w trybie nocnym | poziom 1 w całości oraz testy integracyjne i funkcjonalne API, E2E w 2 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
 | 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | potwierdzenie pełnego CI wdrażanej rewizji, obrazy, smoke chartu, `make -C infra/k8s check`, Lighthouse i pamięć ISR |
 
 - Gałęzie robocze i `epic/*` nie mają automatycznego CI ani wymaganych checków. Pełne CI na dowolnej gałęzi uruchamia

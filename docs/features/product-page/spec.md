@@ -476,11 +476,10 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   i ten sam stan `aria-current`. Od `lg` Tab idzie: miniatury, zdjęcia paska, strzałki; poniżej `lg`: zdjęcia paska,
   strzałki, miniatury.
 - **Testy:** Vitest (`ProductGallery.test.tsx`, `ProductGallery.server.test.tsx` na HTML serwera) i E2E
-  (`e2e/tests/product-gallery.spec.ts`, produkt demo „Narty skiturowe Stavro Grań 95” z trzema zdjęciami): mysz,
-  klawiatura, dotyk na 375 px (rzeczywiste zdarzenia dotyku z `Input.dispatchTouchEvent`), brak zmiany adresu po
-  miniaturze, ta sama pozycja nazwy i „Do koszyka” z JavaScriptem i bez, brak pobrania pliku 2560 px, axe (także z
-  otwartym powiększeniem) na 1440 i 375 px; kolejność elementów galerii w dokumencie równa ich położeniu i sekwencja
-  Tab na 1440 i 375 px.
+  (`e2e/tests/product-gallery.spec.ts`, produkt demo „Narty skiturowe Stavro Grań 95” z trzema zdjęciami): ta sama
+  pozycja nazwy i „Do koszyka” z JavaScriptem i bez oraz hydratacja bez błędu, axe (także z otwartym powiększeniem) na
+  1440 px; kolejność elementów galerii w dokumencie równa ich położeniu na 1440 i 375 px. Mysz, klawiaturę, dotyk,
+  adres po miniaturze i pobranie pliku sprawdzają `ProductGallery.test.tsx` i `ProductGallery.server.test.tsx`.
 
 ## Kryteria akceptacji
 
