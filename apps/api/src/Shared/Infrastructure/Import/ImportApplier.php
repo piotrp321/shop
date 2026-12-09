@@ -43,6 +43,12 @@ interface ImportApplier
     public function descriptive(): array;
 
     /**
+     * @return list<array{string, string}> the columns that come only together: a file with one of a pair and without
+     *                                     the other is refused (I9)
+     */
+    public function pairs(): array;
+
+    /**
      * @return list<list<string>> the template (I14): the header and the example rows
      */
     public function template(): array;
@@ -76,7 +82,8 @@ interface ImportApplier
      * Applies one unit by the module's command: reads the current data, checks the unit again (the data may have
      * changed since the validation), sends no command when nothing changes (I10). Runs in the transaction of the unit.
      *
-     * @throws ImportUnitRejected when the unit is not valid or a rule of the domain refuses it
+     * @throws ImportUnitRejected  when the unit is not valid or a rule of the domain refuses it
+     * @throws ImportUnitPostponed when the module cannot apply it for now; the batch comes back later from this unit
      */
     public function apply(ImportUnit $unit, ImportAuthor $author): ImportOutcome;
 }

@@ -82,7 +82,7 @@ describe("ImportForm", () => {
     await choose("sku;cena\nA;1");
     await send();
 
-    expect(calls("/api/v1/admin/imports")[0]![1]).toEqual({ body: { type: "prices", fileName: "ceny.csv", size: 12 }, signal: expect.any(AbortSignal) });
+    expect(calls("/api/v1/admin/imports")[0]![1]).toEqual({ body: { type: "products", fileName: "ceny.csv", size: 12 }, signal: expect.any(AbortSignal) });
     const sums = calls("/api/v1/admin/imports/{id}/parts").map((call) => (call[1] as { body: { parts: unknown[] } }).body.parts[0]);
     const content = new TextEncoder().encode("sku;cena\nA;1");
     expect(sums).toEqual(await Promise.all([1, 2, 3].map(async (number) => ({ number, sha256: await sha256Base64(content.slice((number - 1) * 4, number * 4).buffer) }))));
@@ -222,7 +222,7 @@ describe("ImportForm", () => {
 
     await page().get("[data-testid=import-template]").trigger("click");
     await flushPromises();
-    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/imports/templates/{type}", { params: { path: { type: "prices" } }, parseAs: "blob" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/imports/templates/{type}", { params: { path: { type: "products" } }, parseAs: "blob" });
     expect(saved).toEqual(["ceny-szablon.csv"]);
   });
 });

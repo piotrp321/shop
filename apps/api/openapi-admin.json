@@ -11143,7 +11143,7 @@
                 ],
                 "properties": {
                     "type": {
-                        "description": "What the file changes: `prices`.",
+                        "description": "What the file changes: `products` or `prices`.",
                         "type": "string",
                         "example": "prices"
                     },

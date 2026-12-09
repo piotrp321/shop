@@ -28,6 +28,7 @@ const ALLOWED = {
   exportWarehouses: ["admin", "marketing", "support", "warehouse"],
   viewAllExports: ["admin"],
   importPrices: ["admin"],
+  importProducts: ["admin", "marketing"],
   viewAllImports: ["admin"],
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
@@ -70,6 +71,8 @@ export const canExportWarehouses = (staff: StaffMe | null): boolean => allows(st
 export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");
 /** „Nowy import” of prices (docs/features/csv-transfer/spec.md, U2): only the administrator changes prices. */
 export const canImportPrices = (staff: StaffMe | null): boolean => allows(staff, "importPrices");
+/** „Nowy import” of products: the roles that change products. */
+export const canImportProducts = (staff: StaffMe | null): boolean => allows(staff, "importProducts");
 /** The filter „Autor” of „Importy”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllImports = (staff: StaffMe | null): boolean => allows(staff, "viewAllImports");
 /** The menu item, the route and the link „Karta klienta”. */

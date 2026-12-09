@@ -66,6 +66,11 @@ final class NumbersImportApplier implements ImportApplier
         return [];
     }
 
+    public function pairs(): array
+    {
+        return [];
+    }
+
     public function template(): array
     {
         return [['n'], ['1']];

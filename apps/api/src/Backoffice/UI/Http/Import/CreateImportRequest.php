@@ -18,7 +18,7 @@ final readonly class CreateImportRequest
     public const int MAX_FILE_NAME = 255;
 
     public function __construct(
-        #[OA\Property(type: 'string', description: 'What the file changes: `prices`.', example: 'prices')]
+        #[OA\Property(type: 'string', description: 'What the file changes: `products` or `prices`.', example: 'prices')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Rodzaj importu jest wymagany.'),
             new Assert\Type('string', message: 'Rodzaj importu musi być tekstem.'),

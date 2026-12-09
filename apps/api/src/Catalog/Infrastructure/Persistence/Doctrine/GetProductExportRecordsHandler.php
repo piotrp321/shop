@@ -42,7 +42,7 @@ final readonly class GetProductExportRecordsHandler
 
         $products = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes
+            'SELECT id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, version
              FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))',
             ['ids' => $idList],
         ) as $row) {
@@ -100,6 +100,7 @@ final readonly class GetProductExportRecordsHandler
                 array_map(static fn (array $parameter): ProductParameterView => new ProductParameterView($parameter['name'], $parameter['value']), ProductJsonColumns::parameters($product['parameters'])),
                 ProductJsonColumns::strings($product['variant_axes']),
                 $variants[$id] ?? [],
+                \is_int($product['version']) ? $product['version'] : (int) self::string($product['version']),
             );
         }
 

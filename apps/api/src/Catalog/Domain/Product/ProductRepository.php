@@ -40,4 +40,9 @@ interface ProductRepository
      * @return list<Sku> the taken ones, in the order given
      */
     public function skusOfOtherProducts(ProductId $product, array $skus): array;
+
+    /**
+     * Whether another product has the slug: the rule the unique index enforces at save, for a check that saves nothing.
+     */
+    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool;
 }

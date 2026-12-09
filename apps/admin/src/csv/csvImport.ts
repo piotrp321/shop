@@ -1,16 +1,17 @@
 import { getApiClient, putSignedPart } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import { canImportPrices } from "@/auth/permissions";
+import { canImportPrices, canImportProducts } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 
 export type ImportJob = components["schemas"]["ImportResponse"];
 
 /** The data a CSV file changes (docs/features/csv-transfer/spec.md, I1). */
-export type ImportType = "prices";
+export type ImportType = "products" | "prices";
 
 const TYPES: Record<ImportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
+  products: { label: "Produkty", allowed: canImportProducts },
   prices: { label: "Ceny", allowed: canImportPrices },
 };
 

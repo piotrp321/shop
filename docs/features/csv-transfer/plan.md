@@ -13,7 +13,7 @@ Po zakończeniu funkcji plan zostaje usunięty.
 | 5 | **Import: wspólny mechanizm i ceny.**<br>- Wysyłanie z przeglądarki do Garage (I1, S6), tabele, dwa przebiegi łańcucha z postępem per jednostka, hamowanie W3 i raport błędów.<br>- Zakładka „Importy”, szablony i zatwierdzanie.<br>- Import cen (I7).<br>- Limity importu (szacunek w „Pomiar”, bez pomiaru 5–6). | 3 | zrobione |
 | 6a | **Kod produktu** (K1–K4): `ProductCode`, API, formularz, lista, generator. Kolumnę `kod_produktu` dostaje eksport w formacie I5 (etap 3). | — | zrobione |
 | 6b | **`NOT NULL` kodu produktu:** `CHECK (code IS NOT NULL) NOT VALID` z osobnym `VALIDATE`, bez zapasowego kodu z id przy odczycie (`ProductCode::ofId` w repozytorium, liście i szczegółach), surowe `INSERT` testów z kodem. Dopiero po odtworzeniu danych demo generatorem (każdy produkt ma wtedy kod). | 6a wdrożony | do zrobienia |
-| 6 | **Import produktów:** komenda `ImportProduct` w Catalog (D6), I5, I6, I9, I10, test powrotu eksport → import, pomiar 6 dla produktów. | 5, 6a | do zrobienia |
+| 6 | **Import produktów:** komenda `ImportProduct` w Catalog (D6), I5, I6, I9, I10, test powrotu eksport → import (bez pomiaru 6: decyzja właściciela „bez dodatkowych benchmarków”). | 5, 6a | zrobione |
 | 7 | **Import stanów** (I8) z kolumną `magazyn`. | 5, #684 w `develop` | do zrobienia |
 | 8 | **Eksport magazynów** i scalenie dokumentacji: `product-csv/spec.md` usunięty, `admin-tools/spec.md` bez eksportu (zrobione w etapie 3), plan usunięty. | 4, #684 | zrobione (plan zostaje do etapów 6b i 7) |
 

@@ -84,6 +84,11 @@ final readonly class PriceImportApplier implements ImportApplier
         return ['produkt', 'wariant', 'id_wariantu'];
     }
 
+    public function pairs(): array
+    {
+        return [];
+    }
+
     public function template(): array
     {
         return [[self::SKU, self::GROSS], ['KOSZULKA-CZARNA-M', '129,99']];

@@ -35,13 +35,14 @@ final class ProductVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testEveryStaffRoleViewsAndExportsAndOnlyAdminAndMarketingManage(array $roles, int $view, int $manage): void
+    public function testEveryStaffRoleViewsAndExportsAndOnlyAdminAndMarketingManageAndImport(array $roles, int $view, int $manage): void
     {
         $user = new StaffUser(self::STAFF_ID, 'staff', $roles);
 
         self::assertSame($view, $this->vote($user, ProductVoter::VIEW_PRODUCTS));
         self::assertSame($view, $this->vote($user, ProductVoter::EXPORT_PRODUCTS));
         self::assertSame($manage, $this->vote($user, ProductVoter::MANAGE_PRODUCTS));
+        self::assertSame($manage, $this->vote($user, ProductVoter::IMPORT_PRODUCTS));
     }
 
     public function testACustomerIsDeniedBoth(): void

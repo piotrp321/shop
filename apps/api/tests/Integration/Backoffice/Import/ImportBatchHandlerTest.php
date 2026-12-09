@@ -15,6 +15,7 @@ use App\Backoffice\Infrastructure\Import\DbalImportJobs;
 use App\Backoffice\Infrastructure\Import\FailImportOnLastAttempt;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
 use App\Shared\Infrastructure\Import\ImportRowError;
+use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
 use App\Tests\Support\Import\NumbersImportApplier;
 use AsyncAws\S3\S3Client;
@@ -211,6 +212,29 @@ final class ImportBatchHandlerTest extends KernelTestCase
         self::assertCount(1, $sent);
         self::assertEquals($batch, $sent[0]->getMessage());
         self::assertSame(ImportBatchHandler::WAIT_MILLISECONDS, $sent[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    public function testAPostponedUnitKeepsTheUnitsBeforeItAndTheSameBatchComesBackLaterFromIt(): void
+    {
+        $id = $this->uploaded("n\n1\n2\n");
+        $this->approveValidated($id);
+        NumbersImportApplier::$failOnce['2'] = new ImportUnitPostponed();
+        $batch = $this->next();
+
+        $this->handler()($batch);
+
+        self::assertSame([['1']], NumbersImportApplier::$applied);
+        self::assertSame([1, 0], [$this->row($id)['applied_rows'], $this->row($id)['failed_rows']]);
+        self::assertNull($this->row($id)['claimed_until']);
+        $sent = $this->jobsTransport()->getSent();
+        self::assertCount(1, $sent);
+        self::assertEquals($batch, $sent[0]->getMessage());
+        self::assertSame(ImportBatchHandler::WAIT_MILLISECONDS, $sent[0]->last(DelayStamp::class)?->getDelay());
+
+        $this->drain();
+
+        self::assertSame([['1'], ['2']], NumbersImportApplier::$applied);
+        self::assertSame('completed', $this->row($id)['status']);
     }
 
     public function testACancelledValidationStopsAtItsNextBatchAndEmptiesTheWorkTables(): void
