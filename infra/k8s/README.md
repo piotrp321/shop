@@ -359,9 +359,9 @@ Wszystko **użytkownik**.
   wyszukiwarce to ruch ponad przepustowość; `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
-  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Cache ISR obu Deploymentów jest w `redis-cache` (bez
-  wolumenu, restart to pusty cache). Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
-  unavailable`).
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. HTML stron katalogu cache'uje wyłącznie Varnish
+  (`docs/features/frontend-cache/spec.md`); restart Varnisha to pusty cache, a Job `purge-caches` czyści strony po każdym
+  wdrożeniu. Gdy `store` nie odpowiada, Varnish serwuje zapisaną stronę do godziny (`X-Cache: STALE`), a bez niej stronę 503.
 
 ### TOTP panelu i przełączanie Cloudflare Access
 

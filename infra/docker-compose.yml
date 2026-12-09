@@ -63,25 +63,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # The incremental cache of the store (pages, 404 pages and the fetch cache), shared by its servers (apps/store/cache-handler.mjs;
-  # docs/features/product-page/spec.md, "Cache ISR"). A cache only: allkeys-lru evicts the least recently used entries when
-  # it is full, and nothing is written to disk. Never the Redis above: its keys must not be evicted. The same arguments as
-  # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
-  # No command before AUTH, with a password of its own (REDIS_CACHE_PASSWORD of .env.local), started like the Redis above.
-  redis-cache:
-    image: redis:8.10.3
-    command: ["sh", "-c", ": \"$${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_CACHE_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru --save \"\" --appendonly no"]
-    env_file:
-      - path: ./.env.local
-        required: true
-    healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -qx PONG"]
-      interval: 5s
-      start_interval: 1s
-      start_period: 30s
-      timeout: 3s
-      retries: 20
-
   elasticsearch:
     # The official image plus the Polish analysis plugin (infra/elasticsearch/Dockerfile).
     build:
@@ -340,10 +321,9 @@ services:
       # keeps a sending well within the 5 minute lease of its claim.
       MAILER_DSN: smtp://mailpit:1025?timeout=10
       MAILER_FROM: Worf <zamowienia@worf.localhost>
-      # The caches of the store invalidated after a price or stock change (StorefrontCache): PURGE to Varnish with
-      # VARNISH_PURGE_SECRET, then POST /api/revalidate to the store server with STORE_REVALIDATE_SECRET (.env.local).
-      VARNISH_URL: http://varnish
-      STORE_INTERNAL_URL: http://store:3000
+      # The purges of the cache of the store pages and the catalog reads (StorefrontCache): PURGE with
+      # VARNISH_PURGE_SECRET (.env.local) to the PURGE listener of Varnish.
+      VARNISH_URL: http://varnish:8090
       # The payment simulator (two fake providers inside the API, called in the process, see docs/features/payment/spec.md),
       # addresses only; the webhook secrets are PAYMENT_DEMO_* in .env.local. The browser opens its payment page at
       # PAYMENT_SIMULATOR_PUBLIC_URL, and the worker delivers its webhooks to PAYMENT_WEBHOOK_BASE_URL.
@@ -371,23 +351,27 @@ services:
   varnish:
     image: varnish:9.1.0
     depends_on:
-      # The backend hosts `api` and `garage` are resolved when the VCL is loaded, so Varnish restarts when either is
-      # recreated.
+      # The backend hosts `api`, `garage` and `store` are resolved when the VCL is loaded, so Varnish restarts when any
+      # of them is recreated.
       api:
         condition: service_started
         restart: true
       garage:
         condition: service_started
         restart: true
+      store:
+        condition: service_started
+        restart: true
     env_file:
       - path: ./.env.local
         required: true
     # Extra flags of the image's standard varnishd command: default TTL 0, so a response without Cache-Control
-    # is not cached.
-    command: ["-t", "0"]
+    # is not cached, and the listener of the purges (default.vcl takes PURGE only there). Not published to the host:
+    # the E2E tests and the checks reach the cached store at http://varnish over the compose network.
+    command: ["-t", "0", "-a", "purge=:8090,HTTP"]
     environment:
       # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
-      VARNISH_SIZE: 256M
+      VARNISH_SIZE: 512M
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
     healthcheck:
@@ -574,11 +558,7 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      # Only the order of the start: the store renders without the cache when it is down.
-      redis-cache:
-        condition: service_started
-    # STORE_CLIENT_SECRET (Keycloak client `store`), STORE_SESSION_SECRET (cookie signatures) and
-    # STORE_REVALIDATE_SECRET (POST /api/revalidate from the API worker) come from .env.local.
+    # STORE_CLIENT_SECRET (Keycloak client `store`) and STORE_SESSION_SECRET (cookie signatures) come from .env.local.
     env_file:
       - path: ./.env.local
         required: true
@@ -593,9 +573,6 @@ services:
       STORE_URL: http://localhost:${STORE_PORT:-3000}
       # Login sessions; the store's integration tests use database 1 of the same Redis.
       REDIS_URL: redis://redis:6379
-      # The shared incremental cache of the production server (cache-handler.mjs); `next dev` does not use it, the
-      # store's integration tests do.
-      REDIS_CACHE_URL: redis://redis-cache:6379
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"

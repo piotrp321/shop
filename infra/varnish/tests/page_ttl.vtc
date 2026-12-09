@@ -1,0 +1,56 @@
+varnishtest "Store pages: TTL and grace per kind; a failed render leaves nothing in the cache"
+
+server s1 -listen 127.0.0.1:3000 {
+	rxreq
+	txresp -hdr "Content-Type: text/html" -body "product"
+	rxreq
+	txresp -hdr "Content-Type: text/html" -body "listing"
+	rxreq
+	txresp -hdr "Content-Type: text/html" -body "home"
+	rxreq
+	txresp -hdr "Content-Type: text/html" -body "search"
+	rxreq
+	txresp -status 404 -hdr "Content-Type: text/html" -body "not found"
+	rxreq
+	txresp -status 500 -hdr "Content-Type: text/html" -body "error"
+} -start
+
+setenv VARNISH_PURGE_SECRET "s3cret"
+varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+
+# TTL record: VCL <ttl> <grace> <keep> <origin> <cacheable or uncacheable>.
+logexpect l1 -v v1 -g raw {
+	expect * * TTL "^VCL 86400 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 86400 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 30 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 30 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 0 0 0 [0-9]+ uncacheable"
+} -start
+
+client c1 {
+	txreq -url "/p/a"
+	rxresp
+	txreq -url "/c/a/b"
+	rxresp
+	txreq -url "/"
+	rxresp
+	txreq -url "/szukaj?q=a"
+	rxresp
+	txreq -url "/p/brak"
+	rxresp
+	expect resp.status == 404
+} -run
+
+# A failed render closes the connection of the store; Varnish opens a new one for the next fetch.
+client c2 {
+	# No copy and a failed render: the page of Varnish, not the error of the store.
+	txreq -url "/p/b"
+	rxresp
+	expect resp.status == 503
+	expect resp.http.Retry-After == "30"
+	expect resp.http.Content-Type == "text/html; charset=utf-8"
+	expect resp.body ~ "Sklep jest chwilowo niedostępny"
+} -run
+
+logexpect l1 -wait
+varnish v1 -expect backend_req == 6

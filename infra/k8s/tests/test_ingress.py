@@ -7,7 +7,7 @@ CLOUDFLARE_SAMPLE = {"173.245.48.0/20", "2400:cb00::/32"}
 
 
 # The ingresses that only add the limit of the body to a path of a host (L8): the ingress of the host is the other one.
-PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload", "store-sitemap", "store-sitemap-index"}
+PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload"}
 BUFFERING = "shop-buffering@kubernetescrd"
 BUFFERING_UPLOAD = "shop-buffering-upload@kubernetescrd"
 MIB = 1024 * 1024
@@ -65,7 +65,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(12, len(ingresses))
+        self.assertEqual(10, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -90,7 +90,7 @@ class IngressTest(unittest.TestCase):
             self.assertFalse(headers.get("stsIncludeSubdomains", False), case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(12, len(ingresses), case)
+            self.assertEqual(10, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -116,7 +116,7 @@ class IngressTest(unittest.TestCase):
             ingresses = {name(i): i for i in of_kind(case, "Ingress")}
             self.assertIn(BUFFERING, middlewares_of(ingresses["store-api"]), case)
             self.assertEqual([("/api/", "Prefix", "store", 3000)], paths_of(ingresses["store-api"]), case)
-            self.assertEqual([("/", "Prefix", "store", 3000)], paths_of(ingresses["store"]), case)
+            self.assertEqual([("/", "Prefix", "varnish", 80)], paths_of(ingresses["store"]), case)
             self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-api"]["spec"]["rules"][0]["host"], case)
 
     def test_the_cart_the_checkout_the_login_and_the_js_chunks_go_to_store_checkout(self):
@@ -134,17 +134,13 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout", "/api/site")], paths_of(api), case)
             self.assertIn(BUFFERING, middlewares_of(api), case)
 
-    def test_the_sitemap_goes_to_varnish_on_the_host_of_the_store_without_buffering(self):
-        """The index and the files of the sitemap are served by Varnish from Garage: not by the store and not through the buffering."""
+    def test_the_pages_of_the_store_go_through_varnish_without_buffering(self):
+        """The cache of the store pages (docs/features/frontend-cache/spec.md): every path of the host but the cart, the checkout, the login,
+        the chunks and the BFF goes to Varnish, which also serves the sitemap from Garage; the pages are streamed, never buffered."""
         for case in ("prod", "ci"):
-            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
-            host = ingresses["store"]["spec"]["rules"][0]["host"]
-            index, files = ingresses["store-sitemap-index"], ingresses["store-sitemap"]
-            self.assertEqual({host}, {index["spec"]["rules"][0]["host"], files["spec"]["rules"][0]["host"]}, case)
-            self.assertEqual([("/sitemap.xml", "Exact", "varnish", 80)], paths_of(index), case)
-            self.assertEqual([("/sitemaps/", "Prefix", "varnish", 80)], paths_of(files), case)
-            for ingress in (index, files):
-                self.assertNotIn(BUFFERING, middlewares_of(ingress), case)
+            store = {name(i): i for i in of_kind(case, "Ingress")}["store"]
+            self.assertEqual([("/", "Prefix", "varnish", 80)], paths_of(store), case)
+            self.assertNotIn(BUFFERING, middlewares_of(store), case)
 
     def test_the_host_files_is_the_s3_api_of_garage(self):
         """S1 of docs/features/csv-transfer/spec.md: the whole host goes to the S3 API (3900), never to the admin or web port."""

@@ -14,7 +14,7 @@ na lokalnym stosie z 10 mln produktów i pulą miliona stron:
 
 | | HTML stron katalogu | nawigacja klienta (RSC) | cache stron w sklepie |
 |---|---|---|---|
-| A (stan obecny) | ISR w Redisie cache | ISR w Redisie cache | wspólny Redis |
+| A | ISR w Redisie cache | ISR w Redisie cache | wspólny Redis |
 | B | Varnish | render przy każdym żądaniu | brak |
 | C | Varnish | ISR w Redisie cache | wspólny Redis |
 | D | Varnish | Cache Components | lokalny w każdej replice |
@@ -39,8 +39,6 @@ ich nie zmienia.
   z tagami xkey i jest unieważniany PURGE z API. Nawigacja klienta (RSC) renderuje się przy każdym żądaniu i czyta API
   przez Varnish. Sklep nie ma własnego cache stron: bez ISR w Redisie, bez `redis-cache`, bez własnego handlera cache
   i bez łatki Next.js. Varnish zostaje też przed API. Wymagania: `docs/features/frontend-cache/spec.md`.
-- **Wdrożenie B jest osobnym zadaniem.** Do niego sklep działa na wariancie A (ISR w Redisie cache, `cache-handler.mjs`).
-  Ten mechanizm się utrzymuje i poprawia, ale nie rozbudowuje.
 - **Nie wracamy bez wyraźnej zgody właściciela** do:
   - ISR w Redisie ani innego wspólnego cache stron w sklepie;
   - Cache Components (`use cache`, `cacheComponents`, `cacheHandlers`) jako cache stron albo danych katalogu;
@@ -52,7 +50,6 @@ ich nie zmienia.
   z uzasadnieniem i pomiarem; bez jego zgody nie powstaje ani kod, ani benchmark.
 - **Optymalizacje sklepu** robimy wyłącznie oficjalnymi mechanizmami Next i we własnym kodzie, bez flag
   eksperymentalnych i bez ingerencji w wewnętrzny format Next:
-  - pojemność Redisa cache dobrana do wpisów stron produktu (P1a z raportu profilu CPU; do wdrożenia B);
   - kompresja odpowiedzi poza Node (`compress: false`, kompresja na ingressie; P3);
   - Sentry bez instrumentacji tworzącej spany, gdy tracing jest wyłączony (P4);
   - jedno żądanie BFF na odsłonę zamiast dwóch (P5);
@@ -128,18 +125,14 @@ Wyniki są porównawcze: jeden host i dane lokalne.
 
 ## Konsekwencje
 
-- Wdrożenie B to osobne zadanie z planem w `docs/features/frontend-cache/`. Kod pomiarowy B i C jest na gałęzi
-  `perf/frontend-cache-c` (PR #1252) jako punkt wyjścia. Gałąź pomiarowa D i E (`perf/frontend-cache-d`) nie jest
-  do wdrożenia.
-- Przed wdrożeniem B właściciel rozstrzyga otwarte decyzje ze specyfikacji:
-  - stronę R3 przy awarii API;
-  - świeżość listingu kategorii (do ok. 60 s);
-  - stary slug i stare kategorie produktu;
-  - stary HTML do 24 h po wyczerpanych ponowieniach PURGE.
-- Wymagania W16 i S4 zmieniają się razem z wdrożeniem B, nie wcześniej.
+- Strony katalogu renderują się dynamicznie (`force-dynamic`); o tym, co trafia do cache, decyduje Varnish (TTL,
+  grace, klucze, tagi i unieważnianie w `docs/features/frontend-cache/spec.md`).
+- Poprawność HTML Varnish rozpoznaje po statusie 200, więc strona katalogu nie może zwrócić 200 z degradacją: każdy
+  błąd odczytu kończy render błędem, a przy awarii Varnish serwuje starą wersję albo 503.
+- Listing kategorii może być nieświeży do ok. 30 s (przy wyścigu ok. 60 s), stary HTML po wyczerpanych ponowieniach
+  PURGE do 24 h. Slug opublikowanego produktu się nie zmienia.
 - Koszt renderu RSC i SSR App Routera zostaje. Każda nawigacja klienta to render w sklepie, więc przy dużym udziale
   nawigacji sklep skaluje się replikami. Dalsze zyski przepustowości są poza frontendem (Elasticsearch, dostępność
   `store-checkout`).
-- Usunięcie kopii `segmentData` z wpisu ISR (P2 z raportu profilu CPU) odpada: to ingerencja w wewnętrzny format Next.
 - Etap badawczy cache HTML jest zamknięty: bez kolejnych benchmarków i researchu wariantów bez zgody właściciela.
 - Zmiana frameworka, routera albo warstwy cache HTML wymaga zmiany tej decyzji.

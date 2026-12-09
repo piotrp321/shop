@@ -1,7 +1,8 @@
-{{- /* The cache of the catalog reads of the API (infra/varnish/default.vcl). */ -}}
+{{- /* The cache of the store pages, of the catalog reads of the API and of the sitemap (infra/varnish/default.vcl). */ -}}
 {{- define "shop.varnish.container" -}}
-# Extra flags of the image's standard varnishd command: default TTL 0, so a response without Cache-Control is not cached.
-args: ["-t", "0"]
+# Extra flags of the image's standard varnishd command: default TTL 0, so a response without Cache-Control is not cached, and the
+# listener of the purges (default.vcl takes PURGE only there).
+args: ["-t", "0", "-a", "purge=:8090,HTTP"]
 env:
   # The malloc storage of the cache; the image reads it (the default is 100M).
   - name: VARNISH_SIZE
@@ -10,6 +11,8 @@ env:
 ports:
   - name: http
     containerPort: 80
+  - name: purge
+    containerPort: 8090
 volumeMounts:
   - name: vcl
     mountPath: /etc/varnish/default.vcl
@@ -68,10 +71,42 @@ Only in the cluster, like the rest of the monitoring; compose has no Alloy.
 - name: workdir
   emptyDir: {}
 {{- end }}
-{{ include "shop.service" (dict "root" . "name" "varnish" "ports" (list (dict "name" "http" "port" 80))) }}
+{{ include "shop.service" (dict "root" . "name" "varnish" "ports" (list (dict "name" "http" "port" 80) (dict "name" "purge" "port" 8090))) }}
 ---
 {{ include "shop.deployment" (dict "root" . "name" "varnish" "wave" "1" "image" .Values.images.varnish
   "podAnnotations" (dict "checksum/vcl" (.Files.Get "files/default.vcl" | sha256sum))
   "initContainers" (include "shop.varnish.metrics" .)
   "container" (include "shop.varnish.container" .)
   "volumes" (include "shop.varnish.volumes" .)) }}
+---
+{{- /*
+The PURGE listener takes connections only from the pods of the image of the api (the purges of the worker, the jobs and the
+commands, docs/features/frontend-cache/spec.md, F12); the store traffic of Traefik and the catalog reads of the store use port 80,
+and Alloy reads the counters on 9464.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: varnish-purge
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "varnish") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "shop.selector" (dict "root" . "name" "varnish") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 9464
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: {{ toJson (include "shop.apiPods" . | fromJsonArray) }}
+      ports:
+        - protocol: TCP
+          port: 8090

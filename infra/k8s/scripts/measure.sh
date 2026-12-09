@@ -5,7 +5,7 @@
 # Only after the consent of the user in the conversation that names the operation and the host.
 #
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
-# through the Services varnish (the API) and store, so the shop can stay closed: the rule shop-closed lets the pods of the namespace
+# through the Service varnish (the pages and the API, as the ingress does), so the shop can stay closed: the rule shop-closed lets the pods of the namespace
 # in, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
 # times are those of the server. The stages but shop and w13 write nothing to the shop (GET only; the data of the demo is not touched); w13 writes only the record of the verification (demo_data_verification); no
 # stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
@@ -206,7 +206,7 @@ fi
 echo "measure: in the namespace $namespace of the cluster of $KUBECONFIG:"
 if has single || has open || has burst; then
   cat <<EOF
-  - a Job $job runs load/baseline.py (GET only) against http://varnish and http://store:3000 inside the cluster;
+  - a Job $job runs load/baseline.py (GET only) against http://varnish (the pages and the API) inside the cluster;
   - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings), $step s each, burst of $burst x 3;
 EOF
 else
@@ -284,7 +284,7 @@ script="$MEASURE_OUT/measure-job.sh"
   echo 'set -u'
   echo '. /m/lib.sh'
   echo 'apk add --no-cache curl > /dev/null'
-  echo 'B="python3 /m/baseline.py"; API=http://varnish; STORE=http://store:3000'
+  echo 'B="python3 /m/baseline.py"; API=http://varnish; STORE=http://varnish'
   echo "mkdir -p /w; cd /w"
   # The output goes to the log (Loki) and whole to /w/measure.log, which the pod keeps until wait_job copied it.
   echo "stages() {"
@@ -468,9 +468,9 @@ if has k6; then
       echo "rm -f /out/ramp.json /out/steady-rate"
       # No pipe: the exit code of k6 is kept (a pipe into tail would hide it); the end of the output is printed afterwards. The pool
       # of the pages is read once, by the first run (its failure is the failure of that run).
-      echo "{ [ -s /out/pool.json ] || STORE_URL=http://store:3000 API_URL=http://varnish LOAD_SEED=$load_seed k6 run --quiet pool.js > /tmp/k6.out 2>&1; } &&"
+      echo "{ [ -s /out/pool.json ] || STORE_URL=http://varnish API_URL=http://varnish LOAD_SEED=$load_seed k6 run --quiet pool.js > /tmp/k6.out 2>&1; } &&"
       echo "MIX='$mix' RAMP_START_RATE=$k6_start RAMP_RATE_STEP=$k6_rate_step RAMP_STEPS=$k6_steps RAMP_STEP_SECONDS=$k6_step_seconds RAMP_VUS=50 RAMP_MAX_VUS=$k6_max_vus \\"
-      echo "  STORE_URL=http://store:3000 API_URL=http://varnish LOAD_SEED=$load_seed POOL_FILE=/out/pool.json k6 run --quiet saturate.js > /tmp/k6.out 2>&1"
+      echo "  STORE_URL=http://varnish API_URL=http://varnish LOAD_SEED=$load_seed POOL_FILE=/out/pool.json k6 run --quiet saturate.js > /tmp/k6.out 2>&1"
       echo "rc=\$?; tail -n 60 /tmp/k6.out; k6_outcome $name \$rc /out/ramp.json"
       echo "echo '##JSONL k6-$name'; cat /out/ramp.json 2>/dev/null; echo; echo '##END k6-$name'"
     done
