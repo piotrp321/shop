@@ -324,6 +324,12 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(verdicts['model i wartość'], 'info')
         self.assertEqual(verdicts['czas'], 'info')
 
+    def test_a_model_without_tokens_needs_no_value(self):
+        summary = self.summary()
+        summary['tokens']['<synthetic>'] = {'main': {'input': 0, 'output': 0, 'cache_read': 0, 'cache_write': 0}}
+        verdicts = {name: verdict for name, verdict, _ in telemetry.check_session(self.grafana(100), self.ID, summary, 'e')}
+        self.assertEqual(verdicts['model i wartość'], 'info')
+
     def test_tokens_that_differ_from_the_transcript_fail(self):
         self.assertEqual(self.verdicts(self.grafana(60))['tokeny: main'], 'fail')
         self.assertEqual(self.verdicts(self.grafana(0))['tokeny: main'], 'fail')
