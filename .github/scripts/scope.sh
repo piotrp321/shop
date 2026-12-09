@@ -17,17 +17,27 @@
 # until the chart has the same tag and digest); deploy.yml runs that check before every deployment anyway.
 # Any error prints `yes` with a ::warning::.
 #
-# Usage: scope.sh [--k8s] <base-sha> <head-sha>
+# With --quick it answers instead which parts of the quick level (pull request into develop) have work, as the words
+# `api store admin varnish e2e scripts` in that order, empty when nothing runs. The app words follow the directory of
+# the change (apps/api, apps/store, apps/admin; infra/varnish: the VCL tests; e2e: the type-check of the e2e package),
+# `scripts` (the script tests and the check of the base images) goes with every non-empty answer. Documentation and
+# infra/k8s add nothing; .claude/** and tools/** add only `scripts`; every other path (Makefile, Dockerfiles, compose,
+# workflows, load, ...) adds all words. Any error prints all words with a ::warning::.
+#
+# Usage: scope.sh [--k8s | --quick] <base-sha> <head-sha>
 set -u
 
 mode=scope
-if [ "${1:-}" = --k8s ]; then
-    mode=k8s
-    shift
-fi
+case "${1:-}" in
+    --k8s) mode=k8s; shift ;;
+    --quick) mode=quick; shift ;;
+esac
 
 fail() {
-    if [ "$mode" = k8s ]; then
+    if [ "$mode" = quick ]; then
+        echo "::warning::scope: $1, running the whole quick level" >&2
+        echo "api store admin varnish e2e scripts"
+    elif [ "$mode" = k8s ]; then
         echo "::warning::scope: $1, running make -C infra/k8s check" >&2
         echo yes
     else
@@ -58,6 +68,27 @@ if [ "$mode" = k8s ]; then
     else
         echo yes
     fi
+    exit 0
+fi
+
+if [ "$mode" = quick ]; then
+    echo "$files" | {
+        api=; store=; admin=; varnish=; e2e=; scripts=
+        while IFS= read -r file; do
+            case "$file" in
+                .github/ISSUE_TEMPLATE/* | docs/* | *.md | infra/k8s/*) ;;
+                .claude/* | tools/*) scripts=scripts ;;
+                apps/api/*) api=api ;;
+                apps/store/*) store=store ;;
+                apps/admin/*) admin=admin ;;
+                infra/varnish/*) varnish=varnish ;;
+                e2e/*) e2e=e2e ;;
+                *) api=api store=store admin=admin varnish=varnish e2e=e2e scripts=scripts ;;
+            esac
+        done
+        [ -z "$api$store$admin$varnish$e2e$scripts" ] || scripts=scripts
+        echo $api $store $admin $varnish $e2e $scripts
+    }
     exit 0
 fi
 

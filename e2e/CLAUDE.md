@@ -41,7 +41,7 @@ Skrypty Playwrighta poza repo (skill `qa`, agent `verifier`).
 ## CI
 
 - E2E biegnie tylko w pełnym CI: w PR kandydata `promote/*` i hotfixu do `main` albo ręcznie
-  (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick` (typy pakietu `e2e`: `make e2e-check`).
+  (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick` (typy pakietu `e2e`: `make e2e-check`, gdy zmiana dotyka `e2e/**`).
 - Cztery joby `e2e shard 1`…`4` (macierz `e2e-shard` w `ci.yml`), każdy ze świeżo zasianym stosem; testy dzielą stan
   stosu i biegną po kolei (`workers: 1`). Część to całe pliki spec: test nie zależy od stanu z innego pliku.
 - Podział ustawiają wagi `E2E_SHARD_WEIGHTS` (udziały testów na część; dodane testy biegną raz bez zmiany wag).

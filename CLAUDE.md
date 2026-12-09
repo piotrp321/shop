@@ -137,20 +137,16 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   nie ma CI). Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo
   hotfix; po zmianie `main` sesja synchronizuje go do `develop` (`docs/features/ci/spec.md`).
 - Pełne CI tylko dla gotowego epiku przed mergem do `develop` i przed wydaniem na `main`.
-- **CI.** Trzy poziomy (`docs/features/ci/spec.md`): lokalnie (gałęzie robocze i `epic/*` nie mają CI);
-  `quick` dla PR gotowego do `develop` (analiza statyczna, lint, audyty, testy jednostkowe, kontrakt, kontrola typów
-  E2E, do 5 min; szkic PR go nie uruchamia, `gh pr ready` tak); `checks` i `e2e` dla kandydata `promote/*` i hotfixu
-  do `main` (pełne testy, części E2E: `e2e/CLAUDE.md`). Pełne CI na dowolnej gałęzi uruchamia ręcznie
-  `gh workflow run ci.yml --ref <gałąź>`. Zakres liczy `.github/scripts/scope.sh` (PR względem bazy, push na `main`
-  według dodanych commitów, błąd skryptu: pełne CI; PR z `promote/*` zawsze pełny): zmiana tylko dokumentacji, narzędzi
-  repo albo `infra/k8s` uruchamia część CI, a `make -C infra/k8s check` biegnie w CI tylko przy zmianie w
-  `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
-  w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy generatora danych demo (`demo-data.yml`) biegną tylko
-  na żądanie (wdrożenie ich nie uruchamia), a standardowe CI ma ich smoke. Push na `main`, którego
-  drzewo ma potwierdzenie pełnego CI (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie
-  wymaga tego potwierdzenia dla wdrażanej rewizji; rewizję bez niego odblokowuje tylko pełny przebieg
-  `gh workflow run ci.yml --ref main`. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie
-  `flaky` i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
+- **CI.** Szczegóły: `docs/features/ci/spec.md`. Gałęzie robocze i `epic/*` nie mają CI. PR gotowy do `develop` ma
+  tylko `quick` (`quick.yml`: jedno zadanie, tylko aplikacje, które zmiana dotyka, wg `.github/scripts/scope.sh --quick`;
+  szkic PR go nie uruchamia, `gh pr ready` tak). Pełne CI (`ci.yml`: testy integracyjne i funkcjonalne API, E2E,
+  `make -C infra/k8s check` wg zakresu) biegnie w trzech miejscach: ręcznie na gotowym epiku przed merge'em do `develop`
+  (`gh workflow run ci.yml --ref epic/<nazwa>`, wynik w opisie PR epiku), na PR kandydata `promote/*` i hotfixu do
+  `main` oraz po `workflow_dispatch` na `main`. Push na `main`, którego drzewo ma potwierdzenie pełnego CI
+  (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie wymaga tego potwierdzenia; rewizję
+  bez niego odblokowuje tylko `gh workflow run ci.yml --ref main`. Pełne testy generatora danych demo (`demo-data.yml`)
+  biegną tylko na żądanie. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie `flaky`
+  i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
   `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia commitem u przyczyny: nigdy przez osłabienie albo
   pominięcie testu, wyłączenie zabezpieczenia ani ukrycie błędu. Auto-fix aplikacji, `/ship` i `/steward` nie są
   używane, bo dostarczają sesji komentarze z PR z pominięciem bramki pochodzenia.
