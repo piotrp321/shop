@@ -83,10 +83,15 @@ describe("ImportForm", () => {
     await send();
 
     expect(calls("/api/v1/admin/imports")[0]![1]).toEqual({ body: { type: "products", fileName: "ceny.csv", size: 12 }, signal: expect.any(AbortSignal) });
-    const sums = calls("/api/v1/admin/imports/{id}/parts").map((call) => (call[1] as { body: { parts: unknown[] } }).body.parts[0]);
+    // The parts go in parallel, so the requests for their addresses come in any order.
+    const byNumber = (a: { number: number }, b: { number: number }) => a.number - b.number;
+    const sums = calls("/api/v1/admin/imports/{id}/parts")
+      .map((call) => (call[1] as { body: { parts: { number: number; sha256: string }[] } }).body.parts[0]!)
+      .sort(byNumber);
     const content = new TextEncoder().encode("sku;cena\nA;1");
     expect(sums).toEqual(await Promise.all([1, 2, 3].map(async (number) => ({ number, sha256: await sha256Base64(content.slice((number - 1) * 4, number * 4).buffer) }))));
-    expect(mocks.put.mock.calls.map((call) => [call[0], call[2]])).toEqual(sums.map((part) => [`https://files.example/part-${(part as { number: number }).number}`, (part as { sha256: string }).sha256]));
+    expect(mocks.put.mock.calls.map((call) => [call[0], call[2]])).toEqual(expect.arrayContaining(sums.map((part) => [`https://files.example/part-${part.number}`, part.sha256])));
+    expect(mocks.put).toHaveBeenCalledTimes(3);
     expect(calls("/api/v1/admin/imports/{id}/complete")[0]![1]).toMatchObject({ params: { path: { id: "i-1" } }, body: { parts: [{ number: 1, etag: '"1"' }, { number: 2, etag: '"2"' }, { number: 3, etag: '"3"' }] } });
     expect(wrapper.emitted("started")).toEqual([[{ ...JOB, status: "validating" }]]);
     expect(wrapper.emitted("update:open")).toEqual([[false]]);
