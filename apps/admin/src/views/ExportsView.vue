@@ -307,7 +307,7 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
         <template #cell-filters="{ row }">
           <span
             data-testid="export-filters"
-            class="break-words"
+            class="whitespace-normal wrap-anywhere"
           >{{ filtersOf(row) }}</span>
         </template>
         <template #cell-status="{ row }">
@@ -321,7 +321,7 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
             <span
               v-if="row.status === 'failed' && row.error"
               data-testid="export-error"
-              class="text-xs break-words text-status-danger"
+              class="text-xs whitespace-normal wrap-anywhere text-status-danger"
             >{{ row.error }}</span>
           </div>
         </template>

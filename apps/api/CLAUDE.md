@@ -47,7 +47,9 @@ $e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. 
 - Brak wspólnych value objectów między contextami. Wyjątek: reguła tekstów wpisywanych przez ludzi jest wyłącznie
   w `App\Shared\Domain\Text` (value objecty i klasy żądań wołają `Text`, limity i komunikaty zostają własne; pola
   z listy „Pola tekstowe poza regułą” w `docs/features/api-input-contract/spec.md` mają własne reguły). Kursor koduje
-  i czyta wyłącznie `App\Shared\Domain\CursorText`.
+  i czyta wyłącznie `App\Shared\Domain\CursorText`. Kody sprzedawcy (SKU, kod produktu) normalizuje
+  i sprawdza wyłącznie `App\Shared\Domain\CodeText`, także przy kluczach importu CSV innego modułu
+  (`docs/features/csv-transfer/spec.md`, I6, I12).
 
 ### Pułapki Doctrine (powód wyjątków niżej)
 
@@ -70,7 +72,8 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   (gościa, potem klienta).
 - Pricing: `RedeemDiscountCode` (tylko zagnieżdżona w `PlaceOrder`) zapisuje rekordem, bo odrzucenie ma wycofać całą
   transakcję; kod z limitem pod `FOR NO KEY UPDATE`.
-- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu), eksport CSV, Ordering (sprzedaż
+- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu), eksport i import CSV (lease
+  `claim_token`, przesunięcie importu w transakcji skutku jednostki, `ON CONFLICT` kluczy i błędów; spec E7, I11, I12), Ordering (sprzedaż
   godzinowa, klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`),
   `payment_webhook_event`, znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń).

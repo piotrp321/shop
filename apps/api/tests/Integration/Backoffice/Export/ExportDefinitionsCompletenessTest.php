@@ -35,6 +35,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
         '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',
+        '/api/v1/admin/imports' => 'the jobs of the imports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
         '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',

@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Persistence\Timeout\TimeoutMiddleware;
 use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
@@ -16,7 +17,10 @@ use Symfony\Component\DependencyInjection\Reference;
  * The warning of a replaced persistent connection (docs/features/api-runtime/spec.md, R2) is logged by a request that
  * then succeeds, so in the `prod` container it goes to the `database` channel, which is written from the level warning
  * outside the `fingers_crossed` buffer: the buffer is dropped when the request ends without an error.
+ *
+ * Each test runs in its own process: the compiled container of an environment would stay in the memory of the suite.
  */
+#[RunTestsInSeparateProcesses]
 final class MonologDatabaseChannelConfigurationTest extends TestCase
 {
     /** @var array<string, Definition> */

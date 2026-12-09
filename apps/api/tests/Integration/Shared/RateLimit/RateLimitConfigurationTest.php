@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Http\RateLimitRedis;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Sentry\Monolog\LogToSentryIssueHandler;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
@@ -22,7 +23,10 @@ use Symfony\Component\DependencyInjection\Reference;
  * limiters (docs/features/api-runtime/spec.md, D6) with timeouts of 50 ms, high limits for the compose stack and the E2E tests (every request of the
  * store comes from one address there), and in `prod` the warnings of the `cache` channel (a failing pool) on stderr
  * as JSON, outside the `fingers_crossed` buffer that keeps only the logs of failed requests.
+ *
+ * Each test runs in its own process: the compiled container of an environment would stay in the memory of the suite.
  */
+#[RunTestsInSeparateProcesses]
 final class RateLimitConfigurationTest extends TestCase
 {
     /**

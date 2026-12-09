@@ -56,3 +56,21 @@ describe("exports route guard", () => {
     expect(router.currentRoute.value.name).toBe("exports");
   });
 });
+
+describe("imports route guard", () => {
+  beforeEach(() => {
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValue({ data: { items: [], nextCursor: null }, response: { status: 200 } });
+  });
+
+  it("lets the administrator open /imports and sends a role that may import nothing to the dashboard", async () => {
+    const admin = setup(["admin"]);
+    await admin.router.push("/imports");
+    expect(admin.router.currentRoute.value.name).toBe("imports");
+
+    const warehouse = setup(["warehouse"]);
+    await warehouse.router.push("/imports");
+    expect(warehouse.router.currentRoute.value.name).toBe("dashboard");
+    expect(warehouse.history.state.denied).toBe(true);
+  });
+});

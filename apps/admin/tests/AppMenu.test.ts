@@ -42,6 +42,7 @@ function createTestRouter() {
       { path: "/system", name: "system", component: empty },
       { path: "/settings", name: "shop-settings", component: empty },
       { path: "/exports", name: "exports", component: empty },
+      { path: "/imports", name: "imports", component: empty },
       {
         path: "/staff",
         children: [
@@ -133,13 +134,14 @@ const ADMIN_LINKS = [
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
   ["Eksporty", "/exports"],
+  ["Importy", "/imports"],
   ["Stan systemu", "/system"],
   ["Ustawienia sklepu", "/settings"],
   ["Pracownicy", "/staff"],
   ["Ustawienia logowania", "/settings/login"],
 ];
-// What only the administrators see: the system status, the delivery methods, the settings of the shop, the staff and the login settings.
-const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania"];
+// What only the administrators see: the system status, the delivery methods, the settings of the shop, the staff, the login settings and the imports (only of prices so far).
+const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
 // What only admin and marketing see: the promotions and the discount codes.
 const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
@@ -340,6 +342,7 @@ describe("AppMenu: the current item", () => {
     ["/staff", "Pracownicy"],
     ["/staff/6f1d0b8e", "Pracownicy"],
     ["/settings/login", "Ustawienia logowania"],
+    ["/imports", "Importy"],
   ])("marks only %s as current: %s", async (path, label) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
 
