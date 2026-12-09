@@ -127,7 +127,8 @@ framework:
             # (ReindexCategoryBatch: each batch is a short transaction that locks its run and sends the next batch in that
             # transaction on the same connection; a batch takes seconds) and the CSV exports (ExportBatch: a batch holds a
             # lease of its job instead of a lock, renewed after every page, below redeliver_timeout;
-            # docs/features/csv-transfer/spec.md, E7). A row taken by a worker that died before the ack is retaken after
+            # docs/features/csv-transfer/spec.md, E7) and imports (ImportBatch: the same lease, and a transaction with
+            # the lock of the job for every unit it applies; I11). A row taken by a worker that died before the ack is retaken after
             # redeliver_timeout. Retried like `scheduled` (1, 3, 9,
             # 27, 81 s), then `failed` with the error in the log (the run stays unfinished; catalog:reindex repairs the
             # index).
@@ -198,5 +199,6 @@ framework:
             App\Pricing\Application\Command\RefreshPromotionProducts: promotions
             App\Catalog\Application\Command\ReindexCategoryBatch: jobs
             App\Backoffice\Application\Export\ExportBatch: jobs
+            App\Backoffice\Application\Import\ImportBatch: jobs
             App\Shared\Infrastructure\Indexing\IndexDocuments: indexing
             App\Catalog\Application\Command\FinalizeSearchRebuild: indexing_finalize

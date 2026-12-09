@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Shared;
 
 use App\Shared\Domain\Exception\TryAgainLater;
 use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -14,7 +15,10 @@ use PHPUnit\Framework\TestCase;
  * config/ (docs/features/overload-protection/spec.md, R2 and R5). At the default level (critical, with its trace) every
  * refused request would set off the `fingers_crossed` buffer and write up to 50 lines while the pod sheds load; its cause
  * is the event `search_unavailable` of its own channel.
+ *
+ * Each test runs in its own process: the compiled container of an environment would stay in the memory of the suite.
  */
+#[RunTestsInSeparateProcesses]
 final class TryAgainLaterLogLevelConfigurationTest extends TestCase
 {
     public function testTheFrameworkLogsATryAgainLaterAtInfoWithoutChangingItsStatus(): void

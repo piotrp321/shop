@@ -25,7 +25,12 @@ const ALLOWED = {
   exportPromotions: ["admin", "marketing"],
   exportDiscountCodes: ["admin", "marketing"],
   exportDeliveryMethods: ["admin"],
+  exportWarehouses: ["admin", "marketing", "support", "warehouse"],
   viewAllExports: ["admin"],
+  importPrices: ["admin"],
+  importProducts: ["admin", "marketing"],
+  importStock: ["admin", "warehouse"],
+  viewAllImports: ["admin"],
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
@@ -62,8 +67,17 @@ export const canExportPaymentRefunds = (staff: StaffMe | null): boolean => allow
 export const canExportPromotions = (staff: StaffMe | null): boolean => allows(staff, "exportPromotions");
 export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "exportDiscountCodes");
 export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");
+export const canExportWarehouses = (staff: StaffMe | null): boolean => allows(staff, "exportWarehouses");
 /** The filter „Autor” of „Eksporty”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");
+/** „Nowy import” of prices (docs/features/csv-transfer/spec.md, U2): only the administrator changes prices. */
+export const canImportPrices = (staff: StaffMe | null): boolean => allows(staff, "importPrices");
+/** „Nowy import” of products: the roles that change products. */
+export const canImportProducts = (staff: StaffMe | null): boolean => allows(staff, "importProducts");
+/** „Nowy import” of stock (U2): the roles that correct it. */
+export const canImportStock = (staff: StaffMe | null): boolean => allows(staff, "importStock");
+/** The filter „Autor” of „Importy”: the administrator sees the jobs of everyone, the others only their own. */
+export const canViewAllImports = (staff: StaffMe | null): boolean => allows(staff, "viewAllImports");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
 /** The invoices: their list, cards and actions, and the section „Faktury” of an order (docs/features/invoicing/spec.md, F16). */

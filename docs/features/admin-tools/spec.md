@@ -1,7 +1,6 @@
 # ADMIN-TOOLS: notatki wewnętrzne zamówień
 
-Issue: #586 (zawężenie 2026-12-06: punkty 1 i 4). Eksport CSV zamówień (punkt 4) i pozostałych list panelu:
-`docs/features/csv-transfer/spec.md`. Zakres: `apps/api` (Ordering), `apps/admin`, `e2e`, ta specyfikacja.
+Issue: #586 (zawężenie 2026-12-06: punkty 1 i 4). Zakres: `apps/api` (Ordering), `apps/admin`, `e2e`, ta specyfikacja.
 
 ## Notatki wewnętrzne zamówienia
 

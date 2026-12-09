@@ -1,11 +1,11 @@
 #!/bin/sh
 # Idempotent Garage bootstrap: node layout, S3 key import, buckets, permissions and the public sitemap bucket.
-# CORS of the export buckets is set by the API (`backoffice:transfers:setup`): the Garage CLI cannot set it.
+# CORS of the export and import buckets is set by the API (`backoffice:transfers:setup`): the Garage CLI cannot set it.
 # Secrets come from the environment (.env.local).
 set -eu
 
 ADMIN_URL="http://garage:3903"
-BUCKETS="product-images product-images-test sitemaps sitemaps-test exports exports-test"
+BUCKETS="product-images product-images-test sitemaps sitemaps-test exports exports-test imports imports-test"
 
 # Wait for the admin API and read the node id.
 node_id=""

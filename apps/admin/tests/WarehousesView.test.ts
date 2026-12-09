@@ -44,7 +44,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"]) {
   setActivePinia(pinia);
   useAuthStore().staff = { id: "u1", username: "anna", roles };
   const empty = { template: "<div />" };
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/warehouses", name: "warehouses", component: empty }, { path: "/", name: "dashboard", component: empty }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/warehouses", name: "warehouses", component: empty }, { path: "/", name: "dashboard", component: empty }, { path: "/exports", name: "exports", component: empty }] });
   await router.push("/warehouses");
   const mounted = mount(WarehousesView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
@@ -136,6 +136,18 @@ describe("WarehousesView: who may change the warehouses", () => {
     expect(rows()).toHaveLength(2);
     expect(wrapper.find("[data-testid=add-warehouse]").exists()).toBe(false);
     expect(wrapper.findAll("[data-testid=action-edit]")).toHaveLength(0);
+  });
+});
+
+describe("WarehousesView: „Eksportuj CSV”", () => {
+  it.each([["admin"], ["warehouse"], ["support"], ["marketing"]] as const)("starts for %s an export of the whole list, without filters", async (role) => {
+    mocks.post.mockResolvedValue({ data: { id: "e1" }, response: { status: 202 } });
+    wrapper = await mountView([role]);
+
+    await click(wrapper.get("[data-testid=csv-export]").element);
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "warehouses", filters: {} } });
+    expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
   });
 });
 

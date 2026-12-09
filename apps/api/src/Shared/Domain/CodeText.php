@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Catalog\Domain\Product;
-
-use App\Shared\Domain\Text;
+namespace App\Shared\Domain;
 
 /**
  * The rule of the codes the seller gives (the SKU of a variant, the code of a product): after the rule of texts (T1 on

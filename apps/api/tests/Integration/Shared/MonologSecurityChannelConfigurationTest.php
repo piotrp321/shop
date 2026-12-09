@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Shared;
 use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Sentry\Monolog\LogToSentryIssueHandler;
 use Symfony\Component\DependencyInjection\Definition;
@@ -16,7 +17,10 @@ use Symfony\Component\DependencyInjection\Reference;
  * The Monolog handlers of the `prod` container as built from config/ (spec: docs/features/abuse-limits/spec.md, L10 and
  * D13): the `security` channel, where a token that cannot be verified is logged as an error, has neither the Sentry
  * handler nor the `fingers_crossed` buffer, only its own handler of JSON lines from the level warning.
+ *
+ * Each test runs in its own process: the compiled container of an environment would stay in the memory of the suite.
  */
+#[RunTestsInSeparateProcesses]
 final class MonologSecurityChannelConfigurationTest extends TestCase
 {
     /** @var array<string, Definition> */

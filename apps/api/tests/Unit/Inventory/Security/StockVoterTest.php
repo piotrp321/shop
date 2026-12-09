@@ -34,12 +34,14 @@ final class StockVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testAdminAndWarehouseManageAndEveryStaffRoleExports(array $roles, int $manage, int $export): void
+    public function testAdminAndWarehouseManageAndImportAndEveryStaffRoleExports(array $roles, int $manage, int $export): void
     {
         $user = new StaffUser(self::STAFF_ID, 'staff', $roles);
 
         self::assertSame($manage, $this->vote($user, StockVoter::MANAGE_STOCK));
+        self::assertSame($manage, $this->vote($user, StockVoter::IMPORT_STOCK));
         self::assertSame($export, $this->vote($user, StockVoter::EXPORT_STOCK));
+        self::assertSame($export, $this->vote($user, StockVoter::EXPORT_WAREHOUSES));
     }
 
     public function testACustomerAndAnonymousAreDenied(): void
@@ -47,6 +49,7 @@ final class StockVoterTest extends TestCase
         $customer = new CustomerUser('58276b79-2248-4817-8b28-5dbbb4f343ab', 'jan@example.com', 'Jan');
 
         self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($customer, StockVoter::EXPORT_STOCK));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($customer, StockVoter::EXPORT_WAREHOUSES));
         self::assertSame(VoterInterface::ACCESS_DENIED, (new StockVoter())->vote(new NullToken(), null, [StockVoter::EXPORT_STOCK]));
     }
 

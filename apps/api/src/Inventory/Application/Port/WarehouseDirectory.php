@@ -19,10 +19,26 @@ interface WarehouseDirectory
      */
     public function all(): array;
 
+    /**
+     * @param positive-int $limit
+     *
+     * @return list<WarehouseSummary> at most $limit warehouses by id, those after $after (the first ones without it)
+     */
+    public function page(?WarehouseId $after, int $limit): array;
+
     public function find(WarehouseId $id): ?WarehouseSummary;
 
     /**
      * @return list<VariantWarehouseStock> the warehouses the variant has a row in, by priority, then by code
      */
     public function stockOf(VariantId $variantId): array;
+
+    /**
+     * The units of many variants in their warehouses in one read, for a batch of a CSV import.
+     *
+     * @param list<VariantId> $variantIds
+     *
+     * @return array<string, array<string, int>> the physical units by warehouse id, by variant id; a variant without a row is absent
+     */
+    public function unitsOf(array $variantIds): array;
 }

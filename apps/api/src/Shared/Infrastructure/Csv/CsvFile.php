@@ -5,41 +5,36 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Csv;
 
 /**
- * A CSV file of an import in the format of CsvFormat, read row by row from a stream (never whole in memory).
+ * The reading of a CSV file of an import in the format of CsvFormat, from a stream (never whole in memory): the header
+ * once, then the records of any part of the file from a byte offset, so a batch reads one range of the object after
+ * another (docs/features/csv-transfer/spec.md, F6).
  *
- * The header names the columns: matched by name after trimming and in lower case, in any order. Every required
- * column must be there, an optional one is read only when it is there, any other column is ignored (an exported file
- * with its descriptive columns can be imported as it is). Blank lines are skipped. A row is numbered like the row of a
- * spreadsheet: the header is row 1, a blank line is a row too, and a quoted cell with line breaks stays in its one row.
+ * The header names the columns: matched by name after trimming and in lower case, in any order. Every required column
+ * must be there, an optional one is read only when it is there, a descriptive one (a column of the export the import
+ * skips) is allowed and ignored, and any other column is an error of the file (F5). A record is numbered like the row
+ * of a spreadsheet: the header is row 1, a blank line is a row too (and is skipped), and a quoted cell with line breaks
+ * stays in its one row.
  */
 final class CsvFile
 {
     private const string NOT_UTF8 = 'Zapisz plik jako „CSV UTF-8”.';
+    private const int SHOWN = 60;
 
-    /**
-     * @param resource           $handle
-     * @param array<string, int> $positions the read columns by name, with their position in a row
-     * @param int                $width     the number of cells of the header
-     */
-    private function __construct(
-        private $handle,
-        private readonly array $positions,
-        private readonly int $width,
-        private readonly int $maxRows,
-    ) {
+    private function __construct()
+    {
     }
 
     /**
-     * Reads the header of the file.
+     * Reads the header at the start of the stream.
      *
-     * @param resource     $handle   a readable stream at the start of the file
-     * @param list<string> $required column names in lower case
-     * @param list<string> $optional column names in lower case
-     * @param int          $maxRows  the most rows of data the file may have
+     * @param resource     $handle      a readable stream at the start of the file
+     * @param list<string> $required    column names in lower case
+     * @param list<string> $optional    column names in lower case
+     * @param list<string> $descriptive column names in lower case
      *
      * @throws InvalidCsvFile
      */
-    public static function fromStream($handle, array $required, array $optional, int $maxRows): self
+    public static function header($handle, array $required, array $optional, array $descriptive): CsvHeader
     {
         $header = self::record($handle);
         if (null === $header) {
@@ -48,89 +43,117 @@ final class CsvFile
         if (isset($header[0]) && str_starts_with($header[0], CsvFormat::BOM)) {
             $header[0] = substr($header[0], \strlen(CsvFormat::BOM));
         }
+        if ([''] === $header || [null] === $header) {
+            throw new InvalidCsvFile(null === self::record($handle) ? 'Plik jest pusty.' : 'Pierwszy wiersz pliku musi zawierać nazwy kolumn.');
+        }
         if (!mb_check_encoding(implode('', $header), 'UTF-8')) {
             throw new InvalidCsvFile('Nagłówek nie jest tekstem UTF-8. '.self::NOT_UTF8);
+        }
+        foreach ($header as $position => $name) {
+            // A tab around a name is trimmed like a space; any other control character (a NUL, a line ended by CR alone) is not.
+            if (1 === preg_match('/[^\P{Cc}\t]|[\x{2028}\x{2029}]/u', (string) $name)) {
+                throw new InvalidCsvFile(\sprintf('Nazwa kolumny %d zawiera znak sterujący.', $position + 1));
+            }
         }
 
         $names = array_map(static fn (?string $name): string => mb_strtolower(trim((string) $name)), $header);
         $positions = [];
+        $seen = [];
         foreach ($names as $position => $name) {
-            if (!\in_array($name, $required, true) && !\in_array($name, $optional, true)) {
-                continue;
+            if (isset($seen[$name])) {
+                throw new InvalidCsvFile(\sprintf('Kolumna %s występuje w nagłówku więcej niż raz.', '' === $name ? 'bez nazwy' : self::shown($name)));
             }
-            if (isset($positions[$name])) {
-                throw new InvalidCsvFile(\sprintf('Kolumna %s występuje w nagłówku więcej niż raz.', $name));
+            $seen[$name] = true;
+            if (\in_array($name, $required, true) || \in_array($name, $optional, true)) {
+                $positions[$name] = $position;
+            } elseif (!\in_array($name, $descriptive, true)) {
+                throw new InvalidCsvFile(self::unknown($name, $position, $header, $required));
             }
-            $positions[$name] = $position;
         }
         foreach ($required as $name) {
             if (!isset($positions[$name])) {
-                // A file of one column whose header holds a comma was most likely saved with another separator.
-                $hint = 1 === \count($header) && str_contains((string) $header[0], ',') ? ' Kolumny rozdziela średnik (;).' : '';
-
-                throw new InvalidCsvFile(\sprintf('W nagłówku brakuje kolumny %s.%s', $name, $hint));
+                throw new InvalidCsvFile(\sprintf('W nagłówku brakuje kolumny %s.', $name));
             }
         }
+        $end = ftell($handle);
+        \assert(false !== $end);
 
-        // The read columns in the order of the header.
-        asort($positions);
-
-        return new self($handle, $positions, \count($header), $maxRows);
+        return new CsvHeader($positions, \count($header), $end);
     }
 
     /**
-     * The read columns, in the order of the header.
+     * The records after the header from where the stream stands, numbered on from the given row. A record that is not
+     * valid (another number of cells than the header, a text that is not UTF-8) is returned with its error and without
+     * cells; the stream goes on with the next one.
      *
-     * @return list<string>
+     * @param resource $handle a readable stream at the start of a record
+     * @param int      $after  the number of the row before the first record (1 right after the header)
+     *
+     * @return \Generator<int, CsvRecord>
      */
-    public function columns(): array
+    public static function records($handle, CsvHeader $header, int $after): \Generator
     {
-        return array_keys($this->positions);
-    }
-
-    /**
-     * The rows of data by their spreadsheet number, each with the read columns (the export's formula guard taken off).
-     *
-     * @return \Generator<int, array<string, string>>
-     *
-     * @throws InvalidCsvFile at the first row that is not valid, or past the limit of rows
-     */
-    public function rows(): \Generator
-    {
-        $count = 0;
-        $number = 1;
+        $number = $after;
         while (true) {
             ++$number;
-            $cells = self::record($this->handle);
+            $cells = self::record($handle);
             if (null === $cells) {
                 return;
             }
+            $end = ftell($handle);
+            \assert(false !== $end);
             if ([null] === $cells || [''] === $cells) {
                 continue;
             }
-            if (\count($cells) !== $this->width) {
-                throw new InvalidCsvFile(\sprintf('Wiersz %d ma %d %s, a nagłówek %d.', $number, \count($cells), self::columnsWord(\count($cells)), $this->width));
+            if (\count($cells) !== $header->width) {
+                yield new CsvRecord($number, $end, null, \sprintf('Wiersz ma %d %s, a nagłówek %d.', \count($cells), self::columnsWord(\count($cells)), $header->width));
+
+                continue;
             }
             if (!mb_check_encoding(implode('', $cells), 'UTF-8')) {
-                throw new InvalidCsvFile(\sprintf('Wiersz %d nie jest tekstem UTF-8. %s', $number, self::NOT_UTF8));
-            }
-            if (++$count > $this->maxRows) {
-                throw new InvalidCsvFile(\sprintf('Plik ma więcej niż %d wierszy danych.', $this->maxRows));
+                yield new CsvRecord($number, $end, null, 'Wiersz nie jest tekstem UTF-8. '.self::NOT_UTF8);
+
+                continue;
             }
 
             $row = [];
-            foreach ($this->positions as $name => $position) {
+            foreach ($header->positions as $name => $position) {
                 $row[$name] = CsvFormat::unguard((string) $cells[$position]);
             }
 
-            yield $number => $row;
+            yield new CsvRecord($number, $end, $row, null);
         }
+    }
+
+    /**
+     * @param list<string|null> $header
+     * @param list<string>      $required
+     */
+    private static function unknown(string $name, int $position, array $header, array $required): string
+    {
+        if ('' === $name) {
+            return \sprintf('Kolumna %d nie ma nazwy.', $position + 1);
+        }
+        // A file of one column whose header holds a comma was most likely saved with another separator.
+        if (1 === \count($header) && str_contains((string) $header[0], ',')) {
+            return \sprintf('Nieznana kolumna %s. Kolumny rozdziela średnik (;), a wymagane to: %s.', self::shown($name), implode(', ', $required));
+        }
+
+        return \sprintf('Nieznana kolumna %s.', self::shown($name));
+    }
+
+    /**
+     * A name of the file in a message, at most 60 characters: the message is stored with the job and listed.
+     */
+    private static function shown(string $name): string
+    {
+        return mb_strlen($name) > self::SHOWN ? mb_substr($name, 0, self::SHOWN).'…' : $name;
     }
 
     /**
      * @param resource $handle
      *
-     * @return list<string|null>|null null at the end of the file
+     * @return list<string|null>|null null at the end of the stream
      */
     private static function record($handle): ?array
     {

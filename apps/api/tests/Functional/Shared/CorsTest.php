@@ -38,6 +38,18 @@ final class CorsTest extends WebTestCase
         self::assertContains('authorization', $allowed);
     }
 
+    /**
+     * The panel saves a template of an import under the name the API gives it (docs/features/csv-transfer/spec.md, P3).
+     */
+    public function testTheAdminOriginMayReadTheNameOfAnAttachment(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/api/v1/anything', server: ['HTTP_ORIGIN' => $this->env('ADMIN_URL')]);
+
+        // Header names are case-insensitive; the bundle writes them in lower case.
+        self::assertSame('content-disposition', strtolower((string) $client->getResponse()->headers->get('Access-Control-Expose-Headers')));
+    }
+
     public function testStoreOriginIsNotAllowed(): void
     {
         self::assertNull($this->preflight('/api/v1/anything', $this->env('STORE_URL'))->headers->get('Access-Control-Allow-Origin'));

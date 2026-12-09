@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
+use App\Shared\Domain\CodeText;
+
 /**
  * The code of a product (CSV-TRANSFER, K1, K2): the key of a product in the files of export and import, by the rule of
  * CodeText, given at creation and never changed. A product created without one gets the code of its id. Unique among

@@ -88,6 +88,14 @@ final class FakeVariantSource implements VariantSource
         return array_values($rows);
     }
 
+    public function idsBySku(array $skus): array
+    {
+        // The variants of the fake have no SKU.
+        $this->calls[] = 'idsBySku';
+
+        return [];
+    }
+
     public function ofProducts(array $ids): array
     {
         $this->calls[] = 'ofProducts';

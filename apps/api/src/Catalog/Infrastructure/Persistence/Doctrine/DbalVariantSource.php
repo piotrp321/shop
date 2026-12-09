@@ -8,6 +8,7 @@ use App\Catalog\Application\Port\VariantSource;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\VariantId;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
@@ -93,6 +94,21 @@ final readonly class DbalVariantSource implements VariantSource
 
             return ['id' => $row['id'], 'productId' => $row['product_id'], 'taxClass' => $row['tax_class']];
         }, $rows);
+    }
+
+    public function idsBySku(array $skus): array
+    {
+        if ([] === $skus) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($this->connection->fetchAllKeyValue('SELECT sku, id FROM catalog_product_variant WHERE sku IN (:skus)', ['skus' => $skus], ['skus' => ArrayParameterType::STRING]) as $sku => $id) {
+            \assert(\is_string($id));
+            $ids[(string) $sku] = $id;
+        }
+
+        return $ids;
     }
 
     public function ofProducts(array $ids): array
