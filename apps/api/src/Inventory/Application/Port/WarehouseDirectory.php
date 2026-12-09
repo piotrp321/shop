@@ -19,6 +19,13 @@ interface WarehouseDirectory
      */
     public function all(): array;
 
+    /**
+     * @param positive-int $limit
+     *
+     * @return list<WarehouseSummary> at most $limit warehouses by id, those after $after (the first ones without it)
+     */
+    public function page(?WarehouseId $after, int $limit): array;
+
     public function find(WarehouseId $id): ?WarehouseSummary;
 
     /**

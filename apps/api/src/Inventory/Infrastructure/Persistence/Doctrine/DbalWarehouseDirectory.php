@@ -31,6 +31,14 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
         );
     }
 
+    public function page(?WarehouseId $after, int $limit): array
+    {
+        $sql = 'SELECT '.self::COLUMNS.' FROM inventory_warehouse '.(null === $after ? '' : 'WHERE id > :after ').'ORDER BY id LIMIT :limit';
+        $params = null === $after ? ['limit' => $limit] : ['after' => $after->toString(), 'limit' => $limit];
+
+        return array_map(self::fromRow(...), $this->connection->fetchAllAssociative($sql, $params));
+    }
+
     public function find(WarehouseId $id): ?WarehouseSummary
     {
         $row = $this->connection->fetchAssociative('SELECT '.self::COLUMNS.' FROM inventory_warehouse WHERE id = :id', ['id' => $id->toString()]);

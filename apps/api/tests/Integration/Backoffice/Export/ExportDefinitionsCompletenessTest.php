@@ -27,6 +27,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/promotions' => 'promotions',
         '/api/v1/admin/discount-codes' => 'discount_codes',
         '/api/v1/admin/delivery-methods' => 'delivery_methods',
+        '/api/v1/admin/warehouses' => 'warehouses',
     ];
 
     /** The GET routes of the panel that are not grids. */
@@ -42,7 +43,6 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/shop-settings' => 'the settings of the shop (one object, not a list)',
         '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',
         '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
-        '/api/v1/admin/warehouses' => 'the warehouses: their export is stage 8 of docs/features/csv-transfer/plan.md',
     ];
 
     public function testEveryListOfThePanelIsAGridWithAnExportOrNamedAsNotAGrid(): void

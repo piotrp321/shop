@@ -2,9 +2,9 @@
 
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
 Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
-D1–D5 z 2026-12-06. Eksport produktów, cen, stanów i zamówień działa według tej specyfikacji; wymagania pozostałych
-gridów i importu są stanem docelowym etapów z `plan.md`. Wspólny format pliku (F1–F4) opisuje
-`docs/features/product-csv/spec.md` do etapu 8, który przenosi go tutaj.
+D1–D5 z 2026-12-06. Eksport wszystkich gridów panelu (produkty, ceny, stany, zamówienia, klienci, zwroty płatności,
+promocje, kody rabatowe, metody dostawy i magazyny) działa według tej specyfikacji; wymagania importu są stanem
+docelowym etapów z `plan.md`.
 
 Zakres:
 - `apps/api` (Shared, Backoffice i porty modułów z gridami);
@@ -59,7 +59,7 @@ Plan prac: `plan.md`.
   - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
   - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS`, `EXPORT_CUSTOMERS`,
-    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES` i `EXPORT_DELIVERY_METHODS` (U1, U2).
+    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_DELIVERY_METHODS` i `EXPORT_WAREHOUSES` (U1, U2).
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -79,19 +79,17 @@ Plan prac: `plan.md`.
 
 ## Wymagania: wspólny format pliku
 
-Reguły F1–F4 z `docs/features/product-csv/spec.md` zostają bez zmian i obowiązują każdy eksport, import, szablon
-i raport błędów:
-- F1: UTF-8 z BOM, `;`, CRLF, cudzysłowy;
-- F2: ochrona przed formułami i jej zdjęcie przy odczycie;
-- F3: kolumny po nazwie;
-- F4: numer wiersza jak w arkuszu.
-
-Na czas realizacji przenoszą się do tej specyfikacji. Klasy `CsvFormat` i `CsvFile` są jedynym kodem zapisu i odczytu
-CSV.
+Jeden mechanizm zapisu i odczytu, wspólny dla każdego eksportu, importu, szablonu i raportu błędów: `CsvFormat`
+(`App\Shared\Infrastructure\Csv`, zapis wiersza) i `CsvFile` (odczyt pliku). Natywne `fputcsv`/`fgetcsv` PHP, bez
+biblioteki. To jedyny kod zapisu i odczytu CSV.
 
 | # | Wymaganie | Sprawdza |
 |---|---|---|
-| F5 | F3 zmienia się dla importu: nieznana kolumna w nagłówku to błąd pliku z nazwą kolumny. Wyjątkiem są kolumny opisowe szablonu danego typu (lista w W8), które import pomija. Dzięki temu plik z eksportu wraca bez zmian, a literówka w nazwie kolumny nie znika po cichu. | `CsvFileTest`, testy nagłówków importu |
+| F1 | UTF-8 z BOM (Excel rozpoznaje kodowanie), separator `;` (polski Excel), cudzysłów `"` podwajany wewnątrz pola, bez znaku ucieczki, koniec wiersza CRLF. Pole z separatorem, cudzysłowem, spacją albo końcem wiersza jest w cudzysłowie, więc opis wielowierszowy zostaje jedną komórką. | `CsvFormatTest`, `ProductExportSourceTest` |
+| F2 | Ochrona przed wstrzyknięciem formuły: tekst zaczynający się od `=`, `+`, `-`, `@`, tabulatora, CR albo ich odpowiedników pełnej szerokości dostaje na początku apostrof. Liczby (cena, stan) są zapisywane jako liczby, bez apostrofu. Odczyt (`CsvFile`) zdejmuje ten apostrof, więc plik z eksportu wraca bez zmian. | `CsvFormatTest`, `CsvFileTest` |
+| F3 | Odczyt bierze kolumny po nazwie (bez względu na wielkość liter i spacje na brzegach, w dowolnej kolejności). Brak wymaganej kolumny, kolumna dwa razy w nagłówku, wiersz o innej liczbie komórek niż nagłówek, tekst spoza UTF-8 i pusty plik odrzucają plik z polskim komunikatem; plik z przecinkami zamiast średników dostaje podpowiedź separatora. Nieznane kolumny: F5. | `CsvFileTest` |
+| F4 | Wiersz ma numer jak w arkuszu: nagłówek to wiersz 1, pusty wiersz też ma numer (i jest pomijany), komórka z końcem wiersza nie zmienia numeracji. Ten numer podają błędy odczytu. | `CsvFileTest` |
+| F5 | Dla importu nieznana kolumna w nagłówku to błąd pliku z nazwą kolumny. Wyjątkiem są kolumny opisowe szablonu danego typu (lista w W8), które import pomija. Dzięki temu plik z eksportu wraca bez zmian, a literówka w nazwie kolumny nie znika po cichu. | `CsvFileTest`, testy nagłówków importu |
 | F6 | Zapis i odczyt idą strumieniem: zapis pliku w Garage częściami (multipart upload), odczyt zakresami bajtów (`Range`) od zapisanego przesunięcia. Pamięć procesu zależy od partii, nie od pliku. | test partii z plikiem większym niż limit pamięci workera |
 
 ## Wymagania: eksport
@@ -125,7 +123,7 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Promocje (`promotions`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `nazwa;obnizka_procent;poczatek;koniec;status;warianty;id_promocji` |
 | Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
 | Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |
-| Magazyny (`warehouses`, po #684) | PG, `id` | `kod;nazwa;priorytet;id_magazynu` |
+| Magazyny (`warehouses`) | PG, `id`; bez granicy czasu (magazyn nie ma `created_at` i nigdy nie jest usuwany); bez filtrów | `kod;nazwa;priorytet;id_magazynu` |
 
 Sort grida produktów, cen i stanów jest przyjmowany i nie zmienia kolejności (klucz `id`). Brak ceny albo stanu wariantu
 to puste komórki.
