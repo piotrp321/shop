@@ -9,6 +9,7 @@ namespace App\Catalog\Application\Command;
  * over the current data (I9), so the command carries every field. `productId` names the product the code has, or is the
  * id of a new one; the ids of new variants come from the caller too (UUIDv5 of the import, the code and the SKU), so a
  * repeated unit gives the same ids. The images are not part of it: the import keeps them as they are.
+ * `version` is the version of the product the caller merged over; a product written since then is a conflict.
  */
 final readonly class ImportProduct
 {
