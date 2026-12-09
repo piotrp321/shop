@@ -37,9 +37,12 @@ test("„Eksportuj CSV” of the stock list exports the stock of the products th
   const { name, lines } = await exportList(page, "/inventory");
 
   expect(name).toMatch(FILE_NAME("stany"));
-  expect(lines[0]).toBe("sku;produkt;wariant;stan_fizyczny;zarezerwowane;dostepne;id_wariantu");
-  expect(lines).toHaveLength(2);
-  expect(lines[1]).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;\\d*;\\d*;\\d*;[0-9a-f-]{36}$`));
+  expect(lines[0]).toBe("sku;produkt;wariant;magazyn;stan_fizyczny;id_wariantu");
+  // A row per warehouse, in the format of the import of stock.
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  for (const line of lines.slice(1)) {
+    expect(line).toMatch(new RegExp(`^[^;]+;"?${PRODUCT}"?;;[^;]+;\\d+;[0-9a-f-]{36}$`));
+  }
 });
 
 test("„Eksportuj CSV” of the product list exports the products in the import format for a role without changes to products", async ({ page }) => {

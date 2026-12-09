@@ -113,7 +113,7 @@ final readonly class DbalImportJobs implements ImportJobs
 
         return 1 === $this->connection->executeStatement(
             "UPDATE backoffice_import SET status = 'running', phase = 'execution', byte_offset = data_offset, row_number = 1, next_batch = 0,
-                    approved_by_id = ?, approved_by_name = ?, approved_at = ?
+                    created = 0, changed = 0, unchanged = 0, approved_by_id = ?, approved_by_name = ?, approved_at = ?
              WHERE id = ? AND status = 'awaiting_approval'",
             [$staffId, $staffName, $at, $id],
             [2 => Types::DATETIMETZ_IMMUTABLE],
@@ -483,15 +483,21 @@ final readonly class DbalImportJobs implements ImportJobs
     }
 
     /**
-     * The position after a unit of the execution and its counts, under the lock of lockUnit(); the lease is extended.
+     * The position after a unit of the execution and its counts, under the lock of lockUnit(); the lease is extended. The
+     * outcome of an applied unit counts it as created, changed or unchanged: the approval set these counts to 0, so after
+     * the execution they say what the writes did, not what the validation expected.
      */
-    public function advanceUnit(string $id, int $byteOffset, int $rowNumber, int $appliedRows, int $failedRows, int $leaseSeconds): void
+    public function advanceUnit(string $id, int $byteOffset, int $rowNumber, int $appliedRows, int $failedRows, int $leaseSeconds, ?ImportOutcome $outcome = null): void
     {
         $this->connection->executeStatement(
             'UPDATE backoffice_import SET byte_offset = ?, row_number = ?, applied_rows = applied_rows + ?, failed_rows = failed_rows + ?,
-                    claimed_until = now() + make_interval(secs => ?)
+                    created = created + ?, changed = changed + ?, unchanged = unchanged + ?, claimed_until = now() + make_interval(secs => ?)
              WHERE id = ?',
-            [$byteOffset, $rowNumber, $appliedRows, $failedRows, $leaseSeconds, $id],
+            [
+                $byteOffset, $rowNumber, $appliedRows, $failedRows,
+                (int) (ImportOutcome::Created === $outcome), (int) (ImportOutcome::Changed === $outcome), (int) (ImportOutcome::Unchanged === $outcome),
+                $leaseSeconds, $id,
+            ],
         );
     }
 

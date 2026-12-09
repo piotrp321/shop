@@ -254,7 +254,7 @@ final readonly class ImportBatchHandler
                         throw new ImportUnitRejected([...$applier->check([$unit])[0]->errors, ...$repeated]);
                     }
                     $outcome = $applier->apply($unit, $author);
-                    $this->jobs->advanceUnit($id, $byteOffset, $last->number, ImportOutcome::Unchanged === $outcome ? 0 : $rows, 0, $this->leaseSeconds);
+                    $this->jobs->advanceUnit($id, $byteOffset, $last->number, ImportOutcome::Unchanged === $outcome ? 0 : $rows, 0, $this->leaseSeconds, $outcome);
 
                     return LeaseState::Held;
                 });
