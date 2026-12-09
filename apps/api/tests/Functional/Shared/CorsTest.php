@@ -46,7 +46,8 @@ final class CorsTest extends WebTestCase
         $client = static::createClient();
         $client->request('GET', '/api/v1/anything', server: ['HTTP_ORIGIN' => $this->env('ADMIN_URL')]);
 
-        self::assertSame('Content-Disposition', $client->getResponse()->headers->get('Access-Control-Expose-Headers'));
+        // Header names are case-insensitive; the bundle writes them in lower case.
+        self::assertSame('content-disposition', strtolower((string) $client->getResponse()->headers->get('Access-Control-Expose-Headers')));
     }
 
     public function testStoreOriginIsNotAllowed(): void
