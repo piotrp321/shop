@@ -8,8 +8,10 @@ use App\Inventory\Application\Port\CatalogSnapshots;
 use App\Inventory\Application\Port\DescribedProduct;
 use App\Inventory\Application\Port\ProductDirectory;
 use App\Inventory\Application\Port\StockLevelProducts;
+use App\Inventory\Application\Port\WarehouseDirectory;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
+use App\Inventory\Domain\Stock\VariantId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
@@ -23,6 +25,7 @@ final readonly class ExportStockHandler
         private ProductDirectory $products,
         private StockLevelProducts $levels,
         private StockListItems $items,
+        private WarehouseDirectory $warehouses,
     ) {
     }
 
@@ -35,7 +38,7 @@ final readonly class ExportStockHandler
         if (null === $query->level) {
             $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $query->limit);
 
-            return new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended);
+            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended));
         }
 
         $level = AvailabilityLevel::tryFrom($query->level);
@@ -56,7 +59,29 @@ final readonly class ExportStockHandler
         $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $ids)));
         $last = [] === $ids ? $after : $ids[array_key_last($ids)];
 
-        return new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $query->limit);
+        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $query->limit));
+    }
+
+    /**
+     * The page with every warehouse and the units of its variants in them, so the file has a row per SKU and warehouse
+     * in the format of the import (I8); the list itself shows the sums.
+     */
+    private function withWarehouses(StockExportPage $page): StockExportPage
+    {
+        $variants = [];
+        foreach ($page->items as $product) {
+            foreach ($product->variants as $variant) {
+                $variants[] = VariantId::fromString($variant->variantId);
+            }
+        }
+
+        return new StockExportPage(
+            $page->items,
+            $page->cursor,
+            $page->ended,
+            $this->warehouses->all(),
+            [] === $variants ? [] : $this->warehouses->unitsOf($variants),
+        );
     }
 
     /**
