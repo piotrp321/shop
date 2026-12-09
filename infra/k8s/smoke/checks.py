@@ -309,14 +309,6 @@ def check_auth_bypasses():
         expect(status in (400, 404) and not leaked, f"auth.{DOMAIN}{path} does not reach the realm master or the console (got {status})")
 
 
-
-
-
-
-if __name__ == "__main__":
-    main()
-
-
 def main():
     check_api_and_store()
     check_admin_config()

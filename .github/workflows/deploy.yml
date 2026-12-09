@@ -9,6 +9,8 @@
 #            `deploy-images`, which Argo CD tracks (.github/scripts/deploy-ref.sh, deploy key from the secret DEPLOY_KEY of
 #            the environment production), and waits until the API of the domain reports the new revision on /health and
 #            the store answers. A closed shop (make -C infra/k8s close) answers 502, so the wait then fails.
+#            A run with the input profiler for a revision that is already deployed passes the wait at once: api-profiler is
+#            confirmed by make -C infra/k8s profiler ON=1, which waits until its pod is ready.
 #
 # Source maps (docs/features/sentry/spec.md, D10): the builds of the store and the admin upload their source maps to Sentry
 # when the secret SENTRY_AUTH_TOKEN of the environment `sentry` exists; the token is passed only as a build secret.
