@@ -224,6 +224,48 @@ class CheckTest(unittest.TestCase):
         self.assert_failure(self.run_check(grafana.url, request_timeout=0.2), grafana.url, 'Grafana')
 
 
+class SessionTest(unittest.TestCase):
+    ID = '0123abcd-0123-4abc-8def-0123456789ab'
+
+    def test_worktree_name_without_the_hash_is_the_epic(self):
+        self.assertEqual(telemetry.worktree_epic('invoicing-admin-panel-b8c8a1'), 'invoicing-admin-panel')
+        self.assertEqual(telemetry.worktree_epic('plain'), 'plain')
+
+    def test_assign_writes_the_epic_and_backfill_keeps_existing_files(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.environ['SHOP_METRICS_STATE'] = os.path.join(home, 'state')
+            self.addCleanup(os.environ.pop, 'SHOP_METRICS_STATE')
+            original = telemetry.projects_dir
+            telemetry.projects_dir = lambda: os.path.join(home, 'projects')
+            self.addCleanup(setattr, telemetry, 'projects_dir', original)
+            project = os.path.join(home, 'projects', '-x-shop--claude-worktrees-csv-transfer-aaaaaa')
+            os.makedirs(project)
+            open(os.path.join(project, self.ID + '.jsonl'), 'w').close()
+            self.assertTrue(telemetry.assign(self.ID, 'manual'))
+            self.assertEqual(telemetry.backfill(), 0)
+            os.remove(os.path.join(home, 'state', 'sessions', self.ID))
+            self.assertEqual(telemetry.backfill(), 1)
+            with open(os.path.join(home, 'state', 'sessions', self.ID)) as handle:
+                self.assertEqual(handle.read(), 'csv-transfer\n')
+
+    def test_report_names_the_gaps(self):
+        def handler(method, path, body):
+            query = urllib.parse.unquote(path)
+            if 'cost_usage' in query:
+                result = [{'metric': {'query_source': 'main', 'model': 'm', 'effort': 'high'}, 'value': [1, '2.5']}]
+            elif 'ash_session_epic' in query:
+                result = []
+            else:
+                result = [{'metric': {}, 'value': [1, '10']}]
+            return 200, json.dumps({'status': 'success', 'data': {'result': result}}).encode()
+
+        server = FakeServer(handler)
+        self.addCleanup(server.close)
+        line, gaps = telemetry.session_report(server.url, self.ID)
+        self.assertIn('$2.50', line)
+        self.assertEqual(gaps, ['brak epiku w Grafanie (ash_session_epic)'])
+
+
 class CheckCliTest(unittest.TestCase):
     def test_defaults(self):
         args = telemetry.build_parser().parse_args(['check'])

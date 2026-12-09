@@ -41,6 +41,7 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
 - **Gotowe:** wymagania sprawdzone; `make check` i testy zmienianych aplikacji przechodzą (wynik pokazany); zmiana
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
+- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (poza worktree z `--epic`), który przypisuje ją do epiku i sprawdza w lokalnej Grafanie jej wartość, tokeny i epik, i uzupełnia zgłoszone braki.
 
 ## Prostota, modele, kroki
 

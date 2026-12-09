@@ -4,6 +4,7 @@ library only.
 
   telemetry.py snippet [--endpoint URL]
   telemetry.py check [--endpoint URL] [--grafana URL] [--timeout S]
+  telemetry.py session [--epic NAME] [--session ID] [--grafana URL] [--timeout S]
 
 snippet: prints the JSON block with the key `env` for ~/.claude/settings.json of interactive sessions (the export
 variables and OTEL_LOG_*=0, shop.source=interactive, no export intervals); writes nothing.
@@ -17,6 +18,13 @@ agent-observability). Exit 0 when the value is visible; exit 1 with one line on 
 closed or answers with an error, Grafana is down or answers with an error, there is no data source `prometheus`, or
 the point is not there in time (the line says which address and what does not answer).
 
+session: the command a session runs before it is archived. Writes `sessions/<session_id>` (the epic name) in the
+shop-metrics state directory (the epics-exporter turns it into ash_session_epic, so the dashboard "ASH: sesje" groups
+the session under its epic), assigns older sessions of worktrees that have no file (epic = worktree name without
+its hash), then waits up to --timeout for the cost, tokens and epic of the session in Grafana and prints
+them (and the active time, which sessions started by other sessions do not report). Defaults: session = the newest transcript of the current directory in ~/.claude/projects, epic = the worktree
+name without its hash. Exit 1 with the gaps on stderr when something is still missing.
+
 Exit codes: 0 success, 1 the check failed (the reason is one line on stderr), 2 a usage error.
 """
 import argparse
@@ -28,6 +36,8 @@ import random
 import re
 import sys
 import time
+import urllib.parse
+import glob
 
 DEFAULT_TELEMETRY_ENDPOINT = 'http://127.0.0.1:4318'   # OTLP/HTTP collector of the stack
 DEFAULT_GRAFANA = 'http://127.0.0.1:3030'
@@ -152,6 +162,123 @@ class _Parser(argparse.ArgumentParser):
         self.exit(2, '%s: %s\n' % (self.prog, message))
 
 
+SESSION_ID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+EPIC_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
+WORKTREE_DIR = '--claude-worktrees-'   # in the name of a transcript directory of ~/.claude/projects
+BACKFILL_DAYS = 45
+
+
+def state_dir():
+    return os.environ.get('SHOP_METRICS_STATE') or os.path.expanduser('~/.local/state/shop-metrics')
+
+
+def worktree_epic(name):
+    """The epic of a worktree: its name without the trailing hash (`invoicing-admin-panel-b8c8a1` -> `invoicing-admin-panel`)."""
+    return re.sub(r'-[0-9a-f]{6}$', '', name)
+
+
+def projects_dir():
+    return os.path.expanduser('~/.claude/projects')
+
+
+def current_session(cwd):
+    """Id of the newest transcript of the project directory of cwd: the transcript of the running session."""
+    directory = os.path.join(projects_dir(), re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(cwd)))
+    files = [f for f in glob.glob(os.path.join(directory, '*.jsonl'))]
+    if not files:
+        return None
+    return os.path.basename(max(files, key=os.path.getmtime))[:-len('.jsonl')]
+
+
+def cwd_epic(cwd):
+    match = re.search(r'/\.claude/worktrees/([^/]+)', os.path.realpath(cwd))
+    return worktree_epic(match.group(1)) if match else None
+
+
+def assign(session_id, epic, overwrite=True):
+    """Write sessions/<session_id> (the epic name) in the state directory; True when the file was written."""
+    directory = os.path.join(state_dir(), 'sessions')
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, session_id)
+    if not overwrite and os.path.exists(path):
+        return False
+    with open(path + '.tmp', 'w', encoding='utf-8') as handle:
+        handle.write(epic + '\n')
+    os.replace(path + '.tmp', path)
+    return True
+
+
+def backfill(days=BACKFILL_DAYS):
+    """Assign the sessions of worktrees without an assignment from the name of the worktree; number of new files."""
+    count, since = 0, time.time() - days * 86400
+    for path in glob.glob(os.path.join(projects_dir(), '*%s*' % WORKTREE_DIR, '*.jsonl')):
+        session_id = os.path.basename(path)[:-len('.jsonl')]
+        epic = worktree_epic(os.path.basename(os.path.dirname(path)).split(WORKTREE_DIR, 1)[1])
+        if os.path.getmtime(path) >= since and SESSION_ID.match(session_id) and EPIC_NAME.match(epic):
+            count += assign(session_id, epic, overwrite=False)
+    return count
+
+
+def _query(grafana, expr, request_timeout):
+    """The result list of an instant query to Prometheus through Grafana; OSError or ValueError when it fails."""
+    path = '/api/datasources/proxy/uid/%s/api/v1/query?query=%s' % (PROMETHEUS_UID, urllib.parse.quote(expr))
+    status, body = _request(grafana, 'GET', path, request_timeout)
+    if status != 200:
+        raise ValueError('Grafana %s odpowiada kodem %d' % (grafana, status))
+    return json.loads(body)['data']['result']
+
+
+def session_report(grafana, session_id, request_timeout=REQUEST_TIMEOUT):
+    """(summary line, list of gaps): what Prometheus has for the session and what is missing."""
+    selector = '{session_id="%s"}' % session_id
+    by = lambda metric, label: _query(grafana, 'sum by (%s)(last_over_time(%s%s[30d]))' % (label, metric, selector), request_timeout)
+    cost = by('claude_code_cost_usage_USD_total', 'query_source, model, effort')
+    tokens = by('claude_code_token_usage_tokens_total', 'type')
+    active = by('claude_code_active_time_seconds_total', 'type')
+    mapped = _query(grafana, 'max by (epic)(ash_session_epic%s)' % selector, request_timeout)
+    gaps = []
+    if not cost:
+        gaps.append('brak wartości (claude_code_cost_usage_USD_total)')
+    if not tokens:
+        gaps.append('brak tokenów')
+    if not mapped:
+        gaps.append('brak epiku w Grafanie (ash_session_epic)')
+    value = lambda rows, **match: sum(float(r['value'][1]) for r in rows if all(r['metric'].get(k) == v for k, v in match.items()))
+    models = sorted({'%s/%s' % (r['metric'].get('model'), r['metric'].get('effort')) for r in cost})
+    line = 'sesja %s, epik %s: $%.2f (główna $%.2f, subagenci $%.2f), tokeny %d, aktywna %d s, %s' % (
+        session_id[:8], mapped[0]['metric']['epic'] if mapped else '?', value(cost), value(cost, query_source='main'),
+        value(cost, query_source='subagent'), value(tokens), value(active), ', '.join(models) or 'brak modelu')
+    return line, gaps
+
+
+def session_command(args, cwd):
+    """Exit code: 0 the metrics of the session and its epic are in Grafana, 1 something is missing."""
+    grafana = telemetry_endpoint(args.grafana, option='--grafana')
+    session_id = args.session or current_session(cwd)
+    if not session_id or not SESSION_ID.match(session_id):
+        print('telemetry: nie ustalono sesji (brak transkryptu w ~/.claude/projects, podaj --session)', file=sys.stderr)
+        return 1
+    epic = args.epic or cwd_epic(cwd)
+    if not epic or not EPIC_NAME.match(epic):
+        print('telemetry: nie ustalono epiku (poza worktree podaj --epic NAZWA)', file=sys.stderr)
+        return 1
+    assign(session_id, epic)
+    added = backfill()
+    deadline, line, gaps = time.time() + args.timeout, '', ['jeszcze nie sprawdzono']
+    while gaps and time.time() < deadline:
+        try:
+            line, gaps = session_report(grafana, session_id)
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+            line, gaps = 'Grafana %s: %s' % (grafana, _why(e)), ['Grafana niedostępna']
+        if gaps:
+            time.sleep(POLL_INTERVAL)
+    print('telemetry: %s' % line, file=sys.stdout if not gaps else sys.stderr)
+    print('telemetry: przypisano %d starszych sesji z nazw worktree' % added)
+    if gaps:
+        print('telemetry: braki: %s' % '; '.join(gaps), file=sys.stderr)
+    return 1 if gaps else 0
+
+
 def _seconds(text):
     try:
         value = float(text)
@@ -171,6 +298,11 @@ def build_parser():
     check_parser.add_argument('--endpoint', default=DEFAULT_TELEMETRY_ENDPOINT)
     check_parser.add_argument('--grafana', default=DEFAULT_GRAFANA)
     check_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
+    session_parser = commands.add_parser('session', help='assign this session to its epic and check its metrics in Grafana')
+    session_parser.add_argument('--grafana', default=DEFAULT_GRAFANA)
+    session_parser.add_argument('--epic', help='default: the worktree name without its hash')
+    session_parser.add_argument('--session', help='default: the newest transcript of this directory')
+    session_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
     return parser
 
 
@@ -180,6 +312,8 @@ def main(argv=None):
         if args.command == 'snippet':
             print(json.dumps(snippet(args.endpoint), indent=2))
             return 0
+        if args.command == 'session':
+            return session_command(args, os.getcwd())
         endpoint = telemetry_endpoint(args.endpoint, option='--endpoint')
         grafana = telemetry_endpoint(args.grafana, option='--grafana')
         ok, message = check_stack(endpoint, grafana, args.timeout)

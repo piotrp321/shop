@@ -9,6 +9,7 @@ eksportu są stałymi w `telemetry.py`.
 ```
 python3 tools/telemetry/telemetry.py snippet [--endpoint URL]
 python3 tools/telemetry/telemetry.py check [--endpoint URL] [--grafana URL] [--timeout S]
+python3 tools/telemetry/telemetry.py session [--epic NAME] [--session ID] [--grafana URL] [--timeout S]
 ```
 
 Kody wyjścia: `0` sukces, `1` niepowodzenie sprawdzenia (jedna linia z przyczyną na stderr), `2` błąd użycia (zły adres
@@ -26,6 +27,13 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   etykiet tylko atrybuty zasobu z listy stosu.
   Dwa `check` uruchomione naraz mogą dać fałszywy kod `1`: oba piszą do tej samej serii (te same etykiety), więc
   późniejszy punkt zastępuje wcześniejszy, a wcześniejszy `check` nie zobaczy swojej wartości. Uruchamiaj je po kolei.
+
+- `session`: polecenie, które sesja uruchamia przed archiwizacją. Zapisuje `sessions/<session_id>` (nazwa epiku) w katalogu
+  stanu `shop-metrics` (eksporter stosu robi z tego `ash_session_epic`, a dashboard „ASH: sesje” grupuje sesje po epiku),
+  uzupełnia przypisanie starszych sesji worktree bez pliku (epik = nazwa worktree bez hasha), czeka do `--timeout`
+  na wartość, tokeny i epik sesji w Grafanie i wypisuje je. Domyślnie sesja = najnowszy transkrypt bieżącego katalogu
+  w `~/.claude/projects`, epik = nazwa worktree bez hasha (poza worktree podaj `--epic`). Kod 1 z brakami na stderr,
+  gdy czegoś brakuje.
 
 ## Ograniczenia sesji interaktywnych
 
