@@ -22,7 +22,6 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -74,7 +73,8 @@ final class CatalogStepsTest extends KernelTestCase
         $average = Sql::float($connection->fetchOne('SELECT count(*)::float / (SELECT count(*) FROM catalog_product) FROM catalog_product_variant'));
         self::assertEqualsWithDelta(3.0, $average, 0.35);
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product p WHERE NOT EXISTS (SELECT 1 FROM catalog_product_variant v WHERE v.product_id = p.id)')));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE code IS DISTINCT FROM 'P' || lpad(substring(slug from '-([0-9]+)\$'), 8, '0')")), 'the code is P and the number of the product');
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE code !~ '^P[0-9]{8}\$'")), 'the code is P and the number of the product');
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) - count(DISTINCT code) FROM catalog_product')), 'the codes are unique');
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_variant WHERE values_key IS NULL')));
         self::assertGreaterThan(200, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_category')));
     }
@@ -123,14 +123,14 @@ final class CatalogStepsTest extends KernelTestCase
     public function testAnotherAnchorMovesTheTimesAndNothingElse(): void
     {
         $this->catalogSteps();
-        $first = $this->text($this->connection()->fetchOne("SELECT md5(string_agg(id::text || slug || name, '|' ORDER BY id)) FROM catalog_product"));
+        $first = $this->text($this->connection()->fetchOne("SELECT md5(string_agg(id::text || name, '|' ORDER BY id)) FROM catalog_product"));
         $firstTime = $this->text($this->connection()->fetchOne('SELECT min(first_published_at) FROM catalog_product'));
 
         $this->emptyCatalog();
         $this->succeeds('demo-data:categories', ['--anchor' => '2026-12-17T00:00:00Z']);
         $this->succeeds('demo-data:products', ['--anchor' => '2026-12-17T00:00:00Z']);
 
-        self::assertSame($first, $this->text($this->connection()->fetchOne("SELECT md5(string_agg(id::text || slug || name, '|' ORDER BY id)) FROM catalog_product")));
+        self::assertSame($first, $this->text($this->connection()->fetchOne("SELECT md5(string_agg(id::text || name, '|' ORDER BY id)) FROM catalog_product")));
         self::assertNotSame($firstTime, $this->text($this->connection()->fetchOne('SELECT min(first_published_at) FROM catalog_product')));
     }
 
@@ -288,7 +288,6 @@ final class CatalogStepsTest extends KernelTestCase
             ProductId::fromString('00000000-0000-4000-8000-0000000000aa'),
             null,
             ProductName::of('Kontrakt'),
-            new Slug('kontrakt-values-key'),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),
@@ -326,7 +325,7 @@ final class CatalogStepsTest extends KernelTestCase
         $this->succeeds('demo-data:products', ['--products' => '300']);
         $connection = $this->connection();
 
-        $products = $connection->fetchAllAssociative('SELECT slug, name, short_description, brand, description, parameters FROM catalog_product');
+        $products = $connection->fetchAllAssociative('SELECT name, short_description, brand, description, parameters FROM catalog_product');
         self::assertCount(300, $products);
         foreach ($products as $row) {
             $name = $this->text($row['name']);
@@ -377,8 +376,8 @@ final class CatalogStepsTest extends KernelTestCase
         $this->succeeds('demo-data:products');
 
         $spec = iterator_to_array($generator->part(1), false)[7];
-        $row = $this->connection()->fetchAssociative('SELECT slug, name, short_description, tax_class, status FROM catalog_product WHERE id = ?', [$spec->id]);
+        $row = $this->connection()->fetchAssociative('SELECT name, short_description, tax_class, status FROM catalog_product WHERE id = ?', [$spec->id]);
         self::assertIsArray($row);
-        self::assertSame([$spec->slug, $spec->name, $spec->shortDescription, $spec->taxClass, $spec->status], array_values($row));
+        self::assertSame([$spec->name, $spec->shortDescription, $spec->taxClass, $spec->status], array_values($row));
     }
 }

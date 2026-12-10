@@ -11,9 +11,6 @@ use App\Catalog\Domain\Product\ProductNotPublishable;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugLocked;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\UnknownVariant;
 use App\Catalog\Domain\Product\VariantIdentityLocked;
@@ -36,10 +33,8 @@ final class ProductProblemsTest extends TestCase
      */
     public static function conflicts(): iterable
     {
-        yield 'slug taken' => [static fn (): \Throwable => new SlugAlreadyTaken(), 'slug-taken', 'Ten slug ma już inny produkt. Podaj własny slug.'];
         yield 'product code taken' => [static fn (): \Throwable => new ProductCodeAlreadyTaken(), 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.'];
         yield 'sku taken' => [static fn (): \Throwable => new SkuAlreadyTaken(), 'sku-taken', 'Kod SKU jest już używany przez inny produkt.'];
-        yield 'slug locked' => [static fn (): \Throwable => new SlugLocked(), 'slug-locked', 'Slug produktu nie może się zmienić po pierwszej publikacji.'];
         yield 'product modified' => [
             static fn (): \Throwable => new ProductModifiedConcurrently(),
             'product-modified',
@@ -83,7 +78,6 @@ final class ProductProblemsTest extends TestCase
         yield 'unknown category' => [static fn (): \Throwable => new UnknownCategory(null), 'Kategoria nie istnieje.'];
         yield 'sku repeated' => [static fn (): \Throwable => new SkuRepeated(2), 'Ten kod SKU powtarza się w produkcie.'];
         yield 'sku used by another product' => [static fn (): \Throwable => new SkuUsedByAnotherProduct(2), 'Kod SKU jest już używany przez inny produkt.'];
-        yield 'slug required' => [static fn (): \Throwable => new SlugRequired(), 'Podaj slug.'];
     }
 
     /**

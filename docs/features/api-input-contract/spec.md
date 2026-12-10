@@ -449,7 +449,7 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 
 | Pole | Operacje | Powód |
 |---|---|---|
-| `slug` | `POST /admin/categories`, `PUT /admin/categories/{id}`, `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
+| `slug` | `POST /admin/categories`, `PUT /admin/categories/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `taxClass` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `images[n].key` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `variants[n].sku` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet (`A–Z0–9-_./`, litery ASCII zapisane wielkimi) z własnym przycinaniem: T1 na wartości, jak przyszła (tabulator albo U+2028 na brzegu to naruszenie formatu, nie cicho przycięty kod), potem T2, potem format; tekst bez znaku widocznego to brak kodu (`product-data`) |

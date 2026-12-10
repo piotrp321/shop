@@ -1,9 +1,10 @@
 import { check } from 'k6';
 import exec from 'k6/execution';
-import { MIX } from './config.js';
+import { MIX, RSC_NAVIGATION_SHARE } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { categoryVisit, productSlug, searchVisit } from './mix.js';
-import { storeGet, storeGetAll, storePost } from './http.js';
+import { categoryVisit, productPath, searchVisit } from './mix.js';
+import { storeGet, storeGetAll, storeGetRsc, storePost } from './http.js';
+import { seeded } from './random.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
 // A flow is what one visitor does: one page, or the steps of a cart. Every request carries the tags flow (what it is)
@@ -33,8 +34,13 @@ export function pageLoad(ctx) {
   storeGetAll(ctx, PAGE_LOAD, 'page').forEach((res, i) => ok(res, PAGE_LOAD[i][0], 'page'));
 }
 
-// A page of the catalog and what the browser asks for after it.
+// A page of the catalog and what the browser asks for after it, or, for RSC_NAVIGATION_SHARE of the views, a navigation of the
+// client router to it (kind `rsc`: one request, the header and the switches stay from the page before).
 function visit(ctx, path, flow) {
+  if (RSC_NAVIGATION_SHARE > 0 && seeded('rsc', exec.scenario.name, exec.scenario.iterationInTest)() < RSC_NAVIGATION_SHARE) {
+    ok(storeGetRsc(ctx, path, flow, 'rsc'), flow, 'rsc');
+    return;
+  }
   ok(storeGet(ctx, path, flow, 'read'), flow, 'read');
   pageLoad(ctx);
 }
@@ -47,17 +53,17 @@ export function home(ctx) {
 // `filter` true or false decides that instead of the model.
 export function category(ctx, data, filter = undefined) {
   const { path, query, filtered } = categoryVisit(data, ctx.random, filter);
-  visit(ctx, `/c/${path}${query}`, filtered ? 'category_filtered' : 'category');
+  visit(ctx, `${path}${query}`, filtered ? 'category_filtered' : 'category');
 }
 
 export function product(ctx, data) {
-  visit(ctx, `/p/${productSlug(data, ctx.random)}`, 'product');
+  visit(ctx, productPath(data, ctx.random), 'product');
 }
 
 // The search with a phrase, filtered or sorted now and then, from the model of the traffic (lib/mix.js); `filter` as in category.
 export function search(ctx, data, filter = undefined) {
-  const { query, filtered } = searchVisit(data, ctx.random, filter);
-  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
+  const { path, query, filtered } = searchVisit(data, ctx.random, filter);
+  visit(ctx, `${path}${query}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {

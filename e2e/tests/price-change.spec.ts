@@ -1,17 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { changePriceInPanel, formatPln, normalize } from "../support/price-change";
+import { productPath } from "../support/product-path";
 
-// The price event purges the product in Varnish and revalidates its page in the store (no waiting for a cache time):
+// The price event purges the product in Varnish (no waiting for a cache time):
 // the new price must show up on the product page and on the list within this time after the change.
 const STORE_PRICE_WAIT_MS = 20_000;
 // A demo product without variant axes (apps/api/fixtures/catalog.yaml): it has the default variant only, so the panel
 // lists one row for it and its tile has no variant choice and no "od" before the price. It is in the category
 // "Fitness" > "Trening".
 const PRODUCT_NAME = "Hantle regulowane Lumora Para 10";
-const PRODUCT_PATH = "/p/hantle-regulowane-lumora-para-10";
 
 async function openStoreTraining(page: Page): Promise<void> {
-  await page.goto("/c/fitness/trening");
+  await page.goto("/fitness/trening");
   await expect(page.getByRole("heading", { level: 1, name: "Trening" })).toBeVisible();
 }
 
@@ -21,10 +21,11 @@ const storeTile = (page: Page, name: string) =>
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
 
-test("a price changed in the panel shows up on the product page and on the store list", async ({ page, context }) => {
+test("a price changed in the panel shows up on the product page and on the store list", async ({ page, context, request }) => {
   test.setTimeout(STORE_PRICE_WAIT_MS + 90_000);
+  const PRODUCT_PATH = await productPath(request, PRODUCT_NAME);
 
-  // Both readings come before the change, so Varnish (and the ISR cache) hold the old price.
+  // Both readings come before the change, so Varnish holds the old price.
   const store = await context.newPage();
   await store.goto(PRODUCT_PATH);
   const pageBefore = normalize(await store.getByTestId("price").innerText());

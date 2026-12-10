@@ -24,7 +24,9 @@ CASES = ("prod", "ci", "load")
 
 
 def from_namespace(rule):
-    """The namespace a rule admits pods of, or None for a rule of this namespace."""
+    """The namespace a rule admits pods of, None for a rule of this namespace, "*" for a rule of any source (no from)."""
+    if "from" not in rule:
+        return "*"
     selector = rule["from"][0].get("namespaceSelector")
     return selector["matchLabels"]["kubernetes.io/metadata.name"] if selector else None
 
@@ -70,15 +72,21 @@ class NetworkPoliciesTest(unittest.TestCase):
             self.assertEqual(OTHERS[service], clients(policies("ci")[f"{service}-clients"]) - api - SCRIPT_API, service)
             self.assertLessEqual(SCRIPT_API, clients(policies("ci")[f"{service}-clients"]), service)
 
-    def test_the_cache_redis_takes_connections_only_from_the_store(self):
-        # The ISR cache of the store (templates/redis-cache.yaml) has no client of the api image.
+    def test_only_the_pods_of_the_api_image_reach_the_purge_listener_of_varnish(self):
+        # F12 of docs/features/frontend-cache/spec.md: the store traffic and the catalog reads use port 80, Alloy 9464, a purge 8090.
         for case in CASES:
-            policy = policies(case)["redis-cache-clients"]
-            self.assertEqual({"app.kubernetes.io/name": "redis-cache", "app.kubernetes.io/instance": "shop"},
+            policy = policies(case)["varnish-purge"]
+            self.assertEqual({"app.kubernetes.io/name": "varnish", "app.kubernetes.io/instance": "shop"},
                              policy["spec"]["podSelector"]["matchLabels"], case)
             self.assertEqual(["Ingress"], policy["spec"]["policyTypes"], case)
-            self.assertEqual({"store", "store-checkout"}, clients(policy), case)
-            self.assertEqual([], [r for r in policy["spec"]["ingress"] if "ports" in r], case)
+            anyone, purge = policy["spec"]["ingress"]
+            self.assertNotIn("from", anyone, case)
+            self.assertEqual({80, 9464}, {p["port"] for p in anyone["ports"]}, case)
+            self.assertEqual([{"protocol": "TCP", "port": 8090}], purge["ports"], case)
+            (peer,) = purge["from"]
+            (expression,) = peer["podSelector"]["matchExpressions"]
+            self.assertEqual(("app.kubernetes.io/name", "In"), (expression["key"], expression["operator"]), case)
+            self.assertEqual(api_pods(case) | SCRIPT_API, set(expression["values"]), case)
 
     def test_only_alloy_reads_the_metrics_port_and_nothing_else(self):
         for case in CASES:
@@ -127,7 +135,9 @@ class NetworkPoliciesTest(unittest.TestCase):
                 self.assertEqual([{"protocol": "TCP", "port": 3900}], rule["ports"], case)
                 (peer,) = rule["from"]
                 self.assertEqual({"app.kubernetes.io/name": "traefik"}, peer["podSelector"]["matchLabels"], case)
-            others = [r for p in policies(case).values() for r in p["spec"].get("ingress", []) if from_namespace(r) not in (None, "monitoring", "kube-system")]
+            # Varnish is the entry of the store host: its port 80 (and 9464) admit any source, as before it had a policy.
+            others = [r for n, p in policies(case).items() for r in p["spec"].get("ingress", [])
+                      if from_namespace(r) not in (None, "monitoring", "kube-system") and not (n == "varnish-purge" and from_namespace(r) == "*")]
             self.assertEqual([], others, case)
 
 

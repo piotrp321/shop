@@ -163,7 +163,7 @@ def sitemap_text(store, path):
 
 
 def sample_names(api, store, rng, products):
-    """Names of random published products: random chunk files of the sitemap of the store, then the product by its slug."""
+    """Names of random published products: random chunk files of the sitemap of the store, then the product by its public id."""
     chunks = re.findall(r"/sitemaps/products/([A-Za-z0-9_-]+)\.xml", sitemap_text(store, "/sitemap.xml"))
     if not chunks:
         fail("the sitemap has no chunks: the catalog is empty or the sitemap is not generated")
@@ -171,13 +171,13 @@ def sample_names(api, store, rng, products):
     tries = 0
     while len(names) < products and tries < products * 3:
         tries += 1
-        slugs = re.findall(r"<loc>[^<]*/p/([^<]+)</loc>", sitemap_text(store, f"/sitemaps/products/{rng.choice(chunks)}.xml"))
-        if not slugs:
+        ids = re.findall(r"<loc>[^<]*/p(\d+)-[^<]+</loc>", sitemap_text(store, f"/sitemaps/products/{rng.choice(chunks)}.xml"))
+        if not ids:
             continue
         details = None
         for _ in range(3):
-            slug = rng.choice(slugs)
-            details = api.get("/api/v1/products/" + slug, admin=False, missing_ok=True)
+            public_id = rng.choice(ids)
+            details = api.get("/api/v1/products/" + public_id, admin=False, missing_ok=True)
             if details is not None:
                 break
         if details:

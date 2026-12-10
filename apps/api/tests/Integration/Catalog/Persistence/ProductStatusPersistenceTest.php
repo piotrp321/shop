@@ -76,7 +76,7 @@ final class ProductStatusPersistenceTest extends KernelTestCase
         $loaded = $this->products->get($product->id());
         self::assertSame(ProductStatus::Published, $loaded->status());
         self::assertEquals(new \DateTimeImmutable(self::CREATED_AT), $loaded->firstPublishedAt());
-        self::assertTrue($loaded->isSlugLocked());
+        self::assertTrue($loaded->hasBeenPublished());
         self::assertNull($this->row($product)['updated_by']);
     }
 
@@ -142,7 +142,6 @@ final class ProductStatusPersistenceTest extends KernelTestCase
         $loaded = $this->products->get($product->id());
         $loaded->edit(
             $loaded->name(),
-            $loaded->slug(),
             $loaded->shortDescription(),
             $loaded->brand(),
             $loaded->description(),

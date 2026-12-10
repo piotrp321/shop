@@ -10,12 +10,14 @@ namespace App\Catalog\Application\Query;
 final readonly class BackofficeProductListItem
 {
     /**
+     * @param string $slug   worked out from the name, for the address of the store page `/p<publicId>-<slug>`
      * @param string $status `draft` or `published`
      */
     public function __construct(
         public string $id,
         public string $code,
         public string $name,
+        public int $publicId,
         public string $slug,
         public string $status,
         public ProductCategoryRef $mainCategory,

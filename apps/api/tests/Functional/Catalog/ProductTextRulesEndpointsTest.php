@@ -11,7 +11,7 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * The text rules of POST and PUT /api/v1/admin/products that the contract of texts (TextContractTest, CatalogTextRows)
- * does not reach: a lone surrogate escape in the JSON body and a name of only Unicode whitespace with a derived slug.
+ * does not reach: a lone surrogate escape in the JSON body and a name of only Unicode whitespace.
  */
 final class ProductTextRulesEndpointsTest extends WebTestCase
 {
@@ -46,7 +46,7 @@ final class ProductTextRulesEndpointsTest extends WebTestCase
         $path = self::PRODUCTS;
         $body = $this->body($changes);
         if ('PUT' === $method) {
-            $view = $this->createProduct(['slug' => 'istniejacy']);
+            $view = $this->createProduct();
             $path .= '/'.self::string($view['id']);
             $body = $this->editBody($view, $changes);
         }
@@ -88,9 +88,9 @@ final class ProductTextRulesEndpointsTest extends WebTestCase
         }
     }
 
-    public function testAProductNameOfOnlyUnicodeWhitespaceIsAViolationOfTheNameNotOfTheDerivedSlug(): void
+    public function testAProductNameOfOnlyUnicodeWhitespaceIsAViolationOfTheName(): void
     {
-        $this->write('POST', ['name' => "\u{00A0}\u{00A0}", 'slug' => '']);
+        $this->write('POST', ['name' => "\u{00A0}\u{00A0}"]);
 
         self::assertSame([['propertyPath' => 'name', 'title' => 'Podaj nazwę produktu.']], $this->violations());
         self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM catalog_product'));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Demo\DemoCatalog;
 use App\Catalog\Application\Demo\DemoProduct;
 use App\Catalog\Infrastructure\Demo\DemoCatalogDefinition;
@@ -41,10 +42,10 @@ final class DemoCatalogProductImagesTest extends TestCase
 
         self::assertCount(\count($baseline->products), $catalog->products);
         foreach ($catalog->products as $product) {
-            if ('buty-norvane-dystans-400' === $product->slug) {
+            if ('buty-norvane-dystans-400' === ProductSlug::of($product->name)) {
                 continue;
             }
-            self::assertEquals($this->product($baseline, $product->slug), $product, $product->slug);
+            self::assertEquals($this->product($baseline, ProductSlug::of($product->name)), $product, $product->name);
         }
         $imageless = array_keys(array_filter($catalog->products, static fn (DemoProduct $p): bool => [] === $p->images));
         self::assertSame([2, 5, 8], $imageless);
@@ -126,7 +127,7 @@ final class DemoCatalogProductImagesTest extends TestCase
     private function product(DemoCatalog $catalog, string $slug): DemoProduct
     {
         foreach ($catalog->products as $product) {
-            if ($product->slug === $slug) {
+            if (ProductSlug::of($product->name) === $slug) {
                 return $product;
             }
         }

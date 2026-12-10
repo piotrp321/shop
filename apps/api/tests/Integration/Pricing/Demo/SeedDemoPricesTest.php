@@ -172,13 +172,13 @@ final class SeedDemoPricesTest extends KernelTestCase
      *
      * @return list<string> the ids of the variants (never the id of the product), in the order given
      */
-    private function catalogVariants(string $slug, TaxClassCode $taxClass, array $axes = [], array $values = []): array
+    private function catalogVariants(string $name, TaxClassCode $taxClass, array $axes = [], array $values = []): array
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($category);
-        $attributes = ['mainCategory' => $category, 'slug' => $slug, 'taxClass' => $taxClass];
+        $attributes = ['mainCategory' => $category, 'name' => $name, 'taxClass' => $taxClass];
         if ([] !== $values) {
             $attributes['variantAxes'] = $axes;
             $attributes['variants'] = array_map(static fn (array $variantValues): array => ['id' => (string) Uuid::v4(), 'values' => $variantValues], $values);

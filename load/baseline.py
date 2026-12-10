@@ -12,8 +12,8 @@ connection every time, so every sample carries the same network cost.
 
 urls draws the mix from the data and saves it; a comparison before and after a change runs the same saved list (run reads
 it in its order, so the same --mode and options send the same addresses). A list used before is cold again only once its
-entries left the caches: a listing stays 60 s in Varnish, a product page an hour in Varnish and in the ISR cache of the store
-(until it is revalidated or the store restarts); every sample shows its cache state, so a reused list that is still warm is
+entries left the caches: an API listing stays 60 s in Varnish, a store page as long as its TTL in Varnish (24 h for a product
+page and a category listing, 30 s for the home page and the search, until a purge); every sample shows its cache state, so a reused list that is still warm is
 seen in the report, never counted as cold. Listings: the home page, departments and their deep pages
 (2–200), leaves, phrases, filters (option, price, availability, sort) and deep pages, as store pages and as API calls;
 product pages as store pages and API calls. Reading the data touches only listings with perPage=48 (60 s in Varnish), the
@@ -27,9 +27,9 @@ byte, total), the cache headers and the contract check.
 
 A sample counts only as a full response: 2xx and the contract (API listing: items, total, facets; API product: id; store
 listing: the product grid or the empty result and the price facet; store product: JSON-LD of the product). Its cache state
-is from the headers of its own target: hit when X-Cache, x-nextjs-cache or cf-cache-status says HIT or STALE; miss only
-when the layer of the target says MISS (API: X-Cache of Varnish; store: x-nextjs-cache, so a miss of the API behind a store
-page never confirms the store page); otherwise unconfirmed (a store listing renders on every request and names no state).
+is from the headers of its own target: hit when X-Cache or cf-cache-status says HIT or STALE; miss only when X-Cache of
+Varnish in front of the target says MISS (the API, and the store in the cluster); otherwise unconfirmed (a store reached
+without Varnish names no state).
 report gives every non-warm label one row per state: only the miss rows are evidence of the cold path (W1, W3); hit and
 unconfirmed rows are shown, never counted as cold.
 
@@ -57,7 +57,7 @@ import urllib.request
 UA = "perf-0-baseline"
 STORE_SORTS = {"nazwa": "name", "cena-rosnaco": "price_asc", "cena-malejaco": "price_desc"}
 CURL_FORMAT = "%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total} %{size_download}"
-HEADERS = ("x-cache", "x-nextjs-cache", "cf-cache-status", "cache-control", "age")
+HEADERS = ("x-cache", "cf-cache-status", "cache-control", "age")
 
 
 def fail(message):
@@ -96,9 +96,10 @@ def sitemap_chunks(base):
     return re.findall(r"/sitemaps/products/([A-Za-z0-9_-]+)\.xml", sitemap_text(base, "/sitemap.xml"))
 
 
-def sitemap_slugs(base, key):
-    """The slugs of the products of a chunk file (/p/<slug> addresses)."""
-    return [urllib.parse.unquote(slug) for slug in re.findall(r"<loc>[^<]*/p/([^<]+)</loc>", sitemap_text(base, f"/sitemaps/products/{key}.xml"))]
+def sitemap_products(base, key):
+    """The (public id, path /p<id>-<slug>) of the products of a chunk file."""
+    paths = re.findall(r"<loc>(?:https?://[^/<]+)?(/p(\d+)-[^<]+)</loc>", sitemap_text(base, f"/sitemaps/products/{key}.xml"))
+    return [(int(public_id), urllib.parse.unquote(path)) for path, public_id in paths]
 
 
 def nodes_of(tree, depth=1):
@@ -153,19 +154,19 @@ def build_urls(args):
         page = (rng.randint(2, 5) if kind == "phrase_deep" else rng.randint(2, 200)) if kind.endswith("deep") else 1
         node = rng.choice(departments if kind.startswith("department") else leaves)
         if kind.startswith("home"):
-            return f"/?page={page}", f"/api/v1/products?page={page}"
+            return (f"/{page}" if page > 1 else "/"), f"/api/v1/products?page={page}"
         if kind.startswith(("department", "leaf")) and not kind.endswith("filter"):
-            suffix = f"?page={page}" if page > 1 else ""
-            return f"/c/{node['path']}{suffix}", f"/api/v1/products?category={node['id']}" + (f"&page={page}" if page > 1 else "")
+            suffix = f"/{page}" if page > 1 else ""
+            return f"/{node['path']}{suffix}", f"/api/v1/products?category={node['id']}" + (f"&page={page}" if page > 1 else "")
         if kind == "leaf_filter":
-            store, api = f"/c/{node['path']}", f"/api/v1/products?category={node['id']}"
+            store, api = f"/{node['path']}", f"/api/v1/products?category={node['id']}"
         else:
-            phrase = urllib.parse.quote(rng.choice(phrases))
-            store, api = f"/szukaj?q={phrase}", f"/api/v1/products?q={phrase}"
+            phrase = urllib.parse.quote(rng.choice(phrases), safe="-_.!~*'()")
+            store, api = f"/szukaj/{phrase}", f"/api/v1/products?q={phrase}"
         if kind == "phrase":
             return store, api
         if kind == "phrase_deep":
-            return join(store, f"page={page}"), join(api, f"page={page}")
+            return f"{store}/{page}", join(api, f"page={page}")
         choices = ["available"] + (["option"] if options else []) + (["price"] if price else []) + ([] if kind == "leaf_filter" else ["sort"])
         choice = rng.choice(choices)
         if choice == "option":
@@ -194,12 +195,12 @@ def build_urls(args):
     chunks = sitemap_chunks(args.store)
     if not chunks:
         fail("the sitemap has no product chunks")
-    slugs = set()
+    products = set()
     for key in rng.sample(chunks, min(len(chunks), max(1, args.products // 50))):
-        items = sitemap_slugs(args.store, key)
-        slugs.update(rng.sample(items, min(len(items), 50)))
-    for slug in sorted(slugs)[: args.products]:
-        add("product", f"/p/{urllib.parse.quote(slug)}", f"/api/v1/products/{urllib.parse.quote(slug)}")
+        items = sitemap_products(args.store, key)
+        products.update(rng.sample(items, min(len(items), 50)))
+    for public_id, path in sorted(products)[: args.products]:
+        add("product", urllib.parse.quote(path), f"/api/v1/products/{public_id}")
 
     rng.shuffle(entries)
     result = {"api": args.api, "store": args.store, "seed": args.seed, "created": now(), "entries": entries}
@@ -361,14 +362,11 @@ def pct(values, p):
     return round(values[min(len(values) - 1, int(round(p / 100 * (len(values) - 1))))], 3) if values else None
 
 
-LAYER = {"api": "x-cache", "store": "x-nextjs-cache"}
-
-
 def cache_state(sample):
     heads = sample["headers"]
-    if any(heads.get(h, "").upper().startswith(("HIT", "STALE")) for h in ("x-cache", "x-nextjs-cache", "cf-cache-status")):
+    if any(heads.get(h, "").upper().startswith(("HIT", "STALE")) for h in ("x-cache", "cf-cache-status")):
         return "hit"
-    return "miss" if heads.get(LAYER[sample["target"]], "").upper().startswith("MISS") else "unconfirmed"
+    return "miss" if heads.get("x-cache", "").upper().startswith("MISS") else "unconfirmed"
 
 
 def report(args):

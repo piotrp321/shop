@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_FACETS, makeOffer, makeProduct } from "./fixtures";
-import { loadCatalog } from "./load-catalog";
+import { CatalogUnavailableError, loadCatalog } from "./load-catalog";
 
 const json = (body: unknown, status = 200, contentType = "application/json") =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": contentType } });
@@ -28,7 +28,7 @@ const okApi = (url: URL) => {
 const urlsOf = (fetchMock: ReturnType<typeof stubApi>) =>
   fetchMock.mock.calls.map(([input]) => new URL(String(input instanceof Request ? input.url : input)));
 
-// The Request that the client handed to fetch, and the second argument (where Next.js reads `next.tags`).
+// The Request that the client handed to fetch.
 const requestsOf = (fetchMock: ReturnType<typeof stubApi>) => fetchMock.mock.calls.map(([input]) => input as Request);
 
 beforeEach(() => {
@@ -50,7 +50,6 @@ describe("loadCatalog", () => {
       kind: "ok",
       products: PAGE,
       offers: { [OFFER_1.productId]: OFFER_1 },
-      offersFailed: false,
     });
   });
 
@@ -62,22 +61,22 @@ describe("loadCatalog", () => {
     expect(urls.map((url) => url.origin)).toEqual(["http://catalog.test", "http://catalog.test"]);
   });
 
-  it("keeps every list read out of the Next.js data cache: cache no-store, no tags and no revalidate", async () => {
+  it("sends every list read without Next.js data cache options (no cache mode, no tags, no revalidate)", async () => {
     const fetchMock = stubApi(okApi);
     await loadCatalog({});
     const requests = requestsOf(fetchMock);
     expect(requests).toHaveLength(2);
     for (const request of requests) {
-      expect(request.cache).toBe("no-store");
+      expect(request.cache).toBe("default");
     }
     for (const [, init] of fetchMock.mock.calls) {
-      expect((init as { next?: unknown } | undefined)?.next).toBeUndefined();
+      expect(init).toBeUndefined();
     }
   });
 
   describe("offers", () => {
     it("asks for the offers of the whole page with one request after the product page, the ids as a repeated key", async () => {
-      const fetchMock = stubApi((url) => (url.pathname === "/api/v1/product-offers" ? json(OFFERS) : json(TWO)));
+      const fetchMock = stubApi((url) => (url.pathname === "/api/v1/product-offers" ? json({ items: [OFFER_1, makeOffer(2)] }) : json(TWO)));
       await loadCatalog({});
       const calls = urlsOf(fetchMock).filter((url) => url.pathname === "/api/v1/product-offers");
       expect(calls).toHaveLength(1);
@@ -88,7 +87,7 @@ describe("loadCatalog", () => {
 
     it("does not ask for offers on an empty page", async () => {
       const fetchMock = stubApi(() => json({ ...PAGE, items: [], total: 0 }));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: { ...PAGE, items: [], total: 0 }, offers: {}, offersFailed: false });
+      expect(await loadCatalog({})).toEqual({ kind: "ok", products: { ...PAGE, items: [], total: 0 }, offers: {} });
       expect(urlsOf(fetchMock).some((url) => url.pathname === "/api/v1/product-offers")).toBe(false);
     });
 
@@ -116,10 +115,10 @@ describe("loadCatalog", () => {
         },
         "timeout",
       ],
-    ])("keeps the list without offers, marks it offersFailed (a degraded answer) and logs catalog_degraded read_failed on %s", async (_name, failure, cause) => {
+    ])("throws CatalogUnavailableError and logs catalog_degraded read_failed on %s of the offers", async (_name, failure, cause) => {
       const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi((url) => (url.pathname === "/api/v1/product-offers" ? failure() : okApi(url)));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: PAGE, offers: {}, offersFailed: true });
+      await expect(loadCatalog({})).rejects.toBeInstanceOf(CatalogUnavailableError);
       expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause, endpoint: "/api/v1/product-offers" }]);
     });
   });
@@ -196,16 +195,16 @@ describe("loadCatalog", () => {
       "timeout",
     ],
     ["a 200 whose body is not JSON", () => new Response("<html>bad gateway</html>", { status: 200, headers: { "Content-Type": "text/html" } }), "body"],
-  ])("returns unavailable for %s of the product list, without offers, and logs catalog_degraded once", async (_name, failure, cause) => {
+  ])("throws CatalogUnavailableError for %s of the product list, without asking for offers, and logs catalog_degraded once", async (_name, failure, cause) => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = stubApi(failure);
-    expect(await loadCatalog({ q: "buty" })).toEqual({ kind: "unavailable" });
+    await expect(loadCatalog({ q: "buty" })).rejects.toBeInstanceOf(CatalogUnavailableError);
     expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
     expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause, endpoint: "/api/v1/products" }]);
   });
 
   // A 200 with JSON of another shape (a proxy, a wrong upstream, a broken deploy) is not a list: rendering it would
-  // throw on `items` and show the error page as a 500.
+  // throw on `items`.
   it.each([
     ["null", null],
     ["a list instead of a page", [makeProduct(1)]],
@@ -215,10 +214,10 @@ describe("loadCatalog", () => {
     ["a page without the number of pages", { ...PAGE, pageCount: undefined }],
     ["a page without the total", { ...PAGE, total: "1" }],
     ["a page without its number", { ...PAGE, page: undefined }],
-  ])("returns unavailable for a 200 whose JSON is %s, without offers, and logs catalog_degraded body", async (_name, body) => {
+  ])("throws CatalogUnavailableError for a 200 whose JSON is %s, without offers, and logs catalog_degraded body", async (_name, body) => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = stubApi(() => json(body));
-    expect(await loadCatalog({})).toEqual({ kind: "unavailable" });
+    await expect(loadCatalog({})).rejects.toBeInstanceOf(CatalogUnavailableError);
     expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
     expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause: "body", endpoint: "/api/v1/products" }]);
   });
@@ -243,10 +242,10 @@ describe("loadCatalog", () => {
     ["an image whose webp is not a list", { ...PAGE, items: [{ ...item, image: { ...item.image, variants: { webp: "x" } } }] }],
     ["an image width without url", { ...PAGE, items: [{ ...item, image: { ...item.image, variants: { webp: [{ width: 256 }] } } }] }],
     ["a fractional page", { ...PAGE, page: 1.5 }],
-  ])("returns unavailable for a 200 whose page has %s, without offers, and logs catalog_degraded body", async (_name, body) => {
+  ])("throws CatalogUnavailableError for a 200 whose page has %s, without offers, and logs catalog_degraded body", async (_name, body) => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = stubApi(() => json(body));
-    expect(await loadCatalog({})).toEqual({ kind: "unavailable" });
+    await expect(loadCatalog({})).rejects.toBeInstanceOf(CatalogUnavailableError);
     expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
     expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause: "body", endpoint: "/api/v1/products" }]);
   });
@@ -254,33 +253,36 @@ describe("loadCatalog", () => {
   it("keeps a product without image (null) and the price facet null, as the contract allows", async () => {
     const page = { ...PAGE, items: [{ ...item, image: null }], facets: { ...EMPTY_FACETS, price: null } };
     stubApi((url) => (url.pathname === "/api/v1/product-offers" ? json(OFFERS) : json(page)));
-    expect(await loadCatalog({})).toEqual({ kind: "ok", products: page, offers: { [OFFER_1.productId]: OFFER_1 }, offersFailed: false });
+    expect(await loadCatalog({})).toEqual({ kind: "ok", products: page, offers: { [OFFER_1.productId]: OFFER_1 } });
   });
 
   // The API answers one offer for every requested product (also one unknown to Catalog: no price, out_of_stock). An
-  // answer without the offer of a product of the page, or with an offer the tile cannot render, is degraded: the
-  // products whose offers came show them, the rest without a price, and the listing is marked so.
+  // answer without the offer of a product of the page, or with an offer the tile cannot render, throws: a list with
+  // some prices missing is never an answer of the page.
   describe("offers that do not follow the contract", () => {
     const OFFER_2 = makeOffer(2);
     const withOffers = (items: unknown[]) => (url: URL) => (url.pathname === "/api/v1/product-offers" ? json({ items }) : json(TWO));
+    const expectReadFailed = async (log: { mock: { calls: unknown[][] } }) => {
+      await expect(loadCatalog({})).rejects.toBeInstanceOf(CatalogUnavailableError);
+      expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause: "body", endpoint: "/api/v1/product-offers" }]);
+    };
 
-    it("marks the listing degraded when the offer of a product is missing, keeping the others", async () => {
+    it("throws when the offer of a product is missing", async () => {
       const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi(withOffers([OFFER_1]));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: TWO, offers: { [OFFER_1.productId]: OFFER_1 }, offersFailed: true });
-      expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause: "body", endpoint: "/api/v1/product-offers" }]);
+      await expectReadFailed(log);
     });
 
-    it("marks the listing degraded when the offer list is empty for a page with products", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
+    it("throws when the offer list is empty for a page with products", async () => {
+      const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi(withOffers([]));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: TWO, offers: {}, offersFailed: true });
+      await expectReadFailed(log);
     });
 
     it("is ok with every offer, also one of a product without a purchasable variant, in any order", async () => {
       const gone = makeOffer(2, { variantAxes: [], fromGross: null, fromPromotion: null, level: "out_of_stock", variants: [] });
       stubApi(withOffers([gone, OFFER_1]));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: TWO, offers: { [OFFER_1.productId]: OFFER_1, [gone.productId]: gone }, offersFailed: false });
+      expect(await loadCatalog({})).toEqual({ kind: "ok", products: TWO, offers: { [OFFER_1.productId]: OFFER_1, [gone.productId]: gone } });
     });
 
     const variant = OFFER_2.variants[0];
@@ -299,17 +301,18 @@ describe("loadCatalog", () => {
       ["a variant without purchasable", { ...OFFER_2, variants: [{ ...variant, purchasable: undefined }] }],
       ["a variant with an unknown level", { ...OFFER_2, variants: [{ ...variant, level: "plenty" }] }],
       ["a variant promotion without endsAt", { ...OFFER_2, variants: [{ ...variant, promotion: { lowestPriorGross: 1 } }] }],
-    ])("drops an offer with %s, keeps the others and marks the listing degraded", async (_name, broken) => {
+    ])("throws for an offer with %s", async (_name, broken) => {
       const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi(withOffers([OFFER_1, broken]));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: TWO, offers: { [OFFER_1.productId]: OFFER_1 }, offersFailed: true });
-      expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause: "body", endpoint: "/api/v1/product-offers" }]);
+      await expectReadFailed(log);
     });
   });
 
-  it.each([401, 403, 415])("still throws an unexpected %i of the product list (handled by app/error.tsx)", async (status) => {
+  it.each([401, 403, 415])("throws CatalogUnavailableError for an unexpected %i of the product list and logs it", async (status) => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => problem(status));
-    await expect(loadCatalog({})).rejects.toThrow(String(status));
+    await expect(loadCatalog({})).rejects.toBeInstanceOf(CatalogUnavailableError);
+    expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause: `status_${status}`, endpoint: "/api/v1/products" }]);
   });
 
   it("sends every list read with a signal that is not aborted yet (the limit of time of the client)", async () => {

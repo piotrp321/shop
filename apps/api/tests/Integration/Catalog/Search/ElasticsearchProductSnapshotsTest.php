@@ -169,10 +169,10 @@ final class ElasticsearchProductSnapshotsTest extends KernelTestCase
     private function insertProduct(int $number): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-             VALUES (?, ?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, now())",
-            [self::id($number), 'p-'.$number, 'Produkt '.$number, 5 === $number ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', 1 === $number % 2 ? self::LEAF : self::OTHER, 0 === $number % 3 ? 'draft' : 'published'],
-            array_fill(0, 6, ParameterType::STRING),
+            "INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+             VALUES (?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, now())",
+            [self::id($number), 'Produkt '.$number, 5 === $number ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', 1 === $number % 2 ? self::LEAF : self::OTHER, 0 === $number % 3 ? 'draft' : 'published'],
+            array_fill(0, 5, ParameterType::STRING),
         );
     }
 

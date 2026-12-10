@@ -191,7 +191,7 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-scheduled") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-jobs") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
-    {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish" "store")) | nindent 4 }}
+    {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish")) | nindent 4 }}
   containers:
     - name: initialize
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -223,15 +223,15 @@ spec:
   initContainers:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "varnish") | nindent 4 }}
+    {{- /* The pages are purged once every pod renders the new build and serves its JS chunks (docs/features/frontend-cache/spec.md, F13). */}}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store") | nindent 4 }}
-    {{- /* The cache keys carry the build: a revalidation reaches only the pods of the new build. */}}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store-checkout") | nindent 4 }}
-    {{- include "shop.networkReady" (dict "root" .root "services" (list "varnish" "store")) | nindent 4 }}
+    {{- include "shop.networkReady" (dict "root" .root "services" (list "varnish")) | nindent 4 }}
   containers:
     - name: purge-caches
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
       imagePullPolicy: {{ .root.Values.image.pullPolicy }}
-      command: ["bin/console", "storefront:cache:purge-all"]
+      command: ["bin/console", "storefront:cache:purge-all", "--pages"]
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
         {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}

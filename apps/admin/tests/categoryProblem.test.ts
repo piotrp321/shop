@@ -20,6 +20,17 @@ describe("categoryProblem: 409 by type", () => {
     });
   });
 
+  it("puts a slug reserved by a store address at the field with the text of the API, and a Polish text without it", () => {
+    expect(categoryProblem(409, conflict("category-slug-reserved", "Adres /p123 jest zarezerwowany dla produktów."))).toEqual({
+      kind: "slug-taken",
+      message: "Adres /p123 jest zarezerwowany dla produktów.",
+    });
+    expect(categoryProblem(409, conflict("category-slug-reserved"))).toEqual({
+      kind: "slug-taken",
+      message: "Ten adres jest zarezerwowany w sklepie. Podaj inny slug.",
+    });
+  });
+
   it.each([
     ["category-too-deep", "Drzewo kategorii może mieć najwyżej 4 poziomy."],
     ["category-cycle", "Nie można przenieść kategorii do niej samej ani do jej podkategorii."],

@@ -23,7 +23,6 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -36,7 +35,6 @@ final class StoredProducts
 {
     public const string PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
     public const string CATEGORY_ID = '22222222-2222-4222-8222-222222222222';
-    public const string SLUG = 'buty-biegowe';
     public const string FIRST_PUBLISHED_AT = '2026-11-01T10:00:00+00:00';
 
     /**
@@ -60,7 +58,6 @@ final class StoredProducts
             ProductId::fromString(self::PRODUCT_ID),
             ProductCode::ofId(ProductId::fromString(self::PRODUCT_ID)),
             ProductName::of('Buty biegowe'),
-            new Slug(self::SLUG),
             ShortDescription::of(''),
             ProductBrand::of($brand),
             ProductDescription::of($description),
@@ -123,7 +120,6 @@ final class StoredProducts
             ProductId::fromString(self::PRODUCT_ID),
             ProductCode::ofId(ProductId::fromString(self::PRODUCT_ID)),
             ProductName::of('Buty biegowe'),
-            new Slug(self::SLUG),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),

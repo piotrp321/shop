@@ -13,7 +13,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * A change of the category tree makes the menu, the breadcrumbs, the category pages, the listings and the redirects of
  * the whole catalog stale (spec ADMIN-FEATURES, 4 "Odświeżenie sklepu i reindeksacja"): purges the tag `catalog` in
- * Varnish, then revalidates it in the store, once per event. Changes of the tree are rare, so the whole catalog is
+ * Varnish (the reads of the API and the pages), once per event. Changes of the tree are rare, so the whole catalog is
  * invalidated instead of tags per category. Reads nothing; idempotent like every invalidation.
  */
 #[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
@@ -24,7 +24,7 @@ final readonly class InvalidateStorefrontOnCategoryTreeChange
     }
 
     /**
-     * @throws StorefrontCacheFailure Varnish or the store failed; Messenger retries the message
+     * @throws StorefrontCacheFailure Varnish failed; Messenger retries the message
      */
     public function __invoke(CategoryTreeChanged $event): void
     {

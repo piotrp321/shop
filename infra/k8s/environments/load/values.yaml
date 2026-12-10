@@ -26,8 +26,7 @@ postgres:
 
 # Four replicas of store (the catalog): a replica renders on one event loop, so two saturate at 1.25 of the required load while the
 # node still has cores (the local 8 vCPU measurement of 2026-12-04: p95 1.7 s with two, 54 ms with four, the same CPU in total); one that
-# is busy or restarted is not every page of the catalog. They share the ISR cache in the cache Redis (docs/features/product-page/spec.md,
-# "Cache ISR"). The same as prod (tests/test_load_profile.py).
+# is busy or restarted is not every page of the catalog. The same as prod (tests/test_load_profile.py).
 store:
   replicas: 4
 
@@ -46,8 +45,6 @@ resources:
   postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 10Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
-  # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
-  redisCache: { requests: { cpu: 50m, memory: 320Mi }, limits: { memory: 384Mi } }
   # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
   # more than the search when the node is saturated (W12).
   elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
@@ -77,8 +74,7 @@ resources:
   # the commands fit the node), the limit that of worker-jobs. The CPU is a weight: the replicas are idle outside a rebuild, and in one they
   # yield to the shop.
   workerIndexing: { requests: { cpu: 50m, memory: 160Mi }, limits: { memory: 384Mi } }
-  # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
-  # over the limit the pod is evicted (docs/features/product-page/spec.md, „Cache ISR”).
+  # ephemeral-storage guards the disk of the node against writes to the writable layer; over the limit the pod is evicted.
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
   # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load with
@@ -93,8 +89,9 @@ resources:
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
-  varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
+  # VARNISH_SIZE 512M of the cache of the pages, the API reads and the sitemap (the request holds it and 64 MiB of the threads and the
+  # VCL: a full cache cannot be reclaimed).
+  varnish: { requests: { cpu: 100m, memory: 576Mi }, limits: { memory: 768Mi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (CronJob demo-data, enabled by the profile ci): not a pod of prod. The run of the profile medium

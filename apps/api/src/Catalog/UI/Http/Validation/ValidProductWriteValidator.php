@@ -19,7 +19,6 @@ use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -56,7 +55,6 @@ final class ValidProductWriteValidator extends ConstraintValidator
             $this->code($context, $body['code']);
         }
         $this->name($context, $body['name'] ?? null);
-        $this->slug($context, $body['slug'] ?? null);
         $this->shortDescription($context, $body['shortDescription'] ?? null);
         $this->brand($context, $body['brand'] ?? null);
         $this->description($context, $body['description'] ?? null);
@@ -94,17 +92,6 @@ final class ValidProductWriteValidator extends ConstraintValidator
             ProductCode::optional($code);
         } catch (\InvalidArgumentException) {
             self::add($context, 'code', \sprintf('Kod produktu może mieć od 1 do %d znaków: litery A–Z, cyfry oraz znaki - _ . / i musi zaczynać się literą albo cyfrą.', CodeText::MAX_LENGTH));
-        }
-    }
-
-    private function slug(ExecutionContextInterface $context, mixed $slug): void
-    {
-        if (!\is_string($slug)) {
-            self::add($context, 'slug', 'Slug musi być tekstem.');
-        } elseif (mb_strlen($slug) > Slug::MAX_LENGTH) {
-            self::add($context, 'slug', \sprintf('Slug może mieć najwyżej %d znaków.', Slug::MAX_LENGTH));
-        } elseif ('' !== $slug && !self::isSlug($slug)) {
-            self::add($context, 'slug', 'Slug może zawierać tylko małe litery bez polskich znaków, cyfry i pojedyncze myślniki.');
         }
     }
 
@@ -449,17 +436,6 @@ final class ValidProductWriteValidator extends ConstraintValidator
     private static function add(ExecutionContextInterface $context, string $path, string $message): void
     {
         $context->buildViolation($message)->atPath($path)->addViolation();
-    }
-
-    private static function isSlug(string $slug): bool
-    {
-        try {
-            new Slug($slug);
-        } catch (\InvalidArgumentException) {
-            return false;
-        }
-
-        return true;
     }
 
     private static function isImageKey(string $key): bool

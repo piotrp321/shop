@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
+use App\Catalog\Application\Address\VariantKey;
 use App\Catalog\Application\Demo\DemoCatalog;
-use App\Catalog\Domain\Product\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Demo\DemoCatalogDefinition;
 use App\Catalog\Infrastructure\Demo\DemoCatalogExpander;
@@ -109,13 +110,13 @@ final class RealDemoPromotionsTest extends TestCase
         $violations = [];
         foreach ($this->catalog->products as $product) {
             $paths = array_map(static fn (string $id): string => $categoryPaths[$id], [$product->mainCategoryId, ...$product->additionalCategoryIds]);
-            $excluded = \in_array($product->slug, self::E2E_PRODUCTS, true)
+            $excluded = \in_array(ProductSlug::of($product->name), self::E2E_PRODUCTS, true)
                 || [] !== array_filter($paths, static fn (string $path): bool => self::E2E_CATEGORY === $path || str_starts_with($path, self::E2E_CATEGORY.'/'));
             if (!$excluded) {
                 continue;
             }
             foreach ($product->variants as $variant) {
-                $key = VariantKey::of($product->slug, VariantValues::fromList($variant['values']));
+                $key = VariantKey::of($product->name, VariantValues::fromList($variant['values']));
                 foreach ($promotions->promotions() as $promotion) {
                     if ($promotion->matches($key)) {
                         $violations[] = \sprintf('"%s" covers %s', $promotion->name, $key);
@@ -134,7 +135,7 @@ final class RealDemoPromotionsTest extends TestCase
     {
         foreach ($this->catalog->products as $product) {
             foreach ($product->variants as $variant) {
-                yield [VariantKey::of($product->slug, VariantValues::fromList($variant['values']))];
+                yield [VariantKey::of($product->name, VariantValues::fromList($variant['values']))];
             }
         }
     }

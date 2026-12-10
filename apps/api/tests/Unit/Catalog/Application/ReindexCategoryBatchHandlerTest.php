@@ -18,6 +18,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
@@ -268,6 +269,6 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
     private static function snapshot(string $id): ProductSearchSnapshot
     {
-        return new ProductSearchSnapshot($id, 'Buty biegowe', 'buty-'.substr($id, -2), 'Lekkie', self::CATEGORY, [], [[self::CATEGORY]], null, ['Buty'], [], [], ProductStatus::Published, 0, 1);
+        return new ProductSearchSnapshot($id, 'Buty biegowe', crc32($id), 'Lekkie', self::CATEGORY, [], [[self::CATEGORY]], null, ['Buty'], [], [], ProductStatus::Published, 0, 1);
     }
 }

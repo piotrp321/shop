@@ -3,7 +3,7 @@ import unittest
 from support import WORKLOADS, by_logical, docs, logical, of_kind, wave, waits_for
 
 EXPECTED_WAVES = {
-    "postgres": -1, "elasticsearch": -1, "rabbitmq": -1, "redis": -1, "redis-cache": -1, "garage": -1, "keycloak": -1, "mailpit": -1,
+    "postgres": -1, "elasticsearch": -1, "rabbitmq": -1, "redis": -1, "garage": -1, "keycloak": -1, "mailpit": -1,
     "garage-init": 0, "migrate": 0, "keycloak-config": 0,
     "api": 1, "api-profiler": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-payments": 1, "worker-scheduled": 1, "worker-jobs": 1, "worker-indexing": 1,
     "store": 1, "store-checkout": 1, "admin": 1, "imgproxy": 1, "varnish": 1,

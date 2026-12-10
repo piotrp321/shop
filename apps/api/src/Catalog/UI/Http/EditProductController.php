@@ -40,7 +40,7 @@ final class EditProductController
         summary: 'Edit a product',
         description: 'Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. '
             .'A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. '
-            .'An empty `slug` derives it from the name, or keeps the slug once the product was published. The product records the staff member of the token and the time of the change.',
+            .'The product records the staff member of the token and the time of the change.',
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -56,9 +56,9 @@ final class EditProductController
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
             new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The `type` names the cause: product-modified (the version is not the current one), slug-taken, sku-taken (an SKU was taken by a variant of another product between the check and the write; found before the write it is a 422 at the SKU), slug-locked (the slug of a product that was published cannot change), product-not-publishable (the last image of a published product that had images cannot be removed), variant-locked (after the first publication an axis or the meaning of a variant cannot change), variant-in-use (a removed variant has stock or reservations).', 'ProductConflictProblem'),
+            new ProblemResponse(409, 'The `type` names the cause: product-modified (the version is not the current one), sku-taken (an SKU was taken by a variant of another product between the check and the write; found before the write it is a 422 at the SKU), product-not-publishable (the last image of a published product that had images cannot be removed), variant-locked (after the first publication an axis or the meaning of a variant cannot change), variant-in-use (a removed variant has stock or reservations).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).'),
+            new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored (problem details with `violations`, each at the path of its field).'),
             new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
         ],
     )]
@@ -83,7 +83,6 @@ final class EditProductController
                 $product->version,
                 $staffMember->id(),
                 $data->name,
-                $data->slug,
                 $data->shortDescription,
                 $data->brand,
                 $data->description,

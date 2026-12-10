@@ -256,7 +256,7 @@ final class ProductVersionTest extends KernelTestCase
 
         $next = ProductFactory::createOne(['mainCategory' => $main]);
         $this->products->save($next, null, null, new \DateTimeImmutable());
-        self::assertSame($next->slug()->value(), $this->products->get($next->id())->slug()->value());
+        self::assertSame($next->name()->value(), $this->products->get($next->id())->name()->value());
     }
 
     public function testFailedAdditionalCategoryWriteRollsBackTheVersionIncrement(): void
@@ -318,7 +318,6 @@ final class ProductVersionTest extends KernelTestCase
             $product->id(),
             $product->code(),
             $product->name(),
-            $product->slug(),
             $product->shortDescription(),
             $product->brand(),
             $product->description(),
@@ -461,7 +460,7 @@ final class ProductVersionTest extends KernelTestCase
         // After the conflict the next repository operation works once the closed manager is replaced (kernel.reset).
         self::assertFalse($second->isOpen());
         $fresh = new DoctrineProductRepository($this->independentManager());
-        self::assertSame($product->slug()->value(), $fresh->get($product->id())->slug()->value());
+        self::assertSame($product->name()->value(), $fresh->get($product->id())->name()->value());
         $fresh->save($this->changed($product, $main, [$a, $b, $c]), null, null, new \DateTimeImmutable());
         self::assertSame(3, $this->committedVersion($first, $product));
     }
@@ -589,7 +588,7 @@ final class ProductVersionTest extends KernelTestCase
     }
 
     /**
-     * The same product (id and slug) with a new state.
+     * The same product (its id) with a new state.
      *
      * @param list<Category>       $additional
      * @param array<string, mixed> $overrides
@@ -599,7 +598,6 @@ final class ProductVersionTest extends KernelTestCase
     {
         return ProductFactory::createOne([
             'id' => $product->id()->toString(),
-            'slug' => $product->slug()->value(),
             'name' => $product->name()->value(),
             'mainCategory' => $main,
             'additionalCategories' => $additional,

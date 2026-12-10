@@ -120,7 +120,7 @@ final class RepriceOnTaxClassChangeTest extends TestCase
 
     private function event(string $productId = self::PRODUCT): ProductChanged
     {
-        return new ProductChanged($productId, 'kurtka-puchowa', new \DateTimeImmutable());
+        return new ProductChanged($productId, new \DateTimeImmutable());
     }
 
     private function storePrice(string $id, int $gross): void

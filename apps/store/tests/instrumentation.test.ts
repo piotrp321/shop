@@ -17,8 +17,8 @@ vi.mock("@/observability/server", () => {
 
 const { onRequestError, register } = await import("../instrumentation");
 
-const request = { path: "/p/buty?discountCode=X", method: "GET", headers: {} };
-const context = { routerKind: "App Router", routePath: "/p/[slug]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined } as const;
+const request = { path: "/p12-buty?discountCode=X", method: "GET", headers: {} };
+const context = { routerKind: "App Router", routePath: "/[...path]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined } as const;
 
 beforeEach(() => {
   loaded.mockClear();

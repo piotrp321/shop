@@ -9,7 +9,6 @@ use App\Catalog\Domain\Product\ProductStatus;
 final readonly class CreateProduct
 {
     /**
-     * @param string                                                                  $slug                  empty: derived from the name
      * @param list<array{name: string, value: string}>                                $parameters            in presentation order
      * @param list<string>                                                            $additionalCategoryIds
      * @param list<array{key: string, alt: string}>                                   $images                in position order
@@ -22,7 +21,6 @@ final readonly class CreateProduct
     public function __construct(
         public string $id,
         public string $name,
-        public string $slug,
         public string $shortDescription,
         public string $brand,
         public string $description,

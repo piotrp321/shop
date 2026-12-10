@@ -11,21 +11,21 @@ const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => documen
 const tiles = (page: Page) => page.getByRole("region", { name: "Działy sklepu" });
 
 test.describe("the default state of /", () => {
-  for (const path of ["/", "/?utm_source=x", "/?page=1", "/?sort=nazwa"]) {
+  for (const path of ["/", "/?utm_source=x", "/1", "/?sort=nazwa"]) {
     test(`${path} has the hero with one h1 and a tile of every department, the listing under them`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sprzęt na każdy szlak");
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(page.getByRole("link", { name: "Zobacz Turystykę" })).toHaveAttribute("href", "/c/turystyka");
+      await expect(page.getByRole("link", { name: "Zobacz Turystykę" })).toHaveAttribute("href", "/turystyka");
       await expect(tiles(page).getByRole("heading", { level: 2 })).toHaveText(DEPARTMENTS);
-      await expect(tiles(page).getByRole("link", { name: "Rower" })).toHaveAttribute("href", "/c/rower");
+      await expect(tiles(page).getByRole("link", { name: "Rower" })).toHaveAttribute("href", "/rower");
       await expect(page.getByRole("heading", { level: 2, name: "Wszystkie produkty", exact: true })).toBeVisible();
       await expect(page.getByTestId("product-grid").getByRole("heading", { level: 3 }).first()).toBeVisible();
       await expect(page.getByTestId("product-grid").getByRole("heading", { level: 2 })).toHaveCount(0);
     });
   }
 
-  for (const path of ["/?page=2", "/?sort=cena-rosnaco", "/?sort=nazwa&dostepne=1"]) {
+  for (const path of ["/2", "/?sort=cena-rosnaco", "/?sort=nazwa&dostepne=1"]) {
     test(`${path} is only the listing: h1 „Wszystkie produkty”, no hero, no tiles`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wszystkie produkty");
@@ -39,7 +39,7 @@ test.describe("the default state of /", () => {
   test("a department tile leads to its category page", async ({ page }) => {
     await page.goto("/");
     await tiles(page).getByRole("link", { name: "Fitness" }).click();
-    await expect(page).toHaveURL(/\/c\/fitness$/);
+    await expect(page).toHaveURL(/\/fitness$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fitness");
   });
 

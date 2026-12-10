@@ -77,7 +77,7 @@ final class SharedIndexCorpusTest extends KernelTestCase
             $this->ids[$id] = $name;
             $ids[] = $id;
             $this->connection->executeStatement('INSERT INTO corpus (id, name) VALUES (?, ?)', [$id, $name]);
-            $indexer->index(new ProductDocument($id, 1, $name, 'slug-'.$id, '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published));
+            $indexer->index(new ProductDocument($id, 1, $name, crc32($id), '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published));
         }
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
 

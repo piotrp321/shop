@@ -20,7 +20,6 @@ final class CategorySlugTest extends TestCase
     public static function validSlugs(): iterable
     {
         yield 'one character' => ['a'];
-        yield 'one digit' => ['7'];
         yield 'words with single dashes' => ['kaski-i-ochraniacze'];
         yield 'letters and digits' => ['2-osobowe'];
         yield '60 characters' => [str_repeat('a', 60)];
@@ -39,6 +38,8 @@ final class CategorySlugTest extends TestCase
     public static function invalidSlugs(): iterable
     {
         yield 'empty' => [''];
+        yield 'one digit' => ['7'];
+        yield 'digits only (the number of a page)' => ['2026'];
         yield '61 characters' => [str_repeat('a', 61)];
         yield 'uppercase' => ['Buty'];
         yield 'polish letter' => ['żywność'];
@@ -49,6 +50,27 @@ final class CategorySlugTest extends TestCase
         yield 'slash' => ['bieganie/buty'];
         yield 'underscore' => ['buty_szosowe'];
         yield 'trailing newline' => ["buty\n"];
+    }
+
+    #[DataProvider('slugsReservedAtRoot')]
+    public function testAddressesOfTheStoreAreReservedAtTheRoot(string $slug, bool $reserved): void
+    {
+        self::assertSame($reserved, new CategorySlug($slug)->isReservedAtRoot());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function slugsReservedAtRoot(): iterable
+    {
+        yield 'search' => ['szukaj', true];
+        yield 'account' => ['konto', true];
+        yield 'product address' => ['p123-buty', true];
+        yield 'product address without a slug' => ['p7', true];
+        yield 'p and a word' => ['p-buty', false];
+        yield 'word starting with p' => ['plecaki', false];
+        yield 'p, digits and a letter' => ['p1x', false];
+        yield 'longer than a route' => ['konto-premium', false];
     }
 
     public function testSlugsWithTheSameValueAreEqual(): void

@@ -8,6 +8,17 @@ cd /app
 results="${LIGHTHOUSE_RESULTS_DIR:-/app/lighthouse-results}"
 config=/app/lighthouse/lighthouserc.cjs
 
+# The product page of the measurement: the demo product with this slug (apps/api/fixtures/catalog.yaml). Its address is
+# /p<publicId>-<slug> and the public id is assigned by the database, so it is read from the API (the first product of that slug).
+product_slug=namiot-turystyczny-norvane-biwak-2
+LIGHTHOUSE_PRODUCT_PATH="$(curl -fsS --max-time 60 --get --data-urlencode "q=${product_slug//-/ }" "http://localhost:${API_PORT:-8000}/api/v1/products" |
+  node -e "const page = JSON.parse(require('fs').readFileSync(0, 'utf8')); const p = page.items.find((item) => item.slug === process.argv[1]); if (p) console.log('/p' + p.publicId + '-' + p.slug)" "$product_slug" || true)"
+if [ -z "$LIGHTHOUSE_PRODUCT_PATH" ]; then
+  echo "lighthouse: the API lists no product with the slug $product_slug; is the demo data loaded (make seed)? The measurement was not started" >&2
+  exit 1
+fi
+export LIGHTHOUSE_PRODUCT_PATH
+
 # Addresses to measure: the single list is in the configuration.
 mapfile -t urls < <(node -p "require('$config').ci.collect.url.join('\n')")
 
@@ -15,7 +26,7 @@ mapfile -t urls < <(node -p "require('$config').ci.collect.url.join('\n')")
 mkdir -p "$results"
 find "$results" -mindepth 1 -delete
 
-# One request per address fills the ISR cache of the product and listing pages, so the runs measure a cached page.
+# One request per address fills the HTML cache (Varnish) of the pages, so the runs measure a cached page.
 for url in "${urls[@]}"; do
   status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$url" || true)"
   if [ "$status" != "200" ]; then

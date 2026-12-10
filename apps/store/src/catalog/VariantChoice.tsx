@@ -20,7 +20,7 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * variant at once). `children` (the price and the level of the product, rendered on the server) stay until
  * a variant is chosen; then the page shows the price and the level of that variant. Everything shown comes from the
  * offer of the API; the page only matches the chosen values to a variant. The first render is the same for every
- * visitor, so the server can keep the HTML in the ISR cache.
+ * visitor, so Varnish can share the HTML.
  */
 export function VariantChoice({ details, offer, children }: { details: ProductDetails; offer: ProductOffer; children: ReactNode }) {
   const variants = buildChoiceVariants(details, offer);

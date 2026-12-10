@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Inventory\Demo;
 
-use App\Catalog\Domain\Product\VariantKey;
+use App\Catalog\Application\Address\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Demo\DemoCatalogDefinition;
 use App\Catalog\Infrastructure\Demo\DemoCatalogExpander;
@@ -45,7 +45,7 @@ final class RealDemoStockTest extends TestCase
         $catalog = new DemoCatalogExpander()->expand(DemoCatalogDefinition::fromFile(self::FIXTURES.'/catalog.yaml'), self::FIXTURES.'/images');
         foreach ($catalog->products as $product) {
             foreach ($product->variants as $variant) {
-                $key = VariantKey::of($product->slug, VariantValues::fromList($variant['values']));
+                $key = VariantKey::of($product->name, VariantValues::fromList($variant['values']));
                 $this->quantities[$key] = $stock->quantityFor($key);
                 $this->units[$key] = $stock->unitsFor($key);
             }

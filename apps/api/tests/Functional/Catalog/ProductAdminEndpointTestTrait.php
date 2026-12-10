@@ -109,7 +109,6 @@ trait ProductAdminEndpointTestTrait
     {
         return [
             'name' => 'Buty biegowe',
-            'slug' => 'buty-biegowe',
             'shortDescription' => 'Lekkie buty na szlak.',
             'brand' => '',
             'description' => '',
@@ -137,7 +136,6 @@ trait ProductAdminEndpointTestTrait
         return [
             'version' => $view['version'],
             'name' => $view['name'],
-            'slug' => $view['slug'],
             'shortDescription' => $view['shortDescription'],
             'brand' => $view['brand'],
             'description' => $view['description'],
@@ -178,6 +176,19 @@ trait ProductAdminEndpointTestTrait
         self::assertResponseStatusCodeSame(200);
 
         return $published;
+    }
+
+    /**
+     * The product page of the store, read by the public number the database gave the product.
+     *
+     * @return array<mixed>
+     */
+    private function storePage(mixed $productId): array
+    {
+        $publicId = $this->connection->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [self::string($productId)]);
+        self::assertIsInt($publicId);
+
+        return $this->api('GET', '/api/v1/products/'.$publicId, token: null);
     }
 
     /**

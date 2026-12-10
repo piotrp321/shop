@@ -13,7 +13,6 @@ STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
 STATELESS = {
     "api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "store", "store-checkout", "admin",
     "imgproxy", "varnish", "keycloak", "mailpit",
-    "redis-cache",
 }
 WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing")
 FRANKENPHP = REPO / "apps/api/docker/frankenphp"
@@ -262,6 +261,16 @@ class WorkloadsTest(unittest.TestCase):
         self.assertGreater(monitoring_memory, 0)
         self.assertFits(self.violations_of("ordinary"))
 
+    def test_limit_of_varnish_holds_its_cache(self):
+        """The budget of the node checks prod only; ci takes the limit of the chart, and a limit below the cache and its overhead
+        kills a full Varnish (OOM), which empties the cache. The request of ci is small on purpose (the runner, a cache that
+        never fills)."""
+        for case in ("ci", "prod"):
+            container = containers(by_logical(case, "Deployment")["varnish"])[0]
+            cache = budget.varnish_bytes(env_of(container)["VARNISH_SIZE"])
+            limit = quantity_bytes(container["resources"]["limits"]["memory"])
+            self.assertGreaterEqual(limit, cache + budget.VARNISH_OVERHEAD, f"{case}: the limit of varnish is below VARNISH_SIZE + overhead")
+
     def test_prod_fits_the_server_while_the_shop_is_reindexed(self):
         """The scenario `reindex`: ordinary and the Job of make reindex, the shop open."""
         self.assertFits(self.violations_of("reindex"))
@@ -485,41 +494,6 @@ class BudgetRuleTest(unittest.TestCase):
             container(copy)["args"] = ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--maxmemory", "900mb"]
         self.assertCaught(later_size, "redis: the limit")
 
-    def test_the_cache_redis_evicts_keeps_nothing_on_a_disk_and_its_request_holds_maxmemory(self):
-        def container(copy):
-            return budget.containers(budget.find(copy, "Deployment", "redis-cache"))[0]
-
-        def args(*extra):
-            return ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no", *extra]
-
-        def without(copy):
-            container(copy)["args"] = ["redis-server", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
-        self.assertCaught(without, "redis-cache: no --maxmemory")
-
-        def keeping(copy):
-            container(copy)["args"] = args("--maxmemory-policy", "noeviction")
-        self.assertCaught(keeping, "redis-cache: the policy is not allkeys-lru")
-
-        def saving(copy):
-            container(copy)["args"] = args("--save", "3600 1")
-        self.assertCaught(saving, "redis-cache: it keeps the cache on a disk")
-
-        def appending(copy):
-            container(copy)["args"] = args("--appendonly", "yes")
-        self.assertCaught(appending, "redis-cache: it keeps the cache on a disk")
-
-        def without_save(copy):
-            container(copy)["args"] = ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "no"]
-        self.assertCaught(without_save, "redis-cache: it keeps the cache on a disk")
-
-        def larger(copy):
-            container(copy)["args"] = args("--maxmemory", "512mb")
-        self.assertCaught(larger, "redis-cache: the request")
-
-        def small_limit(copy):
-            container(copy)["resources"]["limits"]["memory"] = "300Mi"
-        self.assertCaught(small_limit, "redis-cache: the limit")
-
     def test_the_cache_of_varnish_is_held_by_its_request(self):
         def change(copy):
             budget.containers(budget.find(copy, "Deployment", "varnish"))[0]["resources"]["requests"]["memory"] = "64Mi"
@@ -616,37 +590,3 @@ class ExplicitSettingsTest(unittest.TestCase):
                 self.assertEqual(
                     ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", *expected],
                     containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
-
-    def test_the_cache_redis_has_the_same_arguments_in_the_chart_and_in_compose(self):
-        # Both start the server with its own password (tests/test_secrets.py, RedisCachePasswordTest), then the settings.
-        match = re.search(r"^    command: (\[.*\])$", compose_service("redis-cache"), re.M)
-        self.assertIsNotNone(match, "the redis-cache of compose has no command")
-        command = json.loads(match.group(1))
-        self.assertEqual(["sh", "-c"], command[:2])
-        start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_CACHE_PASSWORD" '
-        self.assertIn(start, command[2])
-        rest = command[2][command[2].index(start) + len(start):]
-        self.assertEqual('--maxmemory 256mb --maxmemory-policy allkeys-lru --save "" --appendonly no', rest)
-        for case in self.CASES:
-            with self.subTest(case=case):
-                args = containers(by_logical(case, "Deployment")["redis-cache"])[0].get("args")
-                self.assertEqual(["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory"], args[:4])
-                self.assertEqual(["--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], args[5:])
-
-
-class StoreCacheTest(unittest.TestCase):
-    """The ISR cache of the store is shared by its replicas in the cache Redis (docs/features/product-page/spec.md, "Cache ISR"):
-    both Deployments of the store read it, never the Redis of the sessions, and prod runs two replicas of store."""
-
-    def test_both_deployments_of_the_store_keep_the_cache_in_the_cache_redis(self):
-        for case in ("prod", "ci", "load"):
-            for name in ("store", "store-checkout"):
-                with self.subTest(case=case, name=name):
-                    env = env_of(containers(by_logical(case, "Deployment")[name])[0])
-                    self.assertEqual("redis://redis-cache:6379", env.get("REDIS_CACHE_URL"))
-                    self.assertEqual("redis://redis:6379", env.get("REDIS_URL"))
-
-    def test_the_cache_redis_has_no_volume(self):
-        for case in ("prod", "ci"):
-            with self.subTest(case=case):
-                self.assertNotIn("volumes", pod_spec(by_logical(case, "Deployment")["redis-cache"]))

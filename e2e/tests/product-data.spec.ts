@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { staff } from "../support/accounts";
 import { createDraftInPanel, newProduct, publishInPanel, unpublishInPanel } from "../support/catalog-admin";
 import { documentWidths } from "../support/panel-layout";
+import { productHref } from "../support/product-path";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -57,12 +58,13 @@ async function priceAndStock(page: Page, request: APIRequestContext, productId: 
 test("a product created in the panel shows its brand, description, parameters, codes and structured data on the card", async ({ page, request, browser }) => {
   test.setTimeout(6 * 60_000);
   const product = newProduct("Dane produktu");
-  const skuOf = (index: number) => `ZZ-E2E-${product.slug.split("-").at(-1)!.toUpperCase()}-${index}`;
-  const path = `/p/${product.slug}`;
+  const skuOf = (index: number) => `ZZ-E2E-${product.suffix.toUpperCase()}-${index}`;
 
   // marketing: the draft with the data of the product, two variants with their codes, then the publication.
   await loginStaff(page, staff.marketing);
-  const productId = await createDraftInPanel(page, product);
+  const saved = await createDraftInPanel(page, product);
+  const productId = saved.id;
+  const path = productHref(saved);
   await page.getByTestId("brand").fill(BRAND);
   await page.getByTestId("description").fill(DESCRIPTION);
   for (const [index, parameter] of PARAMETERS.entries()) {
@@ -90,7 +92,7 @@ test("a product created in the panel shows its brand, description, parameters, c
     await adminContext.close();
   }
 
-  // The structured data (a plain request, so also the ISR page in the production build) has both offers with a price.
+  // The structured data (a plain request, the HTML that Varnish keeps) has both offers with a price.
   let seen = await readJsonLd(request, path);
   await expect
     .poll(

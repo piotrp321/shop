@@ -38,7 +38,7 @@ final readonly class ProductDocumentBuilder
             $snapshot->id,
             $version,
             $snapshot->name,
-            $snapshot->slug,
+            $snapshot->publicId,
             $snapshot->shortDescription,
             $snapshot->mainCategoryId,
             // The main category's path comes first in the snapshot.

@@ -1,5 +1,6 @@
 {
   "autoCompactWindow": 300000,
+  "enableArtifact": false,
   "permissions": {
     "deny": [
       "Bash(gh pr merge*--admin*)"

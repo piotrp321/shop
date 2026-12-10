@@ -42,7 +42,7 @@ final class PrivateResponseCacheSubscriberTest extends TestCase
         $response = new Response();
         $response->headers->set('Cache-Control', 'public, max-age=60, s-maxage=3600');
 
-        $this->dispatch('/api/v1/products/a-slug', $response);
+        $this->dispatch('/api/v1/products/123', $response);
 
         self::assertSame('max-age=60, public, s-maxage=3600', $response->headers->get('Cache-Control'));
     }

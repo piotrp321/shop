@@ -92,7 +92,7 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   porty hosta (SSH i API k3s), bo ruch do Traefika k3s kieruje DNAT-em z pominięciem łańcucha INPUT.
 - **D7. Konfiguracja frontów w czasie uruchomienia.** Obrazy są budowane raz. Panel czyta adresy z `/config.js`
   generowanego przy starcie kontenera nginx; sklep podaje przełączniki przeglądarce z dynamicznego endpointu
-  `/api/site` (przeglądarka trzyma odpowiedź 5 minut), więc HTML stron statycznych i ISR jest niezależny od przełączników.
+  `/api/site` (przeglądarka trzyma odpowiedź 5 minut), więc HTML stron w Varnishu jest niezależny od przełączników.
 - **D8. Kolejność startu wymuszają initContainery, fale Argo ją porządkują.** Każdy pod i Job czeka w initContainerze
   na to, czego potrzebuje; fale ustawiają zależności wcześniej niż zależnych. Ta sama kolejność działa przy
   pierwszej synchronizacji pustego klastra, przy aktualizacji i w smoke teście instalowanym Helmem bez fal.

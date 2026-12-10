@@ -6,7 +6,7 @@ import { browserSentryConfig } from "@/observability/config";
  * (any case, spaces around ignored); anything else, also an empty value, gives the default. `sentry` is
  * `{ dsn, environment, release }` of Sentry for the browser from `SENTRY_DSN`, `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE`,
  * or `null` without a DSN (spec: docs/features/sentry/spec.md, D2). The pages never read these variables, so their
- * static and ISR HTML is the same for every deployment; the browser asks here instead.
+ * HTML (shared by Varnish) is the same for every deployment; the browser asks here instead.
  */
 
 // Reads the environment at request time, never at build time.

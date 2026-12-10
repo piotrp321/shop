@@ -27,6 +27,7 @@ const tree: CategoryNode[] = [{ id: "c-sport", name: "Sport", slug: "sport", pat
 function item(name: string, overrides: Partial<ProductListItem> = {}): ProductListItem {
   return {
     id: `id-${name}`,
+    publicId: 4711,
     name,
     slug: name.toLowerCase(),
     status: "published",
@@ -303,7 +304,7 @@ describe("ProductsView", () => {
       expect(edit.attributes("aria-label")).toBe("Edytuj: Buty");
       expect(edit.attributes("href")).toBe("/products/id-Buty");
       const preview = rows[0]!.get("[data-testid=action-preview]");
-      expect(preview.attributes("href")).toBe("http://store.test/p/buty-trailowe");
+      expect(preview.attributes("href")).toBe("http://store.test/p4711-buty-trailowe");
       expect(preview.attributes("target")).toBe("_blank");
       expect(preview.attributes("rel")).toBe("noopener");
       expect(preview.attributes("aria-label")).toContain("Podgląd w sklepie: Buty");
@@ -323,7 +324,7 @@ describe("ProductsView", () => {
       const row = wrapper.get("[data-testid=product-row]");
       expect(row.find("[data-testid=action-edit]").exists()).toBe(canEdit);
       expect(row.get("[data-testid=product-link]").attributes("href")).toBe("/products/id-Buty");
-      expect(row.get("[data-testid=action-preview]").attributes("href")).toBe("http://store.test/p/buty-trailowe");
+      expect(row.get("[data-testid=action-preview]").attributes("href")).toBe("http://store.test/p4711-buty-trailowe");
     });
 
     it("keeps the category and the last change as lines of the main cell for the narrow screens", async () => {

@@ -18,12 +18,11 @@ use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockLevelChanged;
 use App\Inventory\Infrastructure\Search\RefreshProductOnStockLevelChange;
-use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
-use App\Tests\Support\InMemory\SpyStorefrontCache;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -48,7 +47,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
     private InMemoryCatalogVariants $catalog;
     private InMemoryProductOfferFacts $offers;
     private RecordingProductIndexer $indexer;
-    private SpyStorefrontCache $cache;
+    private SpyStorefrontCatalogCache $cache;
 
     protected function setUp(): void
     {
@@ -60,7 +59,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         ]);
         $this->offers = new InMemoryProductOfferFacts([self::PRODUCT => new ProductFacts(5_900, [self::VARIANT => new VariantFacts(5_900, true)])]);
         $this->indexer = new RecordingProductIndexer();
-        $this->cache = new SpyStorefrontCache();
+        $this->cache = new SpyStorefrontCatalogCache();
     }
 
     /**
@@ -81,17 +80,17 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         self::assertCount(1, $this->indexer->indexed);
         self::assertSame(self::PRODUCT, $this->indexer->indexed[0]->id);
         self::assertSame(5_900, $this->indexer->indexed[0]->fromGross);
-        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT], []]], $this->cache->products);
     }
 
     public function testTheIndexIsWrittenBeforeThePagesAreInvalidated(): void
     {
-        $this->cache->failure = new StorefrontCacheFailure('The store revalidation failed: HTTP 503.');
+        $this->cache->failure = new \RuntimeException('The Varnish purge failed: HTTP 503.');
 
         try {
             $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
             self::fail('The failed invalidation was swallowed.');
-        } catch (StorefrontCacheFailure $e) {
+        } catch (\RuntimeException $e) {
             self::assertSame($this->cache->failure, $e);
         }
         self::assertCount(1, $this->indexer->indexed);
@@ -121,7 +120,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
 
         self::assertCount($reindexes ? 1 : 0, $this->indexer->indexed);
         self::assertSame([[self::VARIANT]], $this->catalog->asked);
-        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT], []]], $this->cache->products);
     }
 
     public function testAnEventWithoutThePreviousLevelFromThePreviousVersionReindexes(): void
@@ -144,7 +143,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
 
         self::assertSame([], $this->offers->asked);
         self::assertSame([], $this->indexer->indexed);
-        self::assertSame([], $this->cache->calls);
+        self::assertSame([], $this->cache->products);
     }
 
     public function testAProductThatIsNotInTheDatabaseIsHandledWithoutWriting(): void
@@ -160,7 +159,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->indexer->indexed);
-        self::assertSame([], $this->cache->calls);
+        self::assertSame([], $this->cache->products);
     }
 
     /**
@@ -186,7 +185,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         } catch (\Throwable $e) {
             self::assertSame($failure, $e);
         }
-        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT], []]], $this->cache->products);
     }
 
     public function testAPermanentFailureOfTheIndexIsNotRetriedAndThePagesAreInvalidated(): void
@@ -201,7 +200,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());
         }
-        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT], []]], $this->cache->products);
     }
 
     /**
@@ -220,7 +219,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         self::assertSame([null, null, null, null], $outcomes);
         self::assertSame([[self::VARIANT, self::OTHER_VARIANT, self::SECOND_VARIANT]], $this->catalog->asked);
         self::assertSame([[self::OTHER_PRODUCT]], $this->indexer->writes);
-        self::assertSame(['tags:product-'.self::PRODUCT.' product-'.self::OTHER_PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT, self::OTHER_PRODUCT], []]], $this->cache->products);
     }
 
     public function testAPermanentFailureOfOneProductFailsOnlyTheEventsOfThatProduct(): void
@@ -255,7 +254,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
 
         self::assertInstanceOf(UnrecoverableMessageHandlingException::class, $outcomes[0]);
         self::assertNull($outcomes[1]);
-        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+        self::assertSame([[[self::PRODUCT], []]], $this->cache->products);
     }
 
     private static function levelChange(string $variantId, AvailabilityLevel $previous, AvailabilityLevel $level): StockLevelChanged
@@ -306,8 +305,8 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
     private function consumer(): RefreshProductOnStockLevelChange
     {
         $source = new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []], ['id' => self::SECOND_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
-            new ProductSearchSnapshot(self::OTHER_PRODUCT, 'Czapka', 'czapka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::OTHER_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 1, '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []], ['id' => self::SECOND_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::OTHER_PRODUCT, 'Czapka', 2, '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::OTHER_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
         return new RefreshProductOnStockLevelChange(

@@ -592,8 +592,8 @@ class ExporterConfig(unittest.TestCase):
         # k6 puts the URL in the label name of a request without a name: its series are dropped, never kept or merged under one name.
         action, sources, regex = relabel_rules(extra_config(), "k6")[1]
         self.assertEqual(("drop", ["name"]), (action, sources))
-        for name, dropped in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
-                              ("product page", False), ("GET /api/v1/products/{slug}", False), ("setup", False)):
+        for name, dropped in (("https://api.worf.pl/api/v1/products/123", True), ("http://store:3000/p12-x?a=1", True),
+                              ("product page", False), ("GET /api/v1/products/{publicId}", False), ("setup", False)):
             self.assertEqual(dropped, re.fullmatch(regex, name) is not None, name)
 
     def test_the_histogram_of_the_api_keeps_whole_series_of_one_handler_never_merged(self):

@@ -43,7 +43,7 @@ final class SitemapGeneratorTest extends TestCase
     public function testChunksHoldNProductsByIdWithDraftsCountedAndLeftOut(): void
     {
         for ($i = 1; $i <= 7; ++$i) {
-            $this->source->add(self::id($i), 'p-'.$i, published: 5 !== $i, updatedAt: '2026-11-0'.$i.'T10:00:00+01:00');
+            $this->source->add(self::id($i), 100 + $i, 'Produkt '.$i, published: 5 !== $i, updatedAt: '2026-11-0'.$i.'T10:00:00+01:00');
         }
 
         $result = $this->generator()->generate();
@@ -57,12 +57,12 @@ final class SitemapGeneratorTest extends TestCase
         self::assertSame(6, $result->products);
         self::assertSame(
             self::HEAD.'<urlset xmlns="'.self::NS.'">'."\n"
-            .'  <url><loc>https://shop.test/p/p-4</loc><lastmod>2026-11-04T10:00:00+01:00</lastmod></url>'."\n"
-            .'  <url><loc>https://shop.test/p/p-6</loc><lastmod>2026-11-06T10:00:00+01:00</lastmod></url>'."\n"
+            .'  <url><loc>https://shop.test/p104-produkt-4</loc><lastmod>2026-11-04T10:00:00+01:00</lastmod></url>'."\n"
+            .'  <url><loc>https://shop.test/p106-produkt-6</loc><lastmod>2026-11-06T10:00:00+01:00</lastmod></url>'."\n"
             .'</urlset>'."\n",
             $this->files->xml('sitemaps/products/'.$keys[1].'.xml'),
         );
-        self::assertStringContainsString('/p/p-7<', $this->files->xml('sitemaps/products/'.$keys[2].'.xml'));
+        self::assertStringContainsString('/p107-produkt-7<', $this->files->xml('sitemaps/products/'.$keys[2].'.xml'));
         self::assertSame(
             self::HEAD.'<sitemapindex xmlns="'.self::NS.'">'."\n"
             .'  <sitemap><loc>https://shop.test/sitemaps/listing.xml</loc></sitemap>'."\n"
@@ -86,7 +86,7 @@ final class SitemapGeneratorTest extends TestCase
     public function testExactlyNProductsMakeOneChunk(): void
     {
         foreach ([1, 2, 3] as $i) {
-            $this->source->add(self::id($i), 'p-'.$i);
+            $this->source->add(self::id($i), $i, 'Produkt '.$i);
         }
 
         self::assertSame(1, $this->generator()->generate()->chunks);
@@ -106,9 +106,9 @@ final class SitemapGeneratorTest extends TestCase
         self::assertSame(
             self::HEAD.'<urlset xmlns="'.self::NS.'">'."\n"
             .'  <url><loc>https://shop.test/</loc></url>'."\n"
-            .'  <url><loc>https://shop.test/c/sport</loc></url>'."\n"
-            .'  <url><loc>https://shop.test/c/sport/bieganie</loc></url>'."\n"
-            .'  <url><loc>https://shop.test/c/dom</loc></url>'."\n"
+            .'  <url><loc>https://shop.test/sport</loc></url>'."\n"
+            .'  <url><loc>https://shop.test/sport/bieganie</loc></url>'."\n"
+            .'  <url><loc>https://shop.test/dom</loc></url>'."\n"
             .'</urlset>'."\n",
             $this->files->xml('sitemaps/listing.xml'),
         );
@@ -116,7 +116,7 @@ final class SitemapGeneratorTest extends TestCase
 
     public function testTheIndexIsWrittenLastAndTheCacheDroppedAfterIt(): void
     {
-        $this->source->add(self::id(1), 'p-1');
+        $this->source->add(self::id(1), 1, 'Produkt 1');
 
         $this->generator()->generate();
 
@@ -127,7 +127,7 @@ final class SitemapGeneratorTest extends TestCase
     public function testAFailedWriteLeavesThePreviousIndexAndTheCache(): void
     {
         foreach ([1, 2, 3, 4] as $i) {
-            $this->source->add(self::id($i), 'p-'.$i);
+            $this->source->add(self::id($i), $i, 'Produkt '.$i);
         }
         $this->files->put('sitemap.xml', 'previous index', $this->clock->now()->modify('-1 hour'));
         $this->files->failOn = 'sitemaps/products/'.SitemapChunkKey::between(self::id(4), null)->encode().'.xml';
@@ -144,7 +144,7 @@ final class SitemapGeneratorTest extends TestCase
 
     public function testAChunkFileOutOfTheIndexIsDeletedOnlyWhenOlderThanTheGrace(): void
     {
-        $this->source->add(self::id(1), 'p-1');
+        $this->source->add(self::id(1), 1, 'Produkt 1');
         $now = $this->clock->now();
         $this->files->put('sitemaps/products/old.xml', 'x', $now->modify('-3 hours -1 second'));
         $this->files->put('sitemaps/products/recent.xml', 'x', $now->modify('-3 hours'));
@@ -160,7 +160,7 @@ final class SitemapGeneratorTest extends TestCase
 
     public function testAFailedInvalidationEndsTheRunAfterTheFilesAreWritten(): void
     {
-        $this->source->add(self::id(1), 'p-1');
+        $this->source->add(self::id(1), 1, 'Produkt 1');
         $this->cache->fail = true;
 
         try {
@@ -172,13 +172,13 @@ final class SitemapGeneratorTest extends TestCase
         self::assertStringContainsString('/sitemaps/products/', $this->files->xml('sitemap.xml'));
     }
 
-    public function testTextIsEscapedAndPathSegmentsAreEncoded(): void
+    public function testTextIsEscapedAndTheSlugIsWorkedOutFromTheName(): void
     {
-        $this->source->add(self::id(1), 'a&b');
+        $this->source->add(self::id(1), 9, 'Żółta Kurtka');
 
         (new SitemapGenerator($this->source, $this->files, $this->cache, $this->categories, $this->clock, 'https://shop.test/x?a=1&b=2/', 3))->generate();
 
-        self::assertStringContainsString('<loc>https://shop.test/x?a=1&amp;b=2/p/a%26b</loc>', $this->files->xml('sitemaps/products/'.SitemapChunkKey::between(null, null)->encode().'.xml'));
+        self::assertStringContainsString('<loc>https://shop.test/x?a=1&amp;b=2/p9-zolta-kurtka</loc>', $this->files->xml('sitemaps/products/'.SitemapChunkKey::between(null, null)->encode().'.xml'));
         self::assertStringContainsString('<loc>https://shop.test/x?a=1&amp;b=2/</loc>', $this->files->xml('sitemaps/listing.xml'));
     }
 

@@ -147,16 +147,24 @@ nelmio_api_doc:
                                     example: 49900
                         ProductListItem:
                             type: object
-                            required: [id, name, slug, shortDescription, image]
+                            required: [id, publicId, name, slug, shortDescription, image]
                             properties:
                                 id:
                                     type: string
                                     format: uuid
+                                publicId:
+                                    type: integer
+                                    format: int64
+                                    minimum: 1
+                                    maximum: 9007199254740991
+                                    description: The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+                                    example: 123456
                                 name:
                                     type: string
                                     example: Buty do biegania Puls 2 granatowe
                                 slug:
                                     type: string
+                                    description: Worked out from the current name (never stored, not unique), for the address of the store page.
                                     example: buty-do-biegania-puls-2-granatowe
                                 shortDescription:
                                     type: string
@@ -229,13 +237,21 @@ nelmio_api_doc:
                         # real responses by ProductDetailsEndpointTest.
                         ProductDetails:
                             type: object
-                            required: [id, slug, name, shortDescription, brand, description, parameters, breadcrumb, images, zoomImages, variantAxes, variants]
+                            required: [id, publicId, slug, name, shortDescription, brand, description, parameters, breadcrumb, images, zoomImages, variantAxes, variants]
                             properties:
                                 id:
                                     type: string
                                     format: uuid
+                                publicId:
+                                    type: integer
+                                    format: int64
+                                    minimum: 1
+                                    maximum: 9007199254740991
+                                    description: The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+                                    example: 123456
                                 slug:
                                     type: string
+                                    description: Worked out from the current name (never stored, not unique), for the address of the store page.
                                     example: buty-szosowe-tarvik-asfalt-200
                                 name:
                                     type: string
@@ -1974,7 +1990,7 @@ nelmio_api_doc:
                                 A 409 of the category endpoints of the panel. `type` names the cause (the `detail` is Polish text
                                 for people and may change): the category changed since the `version` sent, a sibling has the
                                 slug, the tree would have more than 4 levels, the new parent is the category or one of its
-                                descendants, or the category has subcategories or products (counted in `subcategoryCount` and
+                                descendants, a root would take an address of the store, or the category has subcategories or products (counted in `subcategoryCount` and
                                 `productCount`). Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -1983,6 +1999,7 @@ nelmio_api_doc:
                                     enum:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/category-modified'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/category-slug-taken'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/category-slug-reserved'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/category-too-deep'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/category-cycle'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/category-not-empty'
@@ -2007,9 +2024,9 @@ nelmio_api_doc:
                             type: object
                             description: >-
                                 A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people
-                                and may change): the product changed since the given version, the slug belongs to another
-                                product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before
-                                the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft
+                                and may change): the product changed since the given version, the code belongs to another
+                                product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before
+                                the write it is a 422 at the SKU), the product cannot be published (a draft
                                 without images) or lose its last image once published, an axis or the meaning of a variant cannot
                                 change after the first publication, a removed variant has stock or reservations, or the search
                                 index is being rebuilt (a creation waits for its end).
@@ -2019,10 +2036,8 @@ nelmio_api_doc:
                                     type: string
                                     enum:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/product-modified'
-                                        - 'tag:piotrp321.github.io,2026:shop/problems/slug-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/product-code-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/sku-taken'
-                                        - 'tag:piotrp321.github.io,2026:shop/problems/slug-locked'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/product-not-publishable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/variant-locked'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/variant-in-use'

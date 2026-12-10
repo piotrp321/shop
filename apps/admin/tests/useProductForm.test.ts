@@ -29,8 +29,8 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     status: "draft",
     firstPublishedAt: null,
     name: "Buty biegowe",
+    publicId: 123456,
     slug: "buty-biegowe",
-    slugLocked: false,
     shortDescription: "Lekkie buty.",
     brand: "Hallen",
     description: "Pierwszy akapit.\n\nDrugi akapit.",
@@ -140,7 +140,7 @@ describe("useProductForm", () => {
       await form.save();
       expect(recorded()).toEqual([{ id: "p-1", version: 1 }]);
 
-      mocks.post.mockResolvedValueOnce(ok(view({ version: 2, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00", slugLocked: true })));
+      mocks.post.mockResolvedValueOnce(ok(view({ version: 2, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" })));
       await form.publish();
       expect(recorded()).toEqual([{ id: "p-1", version: 2 }]);
 
@@ -169,7 +169,6 @@ describe("useProductForm", () => {
       expect(form.form.value).toEqual({
         code: "P-1",
         name: "Buty biegowe",
-        slug: "buty-biegowe",
         shortDescription: "Lekkie buty.",
         brand: "Hallen",
         description: "Pierwszy akapit.\n\nDrugi akapit.",
@@ -190,7 +189,7 @@ describe("useProductForm", () => {
           { variantId: "v-2", values: ["białe"], sku: "", ean: "" },
         ],
       });
-      expect(form.view.value).toMatchObject({ version: 3, status: "draft", slugLocked: false, firstPublishedAt: null });
+      expect(form.view.value).toMatchObject({ version: 3, status: "draft", firstPublishedAt: null });
       expect(form.taxClasses.value).toEqual([{ code: "standard", name: "Standardowa" }]);
       expect(form.dirty.value).toBe(false);
     });
@@ -203,7 +202,6 @@ describe("useProductForm", () => {
       expect(form.view.value).toBeNull();
       expect(form.form.value).toMatchObject({
         name: "",
-        slug: "",
         brand: "",
         description: "",
         parameters: [],
@@ -355,7 +353,6 @@ describe("useProductForm", () => {
         body: {
           code: "",
           name: "Buty biegowe",
-          slug: "",
           shortDescription: "",
           brand: "",
           description: "",
@@ -430,7 +427,6 @@ describe("useProductForm", () => {
         body: {
           version: 3,
           name: "Inne buty",
-          slug: "buty-biegowe",
           shortDescription: "Lekkie buty.",
           brand: "Hallen",
           description: "Pierwszy akapit.\n\nDrugi akapit.",
@@ -474,12 +470,12 @@ describe("useProductForm", () => {
       const { form } = await start();
       expect(form.canPublish.value).toBe(true);
       expect(form.canUnpublish.value).toBe(false);
-      mocks.post.mockResolvedValue(ok(view({ version: 4, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00", slugLocked: true })));
+      mocks.post.mockResolvedValue(ok(view({ version: 4, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" })));
 
       await form.publish();
 
       expect(mocks.post).toHaveBeenCalledWith(PUBLISH, { params: { path: { id: "p-1" } }, body: { version: 3 } });
-      expect(form.view.value).toMatchObject({ version: 4, status: "published", slugLocked: true });
+      expect(form.view.value).toMatchObject({ version: 4, status: "published" });
       expect(form.message.value).toContain("opublikowany");
       expect(form.canPublish.value).toBe(false);
       expect(form.canUnpublish.value).toBe(true);
@@ -672,37 +668,6 @@ describe("useProductForm", () => {
       expect(form.safety.restoreOffered.value).toBe(true);
     });
 
-    it("puts slug-taken at the slug field with a fixed message", async () => {
-      const { form } = await start();
-      form.form.value.name = "Inne";
-      mocks.put.mockResolvedValue(conflict("slug-taken", "Slug zajęty."));
-
-      await form.save();
-
-      expect(form.errorsAt("slug")).toEqual(["Ten slug ma już inny produkt. Podaj własny slug."]);
-      expect(form.error.value).toBeNull();
-      expect(form.safety.restoreOffered.value).toBe(false);
-    });
-
-    it("puts slug-taken of a new product at the slug field", async () => {
-      const { form } = await start({ id: null });
-      mocks.post.mockResolvedValue(conflict("slug-taken"));
-
-      await form.save();
-
-      expect(form.errorsAt("slug")).toEqual(["Ten slug ma już inny produkt. Podaj własny slug."]);
-    });
-
-    it("puts slug-locked at the slug field with the detail of the API", async () => {
-      const { form } = await start();
-      form.form.value.slug = "inny";
-      mocks.put.mockResolvedValue(conflict("slug-locked", "Slug jest zablokowany."));
-
-      await form.save();
-
-      expect(form.errorsAt("slug")).toEqual(["Slug jest zablokowany."]);
-    });
-
     it("explains product-not-publishable differently for a publication and for a save", async () => {
       const { form } = await start();
       mocks.post.mockResolvedValue(conflict("product-not-publishable"));
@@ -798,11 +763,11 @@ describe("useProductForm", () => {
     it("shows a 422 without violations as a form message", async () => {
       const { form } = await start();
       form.form.value.name = "Inne";
-      mocks.put.mockResolvedValue(problem(422, { detail: "Nie można wyliczyć sluga z nazwy." }));
+      mocks.put.mockResolvedValue(problem(422, { detail: "Nie można zapisać produktu." }));
 
       await form.save();
 
-      expect(form.error.value).toBe("Nie można wyliczyć sluga z nazwy.");
+      expect(form.error.value).toBe("Nie można zapisać produktu.");
 
       mocks.put.mockResolvedValue(problem(422));
       await form.save();
@@ -1076,7 +1041,7 @@ describe("useProductForm", () => {
     const OTHER_VERSION = "Na serwerze jest inna wersja niż ta, którą edytujesz.";
     const LATE = "Wcześniejszy zapis został wykonany.";
     const MODIFIED = "Produkt został w międzyczasie zmieniony. Twoje zmiany zostają w formularzu.";
-    const PUBLISHED = { status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00", slugLocked: true } as const;
+    const PUBLISHED = { status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" } as const;
 
     const wrappers: Awaited<ReturnType<typeof start>>["wrapper"][] = [];
 
@@ -1243,7 +1208,7 @@ describe("useProductForm", () => {
         form.form.value.name = "Pierwsza";
         const puts = holdCalls(mocks.put);
         const saving = form.save();
-        serveReads(view({ id: "p-2", name: "Drugi", slug: "drugi", version: 7 }));
+        serveReads(view({ id: "p-2", name: "Drugi", version: 7 }));
 
         id.value = "p-2";
         await flushPromises();
@@ -1267,7 +1232,7 @@ describe("useProductForm", () => {
         const posts = holdCalls(mocks.post);
         const saving = form.save();
 
-        serveReads(view({ id: "p-2", name: "Drugi", slug: "drugi", version: 7 }));
+        serveReads(view({ id: "p-2", name: "Drugi", version: 7 }));
         id.value = "p-2";
         await flushPromises();
         expect(form.locked.value).toBe(false);
@@ -1473,7 +1438,6 @@ describe("useProductForm", () => {
         ["the main category", { mainCategoryId: "c-extra" }],
         ["the additional categories", { additionalCategoryIds: [] }],
         ["the tax class", { taxClass: "reduced" }],
-        ["the slug", { slug: "inny-slug" }],
         ["the alt of an image", { images: [imageOf("originals/a.jpg", "Inny przód"), imageOf("originals/b.jpg", "Bok")] }],
         ["the key of an image", { images: [imageOf("originals/c.jpg", "Przód"), imageOf("originals/b.jpg", "Bok")] }],
         ["the order of the images", { images: [imageOf("originals/b.jpg", "Bok"), imageOf("originals/a.jpg", "Przód")] }],
@@ -1502,18 +1466,6 @@ describe("useProductForm", () => {
         expect(form.view.value?.version).toBe(3);
         expect(form.form.value.name).toBe("Pierwsza");
         expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      });
-
-      it.each([
-        ["the slug the server derived", "buty-biegowe"],
-        ["an empty slug", ""],
-      ])("is never the same for an empty slug in the draft, whatever the server has (%s)", async (_name, slug) => {
-        const form = await checkSaved((current) => (current.form.value.slug = ""), served({ slug }));
-
-        expect(form.view.value?.version).toBe(3);
-        expect(form.form.value.slug).toBe("");
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-        expect(form.safety.status.value).toBe("");
       });
 
       it("is the same for a row of a variant that is new in the draft and has an id on the server, and not when its values differ", async () => {
@@ -1596,14 +1548,6 @@ describe("useProductForm", () => {
         expect(missing.safety.unknown.value?.kind).toBe("otherVersion");
       });
 
-      it("is not the same when no request can be built from the draft, and the check puts no error at the field", async () => {
-        const form = await checkSaved((current) => (current.form.value.slug = ""), served());
-
-        expect(form.errorsAt("slug")).toEqual([]);
-        expect(form.error.value).toBeNull();
-        expect(form.view.value?.version).toBe(3);
-      });
-
       it("is not the same for a publication whose fields equal the server's when the server still has the draft status", async () => {
         const { form } = await beginUnknown("publish");
         mocks.get.mockResolvedValue(ok(view({ version: 4 })));
@@ -1631,7 +1575,7 @@ describe("useProductForm", () => {
 
         await form.safety.check();
 
-        expect(form.view.value).toMatchObject({ version: 4, status: "published", slugLocked: true });
+        expect(form.view.value).toMatchObject({ version: 4, status: "published" });
         expect(form.safety.unknown.value).toBeNull();
       });
     });
@@ -1668,7 +1612,7 @@ describe("useProductForm", () => {
 
     describe("B4 (l): a new product", () => {
       const UNKNOWN_NEW = "Nie wiemy, czy produkt został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym zapisem.";
-      const TAKEN = "Ten slug ma już inny produkt. Podaj własny slug.";
+      const TAKEN = "Ten kod ma już inny produkt. Podaj inny kod albo zostaw pole puste.";
 
       async function startNew() {
         const result = await open(null, { id: null });
@@ -1693,17 +1637,17 @@ describe("useProductForm", () => {
 
         expect(form.locked.value).toBe(false);
         expect(form.safety.unknown.value?.text).toBe(UNKNOWN_NEW);
-        form.form.value.slug = "inny-slug";
+        form.form.value.brand = "Inna marka";
         posts[0]!.resolve(ok(view({ id: "created", name: "Nowy", version: 1 }), 201));
         await saving;
-        expect(form.form.value.slug).toBe("inny-slug");
+        expect(form.form.value.brand).toBe("Inna marka");
       });
 
       it("shows a toast for the late success and does not change the fields or the route", async () => {
         const { form, posts, saving, onCreated, onLateSaved } = await fillNew();
         await advance(10_000);
         form.safety.unblock();
-        form.form.value.slug = "inny-slug";
+        form.form.value.brand = "Inna marka";
 
         posts[0]!.resolve(ok(view({ id: "created", name: "Nowy", version: 1 }), 201));
         await saving;
@@ -1711,19 +1655,19 @@ describe("useProductForm", () => {
         expect(onLateSaved).toHaveBeenCalledWith(LATE);
         expect(onCreated).not.toHaveBeenCalled();
         expect(form.view.value).toBeNull();
-        expect(form.form.value.slug).toBe("inny-slug");
+        expect(form.form.value.brand).toBe("Inna marka");
         expect(form.form.value.name).toBe("Nowy");
       });
 
-      it("adds that the earlier save may have created it to a 409 slug-taken that follows", async () => {
+      it("adds that the earlier save may have created it to a 409 product-code-taken that follows", async () => {
         const { form } = await fillNew();
         await advance(10_000);
         form.safety.unblock();
-        mocks.post.mockResolvedValue(conflict("slug-taken"));
+        mocks.post.mockResolvedValue(conflict("product-code-taken"));
 
         await form.save();
 
-        expect(form.errorsAt("slug")).toEqual([`${TAKEN} Możliwe, że utworzył go Twój wcześniejszy zapis.`]);
+        expect(form.errorsAt("code")).toEqual([`${TAKEN} Możliwe, że utworzył go Twój wcześniejszy zapis.`]);
       });
     });
   });

@@ -4,14 +4,14 @@ Playwright i pomiar Lighthouse na pełnym stosie. Cele: `make/e2e.mk`. E2E tylko
 
 ## Tryb sklepu
 
-- `STORE_MODE` dla `make up`: `dev` (domyślnie, `next dev`) albo `production` (`next build` + `next start`, jedyny
-  z cache ISR). Inna wartość albo nieudany build zatrzymuje kontener sklepu. Tryb podawaj przy każdym `make up`
+- `STORE_MODE` dla `make up`: `dev` (domyślnie, `next dev`) albo `production` (`next build` + `next start`). Inna wartość albo nieudany build zatrzymuje kontener sklepu. Tryb podawaj przy każdym `make up`
   (bez zmiennej wraca `dev`).
 - Powtórzone `STORE_MODE=production make up` nie przebuduje działającego sklepu: po zmianie kodu
   `docker compose restart store`.
 - Kontener `e2e` czyta `STORE_MODE` ze środowiska `make e2e`: podaj ten sam tryb
-  (`STORE_MODE=production make e2e`), inaczej testy tylko produkcyjne są pomijane, a asercje ISR padają.
-  E2E w CI działa na `production`.
+  (`STORE_MODE=production make e2e`), inaczej testy tylko produkcyjne są pomijane. E2E w CI działa na `production`.
+- Przeglądarka i `urls.store` to sklep bez cache; cache HTML (Varnish) sprawdza się żądaniami do `urls.storeCache`
+  (`http://varnish` w sieci compose, nagłówek `X-Cache`). Lighthouse mierzy strony przez Varnish (`entrypoint.sh`).
 
 ## Skrypty agenta (`make e2e-agent`)
 
@@ -53,5 +53,5 @@ Skrypty Playwrighta poza repo (skill `qa`, agent `verifier`).
   anulowanie części = czerwony).
 - Ostatnia część po `make e2e` uruchamia `make ci-after-e2e` (cele z `CI_AFTER_E2E`, kolejność plików fragmentów, bez
   zależności od niej). Nowe sprawdzenie na stosie trafia do fragmentu `make/*.mk`, nie do `ci.yml`.
-- Lighthouse i `check-isr-memory-cache` biegną w `store-checks.yml` (`make store-checks`): przed wdrożeniem
-  (blokują je) i na żądanie; niespełnione SEO albo błąd pomiaru to czerwony job `store checks`.
+- Lighthouse biegnie w `store-checks.yml` (`make store-checks`): w pełnym CI (blokuje wydanie) i na żądanie;
+  niespełnione SEO albo błąd pomiaru to czerwony job `store checks`.

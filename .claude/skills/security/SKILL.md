@@ -73,7 +73,7 @@ pytaj o każdą drogę:
   wygaśnięciem (`UnpaidOrderClaimRecord`, abuse-limits D6–D8);
 - równoległe żądania trzymające wątki FrankenPHP (HTTP w transakcji, czekanie na blokadę); wzór: blokada bez czekania
   i 409 (`PostgresPaymentStartLock`, D9);
-- duża albo wolna treść, wzrost cache z dowolnych adresów (ISR), zalew Sentry błędnymi tokenami;
+- duża albo wolna treść, wzrost cache z dowolnych adresów (Varnish), zalew Sentry błędnymi tokenami;
 - limitery mają blokadę licznika (`RateLimitLockFactory`) i fail open przy awarii Redisa (hardening D7). Test limitu:
   limit + 1 żądań i obejścia (inny nagłówek adresu, zmiana trasy gościa i klienta, prefiks IPv6 /64).
 
@@ -89,7 +89,7 @@ pytaj o każdą drogę:
   (`docs/features/sentry/spec.md`). Maskowanie wzorcami to siatka: imię w komunikacie wyjątku przejdzie, a id koszyka
   gościa i kod rabatowy przechodzą przez Alloy (SA-39). Komunikaty wyjątków i logów bez wejścia użytkownika.
 - Dane osobowe nie idą w ścieżce ani query. Odpowiedź zależna od sesji ma `private, no-store`, a HTML katalogu nie
-  zależy od sesji (inaczej Varnish albo ISR poda ją innej osobie).
+  zależy od sesji (inaczej Varnish poda ją innej osobie).
 - Dane osobowe zamówień rzeczywistych (`demo = false`) i kopie w `ordering_customer` retencja usuwa po 30 dniach
   (`docs/features/privacy/spec.md`); eksportu i usuwania na żądanie nie ma (SA-21). Nowe pole albo kopia danych
   osobowych wchodzi do partii retencji (`DbalOrderPersonalData`) i specyfikacji.

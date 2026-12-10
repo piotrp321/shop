@@ -67,7 +67,7 @@ final class ProductCreationDuringRebuildTest extends KernelTestCase
 
         try {
             try {
-                $this->create('buty-w-trakcie');
+                $this->create('Buty w trakcie');
                 self::fail('Expected SearchIndexRebuildRunning.');
             } catch (SearchIndexRebuildRunning) {
                 $this->addToAssertionCount(1);
@@ -76,11 +76,11 @@ final class ProductCreationDuringRebuildTest extends KernelTestCase
             $rebuild->release();
         }
 
-        // Nothing was saved: the same slug is free once the rebuild has ended.
-        $this->create('buty-w-trakcie');
+        // Nothing was saved: the product is created once, after the rebuild has ended.
+        $this->create('Buty w trakcie');
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         self::assertInstanceOf(Connection::class, $connection);
-        self::assertSame(1, $connection->fetchOne("SELECT count(*)::int FROM catalog_product WHERE slug = 'buty-w-trakcie'"));
+        self::assertSame(1, $connection->fetchOne("SELECT count(*)::int FROM catalog_product WHERE name = 'Buty w trakcie'"));
     }
 
     public function testARebuildCannotStartWhileACreationHasNotCommitted(): void
@@ -104,14 +104,13 @@ final class ProductCreationDuringRebuildTest extends KernelTestCase
         $rebuild->release();
     }
 
-    private function create(string $slug): void
+    private function create(string $name): void
     {
         $bus = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $bus);
         $bus->dispatch(new CreateProduct(
             Uuid::v7()->toRfc4122(),
-            'Buty biegowe',
-            $slug,
+            $name,
             'Lekkie',
             '',
             '',

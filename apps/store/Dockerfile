@@ -11,10 +11,12 @@ WORKDIR /app
 # Production build: dependencies of the lock file and `next build` with output "standalone", switched on by
 # STORE_STANDALONE only here (next.config.ts), so `STORE_MODE=production` in Compose builds as before. The build calls
 # no service: API_CATALOG_URL is a placeholder that refuses connections at once (port 9 of the loopback), set for
-# `next build` only (not an ENV of any stage, so the stage prod has no such variable). Without it the read of the
-# category tree would fail before its fetch, and the pages prerendered here (/cart, /konto/zamowienia, the 404) would
-# get no `catalog` tag: the failed tagged fetch gives them the tag, so the revalidation of the tag after a deployment
-# (the job purge-caches) renders them again with the menu. Until then their header has no menu (see CLAUDE.md).
+# `next build` only (not an ENV of any stage, so the stage prod has no such variable). Every page is rendered at the
+# request (`dynamic = "force-dynamic"` in the root layout), so the build renders no catalog page.
+#
+# NEXT_DEPLOYMENT_ID (the revision; deploy.yml passes the commit SHA) is the `deploymentId` of Next.js: a browser
+# with the code of an older deployment reloads the page on its next navigation instead of mixing two versions
+# (docs/features/frontend-cache/spec.md, F13). Empty outside the deployment.
 #
 # Source maps (next.config.ts): the deploy workflow builds with SENTRY_UPLOAD=true when it has the Sentry token, which
 # it passes as the build secret `sentry_auth_token` (a secret mount: never an argument, never in a layer or the log).
@@ -27,12 +29,11 @@ FROM node AS build
 # `telemetry: false` of the plugin). This variable switches it off, so the build sends nothing but the maps.
 ENV SENTRY_CLI_NO_TELEMETRY=1
 
-# patches/: the patches of dependencies that `npm ci` applies (postinstall, patch-package; apps/store/CLAUDE.md).
 COPY package.json package-lock.json ./
-COPY patches ./patches
 RUN npm ci --no-audit --no-fund
 
 COPY . .
+ARG NEXT_DEPLOYMENT_ID=
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
@@ -45,7 +46,6 @@ RUN --mount=type=secret,id=sentry_auth_token \
     API_CATALOG_URL=http://127.0.0.1:9 STORE_STANDALONE=1 npm run build && find .next -name '*.map' -delete
 
 # Production image: the standalone server only (traced dependencies, no npm, no sources), run by the unprivileged user.
-# The ISR cache stays in memory (next.config.ts), so nothing grows on the writable layer at run time.
 FROM node AS prod
 
 ENV NODE_ENV=production \
@@ -67,7 +67,5 @@ FROM node AS dev
 # Dependencies of the lock file as of the build. Docker copies them into the node_modules volume when it is created
 # empty, so a fresh stack (CI) starts without `npm ci`. The container command still runs `npm ci` when
 # package-lock.json is newer than the install, and an existing volume keeps its own content.
-# patches/: the patches of dependencies that `npm ci` applies (postinstall, patch-package; apps/store/CLAUDE.md).
 COPY package.json package-lock.json ./
-COPY patches ./patches
 RUN npm ci --no-audit --no-fund

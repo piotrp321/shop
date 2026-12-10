@@ -17,7 +17,6 @@ final readonly class DemoProduct
     public function __construct(
         public string $id,
         public string $name,
-        public string $slug,
         public string $shortDescription,
         public string $brand,
         public string $description,

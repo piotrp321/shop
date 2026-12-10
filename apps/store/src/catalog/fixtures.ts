@@ -24,6 +24,7 @@ export function makeImage(overrides: Partial<ProductImage> = {}): ProductImage {
 export function makeProduct(n: number, overrides: Partial<ProductListItem> = {}): ProductListItem {
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    publicId: n,
     name: `Produkt ${n}`,
     slug: `produkt-${n}`,
     shortDescription: `Opis ${n}`,
@@ -116,6 +117,7 @@ export function makeZoomPhoto(alt: string, key: string): ZoomImage {
 export function makeDetails(n: number, overrides: Partial<ProductDetails> = {}): ProductDetails {
   return {
     id: makeProduct(n).id,
+    publicId: n,
     slug: `produkt-${n}`,
     name: `Produkt ${n}`,
     shortDescription: `Opis ${n}`,

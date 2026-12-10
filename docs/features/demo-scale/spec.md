@@ -370,7 +370,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 
 1. Wdrożenie `main` (polecenie i zatwierdzenie użytkownika); `status`.
 2. Użytkownik podaje stan automatycznej kopii OVH; trafia do raportu jako fakt (U3).
-3. `generate PROFILE=medium` (zgoda), po wdrożeniu i weryfikacji L9 z „Wymagane przed startem”. Weryfikacja danych
+3. `generate PROFILE=medium` (zgoda), po wdrożeniu i weryfikacji cache z „Wymagane przed startem”. Weryfikacja danych
    osobnym krokiem (`make measure MEASURE_STAGES=w13`, zgoda na okno pomiarowe). Eksport logu
    i metryk z Grafana Cloud, sprawdzenie kompletności logu, raport `medium` na serwerze. Przegląd sklepu i panelu.
 4. Analiza przed `server`: czas `medium` na serwerze × 10 wobec limitu 24 h, rozmiary `medium` × 10 (produkty)
@@ -497,13 +497,10 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   logu `server`.
 - Brak przecieku ruchu po restarcie węzła (Z10) potwierdziła jedna próba na k3d; na serwerze nie był sprawdzany.
 - Mapa strony podaje adres każdego produktu, a `robots.txt` pozwala na strony produktów, więc dane w skali sprowadzają
-  ruch robotów po unikalnych stronach. Cache ISR sklepu zapisywany na dysku poda (ok. 262 KB na stronę produktu, limit
-  `ephemeral-storage` 2 GiB) eksmitowałby jedyny pod sklepu co ok. 8 tys. stron; cache ISR tylko w pamięci, z limitem
-  (`docs/features/product-page/spec.md`, „Cache ISR”, poprawka L9 z PR #800), nie zapisuje na dysk, a pamięć sklepu pod takim
-  ruchem stabilizuje się poniżej limitu kontenera. Dlatego dane w skali trafiają na serwer dopiero po wdrożeniu tej
-  poprawki i jej weryfikacji (warunek w „Wymagane przed startem”). Poza limitem cache zostaje lista rewalidowanych
-  tagów Next (ok. 180 B na tag, do restartu poda); sklep nie woła `revalidateTag` z `next/cache` (blokada ESLint),
-  więc ta lista się nie zapełnia przy żadnej liczbie produktów (product-page spec, „Cache ISR”).
+  ruch robotów po unikalnych stronach. HTML stron trzyma tylko Varnish, w pamięci, z limitem `VARNISH_SIZE` (LRU;
+  `docs/features/frontend-cache/spec.md`, F14): nic nie trafia na dysk poda, a odpowiedzi 404 i strony z nieznanymi
+  parametrami nie są zapisywane, więc unikalne adresy nie zapełniają cache. Dlatego dane w skali trafiają na serwer
+  dopiero po wdrożeniu tego cache i jego weryfikacji (warunek w „Wymagane przed startem”).
 - `count(*)` w `initialize` przy 10 mln produktów: obserwowane w krokach na serwerze, poprawka poza tym etapem.
 
 ## Wymagane przed startem
@@ -512,16 +509,14 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
 - Plik `~/.config/shop/demo-photos.env` z czterema zmiennymi odczytu na komputerze, z którego idzie `generate`
   (istnieje; wartości nie przechodzą przez rozmowę).
 - Przed krokami na serwerze: wdrożenie `main` z tym epikiem i zgody użytkownika z „Przebieg na serwerze”.
-- Przed `generate` z profilem `medium` albo `server` na serwerze: wdrożona rewizja zawiera poprawkę L9 (PR #800: cache
-  ISR tylko w pamięci, `docs/features/product-page/spec.md`, „Cache ISR”) i jej weryfikacja na serwerze przeszła. Warunek
+- Przed `generate` z profilem `medium` albo `server` na serwerze: wdrożona rewizja ma cache HTML w Varnishu
+  (`docs/features/frontend-cache/spec.md`) i jego weryfikacja na serwerze przeszła. Warunek
   nie wymaga zakończenia ASH-V1 ani ABUSE-LIMITS, a zgoda na `generate` go nie zastępuje. Weryfikacja po wdrożeniu,
   wynik w komentarzu w #181:
-  - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z poprawką i pod sklepu bez restartów;
-  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p/<slug>`
-    z unikalnymi, nieistniejącymi slugami w formacie sluga produktu, najwyżej 10 na sekundę (więcej wpisów 404, niż
-    mieści limit cache);
-  - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: brak plików cache na dysku poda, czyli
-    wolne miejsce węzła (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB (bez poprawki próba zapisałaby ok.
-    400 MB wpisów 404); pamięć kontenera `store` (`container_memory_working_set_bytes`) przestaje rosnąć i zostaje
-    poniżej 1 GiB przy limicie 1536 MiB; liczba restartów poda sklepu (`kube_pod_container_status_restarts_total`)
-    się nie zmienia.
+  - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z cache i pod sklepu bez restartów;
+  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p<numer>-<slug>`
+    z unikalnymi, nieistniejącymi numerami produktów (w zakresie ID), najwyżej 10 na sekundę;
+  - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: wolne miejsce węzła
+    (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB; pamięć kontenera `store`
+    (`container_memory_working_set_bytes`) przestaje rosnąć; liczba restartów podów sklepu i Varnisha
+    (`kube_pod_container_status_restarts_total`) się nie zmienia.

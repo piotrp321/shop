@@ -13,7 +13,7 @@ import { ProductGrid } from "./ProductGrid";
 import { SortSelect } from "./SortSelect";
 
 /**
- * One page of a listing (`/`, `/c/<path>` or `/szukaj`): the path, the title with the number of products, the filter
+ * One page of a listing (`/`, `/<category path>` or `/szukaj/<phrase>`, on one of their pages): the path, the title with the number of products, the filter
  * panel, the active filters and the sort, the tiles and the pagination. `basePath` is the address of the listing without
  * parameters and `state` its parameters; every link of the page is built from them. `categoryName` is the name of the
  * category of a search (`state.category`). `intro` is what the home page puts above the listing (the hero and the
@@ -39,13 +39,11 @@ export function CatalogListing({
   listing: Extract<CatalogResult, { kind: "ok" }>;
   intro?: ReactNode;
 }) {
-  const { products, offers, offersFailed } = listing;
+  const { products, offers } = listing;
   const Title = intro === undefined ? "h1" : "h2";
-  // `data-catalog-state` tells the measurements a listing with products (`ok`), the same listing without its offers
-  // (`degraded`: shown alike, a failure for the measurements) and the page of `CatalogUnavailable`
-  // (docs/features/overload-protection/spec.md, R3).
+  // `data-catalog-state` tells the measurements a listing page from another answer (docs/features/overload-protection/spec.md, R3).
   const body = (
-    <div data-catalog-state={offersFailed ? "degraded" : "ok"}>
+    <div data-catalog-state="ok">
       <div className={cn("flex flex-col gap-1.5", intro === undefined ? "mb-5 lg:mb-9" : "mb-6")}>
         {crumbs && <Breadcrumbs items={crumbs} />}
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">

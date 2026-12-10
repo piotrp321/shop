@@ -48,7 +48,11 @@ final class DbalSitemapProductSourceTest extends KernelTestCase
         $products = iterator_to_array($this->source->products(), false);
 
         self::assertSame([self::id(1), self::id(2), self::id(3)], array_column($products, 'id'));
-        self::assertSame(['product-1', 'product-2', 'product-3'], array_column($products, 'slug'));
+        self::assertSame(['Produkt 1', 'Produkt 2', 'Produkt 3'], array_column($products, 'name'));
+        self::assertSame(
+            array_map(fn (int $number): mixed => $this->connection->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [self::id($number)]), [1, 2, 3]),
+            array_column($products, 'publicId'),
+        );
         self::assertSame([true, false, true], array_column($products, 'published'));
         self::assertEqualsWithDelta(new \DateTimeImmutable(), $products[0]['updatedAt'], 60);
         self::assertSame($level, $this->connection->getTransactionNestingLevel());
@@ -77,7 +81,7 @@ final class DbalSitemapProductSourceTest extends KernelTestCase
         foreach ($numbers as $number) {
             $product = ProductFactory::createOne([
                 'id' => self::id($number),
-                'slug' => 'product-'.$number,
+                'name' => 'Produkt '.$number,
                 'mainCategory' => $this->category,
                 'status' => \in_array($number, $drafts, true) ? ProductStatus::Draft : ProductStatus::Published,
             ]);

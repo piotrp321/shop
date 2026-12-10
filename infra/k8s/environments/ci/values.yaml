@@ -41,12 +41,10 @@ secrets:
     STORE_CLIENT_SECRET: smoke-store-client-secret
     STORE_SESSION_SECRET: smoke-store-session-secret-0123456789abcdef
     VARNISH_PURGE_SECRET: smoke-varnish-purge-secret
-    STORE_REVALIDATE_SECRET: smoke-store-revalidate-secret
     PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET: smoke-transfer-webhook-secret
     PAYMENT_DEMO_CARD_WEBHOOK_SECRET: smoke-card-webhook-secret
     EXPORTER_DB_PASSWORD: smoke-exporter-db-password
     REDIS_PASSWORD: smoke-redis-password
-    REDIS_CACHE_PASSWORD: smoke-redis-cache-password
     BACKOFFICE_API_CLIENT_SECRET: smoke-backoffice-api-client-secret
     PANEL_TEST_PASSWORD: smoke-panel-test-password
 
@@ -82,7 +80,6 @@ keycloak:
 resources:
   postgres: { requests: { cpu: 20m, memory: 128Mi } }
   redis: { requests: { cpu: 10m, memory: 16Mi } }
-  redisCache: { requests: { cpu: 10m, memory: 16Mi } }
   elasticsearch: { requests: { cpu: 100m, memory: 1Gi } }
   rabbitmq: { requests: { cpu: 20m, memory: 128Mi } }
   garage: { requests: { cpu: 10m, memory: 32Mi } }

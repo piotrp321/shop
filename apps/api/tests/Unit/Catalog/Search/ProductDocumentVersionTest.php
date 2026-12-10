@@ -35,6 +35,7 @@ final class ProductDocumentVersionTest extends TestCase
         1 => '27336bbf58df276ec257b68b715da714cf666f008409437b27a31a1e2908be6e',
         2 => '5e5e0426e4904a8b3a7cb14205c3dfed43c5e6ee1af63c5b2c5e0874b80f204d',
         3 => '735837db71d52f84fec342ca081dd25612224db42a8f328be2f86fb624ad7a41',
+        4 => 'ee9e850f7cd158cbacd24abf83a3d7eae8f528ca07d8d996be6d3f12355ebac5',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -75,7 +76,7 @@ final class ProductDocumentVersionTest extends TestCase
         $snapshot = new ProductSearchSnapshot(
             '0198a1f0-0000-7000-8000-000000000001',
             'Żel do mycia',
-            'zel-do-mycia',
+            42,
             'Delikatny żel',
             '00000000-0000-4000-8000-000000000003',
             ['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005'],

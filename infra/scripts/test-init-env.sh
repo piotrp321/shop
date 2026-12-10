@@ -81,7 +81,7 @@ run
 for key in $payment_keys; do
   [ "$(grep -c "^$key=" "$target")" -eq 1 ] || fail "no final newline: $key is not on a line of its own"
 done
-[ "$(grep -c '^STORE_REVALIDATE_SECRET=[0-9a-f]*$' "$target")" -eq 1 ] || fail "no final newline: the last old line was damaged"
+[ "$(grep -c '^VARNISH_PURGE_SECRET=[0-9a-f]*$' "$target")" -eq 1 ] || fail "no final newline: the last old line was damaged"
 
 # 5. A file that lacks a key that cannot be appended still fails, says which one and is left as it was, also when
 # the provider secrets are missing too (nothing is appended on a failing run).

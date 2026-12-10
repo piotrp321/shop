@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Persistence\Doctrine;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\ImageUrlGenerator;
@@ -43,7 +44,7 @@ final readonly class GetProductEditViewHandler
             throw new ProductNotFound();
         }
         $product = $this->connection->fetchAssociative(
-            'SELECT id, code, version, status, first_published_at, name, slug, short_description, brand, description, parameters, primary_category_id, tax_class, images, variant_axes, updated_at
+            'SELECT id, code, version, status, first_published_at, name, public_id, short_description, brand, description, parameters, primary_category_id, tax_class, images, variant_axes, updated_at
              FROM catalog_product WHERE id = CAST(:id AS uuid)',
             ['id' => $id->toString()],
         );
@@ -51,7 +52,7 @@ final readonly class GetProductEditViewHandler
             throw new ProductNotFound();
         }
         \assert(\is_string($product['id']) && \is_int($product['version']) && \is_string($product['status']) && \is_string($product['name']));
-        \assert(\is_string($product['slug']) && \is_string($product['short_description']) && \is_string($product['primary_category_id']));
+        \assert(\is_int($product['public_id']) && \is_string($product['short_description']) && \is_string($product['primary_category_id']));
         \assert(\is_string($product['brand']) && \is_string($product['description']));
         \assert(\is_string($product['tax_class']) && \is_string($product['updated_at']));
         \assert(null === $product['first_published_at'] || \is_string($product['first_published_at']));
@@ -75,8 +76,8 @@ final readonly class GetProductEditViewHandler
             $product['status'],
             $firstPublishedAt,
             $product['name'],
-            $product['slug'],
-            null !== $firstPublishedAt,
+            $product['public_id'],
+            ProductSlug::of($product['name']),
             $product['short_description'],
             $product['brand'],
             $product['description'],
