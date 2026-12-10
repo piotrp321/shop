@@ -146,7 +146,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
      */
     private function start(array $arguments): array
     {
-        $command = [\PHP_BINARY, \dirname(__DIR__, 3).'/bin/console', ...$arguments, '--demo-profile=small', '--anchor='.self::ANCHOR, '--env=test', '--no-interaction'];
+        $command = [\PHP_BINARY, \dirname(__DIR__, 3).'/bin/console', ...$arguments, '--demo-profile=small', ...(str_starts_with($arguments[0], 'demo-data:products') ? ['--local-photos'] : []), '--anchor='.self::ANCHOR, '--env=test', '--no-interaction'];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 

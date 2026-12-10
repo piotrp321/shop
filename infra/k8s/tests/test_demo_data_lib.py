@@ -345,11 +345,11 @@ class DemoDataLib(unittest.TestCase):
 
     def test_the_peak_and_the_limits_of_the_profile_come_from_the_file_of_the_argument(self):
         path = self.profiles("profiles:\n  medium:\n    diskPeakGb: 10 # an estimate\n  server:\n    diskPeakGb: 12.4\n")
-        show = 'echo "$disk_peak $required_kib $floor_kib $required_gb $floor_gb"'
+        show = 'echo "$disk_peak $required_kib $required_gb"'
         result = self.run_lib(f'read_disk_peak medium "{path}"\n{show}\nread_disk_peak server "{path}"\n{show}')
         self.assertEqual(0, result.returncode, result.stderr)
-        # 1.25 x and 10% of the peak, GB of 10^9 bytes, the KiB rounded up.
-        self.assertEqual(["10 12207032 976563 12.50 1.00", "12.4 15136719 1210938 15.50 1.24"], result.stdout.splitlines())
+        # 1.25 x the peak, GB of 10^9 bytes, the KiB rounded up.
+        self.assertEqual(["10 12207032 12.50", "12.4 15136719 15.50"], result.stdout.splitlines())
 
     def test_a_peak_that_is_not_there_or_not_a_positive_number_is_a_failure_with_the_profile_and_the_file_in_the_error(self):
         cases = {

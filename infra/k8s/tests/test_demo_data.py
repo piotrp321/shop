@@ -1,7 +1,7 @@
 """The CronJob `demo-data` in the render (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"; docs/features/demo-data/
 spec.md, "k3d"): a suspended CronJob in the profiles prod, ci and load, whose Jobs (created by make generate, make load and the smoke
 test with DEMO_DATA_CONFIRM and DEMO_DATA_PROFILE) run files/scripts/demo-data.sh, which runs bin/generate-demo (it deletes the data of every module) or
-bin/seed-demo under a guard of the free space. It exists only where demoData.enabled is true, runs the api image with the secret of the
+bin/seed-demo. It exists only where demoData.enabled is true, runs the api image with the secret of the
 stack and the login of the Keycloak administrator, has its own resources and one time limit for every profile, is never
 repeated, gets the time to stop the generator on TERM, makes Postgres end the sessions of a generator that is gone, and the secret of
 the read access to the photo pool reaches no other container.
@@ -96,15 +96,14 @@ class CronJobTest(unittest.TestCase):
         for case in ALL_CASES:
             self.assertNotIn("DEMO_DATA_CONFIRM", str(demo_data(case)), case)
 
-    def test_the_chart_names_no_profile_and_no_floor_of_the_free_space(self):
-        """The profile and the floor come from the one who creates the Job (DEMO_DATA_PROFILE, DEMO_DATA_MIN_FREE_GB), so the command of
-        the CronJob has the anchor at most, and one time limit serves every profile."""
+    def test_the_chart_names_no_profile(self):
+        """The profile comes from the one who creates the Job (DEMO_DATA_PROFILE), so the command of the CronJob has the anchor at most,
+        and one time limit serves every profile."""
         for case in ALL_CASES:
             command = container(case)["command"]
             self.assertEqual(["sh", "/scripts/demo-data.sh"], command[:2], case)
             self.assertFalse([word for word in command[2:] if not word.startswith("--anchor=")], case)
             self.assertNotIn("DEMO_DATA_PROFILE", str(demo_data(case)), case)
-            self.assertNotIn("DEMO_DATA_MIN_FREE_GB", str(demo_data(case)), case)
             self.assertEqual(86400, demo_data(case)["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
 
     def test_postgres_ends_the_sessions_of_a_generator_that_is_gone(self):

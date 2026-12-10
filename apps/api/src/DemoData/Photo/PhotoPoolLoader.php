@@ -10,7 +10,7 @@ use League\Flysystem\FilesystemOperator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Step 2 of the generator for the profiles other than small: the photos come from the pool, the archive
+ * Step 2 of the generator for a normal run (every profile): the photos come from the pool, the archive
  * `demo-photos/v<N>/photos.tar` of the private bucket named by fixtures/demo-data/photos.yaml (spec: "Zdjęcia").
  *
  * A bucket that holds every file of the manifest already (the generator keeps the originals between runs) needs no archive:

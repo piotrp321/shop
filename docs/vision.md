@@ -345,12 +345,12 @@ idempotencji), a `demo-data:verify` sprawdza spójność na końcu. Profile (`ap
 | `server` | 500 | 1 000 000 | 10 000 000 | 10 000 000 | serwer demo, k3d |
 | `full` | 500 | 1 000 000 | 10 000 000 | 50 000 000 | k3d |
 
-Profile inne niż `small` biorą zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo). `make seed`
+Każdy profil, także `small`, bierze zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo); testy i CI używają zdjęć lokalnych. `make seed`
 po generatorze przywraca dane E2E (konta generatora w Keycloak zostają).
 Wyłączone konta klientów i pracowników w Keycloak tworzy osobne polecenie (`make seed-accounts`, na serwerze `make -C infra/k8s accounts`); generator ich nie dotyka.
 
 Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po zgodzie użytkownika (zawieszony CronJob
-`demo-data`, strażnik wolnego miejsca; sklep zamyka i otwiera osobno `make -C infra/k8s close` i `open`; runbook `infra/k8s/README.md`, sekcja 11). Dane w skali na serwerze nie są resetowane co noc: zastępuje je tylko
+`demo-data`; sklep zamyka i otwiera osobno `make -C infra/k8s close` i `open`; runbook `infra/k8s/README.md`, sekcja 11). Dane w skali na serwerze nie są resetowane co noc: zastępuje je tylko
 świadome ponowne generowanie albo powrót do seeda.
 
 ## Zakres MVP

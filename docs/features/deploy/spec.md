@@ -236,8 +236,8 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
   `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);
   nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
-  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Strażnik wolnego
-  miejsca zatrzymuje generator poniżej progu wyliczonego z `diskPeakGb` profilu. Opis: `docs/features/demo-scale/spec.md`,
+  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Miejsce profilu
+  sprawdza `generate` przed kasowaniem danych. Opis: `docs/features/demo-scale/spec.md`,
   `docs/features/demo-data/spec.md`.
 - CronJob `load` (każdy profil): zawieszony, obraz k6 z digestem w `images.k6`, Job uruchamia `load/smoke.js` na usługach
   klastra bez sekretów (sprawdzenie ścieżek sklepu po generowaniu danych przez `generate`).

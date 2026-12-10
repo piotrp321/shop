@@ -518,7 +518,7 @@ dane każdego modułu i generuje profil z `DEMO_DATA_PROFILE` (`bin/generate-dem
 z jednym limitem czasu `demoData.activeDeadlineSeconds`, bez ponowień; chart nie zna profilu, bo podaje go ten, kto tworzy Job.
 Skrypt Joba (`files/scripts/demo-data.sh`) odmawia kodem 64, gdy `DEMO_DATA_CONFIRM` nie jest słowem `generate`, `seed` ani
 `accounts`, więc Job utworzony ręcznie (`kubectl create job --from=cronjob/demo-data`) niczego nie kasuje.
-`DEMO_DATA_CONFIRM` ustawiają tylko `generate`, `accounts`, `load` i test dymny. Profile inne niż `small` czytają zdjęcia z prywatnego bucketu puli przez sekret wskazany w
+`DEMO_DATA_CONFIRM` ustawiają tylko `generate`, `accounts`, `load` i test dymny. Każdy profil czyta zdjęcia z prywatnego bucketu puli przez sekret wskazany w
 `demoData.photosSecretName` (klucze `DEMO_PHOTOS_ENDPOINT`, `DEMO_PHOTOS_BUCKET`, `DEMO_PHOTOS_ACCESS_KEY_ID`,
 `DEMO_PHOTOS_SECRET_ACCESS_KEY`); chart go nie tworzy, w klastrze pomiaru zakłada go `load`, a na serwerze `generate`
 na czas przebiegu.
@@ -538,9 +538,9 @@ na czas przebiegu.
    (`LOAD_DATA_TIMEOUT`) i przekazuje k6 klucze wariantów. Klaster z danymi i sekretem jest usuwany przy każdym wyjściu.
    Na macOS cel blokuje uśpienie komputera na czas przebiegu (`caffeinate`), ale nie chroni przed zamkniętą klapą: klapa
    ma być otwarta, a komputer podłączony do prądu; wykryta przerwa w odczytach kończy przebieg kodem 1 i czasów z niego
-   nie podajemy. Szczegóły (`LOAD_DISK_PATH`, `LOAD_SPACE_POLL`, `space.log`): nagłówek `scripts/load.sh`.
+   nie podajemy. Szczegóły (`LOAD_DISK_PATH`): nagłówek `scripts/load.sh`.
 4. **agent** – raport z wyników w `LOAD_OUT`: `environment.txt`, `sizes.txt`, `top.log` i `node-stats.log`, przy danych
-   z generatora `demo-data.log`, `demo-data-steps.txt` i `space.log`. Wynik `medium` i ekstrapolacja nie są pomiarem pełnej
+   z generatora `demo-data.log` i `demo-data-steps.txt`. Wynik `medium` i ekstrapolacja nie są pomiarem pełnej
    skali; `server` i `full` uznaje się za zweryfikowane dopiero po ich własnym przebiegu (`docs/features/demo-data/spec.md`, W3).
 
 ### Generowanie danych na serwerze (`generate`, `open` i `close`)
@@ -572,9 +572,7 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
    Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie sprawdza.
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset, jest
    mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB, `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie
-   pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu. Strażnik w Jobie (próg 10% `diskPeakGb`
-   profilu, przekazany przez `generate`) zatrzymuje generator, gdy wolne miejsce spadnie poniżej tego progu w trakcie
-   przebiegu.
+   pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu., ale w trakcie przebiegu miejsca nikt nie pilnuje.
 5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://worf.pl/` przez Cloudflare (502,
    503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”). **Uwaga:** odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode,
    reguła WAF) dla curla operatora wygląda jak otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się
@@ -594,7 +592,7 @@ make -C infra/k8s generate PROFILE=medium
 - `PROFILE` to `seed` albo dowolny profil z `profiles.yaml` (`small`, `medium`, `server`, `full`); nieznany profil kończy się kodem 2
   z listą profili z pliku. Sklep nie musi być zamknięty.
 - Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset, i wolne
-  miejsce węzłów (z progiem strażnika Joba). Zmienna dodatkowa: `GENERATE_POLL` 30 s.
+  miejsce węzłów. Zmienna dodatkowa: `GENERATE_POLL` 30 s.
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała
   nazwa Joba to jedyna ochrona przed dwoma generatorami naraz — plik puli zdjęć, miejsce), sekret puli zdjęć, usunięcie
   Joba `demo-data-run` poprzedniego przebiegu, nowy Job `demo-data-run`. Kolejność kroków generatora: nagłówek
@@ -620,11 +618,10 @@ make -C infra/k8s generate PROFILE=medium
 udał i czy dane są nietknięte); `2` złe argumenty albo środowisko (`PROFILE`, zmienna czasu, brak pliku puli zdjęć albo
 zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo
 założyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
-Job generatora kończy się kodem `64` (odmowa bez zmian), `74` (za mało wolnego miejsca albo nieczytelny odczyt przed
-startem) albo `75` (strażnik albo TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
+Job generatora kończy się kodem `64` (odmowa bez zmian), `74` (brak katalogu roboczego przed startem) albo `75` (TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
 
-**Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (strażnik i zbieranie
-logów działają w klastrze); do jego końca kolejny `generate` odmawia. Job `Failed` (także bez poda, po czasie
+**Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (zbieranie
+logów działa w klastrze); do jego końca kolejny `generate` odmawia. Job `Failed` (także bez poda, po czasie
 `demoData.activeDeadlineSeconds` 24 h, albo po kodzie 75): sklep jest taki, jaki był, a dane mogą
 być niepełne; log Joba jest w Grafana Cloud (Explore, przestrzeń `shop`; to jedyna kopia po restarcie serwera albo
 usunięciu poda). Krok, który ma własny cel (np. `reindex`), uruchamia się osobno. `generate PROFILE=seed` używa tego samego
@@ -641,8 +638,7 @@ ręczna synchronizacja aplikacji `shop` w Argo CD.
 `make -C infra/k8s accounts PROFILE=medium` (po zgodzie użytkownika) usuwa do 900 tys. kont pojedynczymi wywołaniami,
 a jego czas jest niezmierzony.
 
-W trakcie zamknięcia pody działają, więc alert `WorkloadNotReady` się nie odzywa, a strażnik zatrzymuje generator tuż
-przed progiem alertu `NodeDiskFull` (85% zajętego miejsca).
+W trakcie zamknięcia pody działają, więc alert `WorkloadNotReady` się nie odzywa, a generator nie pilnuje miejsca: sprawdziło je tylko `generate` przed startem (alert `NodeDiskFull` przy 85% zajętego miejsca).
 
 **Wdrożenie po generowaniu.** Pierwsze zwykłe wdrożenie po `medium` i po `server` nie rusza wygenerowanych danych
 (`initialize` kończy się bez zmian przy niepustych produktach, cenach i stanach). **Agent** sprawdza po nim `status`:

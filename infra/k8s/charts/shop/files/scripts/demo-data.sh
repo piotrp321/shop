@@ -1,42 +1,34 @@
 #!/bin/sh
 # The Job of the CronJob demo-data (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"): replaces the data of the
-# shop with the demo data of a profile (bin/generate-demo) or with the seed (bin/seed-demo), and stops that run before the disk of the
-# node fills up. It runs in the image of the api (working directory /app; Debian: dash, util-linux setsid, coreutils df) as PID 1 of
-# its container, so the processes it leaves end with it.
+# shop with the demo data of a profile (bin/generate-demo) or with the seed (bin/seed-demo), and stops that run when it gets TERM (the
+# time limit of the Job, a deleted pod). It runs in the image of the api (working directory /app; Debian: dash, util-linux setsid) as PID 1
+# of its container, so the processes it leaves end with it.
 #
 # Usage: demo-data.sh [--anchor=<date or UTC moment>]   (the CronJob passes demoData.anchor when it is set)
 #
-# Environment (the profile and the floor come from the one who creates the Job, never from the chart):
+# Environment (the profile comes from the one who creates the Job, never from the chart):
 #   DEMO_DATA_CONFIRM          the action: `generate` (bin/generate-demo --profile=$DEMO_DATA_PROFILE [--anchor=<anchor>] --force-reset),
 #                              `seed` (bin/seed-demo) or `accounts` (bin/console demo-data:accounts --demo-profile=$DEMO_DATA_PROFILE, the
 #                              accounts in Keycloak only, no data of the shop). Only make -C infra/k8s generate, accounts and load and the
 #                              smoke test set it when they create the Job (scripts/kube-jobs.sh, cronjob_job), so a Job created from the CronJob by
 #                              hand or by Argo CD refuses and deletes nothing.
 #   DEMO_DATA_PROFILE          the name of a profile of apps/api/fixtures/demo-data/profiles.yaml (generate and accounts)
-#   DEMO_DATA_MIN_FREE_GB      optional, a positive whole number of GB (10^9 bytes): the guard stops the generator when the free
-#                              space of / falls below it (see the guard); without it there is no guard
-#   DEMO_DATA_SPACE_POLL=30    seconds between two readings of the free space
 #   DEMO_DATA_STOP_GRACE=30    seconds between TERM and KILL to the process group of the generator
 #   DEMO_DATA_TERMINATION_LOG  the file of the line of the reason (/dev/termination-log; the tests point it elsewhere)
 #
-# Exit codes: 0 done; 64 refused before anything ran (DEMO_DATA_CONFIRM, DEMO_DATA_PROFILE or the arguments); 74 no reading of
-# `df -Pk /` before the start, nothing ran; 75 stopped by the guard of the free space (below
-# the floor, three failed readings in a row, a reading that is no number) or by TERM, the whole process group of the generator stopped
-# (the data is incomplete); any other: the exit code of the generator. Every path writes one line "exit <code>: <reason>" to the
-# termination log. The run: docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)".
+# Exit codes: 0 done; 64 refused before anything ran (DEMO_DATA_CONFIRM, DEMO_DATA_PROFILE or the arguments); 75 stopped by TERM, the
+# whole process group of the generator stopped (the data is incomplete); any other: the exit code of the generator. Every path writes one
+# line "exit <code>: <reason>" to the termination log. The room on the disk is checked by make generate before anything is deleted; the
+# Job does not watch it. The run: docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)".
 set -u
 
-poll="${DEMO_DATA_SPACE_POLL:-30}"
 grace="${DEMO_DATA_STOP_GRACE:-30}"
 termination_log="${DEMO_DATA_TERMINATION_LOG:-/dev/termination-log}"
 
-work="" command_line="none" generator_status="not started" gen_pid="" guard_pid=""
-generator_done="" term_seen="" trapped="" self_pgid="" floor_kib="" floor_text=""
+work="" command_line="none" generator_status="not started" gen_pid=""
+generator_done="" term_seen="" trapped="" self_pgid=""
 
 say() { printf 'demo-data: %s\n' "$*"; }
-
-# The KiB of df as GB (10^9 bytes), two decimals.
-gb() { awk -v kib="$1" 'BEGIN { printf "%.2f", kib * 1024 / 1000000000 }'; }
 
 # A pause that a trapped signal interrupts at once (the trap runs, the caller goes on).
 nap() {
@@ -60,31 +52,7 @@ finish() {
   exit "$1"
 }
 
-# One reading of the free space of /: space_state is ok (space_kib has the KiB), failed (df failed or printed no line for /) or nan
-# (space_text is what stood in the column Available).
-read_space() {
-  space_kib="" space_text=""
-  if ! space_out="$(df -Pk / 2> /dev/null)"; then
-    space_state=failed
-    return 0
-  fi
-  space_line="$(printf '%s\n' "$space_out" | sed -n 2p)"
-  if [ -z "$space_line" ]; then
-    space_state=failed
-    return 0
-  fi
-  space_text="$(printf '%s\n' "$space_line" | awk '{ print $4 }')"
-  case "$space_text" in
-    "" | *[!0-9]*) space_state=nan ;;
-    *) space_state=ok; space_kib="$space_text" ;;
-  esac
-}
-
-below_floor() { [ -n "$floor_kib" ] && awk -v a="$1" -v b="$floor_kib" 'BEGIN { exit !(a + 0 < b + 0) }'; }
-
-print_reading() { say "free space of /: $(gb "$1") GB ($1 KiB), the floor is $floor_text (reading $2)"; }
-
-# The first cause of a stop wins (the guard and TERM may both come).
+# The first cause of a stop wins.
 stop_reason() {
   [ -s "$work/reason" ] || printf '%s\n' "$1" > "$work/reason"
 }
@@ -133,57 +101,6 @@ stop_group() {
   say "processes of the group $gen_pid still run after KILL; they end with the container" >&2
 }
 
-# The guard (only with DEMO_DATA_MIN_FREE_GB): it is armed by the first reading at or above the floor, or by the 10th reading at the
-# latest, because the run starts with the reset, which frees the tables of the data it replaces, and make generate has already checked
-# that the space with what the reset frees is enough for the profile; a reading below the floor before that is no fall. After that, a reading below the floor stops the generator.
-# A reading every DEMO_DATA_SPACE_POLL seconds until the script stops it (TERM, and the file stop-guard: a TERM that comes
-# before the guard set its trap is lost) or it stops the generator. A TERM that comes while it stops the group does not cut the stop
-# short.
-guard() {
-  guard_quit="" guard_failures=0 guard_n=1 guard_armed=""
-  trap 'guard_quit=1' TERM
-  trap '' INT
-  while :; do
-    sleep "$poll" &
-    guard_sleep=$!
-    wait "$guard_sleep" 2> /dev/null || :
-    if [ -n "$guard_quit" ] || [ -e "$work/stop-guard" ]; then
-      kill "$guard_sleep" 2> /dev/null || :
-      exit 0
-    fi
-    guard_n=$((guard_n + 1))
-    read_space
-    case "$space_state" in
-      ok)
-        guard_failures=0
-        if below_floor "$space_kib"; then
-          if [ -n "$guard_armed" ] || [ "$guard_n" -ge 10 ]; then
-            print_reading "$space_kib" "$guard_n"
-            stop_reason "the free space of / fell to $(gb "$space_kib") GB ($space_kib KiB), below the floor of $min_free_gb GB (DEMO_DATA_MIN_FREE_GB); the generator was stopped"
-            stop_group
-            exit 0
-          fi
-        else
-          guard_armed=1
-        fi
-        [ $((guard_n % 10)) -ne 0 ] || print_reading "$space_kib" "$guard_n" ;;
-      failed)
-        guard_failures=$((guard_failures + 1))
-        say "the free space of / could not be read (df -Pk /; reading $guard_n, $guard_failures in a row)"
-        if [ "$guard_failures" -ge 3 ]; then
-          stop_reason "the free space of / could not be read 3 times in a row (df -Pk /); the generator was stopped"
-          stop_group
-          exit 0
-        fi ;;
-      nan)
-        say "the free space of / read as '$space_text', which is no number (df -Pk /; reading $guard_n)"
-        stop_reason "the free space of / read as '$space_text', which is no number (df -Pk /); the generator was stopped"
-        stop_group
-        exit 0 ;;
-    esac
-  done
-}
-
 on_term() {
   trapped=1
   [ -z "$term_seen" ] || return 0
@@ -208,14 +125,6 @@ for argument in "$@"; do
 done
 [ -z "$bad_argument" ] || finish 64 "unknown argument '$bad_argument'; nothing was started"
 profile="${DEMO_DATA_PROFILE:-}"
-min_free_gb="${DEMO_DATA_MIN_FREE_GB:-}"
-case "$min_free_gb" in
-  "") ;;
-  *[!0-9]* | 0*) finish 64 "DEMO_DATA_MIN_FREE_GB must be a positive whole number of GB, got '$min_free_gb'; nothing was started" ;;
-esac
-case "$poll" in
-  "" | *[!0-9]* | 0 | 0*) finish 64 "DEMO_DATA_SPACE_POLL must be a positive whole number of seconds, got '$poll'; nothing was started" ;;
-esac
 case "$grace" in
   "" | *[!0-9]*) finish 64 "DEMO_DATA_STOP_GRACE must be a whole number of seconds, got '$grace'; nothing was started" ;;
 esac
@@ -240,26 +149,13 @@ case "$confirm" in
 esac
 command_line="$*"
 
-# 2. The floor of the guard (in KiB rounded up), when the creator of the Job set one. The seed has none (it is the way back after a
-# stop by the guard; it starts with TRUNCATE and needs less than 2 GiB). The room for the profile is checked by make generate before
-# anything is deleted; the Job only watches the space.
-floor_text="none"
-if [ -n "$min_free_gb" ] && [ "$confirm" != seed ]; then
-  floor_kib=$(((min_free_gb * 1000000000 + 1023) / 1024))
-  floor_text="$min_free_gb GB"
-fi
+# 2. The work directory (the reason of a stop is written there).
 work="$(mktemp -d "${TMPDIR:-/tmp}/demo-data.XXXXXX")" || { work=""; finish 74 "no work directory (mktemp -d failed); nothing was started"; }
-read_space
-case "$space_state" in
-  failed) finish 74 "the free space of / could not be read (df -Pk /); nothing was started" ;;
-  nan) finish 74 "the free space of / read as '$space_text', which is no number (df -Pk /); nothing was started" ;;
-esac
-print_reading "$space_kib" 1
 
 # 3. The run, in a process group of its own; its output goes to the log of the container.
 read_proc $$
 self_pgid="$proc_group"
-say "running $command_line (a process group of its own; the free space is read every $poll s)"
+say "running $command_line (a process group of its own)"
 setsid "$@" < /dev/null &
 gen_pid=$!
 # setsid makes the group a moment after the start: until then a stop would find no group.
@@ -277,8 +173,6 @@ if [ -n "$term_seen" ]; then
   stop_reason "the container got TERM (the time limit of the Job, or the pod was deleted); the generator was stopped"
   stop_group
 fi
-guard &
-guard_pid=$!
 
 # 4. and 5. Waiting for the generator: a TERM interrupts the wait, its trap stops the group, and the wait goes on.
 while :; do
@@ -290,10 +184,7 @@ while :; do
   break
 done
 generator_done=1
-# The guard ends after a stop it began; the rest of the group (a process the generator left) is stopped as well.
-: > "$work/stop-guard"
-kill -TERM "$guard_pid" 2> /dev/null || :
-wait "$guard_pid" 2> /dev/null || :
+# The rest of the group (a process the generator left) is stopped as well.
 stop_group
 
 # 6. The exit code.

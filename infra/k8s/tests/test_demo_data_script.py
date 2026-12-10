@@ -1,9 +1,8 @@
 """The script of the Job of the CronJob demo-data (files/scripts/demo-data.sh; docs/features/demo-scale/spec.md, "Job generatora na
-serwerze (chart)") against stubs of df, bin/generate-demo, bin/seed-demo, bin/console and psql: it refuses without DEMO_DATA_CONFIRM
-or a profile (64) and without a reading of the free space before the start (74), runs the generator of the profile (DEMO_DATA_PROFILE) or
-the seed in a process group of its own, stops that whole group (with the command it runs in the foreground, which may ignore TERM) when
-the free space falls below the floor (DEMO_DATA_MIN_FREE_GB, once a reading was at or above it), cannot be read three times in a row or is
-no number, and on TERM (75), and touches nothing else. Every path writes one line of the
+serwerze (chart)") against stubs of bin/generate-demo, bin/seed-demo, bin/console and psql: it refuses without DEMO_DATA_CONFIRM
+or a profile (64), runs the generator of the profile (DEMO_DATA_PROFILE) or the seed in a process group of its own, stops that
+whole group (with the command it runs in the foreground, which may ignore TERM) on TERM (75), and touches nothing else (it reads no
+free space). Every path writes one line of the
 reason to the termination log and to the end of the log.
 
 The stubs log one line per call ("<tool> <arguments>") in $STUB_DIR/calls. The generator stub behaves like bin/generate-demo: its
@@ -30,32 +29,8 @@ from support import REPO
 SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/demo-data.sh"
 ANCHOR = "2026-11-19T00:00:00Z"
 PROFILE_ARGS = (f"--anchor={ANCHOR}",)
-# KiB: 40.96 GB and 31.74 GB around the floor of 32 GB (31250000 KiB).
-PLENTY = "40000000"
-LOW = "31000000"
-
-# df -Pk /: the reading n takes the n-th word of STUB_DF (the last one stays): a number of KiB, `fail` (df fails), `none` (df prints
-# nothing) or any other text, printed in the column Available.
-DF = r"""#!/bin/sh
-echo "df $*" >> "$STUB_DIR/calls"
-echo "df $*" >> "$STUB_DIR/df.log"
-n="$(wc -l < "$STUB_DIR/df.log")"
-value="" i=0
-for item in ${STUB_DF:-40000000}; do
-  i=$((i + 1)); value="$item"
-  [ "$i" -lt "$n" ] || break
-done
-case "$value" in
-  fail) echo "df: /: Input/output error" >&2; exit 1 ;;
-  none) exit 0 ;;
-esac
-echo "Filesystem     1024-blocks      Used Available Capacity Mounted on"
-echo "overlay         1056557396 138733784 $value      14% /"
-"""
-
 # The generator and the seed: STUB_STEPS is a list of <label>:<seconds> (an underscore is a space in the label): each step sleeps, then
-# prints its [OK] line as SymfonyStyle does. Then, with STUB_CONSOLE_SECONDS, bin/console runs in the foreground (that long, or with
-# STUB_CONSOLE_READINGS until df was read that many times); the exit code is STUB_EXIT. The trap of TERM is that of bin/generate-demo: it runs only when the command in the foreground has ended.
+# prints its [OK] line as SymfonyStyle does. Then, with STUB_CONSOLE_SECONDS, bin/console runs in the foreground (that long); the exit code is STUB_EXIT. The trap of TERM is that of bin/generate-demo: it runs only when the command in the foreground has ended.
 GENERATOR = r"""#!/bin/sh
 echo "${0##*/} $*" >> "$STUB_DIR/calls"
 echo $$ > "$STUB_DIR/generator.pid"
@@ -79,17 +54,7 @@ CONSOLE = r"""#!/bin/sh
 echo "console $*" >> "$STUB_DIR/calls"
 echo $$ > "$STUB_DIR/console.pid"
 [ -z "${STUB_CONSOLE_IGNORES_TERM:-}" ] || trap '' TERM
-if [ -z "${STUB_CONSOLE_READINGS:-}" ]; then
-  sleep "${STUB_CONSOLE_SECONDS:-1}"
-  exit 0
-fi
-# Ends once df was read STUB_CONSOLE_READINGS times (the first reading before the start and those of the guard), or after
-# STUB_CONSOLE_SECONDS when the guard reads no more: a reading takes DEMO_DATA_SPACE_POLL seconds plus its own time, which a busy
-# runner stretches, so a test of the readings waits for them and not for a time it guesses they take.
-deadline=$(($(date +%s) + ${STUB_CONSOLE_SECONDS:-1}))
-while [ "$(wc -l < "$STUB_DIR/df.log")" -lt "$STUB_CONSOLE_READINGS" ] && [ "$(date +%s)" -lt "$deadline" ]; do
-  sleep 0.1
-done
+sleep "${STUB_CONSOLE_SECONDS:-1}"
 """
 
 PSQL = r"""#!/bin/sh
@@ -132,13 +97,12 @@ class Script(unittest.TestCase):
         self.app = self.base / "app"
         (self.app / "bin").mkdir(parents=True)
         self.stubs.mkdir()
-        for path, text in ((self.stubs / "df", DF), (self.stubs / "psql", PSQL), (self.app / "bin/generate-demo", GENERATOR),
+        for path, text in ((self.stubs / "psql", PSQL), (self.app / "bin/generate-demo", GENERATOR),
                            (self.app / "bin/seed-demo", GENERATOR), (self.app / "bin/console", CONSOLE)):
             path.write_text(text)
             path.chmod(0o755)
         self.calls_file = self.base / "calls"
         self.calls_file.write_text("")
-        (self.base / "df.log").write_text("")
         self.termination_log = self.base / "termination-log"
         self.bystanders = []
 
@@ -157,8 +121,6 @@ class Script(unittest.TestCase):
             "STUB_DIR": str(self.base),
             "DEMO_DATA_CONFIRM": "generate",
             "DEMO_DATA_PROFILE": "medium",
-            "DEMO_DATA_MIN_FREE_GB": "32",
-            "DEMO_DATA_SPACE_POLL": "1",
             "DEMO_DATA_STOP_GRACE": "1",
             "DEMO_DATA_TERMINATION_LOG": str(self.termination_log),
         }
@@ -242,30 +204,12 @@ class RefusalTest(Script):
                     self.assertEqual([], self.started())
                     self.assertIn("DEMO_DATA_PROFILE", self.reason(64, out))
 
-    def test_a_floor_that_is_no_positive_whole_number_gives_64(self):
-        for floor in ("0", "032", "-1", "3.5", "32G", " 32"):
-            with self.subTest(floor=floor):
-                code, out, _ = self.run_script(DEMO_DATA_MIN_FREE_GB=floor)
-                self.assertEqual(64, code, out)
-                self.assertEqual([], self.started())
-                self.assertIn("DEMO_DATA_MIN_FREE_GB", self.reason(64, out))
-
     def test_arguments_of_the_old_command_are_refused(self):
         for argument in ("--profile=medium", "--min-free-gb=32"):
             with self.subTest(argument=argument):
                 code, out, _ = self.run_script((argument,))
                 self.assertEqual(64, code, out)
                 self.assertEqual([], self.started())
-
-    def test_a_failed_reading_before_the_start_gives_74_and_nothing_starts(self):
-        for reading in ("fail", "none", "n/a", "12G"):
-            with self.subTest(reading=reading):
-                (self.base / "df.log").write_text("")
-                code, out, _ = self.run_script(STUB_DF=reading)
-                self.assertEqual(74, code, out)
-                self.assertEqual([], self.started())
-                self.assertIn("df -Pk /", self.calls())
-                self.reason(74, out)
 
 
 class RunTest(Script):
@@ -322,69 +266,7 @@ class RunTest(Script):
         self.assertEqual(0, code, out)
 
 
-class QuickEndTest(unittest.TestCase):
-    """A generator that ends at once (it refuses its arguments, or the seed of a test) ends the script at once: the guard, which
-    starts a moment before, may get the TERM of the script before it set its own trap, and that TERM is lost (dash and busybox ash
-    alike), so the guard must stop by itself too. Many runs at once make the race likely."""
-
-    RUNS = 24
-
-    def test_the_guard_never_outlives_a_generator_that_ended_at_once(self):
-        from concurrent.futures import ThreadPoolExecutor
-
-        def once(_):
-            case = Script("run_script")
-            case.setUp()
-            try:
-                process = case.start(DEMO_DATA_CONFIRM="seed", STUB_DF="1000")
-                try:
-                    process.communicate(timeout=15)
-                    return process.returncode
-                except subprocess.TimeoutExpired:
-                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-                    process.communicate()
-                    return "the script did not end in 15 s"
-            finally:
-                case.tearDown()
-
-        with ThreadPoolExecutor(self.RUNS) as pool:
-            self.assertEqual([0] * self.RUNS, list(pool.map(once, range(self.RUNS))))
-
-
-class GuardTest(Script):
-    def test_the_space_falling_below_the_floor_stops_the_whole_group_with_the_command_in_the_foreground(self):
-        code, out, _ = self.run_script(STUB_DF=f"{PLENTY} {PLENTY} {LOW}", STUB_STEPS="Seed:0", STUB_CONSOLE_SECONDS="60",
-                                       STUB_CONSOLE_IGNORES_TERM="1")
-        self.assertEqual(75, code, out)
-        self.assert_the_group_is_gone()
-        self.assert_the_rest_is_untouched()
-        line = self.reason(75, out)
-        self.assertIn(LOW, line)
-        self.assertIn("32 GB", line)
-        self.assertIn("DEMO_DATA_MIN_FREE_GB", line)
-
-    def test_three_failed_readings_in_a_row_stop_the_group(self):
-        code, out, _ = self.run_script(STUB_DF=f"{PLENTY} fail fail fail", STUB_CONSOLE_SECONDS="60", STUB_CONSOLE_IGNORES_TERM="1")
-        self.assertEqual(75, code, out)
-        self.assert_the_group_is_gone()
-        self.assert_the_rest_is_untouched()
-        self.assertIn("3 times in a row", self.reason(75, out))
-
-    def test_failed_readings_that_are_not_three_in_a_row_do_not_stop_it(self):
-        code, out, _ = self.run_script(STUB_DF=f"{PLENTY} fail fail {PLENTY} fail fail {PLENTY}", STUB_CONSOLE_READINGS="7",
-                                       STUB_CONSOLE_SECONDS="30")
-        self.assertEqual(0, code, out)
-        self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 7, out)
-        self.reason(0)
-
-    def test_a_reading_that_is_no_number_stops_the_group_at_once(self):
-        code, out, _ = self.run_script(STUB_DF=f"{PLENTY} 12abc", STUB_CONSOLE_SECONDS="60", STUB_CONSOLE_IGNORES_TERM="1")
-        self.assertEqual(75, code, out)
-        self.assert_the_group_is_gone()
-        self.assert_the_rest_is_untouched()
-        self.assertIn("12abc", self.reason(75))
-        self.assertEqual(2, len((self.base / "df.log").read_text().splitlines()))
-
+class TermTest(Script):
     def test_term_stops_the_group_with_the_command_in_the_foreground(self):
         process = self.start(STUB_STEPS="Seed:0", STUB_CONSOLE_SECONDS="60", STUB_CONSOLE_IGNORES_TERM="1")
         self.wait_for(self.base / "console.pid")
@@ -394,65 +276,6 @@ class GuardTest(Script):
         self.assert_the_group_is_gone()
         self.assert_the_rest_is_untouched()
         self.assertIn("TERM", self.reason(75, out))
-
-
-class SeedFloorTest(Script):
-    """The seed (DEMO_DATA_CONFIRM=seed) has no floor of the free space: it is the one way back that make offers, it starts with
-    TRUNCATE (it frees room at once) and needs less than 2 GiB, so a refusal would leave the operator with nothing to do. It needs a
-    reading that is a number before the start, and the guard stops it only after three failed readings in a row or a reading that is
-    no number. A profile has the guard of DEMO_DATA_MIN_FREE_GB, armed by the first reading at or above the floor (the reset frees room
-    at the start); without the variable there is no floor."""
-
-    # KiB: 20.48 GB (below the floor of 32 GB of a profile).
-    BELOW_FLOOR = "20000000"
-
-    def test_the_seed_starts_below_the_floor_however_little_room_there_is(self):
-        for reading in (self.BELOW_FLOOR, "1000", "0"):
-            with self.subTest(reading=reading):
-                self.calls_file.write_text("")
-                (self.base / "df.log").write_text("")
-                code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF=reading)
-                self.assertEqual(0, code, out)
-                self.assertEqual(["seed-demo --force-reset"], self.started())
-                self.assertIn("the floor is none", out)
-                self.reason(0, out)
-
-    def test_the_seed_without_a_reading_that_is_a_number_refuses_with_74(self):
-        for reading in ("fail", "none", "n/a", "12G"):
-            with self.subTest(reading=reading):
-                self.calls_file.write_text("")
-                (self.base / "df.log").write_text("")
-                code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF=reading)
-                self.assertEqual(74, code, out)
-                self.assertEqual([], self.started())
-                self.reason(74, out)
-
-    def test_the_guard_of_the_seed_does_not_stop_it_on_a_low_reading(self):
-        code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF="1000 500 0", STUB_CONSOLE_READINGS="3",
-                                       STUB_CONSOLE_SECONDS="30")
-        self.assertEqual(0, code, out)
-        self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 3, out)
-        self.reason(0, out)
-
-    def test_a_profile_below_the_floor_at_the_start_is_not_stopped_before_a_reading_at_or_above_it(self):
-        code, out, _ = self.run_script(STUB_DF=self.BELOW_FLOOR, STUB_CONSOLE_READINGS="3", STUB_CONSOLE_SECONDS="30")
-        self.assertEqual(0, code, out)
-        self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 3, out)
-        self.assertEqual(1, len(self.started()))
-        self.reason(0, out)
-
-    def test_a_profile_that_was_below_the_floor_and_rose_above_it_is_stopped_when_it_falls_again(self):
-        code, out, _ = self.run_script(STUB_DF=f"{self.BELOW_FLOOR} {PLENTY} {LOW}", STUB_CONSOLE_SECONDS="60",
-                                       STUB_CONSOLE_IGNORES_TERM="1")
-        self.assertEqual(75, code, out)
-        self.assert_the_group_is_gone()
-        self.assertIn("DEMO_DATA_MIN_FREE_GB", self.reason(75, out))
-
-    def test_without_a_floor_the_guard_only_watches_the_readings(self):
-        code, out, _ = self.run_script(DEMO_DATA_MIN_FREE_GB=None, STUB_DF="1000 500 0", STUB_CONSOLE_READINGS="3",
-                                       STUB_CONSOLE_SECONDS="30")
-        self.assertEqual(0, code, out)
-        self.assertIn("the floor is none", out)
 
 
 if __name__ == "__main__":

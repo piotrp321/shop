@@ -28,7 +28,7 @@
 #   read_reset_freed                        the bytes that the reset of bin/seed-demo frees on the node into reset_freed_pg (the tables it
 #                                           truncates, with their indexes and TOAST) and reset_freed_es (the index behind the alias products)
 #   read_disk_peak <profile> <profiles file>  diskPeakGb of the profile into disk_peak and the limits of the room on the disks into
-#                                           required_kib, floor_kib (KiB), required_gb and floor_gb (text, two decimals)
+#                                           required_kib (KiB) and required_gb (text, two decimals)
 
 # The values of the photo pool never go through a traced command: trace_off stops `set -x` (sh -x load.sh) and trace_on
 # brings it back when it was on.
@@ -228,9 +228,8 @@ read_reset_freed() {
 
 # diskPeakGb of the profile <profile> from the profiles file <profiles file> (the fixed format of the file: `  <profile>:` under
 # `profiles:`, then `    diskPeakGb: <number>`) into $disk_peak, and from it the limits of the room on the disks (W2): required_kib
-# and required_gb are 1.25 x the peak, floor_kib and floor_gb 10% of it (1 GB is 10^9 bytes; df counts KiB, so the KiB are rounded
-# up). Return 1 with the reason in demo_data_error when the file or the peak is not there or the peak is not a positive number.
-# shellcheck disable=SC2034 # the results (demo_data_error, required_kib, floor_kib, required_gb, floor_gb) are read by the sourcing script
+# and required_gb are 1.25 x the peak (1 GB is 10^9 bytes; df counts KiB, so the KiB are rounded up). Return 1 with the reason in demo_data_error when the file or the peak is not there or the peak is not a positive number.
+# shellcheck disable=SC2034 # the results (demo_data_error, required_kib, required_gb) are read by the sourcing script
 read_disk_peak() {
   peak_profile="$1" peak_file="$2"
   if ! { [ -f "$peak_file" ] && [ -r "$peak_file" ]; }; then
@@ -263,7 +262,5 @@ read_disk_peak() {
     return 1
   fi
   required_kib="$(awk -v peak="$disk_peak" 'BEGIN { b = peak * 1250000000; k = int(b / 1024); if (k * 1024 < b) k++; printf "%d", k }')"
-  floor_kib="$(awk -v peak="$disk_peak" 'BEGIN { b = peak * 100000000; k = int(b / 1024); if (k * 1024 < b) k++; printf "%d", k }')"
   required_gb="$(awk -v peak="$disk_peak" 'BEGIN { printf "%.2f", peak * 1.25 }')"
-  floor_gb="$(awk -v peak="$disk_peak" 'BEGIN { printf "%.2f", peak * 0.1 }')"
 }

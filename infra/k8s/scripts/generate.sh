@@ -20,10 +20,9 @@
 # diskPeakGb of the profile (the seed has no such requirement). Then it says what will be deleted, reads the active Jobs again
 # (one started since the checks stops the run before anything changes), and only then the Secret of the photo pool, the
 # Job, the wait and the log. The Secret is deleted on every exit (HUP, INT and TERM too); a KILL leaves it, and the next run replaces it.
-# The Job gets the profile and a floor for its guard (10% of diskPeakGb of the profile, rounded up to a whole GB) from here
-# (DEMO_DATA_CONFIRM=generate, DEMO_DATA_PROFILE, DEMO_DATA_MIN_FREE_GB; charts/shop/files/scripts/demo-data.sh): it stops the generator
-# if the free space falls below the floor during the run. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was,
-# and this target says so.
+# The Job gets the profile from here (DEMO_DATA_CONFIRM=generate, DEMO_DATA_PROFILE; charts/shop/files/scripts/demo-data.sh); nothing
+# watches the free space during the run. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was, and this
+# target says so.
 #
 # Exit codes: 0 the Job completed; 1 refused or failed (the message says which step); 2 wrong arguments or environment.
 set -eu
@@ -124,7 +123,7 @@ active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namesp
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (wait for them to finish)"
 
 photos_needed=0
-if [ "$profile" != seed ] && [ "$profile" != small ] && [ -n "$cron_secret" ]; then
+if [ "$profile" != seed ] && [ -n "$cron_secret" ]; then
   photos_needed=1
   read_photo_access "$DEMO_PHOTOS_ENV_FILE" || {
     printf 'generate: PROFILE=%s takes the photos of the photo pool (the CronJob reads the Secret %s), and %s\n' "$profile" "$cron_secret" "$demo_data_error" >&2
@@ -134,7 +133,7 @@ if [ "$profile" != seed ] && [ "$profile" != small ] && [ -n "$cron_secret" ]; t
 fi
 
 # The disk: the free space of every node (the kubelet, a number) plus what the reset frees must be at least 1.1 x diskPeakGb (GB is
-# 10^9 bytes). The seed has no requirement: it is the way back after a stop by the guard of the Job, so what the reset frees is only shown.
+# 10^9 bytes). The seed has no requirement (it needs less than 2 GiB); what the reset frees is only shown.
 freed=0 freed_text="unknown"
 if read_reset_freed; then
   freed=$((reset_freed_pg + reset_freed_es))
@@ -142,10 +141,8 @@ if read_reset_freed; then
 elif [ "$profile" != seed ]; then
   refuse "$demo_data_error (the disk rule needs the space the reset frees)"
 fi
-need=0 need_text="no requirement (the seed)" min_free_text="none (the seed)" min_free=""
+need=0 need_text="no requirement (the seed)"
 if [ "$profile" != seed ]; then
-  min_free="$(awk -v gb="$floor_gb" 'BEGIN { n = int(gb); if (n < gb) n++; print (n < 1 ? 1 : n) }')"
-  min_free_text="$min_free GB (10% of diskPeakGb $disk_peak GB of $profile)"
   need="$(awk -v peak="$disk_peak" 'BEGIN { printf "%.0f", peak * 11 * 100000000 }')"
   need_text="$(awk -v b="$need" 'BEGIN { printf "%.2f", b / 1000000000 }') GB (1.1 x diskPeakGb $disk_peak GB of $profile)"
 fi
@@ -176,7 +173,7 @@ cat <<EOT
 generate: the cluster $server ($KUBECONFIG), namespace $namespace
   - DELETED now: ${counts%%|*} products and ${counts#*|} orders, with the rest of the data of the catalog, pricing, inventory, ordering and payment modules; REPLACED with PROFILE=$profile (a Job $job of the CronJob demo-data)
   - the reset frees $freed_text
-  - the free space: $free_text (needed: $need_text; the guard of the Job stops the generator below $min_free_text)
+  - the free space: $free_text (needed: $need_text)
   - the shop stays as it is, $shop_text: this target does not close or open it
 EOT
 
@@ -197,7 +194,7 @@ job_made=1
 if [ "$profile" = seed ]; then
   set -- DEMO_DATA_CONFIRM=seed
 else
-  set -- DEMO_DATA_CONFIRM=generate "DEMO_DATA_PROFILE=$profile" "DEMO_DATA_MIN_FREE_GB=$min_free"
+  set -- DEMO_DATA_CONFIRM=generate "DEMO_DATA_PROFILE=$profile"
 fi
 cronjob_job demo-data "$job" "$@" || fail "the Job $job could not be created from the CronJob demo-data"
 echo "generate: the Job $job runs (its log and the metrics go to Grafana Cloud); this target only waits"

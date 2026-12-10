@@ -2,19 +2,18 @@
 The demo data generator (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"; docs/features/demo-data/spec.md, "k3d"):
 a CronJob that never runs by itself (suspend: true) and exists where demoData.enabled is true (the profiles prod, ci and load). Its Jobs
 are created from it by make -C infra/k8s generate (the server), make -C infra/k8s load and the smoke test, with the variables
-DEMO_DATA_CONFIRM, DEMO_DATA_PROFILE and DEMO_DATA_MIN_FREE_GB (scripts/kube-jobs.sh, cronjob_job), so a run uses the image, the script
+DEMO_DATA_CONFIRM and DEMO_DATA_PROFILE (scripts/kube-jobs.sh, cronjob_job), so a run uses the image, the script
 and the secrets of the deployed revision. The chart knows no profile: the one who creates the Job names it.
 The container runs the script of the chart files/scripts/demo-data.sh (ConfigMap shop-scripts): without DEMO_DATA_CONFIRM, which the
 template never sets, it refuses and deletes nothing; with `generate` it runs bin/generate-demo for DEMO_DATA_PROFILE, which DELETES the data
 of every module (bin/seed-demo) and generates the profile on top of the seed (the image is a production image, APP_ENV=prod, so with
---force-reset); with `seed` it runs bin/seed-demo. A guard stops the generator when the free space of the node falls below
-DEMO_DATA_MIN_FREE_GB, and TERM (the time limit demoData.activeDeadlineSeconds) stops it within
+--force-reset); with `seed` it runs bin/seed-demo. TERM (the time limit demoData.activeDeadlineSeconds) stops the generator within
 demoData.terminationGracePeriodSeconds. A failed run is never repeated. PGOPTIONS makes Postgres end a session of the generator a few
 seconds after its client is gone (a container killed without a signal).
 The container reads the keys of the api from the secret of the stack and KC_BOOTSTRAP_ADMIN_PASSWORD, the password of the administrator
 of Keycloak, which the step of the accounts logs in with, and the login admin of the Job keycloak-config. When demoData.photosSecretName
 names a Secret, only this container reads from it the four variables of the read access to the private bucket of the photo pool
-(the profiles other than small need them); the references are optional, so that a Job of the seed starts when the Secret is not there
+(every profile but the seed needs them); the references are optional, so that a Job of the seed starts when the Secret is not there
 (make generate creates it for a run). The chart never creates that Secret and it has no key that writes.
 No container has a token of the Kubernetes API.
 */ -}}

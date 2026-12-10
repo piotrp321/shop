@@ -1135,7 +1135,7 @@
               },
               "photosSecretName": {
                 "minLength": 1,
-                "description": "With the images of a release the Secret of the photo pool (the profiles other than small need it)."
+                "description": "With the images of a release the Secret of the photo pool (every profile but the seed needs it)."
               }
             }
           }
