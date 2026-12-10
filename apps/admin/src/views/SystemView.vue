@@ -15,7 +15,6 @@ const { data, error, loading, updatedAt, refresh } = useDashboard();
       :crumbs="[{ label: 'Stan systemu' }]"
     />
     <FreshnessBar
-      title="Dane stanu systemu"
       :updated-at="updatedAt"
       :loading="loading"
       :error="error"

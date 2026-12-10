@@ -39,7 +39,6 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
       Pulpit
     </h1>
     <FreshnessBar
-      title="Dane pulpitu"
       :updated-at="updatedAt"
       :loading="loading"
       :error="error"

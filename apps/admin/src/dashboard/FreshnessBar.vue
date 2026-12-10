@@ -10,16 +10,14 @@ import { formatFetchTime } from "./useDashboard";
  * The freshness of the data of a dashboard screen (docs/features/dashboard-data-freshness/spec.md): the time of the
  * last successful fetch, „Odśwież”, and the error that names the time of the data still shown.
  */
-withDefaults(defineProps<{ updatedAt: Date | null; loading: boolean; error: string | null; title?: string }>(), {
-  title: "Aktualność danych",
-});
+defineProps<{ updatedAt: Date | null; loading: boolean; error: string | null }>();
 defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
   <Card class="gap-0 py-0">
     <CardHeader
-      :title="title"
+      title="Aktualność danych"
       :class="error ? '' : 'border-b-0!'"
     >
       <template #actions>
