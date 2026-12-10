@@ -98,7 +98,7 @@ final class ReturnRequestConcurrencyTest extends KernelTestCase
             self::assertLessThanOrEqual(2, $requested, $message.': never more pieces requested than ordered');
             self::assertSame(\count($outcomes), self::ofKind($outcomes, Outcome::SUCCESS) + self::ofKind($outcomes, InvalidReturnQuantities::class), $message);
             self::assertSame(self::ofKind($outcomes, Outcome::SUCCESS), OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM ordering_return_request WHERE order_id = ?', [$orderId]), $message);
-            self::assertSame(range(1, self::ofKind($outcomes, Outcome::SUCCESS)), array_map(intval(...), $this->control->fetchFirstColumn('SELECT sequence FROM ordering_return_request WHERE order_id = ? ORDER BY sequence', [$orderId])), $message.': the numbers of the requests in a row');
+            self::assertSame(range(1, self::ofKind($outcomes, Outcome::SUCCESS)), array_map(static fn (mixed $sequence): int => \is_int($sequence) ? $sequence : -1, $this->control->fetchFirstColumn('SELECT sequence FROM ordering_return_request WHERE order_id = ? ORDER BY sequence', [$orderId])), $message.': the numbers of the requests in a row');
         }
     }
 

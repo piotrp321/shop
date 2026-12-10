@@ -196,6 +196,7 @@ final class OrderStepsTest extends KernelTestCase
         $this->entityManager()->clear();
         $orders = new DoctrineOrderRepository($this->entityManager());
         $requests = new DoctrineReturnRequestRepository($this->entityManager());
+        /** @var array<string, true> $statuses */
         $statuses = [];
         foreach ($this->connection()->fetchFirstColumn('SELECT id FROM ordering_return_request WHERE demo ORDER BY submitted_at, id') as $position => $id) {
             $request = $requests->get(ReturnRequestId::fromString($this->text($id)));
