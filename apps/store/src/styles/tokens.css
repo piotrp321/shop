@@ -48,7 +48,7 @@
   --palette-on-amber: oklch(0.256 0 0);
 
   /* States: the text tones are darker than the template's #16a34a and amber to keep 4.5:1. */
-  --palette-red: #dc2626;
+  --palette-red: #c81e1e;
   --palette-green-text: oklch(0.5 0.13 150);
   --palette-amber-text: oklch(0.52 0.12 62);
 

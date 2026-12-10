@@ -37,7 +37,7 @@ komponentów bez zmiany układu.
     `muted` oklch(0.928 0.0073 258.6), `card` biały, tło zdjęcia produktu `product` (mieszanka #e9edf3 45% z białym);
   - linie: `border` oklch(0.885 0.0073 258.6), `border-soft` oklch(0.925 0.0064 258.6), obrys kart `line` (granat 8%);
   - `badge-sale` oklch(0.767 0.138 80.9) z tekstem oklch(0.256 0 0), `accent` bursztyn #e0a93b;
-  - `destructive` #dc2626, `success` #16a34a (tekst dostępności w ciemniejszych odcieniach o kontraście 4,5:1).
+  - `destructive` #c81e1e (czerwień szablonu #dc2626 przyciemniona: na tle strony miała kontrast poniżej 4,5:1), `success` #16a34a (tekst dostępności w ciemniejszych odcieniach o kontraście 4,5:1).
 - **Cienie:** karta `0 0 0 1px line, 0 12px 32px -22px` granat 16%; warstwa (panel menu, szuflada)
   `0 0 0 1px line, 0 28px 56px -28px` granat 26%.
 - **Promienie:** 3, 6, 10, 16, 24, 32 px (`xs`–`2xl`); przyciski 8 px, pola i przyciski nagłówka 10 px, karty 24 px,
@@ -74,8 +74,8 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
   przycisk primary 48 px z ikoną, licznikiem i słowem „Koszyk”.
 - **Rząd nawigacji** (56 px): przycisk „Wszystkie działy” (primary 280×44, promień 10, ikona listy) otwiera panel
   działów: lista działów po lewej (wiersze 42 px), po prawej kategorie 2. i 3. poziomu działu wskazanego najechaniem
-  albo fokusem, link „Wszystko z działu”. Obok linki działów (15/500, `text-soft`; dział bieżącej strony 600 z kreską
-  primary), po prawej link „O demo”. Długie nazwy zawijają się w swoim miejscu i nie nachodzą na sąsiadów (#851).
+  albo fokusem, link „Wszystko z działu”. Obok, od `xl`, linki działów (15/500, `text-soft`; dział bieżącej strony 600 z kreską
+  primary; przy 1024 px zawijały się w drugi rząd), po prawej link „O demo”. Długie nazwy zawijają się w swoim miejscu i nie nachodzą na sąsiadów (#851).
 - **Telefon i tablet** (< 1024 px, 68 px): znak, przycisk wyszukiwarki (otwiera formularz w panelu pod nagłówkiem,
   fokus w polu), koszyk (primary 50×44 z licznikiem), przycisk menu (44 px, okrągły). Menu to szuflada z lewej:
   działy z rozwijanymi kategoriami 2. i 3. poziomu, linki konta, linki informacyjne. Nic nie nachodzi na siebie od
@@ -137,7 +137,8 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 ## Karta produktu na liście
 
 - Biała karta, promień 24, odstęp 8/8/20, cień karty; zdjęcie 1:1 w ramce 16 px na tle `product`, pigułka
-  „Promocja” w lewym górnym rogu, zdjęcie niedostępnego produktu wyblakłe.
+  „Promocja” w lewym górnym rogu (dotyczy ceny „od”; po wyborze wariantu znika, a wariant w promocji ma pigułkę przy
+  swojej cenie), zdjęcie niedostępnego produktu wyblakłe.
 - Treść (16 12 0, odstęp 6): nazwa 15/500 (link na całą kartę), cena 15/600
   („od X zł” przy różnych cenach), linia Omnibus, dostępność.
 - Akcja: „Do koszyka” (jeden wariant) albo „Wybierz wariant” na dole karty, 44 px (#368). Wybór wariantu otwiera się

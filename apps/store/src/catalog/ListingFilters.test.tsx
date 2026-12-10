@@ -44,10 +44,12 @@ describe("ListingFilters: the panel", () => {
   it("lists the subcategories with their counts as links to their pages, keeping the filters", () => {
     setup({ options: ["Kolor:czarne"], sort: "cena-rosnaco", page: "2" });
     const nav = screen.getByRole("navigation", { name: "Kategorie" });
-    expect(within(nav).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    const links = [
       ["Buty (7)", "/bieganie/buty?sort=cena-rosnaco&o=Kolor%3Aczarne"],
       ["Odzież (3)", "/bieganie/odziez?sort=cena-rosnaco&o=Kolor%3Aczarne"],
-    ]);
+    ];
+    expect(within(nav).getAllByRole("link")).toHaveLength(links.length);
+    for (const [name, href] of links) expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(href);
   });
 
   it("links the categories of a search to the same search with `kategoria`", () => {
@@ -83,7 +85,7 @@ describe("ListingFilters: the panel", () => {
   it("leaves out the sections the API has nothing for", () => {
     setup({}, { ...EMPTY_FACETS });
     expect(screen.queryByRole("navigation", { name: "Kategorie" })).toBeNull();
-    expect(screen.queryAllByRole("group")).toHaveLength(1); // the price fields stay: they work without hints
+    expect(screen.queryAllByRole("group").filter((group) => group.tagName === "FIELDSET")).toHaveLength(1); // the price fields stay: they work without hints
     expect(screen.queryByText(/zł$/)).toBeNull();
   });
 

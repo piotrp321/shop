@@ -33,9 +33,20 @@ function GroupSummary({ children }: { children: string }) {
   );
 }
 
-/** The number of products of an option, in a pill as the template. */
+/**
+ * The number of products of an option, in a pill as the template; a screen reader hears it as „czarne (4)”, and the
+ * text of the label ends with „(4)” too.
+ */
 function Count({ value }: { value: number }) {
-  return <span className="ml-auto inline-grid h-5.5 min-w-6 place-items-center rounded-full bg-soft px-1.5 text-2xs font-semibold text-soft-foreground">{value}</span>;
+  return (
+    <>
+      {" "}
+      <span aria-hidden className="ml-auto inline-grid h-5.5 min-w-6 place-items-center rounded-full bg-soft px-1.5 text-2xs font-semibold text-soft-foreground">
+        {value}
+      </span>
+      <span className="sr-only">{`(${value})`}</span>
+    </>
+  );
 }
 
 /** The filter panel built from the facets of the API: categories, the values of every axis, the price and availability. */

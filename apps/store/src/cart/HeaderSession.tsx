@@ -87,6 +87,7 @@ export function CartLink() {
         {itemCount === null ? null : (
           <span
             data-testid="cart-count"
+            aria-hidden
             className="absolute -top-2.5 -right-3 inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-card px-1 text-2xs leading-none font-bold text-primary ring-2 ring-primary"
           >
             {itemCount}
@@ -94,6 +95,13 @@ export function CartLink() {
         )}
       </span>
       <span className="sr-only lg:not-sr-only lg:ml-1">Koszyk</span>
+      {/* The number sits on the icon, but a screen reader hears it after the name: „Koszyk 3”. */}
+      {itemCount === null ? null : (
+        <>
+          {" "}
+          <span className="sr-only">{itemCount}</span>
+        </>
+      )}
     </Link>
   );
 }

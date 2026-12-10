@@ -61,13 +61,14 @@ export function TileOffer({ offer, children }: { offer: TileOfferData; children:
   return (
     <>
       {single === undefined && chosen !== undefined && chosen.gross !== null ? (
-        <>
+        // The marker hides the badge of the „od” price on the photo of the tile (`ProductTile`).
+        <div data-variant-chosen className="contents">
           <p data-testid="price" className="text-ui font-bold">
             {formatPrice(chosen.gross, offer.currency)}
           </p>
           <PromotionNotice lowestPriorGross={chosen.lowestPriorGross} currency={offer.currency} />
           <AvailabilityLabel level={chosen.level} />
-        </>
+        </div>
       ) : (
         children
       )}

@@ -2,18 +2,31 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { categoryHref } from "./catalog-href";
 import type { MenuDepartment } from "./menu";
 
 /**
- * The links of the departments in the navigation row of the header (from `lg`): 15/500 in the soft text, the department
+ * The links of the departments in the navigation row of the header (from `xl`; at `lg` the row has room for „Wszystkie działy” only): 15/500 in the soft text, the department
  * of the page in 600 ink with the blue line under it (`aria-current`). The address is the key of the page in Varnish, so
- * marking it keeps the HTML shared. A long name wraps in its place instead of running over its neighbours.
+ * marking it keeps the HTML shared. A long name wraps in its place instead of running over its neighbours. Only the
+ * part that reads the address is in `Suspense` (as in `SearchBox`): a page rendered without it gets the links unmarked.
  */
 export function DepartmentLinks({ departments }: { departments: MenuDepartment[] }) {
-  const pathname = usePathname();
   return (
-    <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+    <Suspense fallback={<DepartmentList departments={departments} pathname="" />}>
+      <CurrentDepartmentLinks departments={departments} />
+    </Suspense>
+  );
+}
+
+function CurrentDepartmentLinks({ departments }: { departments: MenuDepartment[] }) {
+  return <DepartmentList departments={departments} pathname={usePathname() ?? ""} />;
+}
+
+function DepartmentList({ departments, pathname }: { departments: MenuDepartment[]; pathname: string }) {
+  return (
+    <ul className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-1 xl:flex">
       {departments.map((department) => {
         const href = categoryHref(department.path);
         const current = pathname === href || pathname.startsWith(`${href}/`);

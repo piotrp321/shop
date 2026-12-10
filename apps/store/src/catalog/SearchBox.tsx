@@ -42,7 +42,14 @@ function phraseOf(pathname: string): string {
  * only when empty.
  */
 function CurrentPhrase() {
-  const phrase = phraseOf(usePathname());
+  const pathname = usePathname();
+  const phrase = phraseOf(pathname);
+  // A marker of a submit whose navigation went elsewhere (another link won, a redirect) is dropped when the address
+  // changes to anything but its target, so a later mount does not take a focus meant for an old submit. It reads the
+  // address, so it lives here, inside `Suspense`.
+  useEffect(() => {
+    if (submittedTo !== null && submittedTo !== pathname) submittedTo = null;
+  }, [pathname]);
   // `null` until the first run.
   const applied = useRef<string | null>(null);
   useEffect(() => {
@@ -103,13 +110,6 @@ export function SearchBox({ phrase }: { phrase?: string }) {
     announcePanel("search");
     return onOtherPanel("search", () => setOpen(false));
   }, [open]);
-
-  // A marker of a submit whose navigation went elsewhere (another link won, a redirect) is dropped when the address
-  // changes to anything but its target, so a later mount does not take a focus meant for an old submit.
-  const pathname = usePathname();
-  useEffect(() => {
-    if (submittedTo !== null && submittedTo !== pathname) submittedTo = null;
-  }, [pathname]);
 
   // A submit from the open panel hides the form with the focused field, so the focus goes to the button, as on Escape. When
   // the navigation mounts the box again, the new box does it (see `submittedTo`).

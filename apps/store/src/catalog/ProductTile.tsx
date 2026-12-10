@@ -40,7 +40,7 @@ export function ProductTile({
   const unavailable = offer !== undefined && offer.fromGross === null;
   const onSale = offer !== undefined && hasOmnibus(offer.fromPromotion?.lowestPriorGross);
   return (
-    <div className="flex flex-col rounded-xl bg-card p-2 pb-5 shadow-card">
+    <div className="group/tile flex flex-col rounded-xl bg-card p-2 pb-5 shadow-card">
       {/* One link per tile, the name: its pseudo-element stretches over the box of the photo and the name, so the photo is
           the same link for the pointer, while the keyboard and screen readers meet it once. No prefetch: a listing
           would otherwise ask the server for every product page in view. */}
@@ -48,7 +48,8 @@ export function ProductTile({
         {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
         <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
           <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply", unavailable && "opacity-60 grayscale")} />
-          {onSale && <SaleBadge className="absolute top-3 left-3" />}
+          {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
+          {onSale && <SaleBadge className="absolute top-3 left-3 group-has-[[data-variant-chosen]]/tile:hidden" />}
         </div>
         {/* Two lines at least, so the cards of a row line up their prices. */}
         <Heading className="min-h-15 px-1.5 pt-4 sm:px-3 text-ui leading-snug font-medium">

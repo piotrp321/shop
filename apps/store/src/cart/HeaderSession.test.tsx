@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountSessionResult, loadAccountSession, loadCartSummary } from "@/api/client";
 import { useHeaderAccount } from "@/account/header-account";
-import { CartBadge } from "./CartBadge";
+import { CartLink, HeaderSession } from "./HeaderSession";
 import { announceCartChange } from "./events";
 
 vi.mock("@/api/client", () => ({ loadCartSummary: vi.fn(), loadAccountSession: vi.fn() }));
@@ -17,19 +17,25 @@ afterEach(cleanup);
 
 const count = () => screen.queryByTestId("cart-count")?.textContent ?? null;
 
-describe("CartBadge", () => {
+describe("HeaderSession and CartLink", () => {
   it("links to the cart and shows the units from the summary", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 3, notice: null, session: null } });
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
-    expect(screen.getByRole("link", { name: /Koszyk/ }).getAttribute("href")).toBe("/cart");
-    await screen.findByText("3");
+    expect(screen.getByRole("link", { name: "Koszyk" }).getAttribute("href")).toBe("/cart");
+    await screen.findByText("3", { selector: "[data-testid=cart-count]" });
+    // The number is heard after the name.
+    expect(screen.getByRole("link", { name: "Koszyk 3" })).toBeTruthy();
     expect(count()).toBe("3");
   });
 
   it("shows no number while the summary is loading", () => {
     vi.mocked(loadCartSummary).mockReturnValue(new Promise(() => {}));
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
     expect(screen.getByRole("link", { name: "Koszyk" })).toBeTruthy();
     expect(count()).toBeNull();
@@ -37,8 +43,10 @@ describe("CartBadge", () => {
 
   it("updates to the units announced after a change of the cart", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null, session: null } });
-    render(<CartBadge />);
-    await screen.findByText("1");
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
+    await screen.findByText("1", { selector: "[data-testid=cart-count]" });
 
     act(() => announceCartChange(4));
 
@@ -48,7 +56,9 @@ describe("CartBadge", () => {
   it("keeps a number announced while the summary was loading", async () => {
     let finish: (value: Awaited<ReturnType<typeof loadCartSummary>>) => void = () => {};
     vi.mocked(loadCartSummary).mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
     act(() => announceCartChange(2));
     await act(async () => finish({ status: "ok", data: { itemCount: 0, notice: null, session: null } }));
@@ -58,7 +68,9 @@ describe("CartBadge", () => {
 
   it.each([["failed" as const], ["unauthorized" as const]])("hides the number but keeps the link when the summary is %s", async (status) => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status });
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
     await act(async () => {});
     expect(count()).toBeNull();
@@ -67,7 +79,9 @@ describe("CartBadge", () => {
 
   it("shows a number announced after a failed summary", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "failed" });
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
     await act(async () => {});
 
     act(() => announceCartChange(1));
@@ -77,7 +91,9 @@ describe("CartBadge", () => {
 
   it("shows the notice of a guest cart that did not fit when the summary carries it", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 99, notice: "merge_truncated", session: null } });
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
     expect((await screen.findByRole("status")).textContent).toBe("Część produktów z koszyka gościa nie zmieściła się w koszyku");
     expect(count()).toBe("99");
@@ -85,9 +101,11 @@ describe("CartBadge", () => {
 
   it("shows no notice when the summary has none", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 2, notice: null, session: null } });
-    render(<CartBadge />);
+    render(<HeaderSession>
+        <CartLink />
+      </HeaderSession>);
 
-    await screen.findByText("2");
+    await screen.findByText("2", { selector: "[data-testid=cart-count]" });
     expect(screen.queryByText(/nie zmieściła się/)).toBeNull();
   });
 
@@ -109,9 +127,10 @@ describe("CartBadge", () => {
     ])("gives its children %s, from the one request of the header", async (_name, summary, account) => {
       vi.mocked(loadCartSummary).mockResolvedValue(summary);
       render(
-        <CartBadge>
+        <HeaderSession>
+          <CartLink />
           <Probe />
-        </CartBadge>,
+        </HeaderSession>,
       );
 
       await vi.waitFor(() => expect(seen.at(-1)).toEqual(account));
@@ -130,9 +149,10 @@ describe("CartBadge", () => {
       vi.mocked(loadCartSummary).mockResolvedValue({ status: "failed" });
       vi.mocked(loadAccountSession).mockResolvedValue(account);
       render(
-        <CartBadge>
+        <HeaderSession>
+          <CartLink />
           <Probe />
-        </CartBadge>,
+        </HeaderSession>,
       );
 
       await vi.waitFor(() => expect(seen.at(-1)).toEqual(account));
@@ -146,9 +166,10 @@ describe("CartBadge", () => {
       vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 5, notice: null } });
       vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session: JAN });
       render(
-        <CartBadge>
+        <HeaderSession>
+          <CartLink />
           <Probe />
-        </CartBadge>,
+        </HeaderSession>,
       );
 
       await vi.waitFor(() => expect(seen.at(-1)).toEqual({ status: "ok", session: JAN }));
