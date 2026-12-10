@@ -23,7 +23,10 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
 
 ## Epik, testy, przegląd
 
-- **Epik:** najpierw cała implementacja, potem testy i jedna sesja poprawek; bez lokalnych testów po każdym etapie.
+- **Epik:** najpierw cała implementacja, potem pełne testy, `make check` i jedna sesja poprawek. W trakcie
+  implementacji wolno uruchamiać celowane testy i sprawdzać wygląd w przeglądarce; po poprawkach powtarzasz tylko
+  sprawdzenia, których poprawka dotyczy. Migrację, której nie ma jeszcze w `develop`, poprawiasz na gałęzi epiku
+  zamiast dodawać migrację naprawczą.
   Domyślnie jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`: implementacja i poprawki po przeglądzie
   idą na gałąź epiku zwykłym commitem i pushem, bez pośrednich PR-ów. Dodatkowa gałąź tylko przy rzeczywistej potrzebie
   równoległej implementacji. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
