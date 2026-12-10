@@ -29,7 +29,7 @@ export function ProductGrid({
     // neighbours of its row (#850).
     <ul data-testid="product-grid" className="mb-12 grid grid-cols-2 items-start gap-x-4 gap-y-10 md:gap-x-6 md:gap-y-12 lg:grid-cols-4">
       {products.map((product, index) => (
-        <li key={product.id} className="min-w-0">
+        <li key={product.id} className="min-w-0 anim-fade-up">
           <ProductTile
             product={product}
             offer={offers[product.id]}

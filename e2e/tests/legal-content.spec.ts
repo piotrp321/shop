@@ -1,6 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addVariantOf, tileNamed } from "../support/shop";
+
+// The entrance of the blocks is tied to the scroll (`anim-fade-up`): a block below the view is transparent until it
+// comes in, so axe would measure the contrast of a frame of the motion. These checks look at the page at rest.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 // The pages about the demo and the privacy policy, and the notice at the personal data of the checkout
 // (docs/features/legal-content/spec.md).
@@ -17,6 +21,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     await page.setViewportSize(viewport);
     await page.goto("/");
     const info = page.getByRole("contentinfo").getByRole("navigation", { name: "Informacje" });
+    await openFooterSection(info);
     // Enter, not a click: on a phone the indicator of `next dev` covers the bottom left corner.
     await info.getByRole("link", { name: "O demo" }).press("Enter");
     await expect(page).toHaveURL(/\/o-demo$/);
@@ -45,7 +50,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     await page.setViewportSize(viewport);
     for (const { nav, link, path } of INFO_PAGES) {
       await page.goto("/");
-      await page.getByRole("contentinfo").getByRole("navigation", { name: nav }).getByRole("link", { name: link, exact: true }).press("Enter");
+      const section = page.getByRole("contentinfo").getByRole("navigation", { name: nav });
+      await openFooterSection(section);
+      await section.getByRole("link", { name: link, exact: true }).press("Enter");
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(link);
       await expect(page).toHaveTitle(new RegExp(`^${link}`));
@@ -78,3 +85,9 @@ test("the checkout asks for no real data and opens the privacy policy in a new t
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByLabel("E-mail")).toHaveValue("e2e-polityka@example.com");
 });
+
+// On a phone a column of the footer is a closed section: open it with its button, as a visitor does.
+async function openFooterSection(section: Locator) {
+  const toggle = section.getByRole("button", { expanded: false });
+  if (await toggle.isVisible()) await toggle.click();
+}

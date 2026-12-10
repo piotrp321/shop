@@ -10,6 +10,7 @@ import { DepartmentLinks } from "./DepartmentLinks";
 import { DepartmentsMenu } from "./DepartmentsMenu";
 import { menuDepartments } from "./menu";
 import { MobileMenu } from "./MobileMenu";
+import { StickyHeader } from "./StickyHeader";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
@@ -28,7 +29,7 @@ type CategoryNode = components["schemas"]["CategoryNode"];
 export function SiteHeader({ categories, search }: { categories: CategoryNode[] | null; search: ReactNode }) {
   const departments = categories === null ? [] : menuDepartments(categories);
   return (
-    <header className="relative z-30 border-b border-border bg-card">
+    <StickyHeader>
       <div className="hidden h-8.5 border-b border-border-soft bg-soft lg:block">
         <div className="container-page flex h-full items-center justify-between gap-6 text-xs text-soft-foreground">
           <p className="flex items-center gap-2">
@@ -47,12 +48,13 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
         </div>
       </div>
       <HeaderSession>
-        <div className="container-page flex min-h-17 items-center gap-2 lg:min-h-21 lg:gap-4">
+        <div className="container-page flex min-h-17 items-center gap-2 lg:relative lg:min-h-21 lg:gap-4">
           <div className="shrink-0 lg:mr-4 lg:w-46">
             <Brand />
           </div>
           <div className="flex flex-1 items-center justify-end lg:mr-2 lg:justify-start">{search}</div>
-          <div className="flex items-center gap-3 lg:gap-1.5">
+          {/* When the header is stuck, from `lg` the account (its icon only) and the cart fade in at the end of the row of the departments, as the template; „O demo” gives them its place. */}
+          <div className="flex items-center gap-3 lg:gap-1.5 lg:group-data-stuck/header:absolute lg:group-data-stuck/header:top-full lg:group-data-stuck/header:right-(--gutter) lg:group-data-stuck/header:h-14 lg:group-data-stuck/header:animate-[fade-in_240ms_var(--ease-out)]">
             <div className="hidden lg:block">
               <Suspense fallback={null}>
                 <AccountMenu />
@@ -70,13 +72,13 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
                 <DepartmentLinks departments={departments} />
               </>
             )}
-            <Link href="/o-demo" prefetch={false} className="-mr-3.5 ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-sm px-3.5 text-ui leading-6 font-medium text-soft-foreground hover:bg-soft hover:text-foreground">
+            <Link href="/o-demo" prefetch={false} className="-mr-3.5 ml-auto inline-flex group-data-stuck/header:invisible h-10 shrink-0 items-center gap-2 rounded-sm px-3.5 text-ui leading-6 font-medium text-soft-foreground hover:bg-soft hover:text-foreground">
               <InfoIcon aria-hidden className="size-5 text-primary" />
               O demo
             </Link>
           </nav>
         </div>
       </HeaderSession>
-    </header>
+    </StickyHeader>
   );
 }

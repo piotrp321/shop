@@ -5,6 +5,7 @@ import { Breadcrumbs } from "./Breadcrumbs";
 import { formatPrice } from "./format-price";
 import { ProductGallery } from "./ProductGallery";
 import { ProductPrice } from "./ProductPrice";
+import { ProductTabs } from "./ProductTabs";
 import { ProductDescription, ProductParameters } from "./ProductTexts";
 import { VariantCodes } from "./VariantCodes";
 import { VariantChoice } from "./VariantChoice";
@@ -19,16 +20,20 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * Below them `VariantChoice` (a Client Component) takes the choice of the variant and the „Do koszyka” button and
  * replaces the price and level with those of the chosen variant, and shows the product code and the EAN of the variant
  * (of the only variant of a product at once, also an unavailable one, which has no choice). The brand is above the name.
- * Under the photos and the data, over the whole width, are the sections „Opis” and „Parametry”, each only with content. A product without a purchasable variant
+ * Under the photos and the data, over the whole width, is one panel with the tabs „Opis” and „Parametry”, each only with content. A product without a purchasable variant
  * (`fromGross = null`) is „Niedostępny” without a price, a choice and a button. Nothing here depends on the session, so
  * Varnish can share the HTML.
  */
 export function ProductDetailsView({ details, offer }: { details: ProductDetails; offer: ProductOffer }) {
+  const texts = [
+    ...(details.description.trim() !== "" ? [{ id: "description", label: "Opis", content: <ProductDescription description={details.description} /> }] : []),
+    ...(details.parameters.length > 0 ? [{ id: "parameters", label: "Parametry", content: <ProductParameters parameters={details.parameters} /> }] : []),
+  ];
   return (
     <main className="container-page flex flex-col gap-6 pt-6 pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <Breadcrumbs items={crumbsOf(details.breadcrumb)} />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-start lg:gap-12">
-        <div className="min-w-0 lg:col-span-7">
+        <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-7">
           <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
         </div>
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
@@ -60,10 +65,7 @@ export function ProductDetailsView({ details, offer }: { details: ProductDetails
           )}
         </div>
       </div>
-      <div className="mt-7 grid gap-5 lg:grid-cols-2 lg:items-start">
-        <ProductDescription description={details.description} />
-        <ProductParameters parameters={details.parameters} />
-      </div>
+      {texts.length > 0 && <ProductTabs tabs={texts} />}
     </main>
   );
 }

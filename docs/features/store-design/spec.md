@@ -15,7 +15,12 @@ komponentów bez zmiany układu.
 - Miarą jest zgodność z ekranem wzorca na zrzutach (1440, 768 i 375 px): układ, rozmiary, kolory, promienie, cienie
   i odstępy, odczytane z CSS wzorca i z computed styles w przeglądarce przy tej samej szerokości (bez wartości „na
   oko”). Gdzie ten dokument rozmija się z wzorcem, rozstrzyga wzorzec. Ekran sklepu, którego wzorzec nie ma, odtwarza najbliższy ekran wzorca (tabela „Ekrany”).
-- Odstępstwo tylko z powodu WCAG 2.2 AA albo funkcji, zapisane w tabeli „Odstępstwa”.
+- Wzorzec wyznacza też zachowanie: przyklejanie przy przewijaniu, menu, wyszukiwarkę, filtry, galerię, zakładki,
+  rozwijanie, stany po najechaniu i kliknięciu oraz animacje (czas i krzywa z CSS wzorca: kolory linków i pól 250 ms,
+  przyciski i panele 500 ms, `cubic-bezier(0.16, 1, 0.3, 1)`). Zachowanie mierzy się na wzorcu w pełni wyrenderowanym,
+  także po przewinięciu, przed i po najechaniu albo kliknięciu.
+- Odstępstwo tylko z powodu WCAG 2.2 AA albo funkcji, zaakceptowane przez właściciela i zapisane w tabeli
+  „Odstępstwa”. `prefers-reduced-motion` wyłącza animacje i przejścia.
 - Wartości wzorca żyją wyłącznie w `tokens.css` (paleta `--palette-*`, warstwa semantyczna, `@theme`); komponenty
   używają klas semantycznych. Wspólny element (karta, nagłówek sekcji, kontener, przycisk) istnieje raz.
 - Ikony: lucide-react (bez nowej zależności), dobrane do kształtu ikon wzorca (Phosphor), grubość 1,75.
@@ -63,8 +68,14 @@ komponentów bez zmiany układu.
 
 ## Wspólne komponenty
 
-- `Button` (shadcn): `default` (primary, 44 px, promień 8 px), `outline`, `outline-primary`, `secondary` (tło `soft`), `ghost`, `destructive`, `link`;
-  `lg` 56 px z odstępem 14×32 px; `icon` okrągły 44 px.
+- `Button` (shadcn): `default` (primary, 44 px, promień 8 px), `outline`, `outline-primary` (przezroczysty, po
+  najechaniu wypełniony primary), `dark` (granat, po najechaniu rozjaśniony o 16%), `secondary` (tło `soft`), `ghost`,
+  `destructive`, `link`; `sm` 40 px (14 px), `lg` 56 px z odstępem 14×32 px; `icon` okrągły 44 px. Przyciski
+  wypełnione dostają po najechaniu cień `button` (0 10 22 -10, primary 75%); kolory zmieniają się w 500 ms.
+- Przycisk „Do góry” (`BackToTop`): okrągły primary 44 px w prawym dolnym rogu (32 px od krawędzi), pojawia się po
+  500 px przewinięcia (500 ms), przewija na górę i oddaje fokus pierwszemu linkowi nagłówka.
+- Wejście bloków (`anim-fade-up`, jak `data-anim="fade-up"` wzorca): kafelki listingu, sekcja działów strony głównej
+  i panel tekstów produktu wjeżdżają 32 px z rozjaśnieniem, gdy wchodzą w widok.
 - `Surface` (`src/components/Surface.tsx`): biała karta, promień 24 px, cień karty; warianty odstępu.
 - `SectionHead`: etykieta z ikoną 20 px (15/500, `text-soft`), h2 sekcji i link „… →” (16/600) po prawej.
 - `PageHero`: karta nagłówka strony informacyjnej, 404 i błędu: okruszki, etykieta, h1, lead, akcje.
@@ -73,6 +84,13 @@ komponentów bez zmiany układu.
 ## Nagłówek
 
 Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
+
+- **Przyklejanie** (jak `[data-header]` wzorca, `position: sticky`): od `lg` pasek górny i rząd główny (118 px)
+  odjeżdżają, a rząd nawigacji zostaje u góry; poniżej `lg` zostaje cały nagłówek. Przyklejony nagłówek (`data-stuck`,
+  `is-stuck` wzorca) ma cień 0 6 16 -12 i od `lg` przenosi konto (sama ikona 48 px) i koszyk (42 px) na koniec rzędu
+  nawigacji z pojawieniem w 240 ms; „O demo” ustępuje im wtedy miejsca. `scroll-padding-top` (72 px od `lg`, 80 px
+  niżej) nie pozwala, by nagłówek zasłonił cel linku albo fokus (WCAG 2.4.11). Na 1024–1439 px konto jest samą ikoną
+  (etykieta dla czytników ekranu), jak we wzorcu.
 
 - **Pasek górny** (34 px, tło `soft`, 13 px, od `lg`): po lewej informacja demo („Sklep demonstracyjny: płatności są
   symulowane”), po prawej linki „Dostawa i płatności”, „Zwroty i reklamacje”, „Kontakt”.
@@ -87,8 +105,9 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
   z licznikiem), przycisk menu (44 px, okrągły), odstęp 12 px, ikony 20 px. Wyszukiwarka otwiera się jak `.site-search`
   wzorca u góry ekranu nad przyciemnioną stroną: tytuł „Szukaj w sklepie”, pole jako linia (56 px) z samą lupą na końcu, krzyżyk w prawym
   górnym rogu; fokus w polu. Menu jak wzorzec: przycisk zmienia się w krzyżyk i rozwija panel pod rzędem nagłówka na
-  całą szerokość (tło strony, linia u góry, przewijany): działy w wierszach 18/600 z przyciskiem rozwijającym
-  kategorie 2. i 3. poziomu, konto, „Informacje” w dwóch kolumnach. Nic nie nachodzi na siebie od
+  całą szerokość (białe tło, linia u góry, odstęp 20 px, przewijany): działy w wierszach 17/600 (odstęp 14/4) z
+  przyciskiem rozwijającym kategorie 2. i 3. poziomu, konto, a pod linią (24 px niżej) kolumna „Informacje” (tytuł
+  14/600 `text-soft`, linki 14 px). Nic nie nachodzi na siebie od
   320 px, także po zalogowaniu (#369).
 - **Zachowanie:** HTML nie zależy od sesji (licznik i konto ładuje przeglądarka, jak dotąd). Linki działów są w HTML
   także przy zamkniętych panelach; poziomy 2 i 3 ładuje pierwsze otwarcie (`GET /api/menu`) ze stanem
@@ -107,17 +126,24 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 - rząd (odstęp 48/56, kolumny 32×40): znak i opis sklepu demo (16/1,7, 36 znaków); kolumny „Obsługa klienta” (Kontakt, Dostawa i płatności, Zwroty i reklamacje, Moje
   zamówienia) i „Informacje” (O demo, Regulamin, Polityka prywatności);
 - pasek dolny (24 px, 16 px `muted`): „© <rok> Worf · Zdjęcia: Unsplash”.
-- Na telefonie działy są w dwóch kolumnach bez podkategorii (dział prowadzi do swojej strony), kolumny obsługi
-  i informacji pod znakiem; długie nazwy zawijają się bez poziomego przewijania (#631).
+- Na telefonie (< 768 px) każdy dział, „Obsługa klienta” i „Informacje” to rozwijana sekcja jak `.footer-acc`
+  wzorca: jedna kolumna, linie między sekcjami, przycisk 16/700 (odstęp 17,6 px) z plusem, który obraca się w krzyżyk
+  (500 ms), lista wysuwa się w 500 ms (`grid-template-rows` 0fr → 1fr). Sekcja działu zaczyna się od „Wszystko
+  z działu” (nazwa działu jest tu przyciskiem), potem podkategorie. Bez JavaScriptu wszystkie sekcje są otwarte. Długie
+  nazwy zawijają się bez poziomego przewijania (#631).
   Nawigacja „Informacje” jest także przy błędzie drzewa (legal-content L4).
 
 ## Strona główna `/` (stan domyślny)
 
-- **Tablica** (od `xl` siatka 280 | 1fr | 304, od `lg` bez listy działów 1fr | 304, bo przy 1024 px trzy kolumny
-  ucinały slajd; odstęp 20, wysokość 520): lista działów (karta `Surface`, wiersze
-  42 px z ikoną strzałki), slajd hero (karta 24 px, chłodne szare tło `hero` ze światłem radialnym, zdjęcie hero
-  w pionowej ramce; etykieta, h1 37 px, tekst 17 px, przycisk `lg` do działu i link „Wszystkie produkty →”), dwa
-  kafle boczne (linki do działów ze zdjęciem). Na telefonie slajd, potem kafle; lista działów jest w menu.
+- **Tablica** (`.custom-board` wzorca): od `xl` siatka 280 | 1fr | clamp(304, 21vw, 384) z odstępem 20; od `lg` lista
+  działów (264) obok slajdu, a kafle boczne w drugim rzędzie (192 px) pod slajdem, odstęp 16; wysokość rzędu
+  clamp(480, 100svh − 380, 608) px. Lista działów: karta `Surface`, wiersze 42 px z ikoną strzałki. Slajd hero
+  (`.custom-slide`): karta 24 px, chłodne szare tło `hero` ze światłem radialnym, kolumny 1 : 1,08; tekst wyśrodkowany
+  w pionie z odstępem clamp(28, 8 + 2,2cqw, 52) px z lewej i u góry i 84 px u dołu (etykieta, h1 clamp(32, 13,6 +
+  1,75cqw, 48) px, tekst 17 px, przycisk `lg` do działu i link „Wszystkie produkty →”); zdjęcie hero w pionowej ramce
+  76% wysokości kolumny, 12% od dołu i 9% od prawej, nad miękkim cieniem podłogi. Poniżej `lg` slajd na całą
+  szerokość (od `md` 4:3) i dwa kafle (240 px) obok siebie pod nim; na telefonie zdjęcie (84% rzędu 240 px,
+  wyśrodkowane) nad tekstem (odstęp 0 24 84). Lista działów jest wtedy w menu.
 - **Działy w kółkach:** rząd okrągłych zdjęć działów z nazwami (przewijany poziomo na telefonie).
 - **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
@@ -140,17 +166,23 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 - Od `lg` kolumna filtrów 264 px i siatka, odstęp 56 px. Filtry w karcie `Surface` (24 px wewnątrz): grupy
   `<details open>` z nagłówkiem 12/600 wielkimi literami i ikoną minus/plus 12 px, kategorie 14 px z licznikiem na
   tle `soft`, opcje 15 px (wiersz 36 px) z polem wyboru 16 px (promień 6, zaznaczone primary z ptaszkiem) i licznikiem
-  w obrysowanej pigułce (zaznaczona opcja: pigułka wypełniona kolorem tekstu), cena w dwóch polach. Na telefonie przycisk „Filtry” (outline primary) rozwija ten sam formularz nad
-  wynikami. Bez JavaScriptu formularz jest widoczny i ma przycisk wysłania.
-- Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): „Wyniki **1–24** z N” (15 px, zakres pogrubiony) w stałym
-  `role="status"` (ogłaszany po zmianie filtra, #201) i sortowanie (białe pole, etykieta ukryta wizualnie poniżej
-  `md`). Pod paskiem aktywne filtry jako pigułki `chip` (jasnoniebieskie tło i obrys, tekst granatowy 14/500, krzyżyk
+  w obrysowanej pigułce (zaznaczona opcja: pigułka wypełniona kolorem tekstu), cena w dwóch polach. Karta filtrów zostaje w widoku podczas przewijania (76 px od góry). Poniżej `lg` filtry są
+  szufladą z lewej jak `.shop-filters` wzorca (natywny `<dialog>`, 23rem albo 90% ekranu, tło strony, wysunięcie 450 ms
+  nad przyciemnieniem 400 ms, strona pod spodem nie przewija się): nagłówek „Filtry” z okrągłym krzyżykiem (obraca się
+  po najechaniu), przewijany formularz, stopka „Wyczyść wszystko” i „Pokaż N produktów” (`dark`). Escape i kliknięcie
+  obok zamykają szufladę, fokus zostaje w niej i wraca do „Filtry”. Bez JavaScriptu formularz jest widoczny w stronie
+  i ma przycisk wysłania.
+- Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): poniżej `lg` przycisk „Filtry” (`outline-primary` `sm`, ikona
+  suwaków, liczba aktywnych filtrów w kółku primary 20 px), „Wyniki **1–24** z N” (15 px, zakres pogrubiony, od `sm`;
+  poniżej tylko dla czytników ekranu) w stałym `role="status"` (ogłaszany po zmianie filtra, #201) i sortowanie (pole
+  44 px na tle strony, 14 px, strzałka 16 px, etykieta ukryta wizualnie poniżej `md`) — wszystko w jednym pasku. Pod paskiem aktywne filtry jako pigułki `chip` (jasnoniebieskie tło i obrys, tekst granatowy 14/500, krzyżyk
   w kółku) i link „Wyczyść wszystko” (16/600, podkreślony).
 - Siatka: 4 kolumny od `lg`, 2 poniżej; odstęp 48×24 px od `md`, 40×16 px poniżej.
 - Pusty wynik: karta z komunikatem, „Wyczyść filtry” i link „Zobacz wszystkie produkty” w stylu linku akcentu (#422).
 - Paginacja jak wzorzec: okrągłe przyciski 44 px z numerami (pierwsza, ostatnia, bieżąca ±1, wielokropek przy
   przerwie dłuższej niż jedna strona; bieżąca wypełniona kolorem tekstu), poprzednia/następna jako pigułki (na
-  telefonie same strzałki); „Strona X z Y” tylko dla czytników ekranu.
+  telefonie same strzałki, przyciski 40 px); „Strona X z Y” tylko dla czytników ekranu. Po najechaniu numer dostaje
+  tło `muted`, a pigułka z obrysem wypełnia się kolorem tekstu (500 ms).
 
 ## Karta produktu na liście
 
@@ -159,6 +191,7 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   swojej cenie), zdjęcie niedostępnego produktu wyblakłe.
 - Treść (16 12 0, odstęp 6): nazwa 15/500 w dwóch wierszach (link na całą kartę), cena 15/600
   („od X zł” przy różnych cenach), linia Omnibus, dostępność.
+- Po najechaniu zdjęcie powiększa się o 4% (1,2 s), nazwa i przycisk zmieniają kolor jak we wzorcu.
 - Akcja: „Do koszyka” (jeden wariant) albo „Wybierz wariant” na dole karty, 44 px (#368). Wybór wariantu otwiera się
   w karcie jako zwarta lista pigułek z przewijaniem do 4 rzędów, bez rozciągania sąsiednich kart (#850).
 
@@ -168,8 +201,13 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   przygaszone, zdjęcie główne 1:1 w karcie 24 px na tle `product`, przyciski poprzednie/następne i okrągła lupa
   powiększenia 44 px), dane (marka 11/600 wielkimi literami w primary, h1 produktu 700, krótki opis, cena 24/700
   z linią pod spodem, „Promocja” i Omnibus, dostępność, warianty jako pigułki 44 px (wybrana wypełniona kolorem
-  tekstu), przycisk „Do koszyka” 56 px z ikoną koszyka, pod nim kod i EAN jako lista „nazwa – wartość”). Pod spodem
-  karty „Opis” i „Parametry” (wiersze 16 px z linią, wartość 600 do prawej).
+  tekstu), przycisk „Do koszyka” 56 px z ikoną koszyka, pod nim kod i EAN jako lista „nazwa – wartość”). Galeria
+  zostaje w widoku podczas przewijania danych (80 px od góry). Pod spodem jeden biały panel z zakładkami „Opis”
+  i „Parametry” jak `.tabs-underline.tabs-justified` wzorca: zakładki 16 px (wybrana 600 primary, pozostałe 500
+  `text-soft`, po najechaniu kolor tekstu) na całą szerokość od `md`, kreska primary 2 px przesuwa się pod wybraną
+  (480 ms), panel pojawia się w 300 ms, 40 px pod zakładkami. Zakładki WAI-ARIA (strzałki, Home, End); bez JavaScriptu
+  oba panele jeden pod drugim. Parametry: wiersze 15 px z linią, wartość 600 do prawej; słowa łamią się tylko, gdy nie
+  mieszczą się w wierszu (z dzieleniem), nie po literze.
 - Na telefonie galeria z miniaturami pod zdjęciem; strzałki nie przechwytują gestu na ekranie dotykowym, a zmiana
   szerokości okna zostawia bieżące zdjęcie (#372).
 - Powiększenie zdjęcia (`zoomImages` z API, rozmiar `zoom`: `fit`, szerokości 1280, 1920, 2560) w oknie na cały ekran.
@@ -206,12 +244,16 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 | ostatnio oglądane, blog, opinie na stronie głównej | są | brak | brak danych i funkcji |
 | kategoria nad nazwą na karcie produktu | jest | brak | lista produktów API nie ma kategorii; bez zmian API |
 | wybór kategorii w polu wyszukiwania | jest | brak | wyszukiwarka nie filtruje po kategorii |
-| filtry na telefonie | szuflada z lewej | formularz rozwijany nad wynikami | ten sam formularz bez JavaScriptu; bez drugiego mechanizmu |
 | zdjęcie w karcie nagłówka stron informacyjnych | jest | brak | sklep nie ma zdjęć obsługi klienta |
-| szerokość tekstu regulaminu i polityki | pełna szerokość karty | do 48rem | WCAG 1.4.8 (długość wiersza) |
+| szerokość tekstu regulaminu i polityki | pełna szerokość karty | do 48rem | czytelność długiego tekstu (wzorem WCAG 1.4.8, kryterium AAA) |
+| wejście bloków (`data-anim="fade-up"`) | animacja 1,1 s po wejściu w widok (skrypt) | ten sam ruch związany z przewijaniem (`animation-timeline: view()`), bez skryptu | bez skryptu i bez ukrywania treści przed jego uruchomieniem (LCP); do akceptacji właściciela |
+| slajd hero | karuzela promocji z kropkami | jeden slajd (odstęp 84 px u dołu jak wzorzec) | sklep ma jedną treść hero; bez nowej funkcji |
+| linki działów w rzędzie nawigacji | od 1024 px | od 1280 px | przy 1024 px przyklejony koszyk zasłaniał linki (we wzorcu też) |
+| „O demo” w przyklejonym nagłówku | wzorzec nie ma linku w tym miejscu | ukryte, gdy konto i koszyk zajmują koniec rzędu | funkcja: link „O demo” |
+| sekcja działu w stopce telefonu | nazwa działu jest przyciskiem | przycisk i link „Wszystko z działu” na początku listy | funkcja: strona działu dostępna z telefonu |
+| szuflada filtrów od `lg` | `aside` | ten sam `<dialog>` pokazany w stronie | jeden formularz filtrów na każdej szerokości |
 | podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
-| nagłówek przyklejony przy przewijaniu (`sticky`) | jest | zwykły | WCAG 2.4.11 (fokus zasłonięty przez nagłówek); decyzja właściciela |
-| szybki podgląd, ulubione, ilość przy koszyku, zakładki i opinie produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
+| szybki podgląd, ulubione, ilość przy koszyku, zakładki „Opinie” i „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
 | pigułka „Promocja” na zdjęciu strony produktu | jest | przy cenie | galeria nie zna oferty; promocja dotyczy wariantu |
 | podpowiedzi „Popularne” w wyszukiwarce telefonu, kafel „plus” strony głównej, naklejki i liczniki działów, półka powiązanych | są | brak | brak danych i funkcji |
 

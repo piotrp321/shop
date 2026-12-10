@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { type ComponentProps, type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
-import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal, XIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
-import { categoryFacetHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { formatProductCount } from "./product-count";
 import { FILTER_FORM_ID } from "./SortSelect";
 
 // Prices are in PLN: the facet has the amounts in grosze and no currency.
@@ -69,11 +70,45 @@ function Count({ value, kind = "option" }: { value: number; kind?: "category" | 
   );
 }
 
-/** The filter panel built from the facets of the API: categories, the values of every axis, the price and availability. */
-export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: ProductFacets }) {
+const DIALOG_ID = `${FILTER_FORM_ID}-dialog`;
+
+/**
+ * „Filtry” of the toolbar below `lg`, as the template: an outline button with the number of filters in force, which
+ * opens the drawer of the filters.
+ */
+export function FiltersButton({ count }: { count: number }) {
+  return (
+    <Button
+      type="button"
+      id={`${FILTER_FORM_ID}-toggle`}
+      variant="outline-primary"
+      size="sm"
+      className="lg:hidden"
+      aria-haspopup="dialog"
+      aria-controls={DIALOG_ID}
+      onClick={() => (document.getElementById(DIALOG_ID) as HTMLDialogElement | null)?.showModal()}
+    >
+      <SlidersHorizontal aria-hidden="true" />
+      Filtry{" "}
+      {count > 0 && (
+        <span className="grid size-5 place-items-center rounded-full bg-primary text-2xs text-primary-foreground">
+          {count}
+          <span className="sr-only"> aktywne</span>
+        </span>
+      )}
+    </Button>
+  );
+}
+
+/**
+ * The filter panel built from the facets of the API: categories, the values of every axis, the price and availability.
+ * From `lg` a card beside the products that stays in view while they scroll; below it a modal drawer from the left
+ * (`<dialog>`: the focus stays inside, Escape and a click beside it close it, and the focus returns to „Filtry”), with
+ * „Wyczyść wszystko” and „Pokaż …” under the filters, as the template.
+ */
+export function ListingFilters({ mode, facets, total }: { mode: ListingMode; facets: ProductFacets; total: number }) {
   // `current` is what the panel shows until the new page arrives: the change just made, here or in the sort.
   const { basePath, state: current, go } = useListing();
-  const [open, setOpen] = useState(false);
   const priceGroup = useRef<HTMLFieldSetElement>(null);
 
   // The price fields keep what is typed; a new price in the address (a link, a removed filter) replaces it.
@@ -116,26 +151,41 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
     applyPrice();
   };
 
+  const close = () => (document.getElementById(DIALOG_ID) as HTMLDialogElement | null)?.close();
+
   return (
-    <div className="mb-4 flex flex-col gap-3 lg:mb-0">
-      <Button
-        type="button"
-        id={`${FILTER_FORM_ID}-toggle`}
-        variant="outline-primary"
-        className="self-start lg:hidden"
-        aria-expanded={open}
-        aria-controls={FILTER_FORM_ID}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <SlidersHorizontal aria-hidden="true" />
-        Filtry
-      </Button>
+    <dialog
+      id={DIALOG_ID}
+      data-lock-scroll
+      aria-labelledby={`${DIALOG_ID}-title`}
+      onClick={(event) => event.target === event.currentTarget && close()}
+      className={cn(
+        // A drawer from the left below `lg`: 23rem (90% of a phone), sliding in 450 ms over a fading scrim.
+        "border-0 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:m-0 max-lg:h-dvh max-lg:max-h-none max-lg:w-[min(23rem,90vw)] max-lg:max-w-none max-lg:flex-col max-lg:bg-background max-lg:p-0 max-lg:text-foreground max-lg:shadow-drawer max-lg:open:flex",
+        "max-lg:-translate-x-full max-lg:transition-[translate,overlay,display] max-lg:transition-discrete max-lg:duration-450 max-lg:open:translate-x-0 max-lg:starting:open:-translate-x-full",
+        "max-lg:backdrop:bg-inverse/45 max-lg:backdrop:opacity-0 max-lg:backdrop:transition-[opacity,overlay,display] max-lg:backdrop:transition-discrete max-lg:backdrop:duration-400 max-lg:open:backdrop:opacity-100 max-lg:starting:open:backdrop:opacity-0",
+        "lg:sticky lg:top-[calc(3.5rem+1.25rem)] lg:m-0 lg:block lg:max-h-none lg:border-0 lg:w-auto lg:max-w-none lg:bg-transparent lg:p-0 lg:text-foreground",
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-border px-6 py-5 lg:hidden">
+        <h2 id={`${DIALOG_ID}-title`} className="text-xl leading-[1.4] font-semibold tracking-[-0.025em]">
+          Filtry
+        </h2>
+        <button
+          type="button"
+          onClick={close}
+          className="group/close grid size-10 place-items-center rounded-full border border-border-soft bg-soft text-soft-foreground transition-[background-color,border-color,color,box-shadow] hover:border-border hover:bg-background hover:text-foreground hover:shadow-close"
+        >
+          <XIcon aria-hidden className="size-4.5 transition-[rotate] duration-500 group-hover/close:rotate-90" />
+          <span className="sr-only">Zamknij filtry</span>
+        </button>
+      </div>
       <form
         id={FILTER_FORM_ID}
         method="get"
         action={basePath}
         onSubmit={submit}
-        className={cn(open ? "flex" : "hidden lg:flex", "flex-col rounded-xl bg-card p-6 shadow-card")}
+        className="flex flex-col overscroll-contain max-lg:flex-1 max-lg:overflow-y-auto max-lg:p-6 lg:rounded-xl lg:bg-card lg:p-6 lg:shadow-card"
       >
         {current.category !== undefined && <input type="hidden" name="kategoria" value={current.category} />}
 
@@ -222,15 +272,22 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
           </div>
         </div>
 
-        {/* Without JavaScript the form is sent with this button; the panel and the filter button of narrow screens are then
-            shown as they are. */}
+        {/* Without JavaScript the drawer cannot open: the panel is then shown in the page and sent with this button. */}
         <noscript>
-          <style>{`#${FILTER_FORM_ID} { display: flex !important; } #${FILTER_FORM_ID}-toggle { display: none !important; }`}</style>
+          <style>{`#${DIALOG_ID} { display: block !important; position: static !important; translate: none !important; width: auto !important; height: auto !important; box-shadow: none !important; } #${DIALOG_ID} > div, #${FILTER_FORM_ID}-toggle { display: none !important; }`}</style>
           <Button type="submit" className="mt-4">
             Pokaż wyniki
           </Button>
         </noscript>
       </form>
-    </div>
+      <div className="flex gap-3 border-t border-border px-6 py-4 lg:hidden">
+        <Link href={listingHref(basePath, clearedFilters(current))} prefetch={false} onClick={close} className={cn(buttonVariants({ variant: "outline-primary" }), "flex-1")}>
+          Wyczyść wszystko
+        </Link>
+        <Button type="button" variant="dark" className="flex-[1.4]" onClick={close}>
+          Pokaż {formatProductCount(total)}
+        </Button>
+      </div>
+    </dialog>
   );
 }

@@ -16,7 +16,8 @@ export function pageWindow(page: number, pageCount: number): (number | null)[] {
   return result;
 }
 
-const edgeClass = "h-11 rounded-full px-3.5 text-sm font-semibold text-soft-foreground max-sm:w-11 max-sm:px-0 [&>span]:max-sm:sr-only";
+const edgeClass =
+  "h-11 rounded-full border border-border px-3.5 text-sm font-semibold text-soft-foreground transition-colors duration-500 hover:border-foreground hover:bg-foreground hover:text-background max-sm:size-10 max-sm:px-0 [&>span]:max-sm:sr-only";
 
 /**
  * The pagination of the template: „Poprzednia”, the numbers of pages (the current one in an ink circle) and
@@ -49,7 +50,7 @@ export function CatalogPagination({ page, pageCount, hrefFor }: { page: number; 
                 isActive={n === page}
                 variant="ghost"
                 aria-label={`Strona ${n}`}
-                className="size-11 rounded-full text-sm font-semibold text-soft-foreground hover:bg-soft aria-[current=page]:bg-foreground aria-[current=page]:text-background"
+                className="size-11 rounded-full text-sm font-semibold text-soft-foreground transition-colors duration-500 hover:bg-muted hover:text-foreground max-sm:size-10 aria-[current=page]:bg-foreground aria-[current=page]:text-background"
               >
                 {n}
               </PaginationLink>

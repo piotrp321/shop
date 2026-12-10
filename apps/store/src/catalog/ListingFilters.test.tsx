@@ -7,7 +7,7 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { EMPTY_FACETS } from "./fixtures";
-import { ListingFilters } from "./ListingFilters";
+import { FiltersButton, ListingFilters } from "./ListingFilters";
 import { ListingProvider } from "./listing-context";
 import type { ListingState, ProductFacets } from "./listing-query";
 
@@ -31,9 +31,11 @@ function setup(state: Partial<ListingState> = {}, facets: ProductFacets = FACETS
   const full: ListingState = { options: [], ...state };
   render(
     <ListingProvider basePath={over.basePath ?? "/bieganie"} state={full}>
-      <ListingFilters mode={over.mode ?? "list"} facets={facets} />
+      <ListingFilters mode={over.mode ?? "list"} facets={facets} total={24} />
     </ListingProvider>,
   );
+  // From `lg` the drawer is a panel in the page: shown as an open dialog.
+  document.querySelector("dialog")?.setAttribute("open", "");
 }
 
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
@@ -92,7 +94,7 @@ describe("ListingFilters: the panel", () => {
   it("is a GET form to the listing address (the phrase is in the path) carrying the category of the search", () => {
     const html = renderToStaticMarkup(
       <ListingProvider basePath="/szukaj/kurtka%20zimowa" state={{ q: "kurtka zimowa", options: [], category: "bieganie/buty" }}>
-        <ListingFilters mode="search" facets={FACETS} />
+        <ListingFilters mode="search" facets={FACETS} total={24} />
       </ListingProvider>,
     );
     expect(html).toMatch(/<form[^>]*id="listing-filters"/);
@@ -105,7 +107,7 @@ describe("ListingFilters: the panel", () => {
   it("has the „Pokaż wyniki” button for a browser without JavaScript, and no hidden phrase on a listing", () => {
     const html = renderToStaticMarkup(
       <ListingProvider basePath="/bieganie" state={{ options: [] }}>
-        <ListingFilters mode="list" facets={FACETS} />
+        <ListingFilters mode="list" facets={FACETS} total={24} />
       </ListingProvider>,
     );
     expect(html).toMatch(/<noscript>.*<button[^>]*type="submit"[^>]*>Pokaż wyniki<\/button>.*<\/noscript>/);
@@ -189,14 +191,27 @@ describe("ListingFilters: navigation", () => {
 });
 
 describe("ListingFilters: narrow screens", () => {
-  it("has a „Filtry” button that shows and hides the panel", () => {
-    setup();
-    const button = screen.getByRole("button", { name: "Filtry" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(button.getAttribute("aria-controls")).toBe("listing-filters");
+  it("opens the drawer from „Filtry” of the toolbar, with the number of filters in force, and closes it from „Pokaż …”", () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+    };
+    render(
+      <ListingProvider basePath="/bieganie" state={{ options: ["Kolor:czarne"], available: "1" }}>
+        <FiltersButton count={2} />
+        <ListingFilters mode="list" facets={FACETS} total={24} />
+      </ListingProvider>,
+    );
+    const button = screen.getByRole("button", { name: /^Filtry/ });
+    expect(button.textContent).toBe("Filtry 2 aktywne");
+    expect(button.getAttribute("aria-controls")).toBe("listing-filters-dialog");
     fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("false");
+    const dialog = screen.getByRole("dialog", { name: "Filtry" }) as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(screen.getByRole("link", { name: "Wyczyść wszystko" }).getAttribute("href")).toBe("/bieganie");
+    fireEvent.click(screen.getByRole("button", { name: "Pokaż 24 produkty" }));
+    expect(dialog.open).toBe(false);
   });
 });

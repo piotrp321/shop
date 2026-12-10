@@ -36,7 +36,7 @@ export function SortSelect() {
           form={FILTER_FORM_ID}
           value={selected}
           onChange={(event) => choose(event.target.value)}
-          className="h-11 w-full appearance-none rounded-xs border border-input bg-card pr-10 pl-3 text-ui text-foreground hover:border-foreground"
+          className="h-11 w-full appearance-none rounded-xs border border-input bg-background py-2 pr-8 pl-3 text-sm leading-[1.6] text-foreground transition-[border-color,box-shadow] hover:border-foreground"
         >
           {SORTS.filter((sort) => sort.value !== "trafnosc" || state.q !== undefined).map((sort) => (
             <option key={sort.value} value={sort.value}>
@@ -44,7 +44,7 @@ export function SortSelect() {
             </option>
           ))}
         </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-3.25 -translate-y-1/2 text-soft-foreground" />
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-soft-foreground" />
       </div>
     </div>
   );

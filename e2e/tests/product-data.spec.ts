@@ -119,14 +119,15 @@ test("a product created in the panel shows its brand, description, parameters, c
   await expect(store.getByTestId("brand")).toHaveText(BRAND);
   expect(await store.getByTestId("brand").evaluate((brand) => brand.compareDocumentPosition(document.querySelector("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
   const description = store.getByTestId("product-description");
-  await expect(store.getByRole("heading", { level: 2, name: "Opis" })).toBeVisible();
+  await expect(store.getByRole("tab", { name: "Opis", selected: true })).toBeVisible();
   await expect(description.locator("p")).toHaveCount(3);
   await expect(description.locator("p").nth(0)).toHaveText("Pierwszy akapit opisu.");
   await expect(description.locator("p").nth(1), "markup is shown as text").toHaveText(`${SCRIPT_LINE}Druga linia tego samego akapitu.`);
   await expect(description.locator("p").nth(1).locator("br"), "a single line end is a line break").toHaveCount(1);
   await expect(description.locator("script, b")).toHaveCount(0);
   await expect(description.locator("p").nth(2)).toHaveText("Trzeci akapit.");
-  await expect(store.getByRole("heading", { level: 2, name: "Parametry" })).toBeVisible();
+  await store.getByRole("tab", { name: "Parametry" }).click();
+  await expect(store.getByRole("tabpanel", { name: "Parametry" })).toBeVisible();
   const parameters = store.getByTestId("product-parameters");
   await expect(parameters.locator("dt")).toHaveText(PARAMETERS.map((parameter) => parameter.name));
   await expect(parameters.locator("dd")).toHaveText(PARAMETERS.map((parameter) => parameter.value));
@@ -141,6 +142,7 @@ test("a product created in the panel shows its brand, description, parameters, c
   // 375 px: the page does not scroll sideways.
   await store.setViewportSize({ width: 375, height: 812 });
   await store.goto(path);
+  await store.getByRole("tab", { name: "Parametry" }).click();
   await expect(store.getByTestId("product-parameters")).toBeVisible();
   const widths = await documentWidths(store);
   expect(widths.scrollWidth, `the card scrolls sideways at 375 px (${widths.scrollWidth} px of ${widths.clientWidth} px)`).toBeLessThanOrEqual(widths.clientWidth);

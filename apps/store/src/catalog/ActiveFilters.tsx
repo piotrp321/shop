@@ -8,6 +8,11 @@ function optionLabel(option: string): string {
   return colon < 0 ? option : `${option.slice(0, colon)}: ${option.slice(colon + 1)}`;
 }
 
+/** The number of filters in force, the badge of „Filtry” on narrow screens. */
+export function activeFilterCount(state: ListingState): number {
+  return state.options.length + [state.priceFrom, state.priceTo, state.available, state.category].filter((value) => value !== undefined).length;
+}
+
 /**
  * The filters in force as links that remove one filter each, and „Wyczyść filtry” that removes them all but keeps the
  * phrase and the sort. Plain links, so they work without JavaScript. `categoryName` is the name of the category of a

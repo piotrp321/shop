@@ -108,7 +108,7 @@ export function MobileMenu({ departments }: { departments: MenuDepartment[] }) {
         {open ? <XIcon aria-hidden className="size-5" /> : <MenuIcon aria-hidden className="size-5" />}
         <span className="sr-only">Menu</span>
       </Button>
-      <div id={panelId} hidden={!open} className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-4.25rem-2.5rem)] overflow-y-auto border-t border-border bg-background">
+      <div id={panelId} hidden={!open} className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-4.25rem-2.5rem)] overflow-y-auto overscroll-contain border-t border-border bg-card">
         <div className="container-page flex flex-col gap-5 py-5">
           <nav aria-label="Działy" data-menu-panel>
             <p aria-live="polite" className="sr-only">
@@ -129,14 +129,14 @@ export function MobileMenu({ departments }: { departments: MenuDepartment[] }) {
               </Suspense>
             )}
           </div>
-          <nav aria-labelledby={`${panelId}-info`} className="border-t border-border pt-5">
-            <p id={`${panelId}-info`} className="mb-2 text-sm font-semibold text-soft-foreground">
+          <nav aria-labelledby={`${panelId}-info`} className="mt-1 border-t border-border pt-5">
+            <p id={`${panelId}-info`} className="mb-2.5 text-sm leading-[1.6] font-semibold text-soft-foreground">
               Informacje
             </p>
-            <ul className="grid grid-cols-2 gap-x-10">
+            <ul>
               {INFO_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} prefetch={false} onClick={close} className="flex min-h-9 items-center text-sm hover:text-primary">
+                  <Link href={link.href} prefetch={false} onClick={close} className="flex min-h-6 items-center text-sm leading-[1.6] hover:text-primary">
                     {link.label}
                   </Link>
                 </li>

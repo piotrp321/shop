@@ -4,6 +4,10 @@ import { expectTabOrderIsVisualOrder, focusablesInDomOrder } from "../support/fo
 import { productPath } from "../support/product-path";
 import { urls } from "../support/urls";
 
+// The entrance of the blocks is tied to the scroll (`anim-fade-up`): a block below the view is transparent until it
+// comes in, so axe would measure the contrast of a frame of the motion. These checks look at the page at rest.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 // The gallery and the enlargement of the product page (VISUAL-DESIGN-8). Demo data (apps/api/fixtures): the skis have
 // three photos (VISUAL-DESIGN-11), the shoes one and the bottle none.
 const SKIS = { name: "Narty skiturowe Stavro Grań 95" };

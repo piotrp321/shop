@@ -47,7 +47,7 @@ export function ProductTile({
       <div className="relative">
         {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
         <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
-          <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply", unavailable && "opacity-60 grayscale")} />
+          <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply transition-transform duration-1200 [@media(hover:hover)]:group-hover/tile:scale-104", unavailable && "opacity-60 grayscale")} />
           {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
           {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
         </div>

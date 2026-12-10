@@ -1,10 +1,10 @@
 import { PackageSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { SectionHead } from "@/components/SectionHead";
-import { ActiveFilters } from "./ActiveFilters";
+import { ActiveFilters, activeFilterCount } from "./ActiveFilters";
 import { type BreadcrumbItem, Breadcrumbs } from "./Breadcrumbs";
 import { EmptyResults } from "./EmptyResults";
-import { ListingFilters } from "./ListingFilters";
+import { FiltersButton, ListingFilters } from "./ListingFilters";
 import { ListingProvider } from "./listing-context";
 import { listingHref, type ListingMode, type ListingState } from "./listing-query";
 import type { CatalogResult } from "./load-catalog";
@@ -61,17 +61,18 @@ export function CatalogListing({
       {head}
       <ListingProvider basePath={basePath} state={state}>
         <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-14">
-          <aside>
-            <ListingFilters mode={mode} facets={products.facets} />
+          <aside className="lg:self-stretch">
+            <ListingFilters mode={mode} facets={products.facets} total={products.total} />
           </aside>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card md:gap-x-6">
+            <div data-listing-toolbar className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card md:gap-x-6">
+              <FiltersButton count={activeFilterCount(state)} />
               {/* One status there from the first render: a change of a filter or the sort replaces its text, which a
                   screen reader announces (#201). */}
-              <p role="status" className="text-ui leading-[1.7] text-soft-foreground">
+              <p role="status" className="mr-auto text-ui leading-[1.7] text-soft-foreground max-sm:sr-only">
                 <ResultsText page={products.page} perPage={products.perPage} shown={products.items.length} total={products.total} />
               </p>
-              <div className="ml-auto">
+              <div className="ml-auto sm:ml-0">
                 <SortSelect />
               </div>
             </div>

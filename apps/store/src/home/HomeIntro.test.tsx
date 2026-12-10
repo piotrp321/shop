@@ -35,7 +35,7 @@ describe("HomeIntro: the hero", () => {
       "/_next/static/media/hero-portrait-480.webp 480w, /_next/static/media/hero-portrait-640.webp 640w, /_next/static/media/hero-portrait-828.webp 828w",
     );
     expect(hero.getAttribute("src")).toBe("/_next/static/media/hero-portrait-828.webp");
-    expect(hero.getAttribute("sizes")).toBe("(min-width: 1280px) 34vw, (min-width: 1024px) 30vw, calc(100vw - 4rem)");
+    expect(hero.getAttribute("sizes")).toBe("(min-width: 768px) 320px, 170px");
     expect([hero.getAttribute("width"), hero.getAttribute("height")]).toEqual(["828", "1035"]);
   });
 

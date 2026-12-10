@@ -112,7 +112,7 @@ describe("Home page", () => {
       { dostepne: "1" },
       { o: "Kolor:czarne" },
     ];
-    const headings = (markup: string, level: number) => [...markup.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "g"))].map((match) => match[1]!.replace(/<[^>]*>/g, ""));
+    const headings = (markup: string, level: number) => [...markup.matchAll(new RegExp(`<h${level}(?![^>]*dialog-title)[^>]*>(.*?)</h${level}>`, "g"))].map((match) => match[1]!.replace(/<[^>]*>/g, ""));
     // Only the images (React also writes a `<link rel="preload">` for a photo with priority).
     const priorityImages = (markup: string) => markup.match(/<img[^>]*fetchPriority="high"/gi)?.length ?? 0;
 

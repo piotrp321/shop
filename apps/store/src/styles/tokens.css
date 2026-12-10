@@ -121,6 +121,13 @@
   --shadow-badge-value: 0 1px 2px oklch(from var(--palette-ink) l c h / 0.08);
   /* The dimming of the page under an open menu of the header: the ink at 32%. */
   --scrim: oklch(from var(--palette-ink) l c h / 0.32);
+  /* The hover lift of a button of the template: its own colour at 75% under it. */
+  /* The drawer of the filters (template --shadow-2xl) and the hover of a dark button (ink mixed with 16% white). */
+  --shadow-drawer-value: 0 25px 55px oklch(0 0 0 / 0.22);
+  --inverse-hover: color-mix(in srgb, var(--palette-ink) 84%, var(--palette-white));
+  --shadow-close-value: 0 4px 12px oklch(from var(--palette-ink) l c h / 0.08);
+  --shadow-sticky-value: 0 6px 16px -12px oklch(from var(--palette-ink) l c h / 0.12);
+  --shadow-button-value: 0 10px 22px -10px color-mix(in srgb, var(--palette-blue) 75%, transparent);
 }
 
 @media (min-width: 48rem) {
@@ -170,6 +177,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-inverse: var(--inverse);
+  --color-inverse-hover: var(--inverse-hover);
   --color-inverse-foreground: var(--inverse-foreground);
   --color-inverse-muted: var(--inverse-muted);
   --color-inverse-border: var(--inverse-border);
@@ -213,6 +221,20 @@
   --shadow-card: var(--shadow-card-value);
   --shadow-pop: var(--shadow-pop-value);
   --shadow-badge: var(--shadow-badge-value);
+  --shadow-button: var(--shadow-button-value);
+  --shadow-drawer: var(--shadow-drawer-value);
+  --shadow-sticky: var(--shadow-sticky-value);
+  --shadow-close: var(--shadow-close-value);
+  /* The motion of the template: one easing, 250 ms for colours of links and fields, 500 ms for buttons and panels. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: fade-in 300ms var(--ease-out);
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-duration: 250ms;
 
   /* The type scale of the template (sizes in rem, 1 rem = 16 px; line height in the pair). */
   --text-*: initial;
@@ -274,6 +296,26 @@
   }
 }
 
+/* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px and fades in as it enters the view. Tied to
+   the scroll (no script): a block already in view is shown at once, and without support or with reduced motion it is
+   simply there. */
+@utility anim-fade-up {
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: fade-up var(--ease-out) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0.01;
+    translate: 0 32px;
+  }
+}
+
 /* An open menu of the header (the panel of the departments): its pop shadow and the scrim over the page below its top
    edge, as the template's `0 0 0 100vmax` shadow clipped above the panel. */
 @utility scrim-below {
@@ -291,6 +333,37 @@
   /* A visible focus ring on every interactive element: 2 px of the primary blue with a 2 px gap (3:1 on every surface
      of the store). A control that is disabled for a moment keeps the full ring: its look comes from its colours, never
      from `opacity`. */
+  /* Links change colour as in the template (250 ms). */
+  a {
+    transition: color var(--default-transition-duration) var(--ease-out);
+  }
+  button:not(:disabled),
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+  /* A target of a link or the focus stops below the stuck header (WCAG 2.4.11): its whole height on a phone, the row of
+     the departments from `lg`. */
+  html {
+    scroll-padding-top: 5rem;
+    @media (min-width: 64rem) {
+      scroll-padding-top: 4.5rem;
+    }
+  }
+  /* An open drawer stops the page under it from scrolling, as in the template. */
+  :root:has(dialog[data-lock-scroll][open]) {
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

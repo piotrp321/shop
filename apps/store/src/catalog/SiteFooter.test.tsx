@@ -29,9 +29,11 @@ describe("SiteFooter", () => {
 
   it("links the departments of the tree in its order, each with its categories of the second level only", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
-    const departments = nav(html, "Wszystkie działy") ?? "";
-    expect(departments).toContain("<h2");
-    expect(hrefs(departments)).toEqual(["/bieganie", "/bieganie/buty", "/bieganie/odziez", "/rower", "/rower/kaski"]);
+    expect(html).toContain('<h2 id="footer-departments"');
+    // The department link from `md`, then „Wszystko z działu” (on a phone the name opens the section) and its categories.
+    expect(hrefs(nav(html, "Bieganie") ?? "")).toEqual(["/bieganie", "/bieganie", "/bieganie/buty", "/bieganie/odziez"]);
+    expect(hrefs(nav(html, "Rower") ?? "")).toEqual(["/rower", "/rower", "/rower/kaski"]);
+    expect(html.indexOf('aria-label="Bieganie"')).toBeLessThan(html.indexOf('aria-label="Rower"'));
     expect(html).not.toContain("Trailowe");
   });
 
@@ -52,7 +54,7 @@ describe("SiteFooter", () => {
     ["is empty", []],
   ])("has the brand and the page links, without the departments, when the tree %s", (_, categories) => {
     const html = renderToStaticMarkup(<SiteFooter categories={categories} />);
-    expect(nav(html, "Wszystkie działy")).toBeUndefined();
+    expect(html).not.toContain("footer-departments");
     expect(hrefs(html)).toEqual(["/", ...SERVICE, ...ABOUT]);
   });
 

@@ -101,6 +101,7 @@ describe("CatalogListing", () => {
   it("shows the filter panel from the facets of the API and the sort list", () => {
     const facets = { ...EMPTY_FACETS, options: [{ axis: "Kolor", values: [{ value: "czarne", count: 2 }] }] };
     render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(2, [makeProduct(1)], 1, facets)} />);
+    document.querySelector("dialog")?.setAttribute("open", ""); // from `lg` the drawer is a panel in the page
     expect(screen.getByRole("checkbox", { name: "czarne (2)" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Sortuj" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Aktywne filtry" })).toBeNull();

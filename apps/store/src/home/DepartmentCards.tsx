@@ -14,7 +14,7 @@ const PHOTO_SIZES = "(min-width: 1280px) 190px, (min-width: 768px) 25vw, 50vw";
  */
 export function DepartmentCards({ departments }: { departments: DepartmentTile[] }) {
   return (
-    <section aria-labelledby="home-departments">
+    <section aria-labelledby="home-departments" className="anim-fade-up">
       <SectionHead id="home-departments" icon={LayoutGridIcon} label="Zakupy według działu" title="Działy" />
       <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 xl:gap-5">
         {departments.map((department) => (

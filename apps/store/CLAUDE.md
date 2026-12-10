@@ -118,7 +118,9 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
 
 - Wzorzec: szablon Framo, Megastore 1 (`docs/adr/ui-reference-templates.md`, kopia lokalna
   `~/.local/state/store-design/framo-1.0.0/framo-html/demo-megastore-1*.html`); tokeny, komponenty, ekrany
-  i odstępstwa: `docs/features/store-design/spec.md`. Kontrast WCAG 2.2 AA i widoczny fokus.
+  i odstępstwa: `docs/features/store-design/spec.md`. Wzorzec obowiązuje też dla zachowania (przyklejanie, menu,
+  filtry, galeria, zakładki, najechanie, animacje); odstępstwo tylko za akceptacją właściciela. Kontrast WCAG 2.2 AA
+  i widoczny fokus; `prefers-reduced-motion` wyłącza ruch (`tokens.css`).
 - Nowy komponent shadcn dodaj CLI w kontenerze (`npx shadcn@latest add <komponent>`) i dopasuj do tokenów: popraw
   import `cn` na `@/lib/utils`, cofnij zmianę w `package.json` i `package-lock.json`; klasy `data-open:` i `dark:`
   z szablonów nie działają (Radix ustawia `data-state`, ciemnego motywu nie ma).

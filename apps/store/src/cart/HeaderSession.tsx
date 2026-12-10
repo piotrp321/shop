@@ -90,7 +90,7 @@ export function CartLink() {
     <Link
       href="/cart"
       prefetch={false}
-      className="inline-flex h-11 min-w-12.5 shrink-0 items-center justify-center gap-2.5 rounded-md bg-primary px-3.5 text-ui leading-6 font-semibold text-primary-foreground hover:bg-primary-hover lg:ml-1.5 lg:h-12 lg:gap-3 lg:pr-4.5 lg:pl-4 lg:font-bold"
+      className="inline-flex h-11 min-w-12.5 shrink-0 items-center justify-center gap-2.5 rounded-md bg-primary px-3.5 text-ui leading-6 font-semibold text-primary-foreground hover:bg-primary-hover lg:ml-1.5 lg:h-12 lg:gap-3 lg:group-data-stuck/header:h-10.5 lg:pr-4.5 lg:pl-4 lg:font-bold"
     >
       <span className="relative inline-flex">
         <ShoppingCartIcon aria-hidden className="size-5.5 lg:size-6" />
