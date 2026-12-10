@@ -35,15 +35,18 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
   (pieniądze, zamówienia, stany, uprawnienia, bezpieczeństwo, spójność danych) mają testy. Testu nie osłabia się ani
   nie pomija, żeby przeszło CI.
 - **Przegląd:** jeden `/code-review` całego epiku (`develop...<gałąź>`) na `medium`; `high` tylko przy rzeczywiście
-  ryzykownej zmianie. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier` (Sonnet) tylko przy
-  ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na danych). Znalezisko
+  ryzykownej zmianie. Wykonuje go niezależny subagent w świeżym kontekście, nie sesja autora: w zleceniu dostaje
+  wyłącznie zakres i poziom (effort subagenta równy poziomowi przeglądu, model według zasad doboru modeli), bez opisu
+  implementacji i wcześniejszych ustaleń. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier`
+  (Sonnet) tylko przy ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na
+  danych). Znalezisko
   najpierw weryfikujesz; potwierdzone naruszenie gwarancji naprawiasz w tej zmianie i w całej klasie (`git grep`),
   raz, we wspólnym mechanizmie. Sesja nie odracza sama potwierdzonego błędu; powód, by czegoś nie naprawiać, podaje
   właścicielowi jednym zdaniem.
 - **Gotowe:** wymagania sprawdzone; `make check` i testy zmienianych aplikacji przechodzą (wynik pokazany); zmiana
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
-- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (poza worktree z `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
+- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (epik z gałęzi roboczej sesji, inny podaje `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
 
 ## Prostota, modele, kroki
 

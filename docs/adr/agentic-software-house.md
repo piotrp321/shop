@@ -6,7 +6,7 @@ Większość kodu sklepu piszą agenci Claude Code. Shop jest demo: pokazuje arc
 i jakość techniczną, bez realnej sprzedaży i otoczki operacyjnej prawdziwego sklepu. Wcześniejsze wersje procesu
 (własny orkiestrator, role agentów, obowiązkowe etapy, wielokrotne przeglądy, TDD i testy na każdym poziomie)
 kosztowały więcej czasu i tokenów, niż dawały jakości; historia jest w gicie. Audyt z 2026-12-09 zakończył się
-decyzjami właściciela D1–D13, które ta decyzja zapisuje.
+decyzjami właściciela D1–D13, które ta decyzja zapisuje. Obowiązuje ASH 2.2; wersje oznaczają tagi `ash-v<wersja>`.
 
 ## Decyzja
 
@@ -15,8 +15,9 @@ decyzjami właściciela D1–D13, które ta decyzja zapisuje.
    schedulera ani hooków.
 2. **Epik** (D2–D4): najpierw cała implementacja, potem testy i jedna sesja poprawek, domyślnie jeden PR do
    `develop`. TDD nie jest obowiązkiem; testy proporcjonalne do ryzyka, nie na każdym poziomie.
-3. **Przegląd** (D9): jeden `/code-review` całego epiku na `medium` (`high` przy rzeczywiście ryzykownej zmianie), po
-   poprawkach najwyżej przegląd diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
+3. **Przegląd** (D9): jeden `/code-review` całego epiku na `medium` (`high` przy rzeczywiście ryzykownej zmianie),
+   wykonany przez niezależnego subagenta w świeżym kontekście zamiast sesji autora; po poprawkach najwyżej przegląd
+   diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
 4. **Migracje** (D1): tylko schematu, potem regeneracja danych demo; bez backfilli i zgodności wstecznej.
 5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`; pełne CI tylko dla gotowego epiku i wydania na `main`.
 6. **Modele** (D8): model i effort proporcjonalne do trudności; najdroższe tylko z uzasadnieniem.
@@ -34,6 +35,8 @@ w `.github/ISSUE_TEMPLATE/`). Kolejność ustala właściciel na tablicy „Back
 
 Instrukcje rosły po każdej retrospektywie, a nie były wymuszane; to, co musi zdarzyć się zawsze, należy do CI.
 Ucieczki błędów wynikały z odroczeń i niedokończonego uogólnienia poprawki, nie z braku kolejnej rundy przeglądu.
+Przegląd robi subagent w świeżym kontekście, bo sesja autora ocenia kod przez własne założenia: w audycie dwóch epików
+taki przegląd znalazł za podobny koszt potwierdzone błędy, które przepuściły dwa przeglądy autora na `high`.
 
 ## Konsekwencje
 
