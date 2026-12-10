@@ -56,12 +56,11 @@ komponentów bez zmiany układu.
 
 ## Wspólne komponenty
 
-- `Button` (shadcn): `default` (primary, 44 px, promień 8 px), `outline`, `soft` (tło `soft`), `ghost`, `link`;
+- `Button` (shadcn): `default` (primary, 44 px, promień 8 px), `outline`, `outline-primary`, `secondary` (tło `soft`), `ghost`, `destructive`, `link`;
   `lg` 56 px z odstępem 14×32 px; `icon` okrągły 44 px.
 - `Surface` (`src/components/Surface.tsx`): biała karta, promień 24 px, cień karty; warianty odstępu.
 - `SectionHead`: etykieta z ikoną (15/500, `text-soft`), h2 36 px i link „… →” po prawej.
 - `PageHero`: karta nagłówka strony informacyjnej, 404 i błędu: okruszki, etykieta, h1, lead, akcje.
-- `Eyebrow`: etykieta 11 px wielkimi literami (kategoria na karcie produktu, marka na stronie produktu).
 - `Badge` `sale`: pigułka bursztynowa („Promocja”).
 
 ## Nagłówek
@@ -127,8 +126,8 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 - Okruszki (14 px, `text-soft`, separator `›`), nagłówek: h1 po lewej, liczba produktów jako lead po prawej.
 - Od `lg` kolumna filtrów 264 px i siatka, odstęp 56 px. Filtry w karcie `Surface` (24 px wewnątrz): grupy
   `<details open>` z nagłówkiem 11 px wielkimi literami i ikoną minus/plus, opcje 14 px z licznikami w pigułkach,
-  cena w dwóch polach. Na telefonie przycisk „Filtry” (outline primary) otwiera szufladę z lewej z tym samym
-  formularzem, zamknięciem i „Pokaż wyniki”. Bez JavaScriptu formularz jest widoczny i ma przycisk wysłania.
+  cena w dwóch polach. Na telefonie przycisk „Filtry” (outline primary) rozwija ten sam formularz nad
+  wynikami. Bez JavaScriptu formularz jest widoczny i ma przycisk wysłania.
 - Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): „Wyniki 1–24 z N” w stałym `role="status"` (ogłaszany po zmianie
   filtra, #201), aktywne filtry jako pigułki i sortowanie (pole `soft`, 44 px).
 - Siatka: 4 kolumny od `lg`, 3 od `sm`, 2 na telefonie; odstęp 48×24 px (telefon 16×16).
@@ -139,7 +138,7 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 
 - Biała karta, promień 24, odstęp 8/8/20, cień karty; zdjęcie 1:1 w ramce 16 px na tle `product`, pigułka
   „Promocja” w lewym górnym rogu, zdjęcie niedostępnego produktu wyblakłe.
-- Treść (16 12 0, odstęp 6): etykieta kategorii (11 px, `muted`), nazwa 15/500 (link na całą kartę), cena 15/600
+- Treść (16 12 0, odstęp 6): nazwa 15/500 (link na całą kartę), cena 15/600
   („od X zł” przy różnych cenach), linia Omnibus, dostępność.
 - Akcja: „Do koszyka” (jeden wariant) albo „Wybierz wariant” na dole karty, 44 px (#368). Wybór wariantu otwiera się
   w karcie jako zwarta lista pigułek z przewijaniem do 4 rzędów, bez rozciągania sąsiednich kart (#850).
@@ -164,7 +163,7 @@ Biała (tło `card`, linia u góry), jak wzorzec:
   `src/legal/operator.ts`. Strona kontaktu ma karty linków (ikona w kółku, tytuł, opis, strzałka) do pozostałych stron.
 - Nowe trasy w korzeniu są slugami zarezerwowanymi (`CategorySlug::RESERVED_AT_ROOT` w API) i wyjątkami listingu
   w VCL (`infra/varnish/default.vcl`, test VTC).
-- 404 („Nie znaleźliśmy tej strony.”, „Wróć do sklepu” i „Wszystkie działy”) i błąd katalogu („Nie udało się wczytać
+- 404 („Nie znaleźliśmy tej strony.”, „Wróć do sklepu” i „Wszystkie produkty”) i błąd katalogu („Nie udało się wczytać
   katalogu”, „Spróbuj ponownie”) w `PageHero`; 404 ma `noindex` (Next.js).
 
 ## Odstępstwa
@@ -182,6 +181,10 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 | pasek górny | adres i godziny placówki | informacja o demo | sklep demo bez placówek |
 | wybór wariantu na karcie | brak (przycisk koszyka) | „Wybierz wariant” rozwijane w karcie | produkty wielowariantowe |
 | ostatnio oglądane, blog, opinie na stronie głównej | są | brak | brak danych i funkcji |
+| kategoria nad nazwą na karcie produktu | jest | brak | lista produktów API nie ma kategorii; bez zmian API |
+| wybór kategorii w polu wyszukiwania | jest | brak | wyszukiwarka nie filtruje po kategorii |
+| filtry na telefonie | szuflada z lewej | formularz rozwijany nad wynikami | ten sam formularz bez JavaScriptu; bez drugiego mechanizmu |
+| zdjęcie w karcie nagłówka stron informacyjnych | jest | brak | sklep nie ma zdjęć obsługi klienta |
 
 ## Zgłoszenia #777 w części 1
 

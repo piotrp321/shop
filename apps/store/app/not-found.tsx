@@ -1,17 +1,25 @@
+import { ArrowRightIcon, CompassIcon } from "lucide-react";
 import Link from "next/link";
+import { PageHero } from "@/components/PageHero";
 import { Button } from "@/components/ui/button";
 
 /**
  * The 404 page of an address no route has and of every `notFound()` (a product that does not exist): inside the layout
- * of the store, so with the header and the footer. Next.js adds `noindex` to a 404 itself.
+ * of the store, so with the header and the footer, in the head card of the information pages. Next.js adds `noindex` to
+ * a 404 itself.
  */
 export default function NotFound() {
   return (
-    <main className="mx-auto flex max-w-content flex-col items-start gap-6 px-gutter py-16 lg:py-28">
-      <h1 className="text-4xl font-semibold tracking-tight lg:text-6xl">Nie znaleźliśmy tej strony.</h1>
-      <Button asChild size="lg">
-        <Link href="/">Wróć do sklepu</Link>
-      </Button>
+    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
+      <PageHero icon={CompassIcon} label="Błąd 404" title="Nie znaleźliśmy tej strony." lead="Adres mógł się zmienić albo produkt nie jest już dostępny.">
+        <Button asChild size="lg">
+          <Link href="/">Wróć do sklepu</Link>
+        </Button>
+        <Link href="/#wszystkie-produkty" prefetch={false} className="inline-flex min-h-11 items-center gap-2 text-ui font-semibold hover:text-primary">
+          Wszystkie produkty
+          <ArrowRightIcon aria-hidden className="size-4" />
+        </Link>
+      </PageHero>
     </main>
   );
 }
