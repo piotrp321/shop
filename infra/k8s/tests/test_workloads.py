@@ -263,7 +263,8 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_limit_of_varnish_holds_its_cache(self):
         """The budget of the node checks prod only; ci takes the limit of the chart, and a limit below the cache and its overhead
-        kills a full Varnish (OOM), which empties the cache."""
+        kills a full Varnish (OOM), which empties the cache. The request of ci is small on purpose (the runner, a cache that
+        never fills)."""
         for case in ("ci", "prod"):
             container = containers(by_logical(case, "Deployment")["varnish"])[0]
             cache = budget.varnish_bytes(env_of(container)["VARNISH_SIZE"])

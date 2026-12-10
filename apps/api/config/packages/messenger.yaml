@@ -88,16 +88,16 @@ framework:
             # placement on the same connection, and the messages of KSeF of Invoicing (SubmitToKsef, CheckKsefStatus,
             # written with the change of state of the document) and the delayed purges of Varnish (PurgeStorefrontTags,
             # FlushListingPurges) wait in the table through any restart or outage of the worker. A row taken by a worker that died before the ack is retaken after redeliver_timeout, as in
-            # `outbox`.
+            # `outbox`. The purges share the 5 tries below (about 2 minutes, not the 26 minutes of `events`): after them
+            # the message stays in `failed` and nothing sends the purge again; the categories of a failed flush of the
+            # listings wait for the window of the next changed product (ListingPurges).
             scheduled:
                 dsn: 'doctrine://default?queue_name=scheduled&auto_setup=false&redeliver_timeout=300'
                 options:
                     use_notify: false
                 # A version conflict (the order paid meanwhile) is retried at once by the next attempt; after 5 tries
                 # (1, 3, 9, 27, 81 s) the message goes to `failed`, and the order stays new until the safety net
-                # ordering:expire-overdue (the CronJob order-expiry) cancels it, 10 minutes after its expiry. The delayed
-                # purges of Varnish share these 5 tries (about 2 minutes, not the 26 minutes of `events`); a flush of the
-                # listings that ends in `failed` leaves its categories to the next window (ListingPurges).
+                # ordering:expire-overdue (the CronJob order-expiry) cancels it, 10 minutes after its expiry.
                 retry_strategy:
                     max_retries: 5
                     delay: 1000

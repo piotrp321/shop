@@ -52,8 +52,9 @@ Sklep nie ma własnego cache stron ani danych: każda odpowiedź, która nie prz
 - **`/` i `/szukaj`:** do 30 s HTML (+2 s grace) plus wiek listy w cache API (do 60 s).
 - **Wyczerpane ponowienia** unieważnienia zostawiają stary HTML do końca TTL (24 h); ryzyko przyjęte. PURGE wysyłany
   przez konsumenta zdarzeń (transport `events`) jest ponawiany ok. 26 min. Opóźnione PURGE na transporcie `scheduled`
-  (drugi PURGE i opróżnienie okna listingów) są ponawiane 5 razy przez ok. 2 min, potem wiadomość trafia do `failed`;
-  kategorie z nieudanego opróżnienia zostają w zbiorze i przejmuje je następne okno (pierwsza kolejna zmiana produktu).
+  (drugi PURGE i opróżnienie okna listingów) są ponawiane 5 razy przez ok. 2 min, potem wiadomość trafia do `failed`
+  i nic nie wysyła jej ponownie. Kategorie z nieudanego opróżnienia zostają w zbiorze i unieważnia je dopiero okno
+  otwarte następną zmianą dowolnego produktu; bez takiej zmiany ich listingi są stare do końca TTL.
 
 ## Obserwowalność
 
