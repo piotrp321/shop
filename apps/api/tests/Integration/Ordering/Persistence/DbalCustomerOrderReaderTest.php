@@ -89,7 +89,7 @@ final class DbalCustomerOrderReaderTest extends KernelTestCase
     public function testACursorOfTheSortOfThePendingRefundsIsRefused(): void
     {
         $order = $this->order('returned', '2026-11-05 10:00:00', 'R-100001', refundDueAt: '2026-11-19 10:00:00+00:00');
-        $cursor = BackofficeOrderCursor::decode(BackofficeOrderCursor::after(new ListedOrder($order, 'R-100001', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'returned', 'jan@example.com', 'Jan', 1_000, 'PLN', 1, 1_000, new \DateTimeImmutable('2026-11-19 10:00:00+00:00'), null), BackofficeOrderSort::RefundDueDate)->encode(), BackofficeOrderSort::RefundDueDate);
+        $cursor = BackofficeOrderCursor::decode(BackofficeOrderCursor::after(new ListedOrder($order, 'R-100001', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'returned', 'jan@example.com', 'Jan', 1_000, 'PLN', 1, 1_000, new \DateTimeImmutable('2026-11-19 10:00:00+00:00')), BackofficeOrderSort::RefundDueDate)->encode(), BackofficeOrderSort::RefundDueDate);
 
         $this->expectException(\InvalidArgumentException::class);
 

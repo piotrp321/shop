@@ -6,9 +6,11 @@ namespace App\Tests\Unit\Ordering\Domain;
 
 use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\Order;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\ReturnNotRestockable;
+use App\Ordering\Domain\ReturnRestock;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\VariantId;
 use App\Tests\Unit\Ordering\OrderExamples;
@@ -23,6 +25,8 @@ final class OrderReturnRestockTest extends TestCase
 {
     private const string SHOES = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
     private const string CAP = '0192f0c4-7c1a-7c4e-9a6e-000000000002';
+    private const string RETURN = '0192f0c4-7c1a-7c4e-9a6e-0000000000e1';
+    private const string OTHER_RETURN = '0192f0c4-7c1a-7c4e-9a6e-0000000000e2';
     private const string NOW = '2026-11-09 10:00:00+00:00';
 
     public function testARestockRecordsWhoWhenAndHowManyOfEachLineWithoutChangingTheStatus(): void
@@ -30,9 +34,9 @@ final class OrderReturnRestockTest extends TestCase
         $order = self::returned();
         $history = $order->history();
 
-        $order->restockReturn(self::staff(), [self::quantity(self::SHOES, 2)], ' Czapka zniszczona ', new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 2)], ' Czapka zniszczona ', new \DateTimeImmutable(self::NOW));
 
-        $restock = $order->restock();
+        $restock = self::restockOf($order);
         self::assertNotNull($restock);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $restock->restockedAt());
         self::assertSame(['kc-staff-1', 'anna'], [$restock->staff()->staffId(), $restock->staff()->username()]);
@@ -49,29 +53,60 @@ final class OrderReturnRestockTest extends TestCase
     {
         $order = self::returned();
 
-        $order->restockReturn(self::staff(), [self::quantity(self::SHOES, 0), self::quantity(self::CAP, 0)], '   ', new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 0), self::quantity(self::CAP, 0)], '   ', new \DateTimeImmutable(self::NOW));
 
-        self::assertNotNull($order->restock());
-        self::assertSame([], $order->restock()->quantities());
-        self::assertNull($order->restock()->note());
+        $restock = self::restockOf($order);
+        self::assertNotNull($restock);
+        self::assertSame([], $restock->quantities());
+        self::assertNull($restock->note());
     }
 
     public function testEveryLineMayBeRestockedInFull(): void
     {
         $order = self::returned();
 
-        $order->restockReturn(self::staff(), [self::quantity(self::CAP, 1), self::quantity(self::SHOES, 2)], null, new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::CAP, 1), self::quantity(self::SHOES, 2)], null, new \DateTimeImmutable(self::NOW));
 
-        self::assertSame([self::SHOES => 2, self::CAP => 1], $order->restock()?->quantities());
+        self::assertSame([self::SHOES => 2, self::CAP => 1], self::restockOf($order)?->quantities());
     }
 
     public function testASecondRestockIsRefused(): void
     {
         $order = self::returned();
-        $order->restockReturn(self::staff(), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
 
         $this->expectException(ReturnNotRestockable::class);
-        $order->restockReturn(self::staff(), [self::quantity(self::CAP, 1)], null, new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::CAP, 1)], null, new \DateTimeImmutable(self::NOW));
+    }
+
+    public function testEachReturnOfAnOrderIsRestockedOnItsOwnWithinItsOwnPieces(): void
+    {
+        $order = self::orderIn('delivered');
+        $order->registerReturn(self::returnId(), self::staff(), 'Pierwszy zwrot', new \DateTimeImmutable('2026-11-08 11:00:00+00:00'), [self::quantity(self::SHOES, 1)]);
+        $order->registerReturn(OrderReturnId::fromString(self::OTHER_RETURN), self::staff(), 'Drugi zwrot', new \DateTimeImmutable('2026-11-09 11:00:00+00:00'));
+
+        try {
+            $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 2)], null, new \DateTimeImmutable(self::NOW));
+            self::fail('A restock of more pieces than the return took must be refused.');
+        } catch (InvalidOrderInput $e) {
+            self::assertSame('Podaj liczbę sztuk od 0 do zwróconej ilości.', $e->getMessage());
+        }
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
+
+        self::assertSame([self::SHOES => 1], self::restockOf($order)?->quantities());
+        self::assertNull($order->returnOf(OrderReturnId::fromString(self::OTHER_RETURN))?->restock());
+        $order->restockReturn(self::staff(), OrderReturnId::fromString(self::OTHER_RETURN), [self::quantity(self::SHOES, 1), self::quantity(self::CAP, 1)], null, new \DateTimeImmutable(self::NOW));
+        $restock = self::restockOf($order, self::OTHER_RETURN);
+        self::assertNotNull($restock);
+        self::assertSame([self::SHOES => 1, self::CAP => 1], $restock->quantities());
+    }
+
+    public function testAReturnOfAnotherIdIsRefused(): void
+    {
+        $order = self::returned();
+
+        $this->expectException(ReturnNotRestockable::class);
+        $order->restockReturn(self::staff(), OrderReturnId::fromString(self::OTHER_RETURN), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
     }
 
     /**
@@ -85,18 +120,18 @@ final class OrderReturnRestockTest extends TestCase
     }
 
     #[DataProvider('notReturned')]
-    public function testOnlyAReturnedOrderIsRestocked(string $state): void
+    public function testAnOrderWithoutAReturnIsNotRestocked(string $state): void
     {
         $order = self::orderIn($state);
 
         try {
-            $order->restockReturn(self::staff(), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
+            $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::SHOES, 1)], null, new \DateTimeImmutable(self::NOW));
             self::fail('A restock of an order that is not returned must be refused.');
         } catch (ReturnNotRestockable $e) {
             self::assertSame('tag:piotrp321.github.io,2026:shop/problems/return-not-restockable', $e->problemType());
             self::assertSame('Towar tego zamówienia nie czeka na przyjęcie na stan.', $e->getMessage());
         }
-        self::assertNull($order->restock());
+        self::assertNull(self::restockOf($order));
     }
 
     /**
@@ -120,12 +155,12 @@ final class OrderReturnRestockTest extends TestCase
         $order = self::returned();
 
         try {
-            $order->restockReturn(self::staff(), array_map(static fn (array $q): ReturnedQuantity => self::quantity($q[0], $q[1]), $quantities), null, new \DateTimeImmutable(self::NOW));
+            $order->restockReturn(self::staff(), self::returnId(), array_map(static fn (array $q): ReturnedQuantity => self::quantity($q[0], $q[1]), $quantities), null, new \DateTimeImmutable(self::NOW));
             self::fail('Wrong quantities must be refused.');
         } catch (InvalidOrderInput $e) {
             self::assertSame($message, $e->getMessage());
         }
-        self::assertNull($order->restock());
+        self::assertNull(self::restockOf($order));
     }
 
     public function testANoteBreakingTheRulesIsRefused(): void
@@ -133,17 +168,27 @@ final class OrderReturnRestockTest extends TestCase
         $order = self::returned();
 
         $this->expectExceptionObject(InvalidOrderInput::noteTooLong());
-        $order->restockReturn(self::staff(), [], str_repeat('a', 501), new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [], str_repeat('a', 501), new \DateTimeImmutable(self::NOW));
     }
 
     public function testReconstituteKeepsTheRestock(): void
     {
         $order = self::returned();
-        $order->restockReturn(self::staff(), [self::quantity(self::CAP, 1)], 'Ok', new \DateTimeImmutable(self::NOW));
+        $order->restockReturn(self::staff(), self::returnId(), [self::quantity(self::CAP, 1)], 'Ok', new \DateTimeImmutable(self::NOW));
 
         $copy = OrderExamples::copy($order, 9);
 
-        self::assertEquals($order->restock(), $copy->restock());
+        self::assertEquals(self::restockOf($order), self::restockOf($copy));
+    }
+
+    private static function returnId(): OrderReturnId
+    {
+        return OrderReturnId::fromString(self::RETURN);
+    }
+
+    private static function restockOf(Order $order, ?string $returnId = null): ?ReturnRestock
+    {
+        return $order->returnOf(null === $returnId ? self::returnId() : OrderReturnId::fromString($returnId))?->restock();
     }
 
     private static function quantity(string $variantId, int $quantity): ReturnedQuantity
@@ -178,7 +223,7 @@ final class OrderReturnRestockTest extends TestCase
             $order->deliver(self::staff(), null, new \DateTimeImmutable('2026-11-07 10:00:00+00:00'));
         }
         if ('returned' === $state) {
-            $order->registerReturn(self::staff(), 'Zwrot towaru', new \DateTimeImmutable('2026-11-08 11:00:00+00:00'));
+            $order->registerReturn(self::returnId(), self::staff(), 'Zwrot towaru', new \DateTimeImmutable('2026-11-08 11:00:00+00:00'));
         }
         $order->releaseEvents();
 

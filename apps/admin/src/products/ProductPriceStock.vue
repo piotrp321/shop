@@ -51,13 +51,13 @@ const number = (value: number | undefined) => (value === undefined ? "—" : Str
 
 const columns: ListColumn<PriceStockRow>[] = [
   { key: "variant", header: "Wariant", main: true },
-  { key: "gross", header: "Brutto", align: "right" },
+  { key: "gross", header: "Brutto", align: "right", hideBelow: "md", text: (row) => (row.price ? money(row.price.gross, row.price.currency) : "Bez ceny") },
   { key: "net", header: "Netto", align: "right", hideBelow: "lg", text: (row) => (row.price ? money(row.price.net, row.price.currency) : "—") },
   { key: "vat", header: "VAT", align: "right", hideBelow: "lg", text: (row) => (row.price ? money(row.price.vat, row.price.currency) : "—") },
-  { key: "physical", header: "Fizycznie", align: "right" },
+  { key: "physical", header: "Fizycznie", align: "right", hideBelow: "md", text: (row) => number(row.stock?.physical) },
   { key: "reserved", header: "Zarezerwowane", align: "right", hideBelow: "lg", text: (row) => number(row.stock?.reserved) },
-  { key: "available", header: "Dostępne", align: "right" },
-  { key: "level", header: "Poziom" },
+  { key: "available", header: "Dostępne", align: "right", hideBelow: "md", text: (row) => number(row.stock?.available) },
+  { key: "level", header: "Poziom", hideBelow: "lg", text: (row) => (row.stock ? levelLabel(row.stock.level).label : "—") },
   { key: "actions", header: "Akcje", align: "right" },
 ];
 
@@ -119,6 +119,7 @@ const fallbackFocus = () => section.value?.heading ?? null;
     <DataTable
       label="Ceny i stany wariantów"
       :columns="columns"
+      container-width
       :rows="rows"
       :row-key="(row: PriceStockRow) => row.variantId"
       row-testid="price-stock-row"
@@ -196,6 +197,7 @@ const fallbackFocus = () => section.value?.heading ?? null;
         <RowActions
           :name="variantName(row)"
           :actions="rowActions"
+          wrap
           @select="(key, trigger) => onAction(key, row, trigger)"
         />
       </template>

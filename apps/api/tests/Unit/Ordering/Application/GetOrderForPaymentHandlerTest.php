@@ -13,6 +13,7 @@ use App\Ordering\Application\Query\OrderForPayment;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNotFound;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\StaffActor;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
@@ -118,7 +119,7 @@ final class GetOrderForPaymentHandlerTest extends TestCase
         }, 'paid'];
         yield 'returned' => [static function (Order $order) use ($staff, $at): void {
             $order->ship($staff, null, null, $at);
-            $order->registerReturn($staff, 'Zwrot', $at);
+            $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), $staff, 'Zwrot', $at);
         }, 'paid'];
         yield 'cancelled by staff' => [static fn (Order $order) => $order->cancel($staff, 'Brak towaru', $at), 'cancelled'];
     }

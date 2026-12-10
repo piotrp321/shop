@@ -131,19 +131,14 @@ do_schema() {
     expect_failure "clientIpHeaderWithoutAllowList that is not a boolean" "/clientIpHeaderWithoutAllowList" \
       -f environments/ci/values.yaml --set image.tag=$rev --set-string clientIpHeaderWithoutAllowList=true
     # The CronJob demo-data (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"): with the images of a release (the
-    # server) it runs only the steps of the server, medium or server, with a fixed anchor, the Secret of the photo pool and a floor of at
-    # least 10 GB; ci with the images of a release (requireDigests) gets the same checks. Its profile, anchor and Secret are checked values.
+    # server) it needs a fixed anchor and the Secret of the photo pool; ci with the images of a release (requireDigests) gets the same
+    # checks. Its anchor and Secret are checked values; the profile is no value (make generate takes it from its parameter).
     expect_failure "prod without an anchor of the generator" "/demoData/anchor" $prod --set image.tag=$rev $digests --set demoData.anchor=
     expect_failure "prod without the Secret of the photo pool" "/demoData/photosSecretName" $prod --set image.tag=$rev $digests \
       --set demoData.photosSecretName=
-    expect_failure "prod with the profile small" "/demoData/profile" $prod --set image.tag=$rev $digests --set demoData.profile=small
-    expect_failure "prod with the profile full" "/demoData/profile" $prod --set image.tag=$rev $digests --set demoData.profile=full
-    expect_failure "prod with a floor of the free space below 10 GB" "/demoData/minFreeGb" $prod --set image.tag=$rev $digests \
-      --set demoData.minFreeGb=9
+    expect_failure "a profile as a value of the generator" "'profile' not allowed" $prod --set image.tag=$rev $digests --set demoData.profile=server
     expect_failure "demoData of ci with requireDigests" "/demoData" -f environments/ci/values.yaml --set image.tag=$rev $digests \
       --set image.requireDigests=true
-    expect_failure "a floor of the free space that is not a whole number" "/demoData/minFreeGb" -f environments/ci/values.yaml \
-      --set image.tag=$rev --set-string demoData.minFreeGb=2G
     expect_failure "a grace period shorter than the stop of the generator" "/demoData/terminationGracePeriodSeconds" \
       -f environments/ci/values.yaml --set image.tag=$rev --set demoData.terminationGracePeriodSeconds=30
     expect_failure "demoData.enabled that is not a boolean" "/demoData/enabled" -f environments/ci/values.yaml --set image.tag=$rev \
@@ -178,14 +173,12 @@ do_schema() {
       --set image.tag=$rev --set-string reindex.activeDeadlineSeconds=1h
     expect_failure "a value of reindex that does not exist" "'schedule' not allowed" -f environments/ci/values.yaml --set image.tag=$rev \
       --set reindex.schedule=daily
-    expect_failure "a profile of the generator that does not exist" "/demoData/profile" -f environments/ci/values.yaml --set image.tag=$rev \
-      --set demoData.profile=huge
     expect_failure "an anchor that is not a date" "/demoData/anchor" -f environments/ci/values.yaml --set image.tag=$rev \
       --set 'demoData.anchor=2026-11-01 --profile=full'
     expect_failure "a Secret of the photo pool that is no name" "/demoData/photosSecretName" -f environments/ci/values.yaml --set image.tag=$rev \
       --set 'demoData.photosSecretName=Photo Pool'
-    expect_failure "a time limit that is not a number" "/demoData/activeDeadlineSeconds/small" -f environments/ci/values.yaml \
-      --set image.tag=$rev --set-string demoData.activeDeadlineSeconds.small=soon
+    expect_failure "a time limit that is not a number" "/demoData/activeDeadlineSeconds" -f environments/ci/values.yaml \
+      --set image.tag=$rev --set-string demoData.activeDeadlineSeconds=soon
     # Sentry (docs/features/sentry/spec.md, D1 and D3): the sample rate is a fraction, a DSN has the shape https://<key>@<host>/<project>.
     expect_failure "sentry.tracesSampleRate above 1" "maximum: got 1.5, want 1" $prod --set image.tag=$rev $digests \
       --set-json sentry.tracesSampleRate=1.5

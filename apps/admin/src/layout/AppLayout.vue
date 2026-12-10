@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from "@vueuse/core";
+import { useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView } from "vue-router";
 import BrandMark from "@/components/BrandMark.vue";
@@ -12,6 +12,7 @@ import { useAuthStore } from "@/stores/auth";
 import AppMenu from "./AppMenu.vue";
 import AppTopbar from "./AppTopbar.vue";
 import { usePageFocus } from "./usePageFocus";
+import SidebarToggle from "./SidebarToggle.vue";
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 // The toasts stand at the top right, under the topbar (64 px, `h-16` of `AppTopbar`) and a gap of 12 px: far from the
@@ -63,6 +64,28 @@ watch(noStaffRole, (none) => {
     void focusNoRoleHeading();
   }
 });
+
+/**
+ * The sidebar from 1024 px is pinned open or collapsed to icons (docs/features/admin-design/spec.md, „Sidebar zwijany”);
+ * the choice of the staff member is kept in the browser. Collapsed, the pointer over it or a keyboard focus in it opens it
+ * over the content (the content keeps its place); a focus left by a click (a chosen item) does not hold it open.
+ */
+const sidebarState = useLocalStorage<"expanded" | "collapsed">("admin.sidebar", "expanded");
+const collapsed = computed(() => sidebarState.value === "collapsed");
+const pointerIn = ref(false);
+const keyboardIn = ref(false);
+const compact = computed(() => collapsed.value && !pointerIn.value && !keyboardIn.value);
+function toggleSidebar() {
+  sidebarState.value = collapsed.value ? "expanded" : "collapsed";
+}
+function sidebarFocusIn(event: FocusEvent) {
+  keyboardIn.value = event.target instanceof Element && event.target.matches(":focus-visible");
+}
+function sidebarFocusOut(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+    keyboardIn.value = false;
+  }
+}
 
 // The sidebar is fixed from 1024 px; a drawer left open when the window grows would hide nothing but duplicate the menu.
 const wide = useMediaQuery("(min-width: 1024px)");
@@ -129,20 +152,40 @@ onBeforeUnmount(() => idle?.stop());
       Przejdź do treści
     </a>
 
-    <aside
-      data-surface="sidebar"
-      class="hidden w-61 shrink-0 flex-col bg-sidebar lg:sticky lg:top-0 lg:flex lg:h-screen"
+    <!-- The place of the sidebar in the layout; the sidebar itself is fixed, so that, collapsed, it opens over the content. -->
+    <div
+      :class="['hidden shrink-0 lg:block', collapsed ? 'w-18.75' : 'w-61']"
+      data-testid="sidebar-space"
     >
-      <div class="flex h-16 shrink-0 items-center px-6">
-        <BrandMark inverted />
-      </div>
-      <div
-        v-if="!noStaffRole"
-        class="min-h-0 flex-1 overflow-y-auto"
+      <aside
+        data-surface="sidebar"
+        data-testid="sidebar"
+        :data-state="compact ? 'collapsed' : 'expanded'"
+        :class="['fixed inset-y-0 left-0 z-40 flex flex-col bg-sidebar transition-[width]', compact ? 'w-18.75' : 'w-61', collapsed && !compact && 'shadow-lg']"
+        @mouseenter="pointerIn = true"
+        @mouseleave="pointerIn = false"
+        @focusin="sidebarFocusIn"
+        @focusout="sidebarFocusOut"
       >
-        <AppMenu />
-      </div>
-    </aside>
+        <div :class="['flex h-16 shrink-0 items-center', compact ? 'justify-center px-2' : 'justify-between gap-3 pr-5 pl-6']">
+          <BrandMark
+            inverted
+            :compact="compact"
+          />
+          <SidebarToggle
+            v-if="!compact"
+            :collapsed="collapsed"
+            @toggle="toggleSidebar"
+          />
+        </div>
+        <div
+          v-if="!noStaffRole"
+          class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
+          <AppMenu :compact="compact" />
+        </div>
+      </aside>
+    </div>
 
     <Sheet
       v-if="!noStaffRole"
@@ -178,7 +221,7 @@ onBeforeUnmount(() => idle?.stop());
         id="main"
         ref="main"
         tabindex="-1"
-        class="flex flex-1 flex-col gap-4 px-4 pt-3 pb-5 focus:outline-none"
+        class="flex flex-1 flex-col gap-3 px-4 pt-3 pb-5 focus:outline-none"
       >
         <Alert
           v-if="auth.error"

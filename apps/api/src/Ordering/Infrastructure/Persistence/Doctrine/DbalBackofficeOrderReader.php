@@ -19,7 +19,7 @@ use Doctrine\DBAL\ParameterType;
  * Version20261107150000, Version20261115130100 and Version20261115140000): (placed_at DESC, id DESC) and (status, placed_at DESC, id DESC)
  * serve the sort by placement with and without the status, (total_gross, id) and (status, total_gross, id) the sort by
  * the amount; both directions of a sort read the same index, forwards or backwards, because the id follows the
- * direction of the sorted column. The partial (refund_due_at, id) of the pending refunds serves their sort, and the overdue ones (due before a moment) as a range of it; the number
+ * direction of the sorted column. The partial (pending_refund_due_at, id) of the pending refunds (Version20261211090000) serves their sort, and the overdue ones (due before a moment) as a range of it; the number
  * has its unique index and the email the index on lower(email), which the condition repeats as it is; the fragment is
  * searched in the number, the email and the name together, through the trigram index (Version20261115140000) or, for a
  * fragment from which pg_trgm extracts no trigram, the bigram index of the same expression (Version20261129100100, see
@@ -32,11 +32,11 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
 {
     private const string COLUMNS = 'o.id, o.number, o.placed_at, o.status, o.email, o.full_name, o.total_gross, o.currency, '
         .'(SELECT COALESCE(SUM(l.quantity), 0) FROM ordering_order_line l WHERE l.order_id = o.id) AS item_count, '
-        .'o.refund_amount, o.refund_due_at, o.refund_completed_at';
+        .'o.pending_refund_amount, o.pending_refund_due_at';
 
     private const string STATUS = 'o.status = :status';
-    private const string PENDING_REFUND = 'o.refund_amount IS NOT NULL AND o.refund_completed_at IS NULL';
-    private const string REFUND_DUE_BEFORE = 'o.refund_due_at < :refund_due_before';
+    private const string PENDING_REFUND = 'o.pending_refund_due_at IS NOT NULL';
+    private const string REFUND_DUE_BEFORE = 'o.pending_refund_due_at < :refund_due_before';
     private const string NUMBER = 'o.number = :number';
     private const string EMAIL = 'lower(o.email) = lower(:email)';
     /** The expression of the indexes ordering_order_search_trgm_idx and ordering_order_search_bigrams_idx, which the planner recognises as it is; U+001F separates the fields. */
@@ -52,7 +52,7 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
         'placedAt' => ['o.placed_at', 'timestamptz'],
         '-total' => ['o.total_gross', 'bigint'],
         'total' => ['o.total_gross', 'bigint'],
-        'refund' => ['o.refund_due_at', 'timestamptz'],
+        'refund' => ['o.pending_refund_due_at', 'timestamptz'],
     ];
 
     public function __construct(private Connection $connection, private BoundedCounter $counter)
@@ -110,7 +110,7 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $conditions[] = self::PENDING_REFUND;
         }
         if (null !== $filter->refundDueBefore) {
-            // refund_due_at leads the partial index of the pending refunds, so this is a range of that index.
+            // pending_refund_due_at leads the partial index of the pending refunds, so this is a range of that index.
             $conditions[] = self::REFUND_DUE_BEFORE;
             $parameters['refund_due_before'] = $filter->refundDueBefore->format('Y-m-d H:i:s.uP');
         }
@@ -156,9 +156,8 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
         \assert(\is_string($row['id']) && \is_string($row['number']) && \is_string($row['placed_at']) && \is_string($row['status']));
         \assert(\is_string($row['email']) && \is_string($row['full_name']) && \is_int($row['total_gross']) && \is_string($row['currency']));
         \assert(\is_int($row['item_count']));
-        \assert(null === $row['refund_amount'] || \is_int($row['refund_amount']));
-        \assert(null === $row['refund_due_at'] || \is_string($row['refund_due_at']));
-        \assert(null === $row['refund_completed_at'] || \is_string($row['refund_completed_at']));
+        \assert(null === $row['pending_refund_amount'] || \is_int($row['pending_refund_amount']));
+        \assert(null === $row['pending_refund_due_at'] || \is_string($row['pending_refund_due_at']));
 
         return new ListedOrder(
             $row['id'],
@@ -170,9 +169,8 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $row['total_gross'],
             $row['currency'],
             $row['item_count'],
-            $row['refund_amount'],
-            null === $row['refund_due_at'] ? null : new \DateTimeImmutable($row['refund_due_at']),
-            null === $row['refund_completed_at'] ? null : new \DateTimeImmutable($row['refund_completed_at']),
+            $row['pending_refund_amount'],
+            null === $row['pending_refund_due_at'] ? null : new \DateTimeImmutable($row['pending_refund_due_at']),
         );
     }
 }

@@ -5,17 +5,20 @@ import { clearedFilters, hasFilters, listingHref, type ListingState } from "./li
 /** What the listing shows when nothing was found: the way out is to clear the filters or to leave the search. */
 export function EmptyResults({ basePath, state }: { basePath: string; state: ListingState }) {
   return (
-    <div className="flex flex-col items-start gap-4 py-8">
-      <p className="text-lg">Nie znaleźliśmy produktów.</p>
+    <div className="flex flex-col items-start gap-4 rounded-xl bg-card p-6 shadow-card lg:p-9">
+      <p className="text-xl font-bold tracking-tight">Nie znaleźliśmy produktów.</p>
       {hasFilters(state) && (
         <Button asChild variant="outline">
           <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false}>Wyczyść filtry</Link>
         </Button>
       )}
       {state.q !== undefined && (
-        <Link href="/" prefetch={false} className="inline-block py-1.5 text-ui underline underline-offset-4">
-          Zobacz wszystkie produkty
-        </Link>
+        // The link of every empty state (the cart, the checkout): the link button (#422).
+        <Button asChild variant="link" className="px-0 underline">
+          <Link href="/" prefetch={false}>
+            Zobacz wszystkie produkty
+          </Link>
+        </Button>
       )}
     </div>
   );

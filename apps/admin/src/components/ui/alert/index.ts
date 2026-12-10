@@ -11,7 +11,7 @@ export const alertVariants = cva(
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90",
+          "border-status-danger text-status-danger bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-status-danger",
         warning: "border-transparent bg-status-warning-soft text-status-warning [&>svg]:text-current",
       },
     },

@@ -43,7 +43,7 @@ describe("the search page /szukaj/<phrase>", () => {
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({ q: "kurtki" });
     expect(markup).toMatch(/<h1[^>]*>Wyniki dla „kurtki”<\/h1><p[^>]*>1 produkt<\/p>/);
     expect(markup).toContain('aria-label="Ścieżka"');
-    expect(markup).toContain('<span aria-current="page">Wyniki wyszukiwania</span>');
+    expect(markup).toMatch(/<span aria-current="page"[^>]*>Wyniki wyszukiwania<\/span>/);
   });
 
   it("decodes the phrase: a space, a slash, a question mark, a percent sign and Polish letters", async () => {
@@ -138,7 +138,7 @@ describe("the search page /szukaj/<phrase>", () => {
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({ category: "buty", q: "kurtka" });
     expect(markup).toContain('href="/szukaj/kurtka">Wyniki wyszukiwania</a>');
     expect(markup).toContain('href="/szukaj/kurtka?kategoria=bieganie">Bieganie</a>');
-    expect(markup).toContain('<span aria-current="page">Buty</span>');
+    expect(markup).toMatch(/<span aria-current="page"[^>]*>Buty<\/span>/);
     expect(markup).toContain("Usuń filtr: Kategoria: Buty");
     expect(markup).toContain('<input type="hidden" name="kategoria" value="bieganie/buty"/>');
   });

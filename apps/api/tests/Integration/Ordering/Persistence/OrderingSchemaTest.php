@@ -30,12 +30,13 @@ final class OrderingSchemaTest extends KernelTestCase
     public function testTheListOfThePanelHasItsIndexes(): void
     {
         $indexes = $this->entityManager()->getConnection()->fetchAllKeyValue(
-            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'ordering_order' AND indexname IN ('ordering_order_placed_at_id_idx', 'ordering_order_status_placed_at_id_idx', 'ordering_order_lower_email_idx', 'ordering_order_pending_refund_idx') ORDER BY indexname",
+            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'ordering_order' AND indexname IN ('ordering_order_placed_at_id_idx', 'ordering_order_status_placed_at_id_idx', 'ordering_order_lower_email_idx', 'ordering_order_pending_refund_due_idx', 'ordering_order_pending_refund_placed_idx') ORDER BY indexname",
         );
 
         self::assertSame([
             'ordering_order_lower_email_idx' => 'CREATE INDEX ordering_order_lower_email_idx ON public.ordering_order USING btree (lower((email)::text))',
-            'ordering_order_pending_refund_idx' => 'CREATE INDEX ordering_order_pending_refund_idx ON public.ordering_order USING btree (refund_due_at, id) WHERE ((refund_amount IS NOT NULL) AND (refund_completed_at IS NULL))',
+            'ordering_order_pending_refund_due_idx' => 'CREATE INDEX ordering_order_pending_refund_due_idx ON public.ordering_order USING btree (pending_refund_due_at, id) WHERE (pending_refund_due_at IS NOT NULL)',
+            'ordering_order_pending_refund_placed_idx' => 'CREATE INDEX ordering_order_pending_refund_placed_idx ON public.ordering_order USING btree (placed_at DESC, id DESC) WHERE (pending_refund_due_at IS NOT NULL)',
             'ordering_order_placed_at_id_idx' => 'CREATE INDEX ordering_order_placed_at_id_idx ON public.ordering_order USING btree (placed_at DESC, id DESC)',
             'ordering_order_status_placed_at_id_idx' => 'CREATE INDEX ordering_order_status_placed_at_id_idx ON public.ordering_order USING btree (status, placed_at DESC, id DESC)',
         ], $indexes);

@@ -40,8 +40,6 @@ const status = computed(() => props.safety.status.value);
 // at 320 px (WCAG 1.4.10), and the button grows with its lines.
 const RESTORE_BUTTON = "h-auto min-h-8 max-w-full whitespace-normal py-1 text-left";
 
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
-
 const statusRegion = ref<HTMLElement | null>(null);
 const unknownAlert = ref<InstanceType<typeof Alert> | null>(null);
 const readFailedAlert = ref<InstanceType<typeof Alert> | null>(null);
@@ -107,7 +105,6 @@ async function retryRead(): Promise<void> {
       data-testid="unknown-result"
       :data-form-error="unknown.earlier ? undefined : ''"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ unknown.text }}</span>
@@ -162,7 +159,6 @@ async function retryRead(): Promise<void> {
       tabindex="-1"
       data-testid="restore-note"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ restoreNote }}</span>
@@ -199,7 +195,6 @@ async function retryRead(): Promise<void> {
       tabindex="-1"
       data-testid="read-failed"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ READ_FAILED_MESSAGE }}</span>

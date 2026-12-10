@@ -3,9 +3,9 @@ import { Search } from "lucide-vue-next";
 import { computed, ref, useId } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import type { SortOption } from "@/composables/listSort";
+import ListSelect from "./ListSelect.vue";
 
 /**
  * The toolbar of a list (docs/features/admin-design/spec.md, „Standard listy”): the search (when the API has one, with a
@@ -22,6 +22,11 @@ const props = withDefaults(
     searchPlaceholder?: string;
     searchMax?: number;
     searchHint?: string | null;
+    /**
+     * What the search takes, always in the accessible description of the field but not shown (the pattern has no permanent
+     * hints under the search): a `searchHint` equal to it is not shown either, any other hint (a text too short) is.
+     */
+    searchRule?: string;
     /** The search is off (another filter excludes it): the field is disabled; `searchHint` or `searchDescribedBy` says why. */
     searchDisabled?: boolean;
     /** The id of another text that describes the field (a status elsewhere on the page, so it is not announced twice). */
@@ -42,6 +47,7 @@ const props = withDefaults(
     searchPlaceholder: undefined,
     searchMax: undefined,
     searchHint: null,
+    searchRule: undefined,
     searchDisabled: false,
     searchDescribedBy: undefined,
     perPageOptions: () => [10, 25, 50],
@@ -53,11 +59,14 @@ const props = withDefaults(
 
 defineEmits<{ "update:search": [value: string]; "update:perPage": [value: number]; "update:sort": [value: string]; clear: []; submit: [] }>();
 
-const ids = { hint: useId(), perPage: useId(), sort: useId(), sortHint: useId() };
+const ids = { hint: useId(), rule: useId(), sortHint: useId() };
+const shownHint = computed(() => (props.searchHint === props.searchRule ? null : props.searchHint));
 const sortLabel = computed(() => props.sortOptions?.find((option) => option.value === props.sort)?.label ?? props.sortPlaceholder ?? "");
 // What the disabled options say, once each: a visible text (the options themselves are dimmed as disabled).
 const sortHint = computed(() => [...new Set(props.sortOptions?.map((option) => option.disabledReason).filter((reason) => reason !== undefined))].join(" "));
-const searchDescription = computed(() => (props.searchDescribedBy === undefined ? ids.hint : `${ids.hint} ${props.searchDescribedBy}`));
+const searchDescription = computed(() =>
+  [props.searchRule === undefined ? null : ids.rule, ids.hint, props.searchDescribedBy ?? null].filter((id) => id !== null).join(" "),
+);
 const searchField = ref<InstanceType<typeof Input> | null>(null);
 
 defineExpose({
@@ -66,10 +75,12 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-dashed border-separator px-5 py-4">
+  <!-- One row from 1024 px; narrower it wraps, and below 768 px every control has a row of its own (the main action of the
+       list first). -->
+  <div class="flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4 md:flex-row md:flex-wrap md:items-start">
     <div
       v-if="search !== undefined"
-      class="flex w-full max-w-sm min-w-0 flex-col gap-1 sm:w-72"
+      class="flex w-full min-w-0 flex-col gap-1 md:w-64 md:shrink-0"
     >
       <div class="relative">
         <Search
@@ -97,12 +108,15 @@ defineExpose({
         data-testid="search-hint"
         class="text-xs text-muted-foreground empty:hidden"
       >
-        {{ searchHint }}
+        {{ shownHint }}
       </p>
+      <span
+        v-if="searchRule !== undefined"
+        :id="ids.rule"
+        class="sr-only"
+      >{{ searchRule }}</span>
     </div>
-
     <slot name="filters" />
-
     <Button
       v-if="filtered"
       type="button"
@@ -112,89 +126,68 @@ defineExpose({
     >
       Wyczyść filtry
     </Button>
-
-    <div class="ml-auto flex flex-wrap items-start gap-x-4 gap-y-3">
+    <div class="flex flex-col gap-3 md:ml-auto md:flex-row md:flex-wrap md:items-start">
       <div
         v-if="sortOptions !== undefined"
         class="flex flex-col gap-1"
       >
-        <div class="flex items-center gap-2">
-          <Label
-            :for="ids.sort"
-            class="text-sm whitespace-nowrap text-muted-foreground"
+        <ListSelect
+          label="Sortuj"
+          :model-value="sort ?? undefined"
+          :value-text="sortLabel"
+          testid="sort"
+          :described-by="ids.sortHint"
+          class="md:w-60"
+          @update:model-value="$emit('update:sort', $event)"
+        >
+          <SelectItem
+            v-for="option in sortOptions"
+            :key="option.value"
+            :value="option.value"
+            :disabled="option.disabledReason !== undefined"
+            data-testid="sort-option"
           >
-            Sortuj
-          </Label>
-          <Select
-            :model-value="sort ?? undefined"
-            @update:model-value="$emit('update:sort', String($event))"
-          >
-            <SelectTrigger
-              :id="ids.sort"
-              data-testid="sort"
-              class="w-52"
-              :aria-describedby="ids.sortHint"
-            >
-              <SelectValue>{{ sortLabel }}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="option in sortOptions"
-                :key="option.value"
-                :value="option.value"
-                :disabled="option.disabledReason !== undefined"
-                data-testid="sort-option"
-              >
-                <span class="flex flex-col">
-                  <span>{{ option.label }}</span>
-                  <span
-                    v-if="option.disabledReason !== undefined"
-                    class="text-xs text-muted-foreground"
-                  >{{ option.disabledReason }}</span>
-                </span>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+            <span class="flex flex-col">
+              <span>{{ option.label }}</span>
+              <span
+                v-if="option.disabledReason !== undefined"
+                class="text-xs text-muted-foreground"
+              >{{ option.disabledReason }}</span>
+            </span>
+          </SelectItem>
+        </ListSelect>
         <p
           :id="ids.sortHint"
           role="status"
           data-testid="sort-hint"
-          class="max-w-72 text-xs text-muted-foreground empty:hidden"
+          class="max-w-60 text-xs text-muted-foreground empty:hidden"
         >
           {{ sortHint }}
         </p>
       </div>
-      <div class="flex items-center gap-2">
-        <Label
-          :for="ids.perPage"
-          class="text-sm whitespace-nowrap text-muted-foreground"
+      <ListSelect
+        label="Wierszy na stronie"
+        prefix="Na stronie"
+        :model-value="String(perPage)"
+        :value-text="String(perPage)"
+        testid="per-page"
+        class="md:w-36"
+        @update:model-value="$emit('update:perPage', Number($event))"
+      >
+        <SelectItem
+          v-for="option in perPageOptions"
+          :key="option"
+          :value="String(option)"
         >
-          Wierszy na stronie
-        </Label>
-        <Select
-          :model-value="String(perPage)"
-          @update:model-value="$emit('update:perPage', Number($event))"
-        >
-          <SelectTrigger
-            :id="ids.perPage"
-            data-testid="per-page"
-            class="w-20"
-          >
-            <SelectValue>{{ perPage }}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem
-              v-for="option in perPageOptions"
-              :key="option"
-              :value="String(option)"
-            >
-              {{ option }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+          {{ option }}
+        </SelectItem>
+      </ListSelect>
+      <div
+        v-if="$slots.actions"
+        class="flex flex-col gap-3 md:flex-row md:items-start"
+      >
+        <slot name="actions" />
       </div>
-      <slot name="actions" />
     </div>
   </div>
 </template>

@@ -41,6 +41,10 @@ ports:
     containerPort: 8080
   - name: management
     containerPort: 9000
+volumeMounts:
+  - name: theme
+    mountPath: /opt/keycloak/themes/worf-panel
+    readOnly: true
 readinessProbe:
   httpGet:
     path: /health/ready
@@ -55,6 +59,24 @@ readinessProbe:
 Recreate: Keycloak migrates the schema of its database at the start and does not support two versions on one database,
 so the old pod stops before the new one starts. Login does not work until the new pod is ready.
 */}}
+{{- /* The pod restarts when a file of the theme changes: Keycloak reads the themes at the start. */ -}}
+{{- define "shop.keycloak.themeChecksum" -}}
+{{- $text := "" -}}
+{{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}{{ $text = printf "%s%s" $text ($.Files.Get (printf "files/keycloak-themes/worf-panel/%s" $path)) }}{{ end -}}
+{{- sha256sum $text -}}
+{{- end }}
+{{- define "shop.keycloak.themeVolume" -}}
+- name: theme
+  configMap:
+    name: keycloak-theme
+    items:
+      {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
+      - key: {{ replace "/" "__" $path }}
+        path: {{ $path }}
+      {{- end }}
+{{- end }}
 {{ include "shop.deployment" (dict "root" . "name" "keycloak" "wave" "-1" "image" .Values.images.keycloak "recreate" true
+  "podAnnotations" (dict "checksum/theme" (include "shop.keycloak.themeChecksum" .))
+  "volumes" (include "shop.keycloak.themeVolume" .)
   "initContainers" (include "shop.wait" (dict "root" . "name" "postgres" "check" "nc -z -w 2 postgres 5432"))
   "container" (include "shop.keycloak.container" .)) }}

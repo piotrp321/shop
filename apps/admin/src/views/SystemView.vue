@@ -9,7 +9,7 @@ const { data, error, loading, updatedAt, refresh } = useDashboard();
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       title="Stan systemu"
       :crumbs="[{ label: 'Stan systemu' }]"

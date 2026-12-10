@@ -345,15 +345,14 @@ class DemoDataLib(unittest.TestCase):
 
     def test_the_peak_and_the_limits_of_the_profile_come_from_the_file_of_the_argument(self):
         path = self.profiles("profiles:\n  medium:\n    diskPeakGb: 10 # an estimate\n  server:\n    diskPeakGb: 12.4\n")
-        show = 'echo "$disk_peak $required_kib $floor_kib $required_gb $floor_gb"'
+        show = 'echo "$disk_peak $required_kib $required_gb"'
         result = self.run_lib(f'read_disk_peak medium "{path}"\n{show}\nread_disk_peak server "{path}"\n{show}')
         self.assertEqual(0, result.returncode, result.stderr)
-        # 1.25 x and 10% of the peak, GB of 10^9 bytes, the KiB rounded up.
-        self.assertEqual(["10 12207032 976563 12.50 1.00", "12.4 15136719 1210938 15.50 1.24"], result.stdout.splitlines())
+        # 1.25 x the peak, GB of 10^9 bytes, the KiB rounded up.
+        self.assertEqual(["10 12207032 12.50", "12.4 15136719 15.50"], result.stdout.splitlines())
 
     def test_a_peak_that_is_not_there_or_not_a_positive_number_is_a_failure_with_the_profile_and_the_file_in_the_error(self):
         cases = {
-            "no such profile": "profiles:\n  small:\n    diskPeakGb: 5\n",
             "no peak": "profiles:\n  medium:\n    staff: 50\n",
             "text": "profiles:\n  medium:\n    diskPeakGb: many\n",
             "with a unit": "profiles:\n  medium:\n    diskPeakGb: 25GB\n",
@@ -370,6 +369,14 @@ class DemoDataLib(unittest.TestCase):
                 self.assertIn("status 1", result.stdout)
                 self.assertIn("diskPeakGb of the profile medium in", result.stdout)
                 self.assertIn(path, result.stdout)
+
+    def test_a_profile_that_is_not_in_the_file_is_a_failure_that_lists_the_profiles(self):
+        path = self.profiles("profiles:\n  small:\n    diskPeakGb: 5\n  server:\n    diskPeakGb: 100\n")
+        for name in ("medium", "smal", "small-x"):
+            with self.subTest(profile=name):
+                result = self.run_lib(f'read_disk_peak {name} "{path}" || echo "status $?: $demo_data_error"')
+                self.assertIn("status 1", result.stdout)
+                self.assertIn(f"the profile {name} is not in {path} (the profiles: small, server)", result.stdout)
 
     def test_a_file_that_is_not_there_is_a_failure_that_names_it(self):
         missing = str(self.dir / "missing.yaml")

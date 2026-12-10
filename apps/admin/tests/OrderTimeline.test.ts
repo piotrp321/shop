@@ -6,6 +6,8 @@ import OrderTimeline from "@/orders/OrderTimeline.vue";
 type StatusChange = components["schemas"]["BackofficeOrderTimelineStatus"];
 type Note = components["schemas"]["BackofficeOrderTimelineNote"];
 type Restock = components["schemas"]["BackofficeOrderTimelineRestock"];
+type ReturnEntry = components["schemas"]["BackofficeOrderTimelineReturn"];
+type OrderReturn = components["schemas"]["BackofficeOrderReturn"];
 
 function change(overrides: Partial<StatusChange>): StatusChange {
   return { type: "status", from: "paid", to: "shipped", occurredAt: "2026-11-05T12:40:00+00:00", actorType: "staff", staffId: "s1", staffUsername: "anna", note: null, ...overrides };
@@ -98,7 +100,7 @@ describe("OrderTimeline", () => {
   });
 
   it("shows the restock where the API puts it, so a note added after it follows it", () => {
-    const restock: Restock = { type: "restock", restockedAt: "2026-11-11T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: null };
+    const restock: Restock = { type: "restock", returnId: "r-1", sequence: 1, restockedAt: "2026-11-11T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: null };
     const wrapper = mount(OrderTimeline, {
       props: {
         timeline: [change({ from: "delivered", to: "returned" }), note({ noteId: "n-1", occurredAt: "2026-11-11T07:00:00+00:00" }), restock, note({ noteId: "n-2", occurredAt: "2026-11-11T09:00:00+00:00" })],
@@ -108,5 +110,37 @@ describe("OrderTimeline", () => {
 
     expect(wrapper.findAll("ol > li").map((entry) => entry.attributes("data-testid"))).toEqual(["history-row", "timeline-note", "history-restock", "timeline-note"]);
     expect(wrapper.get("[data-testid=history-restock] [data-testid=history-actor]").text()).toBe("marek");
+  });
+
+  it("shows a return and its restock with the number of the return and the pieces of the return the order has", () => {
+    const lines = [
+      { variantId: "v-1", productName: "Buty", variantLabel: "czarne, 42", quantity: 3, unitGross: 100, grossBeforeDiscount: 300, discountGross: 0, lineGross: 300, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 1 },
+      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 100, grossBeforeDiscount: 100, discountGross: 0, lineGross: 100, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
+    ];
+    const returns: OrderReturn[] = [
+      {
+        returnId: "r-2",
+        sequence: 2,
+        registeredAt: "2026-11-12T10:00:00+00:00",
+        staffId: "s1",
+        staffUsername: "anna",
+        note: "Telefon wrócił kurierem",
+        lines: [
+          { variantId: "v-1", quantity: 2, restockedQuantity: 1 },
+          { variantId: "v-2", quantity: 1, restockedQuantity: 0 },
+        ],
+        refund: { amount: 300, currency: "PLN", dueAt: "2026-11-26T10:00:00+00:00", overdue: false, completedAt: null, completedByStaffId: null, completedByUsername: null, note: null },
+        restock: { restockedAt: "2026-11-13T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: "Jedna para zniszczona" },
+        requestId: null,
+      },
+    ];
+    const returned: ReturnEntry = { type: "return", returnId: "r-2", sequence: 2, occurredAt: "2026-11-12T10:00:00+00:00", staffId: "s1", staffUsername: "anna", note: "Telefon wrócił kurierem" };
+    const restocked: Restock = { type: "restock", returnId: "r-2", sequence: 2, restockedAt: "2026-11-13T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: "Jedna para zniszczona" };
+    const wrapper = mount(OrderTimeline, { props: { timeline: [returned, restocked], lines, returns } });
+
+    expect(wrapper.get("[data-testid=history-return-title]").text()).toBe("Zwrot 2");
+    expect(wrapper.findAll("[data-testid=history-return-line]").map((line) => line.text())).toEqual(["Buty (czarne, 42): 2 szt.", "Bidon: 1 szt."]);
+    expect(wrapper.get("[data-testid=history-restock-title]").text()).toBe("Przyjęto na stan towar zwrotu 2");
+    expect(wrapper.findAll("[data-testid=history-restock-line]").map((line) => line.text())).toEqual(["Buty (czarne, 42): 1 z 2", "Bidon: 0 z 1"]);
   });
 });

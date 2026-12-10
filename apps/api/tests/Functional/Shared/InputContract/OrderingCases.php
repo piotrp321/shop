@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Shared\InputContract;
 
 use App\Ordering\Application\Port\ListedCustomer;
+use App\Ordering\Application\Port\ListedReturnRequest;
 use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Application\Query\BackofficeOrderCursor;
+use App\Ordering\Application\Query\BackofficeReturnRequestCursor;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -18,6 +20,7 @@ final class OrderingCases
     private const string CUSTOMER_ORDERS = 'GET /api/v1/me/orders';
     private const string ORDERS = 'GET /api/v1/admin/orders';
     private const string CUSTOMERS = 'GET /api/v1/admin/customers';
+    private const string RETURN_REQUESTS = 'GET /api/v1/admin/return-requests';
     private const string BAD_CURSOR = 'Kursor stronicowania jest nieprawidłowy.';
 
     /**
@@ -59,5 +62,21 @@ final class OrderingCases
         $details = '"fullName":"Anna Nowak","phone":"600100200","street":"ul. Długa 5/3","postalCode":"00-950","city":"Warszawa","expectedTotalGross":1230,"deliveryMethodId":"{deliveryMethodId}","expectedLines":[{"variantId":"{variantId}","quantity":1}]';
         yield from IdempotencyKeyRows::of('POST /api/v1/orders', null, 'guestCheckout', '{"cartId":"{cartId}","email":"anna.nowak@example.com",'.$details.'}');
         yield from IdempotencyKeyRows::of('POST /api/v1/me/orders', InputCase::CUSTOMER, 'customerCheckout', '{'.$details.'}');
+
+        // The list of the requests of the panel; without a status, every request, the newest first.
+        $request = new ListedReturnRequest(Uuid::v4()->toRfc4122(), Uuid::v4()->toRfc4122(), 'R-100000001', 1, 'withdrawal', null, 'submitted', $now, 1);
+        $requestCursor = BackofficeReturnRequestCursor::after($request, false)->encode();
+        yield from ValidatorRows::perPage(self::RETURN_REQUESTS, $staff, $none, 100);
+        yield from ValidatorRows::after(self::RETURN_REQUESTS, $staff, $none, $requestCursor);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'after', 'after=abc', 'after='.$requestCursor, 'after=abc', [['after', self::BAD_CURSOR]]);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'status', 'status[]=x', 'status=submitted', 'status[]=x', [['status', ValidatorRows::TYPE]]);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'status', 'status=unknown', 'status=submitted', 'status=unknown', [['status', 'Status zgłoszenia jest nieprawidłowy.']]);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind[]=x', 'kind=complaint', 'kind[]=x', [['kind', ValidatorRows::TYPE]]);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind=unknown', 'kind=complaint', 'kind=unknown', [['kind', 'Rodzaj zgłoszenia jest nieprawidłowy.']]);
+
+        // A return of the one unit of a delivered order, a new request with every key.
+        $returnRequest = '{"kind":"withdrawal","lines":[{"variantId":"{variantId}","quantity":1}]}';
+        yield from IdempotencyKeyRows::of('POST /api/v1/orders/{orderId}/return-requests', null, 'deliveredGuestOrder', $returnRequest, ['Order-Access-Token' => '{accessToken}']);
+        yield from IdempotencyKeyRows::of('POST /api/v1/me/orders/{orderId}/return-requests', InputCase::CUSTOMER, 'deliveredCustomerOrder', $returnRequest);
     }
 }

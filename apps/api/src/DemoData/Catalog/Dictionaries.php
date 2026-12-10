@@ -188,7 +188,7 @@ final class Dictionaries
     }
 
     /**
-     * @return non-empty-list<string> the files of fixtures/images that serve the group in the profile small
+     * @return non-empty-list<string> the files of fixtures/images that serve the group in the runs with local photos
      */
     public function photoFiles(string $group): array
     {

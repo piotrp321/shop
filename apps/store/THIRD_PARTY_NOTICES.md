@@ -7,21 +7,21 @@ The WebP files in `src/home/images/` (the hero and the department tiles) are cro
 the source of each file, its author and its licence are in `apps/api/fixtures/images/CREDITS.md`. The sources used are
 listed in `src/home/marketing-images.ts`.
 
-## Outfit (font)
+## Inter (font)
 
-The store serves the Outfit variable font from files in the repository (`src/styles/fonts/`, loaded by
-`next/font/local`); nothing is fetched from a font host. The files come from the Fontsource package
-`@fontsource-variable/outfit` 5.3.0 (`outfit-<subset>-wght-normal.woff2`), renamed:
+The store serves the Inter variable font (axes `wght` and `opsz`) from files in the repository (`src/styles/fonts/`,
+loaded by `next/font/local`); nothing is fetched from a font host. The files come from the Fontsource package
+`@fontsource-variable/inter` 5.3.1 (`inter-<subset>-opsz-normal.woff2`, which hold both axes), renamed:
 
 | File | Subset | Use |
 |---|---|---|
-| `src/styles/fonts/outfit-latin-wght.woff2` | `latin` | Basic Latin and punctuation (including „ó”) |
-| `src/styles/fonts/outfit-latin-ext-wght.woff2` | `latin-ext` | Polish letters „ąćęłńśźż” and other Latin Extended |
+| `src/styles/fonts/inter-latin-opsz-wght.woff2` | `latin` | Basic Latin and punctuation (including „ó”) |
+| `src/styles/fonts/inter-latin-ext-opsz-wght.woff2` | `latin-ext` | Polish letters „ąćęłńśźż” and other Latin Extended |
 
 Licence: SIL Open Font License 1.1, full text below.
 
 ```text
-Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

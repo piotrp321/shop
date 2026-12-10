@@ -176,20 +176,16 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 
 ## Wygląd sklepu (apps/store)
 
-- Kierunek: outdoor premium w duchu arcteryx.com. Zdjęcia w terenie na całą szerokość, stonowana paleta
-  (czerń, grafit, złamana biel i jeden akcent), prosta i pewna typografia, dużo przestrzeni.
-- Struktura dużego katalogu jak w decathlon.pl: mega menu dla wielu działów, filtry, breadcrumby.
-- Inspiracja, nie kopia: własna marka, bez logotypów, nazw i elementów identyfikacji Arc'teryx i Decathlona.
-  Nazwę sklepu przed publicznym demo sprawdzamy w bazach znaków towarowych (UPRP, EUIPO).
-- Komponenty na shadcn/ui (Tailwind CSS 4, motyw na zmiennych CSS). Tokeny (paleta i warstwa semantyczna) są
-  w jednym miejscu, a kolory „na sztywno” blokuje ESLint.
-- Baza układów: github.com/vercel/shop (MIT). Przenosimy komponenty i układy z zachowaniem informacji o licencji,
-  ale dane pochodzą wyłącznie z naszego API przez wygenerowanego klienta, bez Shopify.
-- Nie korzystamy z gotowych szablonów komercyjnych (np. z ThemeForest).
-- Strona główna: hero na całą szerokość (zdjęcie z hasłem „Sprzęt na każdy szlak” i linkiem do działu), pod nim
-  kafelki działów (kategorie główne) i listing wszystkich produktów; opis w `docs/features/visual-design/spec.md`.
-- Wybrany kierunek: „Granit” (jasne tło, grafit, jeden pomarańczowy akcent na najważniejszej akcji, ostre kształty
-  bez cieni, krój Outfit z plików sklepu); opis, makieta i wymagania są w `docs/features/visual-design/spec.md`.
+- Wzorzec: kupiony szablon Framo, wariant Megastore 1 (`docs/adr/ui-reference-templates.md`). Bierzemy z niego tylko
+  warstwę wizualną i odbudowujemy ją na shadcn/ui (Tailwind CSS 4, motyw na zmiennych CSS), bez plików szablonu
+  w repo. Panel analogicznie: szablon Paces, skórka Minimal.
+- Struktura dużego katalogu: mega menu dla wielu działów, filtry, breadcrumby.
+- Własna marka (Worf), bez logotypów i nazw innych sklepów. Nazwę sklepu przed publicznym demo sprawdzamy w bazach
+  znaków towarowych (UPRP, EUIPO).
+- Tokeny (paleta i warstwa semantyczna) są w jednym miejscu, a kolory „na sztywno” blokuje ESLint.
+- Część komponentów i układów pochodzi z github.com/vercel/shop (MIT, z informacją o licencji); dane wyłącznie z naszego
+  API przez wygenerowanego klienta.
+- Wygląd sklepu odtwarza wzorzec Framo, Megastore 1: `docs/features/store-design/spec.md`.
 
 ## Bounded contexty (api)
 
@@ -345,12 +341,12 @@ idempotencji), a `demo-data:verify` sprawdza spójność na końcu. Profile (`ap
 | `server` | 500 | 1 000 000 | 10 000 000 | 10 000 000 | serwer demo, k3d |
 | `full` | 500 | 1 000 000 | 10 000 000 | 50 000 000 | k3d |
 
-Profile inne niż `small` biorą zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo). `make seed`
+Każdy profil, także `small`, bierze zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo); testy i CI używają zdjęć lokalnych. `make seed`
 po generatorze przywraca dane E2E (konta generatora w Keycloak zostają).
 Wyłączone konta klientów i pracowników w Keycloak tworzy osobne polecenie (`make seed-accounts`, na serwerze `make -C infra/k8s accounts`); generator ich nie dotyka.
 
 Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po zgodzie użytkownika (zawieszony CronJob
-`demo-data`, strażnik wolnego miejsca; sklep zamyka i otwiera osobno `make -C infra/k8s close` i `open`; runbook `infra/k8s/README.md`, sekcja 11). Dane w skali na serwerze nie są resetowane co noc: zastępuje je tylko
+`demo-data`; sklep zamyka i otwiera osobno `make -C infra/k8s close` i `open`; runbook `infra/k8s/README.md`, sekcja 11). Dane w skali na serwerze nie są resetowane co noc: zastępuje je tylko
 świadome ponowne generowanie albo powrót do seeda.
 
 ## Zakres MVP
@@ -393,6 +389,23 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    (`docs/features/invoicing/spec.md`, D0). Przed prawdziwą sprzedażą potrzebne są: prawdziwy KSeF (obowiązkowy od
    1.01.2027), retencja dokumentów do przedawnienia, decyzja o kasie fiskalnej albo zwolnieniu, tabela stawek
    sprawdzona przez księgową i reguły faktur zaliczkowych.
+
+8. Zakres końcowy (decyzja właściciela z 2026-12-10, uzasadnienie i roadmapa w
+   `docs/reports/functional-audit-recruitment-2026-12-10.md`):
+   - docelowy wygląd sklepu i panelu;
+   - zgłaszanie zwrotów i reklamacji przez klienta i gościa z obsługą w panelu;
+   - strony informacyjne i stopka (regulamin demo bez skutków prawnych);
+   - zapisane adresy i punkty odbioru z danych demo, bez integracji i mapy;
+   - opinie z moderacją;
+   - raport sprzedaży;
+   - fasety marki i atrybutów, podpowiedzi, literówki, trafność i produkty podobne;
+   - treści strony głównej i stron informacyjnych w panelu, bez CMS-a i page buildera;
+   - ulubione;
+   - promocje kwotowe i na kategorie, automatyczne promocje koszyka z zasadami łączenia;
+   - przesunięcia międzymagazynowe.
+
+   Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
+   zostają newsletter i powiadomienia o dostępności.
 
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
 w backlogu.
@@ -441,7 +454,7 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 - Rzeczywista sprzedaż i wszystko, czego wymaga tylko ona: prawdziwy operator płatności i zwroty przez jego API,
   integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), komunikacja z prawdziwym KSeF i ewidencja
   sprzedaży, prawdziwa poczta
-  zamówień, regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
+  zamówień, prawnie wiążący regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
 - Publiczne konta demo w panelu: wymagałyby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
 - Wiele walut, wiele języków, funkcje marketplace.
 

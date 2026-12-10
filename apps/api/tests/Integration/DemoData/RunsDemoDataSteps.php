@@ -29,7 +29,9 @@ trait RunsDemoDataSteps
         // The kernel of the test when it has one (a functional test keeps the one of its client), else a booted one.
         $kernel = self::$kernel ?? self::bootKernel();
         $tester = new CommandTester(new Application($kernel)->find($name));
-        $tester->execute($options ? $input + ['--demo-profile' => 'small', '--anchor' => self::ANCHOR] : $input);
+        // The tests take the photos from fixtures/images: they have no access to the photo pool.
+        $local = \in_array($name, ['demo-data:products', 'demo-data:photos'], true) ? ['--local-photos' => true] : [];
+        $tester->execute($options ? $input + $local + ['--demo-profile' => 'small', '--anchor' => self::ANCHOR] : $input);
 
         return $tester;
     }

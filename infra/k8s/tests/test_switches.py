@@ -116,7 +116,7 @@ class RealmSettingsTest(unittest.TestCase):
                 case,
             )
 
-    def test_the_backoffice_realm_gets_only_the_password_policy_and_the_smtp(self):
+    def test_the_backoffice_realm_gets_only_the_password_policy_the_smtp_and_the_theme(self):
         # The login flow is not a setting: the job pins browser-totp when it is ready (docs/features/admin-totp/spec.md).
         for case, (_, _, _, keycloak_mail) in SWITCHES.items():
             settings = json.loads(realm_data(case)["backoffice.settings.json"])
@@ -124,6 +124,7 @@ class RealmSettingsTest(unittest.TestCase):
                 {
                     "passwordPolicy": json.loads((REALMS / "backoffice.json").read_text())["passwordPolicy"],
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
+                    "loginTheme": "worf-panel",
                 },
                 settings,
                 case,

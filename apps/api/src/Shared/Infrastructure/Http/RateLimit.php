@@ -32,6 +32,7 @@ final class RateLimit
     public const string DISCOUNT_PREVIEW = 'discount_preview';
     public const string INVOICE_DOWNLOAD = 'invoice_download';
     public const string INVOICE_RESEND = 'invoice_resend';
+    public const string RETURN_REQUEST = 'return_request';
 
     /** `guest:<address>` (ClientIp). */
     public const string BY_GUEST = 'guest';

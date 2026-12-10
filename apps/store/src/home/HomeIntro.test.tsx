@@ -27,64 +27,88 @@ describe("HomeIntro: the hero", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sprzęt na każdy szlak" })).toBeTruthy();
   });
 
-  it("is a picture: the phone crop up to 767 px in three widths (the widest 828), the wide crop in two as the image", () => {
+  it("is one portrait photo (4:5) in three widths, the widest 828, sized for the frame of the hero", () => {
     const { container } = render(<HomeIntro categories={[]} />);
-    const picture = container.querySelector("picture")!;
-    const source = picture.querySelector("source")!;
-    expect(source.getAttribute("media")).toBe("(max-width: 767px)");
-    expect(source.getAttribute("srcset")).toBe(
-      "/_next/static/media/hero-phone-480.webp 480w, /_next/static/media/hero-phone-640.webp 640w, /_next/static/media/hero-phone-828.webp 828w",
+    expect(container.querySelector("picture")).toBeNull();
+    const hero = container.querySelector('img[fetchpriority="high"]')!;
+    expect(hero.getAttribute("srcset")).toBe(
+      "/_next/static/media/hero-portrait-480.webp 480w, /_next/static/media/hero-portrait-640.webp 640w, /_next/static/media/hero-portrait-828.webp 828w",
     );
-    expect(source.getAttribute("sizes")).toBe("100vw");
-    expect([source.getAttribute("width"), source.getAttribute("height")]).toEqual(["828", "1035"]);
-    const image = picture.querySelector("img")!;
-    expect(image.getAttribute("srcset")).toBe("/_next/static/media/hero-wide-1280.webp 1280w, /_next/static/media/hero-wide-1600.webp 1600w");
-    expect(image.getAttribute("src")).toBe("/_next/static/media/hero-wide-1600.webp");
-    expect(image.getAttribute("sizes")).toBe("100vw");
-    expect([image.getAttribute("width"), image.getAttribute("height")]).toEqual(["1600", "900"]);
+    expect(hero.getAttribute("src")).toBe("/_next/static/media/hero-portrait-828.webp");
+    expect(hero.getAttribute("sizes")).toBe("(min-width: 768px) 320px, 170px");
+    expect([hero.getAttribute("width"), hero.getAttribute("height")]).toEqual(["828", "1035"]);
   });
 
   it("describes the photo with the text of the list and loads it with priority (the only image that does)", () => {
     const { container } = render(<HomeIntro categories={FULL_TREE} />);
-    const hero = container.querySelector("picture img")!;
+    const hero = container.querySelector('img[fetchpriority="high"]')!;
     expect(hero.getAttribute("alt")).toBe("Turyści z plecakami idący szlakiem w stronę szczytów");
-    expect(hero.getAttribute("fetchpriority")).toBe("high");
     expect(hero.getAttribute("loading")).not.toBe("lazy");
     expect(images(container).filter((image) => image.getAttribute("fetchpriority") === "high")).toHaveLength(1);
   });
+
+  it("links „Wszystkie produkty” to the listing under the board", () => {
+    render(<HomeIntro categories={[]} />);
+    expect(screen.getByRole("link", { name: "Wszystkie produkty" }).getAttribute("href")).toBe("#wszystkie-produkty");
+  });
 });
 
-describe("HomeIntro: the department tiles", () => {
-  it("has a tile for every root category: the name in an h2 that is the link to the category page", () => {
+describe("HomeIntro: the departments", () => {
+  it("lists every root category beside the hero and in the circles, in the order of the tree", () => {
     render(<HomeIntro categories={FULL_TREE} />);
-    const names = screen.getAllByRole("heading", { level: 2 });
-    expect(names.map((heading) => heading.textContent)).toEqual(["Bieganie", "Turystyka", "Kemping"]);
-    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/bieganie", "/turystyka", "/kemping"]);
+    for (const label of ["Działy sklepu", "Działy w skrócie"]) {
+      const links = within(screen.getByRole("navigation", { name: label })).getAllByRole("link");
+      expect(
+        links.map((link) => [link.textContent, link.getAttribute("href")]),
+        label,
+      ).toEqual([
+        ["Bieganie", "/bieganie"],
+        ["Turystyka", "/turystyka"],
+        ["Kemping", "/kemping"],
+      ]);
+    }
   });
 
-  it("has no tiles when the tree is empty", () => {
+  it("has a card for every root category: the name in an h3 that links to it, under the h2 „Działy”, with up to three categories", () => {
+    const tree = [
+      node("bieganie", "Bieganie", [node("buty", "Buty"), node("odziez", "Odzież"), node("zegarki", "Zegarki"), node("zele", "Żele")]),
+      node("kemping", "Kemping"),
+    ];
+    render(<HomeIntro categories={tree} />);
+    const section = screen.getByRole("region", { name: "Działy" });
+    const names = within(section).getAllByRole("heading", { level: 3 });
+    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/bieganie", "/kemping"]);
+    const card = names[0]!.closest("article")!;
+    expect(
+      within(card)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Bieganie", "Buty", "Odzież", "Zegarki"]);
+  });
+
+  it("has no departments when the tree is empty, only the hero", () => {
     render(<HomeIntro categories={[]} />);
-    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
+    expect(screen.queryByRole("navigation", { name: "Działy w skrócie" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Działy" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   });
 
-  it("gives every photo of a tile alt=\"\" (the name is the text of the link), lazy loading, async decoding, srcset, sizes and size", () => {
+  it('gives every department photo alt="" (the name is the text of the link), lazy loading and async decoding', () => {
     const { container } = render(<HomeIntro categories={[node("bieganie", "Bieganie")]} />);
-    const tile = images(container).find((image) => image.getAttribute("alt") === "")!;
-    expect(tile.getAttribute("loading")).toBe("lazy");
-    expect(tile.getAttribute("decoding")).toBe("async");
-    expect(tile.hasAttribute("fetchpriority")).toBe(false);
-    expect(tile.getAttribute("srcset")).toBe(
-      "/_next/static/media/dept-bieganie-tile-320.webp 320w, /_next/static/media/dept-bieganie-tile-480.webp 480w, /_next/static/media/dept-bieganie-tile-768.webp 768w",
-    );
-    expect(tile.getAttribute("sizes")).toBe("(min-width: 1440px) 175px, (min-width: 1024px) calc((100vw - 216px) / 7), calc((100vw - 46px) / 2)");
-    expect([tile.getAttribute("width"), tile.getAttribute("height")]).toEqual(["768", "1024"]);
-    expect(tile.getAttribute("src")).toBe("/_next/static/media/dept-bieganie-tile-768.webp");
+    const photos = images(container).filter((image) => image.getAttribute("alt") === "");
+    expect(photos.length).toBeGreaterThan(0);
+    for (const photo of photos) {
+      expect(photo.getAttribute("loading")).toBe("lazy");
+      expect(photo.getAttribute("decoding")).toBe("async");
+      expect(photo.hasAttribute("fetchpriority")).toBe(false);
+      expect(photo.getAttribute("srcset")).toContain("/_next/static/media/dept-bieganie-tile-320.webp 320w");
+      expect([photo.getAttribute("width"), photo.getAttribute("height")]).toEqual(["768", "1024"]);
+    }
   });
 
-  it("shows a tile without a photo for a category that has none, still with its name and link", () => {
+  it("shows a department without a photo with its name and link and no image", () => {
     const { container } = render(<HomeIntro categories={[node("kemping", "Kemping")]} />);
-    expect(screen.getByRole("link", { name: "Kemping" }).getAttribute("href")).toBe("/kemping");
+    expect(screen.getAllByRole("link", { name: "Kemping" }).every((link) => link.getAttribute("href") === "/kemping")).toBe(true);
     expect(images(container).filter((image) => image.getAttribute("alt") === "")).toHaveLength(0);
   });
-
 });

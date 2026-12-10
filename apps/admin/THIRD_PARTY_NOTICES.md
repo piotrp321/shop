@@ -8,6 +8,8 @@ come from the Google Fonts CSS API, requested at
 `https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700` (download from `fonts.gstatic.com`, release
 `v12`), and are renamed:
 
+The login theme of Keycloak (`infra/keycloak/themes/worf-panel/login/resources/fonts/`) carries byte-identical copies of the same two files.
+
 | File | Subset | Source address | SHA-256 | Use |
 |---|---|---|---|---|
 | `src/assets/fonts/hanken-grotesk-latin-wght.woff2` | `latin` | `https://fonts.gstatic.com/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2` | `1f21c6eaa0000f3329cfcfac966b43d5bebf5aa610303e33294ac31bc6f4bb59` | Basic Latin and punctuation (including „ó” and digits) |

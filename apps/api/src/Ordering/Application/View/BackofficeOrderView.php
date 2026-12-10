@@ -5,17 +5,18 @@ declare(strict_types=1);
 namespace App\Ordering\Application\View;
 
 use App\Ordering\Domain\Order;
-use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\OrderReturn;
 use App\Ordering\Domain\OrderStatusChange;
+use App\Ordering\Domain\Refund;
 use App\Ordering\Domain\StaffTransition;
 
 /**
  * An order as the panel shows it: the customer (null for a guest), the contact, the address, the billing details, the lines and totals, the moments of the statuses, the
- * payment, the version the next change of staff refers to, the history (oldest first), the refund and the transitions
- * the status allows (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may
- * make is for the voter), whether the status allows the tracking number to be changed, the goods of the return put
- * back on the stock and whether they wait for it (restockPending), and the pieces that came back by variant
- * (returnedQuantities, null for an order not returned). Amounts are in grosze.
+ * payment, the version the next change of staff refers to, the history (oldest first), the refund of a cancellation,
+ * the returns (oldest first, each with its refund and restock) and the transitions the status allows
+ * (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may make is for the
+ * voter), whether the status allows the tracking number to be changed, and the pieces that came back by variant with
+ * all returns (returnedQuantities, null for an order without a return). Amounts are in grosze.
  */
 final readonly class BackofficeOrderView
 {
@@ -23,6 +24,7 @@ final readonly class BackofficeOrderView
      * @param list<OrderLineView>    $lines
      * @param list<StatusChangeView> $history
      * @param list<string>           $statusTransitions  values of StaffTransition
+     * @param list<OrderReturnView>  $returns            oldest first
      * @param ?array<string, int>    $returnedQuantities the pieces returned by variant id, only of the lines that returned any
      */
     public function __construct(
@@ -53,8 +55,7 @@ final readonly class BackofficeOrderView
         public array $statusTransitions,
         public ?string $customerId,
         public bool $trackingNumberChangeable,
-        public ?ReturnRestockView $restock,
-        public bool $restockPending,
+        public array $returns,
         public ?BillingDetailsView $billingDetails,
         public ?array $returnedQuantities,
     ) {
@@ -67,7 +68,6 @@ final readonly class BackofficeOrderView
     {
         $base = OrderView::of($order);
         $refund = $order->refund();
-        $restock = $order->restock();
 
         return new self(
             $base->orderId,
@@ -104,29 +104,84 @@ final readonly class BackofficeOrderView
                 ),
                 $order->history(),
             ),
-            null === $refund ? null : new RefundView(
-                $refund->amount()->amount(),
-                $refund->amount()->currency()->value,
-                $refund->dueAt(),
-                $refund->isOverdue($now),
-                $refund->completedAt(),
-                $refund->completedBy()?->staffId(),
-                $refund->completedBy()?->username(),
-                $refund->note(),
-            ),
+            null === $refund ? null : self::refund($refund, $now),
             array_map(static fn (StaffTransition $transition): string => $transition->value, $order->status()->allowedStaffTransitions()),
             $order->owner()->customerId(),
             $order->status()->allowsTrackingNumberChange(),
+            array_map(static fn (OrderReturn $return): OrderReturnView => self::orderReturn($return, $now), $order->returns()),
+            BillingDetailsView::of($order->billingDetails()),
+            $order->returnedQuantities(),
+        );
+    }
+
+    /**
+     * Whether a refund waits to be made: of the cancellation or of a return.
+     */
+    public function hasPendingRefund(): bool
+    {
+        if (null !== $this->refund && null === $this->refund->completedAt) {
+            return true;
+        }
+        foreach ($this->returns as $return) {
+            if (null === $return->refund->completedAt) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the goods of a return wait to be put back on the stock.
+     */
+    public function hasPendingRestock(): bool
+    {
+        foreach ($this->returns as $return) {
+            if (null === $return->restock) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function refund(Refund $refund, \DateTimeImmutable $now): RefundView
+    {
+        return new RefundView(
+            $refund->amount()->amount(),
+            $refund->amount()->currency()->value,
+            $refund->dueAt(),
+            $refund->isOverdue($now),
+            $refund->completedAt(),
+            $refund->completedBy()?->staffId(),
+            $refund->completedBy()?->username(),
+            $refund->note(),
+        );
+    }
+
+    private static function orderReturn(OrderReturn $return, \DateTimeImmutable $now): OrderReturnView
+    {
+        $restock = $return->restock();
+
+        return new OrderReturnView(
+            $return->id()->toString(),
+            $return->sequence(),
+            $return->registeredAt(),
+            $return->staff()->staffId(),
+            $return->staff()->username(),
+            $return->note(),
+            $return->quantities(),
+            self::refund($return->refund(), $now),
             null === $restock ? null : new ReturnRestockView(
+                $return->id()->toString(),
+                $return->sequence(),
                 $restock->restockedAt(),
                 $restock->staff()->staffId(),
                 $restock->staff()->username(),
                 $restock->note(),
                 $restock->quantities(),
             ),
-            OrderStatus::Returned === $order->status() && null === $restock,
-            BillingDetailsView::of($order->billingDetails()),
-            $order->returnedQuantities(),
+            $return->requestId(),
         );
     }
 }

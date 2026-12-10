@@ -9,8 +9,12 @@ use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderNoteView;
+use App\Ordering\Application\View\OrderReturnView;
+use App\Ordering\Application\View\RefundView;
+use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Application\View\ReturnRestockView;
 use App\Ordering\Application\View\StatusChangeView;
+use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
@@ -20,15 +24,31 @@ use App\Shared\UI\Http\BoundedCountResponse;
 final class BackofficeOrderJson
 {
     /**
-     * @param list<StatusChangeView|OrderNoteView|ReturnRestockView> $timeline           the history, the restock and the internal notes, oldest first
-     * @param list<string>                                           $allowedTransitions the transitions of the status the staff member may make
+     * @param list<StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView> $timeline           the history, the returns, their restocks and the internal notes, oldest first
+     * @param list<string>                                                           $allowedTransitions the transitions of the status the staff member may make
+     * @param list<ReturnRequestView>                                                $returnRequests     the requests of the customer, by their number
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
+    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn, array $returnRequests): array
     {
         $refund = $order->refund;
-        $restock = $order->restock;
+        $restocked = [];
+        foreach ($order->returns as $return) {
+            foreach ($return->restock->quantities ?? [] as $variantId => $quantity) {
+                $restocked[$variantId] = ($restocked[$variantId] ?? 0) + $quantity;
+            }
+        }
+        $anyRestock = [] !== array_filter($order->returns, static fn (OrderReturnView $return): bool => null !== $return->restock);
+        // The pieces of the open requests are not the panel's to return (ReturnRequest::assertNotRequested).
+        $requested = [];
+        foreach ($returnRequests as $request) {
+            if (ReturnRequestStatus::Submitted->value === $request->status) {
+                foreach ($request->quantities as $variantId => $quantity) {
+                    $requested[$variantId] = ($requested[$variantId] ?? 0) + $quantity;
+                }
+            }
+        }
 
         return [
             'orderId' => $order->orderId,
@@ -56,8 +76,9 @@ final class BackofficeOrderJson
             ],
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
-                'restockedQuantity' => null === $restock ? null : $restock->quantities[$line->variantId] ?? 0,
+                'restockedQuantity' => $anyRestock ? $restocked[$line->variantId] ?? 0 : null,
                 'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
+                'returnableQuantity' => max(0, $line->quantity - ($order->returnedQuantities[$line->variantId] ?? 0) - ($requested[$line->variantId] ?? 0)),
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,
@@ -83,22 +104,28 @@ final class BackofficeOrderJson
             'cancellationReason' => $order->cancellationReason,
             'returnedAt' => self::utc($order->returnedAt),
             'history' => array_map(self::change(...), $order->history),
-            'refund' => null === $refund ? null : [
-                'amount' => $refund->amount,
-                'currency' => $refund->currency,
-                'dueAt' => self::utc($refund->dueAt),
-                'overdue' => $refund->overdue,
-                'completedAt' => self::utc($refund->completedAt),
-                'completedByStaffId' => $refund->completedByStaffId,
-                'completedByUsername' => $refund->completedByUsername,
-                'note' => $refund->note,
-            ],
+            'refund' => null === $refund ? null : self::refund($refund),
+            'returns' => array_map(static fn (OrderReturnView $return): array => [
+                'returnId' => $return->returnId,
+                'sequence' => $return->sequence,
+                'registeredAt' => self::utc($return->registeredAt),
+                'staffId' => $return->staffId,
+                'staffUsername' => $return->staffUsername,
+                'note' => $return->note,
+                'lines' => array_map(
+                    static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity, 'restockedQuantity' => null === $return->restock ? null : $return->restock->quantities[$variantId] ?? 0],
+                    array_keys($return->quantities),
+                    array_values($return->quantities),
+                ),
+                'refund' => self::refund($return->refund),
+                'restock' => null === $return->restock ? null : self::restock($return->restock),
+                'requestId' => $return->requestId,
+            ], $order->returns),
             'allowedTransitions' => $allowedTransitions,
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
-            'restock' => null === $restock ? null : self::restock($restock),
             'canRestockReturn' => $canRestockReturn,
-            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|ReturnRestockView $entry): array => match (true) {
+            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView $entry): array => match (true) {
                 $entry instanceof OrderNoteView => [
                     'type' => 'note',
                     'noteId' => $entry->noteId,
@@ -107,9 +134,19 @@ final class BackofficeOrderJson
                     'staffId' => $entry->staffId,
                     'staffUsername' => $entry->staffUsername,
                 ],
-                $entry instanceof ReturnRestockView => ['type' => 'restock', ...self::restock($entry)],
+                $entry instanceof OrderReturnView => [
+                    'type' => 'return',
+                    'returnId' => $entry->returnId,
+                    'sequence' => $entry->sequence,
+                    'occurredAt' => self::utc($entry->registeredAt),
+                    'staffId' => $entry->staffId,
+                    'staffUsername' => $entry->staffUsername,
+                    'note' => $entry->note,
+                ],
+                $entry instanceof ReturnRestockView => ['type' => 'restock', 'returnId' => $entry->returnId, 'sequence' => $entry->returnSequence, ...self::restock($entry)],
                 default => ['type' => 'status', ...self::change($entry)],
             }, $timeline),
+            'returnRequests' => BackofficeReturnRequestJson::ofOrder($returnRequests),
         ];
     }
 
@@ -132,12 +169,28 @@ final class BackofficeOrderJson
                 'refund' => null === $item->refund ? null : [
                     'amount' => $item->refund->amount,
                     'dueAt' => self::utc($item->refund->dueAt),
-                    'completedAt' => self::utc($item->refund->completedAt),
                     'overdue' => $item->refund->overdue,
                 ],
             ], $list->items),
             'nextCursor' => $list->nextCursor,
             'total' => BoundedCountResponse::ofNullable($list->total),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function refund(RefundView $refund): array
+    {
+        return [
+            'amount' => $refund->amount,
+            'currency' => $refund->currency,
+            'dueAt' => self::utc($refund->dueAt),
+            'overdue' => $refund->overdue,
+            'completedAt' => self::utc($refund->completedAt),
+            'completedByStaffId' => $refund->completedByStaffId,
+            'completedByUsername' => $refund->completedByUsername,
+            'note' => $refund->note,
         ];
     }
 

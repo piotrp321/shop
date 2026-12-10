@@ -33,7 +33,7 @@ describe("STORE_NAME", () => {
 
   it("is the word mark in the header", () => {
     const markup = renderToStaticMarkup(SiteHeader({ categories: null, search: null }));
-    expect(markup).toMatch(/<a[^>]*href="\/"[^>]*>Sklep Próbny<\/a>/);
+    expect(markup).toMatch(/<a[^>]*href="\/"[^>]*><span aria-hidden="true"[\s\S]*?<\/span>Sklep Próbny<\/a>/);
   });
 
   it("is the name in the structured data of the home page", () => {

@@ -1,5 +1,5 @@
 import { getApiClient } from "@/api/client";
-import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
+import { fieldMessages, problemDetail, problemType, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import type { ListedStock } from "./stockPage";
 
@@ -117,18 +117,15 @@ export async function requestReceipt(
 }
 
 /**
- * A correction based on the `version` the row shows (null: no stock record). The API answers both of its 409s with
- * `type: about:blank` and tells them apart only by `detail` (one in English), so the panel does not read the text. On a
- * 409 the view reloads and reads the row again (`reread`: the version of the row now, null when it cannot be read): when
- * the row then has another version than the one sent, the stock changed meanwhile (a version conflict, the row is now
- * current); when the version is the same, the correction was refused because it is below the reserved units and the
- * `detail` of the API (in Polish) is shown. When the row cannot be reread the reason is not known, so it is the same
- * Polish „reload” conflict, never the `detail`.
+ * A correction based on the `version` the row shows (null: no stock record). The two 409s of the API are told apart by
+ * their `type`: `correction-below-reserved` (less counted than is reserved) shows the `detail` of the API (in Polish,
+ * with the reserved units) and keeps the row; any other 409 (`stock-modified`: the stock changed since the version
+ * sent) is the Polish „reload” conflict, and the view reloads (`refresh`) so the row shows the stock as it is now.
  */
 export async function requestCorrection(
   variantId: string,
   input: CorrectionInput,
-  hooks: StockChangeHooks & { reread: () => Promise<{ version: number | null } | null> },
+  hooks: StockChangeHooks & { refresh: () => Promise<void> },
 ): Promise<StockChange> {
   const body: CorrectStockRequest = {
     warehouseId: input.warehouseId,
@@ -149,11 +146,9 @@ export async function requestCorrection(
       }
       return { status: "saved" };
     }
-    if (result.response.status === 409) {
-      const row = await hooks.reread();
-      if (row === null || row.version !== input.version) {
-        return { status: "conflict", message: CONFLICT_MESSAGE };
-      }
+    if (result.response.status === 409 && problemType(result.error) !== "correction-below-reserved") {
+      await hooks.refresh();
+      return { status: "conflict", message: CONFLICT_MESSAGE };
     }
     return changeFailure(result.response.status, result.error, "API odrzuciło korektę");
   } catch {

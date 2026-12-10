@@ -62,7 +62,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testRunsTheStepsInTheOrderOfTheSpecification(): void
     {
-        [$code] = $this->runScript(['--profile=small', '--anchor=2026-11-17T00:00:00Z', '--processes=2'], ['APP_ENV' => 'dev']);
+        [$code] = $this->runScript(['--profile=small', '--anchor=2026-11-17T00:00:00Z', '--processes=2'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code);
         $all = $this->calls();
@@ -107,6 +107,7 @@ final class GenerateDemoScriptTest extends TestCase
             echo "$*" >> "$dir/calls.log"
             wait_for() { n=0; while [ ! -e "$dir/$1" ]; do n=$((n + 1)); [ "$n" -gt 100 ] && exit 9; sleep 0.05; done; }
             case "$*" in
+                demo-data:photos*--preflight) ;;
                 demo-data:photos*) wait_for stock.ran; sleep 0.5; touch "$dir/photos.done" ;;
                 demo-data:stock*) touch "$dir/stock.ran" ;;
                 demo-data:analyze*) [ -e "$dir/photos.done" ] && touch "$dir/analyze.after.photos" ;;
@@ -116,7 +117,7 @@ final class GenerateDemoScriptTest extends TestCase
             esac
             SH);
 
-        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev']);
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code, $stderr);
         self::assertFileExists($this->dir.'/bin/analyze.after.photos', 'ANALYZE waits for the photos.');
@@ -128,7 +129,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAFailingPhotosStepStopsTheScriptBeforeAnalyze(): void
     {
-        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:photos']);
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:photos', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(3, $code);
         self::assertStringContainsString('boom in demo-data:photos', $stderr);
@@ -141,7 +142,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAFailingReadModelRebuildStopsTheScriptBeforeTheSitemapFiles(): void
     {
-        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'ordering:read-models:rebuild', 'FAKE_FAIL_CODE' => '6']);
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'ordering:read-models:rebuild', 'FAKE_FAIL_CODE' => '6', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(6, $code);
         self::assertStringContainsString('boom in ordering:read-models:rebuild', $stderr);
@@ -156,7 +157,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         [$code, $stderr] = $this->runScript(
             ['--processes=1'],
-            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:orders', 'FAKE_FAIL_CODE' => '8'],
+            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:orders', 'FAKE_FAIL_CODE' => '8', ...self::PHOTO_VARIABLES],
             // The upload would run for a minute: the script has to stop them.
             hang: 'demo-data:photos',
         );
@@ -173,7 +174,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testTheDefaultsAreTheSmallProfileFourProcessesAndTheStartOfTheCurrentUtcDay(): void
     {
-        [$code] = $this->runScript([], ['APP_ENV' => 'dev']);
+        [$code] = $this->runScript([], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code);
         $calls = $this->calls();
@@ -211,7 +212,7 @@ final class GenerateDemoScriptTest extends TestCase
             esac
             SH);
 
-        [$code] = $this->runScript(['--processes=3'], ['APP_ENV' => 'dev']);
+        [$code] = $this->runScript(['--processes=3'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code);
         foreach (glob($this->dir.'/bin/started.*') ?: [] as $file) {
@@ -230,18 +231,18 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testProdWithForceResetRunsEverything(): void
     {
-        [$code] = $this->runScript(['--force-reset', '--processes=1'], ['APP_ENV' => 'prod']);
+        [$code] = $this->runScript(['--force-reset', '--processes=1'], ['APP_ENV' => 'prod', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code);
         $calls = $this->calls();
-        self::assertSame('seed-demo --generator --force-reset', $calls[2]);
+        self::assertSame('seed-demo --generator --force-reset', $calls[3]);
         self::assertContains('storefront:cache:purge-all', $calls);
         self::assertNotContains('demo-data:verify', $this->names());
     }
 
     public function testForceResetIsAcceptedOutsideProd(): void
     {
-        [$code] = $this->runScript(['--force-reset', '--processes=1'], ['APP_ENV' => 'dev']);
+        [$code] = $this->runScript(['--force-reset', '--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(0, $code);
     }
@@ -269,7 +270,7 @@ final class GenerateDemoScriptTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('failingSteps')]
     public function testAFailingStepStopsTheScriptWithItsCodeAndRunsNothingAfterIt(string $failing, array $expected): void
     {
-        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => $failing]);
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => $failing, ...self::PHOTO_VARIABLES]);
 
         self::assertSame('seed-demo' === $failing ? 4 : 3, $code);
         self::assertStringContainsString('boom in', $stderr);
@@ -282,7 +283,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         [$code, $stderr] = $this->runScript(
             ['--processes=3'],
-            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => '--worker=1', 'FAKE_FAIL_CODE' => '7'],
+            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => '--worker=1', 'FAKE_FAIL_CODE' => '7', ...self::PHOTO_VARIABLES],
             // The parts 0 and 2 would run for a minute: the script has to stop them.
             hang: '--worker=0|--worker=2',
         );
@@ -308,7 +309,7 @@ final class GenerateDemoScriptTest extends TestCase
         'DEMO_PHOTOS_SECRET_ACCESS_KEY' => 'secret-value-of-the-test',
     ];
 
-    public function testAProfileOtherThanSmallWithoutThePhotoVariablesIsRefusedBeforeAnyStep(): void
+    public function testAProfileWithoutThePhotoVariablesIsRefusedBeforeAnyStep(): void
     {
         [$code, $stderr] = $this->runScript(['--profile=medium'], ['APP_ENV' => 'dev']);
 
@@ -337,7 +338,7 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame([], $this->calls());
     }
 
-    public function testAProfileOtherThanSmallChecksThePhotoPoolBeforeItDeletesAnything(): void
+    public function testEveryProfileChecksThePhotoPoolBeforeItDeletesAnything(): void
     {
         [$code, $stderr] = $this->runScript(['--profile=medium', '--anchor=2026-11-17T00:00:00Z', '--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
@@ -363,22 +364,12 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame(['check', 'demo-data:photos'], $this->names());
     }
 
-    public function testTheSmallProfileNeedsNeitherThePhotoVariablesNorThePreflight(): void
-    {
-        [$code] = $this->runScript(['--profile=small', '--processes=1'], ['APP_ENV' => 'dev']);
-
-        self::assertSame(0, $code);
-        foreach ($this->calls() as $call) {
-            self::assertStringNotContainsString('--preflight', $call);
-        }
-    }
-
     public function testAnInvalidProcessCountIsRefused(): void
     {
         foreach (['--processes=0', '--processes=abc', '--processes=-1', '--processes='] as $argument) {
             file_exists($this->dir.'/bin/calls.log') && unlink($this->dir.'/bin/calls.log');
 
-            [$code, $stderr] = $this->runScript([$argument], ['APP_ENV' => 'dev']);
+            [$code, $stderr] = $this->runScript([$argument], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
             self::assertSame(2, $code, $argument);
             self::assertStringContainsString('--processes', $stderr);
@@ -388,7 +379,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAnUnknownOptionIsRefusedWithTheUsage(): void
     {
-        [$code, $stderr] = $this->runScript(['--turbo'], ['APP_ENV' => 'dev']);
+        [$code, $stderr] = $this->runScript(['--turbo'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(2, $code);
         self::assertStringContainsString('Usage', $stderr);
@@ -397,7 +388,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAProfileThatIsNotAWordIsRefused(): void
     {
-        [$code] = $this->runScript(['--profile=small; rm -rf /'], ['APP_ENV' => 'dev']);
+        [$code] = $this->runScript(['--profile=small; rm -rf /'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
 
         self::assertSame(2, $code);
         self::assertSame([], $this->calls());
@@ -425,6 +416,7 @@ final class GenerateDemoScriptTest extends TestCase
                 #!/bin/sh
                 echo "\$*" >> "\$(dirname "\$0")/calls.log"
                 case "\$*" in
+                    *--preflight) ;;
                     $patterns)
                         echo "\$\$" >> "\$(dirname "\$0")/hung.log"
                         exec sleep 60

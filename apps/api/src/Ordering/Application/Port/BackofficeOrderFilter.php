@@ -15,7 +15,7 @@ use App\Ordering\Domain\OrderStatus;
  */
 final readonly class BackofficeOrderFilter
 {
-    /** The order of the list: the due date of the refunds for the pending ones, else the given one (newest first by default). */
+    /** The order of the list: the due date of the refunds for the pending ones (newest first by placement in an export), else the given one (newest first by default). */
     public BackofficeOrderSort $sort;
 
     /**
@@ -32,7 +32,8 @@ final readonly class BackofficeOrderFilter
      * @param \DateTimeImmutable|null  $placedUntil     the last instant of the orders placed, inclusive: the bound of an
      *                                                  export to the orders placed before its start (with any filter)
      *
-     * @throws \LogicException a sort other than the due date with the pending refunds, or the due date without them; the
+     * @throws \LogicException a sort other than the due date with the pending refunds (but newest first in an export), or
+     *                         the due date without them; the
      *                         sort by the amount, or the pending refunds, with a search by fragment or a range of days; a due
      *                         moment without the pending refunds; a customer with anything but the status and the
      *                         sort newest first
@@ -50,13 +51,15 @@ final readonly class BackofficeOrderFilter
         public ?string $customerId = null,
         public ?\DateTimeImmutable $placedUntil = null,
     ) {
-        if ($pendingRefunds ? (null !== $sort && BackofficeOrderSort::RefundDueDate !== $sort) : BackofficeOrderSort::RefundDueDate === $sort) {
-            throw new \LogicException('The due date is the sort of the pending refunds, and only of them.');
+        // An export reads the pending refunds newest first by placement: their nearest due date moves when one is made.
+        $exportedByPlacement = $pendingRefunds && null !== $placedUntil && BackofficeOrderSort::PlacedDescending === $sort;
+        if ($pendingRefunds ? (null !== $sort && BackofficeOrderSort::RefundDueDate !== $sort && !$exportedByPlacement) : BackofficeOrderSort::RefundDueDate === $sort) {
+            throw new \LogicException('The due date is the sort of the pending refunds, and only of them (an export reads them by placement).');
         }
         if (null !== $refundDueBefore && !$pendingRefunds) {
             throw new \LogicException('Only the pending refunds can be overdue.');
         }
-        $sorted = $pendingRefunds ? BackofficeOrderSort::RefundDueDate : ($sort ?? BackofficeOrderSort::PlacedDescending);
+        $sorted = $pendingRefunds && !$exportedByPlacement ? BackofficeOrderSort::RefundDueDate : ($sort ?? BackofficeOrderSort::PlacedDescending);
         if ((null !== $placedFrom || null !== $placedBefore) && ($pendingRefunds || $sorted->byTotal())) {
             throw new \LogicException('No index serves a range of days with the pending refunds or with the sort by the amount.');
         }

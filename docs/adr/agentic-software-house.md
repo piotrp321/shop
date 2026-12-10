@@ -13,13 +13,16 @@ decyzjami właściciela D1–D13, które ta decyzja zapisuje. Obowiązuje ASH 2.
 1. **ASH to konfiguracja Claude Code, nie framework**: główny `CLAUDE.md` (zasady uniwersalne i zasady Shop),
    `CLAUDE.md` obszarów, skille z wiedzą spoza kodu, jeden agent `verifier`. Bez orkiestratora, ról, własnego
    schedulera ani hooków.
-2. **Epik** (D2–D4): najpierw cała implementacja, potem testy i jedna sesja poprawek, domyślnie jeden PR do
-   `develop`. TDD nie jest obowiązkiem; testy proporcjonalne do ryzyka, nie na każdym poziomie.
+2. **Epik** (D2–D4): najpierw cała implementacja (w jej trakcie celowane testy i sprawdzanie wyglądu
+   w przeglądarce), potem pełne testy, `make check` i jedna sesja poprawek, po której powtarza się tylko niezbędne
+   sprawdzenia; domyślnie jeden PR do `develop`. TDD nie jest obowiązkiem; testy proporcjonalne do ryzyka, nie na każdym poziomie.
 3. **Przegląd** (D9): jeden `/code-review` całego epiku na `medium` (`high` przy rzeczywiście ryzykownej zmianie),
    wykonany przez niezależnego subagenta w świeżym kontekście zamiast sesji autora; po poprawkach najwyżej przegląd
    diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
 4. **Migracje** (D1): tylko schematu, potem regeneracja danych demo; bez backfilli i zgodności wstecznej.
-5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`; pełne CI tylko dla gotowego epiku i wydania na `main`.
+   Migrację, której nie ma jeszcze w `develop`, poprawia się na gałęzi epiku, bez migracji naprawczej.
+5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`, także epiku; pełne CI obowiązkowe dopiero przed wydaniem na
+   `main`, wcześniej tylko przy rzeczywistej potrzebie albo na polecenie właściciela.
 6. **Modele** (D8): model i effort proporcjonalne do trudności; najdroższe tylko z uzasadnieniem.
 7. **Komunikacja** (D12): jedna decyzja na wiadomość, z rekomendacją; po zatwierdzeniu zakresu praca samodzielna;
    polecenia właściciela mają pierwszeństwo przed procedurami ASH, w granicach bezpieczeństwa i uprawnień.

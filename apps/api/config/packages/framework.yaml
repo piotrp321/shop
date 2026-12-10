@@ -11,6 +11,16 @@ framework:
     exceptions:
         App\Shared\Domain\Exception\TryAgainLater:
             log_level: info
+        # The first matching entry wins. Any other 503 of the project (a dependency down) stays critical; every other
+        # exception of the project is a 4xx answer to the client (ExceptionStatus: 404, 409, 422, 429), an expected
+        # outcome of a request, logged at `info` so a burst of refused requests does not set off `fingers_crossed`.
+        App\Shared\Domain\Exception\Unavailable:
+            log_level: critical
+        # A 422 that only a wrong configuration gives (a class of Catalog without a rate in Pricing).
+        App\Pricing\Domain\Tax\TaxClassWithoutRate:
+            log_level: critical
+        App\Shared\Domain\Exception\ProblemException:
+            log_level: info
         # A query or a body validated in a controller is a 400 (ExceptionStatus), not the 422 that the attribute of
         # the class asks for; a request payload mapped with `validationFailedStatusCode: 422` arrives already wrapped.
         Symfony\Component\Validator\Exception\ValidationFailedException:

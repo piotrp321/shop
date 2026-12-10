@@ -82,13 +82,12 @@ final readonly class ListBackofficeOrdersHandler
     public static function item(ListedOrder $order, \DateTimeImmutable $now): BackofficeOrderListItem
     {
         $refund = null;
-        if (null !== $order->refundAmount && null !== $order->refundDueAt) {
+        if (null !== $order->pendingRefundAmount && null !== $order->pendingRefundDueAt) {
             // The rule of Refund::isOverdue(): pending past the due date.
             $refund = new BackofficeOrderListRefund(
-                $order->refundAmount,
-                $order->refundDueAt,
-                $order->refundCompletedAt,
-                null === $order->refundCompletedAt && $now > $order->refundDueAt,
+                $order->pendingRefundAmount,
+                $order->pendingRefundDueAt,
+                $now > $order->pendingRefundDueAt,
             );
         }
 

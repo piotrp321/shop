@@ -35,15 +35,15 @@ final class OrderExportSourceTest extends KernelTestCase
         BackofficeOrderFixture::noOrders($this->connection);
     }
 
-    public function testTheHeaderAndARowOfAnOrderWithAndWithoutARefund(): void
+    public function testTheHeaderAndARowOfAnOrderWithAndWithoutAPendingRefund(): void
     {
-        self::assertSame(['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'zwrot_wykonany', 'id_zamowienia'], $this->source->header());
-        $returned = BackofficeOrderFixture::order($this->connection, 'returned', '2026-11-05 10:00:00+00:00', 'R-100001', email: 'anna@example.com', quantities: [2, 3], refundDueAt: '2026-11-19 11:00:00+00:00', refundCompletedAt: '2026-11-10 08:30:00+00:00', fullName: 'Anna Nowak');
+        self::assertSame(['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'id_zamowienia'], $this->source->header());
+        $returned = BackofficeOrderFixture::order($this->connection, 'returned', '2026-11-05 10:00:00+00:00', 'R-100001', email: 'anna@example.com', quantities: [2, 3], refundDueAt: '2026-11-19 11:00:00+00:00', fullName: 'Anna Nowak');
         $paid = BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-04 10:00:00+00:00', 'R-100002');
 
         self::assertSame([
-            ['R-100001', '2026-11-05 11:00:00', 'Zwrócone', 'anna@example.com', 'Anna Nowak', '50,00', 'PLN', 5, '50,00', '2026-11-19 12:00:00', '2026-11-10 09:30:00', $returned],
-            ['R-100002', '2026-11-04 11:00:00', 'Opłacone', 'jan@example.com', 'Jan Kowalski', '10,00', 'PLN', 1, null, null, null, $paid],
+            ['R-100001', '2026-11-05 11:00:00', 'Zwrócone', 'anna@example.com', 'Anna Nowak', '50,00', 'PLN', 5, '50,00', '2026-11-19 12:00:00', $returned],
+            ['R-100002', '2026-11-04 11:00:00', 'Opłacone', 'jan@example.com', 'Jan Kowalski', '10,00', 'PLN', 1, null, null, $paid],
         ], $this->rows(new OrderExportQuery()));
     }
 
@@ -71,14 +71,14 @@ final class OrderExportSourceTest extends KernelTestCase
         $startedAt = new \DateTimeImmutable(self::STARTED_AT);
 
         $page = $this->source->page($filters, null, $startedAt, 2);
-        self::assertSame([$a, $b], array_column($page->rows, 11));
+        self::assertSame([$a, $b], array_column($page->rows, 10));
         self::assertFalse($page->ended);
         BackofficeOrderFixture::order($this->connection, 'new', '2026-12-01 12:30:00+00:00', 'R-100100');
         $this->connection->update('ordering_order', ['status' => 'shipped', 'shipped_at' => '2026-11-04 10:00:00+00:00'], ['id' => $a]);
         $this->connection->update('ordering_order', ['status' => 'shipped', 'shipped_at' => '2026-11-04 10:00:00+00:00'], ['id' => $c]);
         $rest = $this->source->page($filters, $page->cursor, $startedAt, 2);
 
-        self::assertSame([[$c, 'Wysłane'], [$atTheStart, 'Czeka na płatność']], array_map(static fn (array $row): array => [$row[11], $row[2]], $rest->rows));
+        self::assertSame([[$c, 'Wysłane'], [$atTheStart, 'Czeka na płatność']], array_map(static fn (array $row): array => [$row[10], $row[2]], $rest->rows));
         self::assertTrue($rest->ended);
         self::assertSame($rest->cursor, $this->source->page($filters, $rest->cursor, $startedAt, 2)->cursor, 'the end stays the end');
     }
@@ -114,7 +114,7 @@ final class OrderExportSourceTest extends KernelTestCase
      */
     private function ids(OrderExportQuery $filters, int $limit = 10): array
     {
-        return array_column($this->rows($filters, $limit), 11);
+        return array_column($this->rows($filters, $limit), 10);
     }
 
     /**

@@ -33,6 +33,7 @@ final class CustomerOrderJson
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
                 'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
+                'requestableQuantity' => $order->requestableQuantities[$line->variantId] ?? 0,
             ], $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
             'delivery' => OrderLineJson::delivery($order->delivery),
@@ -51,6 +52,12 @@ final class CustomerOrderJson
             'deliveredAt' => self::utc($order->deliveredAt),
             'cancelledAt' => self::utc($order->cancelledAt),
             'returnedAt' => self::utc($order->returnedAt),
+            'returnRequests' => array_map(ReturnRequestJson::of(...), $order->returnRequests),
+            'returnRequestWindow' => null === $order->returnRequestWindow ? null : [
+                'withdrawalUntil' => $order->returnRequestWindow->withdrawalUntil,
+                'complaintUntil' => $order->returnRequestWindow->complaintUntil,
+                'kinds' => $order->returnRequestWindow->kinds,
+            ],
         ];
     }
 

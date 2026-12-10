@@ -57,8 +57,8 @@ for (const who of ["guest", "jan"] as const) {
       for (const width of ORDER_WIDTHS) {
         await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
         const labels = await expectTabOrderIsVisualOrder(page, page.getByRole("banner"));
-        // The search is the last of the row on a wide screen (at 1024 px its button) and the last of the header on a phone.
-        expect(labels.at(-1) ?? "", `${width} px`).toMatch(/^button:(Szukaj|Wyszukiwarka)$/);
+        // A wide screen ends with the navigation row (its last link „O demo”), a phone with the menu button of the main row.
+        expect(labels.at(-1) ?? "", `${width} px`).toBe(width < 1024 ? "button:Menu" : "a:O demo");
       }
     });
   });

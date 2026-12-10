@@ -10,7 +10,7 @@ import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Card } from "@/components/ui/card";
 import { ariaSortOf } from "@/composables/listSort";
-import { type CustomerListItem, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, useCustomerList } from "@/customers/useCustomerList";
+import { type CustomerListItem, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, SEARCH_HINT, useCustomerList } from "@/customers/useCustomerList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import { canExport } from "@/csv/csvExport";
@@ -57,6 +57,7 @@ async function clearFilters() {
         search-placeholder="E-mail lub nazwisko"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="list.searchHint.value"
+        :search-rule="SEARCH_HINT"
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"

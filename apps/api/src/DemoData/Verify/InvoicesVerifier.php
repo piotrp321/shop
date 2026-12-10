@@ -41,7 +41,7 @@ final readonly class InvoicesVerifier
             ...$this->listed('A returned order of the generator has no correction of its return (orders)',
                 'SELECT o.number, count(*) OVER () FROM ordering_order o
                  WHERE '.Sql::GENERATED_ORDER." AND o.returned_at <= CAST(:anchor AS timestamptz)
-                   AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.correction_kind = 'return' AND c.total_gross = -o.refund_amount)
+                   AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.correction_kind = 'return' AND c.total_gross = -(SELECT sum(r.refund_amount) FROM ordering_order_return r WHERE r.order_id = o.id))
                  ORDER BY o.number", $parameters),
             ...$this->listed('A series of documents has a gap, a repeated number or a number not of its series and sequence (series)',
                 'SELECT series, count(*) OVER () FROM invoicing_invoice GROUP BY series

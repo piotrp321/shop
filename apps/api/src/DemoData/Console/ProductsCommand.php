@@ -44,9 +44,11 @@ final readonly class ProductsCommand
         int $workers = 1,
         #[Option(description: 'Only print the number of parts of the profile')]
         bool $listParts = false,
+        #[Option(description: 'Take the photos from fixtures/images, not from the photo pool (tests and CI)')]
+        bool $localPhotos = false,
     ): int {
         try {
-            $context = $this->contexts->create($demoProfile, $seed, $products, $anchor);
+            $context = $this->contexts->create($demoProfile, $seed, $products, $anchor, null, $localPhotos);
         } catch (\InvalidArgumentException $e) {
             $io->error($e->getMessage());
 

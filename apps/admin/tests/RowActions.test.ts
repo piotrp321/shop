@@ -56,10 +56,10 @@ describe("RowActions", () => {
     expect(link.getAttribute("aria-label")).toBe("Podgląd w sklepie: Buty trailowe Norvane Grań 300 (otwiera się w nowej karcie)");
   });
 
-  it("is a square button of 34 px", async () => {
+  it("is a square button of 30 px", async () => {
     await mountActions([edit]);
 
-    expect(document.body.querySelector("a")!.className).toContain("size-8.5");
+    expect(document.body.querySelector("a")!.className).toContain("size-7.5");
   });
 
   it("shows the name of the action as a tooltip on focus", async () => {

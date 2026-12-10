@@ -106,6 +106,7 @@ function onAction(key: string, row: PriceRow, trigger: HTMLElement): void {
             data-testid="category-filter"
             class="w-full sm:w-64"
             label="Kategoria"
+            inline-label
             placeholder="Wszystkie kategorie"
             :nodes="categories.nodes.value"
             :model-value="query.category"

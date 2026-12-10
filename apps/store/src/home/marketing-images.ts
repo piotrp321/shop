@@ -47,8 +47,7 @@ export const MARKETING_IMAGES: readonly MarketingImage[] = [
     source: "hikers-trail-toward-peaks-chile.jpg",
     alt: "Turyści z plecakami idący szlakiem w stronę szczytów",
     crops: {
-      wide: { aspect: [16, 9], position: [68, 42], quality: 66, widths: [1280, 1600], budgetKb: { 1280: 170, 1600: 250 } },
-      phone: { aspect: [4, 5], position: [72, 40], quality: 55, widths: [480, 640, 828], budgetKb: { 480: 55, 640: 85, 828: 120 } },
+      portrait: { aspect: [4, 5], position: [72, 40], quality: 55, widths: [480, 640, 828], budgetKb: { 480: 55, 640: 85, 828: 120 } },
     },
   },
   { id: "dept-bieganie", source: "runner-road-fitz-roy.jpg", alt: "", crops: { tile: { ...TILE, position: [48, 50] } } },

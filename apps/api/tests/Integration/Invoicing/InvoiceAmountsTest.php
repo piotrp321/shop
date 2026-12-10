@@ -136,7 +136,7 @@ final class InvoiceAmountsTest extends KernelTestCase
         ksort($rates);
         ksort($expected);
         self::assertSame($expected, $rates);
-        self::assertSame(-OrderingFixture::count($connection, 'SELECT refund_amount FROM ordering_order WHERE id = ?', [$orderId]), $correction['total_gross']);
+        self::assertSame(-OrderingFixture::count($connection, 'SELECT CAST(COALESCE(SUM(refund_amount), 0) AS bigint) FROM ordering_order_return WHERE order_id = ?', [$orderId]), $correction['total_gross']);
         self::assertIsInt($correction['total_net']);
         self::assertIsInt($correction['total_vat']);
         self::assertSame($correction['total_gross'], $correction['total_net'] + $correction['total_vat']);

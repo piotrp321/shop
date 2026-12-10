@@ -14,6 +14,7 @@ use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * POST /api/v1/admin/orders/{orderId}/return-restock on PostgreSQL (shop_test, rolled back after each test): the goods
@@ -28,6 +29,7 @@ final class RestockReturnEndpointTest extends WebTestCase
 
     private const string UNKNOWN_ORDER = '0192f0c4-7c1a-7c4e-9a6e-0000000000ff';
     private const string OTHER_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-0000000000ee';
+    private const string UNKNOWN_RETURN = '0192f0c4-7c1a-7c4e-9a6e-0000000000cc';
     private const string UNKNOWN_WAREHOUSE = '0192f0c4-7c1a-7c4e-9a6e-0000000000dd';
     private const string CONFLICT_PREFIX = 'tag:piotrp321.github.io,2026:shop/problems/';
 
@@ -41,11 +43,15 @@ final class RestockReturnEndpointTest extends WebTestCase
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('BackofficeOrder', $order);
         self::assertSame(['returned', 5, false], [$order['status'], $order['version'], $order['canRestockReturn']]);
-        self::assertIsArray($order['restock']);
-        self::assertSame([TestTokenFactory::STAFF_ID, 'marek', 'Jedna para zniszczona'], [$order['restock']['staffId'], $order['restock']['staffUsername'], $order['restock']['note']]);
-        self::assertUtc($order['restock']['restockedAt']);
-        self::assertIsArray($order['timeline']);
-        self::assertSame(['type' => 'restock', ...$order['restock']], end($order['timeline']), 'the restock is on the timeline after the history');
+        self::assertIsArray($order['returns']);
+        $return = $order['returns'][0];
+        self::assertIsArray($return);
+        $restock = $return['restock'];
+        self::assertIsArray($restock);
+        self::assertSame([TestTokenFactory::STAFF_ID, 'marek', 'Jedna para zniszczona'], [$restock['staffId'], $restock['staffUsername'], $restock['note']]);
+        self::assertUtc($restock['restockedAt']);
+        self::assertIsArray($timeline = $order['timeline']);
+        self::assertSame([['type' => 'restock', 'returnId' => $return['returnId'], 'sequence' => 1, ...$restock]], array_values(array_filter($timeline, static fn (mixed $entry): bool => \is_array($entry) && 'restock' === $entry['type'])), 'the restock is on the timeline, with its return');
         self::assertIsArray($order['lines']);
         self::assertSame([1], array_column($order['lines'], 'restockedQuantity'));
         self::assertSame([4, 0], OrderingFixture::stock($this->connection, $variant));
@@ -57,7 +63,9 @@ final class RestockReturnEndpointTest extends WebTestCase
 
         $before = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['warehouse']));
         self::assertMatchesSchema('BackofficeOrder', $before);
-        self::assertSame([true, null], [$before['canRestockReturn'], $before['restock']]);
+        self::assertIsArray($before['returns']);
+        self::assertIsArray($before['returns'][0]);
+        self::assertSame([true, null], [$before['canRestockReturn'], $before['returns'][0]['restock']]);
         self::assertIsArray($before['lines']);
         self::assertSame([null], array_column($before['lines'], 'restockedQuantity'));
         self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['support']))['canRestockReturn']);
@@ -67,8 +75,10 @@ final class RestockReturnEndpointTest extends WebTestCase
 
         $after = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
         self::assertFalse($after['canRestockReturn']);
-        self::assertIsArray($after['restock']);
-        self::assertNull($after['restock']['note']);
+        self::assertIsArray($after['returns']);
+        self::assertIsArray($after['returns'][0]);
+        self::assertIsArray($after['returns'][0]['restock']);
+        self::assertNull($after['returns'][0]['restock']['note']);
         self::assertIsArray($after['lines']);
         self::assertSame([0], array_column($after['lines'], 'restockedQuantity'));
         self::assertSame([3, 0], OrderingFixture::stock($this->connection, $variant));
@@ -97,7 +107,7 @@ final class RestockReturnEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertSame([5, 0], OrderingFixture::stock($this->connection, $variant));
         self::assertSame(2, $this->connection->fetchOne('SELECT physical FROM inventory_warehouse_stock WHERE variant_id = ? AND warehouse_id = ?', [$variant, $second]));
-        self::assertSame([[$second, 'return:'.$orderId.':'.$variant]], $this->connection->fetchAllNumeric("SELECT warehouse_id, reference FROM inventory_stock_movement WHERE variant_id = ? AND type = 'receipt' AND source <> 'seed'", [$variant]));
+        self::assertSame([[$second, 'return:'.$this->returnIdOf($orderId).':'.$variant]], $this->connection->fetchAllNumeric("SELECT warehouse_id, reference FROM inventory_stock_movement WHERE variant_id = ? AND type = 'receipt' AND source <> 'seed'", [$variant]));
     }
 
     /**
@@ -237,7 +247,7 @@ final class RestockReturnEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['version', 'warehouseId', 'note', 'lines']);
+        return self::omittedKeys(['returnId', 'version', 'warehouseId', 'note', 'lines']);
     }
 
     /**
@@ -248,7 +258,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', self::bodyWithout(['version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []], $omitted), self::staff(['warehouse']));
+        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', self::bodyWithout(['returnId' => $this->returnIdOf($orderId), 'version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []], $omitted), self::staff(['warehouse']));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -273,7 +283,7 @@ final class RestockReturnEndpointTest extends WebTestCase
 
     private function assertNothingRestocked(string $orderId, string $variant): void
     {
-        self::assertSame([4, null], $this->connection->fetchNumeric('SELECT version, restocked_at FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame([4, null], $this->connection->fetchNumeric('SELECT version, (SELECT MAX(restocked_at) FROM ordering_order_return WHERE order_id = ordering_order.id) FROM ordering_order WHERE id = ?', [$orderId]));
         self::assertSame([3, 0], OrderingFixture::stock($this->connection, $variant));
     }
 
@@ -294,15 +304,28 @@ final class RestockReturnEndpointTest extends WebTestCase
     }
 
     /**
+     * The first return of the order, a UUID of no return for an order without one.
+     */
+    private function returnIdOf(string $orderId): string
+    {
+        $id = Uuid::isValid($orderId) ? $this->connection->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ? ORDER BY sequence LIMIT 1', [strtolower($orderId)]) : false;
+
+        return \is_string($id) ? $id : self::UNKNOWN_RETURN;
+    }
+
+    /**
      * @param array<mixed>|string $body
      *
      * @return array<mixed>
      */
     private function restock(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json'): array
     {
-        // The main warehouse, unless the body names one.
+        // The main warehouse and the first return of the order, unless the body names them.
         if (\is_array($body) && !\array_key_exists('warehouseId', $body)) {
             $body = ['warehouseId' => Warehouse::MAIN_ID] + $body;
+        }
+        if (\is_array($body) && !\array_key_exists('returnId', $body)) {
+            $body = ['returnId' => $this->returnIdOf($orderId)] + $body;
         }
 
         return $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', $body, $token, $contentType);
