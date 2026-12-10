@@ -297,6 +297,12 @@ class SessionTest(unittest.TestCase):
         old = self.transcript('-x-shop', [self.message('a', 'm', 1)], session='1123abcd-0123-4abc-8def-0123456789ab')
         os.utime(old, (1, 1))
         self.assertEqual(telemetry.backfill(), 0)
+        with open(target, 'w') as handle:   # a file of the earlier format, newer than its transcript
+            json.dump({'session_id': self.ID, 'epic': 'manual', 'transcript': {'first': None, 'last': None}}, handle)
+        os.utime(target, (time.time() + 10, time.time() + 10))
+        self.assertEqual(telemetry.backfill(), 1)
+        with open(target) as handle:
+            self.assertEqual(json.load(handle)['transcript']['active_seconds'], 0)
 
     def test_backfill_takes_the_branch_of_the_transcript_before_the_name_of_a_foreign_worktree(self):
         self.transcript('-x-shop--claude-worktrees-other-task-aaaaaa', [self.message('a', 'm', 1, branch='epic/real-epic')])

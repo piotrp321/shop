@@ -283,9 +283,9 @@ def write_session(session_id, epic, summary):
 
 
 def backfill(days=BACKFILL_DAYS):
-    """Write the file of every session of the last `days` days that has none or whose transcript changed since (epic
-    from the working branch of the transcript, else from the worktree name, None when neither gives one; an epic
-    already written is kept); number of files written. Time = last message, not the modification time of the file (an
+    """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
+    file has no active time yet (epic from the working branch of the transcript, else from the worktree name, None when
+    neither gives one; an epic already written is kept); number of files written. Time = last message, not the modification time of the file (an
     update of the app may touch old transcripts)."""
     count, since = 0, time.time() - days * 86400
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
@@ -293,17 +293,18 @@ def backfill(days=BACKFILL_DAYS):
         if not SESSION_ID.match(session_id) or os.path.getmtime(path) < since:
             continue
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
-        if os.path.exists(target) and os.path.getmtime(target) >= os.path.getmtime(path):
-            continue
-        project, summary = os.path.basename(os.path.dirname(path)), summarize(path)
-        epic = branch_epic(summary['branch']) or (
-            worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
         previous = None
         try:
             with open(target, encoding='utf-8') as handle:
-                previous = json.load(handle).get('epic')
-        except (OSError, ValueError, AttributeError):
+                written = json.load(handle)
+            previous = written.get('epic')
+            if 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+                continue
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
+        project, summary = os.path.basename(os.path.dirname(path)), summarize(path)
+        epic = branch_epic(summary['branch']) or (
+            worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
         write_session(session_id, previous or (epic if epic and EPIC_NAME.match(epic) else None), summary)
         count += 1
     return count
