@@ -137,13 +137,11 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
   adresów i nie dodaje rozmiarów; nowy rozmiar dopisuje się do listy w API. `<Image>` z `next/image` bez loadera
   wariantów nie zadziała (globalny loader celowo rzuca błąd).
 - Wyjątek: zdjęcia marketingowe strony głównej (hero, kafelki działów) to statyczne WebP w `src/home/images/`
-  (`images.generated.ts`, nie edytuj ręcznie), renderowane `<picture>`/`<img srcset>` z `srcset`, `sizes`, `width`,
-  `height`; hero `fetchpriority="high"`, kafelki `loading="lazy"` i `alt=""`.
+  (`images.generated.ts`, nie edytuj ręcznie), renderowane `<img>` z `srcset`, `sizes`, `width`
+  i `height`; hero `fetchpriority="high"`, zdjęcia działów `loading="lazy"` i `alt=""`.
 - Lista `src/home/marketing-images.ts` jest jedynym miejscem rozmiarów tych zdjęć (kadr, szerokości, budżet KB).
   Dodanie zdjęcia: wpis w liście, w kontenerze `store` `node scripts/marketing-images.mjs`, commit listy, plików
   i `images.generated.ts`. Błąd skryptu przed zapisem niczego nie zapisuje; kody wyjścia w nagłówku skryptu.
-- Playwright z `isMobile` pobiera przy `<picture>` także plik szerokiego ekranu; test E2E na 375 px używa wąskiego
-  okna bez `isMobile`.
 
 ## Testy
 

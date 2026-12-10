@@ -50,7 +50,11 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
       ) : (
         axes.map((axis, index) => (
           <fieldset key={axis} className="flex flex-col gap-2">
-            <legend className="mb-2 text-ui font-semibold">{axis}</legend>
+            <legend className="mb-3 text-ui font-semibold">
+              {axis}
+              {/* The chosen value, as the template; the pressed button already says it to a screen reader. */}
+              {selection[index] != null && <span aria-hidden="true" className="font-normal text-soft-foreground">: {selection[index]}</span>}
+            </legend>
             <div className="flex flex-wrap gap-2.5">
               {axisValues(variants, index).map((value) => {
                 const state = valueState(variants, selection, index, value);
@@ -64,9 +68,9 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
                     disabled={state !== "enabled"}
                     onClick={() => setSelection(selectValue(variants, selection, index, value))}
                     className={cn(
-                      "min-w-11 border-input bg-card px-4 font-normal",
-                      isChosen && "border-inverse bg-inverse text-inverse-foreground hover:bg-inverse disabled:border-inverse disabled:bg-inverse disabled:text-inverse-foreground",
-                      state === "unavailable" && "border-dashed",
+                      "min-w-11 rounded-full border-input bg-card px-5 font-medium",
+                      isChosen && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground disabled:border-foreground disabled:bg-foreground disabled:text-background",
+                      state === "unavailable" && "border-dashed line-through",
                     )}
                   >
                     {value}

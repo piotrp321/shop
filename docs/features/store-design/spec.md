@@ -104,9 +104,9 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 ## Strona główna `/` (stan domyślny)
 
 - **Tablica** (od `lg` siatka 280 | 1fr | 304, odstęp 20, wysokość 520): lista działów (karta `Surface`, wiersze
-  42 px z ikoną strzałki), slajd hero (karta 24 px, jasnoniebieskie tło z gradientem, zdjęcie hero w kadrze; etykieta,
-  h1 37 px, tekst 17 px, przycisk `lg` do działu i link „Wszystkie produkty →”), dwa kafle boczne (linki do działów
-  ze zdjęciem). Na telefonie slajd, potem kafle; lista działów jest w menu.
+  42 px z ikoną strzałki), slajd hero (karta 24 px, chłodne szare tło `hero` ze światłem radialnym, zdjęcie hero
+  w pionowej ramce; etykieta, h1 37 px, tekst 17 px, przycisk `lg` do działu i link „Wszystkie produkty →”), dwa
+  kafle boczne (linki do działów ze zdjęciem). Na telefonie slajd, potem kafle; lista działów jest w menu.
 - **Działy w kółkach:** rząd okrągłych zdjęć działów z nazwami (przewijany poziomo na telefonie).
 - **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
@@ -119,8 +119,8 @@ Biała (tło `card`, linia u góry), jak wzorzec:
   jedynym miejscem rozmiarów; skrypt `scripts/marketing-images.mjs` (kontener `store`, `sharp` z Next.js) generuje
   WebP w `src/home/images/` i `images.generated.ts` (commitowane, test zgodności z listą). Skrypt sprawdza wszystko
   przed zapisem; błąd to komunikat na stderr i kod różny od 0.
-- Hero: `<picture>`, kadr telefonu (do 767 px) i szeroki; `fetchpriority="high"`. Zdjęcia działów: `loading="lazy"`,
-  `alt=""` (nazwa jest tekstem linku). Na 375 px strona nie pobiera szerokiego kadru hero.
+- Hero: jeden kadr pionowy 4:5 w trzech szerokościach (`srcset`, `sizes`), `fetchpriority="high"`. Zdjęcia działów:
+  `loading="lazy"`, `alt=""` (nazwa jest tekstem linku).
 
 ## Listing
 

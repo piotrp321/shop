@@ -1,5 +1,6 @@
+import { PackageSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { SectionHead } from "@/components/SectionHead";
 import { ActiveFilters } from "./ActiveFilters";
 import { type BreadcrumbItem, Breadcrumbs } from "./Breadcrumbs";
 import { EmptyResults } from "./EmptyResults";
@@ -40,26 +41,38 @@ export function CatalogListing({
   intro?: ReactNode;
 }) {
   const { products, offers } = listing;
-  const Title = intro === undefined ? "h1" : "h2";
+  // The head: the h1 of the page with the crumbs and the number as the lead; on the home page the section head of the
+  // template with an h2 (the hero has the h1), which „Wszystkie produkty” of the hero links to.
+  const head =
+    intro === undefined ? (
+      <div className="mb-8 flex flex-col gap-3 lg:mb-10">
+        {crumbs && <Breadcrumbs items={crumbs} />}
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
+          <h1 className="text-page font-bold tracking-tight wrap-anywhere">{title}</h1>
+          <p className="text-lg text-soft-foreground">{formatProductCount(products.total)}</p>
+        </div>
+      </div>
+    ) : (
+      <SectionHead id="wszystkie-produkty" icon={PackageSearchIcon} label="Katalog" title={title} aside={<p className="text-lg text-soft-foreground">{formatProductCount(products.total)}</p>} />
+    );
   // `data-catalog-state` tells the measurements a listing page from another answer (docs/features/overload-protection/spec.md, R3).
   const body = (
     <div data-catalog-state="ok">
-      <div className={cn("flex flex-col gap-1.5", intro === undefined ? "mb-5 lg:mb-9" : "mb-6")}>
-        {crumbs && <Breadcrumbs items={crumbs} />}
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <Title className={cn("font-semibold tracking-tight", intro === undefined ? "text-4xl lg:text-6xl" : "text-2xl lg:text-4xl")}>{title}</Title>
-          <p className="text-lg text-muted-foreground">{formatProductCount(products.total)}</p>
-        </div>
-      </div>
+      {head}
       <ListingProvider basePath={basePath} state={state}>
-        <div className="lg:grid lg:grid-cols-[16.25rem_minmax(0,1fr)] lg:items-start lg:gap-14">
+        <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-14">
           <aside>
             <ListingFilters mode={mode} facets={products.facets} />
           </aside>
           <div className="min-w-0">
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card">
+              {/* One status there from the first render: a change of a filter or the sort replaces its text, which a
+                  screen reader announces (#201). */}
+              <p role="status" className="text-ui text-soft-foreground">
+                {resultsText(products.page, products.perPage, products.items.length, products.total)}
+              </p>
               <ActiveFilters basePath={basePath} state={state} categoryName={categoryName} />
-              <div className="lg:ml-auto">
+              <div className="ml-auto">
                 <SortSelect />
               </div>
             </div>
@@ -74,13 +87,17 @@ export function CatalogListing({
       </ListingProvider>
     </div>
   );
-  // The default home page has the hero and the tiles above; the listing is then a section with more air around it.
-  const wrapper = cn("mx-auto max-w-content px-gutter", intro === undefined ? "pt-4 pb-14 lg:pt-6 lg:pb-24" : "pt-12 pb-18 lg:pt-18 lg:pb-28");
-  if (intro === undefined) return <main className={wrapper}>{body}</main>;
   return (
-    <main>
+    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
       {intro}
-      <div className={wrapper}>{body}</div>
+      {intro === undefined ? body : <div className="mt-16 lg:mt-24">{body}</div>}
     </main>
   );
+}
+
+/** „Wyniki 1–24 z 120”: the products of this page among all of them; „Brak wyników” without any. */
+export function resultsText(page: number, perPage: number, shown: number, total: number): string {
+  if (shown === 0) return "Brak wyników";
+  const first = (page - 1) * perPage + 1;
+  return `Wyniki ${first}–${first + shown - 1} z ${total}`;
 }

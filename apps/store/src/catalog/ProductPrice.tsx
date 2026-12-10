@@ -11,8 +11,8 @@ type Level = components["schemas"]["ProductOfferResponse"]["level"];
  */
 export function ProductPrice({ price, lowestPriorGross, currency, level }: { price: string; lowestPriorGross: number | null | undefined; currency: string; level: Level }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <p data-testid="price" className="text-2xl font-semibold tracking-tight lg:text-4xl">
+    <div className="flex flex-col gap-2 border-b border-border pb-6">
+      <p data-testid="price" className="text-3xl font-bold tracking-tight">
         {price}
       </p>
       <PromotionNotice lowestPriorGross={lowestPriorGross} currency={currency} />

@@ -25,11 +25,11 @@ export function ProductDescription({ description }: { description: string }) {
     return null;
   }
   return (
-    <section data-testid="product-description" aria-labelledby="product-description-heading" className="mt-4 flex min-w-0 flex-col gap-3 lg:mt-0">
-      <h2 id="product-description-heading" className="text-2xl font-semibold tracking-tight">
+    <section data-testid="product-description" aria-labelledby="product-description-heading" className="flex min-w-0 flex-col gap-4 rounded-xl bg-card p-6 shadow-card lg:p-9">
+      <h2 id="product-description-heading" className="text-2xl font-bold tracking-tight">
         Opis
       </h2>
-      <div className="flex max-w-[70ch] flex-col gap-4 text-base [overflow-wrap:anywhere]">
+      <div className="flex max-w-prose flex-col gap-4 text-base text-soft-foreground wrap-anywhere">
         {paragraphs.map((lines, index) => (
           <p key={index}>
             {lines.map((line, lineIndex) => (
@@ -54,14 +54,14 @@ export function ProductParameters({ parameters }: { parameters: ProductParameter
     return null;
   }
   return (
-    <section aria-labelledby="product-parameters-heading" className="mt-4 flex min-w-0 flex-col gap-3 lg:mt-0">
-      <h2 id="product-parameters-heading" className="text-2xl font-semibold tracking-tight">
+    <section aria-labelledby="product-parameters-heading" className="flex min-w-0 flex-col gap-4 rounded-xl bg-card p-6 shadow-card lg:p-9">
+      <h2 id="product-parameters-heading" className="text-2xl font-bold tracking-tight">
         Parametry
       </h2>
-      <dl data-testid="product-parameters" className="max-w-[70ch] text-base">
+      <dl data-testid="product-parameters" className="text-ui">
         {parameters.map((parameter, index) => (
-          <div key={index} className="grid grid-cols-1 gap-x-6 gap-y-0.5 border-b border-border py-2 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <dt className="text-muted-foreground">{parameter.name}</dt>
+          <div key={index} className="grid grid-cols-1 gap-x-6 gap-y-0.5 border-b border-border-soft py-3 wrap-anywhere last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <dt className="text-soft-foreground">{parameter.name}</dt>
             <dd>{parameter.value}</dd>
           </div>
         ))}

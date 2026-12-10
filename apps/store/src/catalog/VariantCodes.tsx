@@ -11,7 +11,7 @@ export function VariantCodes({ variant }: { variant: Pick<DetailsVariant, "sku" 
     return null;
   }
   return (
-    <div data-testid="variant-codes" className="flex flex-col gap-0.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+    <div data-testid="variant-codes" className="flex flex-col gap-0.5 text-sm text-soft-foreground wrap-anywhere">
       {variant.sku !== "" && <p>Kod produktu: {variant.sku}</p>}
       {variant.ean !== "" && <p>EAN: {variant.ean}</p>}
     </div>

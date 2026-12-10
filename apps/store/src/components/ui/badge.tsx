@@ -14,6 +14,8 @@ const badgeVariants = cva(
         warning: "border-warning text-warning",
         destructive: "border-destructive text-destructive",
         outline: "border-input text-foreground",
+        // „Promocja”: the amber pill of the template.
+        sale: "h-5.5 rounded-full bg-sale px-2.5 text-2xs font-bold text-sale-foreground",
       },
     },
     defaultVariants: {

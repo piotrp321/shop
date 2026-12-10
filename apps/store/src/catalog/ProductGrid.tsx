@@ -25,9 +25,11 @@ export function ProductGrid({
   home?: boolean;
 }) {
   return (
-    <ul data-testid="product-grid" className="mb-10 grid grid-cols-2 gap-x-3.5 gap-y-8 sm:grid-cols-3 lg:mb-14 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-12">
+    // The cards keep their own height (`items-start`): an open variant choice makes its card taller, never the
+    // neighbours of its row (#850).
+    <ul data-testid="product-grid" className="mb-10 grid grid-cols-2 items-start gap-4 sm:grid-cols-3 lg:mb-14 lg:grid-cols-4 lg:gap-6">
       {products.map((product, index) => (
-        <li key={product.id}>
+        <li key={product.id} className="min-w-0">
           <ProductTile
             product={product}
             offer={offers[product.id]}

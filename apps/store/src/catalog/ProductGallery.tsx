@@ -14,11 +14,11 @@ type ProductImage = components["schemas"]["ProductImage"];
 type ZoomImage = components["schemas"]["ZoomImage"];
 type Photo = { image: ProductImage; zoom: ZoomImage | undefined };
 
-// The stage is the whole width of the page below `lg`; from `lg` the page is two columns (7:5, a gap of 72 px) in a content
-// of at most 90rem with a margin of 3rem. With several photos the thumbnails (84 px and a gap of 16 px) take a column on
-// the left of the stage; with one photo there are none.
-const STAGE_SIZES_SEVERAL = "(min-width: 1440px) 642px, (min-width: 1024px) calc((100vw - 10.5rem) * 7 / 12 - 6.25rem), calc(100vw - 2rem)";
-const STAGE_SIZES_ONE = "(min-width: 1440px) 742px, (min-width: 1024px) calc((100vw - 10.5rem) * 7 / 12), calc(100vw - 2rem)";
+// The stage is the whole width of the page container below `lg` (a gutter of 1.25 rem on each side); from `lg` the page
+// is two columns (7:5) in the container, so the stage takes about 7/12 of the window, less the thumbnails (84 px and a
+// gap of 16 px) with several photos.
+const STAGE_SIZES_SEVERAL = "(min-width: 1024px) calc(55vw - 6.25rem), calc(100vw - 2.5rem)";
+const STAGE_SIZES_ONE = "(min-width: 1024px) 55vw, calc(100vw - 2.5rem)";
 
 // Every photo of the enlargement is as wide as the window, so the browser picks the file for the screen: a phone never
 // asks for the 2560 px one.
@@ -31,7 +31,8 @@ function useHydrated(): boolean {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
-const arrowButton = "absolute top-1/2 -translate-y-1/2 rounded-full border-input bg-card text-foreground hover:bg-muted";
+// On a touch screen there are no arrows: a swipe that starts where an arrow would be moves the strip (#372).
+const arrowButton = "absolute top-1/2 -translate-y-1/2 rounded-full border-transparent bg-card text-foreground shadow-pop hover:bg-soft pointer-coarse:hidden";
 
 function Arrow({ direction, onClick, className }: { direction: "previous" | "next"; onClick: () => void; className?: string }) {
   const Icon = direction === "previous" ? ChevronLeftIcon : ChevronRightIcon;
@@ -64,7 +65,7 @@ function Thumbnails({ photos, current, goTo, layout }: { photos: Photo[]; curren
               aria-label={`Pokaż zdjęcie ${position + 1} z ${photos.length}`}
               aria-current={position === current ? "true" : undefined}
               className={cn(
-                "block overflow-hidden rounded-md border border-input focus-visible:outline-3 focus-visible:outline-offset-3 aria-[current=true]:outline-2 aria-[current=true]:outline-offset-2 aria-[current=true]:outline-foreground",
+                "block overflow-hidden rounded-lg bg-product aria-[current=true]:outline-2 aria-[current=true]:outline-offset-2 aria-[current=true]:outline-foreground",
                 beside ? "size-21" : "size-18",
               )}
               onClick={(event) => {
@@ -72,7 +73,7 @@ function Thumbnails({ photos, current, goTo, layout }: { photos: Photo[]; curren
                 goTo(position);
               }}
             >
-              <img src={thumb.url} alt="" width={thumb.width} height={thumb.height} loading="lazy" decoding="async" className="size-full object-cover" />
+              <img src={thumb.url} alt="" width={thumb.width} height={thumb.height} loading="lazy" decoding="async" className="size-full object-cover mix-blend-multiply" />
             </a>
           </li>
         );
@@ -117,11 +118,11 @@ export function ProductGallery({ name, images, zoomImages }: { name: string; ima
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
       {several && <Thumbnails photos={photos} current={hydrated ? index : null} goTo={goTo} layout="beside" />}
-      <div className="relative min-w-0 lg:flex-1">
+      <div className="relative min-w-0 overflow-hidden rounded-xl bg-product lg:flex-1">
         {/* The arrow keys of the photo buttons inside bubble up to the strip. */}
         <div ref={stripRef} role="group" aria-label="Zdjęcia produktu" className={stripClasses} onScroll={onScroll} onKeyDown={onKeyDown}>
           {photos.map(({ image }, position) => {
-            const photo = <ProductPhoto image={image} sizes={several ? STAGE_SIZES_SEVERAL : STAGE_SIZES_ONE} priority={position === 0} className="h-full rounded-md" />;
+            const photo = <ProductPhoto image={image} sizes={several ? STAGE_SIZES_SEVERAL : STAGE_SIZES_ONE} priority={position === 0} className="h-full mix-blend-multiply" />;
             return (
               <div key={position} id={`zdjecie-${position + 1}`} data-photo={position} className="aspect-square w-full shrink-0 snap-center">
                 {zoomable ? (
@@ -138,7 +139,7 @@ export function ProductGallery({ name, images, zoomImages }: { name: string; ima
                     {photo}
                     <span
                       aria-hidden="true"
-                      className="absolute right-2.5 bottom-2.5 inline-flex min-h-11 items-center gap-2 rounded-md border border-input bg-card px-3.5 text-sm font-semibold text-foreground"
+                      className="absolute top-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-card px-4 text-sm font-semibold text-foreground shadow-pop"
                     >
                       <SearchIcon className="size-4.5" />
                       Powiększ
@@ -152,14 +153,14 @@ export function ProductGallery({ name, images, zoomImages }: { name: string; ima
           })}
         </div>
         {several && (
-          <p aria-live="polite" className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-inverse px-3 py-2 text-xs leading-none font-semibold text-inverse-foreground">
+          <p aria-live="polite" className="pointer-events-none absolute bottom-4 left-4 rounded-full bg-inverse px-3 py-2 text-xs leading-none font-semibold text-inverse-foreground">
             {`${index + 1} / ${count}`}
           </p>
         )}
         {several && hydrated && (
           <>
-            <Arrow direction="previous" className="left-2.5" onClick={() => goTo(neighbour(current(), -1))} />
-            <Arrow direction="next" className="right-2.5" onClick={() => goTo(neighbour(current(), 1))} />
+            <Arrow direction="previous" className="left-4" onClick={() => goTo(neighbour(current(), -1))} />
+            <Arrow direction="next" className="right-4" onClick={() => goTo(neighbour(current(), 1))} />
           </>
         )}
       </div>

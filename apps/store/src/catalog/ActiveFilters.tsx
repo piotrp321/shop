@@ -33,7 +33,7 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
               href={chip.href}
               prefetch={false}
               aria-label={`Usuń filtr: ${chip.label}`}
-              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm hover:bg-muted"
+              className="inline-flex min-h-9 items-center gap-2 rounded-full bg-soft px-3.5 text-sm font-medium hover:bg-primary-tint hover:text-primary"
             >
               {chip.label}
               <X aria-hidden="true" className="size-3.5" />
@@ -41,7 +41,7 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
           </li>
         ))}
       </ul>
-      <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false} className="inline-block py-1.5 text-sm underline underline-offset-4">
+      <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false} className="inline-flex min-h-9 items-center text-sm font-semibold text-link hover:underline">
         Wyczyść filtry
       </Link>
     </div>

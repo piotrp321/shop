@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { MinusIcon, PlusIcon, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -14,12 +14,29 @@ import { FILTER_FORM_ID } from "./SortSelect";
 // Prices are in PLN: the facet has the amounts in grosze and no currency.
 const CURRENCY = "PLN";
 
-// The native checkbox keeps the filter working without JavaScript; its mark takes the graphite of the direction.
-const checkboxClass = "size-5.5 shrink-0 accent-foreground";
-const optionClass = "flex min-h-8.5 cursor-pointer items-center gap-3 text-ui";
-const headingClass = "mb-1.5 text-ui font-semibold";
-// The groups of the panel are told apart by hairlines, not by frames.
-const groupClass = "flex flex-col py-4 first:pt-0 last:pb-0";
+// The native checkbox keeps the filter working without JavaScript; its mark takes the primary of the template.
+const checkboxClass = "size-4.5 shrink-0 accent-primary";
+const optionClass = "flex min-h-9 cursor-pointer items-center gap-3 text-sm text-soft-foreground has-checked:font-medium has-checked:text-foreground";
+// The groups of the template: a disclosure open from the start, its head 11 px capitals with a minus (open) or a plus.
+const groupClass = "group/filter border-b border-border-soft py-4 first:pt-0 last:border-b-0 last:pb-0";
+const summaryClass =
+  "flex min-h-9 cursor-pointer list-none items-center justify-between gap-3 text-2xs font-bold tracking-wide uppercase [&::-webkit-details-marker]:hidden";
+
+/** The head of a group: the name and the sign of its state, which a screen reader gets from the `<details>` itself. */
+function GroupSummary({ children }: { children: string }) {
+  return (
+    <summary className={summaryClass}>
+      {children}
+      <MinusIcon aria-hidden className="hidden size-4 group-open/filter:block" />
+      <PlusIcon aria-hidden className="size-4 group-open/filter:hidden" />
+    </summary>
+  );
+}
+
+/** The number of products of an option, in a pill as the template. */
+function Count({ value }: { value: number }) {
+  return <span className="ml-auto inline-grid h-5.5 min-w-6 place-items-center rounded-full bg-soft px-1.5 text-2xs font-semibold text-soft-foreground">{value}</span>;
+}
 
 /** The filter panel built from the facets of the API: categories, the values of every axis, the price and availability. */
 export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: ProductFacets }) {
@@ -73,7 +90,7 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
       <Button
         type="button"
         id={`${FILTER_FORM_ID}-toggle`}
-        variant="outline"
+        variant="outline-primary"
         className="self-start lg:hidden"
         aria-expanded={open}
         aria-controls={FILTER_FORM_ID}
@@ -87,30 +104,38 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
         method="get"
         action={basePath}
         onSubmit={submit}
-        className={cn(open ? "flex" : "hidden lg:flex", "flex-col rounded-md border border-input bg-card p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0")}
+        className={cn(open ? "flex" : "hidden lg:flex", "flex-col rounded-xl bg-card p-6 shadow-card")}
       >
         {current.category !== undefined && <input type="hidden" name="kategoria" value={current.category} />}
 
-        <div className="flex flex-col divide-y divide-border">
+        <div className="flex flex-col">
           {facets.categories.length > 0 && (
-            <nav aria-label="Kategorie" className={groupClass}>
-              <h2 className={headingClass}>Kategorie</h2>
-              <ul className="flex flex-col">
-                {facets.categories.map((category) => (
-                  <li key={category.id}>
-                    <Link href={categoryFacetHref(mode, category.path, current)} prefetch={false} className="inline-block py-1.25 text-ui underline-offset-4 hover:underline">
-                      {`${category.name} (${category.count})`}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <details open className={groupClass}>
+              <GroupSummary>Kategorie</GroupSummary>
+              <nav aria-label="Kategorie">
+                <ul className="mt-1 flex flex-col">
+                  {facets.categories.map((category) => (
+                    <li key={category.id}>
+                      <Link
+                        href={categoryFacetHref(mode, category.path, current)}
+                        prefetch={false}
+                        className="flex min-h-9 items-center gap-3 text-sm text-soft-foreground wrap-anywhere hover:text-primary"
+                      >
+                        {category.name}
+                        <Count value={category.count} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </details>
           )}
 
           {facets.options.map((facet) => (
-            <fieldset key={facet.axis} className={groupClass}>
-              <legend className={cn(headingClass, "float-left w-full")}>{facet.axis}</legend>
-              <div className="clear-both flex flex-col">
+            <details key={facet.axis} open className={groupClass}>
+              <GroupSummary>{facet.axis}</GroupSummary>
+              <fieldset className="mt-1 flex min-w-0 flex-col">
+                <legend className="sr-only">{facet.axis}</legend>
                 {facet.values.map((value) => {
                   const option = `${facet.axis}:${value.value}`;
                   return (
@@ -123,22 +148,25 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
                         onChange={() => go(toggleOption(current, option))}
                         className={checkboxClass}
                       />
-                      {`${value.value} (${value.count})`}
+                      <span className="min-w-0 wrap-anywhere">{value.value}</span>
+                      <Count value={value.count} />
                     </label>
                   );
                 })}
-              </div>
-            </fieldset>
+              </fieldset>
+            </details>
           ))}
 
-          <fieldset ref={priceGroup} className={groupClass}>
-            <legend className={cn(headingClass, "float-left w-full")}>Cena (zł)</legend>
-            <div className="clear-both grid grid-cols-2 gap-2.5">
-              <label className="flex flex-col gap-1 text-sm">
+          <details open className={groupClass}>
+            <GroupSummary>Cena (zł)</GroupSummary>
+          <fieldset ref={priceGroup} className="mt-2 min-w-0">
+            <legend className="sr-only">Cena (zł)</legend>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 text-sm text-soft-foreground">
                 Cena od
                 <Input name="cena-od" type="text" inputMode="numeric" value={priceFrom} onChange={(event) => setPriceFrom(event.target.value)} onKeyDown={priceKey} onBlur={leavePriceField} />
               </label>
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="flex flex-col gap-1 text-sm text-soft-foreground">
                 Cena do
                 <Input name="cena-do" type="text" inputMode="numeric" value={priceTo} onChange={(event) => setPriceTo(event.target.value)} onKeyDown={priceKey} onBlur={leavePriceField} />
               </label>
@@ -147,6 +175,7 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
               <p className="mt-2 text-xs text-muted-foreground">{`Ceny od ${formatPrice(facets.price.min, CURRENCY)} do ${formatPrice(facets.price.max, CURRENCY)}`}</p>
             )}
           </fieldset>
+          </details>
 
           <div className={groupClass}>
             <label className={optionClass}>
@@ -158,7 +187,8 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
                 onChange={() => go({ ...current, available: current.available === "1" ? undefined : "1", page: undefined })}
                 className={checkboxClass}
               />
-              {`Tylko dostępne (${facets.availableCount})`}
+              Tylko dostępne
+              <Count value={facets.availableCount} />
             </label>
           </div>
         </div>

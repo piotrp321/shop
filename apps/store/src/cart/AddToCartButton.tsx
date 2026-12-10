@@ -11,11 +11,11 @@ import { CART_RATE_LIMITED, PRODUCT_GONE, SAVE_FAILED, SessionExpired } from "./
 type Feedback = { kind: "added"; variantId: string } | { kind: "error"; variantId: string; failure: CartFailure; returnTo: string };
 
 /**
- * Adds one unit of the variant to the cart (`size="lg"` is the full-width button of the product page); without a variant (none chosen yet) the button is disabled. The API decides
+ * Adds one unit of the variant to the cart (44 px on a product card, `size="lg"` the full-width button of the product page); without a variant (none chosen yet) the button is disabled. The API decides
  * whether it can be added (limits, price, availability); its answer is shown here and the header counter gets the
  * number of units from it.
  */
-export function AddToCartButton({ variantId, size = "sm", className }: { variantId: string | null; size?: "sm" | "lg"; className?: string }) {
+export function AddToCartButton({ variantId, size = "default", className }: { variantId: string | null; size?: "default" | "lg"; className?: string }) {
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   // The message belongs to the variant it was made for: another variant (the tile lets the choice change) starts without one,

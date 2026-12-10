@@ -52,9 +52,9 @@
   --palette-green-text: oklch(0.5 0.13 150);
   --palette-amber-text: oklch(0.52 0.12 62);
 
-  /* The hero card of the home page: a light blue with a radial light. */
-  --palette-hero: oklch(0.93 0.035 255);
-  --palette-hero-light: oklch(0.985 0.012 255);
+  /* The hero card of the home page: a cool grey with a radial light, as the template. */
+  --palette-hero: oklch(0.945 0.009 258.6);
+  --palette-hero-light: oklch(0.99 0.003 258.6);
 }
 
 :root {
