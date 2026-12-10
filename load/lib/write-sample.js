@@ -6,7 +6,7 @@
 // size of the catalog.
 import { getJson } from './admin.js';
 import { text } from './env.js';
-import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
+import { productIdOf, sitemapChunkKeys, sitemapChunkProducts } from './sitemap.js';
 import { findSync } from './variant-query.js';
 import { RESULT_WINDOW, allowedPrices, chooseSample, ineligibility } from './write-state.js';
 
@@ -78,16 +78,16 @@ function sitemapProducts(limit) {
   // The sitemap is read from the store (SITEMAP_URL, with the Host header SITEMAP_HOST when it is not empty), not from the API.
   const base = text('SITEMAP_URL').replace(/\/+$/, '');
   const host = text('SITEMAP_HOST', '');
-  const slugs = [];
+  const paths = [];
   for (const key of shuffled(sitemapChunkKeys(base, host))) {
-    slugs.push(...shuffled(sitemapChunkSlugs(base, host, key)));
-    if (slugs.length >= limit) {
+    paths.push(...shuffled(sitemapChunkProducts(base, host, key)));
+    if (paths.length >= limit) {
       break;
     }
   }
   const products = [];
-  for (const slug of slugs.slice(0, limit)) {
-    const details = getJson(`/api/v1/products/${encodeURIComponent(slug)}`, null, true);
+  for (const path of paths.slice(0, limit)) {
+    const details = getJson(`/api/v1/products/${productIdOf(path)}`, null, true);
     if (details !== null && details.breadcrumb.length > 0) {
       products.push({
         productId: details.id,

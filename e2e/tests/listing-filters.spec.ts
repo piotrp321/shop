@@ -6,7 +6,7 @@ import { urls } from "../support/urls";
 
 // Bieganie > Buty biegowe: 12 products in Buty szosowe and Buty trailowe, colours and sizes 40-46, 349-699 zł
 // (apps/api/fixtures/catalog.yaml).
-const SHOES = "/c/bieganie/buty";
+const SHOES = "/bieganie/buty";
 
 type CategoryNode = { id: string; path: string; children: CategoryNode[] };
 
@@ -62,37 +62,38 @@ test("from the menu to a category: subcategories, a colour and then a size narro
 
   // A subcategory link (only the ones with matching products are left) keeps the filters.
   await categories.getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/(szosowe|trailowe)\?o=Kolor%3Aniebieski&o=Rozmiar%3A42$/);
+  await expect(page).toHaveURL(/\/bieganie\/buty\/(szosowe|trailowe)\?o=Kolor%3Aniebieski&o=Rozmiar%3A42$/);
   expect(await shownCount(page)).toBe(afterSize);
 });
 
-test("a sort or a filter makes the page noindex, follow with the plain listing as canonical; a page alone stays indexable", async ({ request }) => {
+test("a sort or a filter makes the page noindex, follow with the plain first page as canonical; a page alone stays indexable", async ({ request }) => {
   const store = urls.store;
   const get = async (path: string) => (await request.get(path)).text();
 
   for (const [path, canonical] of [
-    ["/c/bieganie?sort=cena-rosnaco&page=2", `${store}/c/bieganie`],
-    ["/c/bieganie/buty?o=Kolor%3Aczarny", `${store}${SHOES}`],
-    ["/c/bieganie?cena-od=100", `${store}/c/bieganie`],
-    ["/c/bieganie?cena-do=900", `${store}/c/bieganie`],
-    ["/c/bieganie?dostepne=1", `${store}/c/bieganie`],
-    ["/c/bieganie?sort=najnowsze", `${store}/c/bieganie`],
+    ["/bieganie?sort=cena-rosnaco", `${store}/bieganie`],
+    ["/bieganie/buty?o=Kolor%3Aczarny", `${store}${SHOES}`],
+    ["/bieganie?cena-od=100", `${store}/bieganie`],
+    ["/bieganie?cena-do=900", `${store}/bieganie`],
+    ["/bieganie?dostepne=1", `${store}/bieganie`],
+    ["/bieganie?sort=najnowsze", `${store}/bieganie`],
     ["/?sort=nazwa", `${store}/`],
-    ["/?o=Kolor%3Aczarny&page=3", `${store}/`],
+    ["/2?sort=cena-rosnaco", `${store}/`],
   ] as const) {
     const html = await get(path);
     expect(robotsOf(html), path).toBe("noindex, follow");
     expect(canonicalOf(html), path).toBe(canonical);
   }
 
-  const plain = await get("/c/bieganie?page=2");
+  // The second page of the list of all products (the demo catalog has more than one page of products) is indexable, with its own address.
+  const plain = await get("/2");
   expect(robotsOf(plain)).toBeNull();
-  expect(canonicalOf(plain)).toBe(`${store}/c/bieganie?page=2`);
+  expect(canonicalOf(plain)).toBe(`${store}/2`);
 
   // The phrase of the search page means nothing on a listing.
-  const ignored = await get("/c/bieganie?q=kurtka");
+  const ignored = await get("/bieganie?q=kurtka");
   expect(robotsOf(ignored)).toBeNull();
-  expect(canonicalOf(ignored)).toBe(`${store}/c/bieganie`);
+  expect(canonicalOf(ignored)).toBe(`${store}/bieganie`);
   expect(ignored).not.toMatch(/href="[^"]*q=kurtka/);
   expect(ignored).not.toContain('name="q" value=');
 });
@@ -112,9 +113,9 @@ test("a price changed in the panel changes the result of the price filter within
     return (await tileNames(store)).includes(PRODUCT_NAME);
   };
   /** Every whole-zloty range [n, n + 1] zł holds the price of the product when n is its price rounded down. */
-  const priceFilter = (grosze: number) => `/c/fitness/trening?cena-od=${Math.floor(grosze / 100)}&cena-do=${Math.floor(grosze / 100) + 1}`;
+  const priceFilter = (grosze: number) => `/fitness/trening?cena-od=${Math.floor(grosze / 100)}&cena-do=${Math.floor(grosze / 100) + 1}`;
 
-  await store.goto("/c/fitness/trening");
+  await store.goto("/fitness/trening");
   const tile = gridTiles(store).filter({ has: store.getByRole("heading", { level: 2, name: PRODUCT_NAME, exact: true }) });
   const before = Number(normalize(await tile.getByTestId("price").innerText()).replace(/\D/g, ""));
   expect(await withProduct(priceFilter(before)), "the product is in the filter of its current price").toBe(true);

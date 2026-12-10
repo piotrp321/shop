@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectTabOrderIsVisualOrder, focusablesInDomOrder } from "../support/focus-order";
+import { productPath } from "../support/product-path";
 import { urls } from "../support/urls";
 
 // The gallery and the enlargement of the product page (VISUAL-DESIGN-8). Demo data (apps/api/fixtures): the skis have
 // three photos (VISUAL-DESIGN-11), the shoes one and the bottle none.
-const SKIS = { name: "Narty skiturowe Stavro Grań 95", path: "/p/narty-skiturowe-stavro-gran-95" };
+const SKIS = { name: "Narty skiturowe Stavro Grań 95" };
 
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -14,9 +15,9 @@ const strip = (page: Page) => page.getByRole("group", { name: "Zdjęcia produktu
 const dialog = (page: Page) => page.getByRole("dialog", { name: SKIS.name });
 const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
-/** The page is hydrated when the buttons that only JavaScript adds are there. */
-async function openProduct(page: Page, path = SKIS.path): Promise<void> {
-  await page.goto(path);
+/** Opens the product page of the skis (its address has the public id the database gave the product, read from the API). */
+async function openProduct(page: Page): Promise<void> {
+  await page.goto(await productPath(page.context().request, SKIS.name));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
@@ -84,7 +85,7 @@ test.describe("on a desktop", () => {
 
     const plain = await browser.newContext({ viewport: DESKTOP, javaScriptEnabled: false, locale: "pl-PL" });
     const plainPage = await plain.newPage();
-    await plainPage.goto(`${urls.store}${SKIS.path}`);
+    await plainPage.goto(`${urls.store}${await productPath(plain.request, SKIS.name)}`);
     const boxes = async (target: Page) => ({
       heading: await target.getByRole("heading", { level: 1 }).boundingBox(),
       buy: await target.getByRole("button", { name: "Do koszyka" }).boundingBox(),

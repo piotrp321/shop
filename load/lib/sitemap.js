@@ -1,12 +1,12 @@
 import http from 'k6/http';
 
 // The sitemap of the store as the crawler reads it: the index /sitemap.xml lists the chunk files /sitemaps/products/<key>.xml, and a
-// chunk file lists the addresses /p/<slug> of the published products of a range of the keys. The files are gzip XML (k6 unpacks them
+// chunk file lists the addresses /p<id>-<slug> of the published products of a range of the keys. The files are gzip XML (k6 unpacks them
 // by itself). The key of a chunk is base64url text (the same as before the sitemap was written to files), so it goes to DISCOVER_CHUNKS
 // and into the SQL of the stocks as it is.
 
 const CHUNK_KEY = /\/sitemaps\/products\/([A-Za-z0-9_-]+)\.xml/;
-const PRODUCT_SLUG = /<loc>[^<]*\/p\/([^<]+)<\/loc>/;
+const PRODUCT_PATH = /<loc>(?:https?:\/\/[^/<]+)?(\/p\d+-[^<]+)<\/loc>/;
 
 function get(base, host, path) {
   const headers = host === '' ? {} : { Host: host };
@@ -37,7 +37,17 @@ export function sitemapChunkKeys(base, host) {
   return keys;
 }
 
-// The slugs of the published products of the chunk with this key.
-export function sitemapChunkSlugs(base, host, key) {
-  return matches(PRODUCT_SLUG, get(base, host, `/sitemaps/products/${encodeURIComponent(key)}.xml`)).map((slug) => decodeURIComponent(slug));
+// The paths /p<id>-<slug> of the published products of the chunk with this key.
+export function sitemapChunkProducts(base, host, key) {
+  return matches(PRODUCT_PATH, get(base, host, `/sitemaps/products/${encodeURIComponent(key)}.xml`)).map((path) => decodeURIComponent(path));
+}
+
+// The public id of a product path /p<id>-<slug>: what GET /api/v1/products/<id> takes.
+export function productIdOf(path) {
+  return Number(/^\/p(\d+)-/.exec(path)[1]);
+}
+
+// The slug of a product path /p<id>-<slug>.
+export function productSlugOf(path) {
+  return path.replace(/^\/p\d+-/, '');
 }

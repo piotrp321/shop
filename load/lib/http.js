@@ -6,7 +6,7 @@ import { CHECKOUT_PATHS, apiHost, apiUrl, checkoutUrl, storeHost, storeOrigin, s
 import { record } from './metrics.js';
 import { iterationRandom } from './random.js';
 
-// The options every script shares. The url tag is left out of the system tags: /p/<slug> has a value per product.
+// The options every script shares. The url tag is left out of the system tags: /p<id>-<slug> has a value per product.
 export const baseOptions = {
   systemTags: ['proto', 'status', 'method', 'name', 'group', 'check', 'error', 'error_code', 'scenario', 'expected_response'],
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],

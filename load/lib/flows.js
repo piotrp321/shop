@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX, RSC_NAVIGATION_SHARE } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { categoryVisit, productSlug, searchVisit } from './mix.js';
+import { categoryVisit, productPath, searchVisit } from './mix.js';
 import { storeGet, storeGetAll, storeGetRsc, storePost } from './http.js';
 import { seeded } from './random.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
@@ -53,17 +53,17 @@ export function home(ctx) {
 // `filter` true or false decides that instead of the model.
 export function category(ctx, data, filter = undefined) {
   const { path, query, filtered } = categoryVisit(data, ctx.random, filter);
-  visit(ctx, `/c/${path}${query}`, filtered ? 'category_filtered' : 'category');
+  visit(ctx, `${path}${query}`, filtered ? 'category_filtered' : 'category');
 }
 
 export function product(ctx, data) {
-  visit(ctx, `/p/${productSlug(data, ctx.random)}`, 'product');
+  visit(ctx, productPath(data, ctx.random), 'product');
 }
 
 // The search with a phrase, filtered or sorted now and then, from the model of the traffic (lib/mix.js); `filter` as in category.
 export function search(ctx, data, filter = undefined) {
-  const { query, filtered } = searchVisit(data, ctx.random, filter);
-  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
+  const { path, query, filtered } = searchVisit(data, ctx.random, filter);
+  visit(ctx, `${path}${query}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {

@@ -1,5 +1,5 @@
 import { number, text } from './env.js';
-import { categoryFacets, phraseAt, phraseCount, phraseFacetCount, phraseFacetsAt, pick, pickWeighted, poolSize, slugAt } from './data.js';
+import { categoryFacets, phraseAt, phraseCount, phraseFacetCount, phraseFacetsAt, pick, pickWeighted, poolSize, productAt } from './data.js';
 import { PER_PAGE } from './facets.js';
 import { below, Zipf } from './random.js';
 import { RESULT_WINDOW } from './write-state.js';
@@ -56,18 +56,18 @@ function zipfRank(n, random) {
 
 const isBot = (random) => TRAFFIC === 'realistic' && random() < BOT_SHARE;
 
-// The slug of a product page. Realistic: a person asks for the product of the rank drawn from Zipf over the whole catalog; the
+// The path /p<id>-<slug> of a product page. Realistic: a person asks for the product of the rank drawn from Zipf over the whole catalog; the
 // pool is in a random order, so the rank is a place in it, and a rank beyond the pool (a pool of 1 million of a catalog of 10)
 // folds onto it. A crawler asks for any product of the pool. Uniform: any product of the pool.
-export function productSlug(data, random) {
+export function productPath(data, random) {
   const size = poolSize(data);
   if (TRAFFIC === 'uniform' || isBot(random)) {
-    return slugAt(data, below(random, size));
+    return productAt(data, below(random, size));
   }
-  return slugAt(data, (zipfRank(Math.max(size, data.pool.catalog), random) - 1) % size);
+  return productAt(data, (zipfRank(Math.max(size, data.pool.catalog), random) - 1) % size);
 }
 
-// The listings of the store (/c/<path> and /szukaj) and their filters. A listing is filtered (filters or a sort other than the
+// The listings of the store (/<category path> and /szukaj/<phrase>) and their filters. A listing is filtered (filters or a sort other than the
 // default) in FILTERED of the visits of people; the filters come from the facets of that listing (lib/facets.js), read before
 // the run, so they are values the store offers on that page and their combinations are those a visitor can click. Several
 // filters at once still narrow the result together, so some of the filtered listings end empty, as they do for people.
@@ -81,7 +81,9 @@ const SORTED = 0.05;
 // change the sort. The relevance is the default of the search and exists only with a phrase, the name is the default of a category.
 const SORT_SHARES = [['cena-rosnaco', 40], ['cena-malejaco', 25], ['najnowsze', 25], ['nazwa', 10]];
 
-// A category of the tree and the query of its listing on the store ('' or '?<query>'), and whether the query filters or sorts.
+// A category of the tree and the address of its listing on the store: `path` (/<category path>, with /<page> from the second page
+// on), `listing` (the category path), `page` (1 for the first), `query` ('' or '?<filters>', the filters of the store stay in the
+// query) and whether the listing filters or sorts.
 // `filtered` true or false makes a person filter or not (load/smoke.js); left out, the model decides.
 export function categoryVisit(data, random, filtered = undefined) {
   if (TRAFFIC === 'uniform') {
@@ -90,29 +92,40 @@ export function categoryVisit(data, random, filtered = undefined) {
     const chosen = random() < FILTERED.uniform;
     const filters = (filtered ?? chosen) ? uniformFilters(facets, 'category', random) : [];
     const page = listingPage(PER_PAGE, random, lastPage(facets));
-    return visitOf(category.path, filters, page);
+    return visitOf(category.path, `/${category.path}`, filters, page);
   }
   if (filtered === undefined && isBot(random)) {
     // A crawler follows the links of the categories and of the pages of the listing: any of them equally, up to the last page.
     const all = data.categoryLevels.flat();
     const category = all[below(random, all.length)];
     const page = 1 + below(random, lastPage(categoryFacets(data, category)));
-    return visitOf(category.path, [], page === 1 ? null : page);
+    return visitOf(category.path, `/${category.path}`, [], page === 1 ? null : page);
   }
   const level = data.categoryLevels[pickWeighted(levelWeights(data.categoryLevels), random)];
   const category = level[zipfRank(level.length, random) - 1];
   const facets = categoryFacets(data, category);
-  return visitOf(category.path, realisticFilters(facets, 'category', random, filtered), humanPage(random, lastPage(facets)));
+  return visitOf(category.path, `/${category.path}`, realisticFilters(facets, 'category', random, filtered), humanPage(random, lastPage(facets)));
 }
 
-// The query of the search page of the store (/szukaj?<query>) and whether it filters or sorts; `filtered` as in categoryVisit.
+// The address of the search page of the store: `path` (/szukaj/<phrase>, with /<page> from the second page on), `listing` (the
+// phrase), `page`, `query` and whether it filters or sorts; `filtered` as in categoryVisit.
 export function searchVisit(data, random, filtered = undefined) {
   return TRAFFIC === 'uniform' ? uniformSearch(data, random, filtered) : realisticSearch(data, random, filtered);
 }
 
-function visitOf(path, filters, page) {
-  const params = page === null ? filters : [...filters, `page=${page}`];
-  return { path, query: params.length === 0 ? '' : `?${params.join('&')}`, filtered: filters.length > 0 };
+// The page is a part of the path (/<base>/<page>), never of the query. The uniform search takes the page for one of its filters
+// (`page=<n>` in `filters`), which moves into the path here but still makes the visit filtered.
+function visitOf(listing, base, filters, page) {
+  const inPath = filters.find((filter) => filter.startsWith('page='));
+  const n = inPath === undefined ? page : Number(inPath.slice('page='.length));
+  const params = filters.filter((filter) => !filter.startsWith('page='));
+  return {
+    path: n === null || n === 1 ? base : `${base}/${n}`,
+    listing,
+    page: n === null ? 1 : n,
+    query: params.length === 0 ? '' : `?${params.join('&')}`,
+    filtered: filters.length > 0,
+  };
 }
 
 // Realistic: a filtered search is one of a phrase whose facets were read (the broad ones, by Zipf over them): people narrow
@@ -154,8 +167,7 @@ function uniformSearch(data, random, filtered) {
 }
 
 function searchOf(phrase, filters, page) {
-  const visit = visitOf('', [`q=${encodeURIComponent(phrase)}`, ...filters], page);
-  return { query: visit.query.slice(1), filtered: filters.length > 0 };
+  return visitOf(phrase, `/szukaj/${encodeURIComponent(phrase)}`, filters, page);
 }
 
 // The last page of a listing of these facets: its pages (at least one), else `unknown` (the end of the result window).

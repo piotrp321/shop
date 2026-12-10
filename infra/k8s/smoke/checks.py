@@ -84,7 +84,7 @@ def check_api_and_store():
     # The page is rendered on the first request (then kept by Varnish) from the catalog the job `initialize` loaded.
     def home():
         status, headers, text = through_ingress("/")
-        return (status, headers, text) if status == 200 and 'href="/p/' in text else None
+        return (status, headers, text) if status == 200 and re.search(r'href="/p[0-9]+-', text) else None
 
     status, headers, text = retry("the home page of the store lists products", home)
     expect(True, "the home page of the store lists products")
