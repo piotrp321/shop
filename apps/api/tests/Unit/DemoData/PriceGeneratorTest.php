@@ -115,7 +115,7 @@ final class PriceGeneratorTest extends TestCase
         foreach (self::products() as $product) {
             $timelines = self::timelines()[$product->id];
 
-            self::assertCount(\count($product->variants), $timelines, $product->slug);
+            self::assertCount(\count($product->variants), $timelines, $product->name);
             foreach ($timelines as $timeline) {
                 $first = $timeline->entries()[0];
                 self::assertSame('seed', $first->source);
@@ -124,7 +124,7 @@ final class PriceGeneratorTest extends TestCase
                 $published = $product->firstPublishedAt;
                 if (null !== $published) {
                     // The first order of a variant is placed after its product is published.
-                    self::assertLessThan($published, $first->changedAt, $product->slug);
+                    self::assertLessThan($published, $first->changedAt, $product->name);
                 }
             }
         }
@@ -136,9 +136,9 @@ final class PriceGeneratorTest extends TestCase
             $type = self::typeOf($product);
             foreach (self::timelines()[$product->id] as $timeline) {
                 foreach ($timeline->entries() as $entry) {
-                    self::assertGreaterThanOrEqual($type->priceMin * 100 - 1, $entry->gross, $product->slug);
-                    self::assertLessThanOrEqual($type->priceMax * 100, $entry->gross, $product->slug);
-                    self::assertContains($entry->gross % 100, [0, 99], $product->slug);
+                    self::assertGreaterThanOrEqual($type->priceMin * 100 - 1, $entry->gross, $product->name);
+                    self::assertLessThanOrEqual($type->priceMax * 100, $entry->gross, $product->name);
+                    self::assertContains($entry->gross % 100, [0, 99], $product->name);
                 }
             }
         }
@@ -171,7 +171,7 @@ final class PriceGeneratorTest extends TestCase
             $hasSize = \in_array('Rozmiar', $product->axes, true);
             $initial = array_map(static fn (PriceTimeline $timeline): int => $timeline->entries()[0]->gross, self::timelines()[$product->id]);
             if (!$hasSize || 1 === \count($initial)) {
-                self::assertCount(1, array_unique($initial), $product->slug.' has no size to charge for.');
+                self::assertCount(1, array_unique($initial), $product->name.' has no size to charge for.');
             } elseif (\count(array_unique($initial)) > 1) {
                 ++$surcharged;
             }

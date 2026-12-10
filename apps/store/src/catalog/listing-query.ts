@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema";
-import { categoryHref } from "./catalog-href";
+import { categoryHref, searchHref, withPage } from "./catalog-href";
 
 type ProductSort = NonNullable<
   NonNullable<import("@/api/schema").operations["listProducts"]["parameters"]["query"]>["sort"]
@@ -7,7 +7,7 @@ type ProductSort = NonNullable<
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
-/** `list` is `/` and `/c/<path>` (the category is in the path, a phrase is ignored), `search` is `/szukaj`. */
+/** `list` is `/` and `/<category path>`, `search` is `/szukaj/<phrase>`. */
 export type ListingMode = "list" | "search";
 
 /**
@@ -15,7 +15,7 @@ export type ListingMode = "list" | "search";
  * names). Nothing is validated here except what the shape needs; the API judges the values.
  */
 export type ListingState = {
-  /** `q`: trimmed, at most 100 characters. Only on `/szukaj`. */
+  /** The phrase of the path of `/szukaj/<phrase>`, normalized (`normalizePhrase`). Only on a search. */
   q?: string;
   sort?: string;
   /** `cena-od`, whole zloty as typed. */
@@ -26,8 +26,9 @@ export type ListingState = {
   available?: string;
   /** `o`, repeated: `<axis>:<value>`. */
   options: string[];
-  /** `kategoria`: the slug path of a category. Only on `/szukaj`. */
+  /** `kategoria`: the slug path of a category. Only on a search. */
   category?: string;
+  /** The page of the path (`/<listing>/<n>`), from 2; absent on the first page. */
   page?: string;
 };
 
@@ -82,21 +83,31 @@ function trimPhrase(phrase: string | undefined): string | undefined {
   return phrase.slice(start, end);
 }
 
-export function readListingState(query: SearchParams, mode: ListingMode): ListingState {
+/**
+ * The phrase of a search as the store searches it and writes it in the address: without white space and NUL at the
+ * ends, at most 100 characters. An address whose phrase is not in this form is redirected to the one that is.
+ */
+export function normalizePhrase(phrase: string): string {
+  return [...(trimPhrase(phrase) ?? "")].slice(0, MAX_PHRASE).join("");
+}
+
+/**
+ * The state of a listing: the filters and the sort from the query, the page and the phrase from the path (the route
+ * gives them already checked). The query's own `page` and `q` are not read: they are not parameters of a listing.
+ */
+export function readListingState(query: SearchParams, mode: ListingMode, path: { phrase?: string; page?: number } = {}): ListingState {
   const state: ListingState = { options: all(query.o) };
   const sort = first(query.sort);
   const priceFrom = first(query["cena-od"]);
   const priceTo = first(query["cena-do"]);
   const available = first(query.dostepne);
-  const page = first(query.page);
   if (sort !== undefined) state.sort = sort;
   if (priceFrom !== undefined) state.priceFrom = priceFrom;
   if (priceTo !== undefined) state.priceTo = priceTo;
   if (available !== undefined) state.available = available;
-  if (page !== undefined) state.page = page;
+  if (path.page !== undefined && path.page > 1) state.page = String(path.page);
   if (mode === "search") {
-    const phrase = trimPhrase(first(query.q));
-    if (phrase) state.q = [...phrase].slice(0, MAX_PHRASE).join("");
+    if (path.phrase) state.q = path.phrase;
     const category = first(query.kategoria);
     if (category !== undefined) state.category = category;
   }
@@ -156,20 +167,23 @@ export function invalidFilterExit(basePath: string, state: ListingState): { href
   return plain === "/" ? undefined : { href: plain, label: "Pokaż wyniki bez filtrów" };
 }
 
-/** The address of a listing: `basePath` and the state, changed by `patch`. Every change leaves `page` out. */
+/**
+ * The address of a listing: `basePath` (the listing on its first page: `/`, `/<category path>`, `/szukaj/<phrase>`)
+ * on the page of the state, with the filters and the sort in the query, changed by `patch`. Every change leaves the
+ * page out.
+ */
 export function listingHref(basePath: string, state: ListingState, patch: Partial<ListingState> = {}): string {
   const next = { ...state, page: undefined, ...patch };
   const params = new URLSearchParams();
-  if (next.q !== undefined) params.append("q", next.q);
   if (next.sort !== undefined) params.append("sort", next.sort);
   if (next.priceFrom !== undefined) params.append("cena-od", next.priceFrom);
   if (next.priceTo !== undefined) params.append("cena-do", next.priceTo);
   if (next.available !== undefined) params.append("dostepne", next.available);
   for (const option of next.options) params.append("o", option);
   if (next.category !== undefined) params.append("kategoria", next.category);
-  if (next.page !== undefined) params.append("page", next.page);
+  const path = withPage(basePath, next.page);
   const search = params.toString();
-  return search ? `${basePath}?${search}` : basePath;
+  return search ? `${path}?${search}` : path;
 }
 
 export function toggleOption(state: ListingState, option: string): ListingState {
@@ -200,7 +214,7 @@ export function defaultSort(state: ListingState): "trafnosc" | "nazwa" {
   return state.q !== undefined ? "trafnosc" : "nazwa";
 }
 
-/** The address of a category link of the panel: the category page on a listing, the same search with `kategoria` on `/szukaj`. */
+/** The address of a category link of the panel: the category page on a listing, the same search with `kategoria` on a search. */
 export function categoryFacetHref(mode: ListingMode, path: string, state: ListingState): string {
-  return mode === "search" ? listingHref("/szukaj", state, { category: path }) : listingHref(categoryHref(path), state);
+  return mode === "search" ? listingHref(searchHref(state.q ?? ""), state, { category: path }) : listingHref(categoryHref(path), state);
 }

@@ -1,10 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { openMenuItem } from "./panel-menu";
 
-/** A product the tests create in the panel; the name and slug are unique per run, so a rerun never meets an earlier product. */
+/** A product the tests create in the panel; the name is unique per run, so a rerun never meets an earlier product. */
 export type NewProduct = {
   name: string;
-  slug: string;
+  /** The part of the name that differs from run to run (lowercase letters and digits). */
+  suffix: string;
   description: string;
   /** A leaf of the category tree of the demo data: the name as the tree shows it. */
   category: string;
@@ -22,7 +23,7 @@ export function newProduct(label: string): NewProduct {
   const suffix = runSuffix();
   return {
     name: `Zz E2E ${label} ${suffix}`,
-    slug: `zz-e2e-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}`,
+    suffix,
     description: "Produkt utworzony przez test E2E panelu.",
     category: "Trening",
     axis: "Kolor",
@@ -91,17 +92,20 @@ async function chooseCategory(page: Page, category: string): Promise<void> {
   await page.getByRole("option", { name: new RegExp(`(^| › )${category}$`) }).click();
 }
 
+/** A product saved in the panel: the id of the panel, the public number of the store address and the slug worked out of the name. */
+export type SavedProduct = { id: string; publicId: number; slug: string };
+
 /**
  * Fills the form of a new product (data, one photo, one axis with one variant) and saves it as a draft. Resolves when the
- * panel shows the saved draft, whose address carries the product id (returned).
+ * panel shows the saved draft; returns its id and the public id and slug the API gave it (the store address is
+ * `/p<publicId>-<slug>`, `productHref` in `support/product-path.ts`).
  */
-export async function createDraftInPanel(page: Page, product: NewProduct): Promise<string> {
+export async function createDraftInPanel(page: Page, product: NewProduct): Promise<SavedProduct> {
   await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
   await page.getByTestId("add-product").click();
   await expect(page.getByRole("heading", { level: 1, name: "Nowy produkt" })).toBeVisible();
 
   await page.getByLabel("Nazwa", { exact: true }).fill(product.name);
-  await page.getByLabel("Slug", { exact: true }).fill(product.slug);
   await page.getByLabel("Krótki opis").fill(product.description);
   await chooseCategory(page, product.category);
   await page.getByRole("combobox", { name: "Klasa podatkowa" }).click();
@@ -114,11 +118,13 @@ export async function createDraftInPanel(page: Page, product: NewProduct): Promi
   await page.getByTestId("axis-name").fill(product.axis);
   await page.getByTestId("variant-value").fill(product.variantValue);
 
+  const created = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/admin/products");
   await page.getByTestId("save").click();
   await expect(page.getByTestId("product-status")).toHaveText("Szkic");
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("form-error"), "saving the draft was rejected").toHaveCount(0);
-  return new URL(page.url()).pathname.split("/").pop() ?? "";
+  const body = (await (await created).json()) as { publicId: number; slug: string };
+  return { id: new URL(page.url()).pathname.split("/").pop() ?? "", publicId: body.publicId, slug: body.slug };
 }
 
 /** Publishes the draft open in the form; resolves when the panel shows it as published. */

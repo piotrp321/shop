@@ -1,4 +1,4 @@
-// The pool of the pages of a measurement (load/README.md, "Pula"): POOL_PRODUCTS slugs of /p/<slug> read once from the sitemap of the
+// The pool of the pages of a measurement (load/README.md, "Pula"): POOL_PRODUCTS product paths /p<id>-<slug> read once from the sitemap of the
 // store, in an order drawn with LOAD_SEED, the phrases of the search made of them and the facets of the listings the visitors filter
 // (lib/facets.js: the search of the first FACET_PHRASES phrases and every category), written to POOL_OUT. The facets are read here,
 // before the warm-up and the measurement, so that choosing the filters asks the shop for nothing during the run. The scripts that browse the
@@ -8,7 +8,7 @@
 //
 //   STORE_URL, STORE_HOST, API_URL     as in the other scripts (lib/config.js)
 //   LOAD_SEED (1)                      the seed of every draw (lib/random.js); the scripts that load the file must have the same
-//   POOL_PRODUCTS (1000000)            the slugs of the pool: the whole catalog when it is smaller
+//   POOL_PRODUCTS (1000000)            the product paths of the pool: the whole catalog when it is smaller
 //   POOL_CHUNKS (200)                  the most chunks of the sitemap to read (an equal share of each; about 1.2 MB each at 10 000
 //                                      products a chunk)
 //   POOL_PHRASES (100000)              the most phrases of the search, the broad ones first
@@ -20,6 +20,7 @@ import { categoryNodes, rankedPhrases, readPagePool } from './lib/data.js';
 import { readFacets } from './lib/facets.js';
 import { apiGet } from './lib/http.js';
 import { LOAD_SEED } from './lib/random.js';
+import { productSlugOf } from './lib/sitemap.js';
 
 const products = Math.floor(number('POOL_PRODUCTS', 1000000));
 const chunks = Math.max(1, Math.floor(number('POOL_CHUNKS', 200)));
@@ -36,15 +37,15 @@ export const options = {
 
 export function setup() {
   const pool = readPagePool(products, chunks);
-  if (pool.slugs.length === 0) {
+  if (pool.products.length === 0) {
     throw new Error('pool: the sitemap names no products; is the demo data loaded?');
   }
-  const ranked = rankedPhrases(pool.slugs.map((slug) => slug.replace(/-/g, ' ')), phrases);
+  const ranked = rankedPhrases(pool.products.map((path) => productSlugOf(path).replace(/-/g, ' ')), phrases);
   const nodes = categoryNodes(apiGet('/api/v1/categories'));
   const facets = readFacets(ranked.slice(0, FACET_PHRASES), nodes.map((node) => node.id));
   return {
-    meta: { seed: LOAD_SEED, catalog: pool.catalog, complete: pool.complete, size: pool.slugs.length },
-    slugs: pool.slugs,
+    meta: { seed: LOAD_SEED, catalog: pool.catalog, complete: pool.complete, size: pool.products.length },
+    products: pool.products,
     phrases: ranked,
     phraseFacets: facets.phrases,
     categoryFacets: facets.categories.map((facet, i) => ({ path: nodes[i].path, ...facet })),
@@ -63,7 +64,7 @@ export function handleSummary(summary) {
   const order = (facet) => ({ pages: facet.pages, price: facet.price, available: facet.available, options: facet.options, categories: facet.categories });
   const file = JSON.stringify({
     meta: { seed, catalog, complete, size },
-    slugs: pool.slugs,
+    products: pool.products,
     phrases: pool.phrases,
     phraseFacets: pool.phraseFacets.map(order),
     categoryFacets: pool.categoryFacets.map((facet) => ({ path: facet.path, ...order(facet) })),

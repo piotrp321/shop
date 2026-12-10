@@ -47,8 +47,9 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         'inventory_warehouse_stock' => 't.variant_id, t.warehouse_id',
         'invoicing_invoice' => 't.id',
     ];
-    /** The random columns, left out of the checksum: the guest tokens and the idempotency keys. */
+    /** The columns left out of the checksum: the guest tokens, the idempotency keys and the public id of a product (the next number of the identity). */
     private const array RANDOM_COLUMNS = [
+        'catalog_product' => ['public_id'],
         'ordering_order' => ['access_token', 'idempotency_key'],
         'payment_payment' => ['idempotency_key'],
     ];

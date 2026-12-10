@@ -28,7 +28,7 @@ export interface FormSafetyOptions<TView extends { version: number }, TBody> {
   version: () => number | null;
   /**
    * The request the form would send for its draft right now, built without touching the messages of the form; null when
-   * none can be built (a value cannot be sent, or it is one the server sets: „Od teraz”, an empty slug).
+   * none can be built (a value cannot be sent, or it is one the server sets: „Od teraz”).
    */
   draftRequest: () => TBody | null;
   /**

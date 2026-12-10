@@ -12,7 +12,7 @@ describe("buildRobots", () => {
   it("does not block the listing, the search or the product pages", () => {
     const { rules } = buildRobots("https://shop.test");
     const disallow = (Array.isArray(rules) ? rules[0] : rules).disallow;
-    for (const path of ["/", "/c/", "/szukaj", "/p/"]) {
+    for (const path of ["/", "/sport", "/sport/2", "/szukaj", "/p"]) {
       expect(disallow).not.toContain(path);
     }
   });

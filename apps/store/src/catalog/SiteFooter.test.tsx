@@ -19,13 +19,13 @@ describe("SiteFooter", () => {
   it("is a footer with the wordmark linking to the home page", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
     expect(html).toMatch(/^<footer/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*>${STORE_NAME}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*><svg[^>]*aria-hidden="true"[\\s\\S]*?</svg>${STORE_NAME}</a>`));
   });
 
   it("links the top-level departments of the tree, in the order of the tree, and nothing deeper", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
     expect(html).toContain('aria-label="Linki w stopce"');
-    expect(hrefs(html)).toEqual(["/", "/c/bieganie", "/c/rower", ...INFO_LINKS]);
+    expect(hrefs(html)).toEqual(["/", "/bieganie", "/rower", ...INFO_LINKS]);
     expect(html).not.toContain("Trailowe");
   });
 
@@ -55,6 +55,6 @@ describe("SiteFooter", () => {
 
   it("links only to pages that exist: the home page, the departments and the information pages", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
-    expect(hrefs(html).every((href) => href === "/" || href.startsWith("/c/") || INFO_LINKS.includes(href))).toBe(true);
+    expect(hrefs(html).every((href) => href === "/" || ["/bieganie", "/rower"].includes(href) || INFO_LINKS.includes(href))).toBe(true);
   });
 });

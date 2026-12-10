@@ -8,33 +8,35 @@ type ProductPage = components["schemas"]["ProductPage"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 export type CatalogResult =
-  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer>; offersFailed: boolean }
+  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> }
   | { kind: "invalid-filter" }
-  | { kind: "unknown-category" }
-  | { kind: "unavailable" };
+  | { kind: "unknown-category" };
 
 /**
- * One line of the server log per degraded catalog read (docs/features/overload-protection/spec.md, R5), JSON with a
- * fixed name for the queries of Loki and the alert `CatalogDegraded`: `unavailable` is a listing without products,
- * `read_failed` a list without offers. `cause` is `timeout`, `network`, `body` or `status_<code>`; `endpoint` is the path of
- * the API without the query (the phrase and the filters stay out of the log).
+ * A catalog read that cannot be answered now. Thrown, so the page is a 5xx that Varnish never keeps: it serves its
+ * stale copy of the page instead, or its 503 page (docs/features/frontend-cache/spec.md).
  */
-function logDegraded(kind: "unavailable" | "read_failed", cause: string, endpoint: string): void {
+export class CatalogUnavailableError extends Error {
+  override name = "CatalogUnavailableError";
+}
+
+/**
+ * One line of the server log per failed catalog read (docs/features/overload-protection/spec.md, R5), JSON with a
+ * fixed name for the queries of Loki and the alert `CatalogDegraded`, then the read throws. `unavailable` is the list of
+ * products, `read_failed` its offers. `cause` is `timeout`, `network`, `body` or `status_<code>`; `endpoint` is the path
+ * of the API without the query (the phrase and the filters stay out of the log).
+ */
+function fail(kind: "unavailable" | "read_failed", cause: string, endpoint: string): never {
   console.warn(JSON.stringify({ event: "catalog_degraded", kind, cause, endpoint }));
+  throw new CatalogUnavailableError(`GET ${endpoint} failed (${cause}).`);
 }
 
 // A body that is not JSON (e.g. an HTML page of a proxy with 200) fails its parsing with a SyntaxError.
 const causeOf = (error: unknown) => (error instanceof SyntaxError ? "body" : error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network");
 
-// The answers that mean "try again later": the API refused or failed, or Varnish could not reach it.
-const isTransient = (status: number) => status === 429 || status >= 500;
-
 /**
- * The catalog reads go through Varnish (`API_CATALOG_URL`), never straight to the API: they are public and cached.
- * The cart, the merge and the login use `API_INTERNAL_URL` (see `src/auth/deps.ts`).
- *
- * The HTML of a listing is kept for at most 6 s in the shared cache (`listing-cache.ts`) and the reads behind it only
- * in Varnish, so each list read says `cache: "no-store"` (no Next.js data cache, no `next.revalidate`, no tags).
+ * The catalog reads go through Varnish (`API_CATALOG_URL`), never straight to the API: they are public and cached
+ * there. The cart, the merge and the login use `API_INTERNAL_URL` (see `src/auth/deps.ts`).
  */
 function catalogClient() {
   const baseUrl = process.env.API_CATALOG_URL;
@@ -46,50 +48,39 @@ function catalogClient() {
 
 /**
  * The offers of the products (variants, "from" price and level, all computed by the API), by product id, in one
- * request. They are an addition to the list, so a failure (status, network, limit of time, unexpected body) does not
- * fail the page: it is the event `read_failed` and the products show without prices, levels, variant choice and button.
- * The API answers one offer for every requested product, so an answer without the offer of a product of the page, or
- * with an offer of another shape (dropped, it would throw in the tile), is that failure too, for those products only.
- * `complete: false` makes the listing a degraded answer (`data-catalog-state="degraded"`).
+ * request. The API answers one offer for every requested product: a failure (status, network, limit of time,
+ * unexpected body) or an answer without the offer of a product of the page throws, so a list without prices is never
+ * an answer of the page.
  */
-async function loadOffers(
-  client: ReturnType<typeof catalogClient>,
-  products: ProductPage["items"],
-): Promise<{ offers: Record<string, ProductOffer>; complete: boolean }> {
+async function loadOffers(client: ReturnType<typeof catalogClient>, products: ProductPage["items"]): Promise<Record<string, ProductOffer>> {
   if (products.length === 0) {
-    return { offers: {}, complete: true };
+    return {};
   }
   const endpoint = "/api/v1/product-offers";
+  let answer;
   try {
-    const { data, response } = await client.GET(endpoint, {
-      params: { query: { productId: products.map((product) => product.id) } },
-      cache: "no-store",
-    });
-    if (data === undefined || !Array.isArray(data.items)) {
-      logDegraded("read_failed", data === undefined ? `status_${response.status}` : "body", endpoint);
-      return { offers: {}, complete: false };
-    }
-    const offers = Object.fromEntries(data.items.filter(isProductOffer).map((offer) => [offer.productId, offer]));
-    const complete = products.every((product) => Object.hasOwn(offers, product.id));
-    if (!complete) {
-      logDegraded("read_failed", "body", endpoint);
-    }
-    return { offers, complete };
+    answer = await client.GET(endpoint, { params: { query: { productId: products.map((product) => product.id) } } });
   } catch (error) {
-    logDegraded("read_failed", causeOf(error), endpoint);
-    return { offers: {}, complete: false };
+    return fail("read_failed", causeOf(error), endpoint);
   }
+  const { data, response } = answer;
+  if (data === undefined || !Array.isArray(data.items)) {
+    return fail("read_failed", data === undefined ? `status_${response.status}` : "body", endpoint);
+  }
+  const offers = Object.fromEntries(data.items.filter(isProductOffer).map((offer) => [offer.productId, offer]));
+  if (!products.every((product) => Object.hasOwn(offers, product.id))) {
+    return fail("read_failed", "body", endpoint);
+  }
+  return offers;
 }
-
 
 /**
  * Loads one page of products, then the offers of that page. `category` is the id of the category (the page resolved it
  * in the category tree) or, on `/`, the raw `category` parameter; the other parameters are the phrase, the filters and
  * the sort, already in the words of the API (`toApiQuery`). A 400 for the filter becomes `invalid-filter` and a
- * 404 for the product list (the category does not exist) becomes `unknown-category`. A list that cannot be read now (5xx,
- * 429, the limit of time, the network, a 200 whose body is not a product page of the contract, `isProductPage`) is `unavailable` and the event `catalog_degraded`: the page shows that the
- * products cannot be loaded (docs/features/overload-protection/spec.md, R3). Any other status is thrown and handled by
- * `app/error.tsx`.
+ * 404 for the product list (the category does not exist) becomes `unknown-category`. Any other answer that is not a
+ * product page of the contract (`isProductPage`), and a failed read of the offers, throw `CatalogUnavailableError`
+ * (docs/features/overload-protection/spec.md, R3). An empty page is a valid answer.
  */
 export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> {
   const client = catalogClient();
@@ -111,21 +102,11 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           page: params.page as unknown as number,
         },
       },
-      cache: "no-store",
     });
   } catch (error) {
-    logDegraded("unavailable", causeOf(error), endpoint);
-    return { kind: "unavailable" };
+    return fail("unavailable", causeOf(error), endpoint);
   }
 
-  if (products.response.ok) {
-    if (!isProductPage(products.data)) {
-      logDegraded("unavailable", "body", endpoint);
-      return { kind: "unavailable" };
-    }
-    const { offers, complete } = await loadOffers(client, products.data.items);
-    return { kind: "ok", products: products.data, offers, offersFailed: !complete };
-  }
   const status = products.response.status;
   if (status === 400) {
     return { kind: "invalid-filter" };
@@ -133,11 +114,13 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
   if (status === 404) {
     return { kind: "unknown-category" };
   }
-  if (isTransient(status)) {
-    logDegraded("unavailable", `status_${status}`, endpoint);
-    return { kind: "unavailable" };
+  if (!products.response.ok) {
+    return fail("unavailable", `status_${status}`, endpoint);
   }
-  throw new Error(`GET /api/v1/products failed with status ${status}.`);
+  if (!isProductPage(products.data)) {
+    return fail("unavailable", "body", endpoint);
+  }
+  return { kind: "ok", products: products.data, offers: await loadOffers(client, products.data.items) };
 }
 
 const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as ApiListQuery));

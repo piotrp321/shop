@@ -6,7 +6,7 @@ import { gridTiles } from "../support/listing";
 
 // Demo data (apps/api/fixtures/catalog.yaml): Kajaki have one axis (Kolor); the road shoes Tarvik Asfalt 200 have two
 // (Kolor × Rozmiar: 2 colours × 7 sizes = 14 variants).
-const KAYAKS_PATH = "/c/sporty-wodne/kajaki";
+const KAYAKS_PATH = "/sporty-wodne/kajaki";
 
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -27,7 +27,7 @@ async function choiceTile(page: Page, name?: string): Promise<Locator> {
 test.describe("listing pages", () => {
   for (const [name, path] of [
     ["a category page", KAYAKS_PATH],
-    ["the search", "/szukaj?q=kajak"],
+    ["the search", "/szukaj/kajak"],
   ] as const) {
     for (const viewport of [DESKTOP, PHONE]) {
       test(`axe finds no serious or critical violation on ${name} at ${viewport.width} px, also with a tile expanded, and the page does not scroll sideways`, async ({ page }) => {

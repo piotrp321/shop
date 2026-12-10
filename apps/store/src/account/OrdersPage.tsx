@@ -130,6 +130,7 @@ export function OrdersPage() {
       {state.signedOut ? null : (
         // A full load: /auth/account sends the browser on to the account console of Keycloak.
         <Button asChild variant="link" className="self-start px-0 underline">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
           <a href="/auth/account">Dane konta i usunięcie konta</a>
         </Button>
       )}

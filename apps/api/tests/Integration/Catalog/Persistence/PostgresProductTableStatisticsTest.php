@@ -98,8 +98,8 @@ final class PostgresProductTableStatisticsTest extends KernelTestCase
     {
         $this->connection->executeStatement(
             <<<'SQL'
-                INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-                SELECT gen_random_uuid(), 'produkt-'||n, 'Produkt '||n, '', 'standard', '[]'::jsonb, gen_random_uuid(), 1, '[]'::jsonb, 'published', now()
+                INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+                SELECT gen_random_uuid(), 'Produkt '||n, '', 'standard', '[]'::jsonb, gen_random_uuid(), 1, '[]'::jsonb, 'published', now()
                 FROM generate_series(1, :count) AS n
                 SQL,
             ['count' => $count],

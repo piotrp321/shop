@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { components } from "@/api/schema";
+import { LogoMark } from "@/components/LogoMark";
 import { STORE_NAME } from "@/site";
 import { categoryHref } from "./catalog-href";
 
@@ -23,7 +24,8 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
   return (
     <footer data-surface="inverse" className="bg-inverse pt-7 pb-4 text-inverse-foreground lg:pt-9 lg:pb-4.5">
       <div className="mx-auto flex max-w-content flex-col gap-2 px-gutter pb-4 lg:flex-row lg:items-start lg:justify-between lg:pb-5">
-        <Link href="/" prefetch={false} className="inline-block self-start text-brand-sm leading-none font-bold tracking-brand lg:text-2xl">
+        <Link href="/" prefetch={false} className="inline-flex items-center gap-2 self-start text-brand-sm leading-none font-bold tracking-brand lg:text-2xl">
+          <LogoMark inverted className="h-5 w-auto shrink-0 lg:h-6" />
           {STORE_NAME}
         </Link>
         {categories !== null && categories.length > 0 && (

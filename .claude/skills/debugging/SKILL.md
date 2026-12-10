@@ -21,9 +21,12 @@ jednego czynnika.
 - **Wiadomość nie obsłużona.** Czy działa worker jej transportu (`make ps`, skill `messaging`), czy się jeszcze ponawia,
   czy jest w `failed`: `docker compose exec api bin/console messenger:failed:show --stats`. Panel „Stan systemu”
   (`/system`), konsola RabbitMQ (`RABBITMQ_MANAGEMENT_PORT`), e-maile w Mailpicie (`MAILPIT_PORT`).
-- **Sklep pokazuje stare dane.** Ustal warstwę: Varnish (TTL z `Cache-Control` API), cache strony sklepu
-  (skill `store-caching`), `next dev` renderuje za każdym razem. Zmiana z pominięciem API nie unieważnia cache:
-  `docker compose exec api bin/console storefront:cache:purge-all`. Rozjazd indeksu z bazą: `catalog:reindex`.
+- **Sklep pokazuje stare dane.** Ustal warstwę: obiekt API albo HTML strony w Varnishu (nagłówek `X-Cache`, skill
+  `store-caching`); sam sklep niczego nie trzyma. Listing odświeża się w oknie 30 s po zapisie w indeksie, `/`
+  i `/szukaj` po TTL 30 s. Zmiana z pominięciem API nie unieważnia cache:
+  `docker compose exec api bin/console storefront:cache:purge-all` (`--pages`: tylko HTML).
+- **Sklep odpowiada 503 „Sklep jest chwilowo niedostępny”.** To strona Varnisha: render strony katalogu skończył się
+  5xx (API, Elasticsearch, sklep) i nie było starej kopii; przyczyna w logu sklepu (`catalog_degraded`) i API. Rozjazd indeksu z bazą: `catalog:reindex`.
 - **Wolno.** SPX i zapytania: skill `perf`.
 - **CI czerwone.** `.github/scripts/ci-wait.sh <sha>` wypisuje czerwone joby, log: `gh run view <run> --log-failed`.
   Kod 3 skryptu to brak przebiegu, zwykle konflikt PR z bazą. Zakres liczy `scope.sh`, więc część jobów bywa celowo

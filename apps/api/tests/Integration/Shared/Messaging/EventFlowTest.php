@@ -65,7 +65,7 @@ final class EventFlowTest extends MessagingKernelTestCase
         self::assertSame($document['_version'], $source['version']);
         self::assertGreaterThan(1_700_000_000_000_000, $source['version']);
         self::assertSame('Buty biegowe', $source['name']);
-        self::assertSame('buty-biegowe', $source['slug']);
+        self::assertIsInt($source['public_id']);
         self::assertSame(self::CATEGORY_ID, $source['main_category_id']);
         self::assertSame([self::CATEGORY_ID], $source['category_ancestor_ids']);
     }
@@ -193,7 +193,6 @@ final class EventFlowTest extends MessagingKernelTestCase
         $bus->dispatch(new CreateProduct(
             self::PRODUCT_ID,
             'Buty biegowe',
-            'buty-biegowe',
             'Lekkie',
             '',
             '',

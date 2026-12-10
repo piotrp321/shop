@@ -12,8 +12,8 @@ const DEFAULT_STATE = { demoNotice: DEFAULT_SITE_SWITCHES.demoNotice, customerAc
 const SiteSwitchesContext = createContext<SiteSwitchesState>({ ...DEFAULT_STATE, loaded: true });
 
 /**
- * Reads the switches of the deployment once per page, in the browser (never on the server), so the static and ISR
- * HTML is the same in every deployment. A failed read leaves the defaults. With a configuration of Sentry it starts the
+ * Reads the switches of the deployment once per page, in the browser (never on the server), so the HTML that Varnish
+ * shares is the same in every deployment. A failed read leaves the defaults. With a configuration of Sentry it starts the
  * SDK of the browser, which is loaded only then (`@/observability/lazy`).
  */
 export function SiteSwitchesProvider({ children }: { children: ReactNode }) {

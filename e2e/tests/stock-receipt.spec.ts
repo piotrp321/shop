@@ -2,15 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
 import { chooseWarehouse, stockRowOf } from "../support/catalog-admin";
 import { openMenuItem } from "../support/panel-menu";
+import { productPath } from "../support/product-path";
 import { loginStaff } from "../support/staff-login";
 
-// A change of the availability level purges the product in Varnish and revalidates its page in the store (no waiting
-// for a cache time): the product page must show the new level within this time.
+// A change of the availability level purges the product in Varnish (no waiting for a cache
+// time): the product page must show the new level within this time.
 const STORE_AVAILABILITY_WAIT_MS = 20_000;
 // The demo product with nothing on the shelf in any variant (apps/api/fixtures/stock.yaml); it is in the category
 // "Sporty wodne" > "Kajaki".
 const PRODUCT_NAME = "Kajak turystyczny Vilmar Rzeka 2";
-const PRODUCT_PATH = "/p/kajak-turystyczny-vilmar-rzeka-2";
 // The variant of the product to receive into: the panel lists a row per variant, the stock is kept per variant.
 const VARIANT_LABEL = "zielony";
 // Warehouses cannot be deleted, so every run adds its own one with a unique code (A–Z, 0–9 and "-", at most 20 chars).
@@ -25,10 +25,11 @@ const RECEIVED_QUANTITY = 10;
  * last change has to be handled first.
  */
 async function expectProductPageAvailability(page: Page, label: string): Promise<void> {
+  const path = await productPath(page.context().request, PRODUCT_NAME);
   await expect
     .poll(
       async () => {
-        await page.goto(PRODUCT_PATH);
+        await page.goto(path);
         return (await page.getByRole("main").getByTestId("availability").first().innerText()).trim();
       },
       { message: `the product page did not show "${label}" for "${PRODUCT_NAME}" within 20 s`, timeout: STORE_AVAILABILITY_WAIT_MS, intervals: [1_000] },

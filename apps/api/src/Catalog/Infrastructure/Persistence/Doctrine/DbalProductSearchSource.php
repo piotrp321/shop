@@ -21,13 +21,13 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
     // "IS NULL OR" form would not, and paging a large catalog would scan from the start on every page.
     private const string PAGE_SQL = <<<'SQL'
         WITH page AS (
-            SELECT id, name, slug, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at
+            SELECT id, name, public_id, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at
             FROM catalog_product
             {cursor}
             ORDER BY id
             LIMIT :limit
         )
-        SELECT p.id, p.name, p.slug, p.short_description, p.primary_category_id, p.images->0 AS main_image,
+        SELECT p.id, p.name, p.public_id, p.short_description, p.primary_category_id, p.images->0 AS main_image,
                main.path AS main_path, COALESCE(extra.ids, '[]') AS additional_ids, COALESCE(extra.paths, '[]') AS additional_paths,
                p.variant_axes, COALESCE(variants.list, '[]') AS variants, COALESCE(names.list, '[]') AS category_names, p.status,
                -- Microseconds since the epoch, exact (extract returns a numeric): the sort key of the admin list.
@@ -170,7 +170,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
      */
     private function toSnapshot(array $row): ProductSearchSnapshot
     {
-        \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['slug']) && \is_string($row['short_description']));
+        \assert(\is_string($row['id']) && \is_string($row['name']) && \is_int($row['public_id']) && \is_string($row['short_description']));
         \assert(\is_string($row['primary_category_id']) && \is_string($row['main_path']));
         \assert(\is_string($row['additional_ids']) && \is_string($row['additional_paths']));
         \assert(\is_string($row['variant_axes']) && \is_string($row['variants']) && \is_string($row['category_names']));
@@ -196,7 +196,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         return new ProductSearchSnapshot(
             $row['id'],
             $row['name'],
-            $row['slug'],
+            $row['public_id'],
             $row['short_description'],
             $row['primary_category_id'],
             $additionalIds,

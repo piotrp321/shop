@@ -23,6 +23,7 @@ import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime } from "@/prices/format";
 import { canManageProducts } from "@/auth/permissions";
+import { productStoreUrl } from "@/products/storeUrl";
 import { thumbnailSources } from "@/products/thumbnail";
 import { useIndexingConfirmation } from "@/products/useIndexingConfirmation";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type ProductListItem, type ProductStatus, useProductList } from "@/products/useProductList";
@@ -76,7 +77,7 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
 function actionsOf(product: ProductListItem): RowAction[] {
   const actions: RowAction[] = canAdd.value ? [{ key: "edit", label: "Edytuj", icon: Pencil, to: { name: "product", params: { id: product.id } } }] : [];
   if (product.status === "published") {
-    actions.push({ key: "preview", label: "Podgląd w sklepie", icon: ExternalLink, href: `${storeUrl}/p/${encodeURIComponent(product.slug)}`, external: true });
+    actions.push({ key: "preview", label: "Podgląd w sklepie", icon: ExternalLink, href: productStoreUrl(storeUrl, product), external: true });
   }
   return actions;
 }

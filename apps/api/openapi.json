@@ -1505,22 +1505,23 @@
                 }
             }
         },
-        "/api/v1/products/{slug}": {
+        "/api/v1/products/{publicId}": {
             "get": {
                 "tags": [
                     "Catalog"
                 ],
                 "summary": "Product details",
-                "description": "The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. A slug that names no published product (a draft, an unknown slug, one that is not in the format of a slug) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.",
+                "description": "The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. `slug` is worked out from the current name (the address of the store page is `/p<publicId>-<slug>`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.",
                 "operationId": "getProduct",
                 "parameters": [
                     {
-                        "name": "slug",
+                        "name": "publicId",
                         "in": "path",
-                        "description": "Slug of the product.",
+                        "description": "The public number of the product: digits without a leading zero, at most 9007199254740991.",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,15}$"
                         }
                     }
                 ],
@@ -1546,7 +1547,7 @@
                         }
                     },
                     "404": {
-                        "description": "No published product has the slug (problem details).",
+                        "description": "No published product has the number (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3259,6 +3260,7 @@
             "ProductListItem": {
                 "required": [
                     "id",
+                    "publicId",
                     "name",
                     "slug",
                     "shortDescription",
@@ -3269,11 +3271,20 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "publicId": {
+                        "description": "The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.",
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 123456,
+                        "maximum": 9007199254740991,
+                        "minimum": 1
+                    },
                     "name": {
                         "type": "string",
                         "example": "Buty do biegania Puls 2 granatowe"
                     },
                     "slug": {
+                        "description": "Worked out from the current name (never stored, not unique), for the address of the store page.",
                         "type": "string",
                         "example": "buty-do-biegania-puls-2-granatowe"
                     },
@@ -3391,6 +3402,7 @@
             "ProductDetails": {
                 "required": [
                     "id",
+                    "publicId",
                     "slug",
                     "name",
                     "shortDescription",
@@ -3408,7 +3420,16 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "publicId": {
+                        "description": "The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.",
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 123456,
+                        "maximum": 9007199254740991,
+                        "minimum": 1
+                    },
                     "slug": {
+                        "description": "Worked out from the current name (never stored, not unique), for the address of the store page.",
                         "type": "string",
                         "example": "buty-szosowe-tarvik-asfalt-200"
                     },

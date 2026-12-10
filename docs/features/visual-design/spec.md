@@ -35,8 +35,7 @@ wszystkie ich ekrany sklepu (D9).
 
 Poza zakresem:
 - kopiowanie identyfikacji Arc'teryx i Decathlona (logotypy, nazwy, charakterystyczne elementy), szablony komercyjne;
-- logo graficzne (marka to znak słowny „Worf” złożony fontem kierunku); sprawdzenie nazwy „Worf” w bazach znaków
-  towarowych (UPRP, EUIPO) przed publicznym demo, jak w `docs/vision.md`;
+- sprawdzenie nazwy „Worf” w bazach znaków towarowych (UPRP, EUIPO) przed publicznym demo, jak w `docs/vision.md`;
 - adres worf.pl w środowisku demo (DEPLOY #175); lokalnie adresy zostają `*.localhost`;
 - tryb ciemny; panel administracyjny (`apps/admin`; zmienia się tylko wygenerowany klient, jeśli zmieni się schemat);
 - rozmiar miniatury (`thumbnail`) w API: miniatury galerii używają najmniejszej szerokości rozmiaru `product`;
@@ -67,7 +66,7 @@ Poza zakresem:
   i koszyk) zostaje bez zmian, z wymaganym `aspectRatio`. Zdjęcie `zoom` ma osobny widok w Catalog (`ZoomImageView`:
   `alt`, `size`, `variants`, bez `aspectRatio`) i osobny schemat OpenAPI `ZoomImage`; proporcje rozmiaru są potrzebne
   tylko generatorowi adresów (`rs:fit:<szerokość>:0`). Cart i jego port obrazów się nie zmieniają.
-- `GET /api/v1/products/{slug}` (`ProductDetails`) dostaje pole `zoomImages` (lista `ZoomImage`): te same zdjęcia co
+- `GET /api/v1/products/{publicId}` (`ProductDetails`) dostaje pole `zoomImages` (lista `ZoomImage`): te same zdjęcia co
   `images`, w tej samej kolejności i liczbie, w rozmiarze `zoom` (zbudowane z tych samych kluczy i opisów, bez dodatkowego odczytu bazy).
   Nagłówki odpowiedzi (`Cache-Control`, `xkey`) bez zmian.
 - `openapi.json` i klient TS sklepu są wyeksportowane i wygenerowane z tego schematu (`make -C apps/api openapi`,
@@ -208,8 +207,8 @@ z tokenów i wspólnych komponentów.
   `pagination`, `separator`; nowe tylko przez CLI shadcn, według `apps/store/CLAUDE.md`) dopasowane do kierunku.
   Stany: `hover`, `focus-visible`, `disabled`, błąd pola. Ekrany używają tych komponentów zamiast własnych
   odpowiedników (spójność komponentów).
-- Nagłówek (`SiteHeader`, `MegaMenu`, `SearchBox`, `CartBadge`, `AccountMenu`) według makiety: znak słowny „Worf”
-  (link do `/`), wyszukiwarka, koszyk, konto, mega menu działów. Zachowanie (otwieranie, zamykanie, klawiatura,
+- Nagłówek (`SiteHeader`, `MegaMenu`, `SearchBox`, `CartBadge`, `AccountMenu`) według makiety: logo „Worf”
+  (link do `/`; znak `LogoMark`, trzy rosnące słupki ze skośnymi szczytami jak regały magazynu, i słowo z `STORE_NAME`), wyszukiwarka, koszyk, konto, mega menu działów. Zachowanie (otwieranie, zamykanie, klawiatura,
   `aria-expanded`, linki działów w HTML przy zamkniętym menu, poziomy 2 i 3 ładowane przy pierwszym otwarciu) jest opisane
   w `apps/store/CLAUDE.md`. Panel działu i lista „Menu” do czasu odpowiedzi pokazują „Wczytywanie kategorii…”, a po
   błędzie „Nie udało się wczytać kategorii.” z przyciskiem „Spróbuj ponownie” (oba w regionie `aria-live`; ponowienie
@@ -246,9 +245,9 @@ z tokenów i wspólnych komponentów.
 
 ## Strona główna `/` (VISUAL-DESIGN-6)
 
-- `/` w stanie domyślnym listingu (bez filtrów, bez sortowania innego niż domyślne, `page` brak albo 1; parametry
+- `/` w stanie domyślnym listingu (bez filtrów, bez sortowania innego niż domyślne, bez numeru strony; parametry
   spoza listingu, np. `utm_*`, się nie liczą): nad listingiem hero (zdjęcie na całą szerokość, nagłówek, krótki
-  tekst, link do działu) i kafelki działów (każda kategoria główna z drzewa: zdjęcie, nazwa, link `/c/<slug>`).
+  tekst, link do działu) i kafelki działów (każda kategoria główna z drzewa: zdjęcie, nazwa, link `/<slug>`).
   W innym stanie `/` to sam listing.
 - Treść hero (tekst z makiety, dział linku) i przypisanie zdjęcia do działu po slugu kategorii głównej są w kodzie
   sklepu (`src/home/`), bo nie ma CMS. Drzewo pochodzi z `loadMenuCategories` (to samo `React.cache` co nagłówek, bez
@@ -296,7 +295,7 @@ z tokenów i wspólnych komponentów.
   linku.
 - Źródło zdjęć w `THIRD_PARTY_NOTICES.md` z odesłaniem do `apps/api/fixtures/images/CREDITS.md`.
 
-## Listing `/`, `/c/[...path]`, `/szukaj` (VISUAL-DESIGN-7)
+## Listing `/`, `/<ścieżka>`, `/szukaj/<fraza>` (VISUAL-DESIGN-7)
 
 - `CatalogListing`, `Breadcrumbs`, `ListingFilters` (na telefonie panel rozwijany przyciskiem „Filtry”, od `lg` stale
   widoczna kolumna po lewej, bez wysuwania), `ActiveFilters`, `SortSelect`, `ProductGrid`, `ProductTile`, `TileOffer`,
@@ -320,7 +319,7 @@ z tokenów i wspólnych komponentów.
   - produkt z jednym wariantem ma od razu aktywny „Do koszyka”.
 - Oznaczenie „Promocja” i linia Omnibus (PROMOTIONS, `PromotionNotice`): styl z tokenów, bez zmiany treści (D9).
 
-## Karta produktu `/p/[slug]` (VISUAL-DESIGN-8)
+## Karta produktu `/p<publicId>-<slug>` (VISUAL-DESIGN-8)
 
 - `ProductDetailsView`, `VariantChoice`, `AddToCartButton` według makiety (na desktopie galeria obok danych, na
   telefonie galeria nad danymi).
@@ -332,7 +331,7 @@ z tokenów i wspólnych komponentów.
     `scroll-snap`, każde zdjęcie z `id`, np. `zdjecie-2`), miniatury jako linki `#zdjecie-n` („Pokaż zdjęcie n z m”,
     obraz miniatury z `alt=""`, najmniejsza szerokość rozmiaru `product`, `loading="lazy"`) i licznik „1 / m”.
     Pierwsze zdjęcie paska ma `priority`. Bez JavaScriptu zdjęcia przewija się palcem i miniaturami. Układ ma te same
-    wymiary przed hydratacją i po niej (bez przesunięcia nazwy, ceny i przycisku); HTML ISR nie zależy od sesji ani
+    wymiary przed hydratacją i po niej (bez przesunięcia nazwy, ceny i przycisku); HTML w cache Varnisha nie zależy od sesji ani
     stanu galerii, a pierwszy render w przeglądarce jest taki sam jak na serwerze;
   - JavaScript dodaje: `aria-current` przy miniaturze widocznego zdjęcia, licznik „n / m” (`aria-live="polite"`)
     podążający za przewijaniem (także palcem), przyciski „Poprzednie zdjęcie” i „Następne zdjęcie”, płynne
@@ -424,7 +423,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
 3. Nazwa: `git grep -n -w -i rytm -- ':!docs/features/visual-design'` nie zwraca wyników; tytuły stron sklepu kończą
    się „| Worf”; e-mail potwierdzenia w Mailpit ma nadawcę „Worf <zamowienia@worf.localhost>”; testy API, sklepu
    i E2E przechodzą.
-4. Rozmiar `zoom`: `GET /api/v1/products/{slug}` zwraca `zoomImages` w kolejności i liczbie `images`, z adresami
+4. Rozmiar `zoom`: `GET /api/v1/products/{publicId}` zwraca `zoomImages` w kolejności i liczbie `images`, z adresami
    `rs:fit:<szerokość>:0` w szerokościach 1280, 1920, 2560 (schemat `ZoomImage`); schemat `ProductImage`, rozmiary
    `listing` i `product` oraz koszyk bez zmian; `openapi.json` i klient TS sklepu zaktualizowani; `make -C apps/api check` i testy API przechodzą.
 5. Tokeny: `tokens.css` zawiera wyłącznie paletę wybranego kierunku; `make -C apps/store check` przechodzi bez
@@ -432,8 +431,8 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
 6. Fonty: test E2E zbiera żądania przeglądarki na stronie głównej, listingu i karcie produktu, a każde idzie do hosta
    stosu; build sklepu w CI (`STORE_MODE=production`) przechodzi z fontami z plików w repo; polskie znaki („ąćęłńóśźż”)
    w nagłówku i tekście są w foncie kierunku (pliki `latin-ext`); licencja OFL w `THIRD_PARTY_NOTICES.md`.
-7. Strona główna: `/` w stanie domyślnym (także z `?utm_source=x` i `?page=1`) ma hero i kafelki wszystkich kategorii
-   głównych; `/?page=2`, `/` z filtrem albo sortowaniem nie mają ich; jeden `h1` i hierarchia nagłówków z sekcji
+7. Strona główna: `/` w stanie domyślnym (także z `?utm_source=x`) ma hero i kafelki wszystkich kategorii
+   głównych; `/2`, `/` z filtrem albo sortowaniem nie mają ich; jeden `h1` i hierarchia nagłówków z sekcji
    „Strona główna”; priorytet ładowania ma tylko hero; tytuł, kanoniczny i `noindex` jak przed zmianą (poza nazwą
    sklepu); błąd drzewa: hero bez linku, bez kafelków.
 8. Zdjęcia strony głównej: na 375 px (DPR 2 i 3) strona pobiera kadr telefonu hero w szerokości ≤ 828 px i żadnego

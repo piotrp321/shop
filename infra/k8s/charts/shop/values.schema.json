@@ -362,12 +362,10 @@
               "STORE_CLIENT_SECRET",
               "STORE_SESSION_SECRET",
               "VARNISH_PURGE_SECRET",
-              "STORE_REVALIDATE_SECRET",
               "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "REDIS_CACHE_PASSWORD",
               "BACKOFFICE_API_CLIENT_SECRET"
             ],
             "additionalProperties": {

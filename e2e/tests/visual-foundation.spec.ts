@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectTabOrderIsVisualOrder } from "../support/focus-order";
+import { productPath } from "../support/product-path";
 import { logInAsJan } from "../support/shop";
 
 // The pages of the store load nothing from outside the stack, and the order of the header is its order on the screen
 // (VISUAL-DESIGN-5).
 
 // Demo data (apps/api/fixtures/catalog.yaml).
-const LISTING_PATH = "/c/bieganie/buty/szosowe";
-const PRODUCT_PATH = "/p/buty-szosowe-tarvik-asfalt-200";
+const LISTING_PATH = "/bieganie/buty/szosowe";
+// The address of a product has the public id the database gave it, so the page is named here and its address read from the API.
+const PRODUCT_NAME = "Buty szosowe Tarvik Asfalt 200";
+const PRODUCT_PAGE = "a product page";
 
 /** Lets the header settle: the cart count and the account link are loaded in the browser. */
 async function waitForHeader(page: Page): Promise<void> {
@@ -16,14 +19,14 @@ async function waitForHeader(page: Page): Promise<void> {
 }
 
 test.describe("no request leaves the stack", () => {
-  for (const path of ["/", LISTING_PATH, PRODUCT_PATH]) {
-    test(`${path}: every request of the browser goes to a stack host`, async ({ page }) => {
+  for (const path of ["/", LISTING_PATH, PRODUCT_PAGE]) {
+    test(`${path}: every request of the browser goes to a stack host`, async ({ page, request }) => {
       const hosts = new Set<string>();
       page.on("request", (request) => {
         if (request.url().startsWith("data:") || request.url().startsWith("blob:")) return;
         hosts.add(new URL(request.url()).hostname);
       });
-      await page.goto(path);
+      await page.goto(path === PRODUCT_PAGE ? await productPath(request, PRODUCT_NAME) : path);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForLoadState("networkidle");
       // The stack publishes every service (store, imgproxy, ...) on localhost; a font host or a CDN would be another name.

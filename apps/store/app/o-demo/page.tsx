@@ -3,11 +3,6 @@ import { ContactLink, ExternalLink, LegalPage, List, Section, TextLink } from "@
 import { OPERATOR, REPOSITORY_URL } from "@/legal/operator";
 import { STORE_NAME } from "@/site";
 
-// Prerendered at build time, when no API answers: the HTML of the image has the header without the menu. The tag
-// `catalog` of the tree read (purge-caches after a deployment) or, after a restart of the store, this hour at most
-// brings the menu back.
-export const revalidate = 3600;
-
 export const metadata: Metadata = {
   title: "O demo",
   description: `${STORE_NAME} to sklep demonstracyjny: płatności są symulowane, a zamówienia nie są realizowane.`,

@@ -38,7 +38,7 @@ final class CreateProductController
     #[OA\Post(
         operationId: 'createProduct',
         summary: 'Create a product',
-        description: 'Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids and, for an empty `slug`, derives it from the name. '
+        description: 'Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids, and PostgreSQL its public number. '
             .'A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.',
         tags: ['Catalog'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateProductRequest::class))),
@@ -51,9 +51,9 @@ final class CreateProductController
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
-            new ProblemResponse(409, 'The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
+            new ProblemResponse(409, 'The code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).'),
+            new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored (problem details with `violations`, each at the path of its field).'),
             new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
         ],
     )]
@@ -83,7 +83,6 @@ final class CreateProductController
             $this->commandBus->dispatch(new CreateProduct(
                 $id,
                 $data->name,
-                $data->slug,
                 $data->shortDescription,
                 $data->brand,
                 $data->description,

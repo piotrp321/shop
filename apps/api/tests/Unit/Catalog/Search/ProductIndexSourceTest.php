@@ -251,7 +251,7 @@ final class ProductIndexSourceTest extends TestCase
             id: $id,
             version: 1_762_400_000_123_456,
             name: 'Kurtka puchowa',
-            slug: 'kurtka-puchowa',
+            publicId: 7,
             shortDescription: 'Ciepła kurtka na zimę',
             mainCategoryId: 'c',
             mainCategoryPath: 'p/c',

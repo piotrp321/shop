@@ -29,8 +29,6 @@ use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Catalog\Domain\Product\VariantAxes;
@@ -67,9 +65,6 @@ final readonly class DoctrineProductRepository implements ProductRepository
         } catch (OptimisticLockException) {
             throw new ProductModifiedConcurrently();
         } catch (UniqueConstraintViolationException $e) {
-            if (str_contains($e->getMessage(), ProductRecord::SLUG_CONSTRAINT)) {
-                throw new SlugAlreadyTaken();
-            }
             if (str_contains($e->getMessage(), ProductRecord::CODE_CONSTRAINT)) {
                 throw new ProductCodeAlreadyTaken();
             }
@@ -110,14 +105,6 @@ final readonly class DoctrineProductRepository implements ProductRepository
         );
 
         return array_values(array_filter($skus, static fn (Sku $sku): bool => \in_array($sku->value(), $taken, true)));
-    }
-
-    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool
-    {
-        return false !== $this->entityManager->getConnection()->fetchOne(
-            'SELECT 1 FROM catalog_product WHERE slug = :slug AND id <> CAST(:product AS uuid)',
-            ['slug' => $slug->value(), 'product' => $product->toString()],
-        );
     }
 
     /**
@@ -166,7 +153,6 @@ final readonly class DoctrineProductRepository implements ProductRepository
         }
         $this->lockSkus($product, $existing);
         $record = $existing ?? new ProductRecord($id);
-        $record->slug = $product->slug()->value();
         $record->code = $product->code()->value();
         $record->name = $product->name()->value();
         $record->shortDescription = $product->shortDescription()->value();
@@ -391,7 +377,6 @@ final readonly class DoctrineProductRepository implements ProductRepository
             ProductId::fromString($record->id),
             null === $record->code ? ProductCode::ofId(ProductId::fromString($record->id)) : ProductCode::stored($record->code),
             ProductName::stored($record->name),
-            new Slug($record->slug),
             ShortDescription::stored($record->shortDescription),
             ProductBrand::stored($record->brand),
             ProductDescription::stored($record->description),

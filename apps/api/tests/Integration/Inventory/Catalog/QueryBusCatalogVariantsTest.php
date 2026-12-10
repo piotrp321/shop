@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Catalog;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -55,12 +56,12 @@ final class QueryBusCatalogVariantsTest extends KernelTestCase
         $expected = [];
         foreach ([1, 2] as $ignored) {
             $product = $this->saveProduct();
-            $expected[] = [$product->variants()->toList()[0]->id()->toString(), $product->slug()->value().'/standard'];
+            $expected[] = [$product->variants()->toList()[0]->id()->toString(), ProductSlug::of($product->name()->value()).'/standard'];
         }
         $kayak = $this->saveProduct(['Kolor'], [
             ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', 'values' => ['zielony']],
         ]);
-        $expected[] = ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', $kayak->slug()->value().'/zielony'];
+        $expected[] = ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', ProductSlug::of($kayak->name()->value()).'/zielony'];
         sort($expected);
 
         $first = $this->catalog->page(null, 2);

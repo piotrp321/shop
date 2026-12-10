@@ -21,7 +21,7 @@ async function mountActions(actions: RowAction[], extra: Record<string, unknown>
 }
 
 const edit = { key: "edit", label: "Edytuj", icon: Pencil, to: { name: "product", params: { id: "p1" } } };
-const preview = { key: "preview", label: "Podgląd w sklepie", icon: Image, href: "http://store.test/p/buty", external: true };
+const preview = { key: "preview", label: "Podgląd w sklepie", icon: Image, href: "http://store.test/p12-buty", external: true };
 
 describe("RowActions", () => {
   it("names each action with the name of the object", async () => {
@@ -50,7 +50,7 @@ describe("RowActions", () => {
     await mountActions([preview]);
 
     const link = document.body.querySelector("a")!;
-    expect(link.getAttribute("href")).toBe("http://store.test/p/buty");
+    expect(link.getAttribute("href")).toBe("http://store.test/p12-buty");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener");
     expect(link.getAttribute("aria-label")).toBe("Podgląd w sklepie: Buty trailowe Norvane Grań 300 (otwiera się w nowej karcie)");

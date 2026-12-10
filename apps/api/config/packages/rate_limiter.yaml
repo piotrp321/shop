@@ -107,6 +107,11 @@ when@dev:
 # after every request), without a lock: one process. tests/Integration/Shared/RateLimit puts it back on the Redis pool
 # and the lock of production.
 when@test: &test
+    parameters:
+        # Not persistent: concurrency tests fork the PHPUnit process (pcntl_fork), and the children would share one
+        # persistent connection that an earlier test left in the pool of the parent (as app.search.persistent_connections
+        # in services.yaml). Production keeps `persistent=1` (RateLimitRedis).
+        rate_limiter.redis_dsn: 'redis://:%env(urlencode:REDIS_PASSWORD)%@%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05'
     framework:
         rate_limiter:
             order_placement: { policy: sliding_window, limit: 10, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }

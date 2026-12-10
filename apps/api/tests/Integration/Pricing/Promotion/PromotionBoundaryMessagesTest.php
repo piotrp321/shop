@@ -67,7 +67,8 @@ final class PromotionBoundaryMessagesTest extends MessagingKernelTestCase
         // The event goes through RabbitMQ to the consumers of Pricing.
         $this->consume('outbox');
         $this->consume('events');
-        self::assertSame(['product:'.$productId], $this->cache->calls);
+        self::assertCount(1, $this->cache->calls);
+        self::assertStringStartsWith('tags:product-'.$productId.' product-page-', $this->cache->calls[0]);
         self::assertSame(0, $this->eventsInQueue());
         self::assertSame(0, $this->rows('failed'), 'promotion '.$promotionId);
     }

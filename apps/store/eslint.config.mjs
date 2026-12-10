@@ -50,7 +50,7 @@ export default defineConfig([
           name: "next/cache",
           importNames: ["revalidateTag", "revalidatePath", "updateTag"],
           message:
-            "Next.js keeps every tag revalidated in its process until a restart, and the product tags carry ids: revalidate through revalidateSharedCache (cache-handler.mjs) instead.",
+            "Next.js keeps no pages and no data to revalidate: the HTML is cached only in Varnish and dropped by the PURGE of the API (docs/features/frontend-cache/spec.md).",
         },
       ],
       "no-restricted-syntax": [

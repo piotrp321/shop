@@ -13,10 +13,10 @@ async function responseHeaders(path: string): Promise<Map<string, string>> {
   return headers;
 }
 
-// Spec: docs/features/hardening/spec.md (D10). The store sets no `script-src`: a nonce would make every page dynamic
-// and switch ISR off.
+// Spec: docs/features/hardening/spec.md (D10). The store sets no `script-src`: a nonce would differ in every response, so
+// Varnish could not share the HTML of a page.
 describe("security headers of the store", () => {
-  it.each(["/", "/p/some-product", "/api/checkout", "/_next/static/chunk.js"])("are set on %s", async (path) => {
+  it.each(["/", "/p12-some-product", "/api/checkout", "/_next/static/chunk.js"])("are set on %s", async (path) => {
     const headers = await responseHeaders(path);
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");

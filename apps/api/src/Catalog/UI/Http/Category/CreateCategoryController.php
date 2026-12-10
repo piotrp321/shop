@@ -40,7 +40,7 @@ final readonly class CreateCategoryController
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member may not change the category tree (problem details).'),
-            new ProblemResponse(409, 'A sibling has the slug (`category-slug-taken`) or the parent is on the fourth level (`category-too-deep`); see `CategoryConflictProblem`. Nothing is changed.', 'CategoryConflictProblem'),
+            new ProblemResponse(409, 'A sibling has the slug (`category-slug-taken`), a root would take an address of the store (`category-slug-reserved`) or the parent is on the fourth level (`category-too-deep`); see `CategoryConflictProblem`. Nothing is changed.', 'CategoryConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type, or the parent does not exist (problem details with `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),

@@ -8,6 +8,7 @@ use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\Catalog\Application\Port\SearchRebuildRuns;
+use App\Catalog\Application\Port\StorefrontCatalogCache;
 use App\Catalog\Application\Search\RebuildReport;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchIndexSwitch;
@@ -39,6 +40,7 @@ final readonly class FinalizeSearchRebuildHandler
         private SearchIndexMaintenance $maintenance,
         private ProductSearchSource $source,
         private Clock $clock,
+        private StorefrontCatalogCache $storefront,
         private LoggerInterface $logger = new NullLogger(),
     ) {
         $this->switch = new SearchIndexSwitch($maintenance);
@@ -146,6 +148,9 @@ final readonly class FinalizeSearchRebuildHandler
 
     private function deletePrevious(SearchRebuildRun $run): void
     {
+        // The listings and the lists of the API were read from the previous index: the whole catalog is dropped (F11).
+        // A failure is retried with the stage, so the previous index is deleted only after the purge.
+        $this->storefront->invalidateCatalog();
         $this->warn($run, $this->switch->deletePrevious(RebuildReport::activated($run->previousIndex, $run->targetIndex, $run->documents)));
         if ($this->move($run, SearchRebuildStatus::Succeeded)) {
             $this->logger->info('Search index rebuild finished.', ['run' => $run->id, 'index' => $run->targetIndex, 'documents' => $run->documents]);

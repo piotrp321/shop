@@ -142,7 +142,8 @@ trait RunsDemoDataSteps
 
     /**
      * An md5 per table over the rows in the order of their keys (the tables of the catalog and the prices the products step
-     * writes); the table of a fresh shop_test has no seed rows.
+     * writes); the table of a fresh shop_test has no seed rows. The public id of a product is left out: it is the next
+     * number of the identity, which a reset does not restart (a number is never used again).
      *
      * @return array<string, string>
      */
@@ -155,7 +156,8 @@ trait RunsDemoDataSteps
                 'pricing_variant_price' => 't.variant_id',
                 default => 't.id',
             };
-            $sums[$table] = Sql::string($connection->fetchOne(\sprintf("SELECT coalesce(md5(string_agg(t::text, '|' ORDER BY %s)), 'empty') FROM %s t", $order, $table)));
+            $row = 'catalog_product' === $table ? "(to_jsonb(t) - 'public_id')::text" : 't::text';
+            $sums[$table] = Sql::string($connection->fetchOne(\sprintf("SELECT coalesce(md5(string_agg(%s, '|' ORDER BY %s)), 'empty') FROM %s t", $row, $order, $table)));
         }
 
         return $sums;

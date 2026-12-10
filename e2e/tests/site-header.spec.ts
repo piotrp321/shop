@@ -29,6 +29,6 @@ test("the header fits a 375 px screen: search, cart and account, no horizontal s
 });
 
 test("the header fits a 375 px screen on the search page", async ({ page }) => {
-  await page.goto("/szukaj?q=asfalt");
+  await page.goto("/szukaj/asfalt");
   await expectHeaderFits(page);
 });

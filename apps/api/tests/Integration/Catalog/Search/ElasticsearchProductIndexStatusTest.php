@@ -100,7 +100,7 @@ final class ElasticsearchProductIndexStatusTest extends KernelTestCase
 
     private function write(int $productVersion, int $documentVersion = 1): void
     {
-        $document = new ProductDocument(self::ID, $documentVersion, 'Kurtka', 'kurtka', '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published, productVersion: $productVersion);
+        $document = new ProductDocument(self::ID, $documentVersion, 'Kurtka', 1, '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published, productVersion: $productVersion);
         new ElasticsearchProductIndexer(self::clientFactory()->create(5.0), $this->alias())->index($document);
     }
 }

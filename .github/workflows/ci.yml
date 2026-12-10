@@ -224,11 +224,10 @@ jobs:
           'docker compose up -d --wait postgres redis garage imgproxy rabbitmq elasticsearch keycloak mailpit
           && docker compose run --rm rabbitmq-init'
 
-      # The store integration tests need Redis (sessions, refresh lock) and the cache Redis (the ISR cache of the replicas);
-      # the other front suites need no service.
-      - name: Start Redis and the cache Redis in the background
+      # The store integration tests need Redis (sessions, refresh lock); the other front suites need no service.
+      - name: Start Redis in the background
         if: env.FULL_CI == 'true' && matrix.stack == 'redis'
-        run: sh .github/scripts/background.sh start services docker compose up -d --wait redis redis-cache
+        run: sh .github/scripts/background.sh start services docker compose up -d --wait redis
 
       # `missing` lists the images the registry does not have: the steps below build and push them.
       - name: Wait for the prebuilt images
@@ -503,7 +502,7 @@ jobs:
         shell: bash
         run: SMOKE_BUILD=0 make -C infra/k8s smoke
 
-  # Lighthouse and the ISR cache check on the production build of the store (.github/workflows/store-checks.yml). Full scope only.
+  # Lighthouse on the production build of the store (.github/workflows/store-checks.yml). Full scope only.
   store-checks:
     needs: scope
     if: needs.scope.outputs.scope == 'full'
@@ -660,7 +659,7 @@ jobs:
 
       # The checks on the running stack after the E2E tests of the part with `after_e2e`: every target a make/*.mk
       # fragment adds to CI_AFTER_E2E (the robots and sitemap routes, the k6 smoke run, the init-env.sh tests). A new
-      # check goes to its fragment, not here. Lighthouse and the ISR cache in memory are not here: store-checks.yml.
+      # check goes to its fragment, not here. Lighthouse is not here: store-checks.yml.
       - name: make ci-after-e2e
         if: env.FULL_CI == 'true' && matrix.after_e2e
         run: make ci-after-e2e RUN="docker compose exec -T" E2E_FLAGS=-T E2E_BUILD=

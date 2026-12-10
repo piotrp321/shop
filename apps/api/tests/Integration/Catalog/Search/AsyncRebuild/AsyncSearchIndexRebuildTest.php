@@ -22,11 +22,13 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Shared\Infrastructure\Indexing\IndexDocuments;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Catalog\Search\IndexMeta;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -58,6 +60,8 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
 
     protected function setUp(): void
     {
+        // The switch of the alias drops the catalog in Varnish, which the tests do not run.
+        self::getContainer()->set(HttpStorefrontCache::class, new SpyStorefrontCache());
         $maintenance = self::getContainer()->get(SearchIndexMaintenance::class);
         \assert($maintenance instanceof SearchIndexMaintenance);
         $this->maintenance = $maintenance;

@@ -134,7 +134,7 @@ final readonly class InputContractFixtures
 
     /**
      * A draft product (never published, so the values of its variants may change) at version 1 named „Buty biegowe”,
-     * slug `buty-biegowe`, along the axis Rozmiar with the variants M and L, and the original of productWrite() it is
+     * along the axis Rozmiar with the variants M and L, and the original of productWrite() it is
      * changed to.
      *
      * @return array{id: string, categoryId: string, imageKey: string, variantM: string, variantL: string}
@@ -147,7 +147,6 @@ final readonly class InputContractFixtures
         $variantL = Uuid::v7()->toRfc4122();
         $product = ProductFactory::createOne([
             'name' => 'Buty biegowe',
-            'slug' => 'buty-biegowe',
             'mainCategory' => $category,
             'variantAxes' => ['Rozmiar'],
             'variants' => [['id' => $variantM, 'values' => ['M']], ['id' => $variantL, 'values' => ['L']]],
@@ -174,7 +173,7 @@ final readonly class InputContractFixtures
     private function indexedProduct(): array
     {
         $name = 'Namiot Zefir';
-        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'slug' => 'namiot-zefir', 'mainCategory' => $this->category()]);
+        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $this->category()]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         $container = $this->container();

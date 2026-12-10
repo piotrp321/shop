@@ -138,7 +138,7 @@ final readonly class CatalogLoader
         }
         $products = $this->copy->copy(
             'catalog_product',
-            ['id', 'code', 'slug', 'name', 'short_description', 'brand', 'description', 'parameters', 'primary_category_id', 'tax_class', 'images', 'variant_axes', 'status', 'first_published_at', 'updated_by', 'updated_at', 'version'],
+            ['id', 'code', 'name', 'short_description', 'brand', 'description', 'parameters', 'primary_category_id', 'tax_class', 'images', 'variant_axes', 'status', 'first_published_at', 'updated_by', 'updated_at', 'version'],
             $this->productRows($specs, $images),
         );
         $variants = $this->copy->copy(
@@ -164,7 +164,6 @@ final readonly class CatalogLoader
             yield [
                 $spec->id,
                 VariantCodes::product($spec->index),
-                $spec->slug,
                 $spec->name,
                 $spec->shortDescription,
                 $spec->brand,

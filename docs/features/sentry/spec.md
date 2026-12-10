@@ -80,7 +80,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   `SENTRY_TRACES_SAMPLE_RATE` (domyślnie 0; w każdej aplikacji wartość inna niż liczba od 0 do 1 zapisana cyframi,
   np. `0,1` albo pusty napis, to też 0, więc zła wartość nie zatrzymuje startu). Api: `%env(default::…)%` (wzorzec `CLIENT_IP_HEADER`). Sklep: odczyt
   w `instrumentation.ts` przy starcie serwera, a dla przeglądarki pole `sentry` w odpowiedzi `/api/site`
-  (`{dsn, environment, release}` albo `null`), żeby HTML ISR nie zależał od środowiska. Panel: opcjonalne klucze
+  (`{dsn, environment, release}` albo `null`), żeby HTML w cache Varnisha nie zależał od środowiska. Panel: opcjonalne klucze
   `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` w `/config.js` pisane przez
   `docker/40-admin-config.sh` tylko wtedy, gdy są ustawione (pozostałe klucze nadal wymagane), czytane jedną funkcją
   w `src/config` obok `readUrl`.

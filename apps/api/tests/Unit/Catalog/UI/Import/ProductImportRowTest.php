@@ -24,7 +24,7 @@ final class ProductImportRowTest extends TestCase
         self::assertSame([], $read->errors);
         self::assertSame(2, $read->firstRow);
         self::assertSame('KOSZ-1', $read->code);
-        self::assertSame(['slug' => '', 'nazwa' => 'Koszulka', 'marka' => 'Hallen', 'krotki_opis' => '', 'opis' => '', 'klasa_podatkowa' => 'standard'], $read->fields);
+        self::assertSame(['nazwa' => 'Koszulka', 'marka' => 'Hallen', 'krotki_opis' => '', 'opis' => '', 'klasa_podatkowa' => 'standard'], $read->fields);
         self::assertSame('published', $read->status);
         self::assertSame('odziez/koszulki', $read->mainCategory);
         self::assertSame(['promocje', 'odziez'], $read->additionalCategories);

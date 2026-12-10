@@ -11,7 +11,7 @@ const PRODUCT_NAME = "Mata do ćwiczeń Lumora Podłoże 6";
 const groszeOf = (text: string) => Number(text.replace(/\D/g, ""));
 
 async function cartWithOneMat(page: Page): Promise<void> {
-  await page.goto("/c/fitness/trening");
+  await page.goto("/fitness/trening");
   await expect(page.getByRole("heading", { level: 1, name: "Trening" })).toBeVisible();
   const tile = tileNamed(page, PRODUCT_NAME);
   await expect(tile).toHaveCount(1);

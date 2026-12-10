@@ -43,20 +43,20 @@ describe("resolveCategoryPath", () => {
 });
 
 describe("loadCategoryTree", () => {
-  it("reads the tree from API_CATALOG_URL with the catalog cache tag", async () => {
+  it("reads the tree from API_CATALOG_URL", async () => {
     const fetchMock = stubFetch(() => json(TREE));
     expect(await loadCategoryTree()).toEqual(TREE);
     expect(fetchMock).toHaveBeenCalledOnce();
     const [input, init] = fetchMock.mock.calls[0];
     expect(new URL(input instanceof Request ? input.url : String(input)).href).toBe("http://catalog.test/api/v1/categories");
-    expect(init).toMatchObject({ next: { tags: ["catalog"] } });
+    expect(init).toBeUndefined();
   });
 
-  it("sets no cache mode, so the product page stays ISR and a request-time listing does not keep the tree in the data cache", async () => {
+  it("sets no cache mode and no Next.js data cache options", async () => {
     const fetchMock = stubFetch(() => json(TREE));
     await loadCategoryTree();
     const [input, init] = fetchMock.mock.calls[0];
-    expect(init).not.toHaveProperty("cache");
+    expect(init).toBeUndefined();
     expect(input).toBeInstanceOf(Request);
     expect((input as Request).cache).toBe("default");
   });

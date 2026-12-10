@@ -25,7 +25,7 @@ server s1 -listen 127.0.0.1:80 {
 
 setenv VARNISH_PURGE_SECRET "s3cret"
 # -t 0: the default TTL of the varnish service in infra/docker-compose.yml.
-varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+varnish v1 -arg "-a http=127.0.0.1:0" -arg "-a purge=127.0.0.1:0" -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
 
 client c1 {
 	txreq -url "/api/v1/categories/redirect?path=sport/bieganie"
@@ -64,11 +64,13 @@ client c1 {
 } -run
 
 # A change of the tree purges the tag `catalog`: the next request goes to the API.
-client c2 {
+client c2 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "X-Purge-Token: s3cret" -hdr "xkey-purge: catalog"
 	rxresp
 	expect resp.status == 200
+} -run
 
+client c100 {
 	txreq -url "/api/v1/categories/redirect?path=sport/bieganie"
 	rxresp
 	expect resp.body == "{\"path\":\"turystyka/biegi\"}"

@@ -10,6 +10,7 @@ use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\Catalog\Application\Port\SearchIndexRebuildLock;
 use App\Catalog\Application\Port\SearchRebuildBatches;
 use App\Catalog\Application\Port\SearchRebuildRuns;
+use App\Catalog\Application\Port\StorefrontCatalogCache;
 use App\Catalog\Application\Search\AsyncProductSearchIndexRebuild;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
@@ -30,6 +31,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Support\Search\ResponseDroppingHttpClient;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -56,9 +58,12 @@ final class SearchIndexRebuildTest extends KernelTestCase
     private SearchIndexMaintenance $maintenance;
     private Connection $connection;
     private string $alias;
+    private SpyStorefrontCatalogCache $storefront;
 
     protected function setUp(): void
     {
+        $this->storefront = new SpyStorefrontCatalogCache();
+        self::getContainer()->set(StorefrontCatalogCache::class, $this->storefront);
         $container = self::getContainer();
         $maintenance = $container->get(SearchIndexMaintenance::class);
         self::assertInstanceOf(SearchIndexMaintenance::class, $maintenance);
@@ -93,6 +98,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         self::assertNotSame($previous, $current);
         self::assertFalse($this->indexExists($previous), 'The previous index was not deleted.');
         self::assertSame([$current], $this->aliasTargetsOf('test_products-published'), 'The published alias moved with the alias.');
+        self::assertSame(1, $this->storefront->invalidations, 'The pages read from the previous index were not dropped.');
         $versions = $this->indexedVersions();
         self::assertSame($ids, array_keys($versions));
         // One version per batch: the time taken before its reads.
@@ -490,6 +496,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
             $runs,
             $maintenance,
             new SystemClock(),
+            $this->storefront,
             500,
         ));
 

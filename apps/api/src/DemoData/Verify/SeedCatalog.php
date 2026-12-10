@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\DemoData\Verify;
 
-use App\Catalog\Domain\Product\Slug;
 use App\DemoData\Identity\DemoUuid;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\String\Slugger\AsciiSlugger;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * The products of fixtures/catalog.yaml (the seed catalog) by slug and id: the names the seed gives them
- * (`<type> <brand> <model>`) through the same Catalog slug rule, the ids as UUID v5 `product:<slug>` of the namespace of
- * the file. The generator keeps its own slugs apart from them; the verification checks that.
+ * The ids of the products of fixtures/catalog.yaml (the seed catalog): the names the seed gives them
+ * (`<type> <brand> <model>`) go through the slug rule of ProductSlug (AsciiSlugger 'pl', as in the expander of the file; SeedCatalogTest holds the two together), the ids are UUID v5
+ * `product:<slug of the name>` of the namespace of the file. The ids of the generator (`product:<index>`) differ from
+ * them; the verification tells the generated products from the seed ones by these ids.
  */
 final class SeedCatalog
 {
-    /** @var array<string, string>|null id by slug */
-    private ?array $products = null;
+    /** @var list<string>|null */
+    private ?array $ids = null;
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/fixtures/catalog.yaml')]
@@ -26,15 +27,15 @@ final class SeedCatalog
     }
 
     /**
-     * @return array<string, string> the id of every seed product by its slug
+     * @return list<string> the id of every seed product
      */
-    public function products(): array
+    public function ids(): array
     {
-        return $this->products ??= $this->read();
+        return $this->ids ??= $this->read();
     }
 
     /**
-     * @return array<string, string>
+     * @return list<string>
      */
     private function read(): array
     {
@@ -44,6 +45,7 @@ final class SeedCatalog
         }
         $namespace = $data['namespace'];
 
+        $slugger = new AsciiSlugger('pl');
         $products = [];
         foreach ($data['templates'] as $template) {
             if (!\is_array($template) || !\is_string($template['productType'] ?? null) || !\is_array($template['brands'] ?? null) || !\is_array($template['models'] ?? null)) {
@@ -54,12 +56,12 @@ final class SeedCatalog
                     if (!\is_string($brand) || !\is_array($model) || !\is_string($model['name'] ?? null)) {
                         throw new \RuntimeException('A brand or model of the seed catalog is malformed.');
                     }
-                    $slug = Slug::slugify($template['productType'].' '.$brand.' '.$model['name']);
+                    $slug = $slugger->slug($template['productType'].' '.$brand.' '.$model['name'])->lower()->toString();
                     $products[$slug] = DemoUuid::v5($namespace, 'product:'.$slug);
                 }
             }
         }
 
-        return $products;
+        return array_values($products);
     }
 }

@@ -30,7 +30,7 @@ Poza zakresem:
 - ekrany panelu do dodawania i edycji produktów i wariantów (CATALOG-ADMIN #95, `docs/features/catalog-admin/spec.md`);
 - wyszukiwanie i filtry po wartościach wariantów (SEARCH #94); indeks Elasticsearch zawiera warianty z wartościami
   osi, cenami i dostępnością (`docs/features/search/spec.md`);
-- zdjęcia per wariant i galeria, cena „od” w Varnishu i ISR (kody SKU i EAN wariantu: `docs/features/product-data/spec.md`).
+- zdjęcia per wariant i galeria, cena „od” w Varnishu (obiekty API i HTML) (kody SKU i EAN wariantu: `docs/features/product-data/spec.md`).
 
 ## Decyzje użytkownika
 
@@ -92,7 +92,7 @@ Poza zakresem:
 - Komenda `CreateProduct` (seed, `DemoCatalogLoader`, i panel) ma `variantAxes: list<string>` i
   `variants: list<{id, values: list<string>}>`. Identyfikator wariantu zajęty przez inny produkt:
   `VariantAlreadyExists` (`Conflict`). `DoctrineProductRepository::save` mapuje naruszenie klucza głównego
-  `catalog_product_variant` na ten wyjątek, tak jak naruszenie unikalnego slugu na `SlugAlreadyTaken`.
+  `catalog_product_variant` na ten wyjątek.
 - Etykieta wariantu (`label`): wartości złączone „, ” (np. „czarne, 42”); wariant domyślny ma pustą etykietę.
   Etykietę buduje jedna funkcja w Catalog (`ProductVariant::label()`), używana przez wszystkie zapytania.
 

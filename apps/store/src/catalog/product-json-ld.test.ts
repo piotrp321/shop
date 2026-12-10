@@ -25,16 +25,16 @@ describe("buildProductJsonLd", () => {
       name: "Buty Asfalt",
       description: "Lekkie buty.",
       image: ["http://imgproxy.test/a1-1600/plain.webp", "http://imgproxy.test/b1-1600/plain.webp"],
-      url: "http://store.test/p/produkt-1",
+      url: "http://store.test/p1-produkt-1",
     });
   });
 
   it("has an Offer only for the variants with a price, named by the label, with the price in zloty with a dot", () => {
     const ld = buildProductJsonLd(makeDetails(1), SHOES, STORE);
     expect(ld.offers).toEqual([
-      { "@type": "Offer", name: "czarne, 42", price: "300.00", priceCurrency: "PLN", availability: "https://schema.org/InStock", url: "http://store.test/p/produkt-1" },
-      { "@type": "Offer", name: "czarne, 44", price: "320.50", priceCurrency: "PLN", availability: "https://schema.org/LimitedAvailability", url: "http://store.test/p/produkt-1" },
-      { "@type": "Offer", name: "czarne, 45", price: "310.00", priceCurrency: "PLN", availability: "https://schema.org/OutOfStock", url: "http://store.test/p/produkt-1" },
+      { "@type": "Offer", name: "czarne, 42", price: "300.00", priceCurrency: "PLN", availability: "https://schema.org/InStock", url: "http://store.test/p1-produkt-1" },
+      { "@type": "Offer", name: "czarne, 44", price: "320.50", priceCurrency: "PLN", availability: "https://schema.org/LimitedAvailability", url: "http://store.test/p1-produkt-1" },
+      { "@type": "Offer", name: "czarne, 45", price: "310.00", priceCurrency: "PLN", availability: "https://schema.org/OutOfStock", url: "http://store.test/p1-produkt-1" },
     ]);
   });
 
@@ -124,8 +124,8 @@ describe("buildBreadcrumbJsonLd", () => {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Wszystkie produkty", item: "http://store.test/" },
-        { "@type": "ListItem", position: 2, name: "Bieganie", item: "http://store.test/c/bieganie" },
-        { "@type": "ListItem", position: 3, name: "Buty", item: "http://store.test/c/bieganie/buty" },
+        { "@type": "ListItem", position: 2, name: "Bieganie", item: "http://store.test/bieganie" },
+        { "@type": "ListItem", position: 3, name: "Buty", item: "http://store.test/bieganie/buty" },
       ],
     });
   });

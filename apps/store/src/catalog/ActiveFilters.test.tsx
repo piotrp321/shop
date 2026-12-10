@@ -16,7 +16,7 @@ describe("ActiveFilters", () => {
   it("shows a removal link for every filter, named after what it removes", () => {
     render(
       <ActiveFilters
-        basePath="/c/bieganie"
+        basePath="/bieganie"
         state={{ options: ["Kolor:czarne", "Rozmiar:42"], priceFrom: "100", priceTo: "250", available: "1" }}
       />,
     );
@@ -32,25 +32,25 @@ describe("ActiveFilters", () => {
   it("removes one filter per link, keeps the others and the sort, and drops the page", () => {
     render(
       <ActiveFilters
-        basePath="/c/bieganie"
+        basePath="/bieganie"
         state={{ sort: "cena-rosnaco", options: ["Kolor:czarne", "Rozmiar:42"], priceFrom: "100", priceTo: "250", available: "1", page: "3" }}
       />,
     );
-    expect(hrefOf("Usuń filtr: Kolor: czarne")).toBe("/c/bieganie?sort=cena-rosnaco&cena-od=100&cena-do=250&dostepne=1&o=Rozmiar%3A42");
-    expect(hrefOf("Usuń filtr: Cena od 100 zł")).toBe("/c/bieganie?sort=cena-rosnaco&cena-do=250&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42");
-    expect(hrefOf("Usuń filtr: Cena do 250 zł")).toBe("/c/bieganie?sort=cena-rosnaco&cena-od=100&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42");
-    expect(hrefOf("Usuń filtr: Tylko dostępne")).toBe("/c/bieganie?sort=cena-rosnaco&cena-od=100&cena-do=250&o=Kolor%3Aczarne&o=Rozmiar%3A42");
+    expect(hrefOf("Usuń filtr: Kolor: czarne")).toBe("/bieganie?sort=cena-rosnaco&cena-od=100&cena-do=250&dostepne=1&o=Rozmiar%3A42");
+    expect(hrefOf("Usuń filtr: Cena od 100 zł")).toBe("/bieganie?sort=cena-rosnaco&cena-do=250&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42");
+    expect(hrefOf("Usuń filtr: Cena do 250 zł")).toBe("/bieganie?sort=cena-rosnaco&cena-od=100&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42");
+    expect(hrefOf("Usuń filtr: Tylko dostępne")).toBe("/bieganie?sort=cena-rosnaco&cena-od=100&cena-do=250&o=Kolor%3Aczarne&o=Rozmiar%3A42");
   });
 
   it("clears all the filters with one link that keeps the phrase and the sort", () => {
-    render(<ActiveFilters basePath="/szukaj" state={{ q: "kurtka", sort: "cena-rosnaco", options: ["Kolor:czarne"], available: "1", category: "bieganie", page: "2" }} categoryName="Bieganie" />);
-    expect(hrefOf("Wyczyść filtry")).toBe("/szukaj?q=kurtka&sort=cena-rosnaco");
+    render(<ActiveFilters basePath="/szukaj/kurtka" state={{ q: "kurtka", sort: "cena-rosnaco", options: ["Kolor:czarne"], available: "1", category: "bieganie", page: "2" }} categoryName="Bieganie" />);
+    expect(hrefOf("Wyczyść filtry")).toBe("/szukaj/kurtka?sort=cena-rosnaco");
   });
 
   it("shows the category of a search with its name and removes it like any filter", () => {
-    render(<ActiveFilters basePath="/szukaj" state={{ q: "kurtka", options: [], category: "turystyka/biwak" }} categoryName="Biwak" />);
+    render(<ActiveFilters basePath="/szukaj/kurtka" state={{ q: "kurtka", options: [], category: "turystyka/biwak" }} categoryName="Biwak" />);
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Kategoria: Biwak");
-    expect(hrefOf("Usuń filtr: Kategoria: Biwak")).toBe("/szukaj?q=kurtka");
+    expect(hrefOf("Usuń filtr: Kategoria: Biwak")).toBe("/szukaj/kurtka");
   });
 
   it("splits an option at the first colon only", () => {

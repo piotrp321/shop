@@ -35,8 +35,9 @@ final readonly class ProductIndexDefinition
      * the field existed and holds the documents of version 1, so it is current only for code of version 1.
      * Version 2: the fields of the admin list (name_order, updated_at, has_images, product_version).
      * Version 3: the first publication (published_at).
+     * Version 4: the public number of the product (public_id) instead of the stored slug.
      */
-    public const int DOCUMENT_VERSION = 3;
+    public const int DOCUMENT_VERSION = 4;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
@@ -140,7 +141,7 @@ final readonly class ProductIndexDefinition
             ...self::idOrder($document->id),
             'version' => $document->version,
             'name' => $document->name,
-            'slug' => $document->slug,
+            'public_id' => $document->publicId,
             'short_description' => $document->shortDescription,
             'main_category_id' => $document->mainCategoryId,
             self::SORT_FIELD => $document->mainCategoryPath,
@@ -183,7 +184,7 @@ final readonly class ProductIndexDefinition
         $status = \is_array($source) && \is_string($source['status'] ?? null) ? ProductStatus::tryFrom($source['status']) : null;
         if (!\is_array($source) || null === $status
             || !\is_string($source['id'] ?? null) || !\is_int($source['version'] ?? null)
-            || !\is_string($source['name'] ?? null) || !\is_string($source['slug'] ?? null)
+            || !\is_string($source['name'] ?? null) || !\is_int($source['public_id'] ?? null)
             || !\is_string($source['short_description'] ?? null) || !\is_string($source['main_category_id'] ?? null)
             || !\is_string($source[self::SORT_FIELD] ?? null)
             || !self::isStringList($source['category_ids'] ?? null) || !self::isStringList($source['category_ancestor_ids'] ?? null)
@@ -206,7 +207,7 @@ final readonly class ProductIndexDefinition
             $source['id'],
             $source['version'],
             $source['name'],
-            $source['slug'],
+            $source['public_id'],
             $source['short_description'],
             $source['main_category_id'],
             $source[self::SORT_FIELD],
@@ -350,7 +351,8 @@ final readonly class ProductIndexDefinition
                 // catalog_product.version: read back only from the doc values (docvalue_fields), to tell whether the
                 // document holds a given write of the product (spec admin-queries, D12); never searched.
                 'product_version' => ['type' => 'long', 'index' => false],
-                'slug' => $keyword,
+                // catalog_product.public_id: the address of the store page, read from the _source, never searched.
+                'public_id' => ['type' => 'long', 'index' => false],
                 'short_description' => [...$polish, 'fields' => $folded],
                 'main_category_id' => $keyword,
                 // The ids of the main category's path from the root joined with "/": the sort key of the index, never

@@ -6,6 +6,7 @@ namespace App\Catalog\Application\Query;
 
 /**
  * Everything the product page shows apart from the price and the stock (those come from the offer of the product).
+ * `slug` is worked out from the name ({@see \App\Catalog\Application\Address\ProductSlug}), never stored.
  */
 final readonly class ProductDetails
 {
@@ -19,6 +20,7 @@ final readonly class ProductDetails
      */
     public function __construct(
         public string $id,
+        public int $publicId,
         public string $slug,
         public string $name,
         public string $shortDescription,

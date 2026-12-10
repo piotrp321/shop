@@ -30,7 +30,7 @@ const FACETS: ProductFacets = {
 function setup(state: Partial<ListingState> = {}, facets: ProductFacets = FACETS, over: { basePath?: string; mode?: "list" | "search" } = {}) {
   const full: ListingState = { options: [], ...state };
   render(
-    <ListingProvider basePath={over.basePath ?? "/c/bieganie"} state={full}>
+    <ListingProvider basePath={over.basePath ?? "/bieganie"} state={full}>
       <ListingFilters mode={over.mode ?? "list"} facets={facets} />
     </ListingProvider>,
   );
@@ -45,15 +45,15 @@ describe("ListingFilters: the panel", () => {
     setup({ options: ["Kolor:czarne"], sort: "cena-rosnaco", page: "2" });
     const nav = screen.getByRole("navigation", { name: "Kategorie" });
     expect(within(nav).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Buty (7)", "/c/bieganie/buty?sort=cena-rosnaco&o=Kolor%3Aczarne"],
-      ["Odzież (3)", "/c/bieganie/odziez?sort=cena-rosnaco&o=Kolor%3Aczarne"],
+      ["Buty (7)", "/bieganie/buty?sort=cena-rosnaco&o=Kolor%3Aczarne"],
+      ["Odzież (3)", "/bieganie/odziez?sort=cena-rosnaco&o=Kolor%3Aczarne"],
     ]);
   });
 
   it("links the categories of a search to the same search with `kategoria`", () => {
-    setup({ q: "kurtka", available: "1" }, FACETS, { basePath: "/szukaj", mode: "search" });
+    setup({ q: "kurtka", available: "1" }, FACETS, { basePath: "/szukaj/kurtka", mode: "search" });
     const links = within(screen.getByRole("navigation", { name: "Kategorie" })).getAllByRole("link");
-    expect(links[0].getAttribute("href")).toBe("/szukaj?q=kurtka&dostepne=1&kategoria=bieganie%2Fbuty");
+    expect(links[0].getAttribute("href")).toBe("/szukaj/kurtka?dostepne=1&kategoria=bieganie%2Fbuty");
   });
 
   it("shows a group of checkboxes with the counts for every axis, the selected values checked, a value with 0 included", () => {
@@ -87,22 +87,22 @@ describe("ListingFilters: the panel", () => {
     expect(screen.queryByText(/zł$/)).toBeNull();
   });
 
-  it("is a GET form to the listing address carrying the phrase and the category of the search", () => {
+  it("is a GET form to the listing address (the phrase is in the path) carrying the category of the search", () => {
     const html = renderToStaticMarkup(
-      <ListingProvider basePath="/szukaj" state={{ q: "kurtka zimowa", options: [], category: "bieganie/buty" }}>
+      <ListingProvider basePath="/szukaj/kurtka%20zimowa" state={{ q: "kurtka zimowa", options: [], category: "bieganie/buty" }}>
         <ListingFilters mode="search" facets={FACETS} />
       </ListingProvider>,
     );
     expect(html).toMatch(/<form[^>]*id="listing-filters"/);
     expect(html).toMatch(/<form[^>]*method="get"/);
-    expect(html).toMatch(/<form[^>]*action="\/szukaj"/);
-    expect(html).toContain('<input type="hidden" name="q" value="kurtka zimowa"/>');
+    expect(html).toMatch(/<form[^>]*action="\/szukaj\/kurtka%20zimowa"/);
+    expect(html).not.toContain('name="q"');
     expect(html).toContain('<input type="hidden" name="kategoria" value="bieganie/buty"/>');
   });
 
   it("has the „Pokaż wyniki” button for a browser without JavaScript, and no hidden phrase on a listing", () => {
     const html = renderToStaticMarkup(
-      <ListingProvider basePath="/c/bieganie" state={{ options: [] }}>
+      <ListingProvider basePath="/bieganie" state={{ options: [] }}>
         <ListingFilters mode="list" facets={FACETS} />
       </ListingProvider>,
     );
@@ -116,17 +116,17 @@ describe("ListingFilters: navigation", () => {
   it("navigates at once when a value is checked, keeping the rest and dropping the page", () => {
     setup({ options: ["Kolor:czarne"], sort: "nazwa", page: "3" });
     fireEvent.click(box("42 (5)"));
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?sort=nazwa&o=Kolor%3Aczarne&o=Rozmiar%3A42");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?sort=nazwa&o=Kolor%3Aczarne&o=Rozmiar%3A42");
   });
 
   it("navigates at once on „Tylko dostępne”, both ways", () => {
     setup({ page: "2" });
     fireEvent.click(box("Tylko dostępne (6)"));
-    expect(push).toHaveBeenLastCalledWith("/c/bieganie?dostepne=1");
+    expect(push).toHaveBeenLastCalledWith("/bieganie?dostepne=1");
     cleanup();
     setup({ available: "1" });
     fireEvent.click(box("Tylko dostępne (6)"));
-    expect(push).toHaveBeenLastCalledWith("/c/bieganie");
+    expect(push).toHaveBeenLastCalledWith("/bieganie");
   });
 
   it("applies the price on Enter, in whole zloty as typed, from both fields, without submitting the form", () => {
@@ -136,21 +136,21 @@ describe("ListingFilters: navigation", () => {
     expect(push).not.toHaveBeenCalled(); // typing does not navigate
     const notPrevented = fireEvent.keyDown(priceTo(), { key: "Enter" });
     expect(notPrevented).toBe(false); // the default action (submitting the form) is cancelled
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=100&cena-do=250&o=Kolor%3Aczarne");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-od=100&cena-do=250&o=Kolor%3Aczarne");
   });
 
   it("applies the price when the form is submitted too (a submit button, an assistive technology)", () => {
     setup();
     fireEvent.change(priceFrom(), { target: { value: "100" } });
     expect(fireEvent.submit(priceFrom().form!)).toBe(false);
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=100");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-od=100");
   });
 
   it("applies the price when a field loses focus", () => {
     setup();
     fireEvent.change(priceFrom(), { target: { value: "100" } });
     fireEvent.blur(priceFrom());
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=100");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-od=100");
   });
 
   it("does not navigate when the focus moves from one price field to the other, nor when nothing changed", () => {
@@ -162,27 +162,27 @@ describe("ListingFilters: navigation", () => {
     expect(push).not.toHaveBeenCalled();
     fireEvent.change(priceTo(), { target: { value: "300" } });
     fireEvent.blur(priceTo());
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=120&cena-do=300");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-od=120&cena-do=300");
   });
 
   it("removes a price that was cleared", () => {
     setup({ priceFrom: "100", priceTo: "200" });
     fireEvent.change(priceFrom(), { target: { value: "" } });
     fireEvent.blur(priceFrom());
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-do=200");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-do=200");
   });
 
   it("sends a value that is not whole zloty as typed, for the API to reject", () => {
     setup();
     fireEvent.change(priceFrom(), { target: { value: "12,5" } });
     fireEvent.blur(priceFrom());
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?cena-od=12%2C5");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?cena-od=12%2C5");
   });
 
   it("keeps the phrase and the category of a search in every address", () => {
-    setup({ q: "kurtka", category: "bieganie" }, FACETS, { basePath: "/szukaj", mode: "search" });
+    setup({ q: "kurtka", category: "bieganie" }, FACETS, { basePath: "/szukaj/kurtka", mode: "search" });
     fireEvent.click(box("42 (5)"));
-    expect(push).toHaveBeenCalledExactlyOnceWith("/szukaj?q=kurtka&o=Rozmiar%3A42&kategoria=bieganie");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/szukaj/kurtka?o=Rozmiar%3A42&kategoria=bieganie");
   });
 });
 

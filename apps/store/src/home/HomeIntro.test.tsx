@@ -18,20 +18,17 @@ describe("HomeIntro: the hero", () => {
 
   it("links to the department Turystyka by its slug, with the address of the category page", () => {
     render(<HomeIntro categories={[node("turystyka", "Turystyka", [node("plecaki", "Plecaki")])]} />);
-    expect(screen.getByRole("link", { name: "Zobacz Turystykę" }).getAttribute("href")).toBe("/c/turystyka");
+    expect(screen.getByRole("link", { name: "Zobacz Turystykę" }).getAttribute("href")).toBe("/turystyka");
   });
 
-  it("has no link when the department is not in the tree, and none when the tree could not be read", () => {
+  it("has no link when the department is not in the tree", () => {
     render(<HomeIntro categories={TREE} />);
-    expect(screen.queryByRole("link", { name: "Zobacz Turystykę" })).toBeNull();
-    cleanup();
-    render(<HomeIntro categories={null} />);
     expect(screen.queryByRole("link", { name: "Zobacz Turystykę" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Sprzęt na każdy szlak" })).toBeTruthy();
   });
 
   it("is a picture: the phone crop up to 767 px in three widths (the widest 828), the wide crop in two as the image", () => {
-    const { container } = render(<HomeIntro categories={null} />);
+    const { container } = render(<HomeIntro categories={[]} />);
     const picture = container.querySelector("picture")!;
     const source = picture.querySelector("source")!;
     expect(source.getAttribute("media")).toBe("(max-width: 767px)");
@@ -62,13 +59,10 @@ describe("HomeIntro: the department tiles", () => {
     render(<HomeIntro categories={FULL_TREE} />);
     const names = screen.getAllByRole("heading", { level: 2 });
     expect(names.map((heading) => heading.textContent)).toEqual(["Bieganie", "Turystyka", "Kemping"]);
-    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/c/bieganie", "/c/turystyka", "/c/kemping"]);
+    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/bieganie", "/turystyka", "/kemping"]);
   });
 
-  it("has no tiles when the tree could not be read or is empty", () => {
-    render(<HomeIntro categories={null} />);
-    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
-    cleanup();
+  it("has no tiles when the tree is empty", () => {
     render(<HomeIntro categories={[]} />);
     expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
   });
@@ -89,7 +83,7 @@ describe("HomeIntro: the department tiles", () => {
 
   it("shows a tile without a photo for a category that has none, still with its name and link", () => {
     const { container } = render(<HomeIntro categories={[node("kemping", "Kemping")]} />);
-    expect(screen.getByRole("link", { name: "Kemping" }).getAttribute("href")).toBe("/c/kemping");
+    expect(screen.getByRole("link", { name: "Kemping" }).getAttribute("href")).toBe("/kemping");
     expect(images(container).filter((image) => image.getAttribute("alt") === "")).toHaveLength(0);
   });
 

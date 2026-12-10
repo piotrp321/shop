@@ -19,7 +19,7 @@ final readonly class SaveProductWithoutTheSkuCheck
      */
     public function __construct(
         public string $productId,
-        public string $slug,
+        public string $name,
         public string $categoryId,
         public array $skus,
         public int $delayMilliseconds = 0,

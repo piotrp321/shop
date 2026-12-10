@@ -1,12 +1,14 @@
 "use client";
 
-import Form from "next/form";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { searchHref } from "./catalog-href";
 import { DEPARTMENT_PANEL_OPENED } from "./header-panels";
+import { normalizePhrase } from "./listing-query";
+import { parseSearchPath } from "./search-path";
 
 const FIELD_ID = "header-search";
 const FORM_ID = "header-search-form";
@@ -17,7 +19,7 @@ const TOGGLE_ID = "header-search-toggle";
 // the form is then a row of its own under the first one, as on a phone.
 const COMPACT_CSS = `@media (min-width: 1024px) and (max-width: 1279.98px) { #${FORM_ID} { display: flex !important; position: static !important; grid-area: 2 / 1 / 3 / -1 !important; padding: 0 !important; border: 0 !important; background: transparent !important; } #${TOGGLE_ID} { display: none !important; } }`;
 
-// A submit from the open panel to `/szukaj` from another page replaces the page of the `@search` slot, so the box is mounted
+// A submit from the open panel to a search from another page replaces the page of the `@search` slot, so the box is mounted
 // again and the focus that `submit` gave the button is lost with the old button. The marker outlives the old box: it holds
 // the address the submit goes to, and the box that is mounted takes it (every mount does, so nothing is left for a later
 // one) and gives the focus to its own button only when the page is at that address. A submit that mounts no box (a search
@@ -25,21 +27,22 @@ const COMPACT_CSS = `@media (min-width: 1024px) and (max-width: 1279.98px) { #${
 // mounted again only by a move between the slot pages. A submit to the address the page is at changes nothing, so it sets none.
 let submittedTo: string | null = null;
 
-/** An address as the router writes it: the path and the query with the parameters encoded by `URLSearchParams`. */
-function normalizeAddress(pathname: string, search: string) {
-  const query = new URLSearchParams(search).toString();
-  return query === "" ? pathname : `${pathname}?${query}`;
+/** The phrase of a search address (`/szukaj/<phrase>`, its pages), `""` elsewhere. */
+function phraseOf(pathname: string): string {
+  const [, root, segment, ...rest] = pathname.split("/");
+  if (root !== "szukaj" || segment === undefined) return "";
+  const path = parseSearchPath(segment, rest);
+  return path.kind === "search" ? path.phrase : "";
 }
 
 /**
- * Puts the phrase of `/szukaj` into the field, which is otherwise uncontrolled. It renders nothing, so the field is one
- * element from the page HTML on: what the user typed before the hydration stays. The field is written only when the
- * phrase changes (a new search, leaving `/szukaj`), not when other parameters do, and on the first run only when empty.
+ * Puts the phrase of `/szukaj/<phrase>` into the field, which is otherwise uncontrolled. It renders nothing, so the
+ * field is one element from the page HTML on: what the user typed before the hydration stays. The field is written only
+ * when the phrase changes (a new search, leaving the search), not when the page or the filters do, and on the first run
+ * only when empty.
  */
 function CurrentPhrase() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const phrase = pathname === "/szukaj" ? (searchParams.get("q") ?? "") : "";
+  const phrase = phraseOf(usePathname());
   // `null` until the first run.
   const applied = useRef<string | null>(null);
   useEffect(() => {
@@ -52,8 +55,10 @@ function CurrentPhrase() {
 }
 
 /**
- * The search box of the header: a GET form to `/szukaj`. `phrase` is the phrase of `/szukaj` in the server HTML (the
- * `@search` slot of the root layout); elsewhere the HTML is the same for everybody (product pages are ISR) and the field
+ * The search box of the header. With JavaScript a submit goes to the address of the phrase, `/szukaj/<phrase>`
+ * (`/szukaj` for an empty one); without it the form is a GET to `/szukaj?q=<phrase>`, which redirects there. `phrase` is
+ * the phrase of the search in the server HTML (the
+ * `@search` slot of the root layout); elsewhere the HTML is the same for everybody (Varnish shares it) and the field
  * is empty. After that the browser keeps the field in step with the address. The form and the field are outside
  * `Suspense`, which only holds the part that reads the address.
  *
@@ -69,12 +74,13 @@ export function SearchBox({ phrase }: { phrase?: string }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const focusField = useRef(false);
+  const router = useRouter();
 
   // The box was mounted by the submit of the one before it: its button gets the focus.
   useEffect(() => {
     const target = submittedTo;
     submittedTo = null;
-    if (target !== null && target === normalizeAddress(location.pathname, location.search)) toggle.current?.focus();
+    if (target !== null && target === location.pathname) toggle.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -103,12 +109,14 @@ export function SearchBox({ phrase }: { phrase?: string }) {
   // A submit from the open panel hides the form with the focused field, so the focus goes to the button, as on Escape. When
   // the navigation mounts the box again, the new box does it (see `submittedTo`).
   const submit = (event: FormEvent<HTMLFormElement>) => {
-    if (!open) return;
-    setOpen(false);
-    toggle.current?.focus();
-    const target = normalizeAddress("/szukaj", new URLSearchParams({ q: String(new FormData(event.currentTarget).get("q") ?? "") }).toString());
-    const here = normalizeAddress(location.pathname, location.search);
-    submittedTo = target === here ? null : target;
+    event.preventDefault();
+    const target = searchHref(normalizePhrase(String(new FormData(event.currentTarget).get("q") ?? "")));
+    if (open) {
+      setOpen(false);
+      toggle.current?.focus();
+      submittedTo = target === location.pathname ? null : target;
+    }
+    router.push(target);
   };
 
   const closeOnEscape = (event: KeyboardEvent) => {
@@ -144,11 +152,10 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         <SearchIcon aria-hidden />
         <span className="sr-only">Wyszukiwarka</span>
       </Button>
-      <Form
+      <form
         ref={form}
         id={FORM_ID}
         action="/szukaj"
-        prefetch={false}
         role="search"
         data-state={open ? "open" : "closed"}
         className={
@@ -173,7 +180,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         <Suspense>
           <CurrentPhrase />
         </Suspense>
-      </Form>
+      </form>
     </>
   );
 }

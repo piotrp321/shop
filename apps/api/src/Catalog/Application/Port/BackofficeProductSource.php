@@ -50,7 +50,7 @@ interface BackofficeProductSource
      *
      * @param list<string> $ids
      *
-     * @return array<string, array{slug: string, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable}> by product id; products that do not exist are missing
+     * @return array<string, array{publicId: int, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable}> by product id; products that do not exist are missing
      */
     public function summaries(array $ids): array;
 }

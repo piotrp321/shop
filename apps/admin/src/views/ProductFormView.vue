@@ -32,7 +32,7 @@ const SHORT_DESCRIPTION_LIMIT = 500;
 const DESCRIPTION_LIMIT = 5000;
 
 // What a failed action moves the focus to: the first error mark or field marked invalid, in the order of the document;
-// a disabled field cannot take focus, and a read-only one (the locked slug) cannot be corrected, so its message is the target.
+// a disabled field cannot take focus, and a read-only one cannot be corrected, so its message is the target.
 const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled):not([readonly])';
 const FOCUSABLE = "input, textarea, select, button, a[href], [tabindex]";
 
@@ -162,7 +162,6 @@ const descriptionLength = computed(() => [...data.value.shortDescription].length
 const longDescriptionLength = computed(() => [...data.value.description].length);
 // The code is typed on creation only: the API never changes it afterwards.
 const codeReadOnly = computed(() => readOnly.value || view.value !== null);
-const slugReadOnly = computed(() => readOnly.value || (view.value?.slugLocked ?? false));
 const taxClassName = computed(() => taxClasses.value.find((taxClass) => taxClass.code === data.value.taxClass)?.name);
 const publishReasonId = useId();
 
@@ -425,37 +424,6 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                   </template>
                 </FormField>
               </div>
-
-              <FormField
-                control-id="product-slug"
-                label="Slug"
-                :errors="errorsAt('slug')"
-                error-testid="error-slug"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Input
-                    id="product-slug"
-                    v-model="data.slug"
-                    data-testid="slug"
-                    maxlength="200"
-                    :readonly="slugReadOnly"
-                    :aria-invalid="invalid ? 'true' : undefined"
-                    :aria-describedby="describedBy"
-                  />
-                </template>
-                <template
-                  v-if="view?.slugLocked"
-                  #hint
-                >
-                  <span data-testid="slug-locked-note">Slug jest zablokowany od pierwszej publikacji produktu. Zmiana adresu zepsułaby linki do niego.</span>
-                </template>
-                <template
-                  v-else-if="!readOnly"
-                  #hint
-                >
-                  <span data-testid="slug-hint">pusty: wyliczony z nazwy</span>
-                </template>
-              </FormField>
 
               <FormField
                 control-id="product-description"

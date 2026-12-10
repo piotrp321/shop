@@ -4,9 +4,16 @@
 # Public ports come from the same variables as in Compose (defaults match the Compose defaults).
 set -euo pipefail
 
+# The Lighthouse measurement reaches the store through its HTML cache (Varnish), like visitors in the cluster; the
+# Playwright tests reach the store itself and the cache over the Compose network (support/urls.ts, `storeCache`).
+store_upstream="store 3000"
+if [ "${1:-}" = "lighthouse" ]; then
+  store_upstream="varnish 80"
+fi
+
 # name  public port  service host  internal port
 SERVICES=(
-  "store ${STORE_PORT:-3000} store 3000"
+  "store ${STORE_PORT:-3000} $store_upstream"
   "admin ${ADMIN_PORT:-5173} admin 5173"
   "api ${API_PORT:-8000} api 80"
   "keycloak ${KEYCLOAK_PORT:-8080} keycloak 8080"

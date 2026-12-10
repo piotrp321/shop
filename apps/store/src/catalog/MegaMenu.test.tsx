@@ -52,7 +52,7 @@ describe("MegaMenu", () => {
 
   it("has the links of the departments in the HTML while the menu is closed, and reads nothing before it opens", () => {
     const html = renderToStaticMarkup(<MegaMenu departments={DEPARTMENTS} />);
-    expect(new Set(hrefs(html))).toEqual(new Set(["/c/bieganie", "/c/rower"]));
+    expect(new Set(hrefs(html))).toEqual(new Set(["/bieganie", "/rower"]));
     render(<MegaMenu departments={DEPARTMENTS} />);
     expect(loadMenu).not.toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe("MegaMenu", () => {
     expect(within(panel).getAllByRole("link").map((link) => link.textContent)).toEqual(["Wszystko z działu"]);
     await release(menuTree(TREE));
     expect(within(panel).queryByText("Wczytywanie kategorii…")).toBeNull();
-    expect(within(panel).getByRole("link", { name: "Trailowe" }).getAttribute("href")).toBe("/c/bieganie/buty/trailowe");
+    expect(within(panel).getByRole("link", { name: "Trailowe" }).getAttribute("href")).toBe("/bieganie/buty/trailowe");
   });
 
   it("reads the menu once: another department, the hover and the Menu list use the same answer", async () => {
@@ -80,7 +80,7 @@ describe("MegaMenu", () => {
     await screen.findByRole("link", { name: "Trailowe" });
     fireEvent.pointerEnter(department("Rower"), { pointerType: "mouse" });
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    expect(within(panelOf(department("Rower"))).getByText("Kaski").getAttribute("href")).toBe("/c/rower/kaski");
+    expect(within(panelOf(department("Rower"))).getByText("Kaski").getAttribute("href")).toBe("/rower/kaski");
     expect(loadMenu).toHaveBeenCalledOnce();
   });
 
@@ -138,10 +138,10 @@ describe("MegaMenu", () => {
     await within(panel).findByRole("link", { name: "Buty" });
     const links = within(panel).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Wszystko z działu", "/c/bieganie"],
-      ["Buty", "/c/bieganie/buty"],
-      ["Trailowe", "/c/bieganie/buty/trailowe"],
-      ["Odzież", "/c/bieganie/odziez"],
+      ["Wszystko z działu", "/bieganie"],
+      ["Buty", "/bieganie/buty"],
+      ["Trailowe", "/bieganie/buty/trailowe"],
+      ["Odzież", "/bieganie/odziez"],
     ]);
     fireEvent.click(department("Bieganie"));
     expect(department("Bieganie").getAttribute("aria-expanded")).toBe("false");
@@ -250,18 +250,18 @@ describe("MegaMenu", () => {
       fireEvent.click(menuButton());
       expect(menuButton().getAttribute("aria-expanded")).toBe("true");
       expect(list().hidden).toBe(false);
-      expect(within(list()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/c/bieganie", "/c/rower"]);
+      expect(within(list()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/bieganie", "/rower"]);
       // The status comes before the list, so a long list does not push it out of the scrolled box.
       const status = within(list()).getByText("Wczytywanie kategorii…");
       expect(status.compareDocumentPosition(within(list()).getAllByRole("link")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await release(menuTree(TREE));
       expect(within(list()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
-        "/c/bieganie",
-        "/c/bieganie/buty",
-        "/c/bieganie/buty/trailowe",
-        "/c/bieganie/odziez",
-        "/c/rower",
-        "/c/rower/kaski",
+        "/bieganie",
+        "/bieganie/buty",
+        "/bieganie/buty/trailowe",
+        "/bieganie/odziez",
+        "/rower",
+        "/rower/kaski",
       ]);
     });
 

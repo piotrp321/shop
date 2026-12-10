@@ -19,7 +19,7 @@ final readonly class DemoCatalog
         foreach ($products as $product) {
             foreach ($product->images as $image) {
                 if (!isset($photoPaths[$image['file']])) {
-                    throw new \InvalidArgumentException(\sprintf('No path for the photo "%s" of the product "%s".', $image['file'], $product->slug));
+                    throw new \InvalidArgumentException(\sprintf('No path for the photo "%s" of the product "%s".', $image['file'], $product->name));
                 }
             }
         }

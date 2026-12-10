@@ -15,7 +15,7 @@ zmiana trafi do `main` albo na serwer.
 |---|---|---|---|
 | 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
 | 1. `quick` | PR do `develop`, niebędący szkicem (`quick.yml`) | otwarcie PR, `gh pr ready`, push do gotowego PR | dla aplikacji, które zmiana dotyka: analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu; świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
-| 2. `checks` i `e2e` | ręcznie na gotowym epiku przed merge'em do `develop`; PR kandydata `promote/*` i hotfixu do `main` (`ci.yml`) | epik: sesja epiku; `main`: promocja na polecenie właściciela albo w trybie nocnym | poziom 1 w całości oraz testy integracyjne i funkcjonalne API, E2E w 2 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` i smoke chartu na k3d według zakresu, Lighthouse i pamięć ISR |
+| 2. `checks` i `e2e` | ręcznie na gotowym epiku przed merge'em do `develop`; PR kandydata `promote/*` i hotfixu do `main` (`ci.yml`) | epik: sesja epiku; `main`: promocja na polecenie właściciela albo w trybie nocnym | poziom 1 w całości oraz testy integracyjne i funkcjonalne API, E2E w 2 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` i smoke chartu na k3d według zakresu, Lighthouse |
 | 3. Wdrożenie | `deploy.yml` z `main` | push do `main` (albo ręcznie) | obrazy, render `prod`, publikacja snapshotu i oczekiwanie na `release` z `/health`; testów nie powtarza (`docs/features/deploy/spec.md`) |
 
 - Gałęzie robocze i `epic/*` nie mają automatycznego CI ani wymaganych checków. Pełne CI na dowolnej gałęzi uruchamia
@@ -35,7 +35,7 @@ zmiana trafi do `main` albo na serwer.
 
 | Gałąź | Co przyjmuje | Metoda merge'a | Wymagane checki |
 |---|---|---|---|
-| robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
+| robocze, `epic/*` | commity i pushe (bez PR-ów do `epic/*`) | dowolna | brak |
 | `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (gałąź nie musi być aktualna względem `develop`) |
 | `promote/<data>` | nic: wskazuje commit `develop` | | |
 | `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
@@ -83,7 +83,7 @@ synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Odrzucone: wymóg ak
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
 
 **D8. Poza standardowym CI:** pełne testy generatora danych demo tylko na żądanie (`demo-data.yml`; standardowe CI ma
-ich smoke), Lighthouse i kontrola pamięci ISR w pełnym CI i na żądanie (`store-checks.yml`). `make -C infra/k8s check` biegnie
+ich smoke), Lighthouse w pełnym CI i na żądanie (`store-checks.yml`). `make -C infra/k8s check` biegnie
 w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`.
 
 ## Promocja
@@ -156,7 +156,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 - **Pełne testy generatora demo-data** (zestawy `demo-data` i `demo-data-orders`) nie biegną w standardowym CI, tylko na żądanie (`demo-data.yml`, `workflow_dispatch`). Standardowe CI uruchamia smoke (grupa
   `demo-data-smoke`). Workflow nie nazywa jobów `checks` ani `e2e`. Regresja generatora spoza smoke wychodzi dopiero przy
   ręcznym uruchomieniu (przyjęte ryzyko).
-- **Lighthouse i `check-isr-memory-cache`** biegną w `store-checks.yml` (`workflow_call` z `ci.yml` w pełnym zakresie, od którego zależy
+- **Lighthouse** biegnie w `store-checks.yml` (`workflow_call` z `ci.yml` w pełnym zakresie, od którego zależy
   `checks`, i `workflow_dispatch`), na stosie z buildem produkcyjnym. K6 smoke, trasy robots i sitemap, testy
   `init-env.sh` i audyty zależności zostają w standardowym CI.
 
@@ -170,7 +170,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C4 | PR z `promote/*` biegnie w pełnym zakresie niezależnie od zmienionych plików | test workflowu |
 | C8 | `deploy.yml` buduje obrazy, publikuje snapshot na `deploy-images` i czeka na `release` z `/health`; sekret `DEPLOY_KEY` tylko w środowisku „tylko `main`” | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
 | C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest rola admin (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
-| C10 | Workflowy nie mają wyzwalacza dla `epic/*` (`ci.yml`: PR tylko do `main`, push tylko na `main`; `quick.yml`: PR tylko do `develop`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
+| C10 | Workflowy nie mają wyzwalacza dla `epic/*` (`ci.yml`: PR tylko do `main`, push tylko na `main`; `quick.yml`: PR tylko do `develop`); `epic/*` ma tylko ruleset zakazu usuwania i force-pusha, bez wymogu PR | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
 

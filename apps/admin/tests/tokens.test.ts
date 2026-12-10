@@ -76,6 +76,13 @@ const PAIRS: Pair[] = [
   pair("destructive-foreground", "destructive", TEXT),
   pair("destructive", "card", TEXT),
   pair("destructive", "background", TEXT),
+  // The sign of the logo, on the card and the page (light) and on the sidebar (inverted).
+  pair("logo", "card", GRAPHIC),
+  pair("logo", "background", GRAPHIC),
+  pair("logo-shade", "card", GRAPHIC),
+  pair("logo-shade", "background", GRAPHIC),
+  pair("logo-inverse", "sidebar", GRAPHIC),
+  pair("logo-inverse-shade", "sidebar", GRAPHIC),
   // The sidebar.
   pair("sidebar-foreground", "sidebar", TEXT),
   pair("sidebar-foreground", "sidebar-accent", TEXT),
