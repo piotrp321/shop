@@ -281,10 +281,10 @@ export function ListingFilters({ mode, facets, total }: { mode: ListingMode; fac
         </noscript>
       </form>
       <div className="flex gap-3 border-t border-border px-6 py-4 lg:hidden">
-        <Link href={listingHref(basePath, clearedFilters(current))} prefetch={false} onClick={close} className={cn(buttonVariants({ variant: "outline-primary" }), "flex-1")}>
-          Wyczyść wszystko
+        <Link href={listingHref(basePath, clearedFilters(current))} prefetch={false} onClick={close} className={cn(buttonVariants({ variant: "outline-primary" }), "h-13 shrink-0 px-4")}>
+          Wyczyść{" "}<span className="sr-only">wszystko</span>
         </Link>
-        <Button type="button" variant="dark" className="flex-[1.4]" onClick={close}>
+        <Button type="button" variant="dark" className="h-auto min-h-13 min-w-0 flex-1 px-4 whitespace-normal text-balance" onClick={close}>
           Pokaż {formatProductCount(total)}
         </Button>
       </div>

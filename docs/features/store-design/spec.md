@@ -169,7 +169,7 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   w obrysowanej pigułce (zaznaczona opcja: pigułka wypełniona kolorem tekstu), cena w dwóch polach. Karta filtrów zostaje w widoku podczas przewijania (76 px od góry). Poniżej `lg` filtry są
   szufladą z lewej jak `.shop-filters` wzorca (natywny `<dialog>`, 23rem albo 90% ekranu, tło strony, wysunięcie 450 ms
   nad przyciemnieniem 400 ms, strona pod spodem nie przewija się): nagłówek „Filtry” z okrągłym krzyżykiem (obraca się
-  po najechaniu), przewijany formularz, stopka „Wyczyść wszystko” i „Pokaż N produktów” (`dark`). Escape i kliknięcie
+  po najechaniu), przewijany formularz, stopka „Wyczyść” (dla czytników ekranu „Wyczyść wszystko”, polski napis jest dłuższy niż „Clear All”) i „Pokaż N produktów” (`dark`, zawija się przy długiej liczbie). Escape i kliknięcie
   obok zamykają szufladę, fokus zostaje w niej i wraca do „Filtry”. Bez JavaScriptu formularz jest widoczny w stronie
   i ma przycisk wysłania.
 - Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): poniżej `lg` przycisk „Filtry” (`outline-primary` `sm`, ikona
@@ -206,8 +206,8 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   i „Parametry” jak `.tabs-underline.tabs-justified` wzorca: zakładki 16 px (wybrana 600 primary, pozostałe 500
   `text-soft`, po najechaniu kolor tekstu) na całą szerokość od `md`, kreska primary 2 px przesuwa się pod wybraną
   (480 ms), panel pojawia się w 300 ms, 40 px pod zakładkami. Zakładki WAI-ARIA (strzałki, Home, End); bez JavaScriptu
-  oba panele jeden pod drugim. Parametry: wiersze 15 px z linią, wartość 600 do prawej; słowa łamią się tylko, gdy nie
-  mieszczą się w wierszu (z dzieleniem), nie po literze.
+  oba panele jeden pod drugim. Parametry: wiersze 15 px z linią, wartość 600 do prawej; nazwa nie zwęża się poniżej
+  najdłuższego słowa (najwyżej do połowy wiersza), zawija się wartość; słowo dłuższe niż wiersz łamie się na końcu.
 - Na telefonie galeria z miniaturami pod zdjęciem; strzałki nie przechwytują gestu na ekranie dotykowym, a zmiana
   szerokości okna zostawia bieżące zdjęcie (#372).
 - Powiększenie zdjęcia (`zoomImages` z API, rozmiar `zoom`: `fit`, szerokości 1280, 1920, 2560) w oknie na cały ekran.

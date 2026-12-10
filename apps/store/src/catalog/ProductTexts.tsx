@@ -51,8 +51,9 @@ export function ProductParameters({ parameters }: { parameters: ProductParameter
   return (
     <dl data-testid="product-parameters" className="max-w-3xl border-y border-border text-ui leading-6">
         {parameters.map((parameter, index) => (
-          <div key={index} className="flex justify-between gap-6 border-b border-border py-4 break-words hyphens-auto last:border-b-0">
-            <dt className="min-w-0 text-soft-foreground">{parameter.name}</dt>
+          <div key={index} className="flex justify-between gap-6 border-b border-border py-4 break-words last:border-b-0">
+            {/* The name keeps its longest word whole (up to half the row), the value wraps: as the template. */}
+            <dt className="max-w-1/2 text-soft-foreground">{parameter.name}</dt>
             <dd className="min-w-0 text-right font-semibold">{parameter.value}</dd>
           </div>
         ))}
