@@ -7,7 +7,7 @@ import Link from "next/link";
  */
 export function InvalidFilter({ exit }: { exit?: { href: string; label: string } }) {
   return (
-    <main className="mx-auto max-w-content px-gutter pt-4 pb-14 lg:pt-6 lg:pb-24">
+    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
       <div className="flex flex-col items-start gap-2">
         <h1 className="mb-3 text-4xl font-semibold tracking-tight lg:text-6xl">Nieprawidłowy filtr</h1>
         {exit !== undefined && (

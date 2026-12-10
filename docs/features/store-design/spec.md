@@ -97,7 +97,8 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 - rząd: znak i opis sklepu demo; kolumny „Obsługa klienta” (Kontakt, Dostawa i płatności, Zwroty i reklamacje, Moje
   zamówienia) i „Informacje” (O demo, Regulamin, Polityka prywatności);
 - pasek dolny: „© <rok> Worf · Zdjęcia: Unsplash”.
-- Na telefonie bloki są akordeonami (`<details>`); długie nazwy zawijają się bez poziomego przewijania (#631).
+- Na telefonie działy są w dwóch kolumnach bez podkategorii (dział prowadzi do swojej strony), kolumny obsługi
+  i informacji pod znakiem; długie nazwy zawijają się bez poziomego przewijania (#631).
   Nawigacja „Informacje” jest także przy błędzie drzewa (legal-content L4).
 
 ## Strona główna `/` (stan domyślny)

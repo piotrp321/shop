@@ -1,64 +1,89 @@
 import Link from "next/link";
 import type { components } from "@/api/schema";
-import { LogoMark } from "@/components/LogoMark";
+import { Brand } from "@/components/Brand";
+import { ABOUT_LINKS, SERVICE_LINKS } from "@/legal/info-links";
 import { STORE_NAME } from "@/site";
 import { categoryHref } from "./catalog-href";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
-// The information pages (docs/features/legal-content/spec.md, L4): shown even when the tree could not be read.
-const INFO_LINKS = [
-  { href: "/o-demo", label: "O demo" },
-  { href: "/polityka-prywatnosci", label: "Polityka prywatności" },
-] as const;
+// A department of „Wszystkie działy” shows at most this many of its categories, as the template.
+const CATEGORIES_PER_DEPARTMENT = 5;
+
+const SERVICE = [...SERVICE_LINKS, { href: "/konto/zamowienia", label: "Moje zamówienia" }] as const;
+
+const heading = "text-base font-bold tracking-tight";
+const link = "inline-flex min-h-9 items-center text-ui text-soft-foreground wrap-anywhere hover:text-primary lg:min-h-0 lg:py-1.5";
+
+function LinkColumn({ title, links }: { title: string; links: readonly { href: string; label: string }[] }) {
+  return (
+    <nav aria-label={title}>
+      <h2 className={`${heading} mb-2 lg:mb-3`}>{title}</h2>
+      <ul>
+        {links.map((item) => (
+          <li key={item.href}>
+            <Link href={item.href} prefetch={false} className={link}>
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
 
 /**
- * The footer of every page: the small wordmark, the links of the departments (the top categories of the tree the
- * layout has already read for the header, so it asks for nothing) in two columns, and under a thin line one row with the
- * year, the name of the store and the source of the photos, next to the links of the information pages. `categories`
- * is `null` or empty when the tree could not be read (or is empty): the footer then has no links of departments. A wide
- * screen has the wordmark on the left and the links on the right; a phone has the wordmark above the links, which are
- * 44 px tall, as are the links of the information pages.
+ * The footer of every page, as in the template (docs/features/store-design/spec.md, „Stopka”): „Wszystkie działy” with
+ * the departments and up to five of their categories (the tree the layout has already read for the header, so it asks
+ * for nothing; six columns from `lg`, two on a phone, where the categories are left out), then the brand with a word on
+ * the demo, „Obsługa klienta” and „Informacje”, and the bottom bar with the year and the source of the photos.
+ * `categories` is `null` or empty when the tree could not be read: the footer then has no departments, and the
+ * information links stay (legal-content L4).
  */
 export function SiteFooter({ categories }: { categories: CategoryNode[] | null }) {
   return (
-    <footer data-surface="inverse" className="bg-inverse pt-7 pb-4 text-inverse-foreground lg:pt-9 lg:pb-4.5">
-      <div className="mx-auto flex max-w-content flex-col gap-2 px-gutter pb-4 lg:flex-row lg:items-start lg:justify-between lg:pb-5">
-        <Link href="/" prefetch={false} className="inline-flex items-center gap-2 self-start text-brand-sm leading-none font-bold tracking-brand lg:text-2xl">
-          <LogoMark inverted className="h-5 w-auto shrink-0 lg:h-6" />
-          {STORE_NAME}
-        </Link>
+    <footer className="border-t border-border bg-card">
+      <div className="container-page">
         {categories !== null && categories.length > 0 && (
-          <nav aria-label="Linki w stopce">
-            <ul className="columns-2 gap-x-6 lg:gap-x-16">
-              {categories.map((category) => (
-                <li key={category.id} className="break-inside-avoid">
-                  <Link href={categoryHref(category.path)} prefetch={false} className="inline-block py-2.5 underline-offset-4 hover:underline lg:py-1.25">
-                    {category.name}
+          <nav aria-label="Wszystkie działy" className="border-b border-border py-10 lg:pt-16 lg:pb-12">
+            <h2 className="mb-5 text-xl font-bold tracking-tight lg:mb-7">Wszystkie działy</h2>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-1 md:grid-cols-3 lg:grid-cols-6 lg:gap-y-10">
+              {categories.map((department) => (
+                <li key={department.id} className="min-w-0">
+                  <Link href={categoryHref(department.path)} prefetch={false} className={`${heading} inline-flex min-h-11 items-center wrap-anywhere hover:text-primary lg:mb-2 lg:min-h-0`}>
+                    {department.name}
                   </Link>
+                  {department.children.length > 0 && (
+                    <ul className="max-lg:hidden">
+                      {department.children.slice(0, CATEGORIES_PER_DEPARTMENT).map((category) => (
+                        <li key={category.id}>
+                          <Link href={categoryHref(category.path)} prefetch={false} className={link}>
+                            {category.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
           </nav>
         )}
-      </div>
-      <div className="mx-auto max-w-content px-gutter">
-        <div className="flex flex-col gap-1 border-t border-inverse-border pt-2 text-xs leading-snug text-inverse-muted lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-          <p className="py-1.5">
-            © {new Date().getFullYear()} {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
-          </p>
-          <nav aria-label="Informacje">
-            <ul className="flex flex-wrap gap-x-5">
-              {INFO_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href} prefetch={false} className="inline-block py-3.5 underline-offset-4 hover:underline lg:py-1.5">
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+        <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:py-12">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <Brand />
+            <p className="mt-5 max-w-sm text-ui text-soft-foreground">
+              {STORE_NAME} to sklep demonstracyjny: produkty, ceny i stany są przykładowe, a płatności symulowane.
+            </p>
+          </div>
+          <LinkColumn title="Obsługa klienta" links={SERVICE} />
+          <LinkColumn title="Informacje" links={ABOUT_LINKS} />
         </div>
+      </div>
+      <div className="border-t border-border">
+        <p className="container-page py-6 text-ui text-soft-foreground lg:py-8">
+          © {new Date().getFullYear()} {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
+        </p>
       </div>
     </footer>
   );

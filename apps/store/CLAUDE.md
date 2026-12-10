@@ -74,8 +74,8 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
   na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish).
 - Jedno wejście to jedno żądanie na endpoint: loadery owinięte w `React.cache` (skill `store-caching`).
-- Do `MegaMenu` i innych Client Componentów layoutu trafiają tylko działy, nigdy drzewo kategorii (props idą do HTML
-  każdej strony).
+- Do menu nagłówka (`DepartmentsMenu`, `MobileMenu`) i innych Client Componentów layoutu trafiają tylko działy, nigdy
+  drzewo kategorii (props idą do HTML każdej strony).
 - Linki i formularze nagłówka, listingu, strony głównej i stopki mają `prefetch={false}` (prefetch na buildzie
   produkcyjnym renderował kilkanaście celów na wejście).
 - Kolejność w dokumencie jest kolejnością wizualną (WCAG 2.4.3): bez CSS zmieniającego kolejność fokusu (`order`,
@@ -126,7 +126,7 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
   (nie paletę `--palette-*`). Bez wartości arbitralnych (`bg-[#…]`), kolorów w `style` i klas spoza tokenów
   (`bg-black`); ESLint to pilnuje. Zmiana palety to zmiana specyfikacji; można dopisać nowy token semantyczny.
 - Focus: globalna reguła `:focus-visible` w `tokens.css`; komponenty jej nie wyłączają (bez `outline-none`).
-- Font Outfit z repozytorium przez `next/font/local`, bez żądań do hostów fontów.
+- Font Inter z repozytorium przez `next/font/local`, bez żądań do hostów fontów.
 - Z github.com/vercel/shop (MIT) wolno przenosić komponenty i układy: nagłówek pliku
   `// Adapted from vercel/shop (MIT): <ścieżka>`, wpis z pełnym tekstem licencji w `THIRD_PARTY_NOTICES.md`; dane tylko
   z naszego API, obrazy przez `ProductPhoto`, kolory z naszych tokenów.

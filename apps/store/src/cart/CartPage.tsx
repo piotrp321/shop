@@ -404,7 +404,6 @@ export function CartPage() {
             type="button"
             variant="outline"
             aria-disabled={retrying || undefined}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             onClick={() => void retry()}
           >
             Spróbuj ponownie
@@ -551,7 +550,7 @@ function CheckoutButton({
   if (!cart.hasExcludedLines) {
     return (
       <div className="flex flex-col items-end gap-2">
-        <Button asChild className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50">
+        <Button asChild>
           <Link id={CHECKOUT_ID} href={CHECKOUT_PATH} aria-disabled={checkout === "waiting" || undefined} onClick={onActivate}>
             Przejdź do kasy
           </Link>

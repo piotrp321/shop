@@ -24,7 +24,7 @@ import { useSiteSwitches } from "@/components/SiteSwitches";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { BLOCKED_BUTTON, BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, TextField } from "@/components/LockableFields";
+import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, TextField } from "@/components/LockableFields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -726,7 +726,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             type="button"
             variant="outline"
             aria-disabled={retrying ? true : undefined}
-            className={retrying ? "opacity-50" : undefined}
             onClick={() => void retry()}
           >
             Spróbuj ponownie
@@ -906,10 +905,10 @@ function PendingOrderMessage({
         <p>{UNCERTAIN_RESULT}</p>
         <p>{START_OVER_WARNING}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" className={BLOCKED_BUTTON} aria-disabled={blocked} onClick={onRetry}>
+          <Button type="button" aria-disabled={blocked} onClick={onRetry}>
             Spróbuj ponownie
           </Button>
-          <Button type="button" variant="outline" className={BLOCKED_BUTTON} aria-disabled={blocked} onClick={onStartOver}>
+          <Button type="button" variant="outline" aria-disabled={blocked} onClick={onStartOver}>
             Zacznij od nowa
           </Button>
         </div>
@@ -1118,7 +1117,7 @@ function CheckoutContent({
                 No delivery method to choose is a lasting state, not a request, and keeps `disabled`. */}
             <Button
               type="submit"
-              className={cn("self-end", BLOCKED_BUTTON)}
+              className="self-end"
               disabled={offersNoMethods(cart)}
               aria-disabled={locked || code.busy ? true : undefined}
             >
@@ -1364,7 +1363,7 @@ function DiscountCode({
         {state.status}
       </div>
       {state.applied ? (
-        <Button id={CODE_REMOVE_ID} type="button" variant="outline" className={cn("self-start", BLOCKED_BUTTON)} aria-disabled={buttonsBlocked} onClick={onRemove}>
+        <Button id={CODE_REMOVE_ID} type="button" variant="outline" className="self-start" aria-disabled={buttonsBlocked} onClick={onRemove}>
           Usuń kod
         </Button>
       ) : (
@@ -1386,7 +1385,7 @@ function DiscountCode({
               className={BLOCKED_FIELD}
               onChange={(event) => onInput(event.target.value)}
             />
-            <Button type="submit" variant="outline" className={BLOCKED_BUTTON} aria-disabled={buttonsBlocked} aria-busy={state.busy || undefined}>
+            <Button type="submit" variant="outline" aria-disabled={buttonsBlocked} aria-busy={state.busy || undefined}>
               Zastosuj
             </Button>
           </div>

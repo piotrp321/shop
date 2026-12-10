@@ -50,7 +50,6 @@ export function AddToCartButton({ variantId, size = "sm", className }: { variant
         size={size}
         disabled={variantId === null}
         aria-disabled={pending ? true : undefined}
-        className={pending ? "opacity-50" : undefined}
         onClick={() => void add()}
       >
         Do koszyka
