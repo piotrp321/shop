@@ -4,7 +4,7 @@ varnishtest "Store pages: the kinds that are cached, the normalized key, what al
 server s1 -listen 127.0.0.1:3000 {
 	# A cached kind: nothing of the client reaches the render, and the store gets the normalized URL.
 	rxreq
-	expect req.url == "/p/buty-x"
+	expect req.url == "/p12-buty-x"
 	expect req.http.Cookie == <undef>
 	expect req.http.Authorization == <undef>
 	expect req.http.X-Forwarded-Host == <undef>
@@ -12,47 +12,59 @@ server s1 -listen 127.0.0.1:3000 {
 
 	# Always to the store, with the cookies of the client.
 	rxreq
-	expect req.url == "/p/buty-x?foo=1"
+	expect req.url == "/p12-buty-x?foo=1"
 	expect req.http.Cookie == "s=1"
 	txresp -hdr "Content-Type: text/html" -body "unknown parameter"
 	rxreq
-	expect req.url == "/p/buty-x"
+	expect req.url == "/p12-buty-x"
 	expect req.http.RSC == "1"
 	txresp -hdr "Content-Type: text/x-component" -body "rsc"
 	rxreq
-	expect req.url == "/p/buty-x?_rsc=abc"
+	expect req.url == "/p12-buty-x?_rsc=abc"
 	txresp -hdr "Content-Type: text/x-component" -body "rsc"
 	rxreq
 	expect req.method == "POST"
 	txresp -hdr "Content-Type: text/x-component" -body "action"
 	rxreq
-	expect req.url == "/P/buty-x"
+	expect req.url == "/P12-buty-x"
 	txresp -status 404 -hdr "Content-Type: text/html" -body "other spelling"
 
 	rxreq
-	expect req.url == "/c/sport/buty?dostepne=1&o=a&o=b"
+	expect req.url == "/sport/buty?dostepne=1&o=a&o=b"
 	txresp -hdr "Content-Type: text/html" -body "l1"
 	rxreq
-	expect req.url == "/c/sport/buty?dostepne=1&o=a&o=b&q=x"
+	expect req.url == "/sport/buty?dostepne=1&kategoria=x&o=a&o=b"
 	txresp -hdr "Content-Type: text/html" -body "parameter of another kind"
 	rxreq
-	expect req.url == "/c/sport/buty?page=2&page=3"
+	expect req.url == "/sport/buty?cena-od=1&cena-od=2"
 	txresp -hdr "Content-Type: text/html" -body "repeated parameter"
+	rxreq
+	expect req.url == "/sport/buty?page=2"
+	txresp -hdr "Content-Type: text/html" -body "page in the query"
+	rxreq
+	expect req.url == "/sport/buty/2"
+	txresp -hdr "Content-Type: text/html" -body "l-2"
 
 	rxreq
-	expect req.url == "/szukaj?kategoria=sport&q=buty"
+	expect req.url == "/szukaj/buty?kategoria=sport"
 	txresp -hdr "Content-Type: text/html" -body "s1"
 	rxreq
-	expect req.url == "/szukaj?q=buty&sort=nazwa"
+	expect req.url == "/szukaj/buty?sort=nazwa"
 	txresp -hdr "Content-Type: text/html" -body "s2"
+	rxreq
+	expect req.url == "/szukaj/a%c4%85"
+	txresp -hdr "Content-Type: text/html" -body "other spelling of a phrase"
 	rxreq
 	expect req.url == "/"
 	txresp -hdr "Content-Type: text/html" -body "h1"
+	rxreq
+	expect req.url == "/2"
+	txresp -hdr "Content-Type: text/html" -body "h-2"
 
 	rxreq
-	expect req.url == "/koszyk"
+	expect req.url == "/konto"
 	expect req.http.Cookie == "s=1"
-	txresp -hdr "Content-Type: text/html" -body "cart"
+	txresp -hdr "Content-Type: text/html" -body "account"
 	rxreq
 	expect req.url == "/api/cart"
 	txresp -hdr "Content-Type: application/json" -body "{}"
@@ -60,26 +72,26 @@ server s1 -listen 127.0.0.1:3000 {
 	# Never stored: an error, a response with a cookie, a response other than HTML.
 	loop 2 {
 		rxreq
-		expect req.url == "/p/brak"
+		expect req.url == "/p9"
 		txresp -status 404 -hdr "Content-Type: text/html" -body "not found"
 	}
 	loop 2 {
 		rxreq
-		expect req.url == "/p/ciastko"
+		expect req.url == "/p10-ciastko"
 		txresp -hdr "Content-Type: text/html" -hdr "Set-Cookie: a=b" -body "cookie"
 	}
 	loop 2 {
 		rxreq
-		expect req.url == "/p/json"
+		expect req.url == "/p11-json"
 		txresp -hdr "Content-Type: application/json" -body "{}"
 	}
 
 	# After the purges.
 	rxreq
-	expect req.url == "/c/sport/buty?dostepne=1&o=a&o=b"
+	expect req.url == "/sport/buty?dostepne=1&o=a&o=b"
 	txresp -hdr "Content-Type: text/html" -body "l2"
 	rxreq
-	expect req.url == "/p/buty-x"
+	expect req.url == "/p12-buty-x"
 	txresp -hdr "Content-Type: text/html" -body "p2"
 	rxreq
 	expect req.url == "/"
@@ -90,7 +102,7 @@ setenv VARNISH_PURGE_SECRET "s3cret"
 varnish v1 -arg "-a http=127.0.0.1:0" -arg "-a purge=127.0.0.1:0" -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
 
 client c1 {
-	txreq -url "/p/buty-x" -hdr "Host: shop.example" -hdr "Cookie: s=1" -hdr "Authorization: Bearer t" -hdr "X-Forwarded-Host: evil.example"
+	txreq -url "/p12-buty-x" -hdr "Host: shop.example" -hdr "Cookie: s=1" -hdr "Authorization: Bearer t" -hdr "X-Forwarded-Host: evil.example"
 	rxresp
 	expect resp.body == "p1"
 	expect resp.http.X-Cache == "MISS"
@@ -100,114 +112,131 @@ client c1 {
 	expect resp.http.X-Correlation-ID == <undef>
 
 	# Another host, marketing parameters, gzip: the same object.
-	txreq -url "/p/buty-x?utm_source=x&gclid=1&fbclid=2" -hdr "Host: other.example" -hdr "Accept-Encoding: gzip"
+	txreq -url "/p12-buty-x?utm_source=x&gclid=1&fbclid=2" -hdr "Host: other.example" -hdr "Accept-Encoding: gzip"
 	rxresp
 	expect resp.http.X-Cache == "HIT"
 	expect resp.http.Content-Encoding == "gzip"
 	gunzip
 	expect resp.body == "p1"
 
-	txreq -url "/p/buty-x?foo=1" -hdr "Cookie: s=1"
+	txreq -url "/p12-buty-x?foo=1" -hdr "Cookie: s=1"
 	rxresp
 	expect resp.body == "unknown parameter"
-	txreq -url "/p/buty-x" -hdr "RSC: 1"
+	txreq -url "/p12-buty-x" -hdr "RSC: 1"
 	rxresp
 	expect resp.body == "rsc"
-	txreq -url "/p/buty-x?_rsc=abc"
+	txreq -url "/p12-buty-x?_rsc=abc"
 	rxresp
 	expect resp.body == "rsc"
-	txreq -req POST -url "/p/buty-x" -hdr "Next-Action: 1" -body "x"
+	txreq -req POST -url "/p12-buty-x" -hdr "Next-Action: 1" -body "x"
 	rxresp
 	expect resp.body == "action"
-	txreq -url "/P/buty-x"
+	txreq -url "/P12-buty-x"
 	rxresp
 	expect resp.status == 404
 
 	# Defaults, empty values and marketing parameters removed, the rest sorted.
-	txreq -url "/c/sport/buty?sort=nazwa&page=1&utm_medium=a&o=b&dostepne=1&o=a&cena-od=&x"
+	txreq -url "/sport/buty?sort=nazwa&utm_medium=a&o=b&dostepne=1&o=a&cena-od=&x"
 	rxresp
 	expect resp.body == "l1"
 	expect resp.http.X-Cache == "MISS"
-	txreq -url "/c/sport/buty?o=b&dostepne=1&o=a"
+	txreq -url "/sport/buty?o=b&dostepne=1&o=a"
 	rxresp
 	expect resp.body == "l1"
 	expect resp.http.X-Cache == "HIT"
-	txreq -url "/c/sport/buty?q=x&o=a&o=b&dostepne=1"
+	txreq -url "/sport/buty?kategoria=x&o=a&o=b&dostepne=1"
 	rxresp
 	expect resp.body == "parameter of another kind"
-	txreq -url "/c/sport/buty?page=3&page=2"
+	txreq -url "/sport/buty?cena-od=2&cena-od=1"
 	rxresp
 	expect resp.body == "repeated parameter"
-
-	# On a search with a phrase the default sort is by relevance; without one, by name.
-	txreq -url "/szukaj?q=buty&sort=trafnosc&kategoria=sport"
+	# The page is in the path; in the query it is an unknown parameter.
+	txreq -url "/sport/buty?page=2"
 	rxresp
-	expect resp.body == "s1"
-	txreq -url "/szukaj?kategoria=sport&q=buty"
+	expect resp.body == "page in the query"
+	txreq -url "/sport/buty/2"
+	rxresp
+	expect resp.body == "l-2"
+	txreq -url "/sport/buty/2?sort=nazwa"
 	rxresp
 	expect resp.http.X-Cache == "HIT"
-	txreq -url "/szukaj?q=buty&sort=nazwa"
+
+	# On a search with a phrase the default sort is by relevance; without one, by name.
+	txreq -url "/szukaj/buty?sort=trafnosc&kategoria=sport"
+	rxresp
+	expect resp.body == "s1"
+	txreq -url "/szukaj/buty?kategoria=sport"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+	txreq -url "/szukaj/buty?sort=nazwa"
 	rxresp
 	expect resp.body == "s2"
-	txreq -url "/?sort=nazwa&page=1"
+	# A phrase is cached only in the spelling of encodeURIComponent.
+	txreq -url "/szukaj/a%c4%85"
+	rxresp
+	expect resp.body == "other spelling of a phrase"
+	txreq -url "/?sort=nazwa"
 	rxresp
 	expect resp.body == "h1"
 	txreq -url "/"
 	rxresp
 	expect resp.http.X-Cache == "HIT"
-
-	txreq -url "/koszyk" -hdr "Cookie: s=1"
+	txreq -url "/2"
 	rxresp
-	expect resp.body == "cart"
+	expect resp.body == "h-2"
+
+	txreq -url "/konto" -hdr "Cookie: s=1"
+	rxresp
+	expect resp.body == "account"
 	expect resp.http.Cache-Control == <undef>
 	txreq -url "/api/cart"
 	rxresp
 	expect resp.body == "{}"
 
 	loop 2 {
-		txreq -url "/p/brak"
+		txreq -url "/p9"
 		rxresp
 		expect resp.status == 404
 	}
 	loop 2 {
-		txreq -url "/p/ciastko"
+		txreq -url "/p10-ciastko"
 		rxresp
 		expect resp.http.Set-Cookie == "a=b"
 	}
 	loop 2 {
-		txreq -url "/p/json"
+		txreq -url "/p11-json"
 		rxresp
 		expect resp.body == "{}"
 	}
 } -run
 
-# A listing tag removes every variant of the listing; a product tag its page.
+# A listing tag removes every page and variant of the listing; a product tag its page.
 client c2 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: listing-sport/buty" -hdr "X-Purge-Token: s3cret"
 	rxresp
-	expect resp.reason == "Purged 1"
-	txreq -req PURGE -url "/" -hdr "xkey-purge: product-slug-buty-x" -hdr "X-Purge-Token: s3cret"
+	expect resp.reason == "Purged 2"
+	txreq -req PURGE -url "/" -hdr "xkey-purge: product-page-12" -hdr "X-Purge-Token: s3cret"
 	rxresp
 	expect resp.reason == "Purged 1"
 } -run
 
 client c3 {
-	txreq -url "/c/sport/buty?dostepne=1&o=a&o=b"
+	txreq -url "/sport/buty?dostepne=1&o=a&o=b"
 	rxresp
 	expect resp.body == "l2"
-	txreq -url "/p/buty-x"
+	txreq -url "/p12-buty-x"
 	rxresp
 	expect resp.body == "p2"
-	txreq -url "/szukaj?kategoria=sport&q=buty"
+	txreq -url "/szukaj/buty?kategoria=sport"
 	rxresp
 	expect resp.http.X-Cache == "HIT"
 } -run
 
-# The deployment: every page (listing, product, two searches, home), and nothing of the API.
+# The deployment: every page (listing, product, two searches, two pages of home), and nothing of the API.
 client c4 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: pages" -hdr "X-Purge-Token: s3cret"
 	rxresp
-	expect resp.reason == "Purged 5"
+	expect resp.reason == "Purged 6"
 } -run
 
 client c5 {
@@ -216,5 +245,5 @@ client c5 {
 	expect resp.body == "h2"
 } -run
 
-varnish v1 -expect cache_hit == 5
-varnish v1 -expect backend_req == 23
+varnish v1 -expect cache_hit == 6
+varnish v1 -expect backend_req == 27

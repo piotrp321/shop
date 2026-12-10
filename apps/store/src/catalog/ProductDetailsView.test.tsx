@@ -43,8 +43,8 @@ describe("ProductDetailsView", () => {
       const links = within(nav).getAllByRole("link");
       expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
         ["Wszystkie produkty", "/"],
-        ["Bieganie", "/c/bieganie"],
-        ["Buty", "/c/bieganie/buty"],
+        ["Bieganie", "/bieganie"],
+        ["Buty", "/bieganie/buty"],
       ]);
     });
   });

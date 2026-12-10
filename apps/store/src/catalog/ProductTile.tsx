@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { components } from "@/api/schema";
 import { cn } from "@/lib/utils";
+import { productHref } from "./catalog-href";
 import { AvailabilityLabel } from "./availability-label";
 import { formatPrice } from "./format-price";
 import { ProductPhoto } from "./ProductPhoto";
@@ -12,7 +13,7 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 /**
  * A product of the list: no frame, the photo over the whole width of the tile and the text under it. The name links to
- * the product page (`/p/<slug>`), and the photo is the area of the same link. The server renders the name, the photo, the price („od X zł” when the
+ * the product page (`productHref`), and the photo is the area of the same link. The server renders the name, the photo, the price („od X zł” when the
  * purchasable variants cost differently; the effective one, with the badge „Promocja” and the Omnibus line when the variant
  * of that price is in a promotion that has the Omnibus price) and the level of the product; the variant choice and the
  * button are the client part (TileOffer). Without an offer (the call failed) the tile has no price, level, choice or
@@ -33,7 +34,7 @@ export function ProductTile({
   /** `h3` under the „Wszystkie produkty” h2 of the home page, `h2` under the h1 of every other listing. */
   headingLevel?: "h2" | "h3";
 }) {
-  const href = `/p/${encodeURIComponent(product.slug)}`;
+  const href = productHref(product);
   const unavailable = offer !== undefined && offer.fromGross === null;
   return (
     <div className="flex h-full flex-col">

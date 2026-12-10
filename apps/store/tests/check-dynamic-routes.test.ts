@@ -37,7 +37,7 @@ const manifest = (routes: string[], dynamicRoutes: string[] = []) => ({
 
 describe("check-dynamic-routes", () => {
   it("passes (0) when none of the robots and sitemap routes is prerendered", () => {
-    writeManifest(manifest(["/cart", "/_not-found", "/favicon.ico"], ["/p/[slug]"]));
+    writeManifest(manifest(["/cart", "/_not-found", "/favicon.ico"], ["/[...path]"]));
     const { code, out } = run("production");
     expect(code).toBe(0);
     expect(out).toContain("dynamic");

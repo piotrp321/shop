@@ -5,22 +5,22 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const nav = vi.hoisted(() => ({ pathname: "/", params: new URLSearchParams(), pending: null as Promise<void> | null }));
+const nav = vi.hoisted(() => ({ pathname: "/", pending: null as Promise<void> | null, push: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => nav.pathname,
   // While `pending` is set the hook suspends, like it does on a page rendered without the address.
-  useSearchParams: () => {
+  usePathname: () => {
     if (nav.pending) use(nav.pending);
-    return nav.params;
+    return nav.pathname;
   },
+  useRouter: () => ({ push: nav.push }),
 }));
 
 import { SearchBox } from "./SearchBox";
 
 beforeEach(() => {
   nav.pathname = "/";
-  nav.params = new URLSearchParams();
   nav.pending = null;
+  nav.push.mockReset();
 });
 afterEach(() => {
   cleanup();
@@ -30,7 +30,7 @@ afterEach(() => {
 const field = () => screen.getByRole("searchbox", { name: "Szukaj produktów" }) as HTMLInputElement;
 
 describe("SearchBox", () => {
-  it("is a GET search form to /szukaj with the phrase in `q`", () => {
+  it("is a plain GET search form to /szukaj with the phrase in `q` (the target of a browser without JavaScript)", () => {
     render(<SearchBox />);
     const form = screen.getByRole("search") as HTMLFormElement;
     expect(form.tagName).toBe("FORM");
@@ -41,17 +41,43 @@ describe("SearchBox", () => {
     expect(screen.getByRole("button", { name: "Szukaj" }).getAttribute("type")).toBe("submit");
   });
 
-  it("is empty on other pages, even when the address carries a `q`", () => {
-    nav.params = new URLSearchParams("q=kurtka");
+  it("goes to the address of the normalized phrase on submit, without the reload of the form", () => {
+    render(<SearchBox />);
+    fireEvent.change(field(), { target: { value: "  kurtka zimowa/x  " } });
+    expect(fireEvent.submit(screen.getByRole("search"))).toBe(false); // preventDefault was called
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/szukaj/kurtka%20zimowa%2Fx");
+  });
+
+  it("goes to /szukaj for an empty phrase", () => {
+    render(<SearchBox />);
+    fireEvent.change(field(), { target: { value: "   " } });
+    fireEvent.submit(screen.getByRole("search"));
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/szukaj");
+  });
+
+  it("is empty on other pages", () => {
+    nav.pathname = "/bieganie/buty/2";
     render(<SearchBox />);
     expect(field().value).toBe("");
   });
 
-  it("shows the current phrase on /szukaj", () => {
-    nav.pathname = "/szukaj";
-    nav.params = new URLSearchParams("q=kurtka+zimowa&o=Kolor%3Aczarne");
+  it("shows the phrase of the address on /szukaj/<phrase>, decoded, also on its later pages", () => {
+    nav.pathname = "/szukaj/kurtka%20zimowa%2Fx";
     render(<SearchBox />);
-    expect(field().value).toBe("kurtka zimowa");
+    expect(field().value).toBe("kurtka zimowa/x");
+    cleanup();
+    nav.pathname = "/szukaj/kurtka/3";
+    render(<SearchBox />);
+    expect(field().value).toBe("kurtka");
+  });
+
+  it("stays empty on /szukaj without a phrase and on an address that is no search", () => {
+    for (const pathname of ["/szukaj", "/szukaj/%E0%A4%A", "/szukaj/kurtka/x"]) {
+      cleanup();
+      nav.pathname = pathname;
+      render(<SearchBox />);
+      expect(field().value, pathname).toBe("");
+    }
   });
 
   it("is in the HTML for a browser without JavaScript", () => {
@@ -76,34 +102,30 @@ describe("SearchBox", () => {
     expect(typed.value).toBe("spiwor");
   });
 
-  it("puts the phrase of /szukaj into the field without replacing it", async () => {
-    nav.pathname = "/szukaj";
-    nav.params = new URLSearchParams("q=kurtka");
+  it("puts the phrase of /szukaj/<phrase> into the field without replacing it", async () => {
+    nav.pathname = "/szukaj/kurtka";
     const { rerender } = render(<SearchBox />);
     const before = field();
     expect(before.value).toBe("kurtka");
-    nav.params = new URLSearchParams("q=plecak");
+    nav.pathname = "/szukaj/plecak";
     rerender(<SearchBox />);
     expect(field()).toBe(before);
     expect(field().value).toBe("plecak");
   });
 
-  it("leaves what is typed alone while the phrase of the address does not change", () => {
-    nav.pathname = "/szukaj";
-    nav.params = new URLSearchParams("q=kurtka&sort=nazwa");
+  it("leaves what is typed alone while the phrase of the address does not change (another page of the same search)", () => {
+    nav.pathname = "/szukaj/kurtka";
     const { rerender } = render(<SearchBox />);
     fireEvent.change(field(), { target: { value: "kurtka zimowa" } });
-    nav.params = new URLSearchParams("q=kurtka&sort=cena-rosnaco");
+    nav.pathname = "/szukaj/kurtka/2";
     rerender(<SearchBox />);
     expect(field().value).toBe("kurtka zimowa");
   });
 
-  it("empties the field when leaving /szukaj", () => {
-    nav.pathname = "/szukaj";
-    nav.params = new URLSearchParams("q=kurtka");
+  it("empties the field when leaving the search", () => {
+    nav.pathname = "/szukaj/kurtka";
     const { rerender } = render(<SearchBox />);
-    nav.pathname = "/c/buty";
-    nav.params = new URLSearchParams();
+    nav.pathname = "/buty";
     rerender(<SearchBox />);
     expect(field().value).toBe("");
   });
@@ -152,6 +174,7 @@ describe("SearchBox where the row of the header has no room for the field (1024 
     render(
       <>
         <SearchBox />
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link outside the store pages; the catch-all app/[...path] matches every path */}
         <a href="/inne">Inny link</a>
       </>,
     );

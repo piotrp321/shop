@@ -71,13 +71,13 @@ describe("the server without a sample rate", () => {
 
   it("still sends the error of a request", async () => {
     await onRequestError(
-      new Error("Rendering /p/buty failed"),
-      { path: "/p/buty", method: "GET", headers: { accept: "text/html" } },
-      { routerKind: "App Router", routePath: "/p/[slug]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined },
+      new Error("Rendering /p12-buty failed"),
+      { path: "/p12-buty", method: "GET", headers: { accept: "text/html" } },
+      { routerKind: "App Router", routePath: "/[...path]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined },
     );
     await Sentry.flush(2000);
 
-    expect(events().map((event) => event.exception?.values?.[0]?.value)).toEqual(["Rendering /p/buty failed"]);
+    expect(events().map((event) => event.exception?.values?.[0]?.value)).toEqual(["Rendering /p12-buty failed"]);
   });
 
   it("keeps the scope of each of two concurrent requests apart", async () => {

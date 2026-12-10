@@ -1058,6 +1058,7 @@ function CheckoutContent({
           offersLogin ? (
             <p className="text-sm text-muted-foreground">
               Masz konto?{" "}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
               <a href={LOGIN_HREF} className="text-link underline underline-offset-4">
                 Zaloguj się
               </a>

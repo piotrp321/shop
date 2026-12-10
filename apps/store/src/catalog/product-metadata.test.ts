@@ -9,11 +9,11 @@ describe("buildProductMetadata", () => {
     const metadata = buildProductMetadata(makeDetails(1, { name: "Buty Asfalt", shortDescription: "Lekkie buty." }), STORE);
     expect(metadata.title).toBe("Buty Asfalt | Worf");
     expect(metadata.description).toBe("Lekkie buty.");
-    expect(metadata.alternates).toEqual({ canonical: "http://store.test/p/produkt-1" });
+    expect(metadata.alternates).toEqual({ canonical: "http://store.test/p1-produkt-1" });
   });
 
   it("builds the canonical address on STORE_URL with a trailing slash too", () => {
-    expect(buildProductMetadata(makeDetails(1), "http://store.test/").alternates).toEqual({ canonical: "http://store.test/p/produkt-1" });
+    expect(buildProductMetadata(makeDetails(1), "http://store.test/").alternates).toEqual({ canonical: "http://store.test/p1-produkt-1" });
   });
 
   it("puts the first photo in its largest width in Open Graph, with the title, the description and the address", () => {
@@ -21,7 +21,7 @@ describe("buildProductMetadata", () => {
     expect(metadata.openGraph).toMatchObject({
       title: "Buty Asfalt | Worf",
       description: "Lekkie buty.",
-      url: "http://store.test/p/produkt-1",
+      url: "http://store.test/p1-produkt-1",
       images: [{ url: "http://imgproxy.test/a1-1600/plain.webp", width: 1600, height: 1600, alt: "Zdjęcie 1, pierwsze" }],
     });
   });
