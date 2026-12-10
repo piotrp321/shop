@@ -7,6 +7,7 @@ namespace App\Catalog\UI\Console;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\Catalog\Application\Port\SearchRebuildRuns;
+use App\Catalog\Application\Port\StorefrontCatalogCache;
 use App\Catalog\Application\Search\ActivationResult;
 use App\Catalog\Application\Search\AsyncProductSearchIndexRebuild;
 use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
@@ -39,6 +40,7 @@ final readonly class ReindexCommand
         private SearchRebuildRuns $runs,
         private SearchIndexMaintenance $maintenance,
         private Clock $clock,
+        private StorefrontCatalogCache $storefront,
         #[Autowire('%app.search.indexing_batch_size%')]
         private int $defaultBatchSize,
         #[Autowire('%app.search.rebuild_stall_seconds%')]
@@ -86,6 +88,14 @@ final readonly class ReindexCommand
 
         switch ($report->outcome) {
             case ActivationResult::Activated:
+                // The listings and the lists of the API were read from the previous index (F11).
+                try {
+                    $this->storefront->invalidateCatalog();
+                } catch (\RuntimeException $e) {
+                    $io->error(\sprintf('The alias now points to "%s", but the cache of the store was not purged: run storefront:cache:purge-all.', $report->newIndex));
+
+                    throw new \RuntimeException('The cache of the store was not purged after the rebuild.', Command::FAILURE, $e);
+                }
                 $io->success(\sprintf('The alias now points to "%s" (%d documents); "%s" was replaced.', $report->newIndex, $report->documents, $report->previousIndex));
 
                 return Command::SUCCESS;

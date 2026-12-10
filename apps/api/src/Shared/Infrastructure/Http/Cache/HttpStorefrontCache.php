@@ -17,8 +17,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class HttpStorefrontCache implements StorefrontCache
 {
-    /** The most tags of one PURGE: the header stays far below the limits of Varnish. */
-    private const int MAX_TAGS_PER_REQUEST = 100;
+    /**
+     * The most bytes of the `xkey-purge` value of one PURGE: half of the limit of one header in Varnish (http_req_hdr_len,
+     * 8 KB by default), whatever the length of the tags (a slug has up to 200 characters).
+     */
+    private const int MAX_HEADER_BYTES = 4096;
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -85,9 +88,17 @@ final readonly class HttpStorefrontCache implements StorefrontCache
      */
     private function purgeChecked(array $tags): void
     {
-        foreach (array_chunk($tags, self::MAX_TAGS_PER_REQUEST) as $part) {
-            $this->purge($part);
+        $part = [];
+        $length = 0;
+        foreach ($tags as $tag) {
+            if ([] !== $part && $length + 1 + \strlen($tag) > self::MAX_HEADER_BYTES) {
+                $this->purge($part);
+                $part = [];
+            }
+            $length = [] === $part ? \strlen($tag) : $length + 1 + \strlen($tag);
+            $part[] = $tag;
         }
+        $this->purge($part);
     }
 
     /**

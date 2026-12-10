@@ -15,6 +15,7 @@ use App\Catalog\Application\Search\SearchRebuildRun;
 use App\Catalog\Application\Search\SearchRebuildStatus;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -30,10 +31,12 @@ final class SearchRebuildRunsTest extends KernelTestCase
     private SearchRebuildRuns $runs;
     private InMemoryTransport $finalizations;
     private FixedCatalogClock $clock;
+    private SpyStorefrontCatalogCache $storefront;
     private Connection $connection;
 
     protected function setUp(): void
     {
+        $this->storefront = new SpyStorefrontCatalogCache();
         $runs = self::getContainer()->get(SearchRebuildRuns::class);
         \assert($runs instanceof SearchRebuildRuns);
         $this->runs = $runs;
@@ -178,6 +181,8 @@ final class SearchRebuildRunsTest extends KernelTestCase
 
         self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run)?->status);
         self::assertSame(['test_products_target', 1, ['test_products_old']], [$es->alias, $es->activations, $es->deleted]);
+        // The pages read from the previous index are dropped once the alias moved.
+        self::assertSame(1, $this->storefront->invalidations);
     }
 
     /**
@@ -367,7 +372,7 @@ final class SearchRebuildRunsTest extends KernelTestCase
 
     private function handler(AliasFakeMaintenance $es): FinalizeSearchRebuildHandler
     {
-        return new FinalizeSearchRebuildHandler($this->runs, $es, $this->source(), $this->clock);
+        return new FinalizeSearchRebuildHandler($this->runs, $es, $this->source(), $this->clock, $this->storefront);
     }
 
     private function source(): ProductSearchSource

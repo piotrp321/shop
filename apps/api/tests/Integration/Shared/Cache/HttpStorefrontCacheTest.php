@@ -70,17 +70,23 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame([], $this->bus->dispatched);
     }
 
-    public function testMoreThanAHundredTagsArePurgedInPartsOfAHundred(): void
+    public function testTagsArePurgedInPartsWhoseHeaderStaysBelowTheLimitOfVarnish(): void
     {
         $this->double = HttpDouble::start();
-        $tags = array_map(static fn (int $i): string => \sprintf('product-0192f0c4-7c1a-7c4e-9a6e-%012d', $i), range(1, 150));
+        // 150 product tags and 30 slugs of the longest length: about 13 KB, over the 8 KB of one header in Varnish.
+        $tags = [
+            ...array_map(static fn (int $i): string => \sprintf('product-0192f0c4-7c1a-7c4e-9a6e-%012d', $i), range(1, 150)),
+            ...array_map(static fn (int $i): string => 'product-slug-'.str_repeat('a', 197).\sprintf('%03d', $i), range(1, 30)),
+        ];
 
         $this->cache($this->double->url)->invalidateTags($tags);
 
-        $requests = $this->double->requests();
-        self::assertSame(implode(' ', \array_slice($tags, 0, 100)), $requests[0]['headers']['xkey-purge']);
-        self::assertSame(implode(' ', \array_slice($tags, 100)), $requests[1]['headers']['xkey-purge']);
-        self::assertCount(2, $requests);
+        $headers = array_column(array_column($this->double->requests(), 'headers'), 'xkey-purge');
+        self::assertGreaterThan(1, \count($headers));
+        foreach ($headers as $header) {
+            self::assertLessThanOrEqual(4096, \strlen($header));
+        }
+        self::assertSame($tags, explode(' ', implode(' ', $headers)));
         self::assertEquals([new PurgeStorefrontTags($tags)], $this->bus->dispatched);
     }
 
