@@ -369,7 +369,7 @@ resources:
   storeCheckout: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
   admin: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
   imgproxy: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 768Mi } }
-  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 576Mi } }
   # varnish-otel, the sidecar of the counters of Varnish (about 10 MiB, measured without traffic).
   varnishMetrics: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
   # The Jobs and the CronJobs that change data or run the code of the api on many rows.
