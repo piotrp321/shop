@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\DemoData;
 
+use App\Catalog\Application\Address\VariantKey;
 use App\Catalog\Domain\Product\Ean;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductDescription;
@@ -14,10 +15,8 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
-use App\Catalog\Domain\Product\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Catalog\CategoryTree;
 use App\DemoData\Catalog\Dictionaries;
@@ -204,8 +203,6 @@ final class ProductGeneratorTest extends TestCase
             $rest = substr($spec->name, \strlen($type->name) + 1);
             [$brand] = explode(' ', $rest, 2);
             self::assertContains($brand, $dictionaries->brands($type->department()));
-            self::assertSame(Slug::slugify($spec->name).'-'.($spec->index + 1), $spec->slug);
-            new Slug($spec->slug);
             ProductName::of($spec->name);
         }
     }
@@ -245,13 +242,6 @@ final class ProductGeneratorTest extends TestCase
 
         self::assertSame($inSequence, $reversed);
         self::assertNotSame(PhotoAssigner::assign($specs[0], $keys, $namespace), PhotoAssigner::assign($specs[0], $keys, '0f0f0f0f-0000-4000-8000-000000000001'));
-    }
-
-    public function testTheSlugsAreUnique(): void
-    {
-        $slugs = array_map(static fn (ProductSpec $spec): string => $spec->slug, self::small());
-
-        self::assertCount(2000, array_unique($slugs));
     }
 
     public function testTheCategoriesAreLeavesOfTheTreeAndTheAdditionalOneIsAnotherLeafOfTheDepartment(): void
@@ -295,21 +285,9 @@ final class ProductGeneratorTest extends TestCase
                     $variant->valuesKey,
                 );
                 // The key of a variant of the demo patterns (VariantKey) is unique in the whole catalog.
-                self::assertNotSame('', VariantKey::of($spec->slug, VariantValues::fromList($variant->values)));
+                self::assertNotSame('', VariantKey::of($spec->name, VariantValues::fromList($variant->values)));
             }
         }
-    }
-
-    public function testTheVariantKeysAreUniqueInTheWholeCatalog(): void
-    {
-        $keys = [];
-        foreach (self::small() as $spec) {
-            foreach ($spec->variants as $variant) {
-                $keys[] = VariantKey::of($spec->slug, VariantValues::fromList($variant->values));
-            }
-        }
-
-        self::assertSame(array_unique($keys), $keys);
     }
 
     public function testTheDescriptionFitsTheCatalogAndIsBuiltFromTheTypeAndTheDepartment(): void

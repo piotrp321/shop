@@ -76,7 +76,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
         $added = (string) Uuid::v7();
         $this->connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values) VALUES (?, ?, 1, '[\"czarny\"]')", [$added, $productId]);
 
-        $this->consume(new ProductChanged($productId, 'kajak', new \DateTimeImmutable()));
+        $this->consume(new ProductChanged($productId, new \DateTimeImmutable()));
 
         self::assertSame(
             array_map(static fn (string $variant): array => [$variant, $productId, 0, 0, 0], self::sorted([...$variants, $added])),
@@ -100,7 +100,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
         $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, 4)', [$stocked, Warehouse::MAIN_ID]);
         $this->connection->executeStatement('DELETE FROM catalog_product_variant WHERE id IN (?, ?)', [$empty, $stocked]);
 
-        $this->consume(new ProductChanged($productId, 'kajak', new \DateTimeImmutable()));
+        $this->consume(new ProductChanged($productId, new \DateTimeImmutable()));
 
         self::assertSame([[$kept, $productId, 0, 0, 0], [$stocked, $productId, 4, 0, 1]], $this->recordsSortedLike([$kept, $stocked]));
         self::assertSame([], $this->records([$empty]));
@@ -120,7 +120,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
         $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 2, reserved = 2, version = 2 WHERE variant_id = ?', [$reserved]);
         $this->connection->executeStatement('DELETE FROM catalog_product_variant WHERE id = ?', [$reserved]);
 
-        $this->consume(new ProductChanged($productId, 'kajak', new \DateTimeImmutable()));
+        $this->consume(new ProductChanged($productId, new \DateTimeImmutable()));
 
         self::assertSame([[$reserved, $productId, 2, 2, 2]], $this->records([$reserved]));
         self::assertSame([[$kept, $productId, 0, 0, 0]], $this->records([$kept]));
@@ -134,7 +134,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
         $before = $this->rows($variants);
 
         $this->consume($event);
-        $this->consume(new ProductChanged($productId, 'kajak', new \DateTimeImmutable()));
+        $this->consume(new ProductChanged($productId, new \DateTimeImmutable()));
 
         self::assertSame($before, $this->rows($variants));
     }
@@ -152,7 +152,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
     {
         $this->expectException(UnrecoverableMessageHandlingException::class);
 
-        $this->consume(new ProductChanged('not-a-uuid', 'kajak', new \DateTimeImmutable()));
+        $this->consume(new ProductChanged('not-a-uuid', new \DateTimeImmutable()));
     }
 
     private function consume(ProductCreated|ProductChanged $event): void

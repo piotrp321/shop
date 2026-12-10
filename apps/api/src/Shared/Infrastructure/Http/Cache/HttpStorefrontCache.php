@@ -19,7 +19,7 @@ final readonly class HttpStorefrontCache implements StorefrontCache
 {
     /**
      * The most bytes of the `xkey-purge` value of one PURGE: half of the limit of one header in Varnish (http_req_hdr_len,
-     * 8 KB by default), whatever the length of the tags (a slug has up to 200 characters).
+     * 8 KB by default), whatever the length of the tags (a slug of a listing tag has up to 200 characters).
      */
     private const int MAX_HEADER_BYTES = 4096;
 

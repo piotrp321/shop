@@ -83,7 +83,7 @@ trait ProductImportFixtures
         $bus = self::getContainer()->get('command.bus');
         \assert($bus instanceof MessageBusInterface);
         $bus->dispatch(new CreateProduct(
-            $id, 'Produkt '.$code, '', '', $brand, '', $parameters, $this->child, $additionalCategories, 'standard', [], $axes,
+            $id, 'Produkt '.$code, '', $brand, '', $parameters, $this->child, $additionalCategories, 'standard', [], $axes,
             array_map(static fn (array $variant): array => ['id' => Uuid::v7()->toRfc4122(), 'values' => $variant['values'], 'sku' => $variant['sku'], 'ean' => ''], [] === $variants ? [['values' => [], 'sku' => $code.'-1']] : $variants),
             $status, null, $code,
         ));

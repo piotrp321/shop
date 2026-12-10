@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\DemoData\Catalog;
 
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
+use Symfony\Component\String\Slugger\AsciiSlugger;
 
 /**
  * A product type of the dictionary: what a product of it is called, where it lives, how it varies and how it is priced
@@ -35,7 +35,7 @@ final readonly class ProductType
         public array $features,
         public array $parameters,
     ) {
-        $this->key = Slug::slugify($name);
+        $this->key = new AsciiSlugger('pl')->slug($name)->lower()->toString();
     }
 
     public function department(): string

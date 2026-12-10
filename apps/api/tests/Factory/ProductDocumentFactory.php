@@ -32,7 +32,7 @@ final class ProductDocumentFactory extends ObjectFactory
             'id' => self::faker()->uuid(),
             'version' => 1,
             'name' => self::faker()->words(3, true),
-            'slug' => self::faker()->unique()->slug(3),
+            'publicId' => self::faker()->unique()->numberBetween(1, 2_000_000_000),
             'shortDescription' => self::faker()->sentence(),
             'mainCategoryId' => $main,
             'mainCategoryPath' => $main,

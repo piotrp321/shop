@@ -36,7 +36,7 @@ final class VariantQueriesTest extends TestCase
     {
         $this->source = new FakeVariantSource([
             [
-                'id' => self::BOOTS, 'slug' => 'buty-puls', 'name' => 'Buty Puls', 'taxClass' => 'standard', 'axes' => ['Kolor', 'Rozmiar'],
+                'id' => self::BOOTS, 'name' => 'Buty Puls', 'taxClass' => 'standard', 'axes' => ['Kolor', 'Rozmiar'],
                 'mainImage' => ['key' => 'originals/'.str_repeat('a', 64).'.jpg', 'alt' => 'Biegaczka'],
                 'variants' => [
                     ['id' => self::BOOTS_BLACK_42, 'values' => ['czarne', '42']],
@@ -44,7 +44,7 @@ final class VariantQueriesTest extends TestCase
                 ],
             ],
             [
-                'id' => self::CAP, 'slug' => 'czapka', 'name' => 'Czapka', 'taxClass' => 'standard', 'axes' => [],
+                'id' => self::CAP, 'name' => 'Czapka', 'taxClass' => 'standard', 'axes' => [],
                 'mainImage' => null,
                 'variants' => [['id' => self::CAP_DEFAULT, 'values' => []]],
             ],
@@ -232,7 +232,7 @@ final class VariantQueriesTest extends TestCase
         self::assertNotNull($variant);
         self::assertSame([self::DRAFT, 'reduced'], [$variant->productId, $variant->taxClass]);
         self::assertContains(
-            'kurtka-szkic/m',
+            'kurtka/m',
             array_map(static fn ($i): string => $i->key, new ListVariantIdentitiesHandler($this->source)(new ListVariantIdentities(null, 10))),
         );
     }
@@ -244,17 +244,17 @@ final class VariantQueriesTest extends TestCase
     {
         return new FakeVariantSource([
             [
-                'id' => self::BOOTS, 'slug' => 'buty-puls', 'name' => 'Buty Puls', 'taxClass' => 'standard', 'axes' => ['Kolor', 'Rozmiar'],
+                'id' => self::BOOTS, 'name' => 'Buty Puls', 'taxClass' => 'standard', 'axes' => ['Kolor', 'Rozmiar'],
                 'mainImage' => null,
                 'variants' => [['id' => self::BOOTS_BLACK_42, 'values' => ['czarne', '42']]],
             ],
             [
-                'id' => self::CAP, 'slug' => 'czapka', 'name' => 'Czapka', 'taxClass' => 'standard', 'axes' => [],
+                'id' => self::CAP, 'name' => 'Czapka', 'taxClass' => 'standard', 'axes' => [],
                 'mainImage' => null,
                 'variants' => [['id' => self::CAP_DEFAULT, 'values' => []]],
             ],
             [
-                'id' => self::DRAFT, 'slug' => 'kurtka-szkic', 'name' => 'Kurtka', 'taxClass' => 'reduced', 'axes' => ['Rozmiar'],
+                'id' => self::DRAFT, 'name' => 'Kurtka', 'taxClass' => 'reduced', 'axes' => ['Rozmiar'],
                 'mainImage' => null, 'status' => 'draft',
                 'variants' => [['id' => self::DRAFT_M, 'values' => ['M']]],
             ],

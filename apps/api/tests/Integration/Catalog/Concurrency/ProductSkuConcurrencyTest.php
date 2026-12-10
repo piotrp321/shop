@@ -103,9 +103,9 @@ final class ProductSkuConcurrencyTest extends KernelTestCase
             $productId = Uuid::v7()->toRfc4122();
             // The product has the SKU X, committed after the check of the other write found it free.
             $this->control->executeStatement(
-                "INSERT INTO catalog_product (id, slug, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
-                 VALUES (?, ?, 'Produkt', '', ?, 'standard', '[]'::jsonb, '[\"Rozmiar\"]'::jsonb, 'draft', now(), 1)",
-                [$productId, 'edytowany-'.substr($category, -8), $category],
+                "INSERT INTO catalog_product (id, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
+                 VALUES (?, 'Produkt', '', ?, 'standard', '[]'::jsonb, '[\"Rozmiar\"]'::jsonb, 'draft', now(), 1)",
+                [$productId, $category],
             );
             $this->control->executeStatement(
                 "INSERT INTO catalog_product_variant (id, product_id, position, option_values, sku) VALUES (?, ?, 0, '[\"M\"]'::jsonb, ?)",
@@ -114,8 +114,8 @@ final class ProductSkuConcurrencyTest extends KernelTestCase
 
             // The creation takes W and then X; the edit removes X and adds W: each waits for the other one's key.
             $outcomes = ConcurrentCommands::run($this->control, [
-                new SaveProductWithoutTheSkuCheck(Uuid::v7()->toRfc4122(), 'nowy-'.substr($category, -8), $category, [$kept, $removed]),
-                new EditProduct($productId, 1, 'staff-sub-2', 'Produkt', 'edytowany-'.substr($category, -8), '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], [['variantId' => null, 'values' => ['L'], 'sku' => $kept, 'ean' => '']]),
+                new SaveProductWithoutTheSkuCheck(Uuid::v7()->toRfc4122(), 'Nowy '.substr($category, -8), $category, [$kept, $removed]),
+                new EditProduct($productId, 1, 'staff-sub-2', 'Produkt', '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], [['variantId' => null, 'values' => ['L'], 'sku' => $kept, 'ean' => '']]),
             ]);
 
             self::assertSame([SkuAlreadyTaken::class, Outcome::SUCCESS], array_map(static fn (Outcome $outcome): string => $outcome->kind, $outcomes), 'Round '.$round.': '.json_encode($outcomes, \JSON_THROW_ON_ERROR));
@@ -143,9 +143,9 @@ final class ProductSkuConcurrencyTest extends KernelTestCase
             $productId = Uuid::v7()->toRfc4122();
             $variantId = Uuid::v7()->toRfc4122();
             $this->control->executeStatement(
-                "INSERT INTO catalog_product (id, slug, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
-                 VALUES (?, ?, 'Produkt', '', ?, 'standard', '[]'::jsonb, '[\"Rozmiar\"]'::jsonb, 'draft', now(), 1)",
-                [$productId, 'edytowany-'.substr($category, -8), $category],
+                "INSERT INTO catalog_product (id, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
+                 VALUES (?, 'Produkt', '', ?, 'standard', '[]'::jsonb, '[\"Rozmiar\"]'::jsonb, 'draft', now(), 1)",
+                [$productId, $category],
             );
             $this->control->executeStatement(
                 "INSERT INTO catalog_product_variant (id, product_id, position, option_values, sku) VALUES (?, ?, 0, '[\"M\"]'::jsonb, ?)",
@@ -153,8 +153,8 @@ final class ProductSkuConcurrencyTest extends KernelTestCase
             );
 
             $outcomes = ConcurrentCommands::run($this->control, [
-                new EditProduct($productId, 1, 'staff-sub-2', 'Produkt', 'edytowany-'.substr($category, -8), '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], [['variantId' => $variantId, 'values' => ['M'], 'sku' => '', 'ean' => '']]),
-                new SaveProductWithoutTheSkuCheck(Uuid::v7()->toRfc4122(), 'nowy-'.substr($category, -8), $category, [$sku], 1000),
+                new EditProduct($productId, 1, 'staff-sub-2', 'Produkt', '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], [['variantId' => $variantId, 'values' => ['M'], 'sku' => '', 'ean' => '']]),
+                new SaveProductWithoutTheSkuCheck(Uuid::v7()->toRfc4122(), 'Nowy '.substr($category, -8), $category, [$sku], 1000),
             ]);
 
             self::assertSame([Outcome::SUCCESS, Outcome::SUCCESS], array_map(static fn (Outcome $outcome): string => $outcome->kind, $outcomes), 'Round '.$round.': '.json_encode($outcomes, \JSON_THROW_ON_ERROR));
@@ -177,7 +177,7 @@ final class ProductSkuConcurrencyTest extends KernelTestCase
             $variants[] = ['id' => Uuid::v7()->toRfc4122(), 'values' => ['W'.$index], 'sku' => $sku, 'ean' => ''];
         }
 
-        return new CreateProduct(Uuid::v7()->toRfc4122(), 'Produkt '.$slug, $slug.'-'.substr($category, -8), '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], $variants, ProductStatus::Draft, 'staff-sub-1');
+        return new CreateProduct(Uuid::v7()->toRfc4122(), 'Produkt '.$slug, '', '', '', [], $category, [], 'standard', [], ['Rozmiar'], $variants, ProductStatus::Draft, 'staff-sub-1');
     }
 
     private function dropTheTriggers(): void

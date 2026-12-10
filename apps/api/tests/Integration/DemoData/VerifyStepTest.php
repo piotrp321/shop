@@ -6,6 +6,7 @@ namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Copy\Sql;
 use App\DemoData\Verify\PricingVerifier;
+use App\DemoData\Verify\SeedCatalog;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 
@@ -30,7 +31,7 @@ final class VerifyStepTest extends KernelTestCase
     {
         $this->allSteps();
         $connection = $this->connection();
-        $row = $connection->fetchAssociative("SELECT id, slug FROM catalog_product WHERE status = 'published' ORDER BY id LIMIT 1");
+        $row = $connection->fetchAssociative("SELECT id, name FROM catalog_product WHERE status = 'published' ORDER BY id LIMIT 1");
         self::assertIsArray($row);
         $connection->executeStatement('DELETE FROM catalog_product_variant WHERE product_id = ?', [$row['id']]);
 
@@ -38,7 +39,7 @@ final class VerifyStepTest extends KernelTestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString('A published product has no variant', $tester->getDisplay());
-        self::assertStringContainsString(Sql::string($row['slug']), $tester->getDisplay());
+        self::assertStringContainsString(Sql::string($row['name']), $tester->getDisplay());
     }
 
     public function testADraftWithoutAVariantIsNotAViolation(): void
@@ -68,7 +69,7 @@ final class VerifyStepTest extends KernelTestCase
     public function testItListsAVariantWithoutACurrentPrice(): void
     {
         $this->allSteps();
-        $row = $this->connection()->fetchAssociative('SELECT v.id, p.slug FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id ORDER BY v.id LIMIT 1');
+        $row = $this->connection()->fetchAssociative('SELECT v.id, p.name FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id ORDER BY v.id LIMIT 1');
         self::assertIsArray($row);
         $this->connection()->executeStatement('DELETE FROM pricing_variant_price WHERE variant_id = ?', [$row['id']]);
 
@@ -76,7 +77,7 @@ final class VerifyStepTest extends KernelTestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString('A variant has no current price', $tester->getDisplay());
-        self::assertStringContainsString(Sql::string($row['slug']), $tester->getDisplay());
+        self::assertStringContainsString(Sql::string($row['name']), $tester->getDisplay());
     }
 
     public function testItListsAVariantWithoutAHistoryEntry(): void
@@ -143,17 +144,17 @@ final class VerifyStepTest extends KernelTestCase
     {
         $this->allSteps();
         $connection = $this->connection();
-        $seedId = '9f0d1c7c-6a0b-5ad7-8ce1-8b0d6f4d3a22';
+        $seedId = new SeedCatalog(\dirname(__DIR__, 3).'/fixtures/catalog.yaml')->ids()[0];
         $category = $connection->fetchOne('SELECT id FROM catalog_category LIMIT 1');
         $connection->executeStatement(
-            "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, variant_axes, status, primary_category_id, updated_at) VALUES (?, 'buty-szosowe-tarvik-asfalt-200', 'x', '', 'standard', '[]', '[]', 'draft', ?, now())",
+            "INSERT INTO catalog_product (id, name, short_description, tax_class, images, variant_axes, status, primary_category_id, updated_at) VALUES (?, 'x', '', 'standard', '[]', '[]', 'draft', ?, now())",
             [$seedId, $category],
         );
         $connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values, values_key) VALUES (?, ?, 0, '[]', '[]')", [$seedId, $seedId]);
 
         $tester = $this->verify();
 
-        // The product has the slug of a seed product and no price: the price check does not count it as a generated variant.
+        // The product has the id of a seed product and no price: the price check does not count it as a generated variant.
         self::assertStringNotContainsString('A variant has no current price', $tester->getDisplay());
     }
 

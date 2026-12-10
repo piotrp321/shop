@@ -17,8 +17,6 @@ use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ShortDescription;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugLocked;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantIdentityLocked;
@@ -27,7 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Product::edit: the image rule of a published product (K2), the slug lock (K4), the identity of variants after the
+ * Product::edit: the image rule of a published product (K2), the identity of variants after the
  * first publication and the removal of a variant in use (K5).
  */
 final class ProductEditTest extends TestCase
@@ -46,14 +44,13 @@ final class ProductEditTest extends TestCase
         ['id' => self::BLACK_XL, 'values' => ['czarne', 'XL']],
     ];
 
-    public function testEditReplacesTheDataAndRecordsProductChangedWithTheNewSlug(): void
+    public function testEditReplacesTheDataAndRecordsProductChanged(): void
     {
         $product = StoredProducts::product();
 
-        $this->edit($product, name: 'Buty trailowe', slug: 'buty-trailowe', description: 'Na szlak', imageAlts: ['bok', 'przód'], taxClass: TaxClassCode::EnergyBar);
+        $this->edit($product, name: 'Buty trailowe', description: 'Na szlak', imageAlts: ['bok', 'przód'], taxClass: TaxClassCode::EnergyBar);
 
         self::assertSame('Buty trailowe', $product->name()->value());
-        self::assertSame('buty-trailowe', $product->slug()->value());
         self::assertSame('Na szlak', $product->shortDescription()->value());
         self::assertSame(self::OTHER_CATEGORY, $product->categories()->main()->toString());
         self::assertSame(TaxClassCode::EnergyBar, $product->taxClass());
@@ -63,7 +60,6 @@ final class ProductEditTest extends TestCase
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductChanged::class, $events[0]);
         self::assertSame(StoredProducts::PRODUCT_ID, $events[0]->productId);
-        self::assertSame('buty-trailowe', $events[0]->slug);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $events[0]->occurredAt());
         self::assertSame([StoredProducts::CATEGORY_ID], $events[0]->leftCategoryIds, 'the listing the product left');
     }
@@ -82,17 +78,16 @@ final class ProductEditTest extends TestCase
         ));
     }
 
-    public function testAnEditAndAPublicationOfOneUnitOfWorkRecordOneChangeWithTheSlugAndTheCategoriesLeftAfterBoth(): void
+    public function testAnEditAndAPublicationOfOneUnitOfWorkRecordOneChangeWithTheCategoriesLeftAfterBoth(): void
     {
         $product = StoredProducts::product();
 
-        $this->edit($product, slug: 'buty-trailowe');
+        $this->edit($product, name: 'Buty trailowe');
         $product->publish(new \DateTimeImmutable(self::NOW));
 
         $events = $product->releaseEvents();
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductChanged::class, $events[0]);
-        self::assertSame('buty-trailowe', $events[0]->slug);
         self::assertSame([StoredProducts::CATEGORY_ID], $events[0]->leftCategoryIds, 'the publication keeps the category the edit left');
     }
 
@@ -179,36 +174,11 @@ final class ProductEditTest extends TestCase
         }
     }
 
-    public function testSlugOfANeverPublishedProductCanChange(): void
-    {
-        $product = StoredProducts::product();
-
-        $this->edit($product, slug: 'nowy-slug');
-
-        self::assertSame('nowy-slug', $product->slug()->value());
-    }
-
-    public function testSlugIsLockedAfterTheFirstPublicationAlsoAfterUnpublication(): void
-    {
-        foreach ([StoredProducts::published(), StoredProducts::unpublished()] as $product) {
-            try {
-                $this->edit($product, name: 'Inna nazwa', slug: 'nowy-slug');
-                self::fail('Expected SlugLocked.');
-            } catch (SlugLocked $e) {
-                self::assertSame('Slug produktu nie może się zmienić po pierwszej publikacji.', $e->getMessage());
-            }
-
-            self::assertSame(StoredProducts::SLUG, $product->slug()->value());
-            self::assertSame('Buty biegowe', $product->name()->value());
-            self::assertSame([], $product->releaseEvents());
-        }
-    }
-
-    public function testTheSameSlugIsAcceptedAfterThePublication(): void
+    public function testTheNameOfAPublishedProductCanChange(): void
     {
         $product = StoredProducts::published();
 
-        $this->edit($product, slug: StoredProducts::SLUG, name: 'Inna nazwa');
+        $this->edit($product, name: 'Inna nazwa');
 
         self::assertSame('Inna nazwa', $product->name()->value());
     }
@@ -827,7 +797,6 @@ final class ProductEditTest extends TestCase
     private function edit(
         Product $product,
         string $name = 'Buty biegowe',
-        string $slug = StoredProducts::SLUG,
         string $description = '',
         string $brand = '',
         string $longDescription = '',
@@ -840,7 +809,6 @@ final class ProductEditTest extends TestCase
     ): void {
         $product->edit(
             ProductName::of($name),
-            new Slug($slug),
             ShortDescription::of($description),
             ProductBrand::of($brand),
             ProductDescription::of($longDescription),

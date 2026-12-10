@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Query;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Port\ProductDetailsSource;
 use App\Catalog\Domain\Product\Ean;
 use App\Catalog\Domain\Product\ProductVariant;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
-final readonly class GetProductBySlugHandler
+final readonly class GetProductByPublicIdHandler
 {
     public function __construct(
         private ProductDetailsSource $source,
@@ -25,25 +25,20 @@ final readonly class GetProductBySlugHandler
     }
 
     /**
-     * A slug that is not in the format of a Slug names no product, so it gives null without a read. A draft gives
-     * null too: the store sees it as a product that does not exist (decision A3).
+     * A draft gives null: the store sees it as a product that does not exist (decision A3). The slug is worked out
+     * from the current name.
      */
-    public function __invoke(GetProductBySlug $query): ?ProductDetails
+    public function __invoke(GetProductByPublicId $query): ?ProductDetails
     {
-        try {
-            $slug = new Slug($query->slug);
-        } catch (\InvalidArgumentException) {
-            return null;
-        }
-
-        $row = $this->source->bySlug($slug);
+        $row = $this->source->byPublicId($query->publicId);
         if (null === $row || !$row['published']) {
             return null;
         }
 
         return new ProductDetails(
             $row['id'],
-            $row['slug'],
+            $row['publicId'],
+            ProductSlug::of($row['name']),
             $row['name'],
             $row['shortDescription'],
             $row['brand'],

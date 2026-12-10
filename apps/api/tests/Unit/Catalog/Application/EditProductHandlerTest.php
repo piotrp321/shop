@@ -24,8 +24,6 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantInUse;
@@ -82,7 +80,7 @@ final class EditProductHandlerTest extends TestCase
         self::assertSame(TaxClassCode::EnergyBar, $product->taxClass());
         self::assertSame(2, $product->version());
         self::assertEquals(['actorId' => self::ACTOR, 'at' => $this->clock->now], $this->products->lastWrites[self::PRODUCT_ID]);
-        self::assertEquals([new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', $this->clock->now)], $this->events->published);
+        self::assertEquals([new ProductChanged(self::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     public function testTheBrandTheDescriptionAndTheParametersAreSavedAsGivenTrimmedAndOnlyTheyRaiseTheVersionAndPublishTheChange(): void
@@ -100,7 +98,7 @@ final class EditProductHandlerTest extends TestCase
         self::assertSame("Pierwszy akapit.\n\nDrugi akapit.", $product->description()->value());
         self::assertSame([['Liczba osób', '4'], ['Waga', '2,4 kg']], array_map(static fn ($parameter): array => [$parameter->name(), $parameter->value()], $product->parameters()->toList()));
         self::assertSame(2, $product->version());
-        self::assertEquals([new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', $this->clock->now)], $this->events->published);
+        self::assertEquals([new ProductChanged(self::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     public function testAnEditThatChangesOnlyTheCodeOfOneVariantSavesIt(): void
@@ -118,7 +116,7 @@ final class EditProductHandlerTest extends TestCase
         $product = $this->products->get(ProductId::fromString(self::PRODUCT_ID));
         self::assertSame([['BUT-C2', '5901234123457'], ['BUT-B', '59012344']], $this->codes($product));
         self::assertSame(2, $product->version());
-        self::assertEquals([new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', $this->clock->now)], $this->events->published);
+        self::assertEquals([new ProductChanged(self::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     public function testTheCodesAreRemovedOnlyWhenTheRowCarriesNone(): void
@@ -175,7 +173,7 @@ final class EditProductHandlerTest extends TestCase
     {
         $this->store(ProductStatus::Published);
         $this->products->save(
-            $this->product(self::OTHER_PRODUCT_ID, 'inne-buty', ProductStatus::Draft, [], [['id' => self::FOREIGN, 'values' => [], 'sku' => 'INNY-1']]),
+            $this->product(self::OTHER_PRODUCT_ID, ProductStatus::Draft, [], [['id' => self::FOREIGN, 'values' => [], 'sku' => 'INNY-1']]),
             null,
             null,
             new \DateTimeImmutable('2026-11-01T10:00:00+00:00'),
@@ -203,7 +201,7 @@ final class EditProductHandlerTest extends TestCase
             ['id' => self::WHITE, 'values' => ['białe']],
         ]);
         ($this->handler)($this->command(variants: [['variantId' => self::WHITE, 'values' => ['białe']]]));
-        $other = $this->product(self::OTHER_PRODUCT_ID, 'inne-buty', ProductStatus::Draft, [], [['id' => self::FOREIGN, 'values' => [], 'sku' => 'BUT-C']]);
+        $other = $this->product(self::OTHER_PRODUCT_ID, ProductStatus::Draft, [], [['id' => self::FOREIGN, 'values' => [], 'sku' => 'BUT-C']]);
 
         $this->products->save($other, null, null, new \DateTimeImmutable('2026-11-01T10:00:00+00:00'));
 
@@ -325,7 +323,6 @@ final class EditProductHandlerTest extends TestCase
         $this->stock->inUse = [self::WHITE];
         $stale = [
             'a removed variant in use' => $this->command(expectedVersion: 7, variants: [['variantId' => self::BLACK, 'values' => ['czarne']]]),
-            'a locked slug' => $this->command(expectedVersion: 7, slug: 'nowy-slug'),
             'a foreign variant' => $this->command(expectedVersion: 7, variants: [['variantId' => self::FOREIGN, 'values' => ['czarne']]]),
             'no images' => $this->command(expectedVersion: 7, images: []),
             'nothing else' => $this->command(expectedVersion: 7),
@@ -390,23 +387,14 @@ final class EditProductHandlerTest extends TestCase
         ));
     }
 
-    public function testAnEmptySlugOfAProductNeverPublishedIsDerivedFromTheName(): void
+    public function testAPublishedProductCanBeRenamed(): void
     {
-        $this->store(ProductStatus::Draft);
+        $this->store(ProductStatus::Published);
 
-        ($this->handler)($this->command(name: 'Żółte Łapki 2', slug: ''));
+        ($this->handler)($this->command(name: 'Żółte Łapki 2'));
 
-        self::assertSame('zolte-lapki-2', $this->products->get(ProductId::fromString(self::PRODUCT_ID))->slug()->value());
-        self::assertEquals([new ProductChanged(self::PRODUCT_ID, 'zolte-lapki-2', $this->clock->now)], $this->events->published);
-    }
-
-    public function testANameWithoutLettersOrDigitsAndAnEmptySlugIsSlugRequired(): void
-    {
-        $this->store(ProductStatus::Draft);
-
-        $this->expectException(SlugRequired::class);
-
-        ($this->handler)($this->command(name: '!!!', slug: ''));
+        self::assertSame('Żółte Łapki 2', $this->products->get(ProductId::fromString(self::PRODUCT_ID))->name()->value());
+        self::assertEquals([new ProductChanged(self::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     /**
@@ -425,7 +413,7 @@ final class EditProductHandlerTest extends TestCase
      */
     private function store(ProductStatus $status, ?array $variants = null): void
     {
-        $product = $this->product(self::PRODUCT_ID, 'buty-biegowe', $status, ['Kolor'], $variants ?? [['id' => self::BLACK, 'values' => ['czarne']], ['id' => self::WHITE, 'values' => ['białe']]]);
+        $product = $this->product(self::PRODUCT_ID, $status, ['Kolor'], $variants ?? [['id' => self::BLACK, 'values' => ['czarne']], ['id' => self::WHITE, 'values' => ['białe']]]);
         $this->products->save($product, null, null, new \DateTimeImmutable('2026-11-01T10:00:00+00:00'));
     }
 
@@ -433,13 +421,12 @@ final class EditProductHandlerTest extends TestCase
      * @param list<string>                                                              $axes
      * @param list<array{id: string, values: list<string>, sku?: string, ean?: string}> $variants
      */
-    private function product(string $id, string $slug, ProductStatus $status, array $axes, array $variants): Product
+    private function product(string $id, ProductStatus $status, array $axes, array $variants): Product
     {
         return Product::create(
             ProductId::fromString($id),
             null,
             ProductName::of('Buty biegowe'),
-            new Slug($slug),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),
@@ -463,7 +450,6 @@ final class EditProductHandlerTest extends TestCase
     private function command(
         int $expectedVersion = 1,
         string $name = 'Buty biegowe',
-        string $slug = 'buty-biegowe',
         string $taxClass = 'standard',
         ?array $images = null,
         ?array $variants = null,
@@ -479,7 +465,6 @@ final class EditProductHandlerTest extends TestCase
             $expectedVersion,
             self::ACTOR,
             $name,
-            $slug,
             '',
             $brand,
             $description,

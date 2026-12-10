@@ -20,7 +20,6 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -59,7 +58,6 @@ final class ProductTest extends TestCase
 
         self::assertSame('11111111-1111-4111-8111-111111111111', $product->id()->toString());
         self::assertSame('Shoes', $product->name()->value());
-        self::assertSame('shoes', $product->slug()->value());
         self::assertSame('', $product->shortDescription()->value());
         self::assertSame(TaxClassCode::Standard, $product->taxClass());
         self::assertTrue($product->images()->isEmpty());
@@ -87,7 +85,6 @@ final class ProductTest extends TestCase
             ProductId::fromString('11111111-1111-4111-8111-111111111111'),
             ProductCode::stored('SHOES-1'),
             ProductName::of('Shoes'),
-            new Slug('shoes'),
             ShortDescription::of('Light'),
             ProductBrand::stored('Hallen'),
             ProductDescription::stored("Pierwszy.\n\nDrugi."),
@@ -110,7 +107,6 @@ final class ProductTest extends TestCase
         self::assertSame('11111111-1111-4111-8111-111111111111', $product->id()->toString());
         self::assertSame('SHOES-1', $product->code()->value());
         self::assertSame('Shoes', $product->name()->value());
-        self::assertSame('shoes', $product->slug()->value());
         self::assertSame('Light', $product->shortDescription()->value());
         self::assertSame('Hallen', $product->brand()->value());
         self::assertSame("Pierwszy.\n\nDrugi.", $product->description()->value());
@@ -161,7 +157,6 @@ final class ProductTest extends TestCase
             ProductId::fromString('11111111-1111-4111-8111-111111111111'),
             $code,
             ProductName::of('Shoes'),
-            new Slug('shoes'),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),

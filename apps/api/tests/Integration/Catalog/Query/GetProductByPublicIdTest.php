@@ -8,7 +8,7 @@ use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Query\BreadcrumbItem;
-use App\Catalog\Application\Query\GetProductBySlug;
+use App\Catalog\Application\Query\GetProductByPublicId;
 use App\Catalog\Application\Query\ProductDetails;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\Product;
@@ -24,9 +24,9 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * GetProductBySlug on shop_test (rolled back after each test). Every variant id differs from the id of its product.
+ * GetProductByPublicId on shop_test (rolled back after each test). Every variant id differs from the id of its product.
  */
-final class GetProductBySlugTest extends KernelTestCase
+final class GetProductByPublicIdTest extends KernelTestCase
 {
     use Factories;
 
@@ -62,9 +62,9 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testBreadcrumbRunsFromTheRootToTheMainCategory(): void
     {
-        $this->saveProduct(['slug' => 'buty', 'mainCategory' => $this->categories['road'], 'additionalCategories' => [$this->categories['other']]]);
+        $product = $this->saveProduct(['mainCategory' => $this->categories['road'], 'additionalCategories' => [$this->categories['other']]]);
 
-        $details = $this->details('buty');
+        $details = $this->details($product);
 
         self::assertSame(['Sport', 'Obuwie', 'Szosowe'], array_column($this->breadcrumb($details), 'name'));
         self::assertSame(
@@ -77,16 +77,15 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testBreadcrumbOfARootCategoryIsThatCategory(): void
     {
-        $this->saveProduct(['slug' => 'pasek', 'mainCategory' => $this->categories['other']]);
+        $product = $this->saveProduct(['mainCategory' => $this->categories['other']]);
 
-        self::assertSame(['Akcesoria'], array_column($this->breadcrumb($this->details('pasek')), 'name'));
-        self::assertSame(['akcesoria'], array_column($this->breadcrumb($this->details('pasek')), 'path'));
+        self::assertSame(['Akcesoria'], array_column($this->breadcrumb($this->details($product)), 'name'));
+        self::assertSame(['akcesoria'], array_column($this->breadcrumb($this->details($product)), 'path'));
     }
 
     public function testProductFieldsAndImagesInThePositionOrderInTheProductSize(): void
     {
         $product = $this->saveProduct([
-            'slug' => 'buty',
             'name' => 'Buty Puls',
             'shortDescription' => 'Lekkie buty.',
             'brand' => 'Puls',
@@ -96,10 +95,10 @@ final class GetProductBySlugTest extends KernelTestCase
             'imageAlts' => ['Pierwsze', 'Drugie', 'Trzecie'],
         ]);
 
-        $details = $this->details('buty');
+        $details = $this->details($product);
 
         self::assertSame($product->id()->toString(), $details->id);
-        self::assertSame(['buty', 'Buty Puls', 'Lekkie buty.'], [$details->slug, $details->name, $details->shortDescription]);
+        self::assertSame(['buty-puls', 'Buty Puls', 'Lekkie buty.'], [$details->slug, $details->name, $details->shortDescription]);
         self::assertSame(['Puls', "Pierwszy akapit.\n\nDrugi akapit."], [$details->brand, $details->description]);
         self::assertSame([['Waga', '250 g'], ['Kolor', 'czarny']], array_map(static fn ($parameter): array => [$parameter->name, $parameter->value], $details->parameters));
         self::assertSame(['Pierwsze', 'Drugie', 'Trzecie'], array_map(static fn ($image): string => $image->alt, $details->images));
@@ -120,21 +119,20 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testProductWithoutImagesHasAnEmptyList(): void
     {
-        $this->saveProduct(['slug' => 'pasek', 'mainCategory' => $this->categories['other']]);
+        $product = $this->saveProduct(['mainCategory' => $this->categories['other']]);
 
-        self::assertSame([], $this->details('pasek')->images);
-        self::assertSame([], $this->details('pasek')->zoomImages);
+        self::assertSame([], $this->details($product)->images);
+        self::assertSame([], $this->details($product)->zoomImages);
     }
 
     public function testZoomImagesAreTheSameImagesInTheZoomSize(): void
     {
         $product = $this->saveProduct([
-            'slug' => 'buty',
             'mainCategory' => $this->categories['road'],
             'imageAlts' => ['Pierwsze', 'Drugie', 'Trzecie'],
         ]);
 
-        $details = $this->details('buty');
+        $details = $this->details($product);
 
         self::assertSame(
             array_map(static fn ($image): string => $image->alt, $details->images),
@@ -154,8 +152,7 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testVariantsInThePositionOrderWithLabelsAndValuesInTheAxisOrder(): void
     {
-        $this->saveProduct([
-            'slug' => 'buty',
+        $product = $this->saveProduct([
             'mainCategory' => $this->categories['road'],
             'variantAxes' => ['Kolor', 'Rozmiar'],
             'variants' => [
@@ -165,7 +162,7 @@ final class GetProductBySlugTest extends KernelTestCase
             ],
         ]);
 
-        $details = $this->details('buty');
+        $details = $this->details($product);
 
         self::assertSame(['Kolor', 'Rozmiar'], $details->variantAxes);
         self::assertSame(
@@ -180,8 +177,7 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testTheVariantsCarryTheirCodesAndTheGtinOnlyOfAGlobalTradeItemNumber(): void
     {
-        $this->saveProduct([
-            'slug' => 'buty',
+        $product = $this->saveProduct([
             'mainCategory' => $this->categories['road'],
             'variantAxes' => ['Rozmiar'],
             'variants' => [
@@ -191,7 +187,7 @@ final class GetProductBySlugTest extends KernelTestCase
             ],
         ]);
 
-        $details = $this->details('buty');
+        $details = $this->details($product);
 
         self::assertSame(
             [['BUTY-42', '5901234123457', '5901234123457'], ['BUTY-43', '2000000000008', ''], ['', '', '']],
@@ -201,31 +197,37 @@ final class GetProductBySlugTest extends KernelTestCase
 
     public function testProductWithoutAxesHasTheDefaultVariantWithAnEmptyLabel(): void
     {
-        $this->saveProduct(['slug' => 'pasek', 'mainCategory' => $this->categories['other'], 'variants' => [['id' => self::BLACK_42, 'values' => []]]]);
+        $product = $this->saveProduct(['mainCategory' => $this->categories['other'], 'variants' => [['id' => self::BLACK_42, 'values' => []]]]);
 
-        $details = $this->details('pasek');
+        $details = $this->details($product);
 
         self::assertSame([], $details->variantAxes);
         self::assertCount(1, $details->variants);
         self::assertSame([self::BLACK_42, '', []], [$details->variants[0]->variantId, $details->variants[0]->label, $details->variants[0]->values]);
     }
 
-    public function testADraftGivesNullLikeAnUnknownSlug(): void
+    public function testTheNumberIsTheOneTheDatabaseGaveAndTheSlugIsWorkedOutFromTheName(): void
     {
-        $this->saveProduct(['slug' => 'kurtka-szkic', 'mainCategory' => $this->categories['road'], 'imageAlts' => ['Kurtka'], 'status' => ProductStatus::Draft]);
+        $product = $this->saveProduct(['name' => 'Żółte Buty 2', 'mainCategory' => $this->categories['other']]);
 
-        self::assertNull($this->ask('kurtka-szkic'));
+        $details = $this->details($product);
+
+        self::assertSame($this->number($product), $details->publicId);
+        self::assertSame('zolte-buty-2', $details->slug);
     }
 
-    public function testUnknownAndMalformedSlugsGiveNull(): void
+    public function testADraftGivesNullLikeAnUnknownNumber(): void
     {
-        $this->saveProduct(['slug' => 'buty', 'mainCategory' => $this->categories['road']]);
+        $draft = $this->saveProduct(['mainCategory' => $this->categories['road'], 'imageAlts' => ['Kurtka'], 'status' => ProductStatus::Draft]);
 
-        self::assertNull($this->ask('inny-produkt'));
-        self::assertNull($this->ask('BUTY'));
-        self::assertNull($this->ask('buty/../x'));
-        self::assertNull($this->ask(''));
-        self::assertNull($this->ask(str_repeat('a', 500)));
+        self::assertNull($this->ask($this->number($draft)));
+    }
+
+    public function testAnUnknownNumberGivesNull(): void
+    {
+        $product = $this->saveProduct(['mainCategory' => $this->categories['road']]);
+
+        self::assertNull($this->ask($this->number($product) + 1));
     }
 
     /**
@@ -239,9 +241,9 @@ final class GetProductBySlugTest extends KernelTestCase
         return $product;
     }
 
-    private function details(string $slug): ProductDetails
+    private function details(Product $product): ProductDetails
     {
-        $details = $this->ask($slug);
+        $details = $this->ask($this->number($product));
         self::assertInstanceOf(ProductDetails::class, $details);
 
         return $details;
@@ -255,8 +257,16 @@ final class GetProductBySlugTest extends KernelTestCase
         return $details->breadcrumb;
     }
 
-    private function ask(string $slug): mixed
+    private function number(Product $product): int
     {
-        return $this->queryBus->dispatch(new GetProductBySlug($slug))->last(HandledStamp::class)?->getResult();
+        $number = $this->entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$product->id()->toString()]);
+        self::assertIsInt($number);
+
+        return $number;
+    }
+
+    private function ask(int $publicId): mixed
+    {
+        return $this->queryBus->dispatch(new GetProductByPublicId($publicId))->last(HandledStamp::class)?->getResult();
     }
 }

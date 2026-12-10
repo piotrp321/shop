@@ -71,7 +71,8 @@ final class ProductImportApplierTest extends KernelTestCase
         $id = $this->productIdOfCode('NOWY-1');
         self::assertNotNull($id);
         $product = $this->product($id);
-        self::assertSame(['Nowy produkt', 'nowy-produkt', 'draft', $this->child], [$product['name'], $product['slug'], $product['status'], $product['primary_category_id']]);
+        self::assertSame(['Nowy produkt', 'draft', $this->child], [$product['name'], $product['status'], $product['primary_category_id']]);
+        self::assertIsInt($product['public_id'], 'the database numbers the new product');
         self::assertSame([['sku' => 'NOWY-1-M', 'values' => '["M"]'], ['sku' => 'NOWY-1-L', 'values' => '["L"]']], $this->variants($id));
         self::assertSame(\App\Catalog\Domain\Product\ProductId::fromString((string) \Symfony\Component\Uid\Uuid::v5(\Symfony\Component\Uid\Uuid::fromString($author->importId), 'product:NOWY-1'))->toString(), $id);
     }
@@ -130,9 +131,6 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertEquals([new ImportRowError(2, 'kategoria_glowna', 'Nie ma kategorii o ścieżce nie/ma.'), new ImportRowError(2, 'nazwa', 'Podaj nazwę produktu.')], $checks[2]->errors);
         self::assertEquals([new ImportRowError(2, '', 'Nowy produkt wymaga kolumny klasa_podatkowa.'), new ImportRowError(2, '', 'Nowy produkt wymaga kolumny kategoria_glowna.')], $checks[3]->errors);
         self::assertEquals([new ImportRowError(3, 'sku', 'SKU jest wymagane.')], $checks[4]->errors);
-        // The slug of another product: the unique index decides it at save, the validation asks for it.
-        $slug = $this->applier->check([self::unit([['kod_produktu' => 'NOWY-4', 'sku' => 'NOWY-4-1', 'nazwa' => 'Produkt KOSZ-4', 'klasa_podatkowa' => 'standard', 'kategoria_glowna' => $this->childPath]])])[0];
-        self::assertSame(['slug'], array_map(static fn (ImportRowError $error): string => $error->column, $slug->errors));
 
         try {
             $this->applier->apply($units[0], self::author());

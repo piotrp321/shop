@@ -178,13 +178,13 @@ final class SeedDemoStockTest extends KernelTestCase
      *
      * @return list<string> the ids of the variants of a new product, in the order of the colours
      */
-    private function catalogVariants(string $slug, array $colours = []): array
+    private function catalogVariants(string $name, array $colours = []): array
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($category);
-        $attributes = ['mainCategory' => $category, 'slug' => $slug];
+        $attributes = ['mainCategory' => $category, 'name' => $name];
         if ([] !== $colours) {
             $attributes += ['variantAxes' => ['Kolor'], 'variants' => array_map(static fn (string $colour): array => ['id' => (string) Uuid::v4(), 'values' => [$colour]], $colours)];
         }

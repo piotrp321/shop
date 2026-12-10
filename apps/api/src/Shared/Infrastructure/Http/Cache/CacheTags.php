@@ -7,7 +7,7 @@ namespace App\Shared\Infrastructure\Http\Cache;
 /**
  * The tag dictionary of the xkey tags of Varnish: the only place in the API that builds tag names, so the tags of a
  * response and the tags of an invalidation cannot drift apart. The tags of the store pages are set by the VCL from the
- * address (infra/varnish/default.vcl, docs/features/frontend-cache/spec.md, F7); productSlug() and listing() build the
+ * address (infra/varnish/default.vcl, docs/features/frontend-cache/spec.md, F7); productPage() and listing() build the
  * same names.
  */
 final class CacheTags
@@ -20,9 +20,11 @@ final class CacheTags
     public const string SITEMAP = 'sitemap';
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
-    /** The format of Catalog's Slug (Shared cannot depend on Catalog); the VCL takes the same one in the address. */
+    /** The format of a slug of a category (Shared cannot depend on Catalog); the VCL takes the same one in the address. */
     private const string SLUG = '/^[a-z0-9]+(-[a-z0-9]+)*$/D';
     private const int SLUG_MAX_LENGTH = 200;
+    /** The last public number of a product (Catalog's ProductPublicId::MAX, Number.MAX_SAFE_INTEGER). */
+    private const int PUBLIC_ID_MAX = 9007199254740991;
     /** Every tag built here: lower-case letters, digits and dashes, and slashes between the slugs of a listing. */
     private const string TAG = '/^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/D';
 
@@ -55,7 +57,7 @@ final class CacheTags
     }
 
     /**
-     * The HTML of the listing of the category at /c/<path>, every page and filter of it.
+     * The HTML of the listing of the category at /<path>, every page and filter of it.
      *
      * @param list<string> $slugs the slugs of the category and its ancestors, from the root
      *
@@ -76,18 +78,19 @@ final class CacheTags
     }
 
     /**
-     * The product page (its HTML) and the read of the product by its slug. Varnish never stores a 404 of the page
-     * (spec frontend-cache, F4), so the tag drops only a page and a read of a published product.
+     * The product page (its HTML at every variant of its address /p<publicId>-<slug>) and the 404 of the read of the
+     * product by its number. Varnish never stores a 404 of the page (spec frontend-cache, F4), so the tag drops a page of
+     * a published product and a 404 of the API that its publication ends.
      *
-     * @throws \InvalidArgumentException when the slug is not in the format of a product slug
+     * @throws \InvalidArgumentException when the number is not one a product can have (1 to 2^53 - 1)
      */
-    public static function productSlug(string $slug): string
+    public static function productPage(int $publicId): string
     {
-        if (\strlen($slug) > self::SLUG_MAX_LENGTH || 1 !== preg_match(self::SLUG, $slug)) {
-            throw new \InvalidArgumentException('A product slug tag needs a slug of a product.');
+        if ($publicId < 1 || $publicId > self::PUBLIC_ID_MAX) {
+            throw new \InvalidArgumentException('A product page tag needs the public number of a product.');
         }
 
-        return 'product-slug-'.$slug;
+        return 'product-page-'.$publicId;
     }
 
     /**

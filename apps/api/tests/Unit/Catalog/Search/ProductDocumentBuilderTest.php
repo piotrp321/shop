@@ -107,7 +107,7 @@ final class ProductDocumentBuilderTest extends TestCase
         self::assertSame('0198a1f0-0000-7000-8000-000000000001', $document->id);
         self::assertSame(1_762_400_000_123_456, $document->version);
         self::assertSame('Żel do mycia', $document->name);
-        self::assertSame('zel-do-mycia', $document->slug);
+        self::assertSame(42, $document->publicId);
         self::assertSame('Short text', $document->shortDescription);
         self::assertSame(['key' => 'originals/abc.jpg', 'alt' => 'Front'], $document->mainImage);
     }
@@ -224,7 +224,7 @@ final class ProductDocumentBuilderTest extends TestCase
         return new ProductSearchSnapshot(
             '0198a1f0-0000-7000-8000-000000000001',
             'Żel do mycia',
-            'zel-do-mycia',
+            42,
             'Short text',
             $mainCategoryId,
             $additionalCategoryIds,

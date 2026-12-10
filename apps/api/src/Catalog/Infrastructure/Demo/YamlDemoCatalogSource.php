@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Demo\DemoCatalog;
 use App\Catalog\Application\Port\DemoCatalogSource;
 use App\Catalog\Domain\Category\CategoryId;
@@ -22,7 +23,6 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -79,9 +79,8 @@ final readonly class YamlDemoCatalogSource implements DemoCatalogSource
 
         $placeholderKey = ImageKey::fromString('originals/'.str_repeat('0', 64).'.jpg');
         foreach ($catalog->products as $product) {
-            $this->check(\sprintf('product "%s"', $product->slug), static function () use ($product, $placeholderKey): void {
+            $this->check(\sprintf('product "%s"', ProductSlug::of($product->name)), static function () use ($product, $placeholderKey): void {
                 ProductName::of($product->name);
-                new Slug($product->slug);
                 ShortDescription::of($product->shortDescription);
                 ProductBrand::of($product->brand);
                 ProductDescription::of($product->description);

@@ -9,7 +9,7 @@ use App\DemoData\Verify\SeedCatalog;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The slugs and ids that the verification takes for the products of fixtures/catalog.yaml are the ones the seed gives
+ * The ids that the verification takes for the products of fixtures/catalog.yaml are the ones the seed gives
  * them (contract with the expansion of the seed catalog of Catalog).
  */
 final class SeedCatalogTest extends TestCase
@@ -18,12 +18,9 @@ final class SeedCatalogTest extends TestCase
     {
         $directory = \dirname(__DIR__, 3).'/fixtures';
         $expanded = new YamlDemoCatalogSource($directory.'/catalog.yaml', $directory.'/images')->load();
-        $expected = [];
-        foreach ($expanded->products as $product) {
-            $expected[$product->slug] = $product->id;
-        }
+        $expected = array_map(static fn ($product): string => $product->id, $expanded->products);
 
-        $products = new SeedCatalog($directory.'/catalog.yaml')->products();
+        $products = new SeedCatalog($directory.'/catalog.yaml')->ids();
 
         self::assertGreaterThan(100, \count($products));
         self::assertSame($expected, $products);
@@ -37,7 +34,7 @@ final class SeedCatalogTest extends TestCase
 
         try {
             $this->expectException(\RuntimeException::class);
-            new SeedCatalog($file)->products();
+            new SeedCatalog($file)->ids();
         } finally {
             unlink($file);
         }

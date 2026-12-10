@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Query;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\BackofficeProductSource;
@@ -45,7 +46,8 @@ final readonly class ListBackofficeProductsHandler
                 $product->id,
                 $product->code,
                 $product->name,
-                $summary['slug'],
+                $summary['publicId'],
+                ProductSlug::of($product->name),
                 $summary['status'],
                 new ProductCategoryRef($summary['mainCategoryId'], $summary['mainCategoryName']),
                 $summary['variantCount'],

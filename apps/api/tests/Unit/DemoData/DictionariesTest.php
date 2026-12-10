@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\DemoData;
 
+use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductVariants;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Catalog\Dictionaries;
@@ -94,8 +94,7 @@ final class DictionariesTest extends TestCase
     {
         foreach (self::dictionaries()->categoryDefinitions() as $definition) {
             self::assertLessThanOrEqual(100, mb_strlen($definition['name']), $definition['name']);
-            self::assertSame($definition['slug'], Slug::slugify($definition['slug']), $definition['slug']);
-            new Slug($definition['slug']);
+            new CategorySlug($definition['slug']);
         }
     }
 

@@ -443,7 +443,7 @@ final class EdgeCaseCatalog
             self::id($key),
             $version,
             $name,
-            'produkt-'.strtolower($key),
+            crc32($key),
             $described ? self::DESCRIBED : self::OTHER_DESCRIPTION,
             $categories[0],
             implode('/', self::path($categories[0])),

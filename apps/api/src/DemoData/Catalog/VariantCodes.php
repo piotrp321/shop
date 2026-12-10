@@ -9,7 +9,7 @@ namespace App\DemoData\Catalog;
  * the variant, so they are unique by construction without a read of the table, the same whatever the part or the
  * number of processes, and apart from the SKUs of the seed (those begin with a letter, these with a digit).
  *
- * The SKU is the number of the product (the index + 1, the number its slug ends with) padded with zeros to 8 digits, a
+ * The SKU is the number of the product (the index + 1) padded with zeros to 8 digits, a
  * hyphen and the number of the variant (the position + 1): the rows of one part of the products get the SKUs of the
  * same stretch of the unique index. The EAN is EAN-13: the prefix 2, the number of the product (9 digits), the number
  * of the variant (2 digits) and the check digit of GS1. The prefix 2 is the pool of the numbers of restricted

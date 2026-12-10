@@ -59,7 +59,7 @@ final class IndexProductTest extends TestCase
 
     public function testAChangeOfTheProductIndexesItsCurrentState(): void
     {
-        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
 
         self::assertCount(1, $this->indexer->indexed);
         self::assertSame(self::PRODUCT_ID, $this->indexer->indexed[0]->id);
@@ -71,7 +71,7 @@ final class IndexProductTest extends TestCase
         $handler = $this->handlerFor([self::snapshot(self::PRODUCT_ID, ProductStatus::Draft)]);
 
         $handler($this->event());
-        $handler(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+        $handler(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
 
         self::assertSame([ProductStatus::Draft, ProductStatus::Draft], array_map(static fn ($d): ProductStatus => $d->status, $this->indexer->indexed));
     }
@@ -82,7 +82,7 @@ final class IndexProductTest extends TestCase
 
         $this->expectException(UnrecoverableMessageHandlingException::class);
 
-        $handler(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+        $handler(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
     }
 
     public function testStaleOutcomeEndsHandlingWithoutAnError(): void
@@ -155,7 +155,7 @@ final class IndexProductTest extends TestCase
     public function testAChangeInTheIndexDropsThePagesOfTheProductAndTheListingsItLeft(): void
     {
         $left = '00000000-0000-4000-8000-000000000009';
-        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
 
         self::assertSame([[[self::PRODUCT_ID], [$left]]], $this->storefront->products);
     }
@@ -166,7 +166,7 @@ final class IndexProductTest extends TestCase
         $this->indexer->willReturn(IndexOutcome::Stale);
         $left = '00000000-0000-4000-8000-000000000009';
 
-        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
 
         self::assertSame([[[self::PRODUCT_ID], [$left]]], $this->storefront->products);
     }
@@ -195,7 +195,7 @@ final class IndexProductTest extends TestCase
     {
         $this->indexer->willReturn($failure);
         try {
-            ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+            ($this->handler)(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
             self::fail('The failure of the write was swallowed.');
         } catch (\Throwable $e) {
             self::assertInstanceOf($thrown, $e);
@@ -210,7 +210,7 @@ final class IndexProductTest extends TestCase
 
         $this->expectException(UnrecoverableMessageHandlingException::class);
 
-        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), ['zima']));
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), ['zima']));
     }
 
     /**
@@ -238,6 +238,6 @@ final class IndexProductTest extends TestCase
 
     private static function snapshot(string $id, ProductStatus $status = ProductStatus::Published): ProductSearchSnapshot
     {
-        return new ProductSearchSnapshot($id, 'Buty biegowe', 'buty-biegowe', 'Lekkie', self::MAIN_ID, [], [[self::MAIN_ID]], null, ['Buty'], [], [['id' => self::VARIANT_ID, 'values' => []]], $status, 0, 1);
+        return new ProductSearchSnapshot($id, 'Buty biegowe', 1, 'Lekkie', self::MAIN_ID, [], [[self::MAIN_ID]], null, ['Buty'], [], [['id' => self::VARIANT_ID, 'values' => []]], $status, 0, 1);
     }
 }

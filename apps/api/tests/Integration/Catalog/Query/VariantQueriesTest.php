@@ -68,7 +68,6 @@ final class VariantQueriesTest extends KernelTestCase
         $boots = ProductFactory::createOne([
             'mainCategory' => $category,
             'name' => 'Buty Puls',
-            'slug' => 'buty-puls',
             'imageAlts' => ['Biegaczka', 'Druga'],
             'variantAxes' => ['Kolor', 'Rozmiar'],
             'variants' => [
@@ -80,14 +79,12 @@ final class VariantQueriesTest extends KernelTestCase
         $hat = ProductFactory::createOne([
             'mainCategory' => $category,
             'name' => 'Czapka',
-            'slug' => 'czapka',
             'taxClass' => \App\Catalog\Domain\Product\TaxClassCode::FreezeDriedMeal,
             'variants' => [['id' => self::HAT, 'values' => []]],
         ]);
         $draft = ProductFactory::createOne([
             'mainCategory' => $category,
             'name' => 'Kurtka',
-            'slug' => 'kurtka-szkic',
             'taxClass' => \App\Catalog\Domain\Product\TaxClassCode::PrintedBook,
             'variantAxes' => ['Rozmiar'],
             'variants' => [['id' => self::DRAFT_M, 'values' => ['M']]],
@@ -259,7 +256,7 @@ final class VariantQueriesTest extends KernelTestCase
         $info = $this->ask(new GetVariant(self::DRAFT_M));
         self::assertInstanceOf(VariantInfo::class, $info);
         self::assertSame($this->products['draft']->id()->toString(), $info->productId);
-        self::assertContains('kurtka-szkic/m', array_map(static fn (VariantIdentity $i): string => $i->key, $this->identities(null, 10)));
+        self::assertContains('kurtka/m', array_map(static fn (VariantIdentity $i): string => $i->key, $this->identities(null, 10)));
     }
 
     public function testIdentitiesCarryKeyAndTaxClassInBatchesByVariantId(): void

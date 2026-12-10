@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
+use App\Catalog\Application\Address\VariantKey;
 use App\Catalog\Application\Demo\DemoCatalog;
 use App\Catalog\Application\Demo\DemoCategory;
 use App\Catalog\Application\Demo\DemoProduct;
 use App\Catalog\Domain\Product\ProductParameter;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use Symfony\Component\Uid\Uuid;
 
@@ -22,8 +22,9 @@ use Symfony\Component\Uid\Uuid;
  * instead, also where the imageless rule would apply; the index of every product is counted the same either way.
  * The variants of a product are the product of the values of its axes in file order (the first axis varies slowest);
  * a product without axes has one default variant. Ids are UUID v5 in the definition's namespace: 'category:<slug path>',
- * 'product:<slug>' and 'variant:<variant key>' (<slug>/standard for the default variant). The key is the one of
- * Catalog's VariantKey, so a repeated key is rejected like a repeated slug. The brand of a product is the brand of its name;
+ * 'product:<product key>' and 'variant:<variant key>' (<product key>/standard for the default variant). The product key
+ * is the slug of the name (ProductSlug, the one the API computes; nothing stores it); the variant key is the one of
+ * Catalog's VariantKey, so a repeated product key is rejected like a repeated variant key. The brand of a product is the brand of its name;
  * its SKUs and EANs come from DemoVariantCodes, and a repeated SKU is rejected like a repeated key.
  */
 final readonly class DemoCatalogExpander
@@ -31,7 +32,7 @@ final readonly class DemoCatalogExpander
     /**
      * The photo paths are $imagesDir/<file>; whether the files exist is not checked here.
      *
-     * @throws \InvalidArgumentException on a duplicated category path, product slug or variant key, or an unknown category path
+     * @throws \InvalidArgumentException on a duplicated category path, product key (slug of the name) or variant key, or an unknown category path
      */
     public function expand(DemoCatalogDefinition $definition, string $imagesDir): DemoCatalog
     {
@@ -55,15 +56,15 @@ final readonly class DemoCatalogExpander
             foreach ($template->brands as $brand) {
                 foreach ($template->models as $model) {
                     $name = \sprintf('%s %s %s', $template->productType, $brand, $model['name']);
-                    $slug = Slug::slugify($name);
+                    $slug = ProductSlug::of($name);
                     if (isset($slugs[$slug])) {
-                        throw new \InvalidArgumentException(\sprintf('The product slug "%s" is produced more than once.', $slug));
+                        throw new \InvalidArgumentException(\sprintf('The product key "%s" is produced more than once.', $slug));
                     }
                     $slugs[$slug] = true;
 
                     $variants = [];
                     foreach ($this->combinations($template->axisValues) as $values) {
-                        $variantKey = $this->variantKey($slug, $values);
+                        $variantKey = $this->variantKey($name, $values);
                         if (isset($variantKeys[$variantKey])) {
                             throw new \InvalidArgumentException(\sprintf('The variant key "%s" is produced more than once.', $variantKey));
                         }
@@ -84,7 +85,6 @@ final readonly class DemoCatalogExpander
                     $products[] = new DemoProduct(
                         Uuid::v5($namespace, 'product:'.$slug)->toRfc4122(),
                         $name,
-                        $slug,
                         $model['description'],
                         $brand,
                         $this->description($template, $model),
@@ -205,12 +205,12 @@ final readonly class DemoCatalogExpander
     /**
      * @param list<string> $values
      */
-    private function variantKey(string $slug, array $values): string
+    private function variantKey(string $name, array $values): string
     {
         try {
-            return VariantKey::of($slug, VariantValues::fromList($values));
+            return VariantKey::of($name, VariantValues::fromList($values));
         } catch (\DomainException $e) {
-            throw new \InvalidArgumentException(\sprintf('The demo product "%s" has an invalid variant: %s', $slug, $e->getMessage()), 0, $e);
+            throw new \InvalidArgumentException(\sprintf('The demo product "%s" has an invalid variant: %s', ProductSlug::of($name), $e->getMessage()), 0, $e);
         }
     }
 

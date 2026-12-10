@@ -29,7 +29,7 @@ final class ListBackofficeProductsHandlerTest extends TestCase
         $indexed = new \DateTimeImmutable('2026-11-29 19:42:04.000000 UTC');
         $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'KOD', 'Nazwa z indeksu', 'standard', $indexed)]);
         $source->summaries[$id] = [
-            'slug' => 'nazwa', 'status' => 'draft', 'mainCategoryId' => 'c-1', 'mainCategoryName' => 'Sport', 'variantCount' => 1,
+            'publicId' => 7, 'status' => 'draft', 'mainCategoryId' => 'c-1', 'mainCategoryName' => 'Sport', 'variantCount' => 1,
             'imageKey' => null, 'imageAlt' => null, 'updatedAt' => new \DateTimeImmutable('2026-11-29 19:55:13.000000 UTC'),
         ];
         $handler = new ListBackofficeProductsHandler(
@@ -47,6 +47,7 @@ final class ListBackofficeProductsHandlerTest extends TestCase
 
         self::assertCount(1, $list->items);
         self::assertSame('Nazwa z indeksu', $list->items[0]->name);
+        self::assertSame([7, 'nazwa-z-indeksu'], [$list->items[0]->publicId, $list->items[0]->slug]);
         self::assertEquals($indexed, $list->items[0]->updatedAt);
     }
 }

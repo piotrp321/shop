@@ -320,6 +320,6 @@ final class SearchIndexMaintenanceTest extends TestCase
 
     private static function document(string $id): ProductDocument
     {
-        return new ProductDocument($id, 1, 'Name', 'slug-'.$id, '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published);
+        return new ProductDocument($id, 1, 'Name', crc32($id), '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published);
     }
 }

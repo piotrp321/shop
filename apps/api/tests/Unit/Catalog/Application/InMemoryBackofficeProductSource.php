@@ -31,7 +31,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
     public BoundedCount $total;
     /** @var (\Closure(): void)|null runs on every page and count read, like a source that falls back to the database would mark its use */
     public ?\Closure $onRead = null;
-    /** @var array<string, array{slug: string, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable}> by product id */
+    /** @var array<string, array{publicId: int, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable}> by product id */
     public array $summaries = [];
 
     /**

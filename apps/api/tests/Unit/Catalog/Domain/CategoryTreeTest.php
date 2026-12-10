@@ -14,6 +14,7 @@ use App\Catalog\Domain\Category\CategoryNotEmpty;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Category\CategorySlug;
+use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Domain\Category\CategoryTooDeep;
 use App\Catalog\Domain\Category\CategoryTree;
@@ -325,6 +326,30 @@ final class CategoryTreeTest extends TestCase
 
         $this->expectException(CategorySlugTaken::class);
         $tree->move(self::id(self::RUN), 1, self::id(self::TOURISM), 0);
+    }
+
+    public function testARootCannotTakeAnAddressOfTheStore(): void
+    {
+        $tree = $this->sportTree();
+
+        try {
+            $tree->add(self::id(self::NEW), CategoryName::of('Konto'), new CategorySlug('konto'), null);
+            self::fail('Expected CategorySlugReserved.');
+        } catch (CategorySlugReserved $e) {
+            self::assertContains(Conflict::class, class_implements($e));
+            self::assertSame(self::PREFIX.'category-slug-reserved', $e->problemType());
+        }
+        $this->expectException(CategorySlugReserved::class);
+        $tree->revise(self::id(self::SPORT), 1, CategoryName::of('Sport'), new CategorySlug('p12-sport'));
+    }
+
+    public function testASubcategoryMayHaveTheSlugOfARouteButCannotBecomeARootWithIt(): void
+    {
+        $tree = $this->sportTree();
+        $tree->add(self::id(self::NEW), CategoryName::of('Szukaj'), new CategorySlug('szukaj'), self::id(self::SPORT));
+
+        $this->expectException(CategorySlugReserved::class);
+        $tree->move(self::id(self::NEW), 1, null, 0);
     }
 
     public function testAMoveToAnUnknownParentIsInvalidInput(): void

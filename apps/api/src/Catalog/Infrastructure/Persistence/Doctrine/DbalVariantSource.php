@@ -151,7 +151,7 @@ final readonly class DbalVariantSource implements VariantSource
     public function page(?VariantId $after, int $limit): array
     {
         // Two statements rather than "IS NULL OR", so the cursor stays an index condition of the primary key.
-        $select = 'SELECT v.id, p.slug, v.option_values, p.tax_class
+        $select = 'SELECT v.id, p.name, v.option_values, p.tax_class
                    FROM catalog_product_variant v
                    JOIN catalog_product p ON p.id = v.product_id';
         $rows = null === $after
@@ -167,11 +167,11 @@ final readonly class DbalVariantSource implements VariantSource
             );
 
         return array_map(static function (array $row): array {
-            \assert(\is_string($row['id']) && \is_string($row['slug']) && \is_string($row['tax_class']));
+            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']));
 
             return [
                 'id' => $row['id'],
-                'productSlug' => $row['slug'],
+                'productName' => $row['name'],
                 'values' => self::values($row['option_values']),
                 'taxClass' => $row['tax_class'],
             ];

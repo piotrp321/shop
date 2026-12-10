@@ -7,12 +7,12 @@ namespace App\Tests\Unit\Catalog\Application;
 use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
-use App\Catalog\Application\Query\GetProductBySlug;
-use App\Catalog\Application\Query\GetProductBySlugHandler;
+use App\Catalog\Application\Query\GetProductByPublicId;
+use App\Catalog\Application\Query\GetProductByPublicIdHandler;
 use App\Catalog\Domain\Product\ImageKey;
 use PHPUnit\Framework\TestCase;
 
-final class GetProductBySlugHandlerTest extends TestCase
+final class GetProductByPublicIdHandlerTest extends TestCase
 {
     private const string FIRST = 'originals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg';
     private const string SECOND = 'originals/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg';
@@ -21,10 +21,13 @@ final class GetProductBySlugHandlerTest extends TestCase
     {
         $source = $this->source([['key' => self::FIRST, 'alt' => 'Pierwsze'], ['key' => self::SECOND, 'alt' => 'Drugie']]);
 
-        $details = $this->handler($source)(new GetProductBySlug('buty'));
+        $details = $this->handler($source)(new GetProductByPublicId(12));
 
         self::assertNotNull($details);
         self::assertSame(1, $source->reads);
+        self::assertSame(12, $details->publicId);
+        // The slug is worked out from the name, never stored.
+        self::assertSame('buty', $details->slug);
         self::assertSame(['Pierwsze', 'Drugie'], array_map(static fn ($image): string => $image->alt, $details->images));
         self::assertSame(['Pierwsze', 'Drugie'], array_map(static fn ($image): string => $image->alt, $details->zoomImages));
         foreach ($details->zoomImages as $zoom) {
@@ -47,7 +50,7 @@ final class GetProductBySlugHandlerTest extends TestCase
         return new FakeProductDetailsSource($images);
     }
 
-    private function handler(FakeProductDetailsSource $source): GetProductBySlugHandler
+    private function handler(FakeProductDetailsSource $source): GetProductByPublicIdHandler
     {
         $urls = new class implements ImageUrlGenerator {
             public function url(string $imageKey, ImageSize $size, int $width, ImageFormat $format): string
@@ -56,6 +59,6 @@ final class GetProductBySlugHandlerTest extends TestCase
             }
         };
 
-        return new GetProductBySlugHandler($source, $urls);
+        return new GetProductByPublicIdHandler($source, $urls);
     }
 }
