@@ -206,7 +206,7 @@ final class OrderVerifyTest extends KernelTestCase
     public function testItListsAnOrderCountThatDiffersFromTheProfile(): void
     {
         $this->allSteps();
-        $id = $this->connection()->fetchOne("SELECT id FROM ordering_order WHERE status = 'delivered' AND discount_code IS NULL AND placed_at < now() - interval '200 days' ORDER BY number LIMIT 1");
+        $id = $this->connection()->fetchOne("SELECT id FROM ordering_order o WHERE status = 'delivered' AND discount_code IS NULL AND placed_at < now() - interval '200 days' AND NOT EXISTS (SELECT 1 FROM ordering_return_request r WHERE r.order_id = o.id) AND NOT EXISTS (SELECT 1 FROM ordering_order_return t WHERE t.order_id = o.id) ORDER BY number LIMIT 1");
         foreach (['ordering_order_line', 'ordering_order_status_change', 'payment_payment'] as $table) {
             $this->connection()->executeStatement('DELETE FROM '.$table.' WHERE order_id = ?', [$id]);
         }
