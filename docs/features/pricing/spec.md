@@ -51,7 +51,8 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
   `ReindexProductOnPromotionChange` (reindeksacja produktu) i `InvalidateStorefrontOnPromotionChange` (unieważnienie
   cache sklepu produktu); źródło `seed` potwierdzają bez skutku.
 - Konsument `RepriceOnTaxClassChange` (`Pricing_Infrastructure`, transport `events`) przelicza ceny po zmianie klasy
-  podatkowej produktu. Poza tym integracje w modularnym monolicie są synchroniczne.
+  podatkowej produktu, a `ReconcileClassOnPriceChange` (ten sam transport, `VariantPriceChanged`) sprawdza klasę ceny po
+  jej zatwierdzeniu (niżej, „Przeliczenie przy zmianie klasy”). Poza tym integracje w modularnym monolicie są synchroniczne.
 
 ## Klasa podatkowa produktu (Catalog)
 
@@ -413,9 +414,12 @@ occurredAt}` przez outbox. Ceny przelicza konsument `RepriceOnTaxClassChange` (`
   `failed`, ceny bez zmian; drugi konflikt wersji → `PriceModifiedConcurrently` po zapisie pozostałych cen i ponowienie
   wiadomości (ponowienia transportu `events`, potem `failed`); produkt nieznany Catalogowi → wiadomość obsłużona bez
   zmian; identyfikator produktu w złym formacie → `failed`.
-- Znany przypadek: pierwsza cena wariantu (`SetVariantPriceHandler` bierze klasę z Catalog przed zapisem) zapisana
-  równolegle ze zmianą klasy produktu może powstać w starej klasie, gdy konsument przeliczenia odczyta ceny wcześniej.
-  Brutto jest poprawne, rozbicie VAT nie; rozjazd znika po odtworzeniu danych demo.
+- Cena zapisana równolegle ze zmianą klasy (np. pierwsza cena wariantu: `SetVariantPriceHandler` bierze klasę
+  z Catalog przed zapisem, a konsument przeliczenia mógł odczytać ceny wcześniej) może powstać w starej klasie. Domyka
+  to konsument `ReconcileClassOnPriceChange` (`VariantPriceChanged`, transport `events`): po zatwierdzeniu zapisu czyta
+  bieżącą klasę produktu i cenę w innej klasie przelicza tak samo (to samo brutto, źródło `tax_reconciliation`).
+  Zdarzenia ze źródła `tax_reconciliation` pomija (bez pętli). Błędy jak wyżej: klasa bez stawki → `failed`
+  z komunikatem, konflikt wersji → `PriceModifiedConcurrently` i ponowienie, zły identyfikator → `failed`.
 
 ## API
 
