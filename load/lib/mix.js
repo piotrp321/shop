@@ -114,11 +114,14 @@ export function searchVisit(data, random, filtered = undefined) {
 }
 
 // The page is a part of the path (/<base>/<page>), never of the query. The uniform search takes the page for one of its filters
-// (`page=<n>` in `filters`), which moves into the path here but still makes the visit filtered.
+// (`page=<n>` in `filters`), which moves into the path here but still makes the visit filtered. Realistic: a filter that narrows
+// the list (anything but the sort) keeps the first page: the pages are known only without filters, and a page past the last one
+// is a 404. The uniform mix keeps its even pages.
 function visitOf(listing, base, filters, page) {
   const inPath = filters.find((filter) => filter.startsWith('page='));
-  const n = inPath === undefined ? page : Number(inPath.slice('page='.length));
   const params = filters.filter((filter) => !filter.startsWith('page='));
+  const narrowed = TRAFFIC !== 'uniform' && params.some((filter) => !filter.startsWith('sort='));
+  const n = narrowed ? null : inPath === undefined ? page : Number(inPath.slice('page='.length));
   return {
     path: n === null || n === 1 ? base : `${base}/${n}`,
     listing,

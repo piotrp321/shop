@@ -55,6 +55,12 @@ server s1 -listen 127.0.0.1:3000 {
 	expect req.url == "/szukaj/a%c4%85"
 	txresp -hdr "Content-Type: text/html" -body "other spelling of a phrase"
 	rxreq
+	expect req.url == "/szukaj/%62uty"
+	txresp -hdr "Content-Type: text/html" -body "escaped letter 1"
+	rxreq
+	expect req.url == "/szukaj/%62uty"
+	txresp -hdr "Content-Type: text/html" -body "escaped letter 2"
+	rxreq
 	expect req.url == "/"
 	txresp -hdr "Content-Type: text/html" -body "h1"
 	rxreq
@@ -175,6 +181,13 @@ client c1 {
 	txreq -url "/szukaj/a%c4%85"
 	rxresp
 	expect resp.body == "other spelling of a phrase"
+	# An escape of a character encodeURIComponent never escapes is not cached either: every request reaches the store.
+	txreq -url "/szukaj/%62uty"
+	rxresp
+	expect resp.body == "escaped letter 1"
+	txreq -url "/szukaj/%62uty"
+	rxresp
+	expect resp.body == "escaped letter 2"
 	txreq -url "/?sort=nazwa"
 	rxresp
 	expect resp.body == "h1"
@@ -246,4 +259,4 @@ client c5 {
 } -run
 
 varnish v1 -expect cache_hit == 6
-varnish v1 -expect backend_req == 27
+varnish v1 -expect backend_req == 29
