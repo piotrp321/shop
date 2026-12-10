@@ -37,14 +37,24 @@ z tabeli tokenów.
 Układ ekranu przy szerokości od 1024 px:
 
 - **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px) znak Worf: słowo „Worf” (jasne,
-  700, ok. 27 px, ciasne odstępy liter) poprzedzone pomarańczowym rombem (kwadrat 10 px obrócony o 45°). Pod znakiem
-  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, etykieta
-  14 px 500; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze granatowe tło i jasny tekst.
-  Podpozycje są wcięte (drugi i trzeci poziom), bez tła; bieżąca ma jasny tekst 500.
-- **Topbar** w kolorze tła aplikacji (`background`), 64 px, płaski (bez cienia i bez linii): wyszukiwarka (pole
-  37 px, ok. 280 px szerokości, jaśniejsze tło `search`, ramka `input-border` jak każde pole, promień 8 px), link „Sklep” z ikoną otwarcia
-  w nowej karcie, po prawej konto pracownika (kółko z inicjałami, granatowe na jasnogranatowym tle, nazwa użytkownika,
-  polska rola pod spodem, rozwijane menu z „Wyloguj”).
+  700, ok. 27 px, ciasne odstępy liter) poprzedzone pomarańczowym rombem (kwadrat 10 px obrócony o 45°), a po prawej
+  okrągły przycisk zwijania (kółko z obwódką, z kropką w środku, gdy sidebar jest rozwinięty na stałe). Pod znakiem
+  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, odstęp
+  10 px, etykieta 14 px 500, odstęp 8/12 px; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze
+  granatowe tło i jasny tekst, pod kursorem jaśnieje tekst. Podpozycje 14 px 400 są wcięte (drugi i trzeci poziom),
+  bez tła; bieżąca ma jasny tekst 500.
+- **Sidebar zwinięty** (przycisk zwijania; wybór zapamiętany w przeglądarce, `localStorage`): pas 75 px z samymi
+  ikonami (o 15% większymi), bez nagłówków sekcji, etykiet, strzałek i podpozycji; zamiast znaku sam romb. Kursor
+  albo fokus klawiatury w sidebarze rozwija go na pełną szerokość nad treścią (treść się nie przesuwa), więc każda
+  pozycja i przycisk zwijania są dostępne myszą i klawiaturą. Ponowne kliknięcie przycisku przypina sidebar
+  rozwinięty.
+- **Topbar** w kolorze tła aplikacji (`background`), 64 px, płaski (bez cienia i bez linii), od lewej: okrągły
+  granatowy przycisk „Menu” z ikoną (tylko poniżej 1024 px), wyszukiwarka (zaokrąglone pole 37 px, 230 px szerokości,
+  ikona lupy, jaśniejsze tło `search`, ramka `input-border`), po prawej ikona „Sklep” (ikona 22 px jak przyciski
+  ikon topbaru, otwiera sklep w nowej karcie), pionowa linia i konto pracownika: kółko 32 px z inicjałami, nazwa
+  użytkownika 13 px 500 i polska rola 12 px pod spodem, strzałka w dół. Menu konta: mały nagłówek „Witaj ponownie!”,
+  pozycja „Wyloguj” z ikoną. Bez elementów demonstracyjnych wzorca (mega menu, aplikacje, motyw, powiadomienia,
+  pełny ekran, język, ustawienia wyglądu).
 - **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
   prawej (`Pulpit › Katalog › Produkty`, bieżąca pozycja bez linku).
 - **Treść** na jasnoszarym tle, marginesy 16 px, odstęp 12 px między kartami i kolumnami (jedna wartość na całym
@@ -152,7 +162,7 @@ wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). K
 | `foreground` | `#4c4c5c` | tekst | 7,5:1 na tle, 8,4:1 na bieli | |
 | `heading` | `#313a46` | tytuły, liczby KPI | 11,5:1 na bieli, 9,5:1 na `page-title` | |
 | `muted-foreground` | `#5f6674` | tekst drugorzędny, podpowiedzi, placeholder, okruszki | 5,1:1 na tle, 5,8:1 na bieli, 4,8:1 na `page-title` | wzorzec ma jaśniejszy szary, poniżej 4,5:1 na pasku tytułu |
-| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli | jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
+| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli, 3,1:1 na `search` | najjaśniejszy odcień 3:1 na tłach pól; jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
 | `interface` | `#4557a3` | linki, zaznaczenie, aktywna strona pagera, przyciski główne i akcji interfejsu, fokus | 6,7:1 na bieli, 5,5:1 na `page-title` | |
 | `interface-hover` | `#34417a` | stan najechania | 9,6:1 na bieli | |
 | `interface-soft` | `#e8eaf5` | tła pastelowe granatowe | `interface` na nim 5,6:1 | |
@@ -186,8 +196,9 @@ komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie 
 
 Kształt i odstępy: promień 8 px kontrolek, 10 px kart, okien i paska tytułu, 4 px etykiet statusu; karty i topbar
 bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px; odstęp między kartami 12 px;
-kontrolki 37 px (małe 30 px). Jasna ramka (`separator`) zostaje dekoracją przycisków obrysowanych i akcji wierszy;
-pola tekstowe i listy wyboru mają `input-border` (3:1), bo bez ramki pola nie widać. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
+kontrolki 37 px (małe 30 px). Ramka 3:1 (`input-border`) jest tylko tam, gdzie wymaga jej WCAG 1.4.11: pola
+tekstowe, listy wyboru i pola zaznaczenia, których bez ramki nie widać. Pozostałe ramki są jasne jak we wzorcu
+(`separator`): przyciski obrysowane i akcje wierszy (identyfikuje je etykieta albo ikona), pager, karty i tabele. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
 Wyjątek: H1 z `tabindex="-1"` w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje
 pierścienia (to cel skryptu, nie element kolejności Tab).
 
@@ -230,6 +241,10 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   na `/` (#251 F15). Formularze i szczegóły podświetlają pozycję listy (`/products/:id` → „Lista produktów”,
   `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/invoices/:id` → „Faktury”, `/delivery/new` i `/delivery/:id` → „Dostawa”); `/orders?refund=pending` podświetla „Zwroty do
   wykonania”, a nie „Lista zamówień” (rola bez tej pozycji ma podświetloną „Listę zamówień”). Pozycje do czasu wczytania `/me` wymagające roli są ukryte.
+- **Sidebar zwijany** (od 1024 px): przycisk zwijania (`aria-pressed`, nazwa „Zwiń menu”) przełącza między
+  sidebarem rozwiniętym na stałe a zwiniętym do ikon; stan w `localStorage` (`admin.sidebar`), domyślnie rozwinięty.
+  W zwiniętym ikona pozycji ma nazwę dostępną z etykiety (etykieta jest ukryta tylko wizualnie), a kursor albo fokus
+  w sidebarze rozwija go nad treścią. Bez automatycznego zwijania przy szerokości okna: wybór należy do pracownika.
 - **Topbar**: na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…”
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
   liczy API i lista produktów), przechodzi do `/products?q=` z tą frazą. Fraza pusta nic nie robi. Fraza krótsza niż
@@ -615,7 +630,7 @@ z tego dokumentu; ich wygląd i zachowanie opisuje `docs/features/admin-screens/
 
 - ≥ 1280 px: pełny układ; formularze w dwóch kolumnach.
 - 1024–1279 px: sidebar stały, formularze w jednej kolumnie.
-- < 1024 px: sidebar jako szuflada, przycisk „Menu” w topbarze.
+- < 1024 px: sidebar jako szuflada wysuwana z lewej (z tłem przyciemniającym), przycisk „Menu” w topbarze.
 - 768 px: lista pokazuje nazwę, status i akcje bez przewijania w poziomie (kolumny niższego priorytetu ukryte według
   sekcji ekranów); pulpit i formularze w jednej kolumnie.
 - 375 px: każde okno mieści się w ekranie; lista i szczegóły zamówienia są zaprojektowane pod telefon;
@@ -891,17 +906,18 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D15. Wzorzec wyglądu jest nadrzędny (2026-12-10): panel odtwarza jego wygląd; odstępstwo tylko wtedy, gdy wymaga go
   dostępność (WCAG 2.2 AA) albo rzeczywista potrzeba funkcjonalna panelu, i każde jest opisane w tej specyfikacji
   z powodem. Bez własnych wariantów stylistycznych. Wynikające z tego ustalenia z audytu (sekcja „Dopasowanie
-  wyglądu do wzorca”): topbar w kolorze tła; pola tekstowe i listy wyboru z ramką 3:1 (WCAG 1.4.11; ramka wzorca
-  ma ok. 1,3:1, porównanie obu wariantów na formularzu produktu czeka na decyzję właściciela); filtr listy pokazuje
+  wyglądu do wzorca”): topbar w kolorze tła; ramki możliwie jasne, 3:1 tylko na polach tekstowych, listach wyboru
+  i polach zaznaczenia (WCAG 1.4.11; ramka wzorca ma ok. 1,3:1), reszta ramek jasna jak we wzorcu; filtr listy pokazuje
   swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej etykiety po wyborze wartości nie mówi, co
   filtruje (WCAG 3.3.2). Szary topbar i jednorzędowy pasek filtrów zaakceptowane; na telefonie pasek zostaje
-  responsywny (sekcja „Wzorzec wyglądu”).
+  responsywny (sekcja „Wzorzec wyglądu”). Sidebar zwijany do ikon i topbar przeprojektowany jak we wzorcu, bez jego
+  funkcji demonstracyjnych; na telefonie sidebar jest wysuwaną szufladą.
 
 ## Poza zakresem
 
 Każda zmiana API i klienta TS (liczniki wyników, kolejki z liczbami, filtr „bez zdjęć”,
 filtr poziomu stanu, klienci, kategorie, akcje masowe, eksport, wyszukiwarka globalna Ctrl+K, dziennik zmian,
-wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Tryb ciemny. Zwijanie sidebaru na desktopie do ikon. Wygląd
+wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Tryb ciemny. Wygląd
 strony logowania Keycloaka. Ostrzeżenie przed wylogowaniem po bezczynności. Cena i stan w formularzu produktu
 (ADMIN-FEATURES). Pełna wersja na telefon poza listą i szczegółami zamówienia.
 
