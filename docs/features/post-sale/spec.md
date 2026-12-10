@@ -6,8 +6,8 @@ Przyjęcie woła istniejący zwrot zamówienia (`docs/features/order-management/
 wycenę, rejestrację zwrotu z płatnością do zwrotu, korektę faktury i osobne przyjęcie na stan. Zamówienie może mieć
 wiele zwrotów (D2): istniejący zwrot rozszerza się z jednego na listę, bez drugiego mechanizmu.
 
-Issue: #1357. Zakres tej części: API, panel, generator danych demo. Ekrany klienta w sklepie powstają na tej samej
-gałęzi po STORE-DESIGN cz. 2 (#777); do tego czasu sklep dostaje tylko wygenerowany klient API. Specyfikacje
+Epik #1357: API, panel i generator danych demo; sklep ma z niego tylko wygenerowany klient API. Ekrany klienta i gościa
+w sklepie to osobny epik POST-SALE-STORE (#1371) po STORE-DESIGN cz. 2 (#777), na tej specyfikacji i API. Specyfikacje
 ORDER-MANAGEMENT (P1, P3, P4, persystencja, API) i INVOICING (reguły dokumentów zamówienia) zmieniają się w commitach
 kodu, który zmienia ich działanie.
 
