@@ -25,7 +25,7 @@ Decyzje oznaczone „do decyzji” czekają na właściciela; do tego czasu spec
 |---|---|---|
 | D1 | Zgłoszenie to nowy agregat `ReturnRequest` w contexcie Ordering, z własną tabelą `ordering_return_request`, a nie nowy moduł. Przyjęcie blokuje zamówienie, potem zgłoszenie, i w jednej transakcji `command.bus` woła `Order::registerReturn()` z ilościami zgłoszenia. Decyzja właściciela z 2026-12-10. | Zgłoszenie dotyczy wyłącznie zamówienia i korzysta z jego dostępu (token gościa, `sub` klienta), blokady pracownika, wyceny, rejestracji zwrotu, e-maili i retencji. Osobny moduł potrzebowałby portów do każdej z tych rzeczy i transakcji między contextami bez żadnego innego konsumenta. |
 | D2 | Zamówienie ma wiele zwrotów. Każde przyjęte zgłoszenie i każdy zwrot zarejestrowany w panelu to osobny zwrot zamówienia z własnymi sztukami, płatnością do zwrotu, przyjęciem na stan i korektą faktury. Suma zwróconych sztuk pozycji nie przekracza zamówionej ilości; sztuki z otwartych zgłoszeń nie mogą trafić do kolejnego zgłoszenia. Kwota zwrotu to wartość wszystkich zwróconych sztuk po tym zwrocie minus wartość przed nim, a dostawa wraca ze zwrotem, który zamyka wszystkie sztuki. Zamówienie zostaje `delivered`, dopóki nie wrócą wszystkie sztuki, wtedy przechodzi na `returned`; zwrot z `shipped` (paczka niedoręczona) obejmuje całe zamówienie jak dziś. Przyjęta reklamacja kończy się zwrotem pieniędzy za przyjęte sztuki; naprawy i wymiany nie ma. Bez limitu liczby zgłoszeń na zamówienie: nadużycia ogranicza limiter żądań (D4). Decyzja właściciela z 2026-12-10. | Klient zwraca jedną rzecz, a pół roku później reklamuje inną z tego samego zamówienia. Różnica wartości narastających trzyma sumę zwrotów pozycji w jej wartości i zgadza się z różnicą VAT korekt (INVOICING, „Kwoty korekty”). |
-| D3 | **Do decyzji (produkt).** Zgłoszenie jest możliwe tylko dla zamówienia `delivered`: zwrot do 14 dni od `deliveredAt`, reklamacja do 24 miesięcy od `deliveredAt` (granica włącznie, do końca dnia w Europe/Warsaw). | Terminy ustawowe dla konsumenta; liczy je API, sklep wyświetla wynik. |
+| D3 | Samoobsługa klienta i gościa przyjmuje zgłoszenie tylko dla zamówienia `delivered`: zwrot do 14 dni od `deliveredAt`, reklamacja do 24 miesięcy od `deliveredAt` (granica włącznie, do końca dnia w Europe/Warsaw). Terminy nie ograniczają pracownika: zwrot z panelu i przyjęcie zgłoszenia po terminie działają jak dziś. Bez dodatkowych wyjątków prawnych. Decyzja właściciela z 2026-12-10. | Terminy ustawowe dla konsumenta; liczy je API, sklep wyświetla wynik. Pracownik rozstrzyga sytuacje nietypowe ręcznie. |
 | D4 | **Do decyzji (bezpieczeństwo).** Nowa publiczna trasa zapisu gościa `POST /api/v1/orders/{orderId}/return-requests` (klucz: `Order-Access-Token`) i limiter żądań na obu trasach zgłoszenia, fail open jak pozostałe. | Zapis bez logowania wymaga limitera i testu obejść (`apps/api/CLAUDE.md`, „API”). |
 | D5 | Przyjęcie to jedna decyzja: rejestracja zwrotu następuje w chwili przyjęcia (pracownik przyjmuje zgłoszenie po odebraniu paczki, jak dziś rejestruje zwrot). Przyjęcie na stan i oznaczenie zwrotu pieniędzy jako wykonanego zostają osobnymi akcjami zwrotu (P4, P3; inne role). | #1357: „decyzja (przyjęcie, odrzucenie z powodem)”; rozdzielenie ról z P6 zostaje. |
 | D6 | Pracownik przy przyjęciu może zmniejszyć ilości (0 do zgłoszonej ilości pozycji, co najmniej jedna sztuka w sumie); kwotę pokazuje istniejąca wycena `return-quote`. | Paczka może zawierać mniej, niż zgłoszono. |
@@ -68,13 +68,13 @@ Decyzje oznaczone „do decyzji” czekają na właściciela; do tego czasu spec
   zwrot, `complaint` reklamacja), `reason`, `description`, `lines` (`{variantId, quantity}`), `status`, `submittedAt`,
   `decidedAt`, `decidedBy` (`StaffActor`), `rejectionReason`, `returnId` (po przyjęciu), `idempotencyKey`,
   `requestFingerprint`, `version`.
-- Powody (zamknięta lista według rodzaju):
+- Powód (zamknięta lista według rodzaju): przy zwrocie opcjonalny (D3), przy reklamacji wymagany.
   - zwrot: `changed_mind` („Rezygnuję z zakupu”), `wrong_size` („Nie pasuje rozmiar”), `not_as_expected`
     („Produkt nie spełnia oczekiwań”), `other` („Inny powód”);
   - reklamacja: `damaged` („Produkt uszkodzony”), `defective` („Produkt wadliwy”), `not_as_described`
     („Niezgodny z opisem”), `wrong_item` („Otrzymano inny produkt”), `other` („Inny powód”).
 - Opis: tekst wieloliniowy według `App\Shared\Domain\Text` (dozwolony tylko `\n`), do 2000 znaków; wymagany
-  (co najmniej 10 znaków) przy reklamacji i przy powodzie `other`, opcjonalny w pozostałych.
+  (co najmniej 10 znaków) przy reklamacji, przy zwrocie opcjonalny.
 - Pozycje: warianty z zamówienia, każdy najwyżej raz, ilość od 1 do dostępnej (zamówione minus zwrócone minus
   w otwartych zgłoszeniach), co najmniej jedna pozycja.
 - Statusy: `submitted` (Zgłoszone) → `accepted` (Przyjęte) albo `rejected` (Odrzucone). Decyzja jest ostateczna.
