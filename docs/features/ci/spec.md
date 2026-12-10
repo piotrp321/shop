@@ -35,7 +35,7 @@ zmiana trafi do `main` albo na serwer.
 
 | Gałąź | Co przyjmuje | Metoda merge'a | Wymagane checki |
 |---|---|---|---|
-| robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
+| robocze, `epic/*` | commity i pushe (bez PR-ów do `epic/*`) | dowolna | brak |
 | `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (gałąź nie musi być aktualna względem `develop`) |
 | `promote/<data>` | nic: wskazuje commit `develop` | | |
 | `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
@@ -170,7 +170,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C4 | PR z `promote/*` biegnie w pełnym zakresie niezależnie od zmienionych plików | test workflowu |
 | C8 | `deploy.yml` buduje obrazy, publikuje snapshot na `deploy-images` i czeka na `release` z `/health`; sekret `DEPLOY_KEY` tylko w środowisku „tylko `main`” | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
 | C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest rola admin (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
-| C10 | Workflowy nie mają wyzwalacza dla `epic/*` (`ci.yml`: PR tylko do `main`, push tylko na `main`; `quick.yml`: PR tylko do `develop`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
+| C10 | Workflowy nie mają wyzwalacza dla `epic/*` (`ci.yml`: PR tylko do `main`, push tylko na `main`; `quick.yml`: PR tylko do `develop`); `epic/*` ma tylko ruleset zakazu usuwania i force-pusha, bez wymogu PR | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
 

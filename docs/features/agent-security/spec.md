@@ -16,7 +16,7 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
 
 - Treść z GitHuba od autora bez prawa zapisu do repozytorium (issue, tytuł, PR, komentarz) nie trafia do żadnego
   agenta; agent dostaje tylko numer, autora i link. Pochodzenie sprawdza skrypt, nie prompt (R1).
-- Zakazu usuwania i force-pusha `main`, `develop` i `epic/*` ani wymogu PR do `epic/*` nie pomija nikt. Wymagane checki
+- Zakazu usuwania i force-pusha `main`, `develop` i `epic/*` nie pomija nikt. Wymagane checki
   merge'a do `main` (`checks`, `e2e`) i do `develop` (`quick`) pomija tylko użytkownik, na stronie PR (bypass roli admina). Agent nie używa bypassu
   roli admina; zakaz jest zasadą w `CLAUDE.md` (R8).
 - Na produkcję trafia tylko kod z `main`, a sekrety Actions poza `GITHUB_TOKEN` dostaje tylko kod z `main` (R5);
@@ -34,7 +34,7 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
 - P13. Użytkownik merguje PR do `main` i `develop` z pominięciem wymaganych checków na stronie PR: `main-merge`
   i `develop-merge` mają aktora `RepositoryRole` admin w trybie `pull_request`. Bypass nadaje się roli, nie tokenowi,
   więc dostają go też agenci z tokenem użytkownika; agentom zabrania go zasada w `CLAUDE.md` (bez wyjątku, także na
-  polecenie użytkownika) i reguła `deny` dla `gh pr merge --admin` w `.claude/settings.json`. `epic-merge` i rulesety
+  polecenie użytkownika) i reguła `deny` dla `gh pr merge --admin` w `.claude/settings.json`. Rulesety
   zakazu usuwania i force-pusha (`main`, `develop`, `epic`) nie mają aktora bypass.
 
 ## Bramka pochodzenia treści (R1)
@@ -89,7 +89,6 @@ bypass mają tylko `main-merge` i `develop-merge`:
 | `develop.json` | `refs/heads/develop` | `deletion`, `non_fast_forward` | brak |
 | `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, bez wymogu aktualnej gałęzi) | rola admin (`RepositoryRole` 5), tryb `pull_request` |
 | `epic.json` | `refs/heads/epic/*` | `deletion`, `non_fast_forward` | brak |
-| `epic-merge.json` | `refs/heads/epic/*` | `pull_request` (squash albo merge commit), bez wymaganych checków (epik jest weryfikowany lokalnie i przy wejściu do `develop`) | brak |
 
 - Pliki są zgodne z rulesetami w GitHubie (`gh api repos/piotrp321/shop/rulesets/<id>`); zmiana pliku wymaga aktualizacji
   rulesetu przez użytkownika.
@@ -98,10 +97,10 @@ bypass mają tylko `main-merge` i `develop-merge`:
   (bypass rules)”; `current_user_can_bypass` rulesetów merge'a to `pull_requests_only`. Agent tej opcji nie używa
   (`CLAUDE.md`): czerwone CI naprawia kolejnym commitem w PR, a obejście zostawia użytkownikowi.
 - Testy: `tools/rulesets/test_rulesets.py` sprawdza, że rulesety bez reguł merge'a mają `deletion` i `non_fast_forward`,
-  rulesety merge'a ich nie mają; `main`, `develop`, `epic` i `epic-merge` mają puste `bypass_actors`, a `main-merge`
+  rulesety merge'a ich nie mają; `main`, `develop` i `epic` mają puste `bypass_actors`, a `main-merge`
   i `develop-merge` dokładnie jednego aktora: `RepositoryRole` 5 (admin) w trybie `pull_request`. Test łapie próby
   osłabienia (inna rola, App, inny typ aktora, tryb `always` albo `exempt`, drugi aktor, brak aktora w `main-merge`
-  albo `develop-merge`, aktor w `epic-merge` albo w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`ExclusiveEnvironments`) pilnuje, że
+  albo `develop-merge`, aktor w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`ExclusiveEnvironments`) pilnuje, że
   środowisko `production` używa tylko job `deploy` w `deploy.yml`.
 - Zakładanie i aktualizacja (pozycja użytkownika, wymaga admina repozytorium; najpierw rulesety merge'a, potem pary):
   `gh api repos/piotrp321/shop/rulesets -X POST --input tools/rulesets/<plik>.json` albo `-X PUT
@@ -113,7 +112,7 @@ bypass mają tylko `main-merge` i `develop-merge`:
   środowiska `DEPLOY_KEY`. Źródło: użytkownik (Settings → Environments).
 - Środowisko GitHub `sentry` (R5): polityka gałęzi „tylko `main`”, bez wymaganego zatwierdzenia, sekret środowiska
   `SENTRY_AUTH_TOKEN` (job `images` ma `environment: sentry`). Źródło: użytkownik (runbook `infra/k8s/README.md`).
-- Rulesety z R8 w GitHubie zgodne z `tools/rulesets/`: `main`, `develop`, `epic` i `epic-merge` bez aktora bypass,
+- Rulesety z R8 w GitHubie zgodne z `tools/rulesets/`: `main`, `develop` i `epic` bez aktora bypass,
   `main-merge` i `develop-merge` z jednym aktorem: rola Repository admin. Źródło: użytkownik (wymaga uprawnień admina repozytorium).
 
 ## Scenariusze błędów
@@ -122,7 +121,7 @@ bypass mają tylko `main-merge` i `develop-merge`:
 |---|---|
 | `gh` w bramce zwraca błąd albo limit API | wywołanie kończy się błędem; wołający zgłasza błąd, bez treści |
 | Autor issue zmienił login albo usunął konto (`ghost`) | rekord niezaufany |
-| Ruleset `main-merge`, `develop-merge` albo `epic-merge` nie jest założony | merge nie jest wymuszony; użytkownik zakłada rulesety (R8) |
+| Ruleset `main-merge` albo `develop-merge` nie jest założony | merge nie jest wymuszony; użytkownik zakłada rulesety (R8) |
 | PR do `main` albo `develop` z czerwonym CI | zwykły merge jest zablokowany; agent naprawia kolejnym commitem w PR; użytkownik może zmergować z bypassem na stronie PR (R8) |
 
 ## Kryteria akceptacji
@@ -135,8 +134,8 @@ bypass mają tylko `main-merge` i `develop-merge`:
    w jobach bez środowiska ograniczonego do `main`; test nie przechodzi na kopii `deploy.yml` bez środowiska ani na atrapach
    z `env:` workflowu, `secrets['X']`, `toJSON(secrets)` i `secrets: inherit`.
 4. Rulesety (R8): test struktury `tools/rulesets/test_rulesets.py` przechodzi. Odbiór: `current_user_can_bypass` z tokenem
-   użytkownika to `never` w `epic-merge` i `pull_requests_only` w `main-merge` i `develop-merge`, a `bypass_actors`
-   w GitHubie jest puste w `epic-merge` i równe roli admin w `main-merge` i `develop-merge`; wynik w raporcie odbioru.
+   użytkownika to `pull_requests_only` w `main-merge` i `develop-merge`, a `bypass_actors`
+   w GitHubie jest puste w `epic` i równe roli admin w `main-merge` i `develop-merge`; wynik w raporcie odbioru.
 
 ## Ryzyka
 
