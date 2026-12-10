@@ -18,7 +18,7 @@ use Symfony\Component\DependencyInjection\Reference;
 
 /**
  * The limits and the pool as the `prod` and `dev` containers are built from config/ (spec:
- * docs/features/hardening/spec.md, D1, D5 and D7; docs/features/abuse-limits/spec.md, D1 and D3): sliding windows with
+ * docs/features/hardening/spec.md, D1, D5 and D7; docs/features/abuse-limits/spec.md, D1 and D3; docs/features/post-sale/spec.md, D4): sliding windows with
  * the values of the specifications, each locking its key in the Redis of the counters over the one connection of the
  * limiters (docs/features/api-runtime/spec.md, D6) with timeouts of 50 ms, high limits for the compose stack and the E2E tests (every request of the
  * store comes from one address there), and in `prod` the warnings of the `cache` channel (a failing pool) on stderr
@@ -51,10 +51,10 @@ final class RateLimitConfigurationTest extends TestCase
                 'guest_cart_write' => ['policy' => 'sliding_window', 'limit' => 300, 'interval' => '15 minutes'],
                 'invoice_download' => ['policy' => 'sliding_window', 'limit' => 60, 'interval' => '15 minutes'],
                 'invoice_resend' => ['policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 hour'],
-                'return_request' => ['policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
                 'order_placement' => ['policy' => 'sliding_window', 'limit' => 10, 'interval' => '15 minutes'],
                 'payment_start' => ['policy' => 'sliding_window', 'limit' => 20, 'interval' => '15 minutes'],
                 'payment_webhook' => ['policy' => 'sliding_window', 'limit' => 300, 'interval' => '1 minute'],
+                'return_request' => ['policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
             ],
             self::limits('prod'),
         );
