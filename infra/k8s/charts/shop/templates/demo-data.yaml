@@ -1,13 +1,14 @@
 {{- /*
 The demo data generator (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"; docs/features/demo-data/spec.md, "k3d"):
 a CronJob that never runs by itself (suspend: true) and exists where demoData.enabled is true (the profiles prod, ci and load). Its Jobs
-are created from it by make -C infra/k8s generate (the server), make -C infra/k8s load and the smoke test, with the variable
-DEMO_DATA_CONFIRM (scripts/kube-jobs.sh, cronjob_job), so a run uses the image, the script and the secrets of the deployed revision.
+are created from it by make -C infra/k8s generate (the server), make -C infra/k8s load and the smoke test, with the variables
+DEMO_DATA_CONFIRM, DEMO_DATA_PROFILE and DEMO_DATA_MIN_FREE_GB (scripts/kube-jobs.sh, cronjob_job), so a run uses the image, the script
+and the secrets of the deployed revision. The chart knows no profile: the one who creates the Job names it.
 The container runs the script of the chart files/scripts/demo-data.sh (ConfigMap shop-scripts): without DEMO_DATA_CONFIRM, which the
-template never sets, it refuses and deletes nothing; with the profile demoData.profile it runs bin/generate-demo, which DELETES the data
+template never sets, it refuses and deletes nothing; with `generate` it runs bin/generate-demo for DEMO_DATA_PROFILE, which DELETES the data
 of every module (bin/seed-demo) and generates the profile on top of the seed (the image is a production image, APP_ENV=prod, so with
---force-reset); with `seed` it runs bin/seed-demo. A guard stops the generator before the free space of the node falls below
-demoData.minFreeGb, and TERM (the time limit of the profile, demoData.activeDeadlineSeconds) stops it within
+--force-reset); with `seed` it runs bin/seed-demo. A guard stops the generator when the free space of the node falls below
+DEMO_DATA_MIN_FREE_GB, and TERM (the time limit demoData.activeDeadlineSeconds) stops it within
 demoData.terminationGracePeriodSeconds. A failed run is never repeated. PGOPTIONS makes Postgres end a session of the generator a few
 seconds after its client is gone (a container killed without a signal).
 The container reads the keys of the api from the secret of the stack and KC_BOOTSTRAP_ADMIN_PASSWORD, the password of the administrator
@@ -18,7 +19,6 @@ names a Secret, only this container reads from it the four variables of the read
 No container has a token of the Kubernetes API.
 */ -}}
 {{- if .Values.demoData.enabled }}
-{{- $profile := .Values.demoData.profile }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -45,7 +45,7 @@ spec:
       # Finished runs are removed after 24 h like the other operator Jobs; make generate deletes the finished one before a new run,
       # and make open does not look at it (it needs no completed Job).
       ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
-      activeDeadlineSeconds: {{ required (printf "demoData.activeDeadlineSeconds.%s is required" $profile) (index .Values.demoData.activeDeadlineSeconds $profile) }}
+      activeDeadlineSeconds: {{ .Values.demoData.activeDeadlineSeconds }}
       template:
         metadata:
           labels:
@@ -65,11 +65,9 @@ spec:
               command:
                 - sh
                 - /scripts/demo-data.sh
-                - --profile={{ $profile }}
                 {{- if .Values.demoData.anchor }}
                 - --anchor={{ .Values.demoData.anchor }}
                 {{- end }}
-                - --min-free-gb={{ .Values.demoData.minFreeGb }}
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
                 # The administrator of Keycloak for the accounts: the login of the Job keycloak-config (the generator's default is the same)

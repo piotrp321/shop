@@ -54,7 +54,7 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
   i mechanizmów.
 - **D3.** Zamówienia biegną równolegle z produktami i cenami tylko wtedy, gdy pomiar lokalny potwierdza korzyść.
 - **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 171 GB (z dokumentami zamówień i magazynami),
-  próg miejsca 1,25 × `diskPeakGb` to 213,75 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
+  próg miejsca 1,25 × `diskPeakGb` to 213,75 GB.
 
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
@@ -480,8 +480,8 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
 ### Konta w Keycloak
 
 - Konta uzgadnia osobne polecenie `demo-data:accounts` (lokalnie `make seed-accounts [PROFILE=…]`, na klastrze `make -C
-  infra/k8s accounts PROFILE=<profil CronJoba>` po zgodzie użytkownika: Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`,
-  ten sam próg wolnego miejsca co generator, bez zmian w danych sklepu). Skrypt `bin/generate-demo` ani `make seed-scale`
+  infra/k8s accounts PROFILE=<profil z profiles.yaml>` po zgodzie użytkownika: Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`
+  i `DEMO_DATA_PROFILE`, bez zmian w danych sklepu). Skrypt `bin/generate-demo` ani `make seed-scale`
   go nie uruchamiają. Uruchamia się je, gdy zmienia się zbiór kont: inna liczba kont profilu, inne ziarno, wersja
   generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
   nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
@@ -609,16 +609,16 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 - Zawieszony CronJob `demo-data` tylko gdy `demoData.enabled` (profile `ci`, `load` i
   `prod`; na serwerze Job powstaje wyłącznie z celów `make -C infra/k8s generate` i `accounts`, które nie zmieniają stanu sklepu (zamyka go
   `close`, otwiera `open`): `docs/features/demo-scale/spec.md`): obraz api, skrypt chartu `files/scripts/demo-data.sh`, który
-  uruchamia `bin/generate-demo` z profilem i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) (dla `DEMO_DATA_CONFIRM=accounts` samo `demo-data:accounts`) i odmawia
-  (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej profilowi, `seed` albo `accounts` (ustawiają ją tylko `generate`,
-  `accounts`, `load` i test dymny, więc Job utworzony ręcznie niczego nie kasuje), z strażnikiem wolnego miejsca (`demoData.minFreeGb`:
-  kod 74 przed startem, 75 po zatrzymaniu generatora; `seed` bez progu), sekret stosu,
-  login administratora Keycloaka jak w Jobie `keycloak-config`, zasoby `resources.demoData`, limit czasu z wartości
-  per profil (`small` 30 min, `medium` 1 h, `server` 9 h, `full` 20 h: około dwukrotność czasu generatora, w górę do
-  pełnej godziny; `medium` z pomiaru, `server` i `full` z ekstrapolacji, niezweryfikowanej; w `prod` `medium` 6 h
-  i `server` 24 h, bez pomiaru na tym serwerze), bez ponowień.
-- `make -C infra/k8s load`: opcja `LOAD_DATA=seed|medium|server|full` (domyślnie `seed`, jak dziś). Dla pozostałych
-  po `initialize` uruchamia Job generatora i czeka na niego (osobny limit czasu), potem pomiar jak dziś. Zamiast
+  uruchamia `bin/generate-demo` z profilem z `DEMO_DATA_PROFILE` (nazwa z `profiles.yaml`, podana przez tworzącego Job: chart nie ma
+  wartości profilu) i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) (dla `DEMO_DATA_CONFIRM=accounts` samo
+  `demo-data:accounts`) i odmawia (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej `generate`, `seed` albo `accounts`
+  (ustawiają ją tylko `generate`, `accounts`, `load` i test dymny, więc Job utworzony ręcznie niczego nie kasuje),
+  ze strażnikiem wolnego miejsca (`DEMO_DATA_MIN_FREE_GB`, opcjonalna: kod 75 po zatrzymaniu generatora; `seed` bez progu),
+  sekret stosu, login administratora Keycloaka jak w Jobie `keycloak-config`, zasoby `resources.demoData`, jeden limit czasu
+  `demoData.activeDeadlineSeconds` (24 h) dla każdego profilu, bez ponowień.
+- `make -C infra/k8s load`: opcja `LOAD_DATA=seed|<profil z profiles.yaml>` (domyślnie `seed`, jak dziś). Dla pozostałych
+  po `initialize` uruchamia Job generatora (profil przekazany w `DEMO_DATA_PROFILE`, bez progu miejsca: strażnik
+  `load` ma własny) i czeka na niego (osobny limit czasu), potem pomiar jak dziś. Zamiast
   podnoszenia stanu wszystkich wariantów (dziś jedno `UPDATE` na każdym wariancie ze stanem, około 30 mln wierszy
   po generatorze) cel losuje porcje mapy strony, podnosi stan tylko wariantów produktów z tych porcji i przekazuje
   ich klucze k6. Dla profili innych niż `small` cel tworzy w klastrze sekret odczytu puli zdjęć z pliku
@@ -897,7 +897,7 @@ powtórzy DEMO-SCALE).
    e-mail zajęte przez konto spoza grupy kończą polecenie błędem z listą.
 8. Przebudowa indeksu ponawia przejściowe błędy (pozycje partii i całe żądanie) i kończy się sukcesem po kilku
    nieudanych próbach; trwały błąd i wyczerpane próby kończą przebudowę błędem (nowy indeks usunięty, alias bez zmian).
-9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości; profil
+9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości (bez profilu); profil
    `load` bez kopii; `make -C infra/k8s check` przechodzi, a test renderu łapie brak `suspend` (CronJob w `prod`:
    DEMO-SCALE, kryterium 1).
 10. (część 2) `make -C infra/k8s load` z `LOAD_DATA`: ścieżki błędu (nieznany profil, Job generatora zakończony błędem albo

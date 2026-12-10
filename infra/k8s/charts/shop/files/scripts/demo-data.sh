@@ -4,21 +4,23 @@
 # node fills up. It runs in the image of the api (working directory /app; Debian: dash, util-linux setsid, coreutils df) as PID 1 of
 # its container, so the processes it leaves end with it.
 #
-# Usage: demo-data.sh --profile=<profile> [--anchor=<date or UTC moment>] --min-free-gb=<GB>
-#   (the CronJob passes demoData.profile, demoData.anchor when it is set, and demoData.minFreeGb; GB is 10^9 bytes)
+# Usage: demo-data.sh [--anchor=<date or UTC moment>]   (the CronJob passes demoData.anchor when it is set)
 #
-# Environment:
-#   DEMO_DATA_CONFIRM          the profile of --profile (bin/generate-demo --profile=<profile> [--anchor=<anchor>] --force-reset) or
-#                              `seed` (bin/seed-demo) or `accounts` (bin/console demo-data:accounts --demo-profile=<profile>, the accounts
-#                              in Keycloak only, no data of the shop). Only make -C infra/k8s generate, accounts and load and the
+# Environment (the profile and the floor come from the one who creates the Job, never from the chart):
+#   DEMO_DATA_CONFIRM          the action: `generate` (bin/generate-demo --profile=$DEMO_DATA_PROFILE [--anchor=<anchor>] --force-reset),
+#                              `seed` (bin/seed-demo) or `accounts` (bin/console demo-data:accounts --demo-profile=$DEMO_DATA_PROFILE, the
+#                              accounts in Keycloak only, no data of the shop). Only make -C infra/k8s generate, accounts and load and the
 #                              smoke test set it when they create the Job (scripts/kube-jobs.sh, cronjob_job), so a Job created from the CronJob by
 #                              hand or by Argo CD refuses and deletes nothing.
+#   DEMO_DATA_PROFILE          the name of a profile of apps/api/fixtures/demo-data/profiles.yaml (generate and accounts)
+#   DEMO_DATA_MIN_FREE_GB      optional, a positive whole number of GB (10^9 bytes): the guard stops the generator when the free
+#                              space of / falls below it (see the guard); without it there is no guard
 #   DEMO_DATA_SPACE_POLL=30    seconds between two readings of the free space
 #   DEMO_DATA_STOP_GRACE=30    seconds between TERM and KILL to the process group of the generator
 #   DEMO_DATA_TERMINATION_LOG  the file of the line of the reason (/dev/termination-log; the tests point it elsewhere)
 #
-# Exit codes: 0 done; 64 refused before anything ran (DEMO_DATA_CONFIRM or the arguments); 74 too little room (below --min-free-gb;
-# the seed has no floor) or no reading of `df -Pk /` before the start, nothing ran; 75 stopped by the guard of the free space (below
+# Exit codes: 0 done; 64 refused before anything ran (DEMO_DATA_CONFIRM, DEMO_DATA_PROFILE or the arguments); 74 no reading of
+# `df -Pk /` before the start, nothing ran; 75 stopped by the guard of the free space (below
 # the floor, three failed readings in a row, a reading that is no number) or by TERM, the whole process group of the generator stopped
 # (the data is incomplete); any other: the exit code of the generator. Every path writes one line "exit <code>: <reason>" to the
 # termination log. The run: docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)".
@@ -131,11 +133,14 @@ stop_group() {
   say "processes of the group $gen_pid still run after KILL; they end with the container" >&2
 }
 
-# The guard: a reading every DEMO_DATA_SPACE_POLL seconds until the script stops it (TERM, and the file stop-guard: a TERM that comes
+# The guard (only with DEMO_DATA_MIN_FREE_GB): it is armed by the first reading at or above the floor, because the run starts with the
+# reset, which frees the tables of the data it replaces, and make generate has already checked that the space with what the reset frees
+# is enough for the profile; a reading below the floor before that is no fall. After that, a reading below the floor stops the generator.
+# A reading every DEMO_DATA_SPACE_POLL seconds until the script stops it (TERM, and the file stop-guard: a TERM that comes
 # before the guard set its trap is lost) or it stops the generator. A TERM that comes while it stops the group does not cut the stop
 # short.
 guard() {
-  guard_quit="" guard_failures=0 guard_n=1
+  guard_quit="" guard_failures=0 guard_n=1 guard_armed=""
   trap 'guard_quit=1' TERM
   trap '' INT
   while :; do
@@ -152,10 +157,14 @@ guard() {
       ok)
         guard_failures=0
         if below_floor "$space_kib"; then
-          print_reading "$space_kib" "$guard_n"
-          stop_reason "the free space of / fell to $(gb "$space_kib") GB ($space_kib KiB), below the floor of $min_free_gb GB (demoData.minFreeGb); the generator was stopped"
-          stop_group
-          exit 0
+          if [ -n "$guard_armed" ]; then
+            print_reading "$space_kib" "$guard_n"
+            stop_reason "the free space of / fell to $(gb "$space_kib") GB ($space_kib KiB), below the floor of $min_free_gb GB (DEMO_DATA_MIN_FREE_GB); the generator was stopped"
+            stop_group
+            exit 0
+          fi
+        else
+          guard_armed=1
         fi
         [ $((guard_n % 10)) -ne 0 ] || print_reading "$space_kib" "$guard_n" ;;
       failed)
@@ -190,21 +199,19 @@ on_term() {
 trap 'on_term' TERM INT
 
 # 1. The arguments and the confirmation.
-profile="" anchor="" min_free_gb="" bad_argument=""
+anchor="" bad_argument=""
 for argument in "$@"; do
   case "$argument" in
-    --profile=*) profile="${argument#--profile=}" ;;
     --anchor=*) anchor="${argument#--anchor=}" ;;
-    --min-free-gb=*) min_free_gb="${argument#--min-free-gb=}" ;;
     *) bad_argument="$argument" ;;
   esac
 done
 [ -z "$bad_argument" ] || finish 64 "unknown argument '$bad_argument'; nothing was started"
-case "$profile" in
-  "" | *[!a-z0-9_-]*) finish 64 "--profile must be the name of a profile, got '$profile'; nothing was started" ;;
-esac
+profile="${DEMO_DATA_PROFILE:-}"
+min_free_gb="${DEMO_DATA_MIN_FREE_GB:-}"
 case "$min_free_gb" in
-  "" | *[!0-9]* | 0 | 0*) finish 64 "--min-free-gb must be a positive whole number of GB, got '$min_free_gb'; nothing was started" ;;
+  "") ;;
+  *[!0-9]* | 0*) finish 64 "DEMO_DATA_MIN_FREE_GB must be a positive whole number of GB, got '$min_free_gb'; nothing was started" ;;
 esac
 case "$poll" in
   "" | *[!0-9]* | 0 | 0*) finish 64 "DEMO_DATA_SPACE_POLL must be a positive whole number of seconds, got '$poll'; nothing was started" ;;
@@ -216,24 +223,28 @@ confirm="${DEMO_DATA_CONFIRM:-}"
 if [ -z "$confirm" ]; then
   finish 64 "DEMO_DATA_CONFIRM is empty: a Job of the CronJob demo-data runs only when make -C infra/k8s generate creates it; nothing was started"
 fi
-if [ "$confirm" = seed ]; then
-  set -- bin/seed-demo --force-reset
-elif [ "$confirm" = accounts ]; then
-  set -- bin/console demo-data:accounts "--demo-profile=$profile"
-elif [ "$confirm" = "$profile" ]; then
-  set -- bin/generate-demo "--profile=$profile"
-  [ -z "$anchor" ] || set -- "$@" "--anchor=$anchor"
-  set -- "$@" --force-reset
-else
-  finish 64 "DEMO_DATA_CONFIRM '$confirm' is neither the profile '$profile' of the CronJob nor seed or accounts; nothing was started"
-fi
+case "$confirm" in
+  seed) set -- bin/seed-demo --force-reset ;;
+  accounts | generate)
+    case "$profile" in
+      "" | *[!a-z0-9_-]*) finish 64 "DEMO_DATA_PROFILE must be the name of a profile, got '$profile'; nothing was started" ;;
+    esac
+    if [ "$confirm" = accounts ]; then
+      set -- bin/console demo-data:accounts "--demo-profile=$profile"
+    else
+      set -- bin/generate-demo "--profile=$profile"
+      [ -z "$anchor" ] || set -- "$@" "--anchor=$anchor"
+      set -- "$@" --force-reset
+    fi ;;
+  *) finish 64 "DEMO_DATA_CONFIRM '$confirm' is not generate, seed or accounts; nothing was started" ;;
+esac
 command_line="$*"
 
-# 2. The room before the start: the floor of a profile (in KiB rounded up); the seed has none (it is the way back after a stop by
-# the guard, when the space is below the floor; it starts with TRUNCATE and needs less than 2 GiB).
-if [ "$confirm" = seed ]; then
-  floor_text="none (the seed)"
-else
+# 2. The floor of the guard (in KiB rounded up), when the creator of the Job set one. The seed has none (it is the way back after a
+# stop by the guard; it starts with TRUNCATE and needs less than 2 GiB). The room for the profile is checked by make generate before
+# anything is deleted; the Job only watches the space.
+floor_text="none"
+if [ -n "$min_free_gb" ] && [ "$confirm" != seed ]; then
   floor_kib=$(((min_free_gb * 1000000000 + 1023) / 1024))
   floor_text="$min_free_gb GB"
 fi
@@ -244,9 +255,6 @@ case "$space_state" in
   nan) finish 74 "the free space of / read as '$space_text', which is no number (df -Pk /); nothing was started" ;;
 esac
 print_reading "$space_kib" 1
-if below_floor "$space_kib"; then
-  finish 74 "the free space of / is $(gb "$space_kib") GB ($space_kib KiB), below the floor of $min_free_gb GB (demoData.minFreeGb); nothing was started"
-fi
 
 # 3. The run, in a process group of its own; its output goes to the log of the container.
 read_proc $$

@@ -514,11 +514,11 @@ osobne cele `generate`, `open` i `close` (niżej).
 
 Profile `prod`, `ci` i `load` chartu mają zawieszony CronJob `demo-data` (`suspend: true`), który sam nigdy się nie
 uruchamia, a każdy profil ma zawieszony CronJob `load` (k6, `load/smoke.js` na usługach klastra). Job z `demo-data` kasuje
-dane każdego modułu i generuje profil `demoData.profile` (`bin/generate-demo --force-reset`; dla `seed` `bin/seed-demo`)
-z limitem czasu `demoData.activeDeadlineSeconds` profilu, bez ponowień; jego skrypt (`files/scripts/demo-data.sh`) odmawia
-kodem 64, gdy `DEMO_DATA_CONFIRM` nie jest nazwą profilu ani słowem `seed`, więc Job utworzony ręcznie
-(`kubectl create job --from=cronjob/demo-data`) niczego nie kasuje. `DEMO_DATA_CONFIRM` ustawiają tylko `generate`, `load`
-i test dymny. Profile inne niż `small` czytają zdjęcia z prywatnego bucketu puli przez sekret wskazany w
+dane każdego modułu i generuje profil z `DEMO_DATA_PROFILE` (`bin/generate-demo --force-reset`; dla `seed` `bin/seed-demo`)
+z jednym limitem czasu `demoData.activeDeadlineSeconds`, bez ponowień; chart nie zna profilu, bo podaje go ten, kto tworzy Job.
+Skrypt Joba (`files/scripts/demo-data.sh`) odmawia kodem 64, gdy `DEMO_DATA_CONFIRM` nie jest słowem `generate`, `seed` ani
+`accounts`, więc Job utworzony ręcznie (`kubectl create job --from=cronjob/demo-data`) niczego nie kasuje.
+`DEMO_DATA_CONFIRM` ustawiają tylko `generate`, `accounts`, `load` i test dymny. Profile inne niż `small` czytają zdjęcia z prywatnego bucketu puli przez sekret wskazany w
 `demoData.photosSecretName` (klucze `DEMO_PHOTOS_ENDPOINT`, `DEMO_PHOTOS_BUCKET`, `DEMO_PHOTOS_ACCESS_KEY_ID`,
 `DEMO_PHOTOS_SECRET_ACCESS_KEY`); chart go nie tworzy, w klastrze pomiaru zakłada go `load`, a na serwerze `generate`
 na czas przebiegu.
@@ -564,17 +564,17 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
    pliku. Do klastra trafiają tylko cztery zmienne odczytu, nigdy token zapisu (`DEMO_PHOTOS_WRITE_*`), jako sekret
    `demo-photos` na czas przebiegu (usuwany przy każdym wyjściu `generate`; po jego zabiciu zastępuje go następny
    `generate`). Profil `seed` pliku nie potrzebuje.
-2. **agent** – wdrożona rewizja ma ten profil: `generate` przyjmuje `seed` albo `demoData.profile` CronJoba
-   (`environments/prod/values.yaml`: `server`; powrót do `medium` to zmiana wartości w PR i zwykłe wdrożenie). Nie wdrażaj
-   w trakcie generowania, bo wdrożenie restartuje pody, których generator potrzebuje.
+2. **agent** – `generate` przyjmuje `seed` albo dowolny profil z `apps/api/fixtures/demo-data/profiles.yaml`, niezależnie od
+   wdrożonej rewizji (bez PR-a i wdrożenia). Nie wdrażaj w trakcie generowania, bo wdrożenie restartuje pody, których
+   generator potrzebuje.
 3. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced` i `Healthy`, Job `demo-data-run`
    (poprzedniego przebiegu) nie jest aktywny, stan sklepu. Generator potrzebuje działającego stosu (Elasticsearch,
    Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie sprawdza.
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset, jest
    mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB, `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie
-   pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu. `generate` odmawia też, gdy samo wolne miejsce węzła
-   jest poniżej 32 GB (`demoData.minFreeGb`): Job nie wystartuje (kod 74), a strażnik w Jobie zatrzymuje generator, gdy
-   wolne miejsce spadnie poniżej tego progu w trakcie przebiegu.
+   pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu. Strażnik w Jobie (próg 10% `diskPeakGb`
+   profilu, przekazany przez `generate`) zatrzymuje generator, gdy wolne miejsce spadnie poniżej tego progu w trakcie
+   przebiegu.
 5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://worf.pl/` przez Cloudflare (502,
    503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”). **Uwaga:** odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode,
    reguła WAF) dla curla operatora wygląda jak otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się
@@ -591,15 +591,16 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
 make -C infra/k8s generate PROFILE=medium
 ```
 
-- `PROFILE` to `seed` albo profil CronJoba (`server` po `medium`: wdrożona rewizja musi mieć wtedy `demoData.profile: server`).
+- `PROFILE` to `seed` albo dowolny profil z `profiles.yaml` (`small`, `medium`, `server`, `full`); nieznany profil kończy się kodem 2
+  z listą profili z pliku. Sklep nie musi być zamknięty.
 - Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset, i wolne
-  miejsce węzłów (z progiem `minFreeGb` Joba). Zmienna dodatkowa: `GENERATE_POLL` 30 s.
+  miejsce węzłów (z progiem strażnika Joba). Zmienna dodatkowa: `GENERATE_POLL` 30 s.
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała
   nazwa Joba to jedyna ochrona przed dwoma generatorami naraz — plik puli zdjęć, miejsce), sekret puli zdjęć, usunięcie
   Joba `demo-data-run` poprzedniego przebiegu, nowy Job `demo-data-run`. Kolejność kroków generatora: nagłówek
   `apps/api/bin/generate-demo`.
 - Konta generatora w Keycloaku nie są częścią `generate`. Uzgadnia je osobno `make -C infra/k8s accounts PROFILE=<profil>`
-  (po zgodzie użytkownika, która nazywa operację, host i profil): ten sam Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`;
+  (po zgodzie użytkownika, która nazywa operację, host i profil): ten sam Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts` i `DEMO_DATA_PROFILE`;
   zmienia tylko konta grupy `demo-data-generated`. Odczyt kont to większość czasu przebiegu
   (`docs/features/demo-data/spec.md`, W1).
 - Weryfikacja danych jest osobnym krokiem: `make -C infra/k8s measure MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profil>
@@ -624,7 +625,7 @@ startem) albo `75` (strażnik albo TERM zatrzymał generator: dane niepełne); i
 
 **Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (strażnik i zbieranie
 logów działają w klastrze); do jego końca kolejny `generate` odmawia. Job `Failed` (także bez poda, po czasie
-`demoData.activeDeadlineSeconds`: `medium` 6 h, `server` 24 h, albo po kodzie 75): sklep jest taki, jaki był, a dane mogą
+`demoData.activeDeadlineSeconds` 24 h, albo po kodzie 75): sklep jest taki, jaki był, a dane mogą
 być niepełne; log Joba jest w Grafana Cloud (Explore, przestrzeń `shop`; to jedyna kopia po restarcie serwera albo
 usunięciu poda). Krok, który ma własny cel (np. `reindex`), uruchamia się osobno. `generate PROFILE=seed` używa tego samego
 Joba (`bin/seed-demo`), trwa minuty, nie potrzebuje pliku puli zdjęć ani wolnego miejsca; przy zapełnieniu dysku powyżej 90%
@@ -636,7 +637,7 @@ zamkniętym sklepie jest możliwe (reguła zostaje), ale Job `initialize` może 
 i zatrzymać synchronizację przed `purge-caches`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo
 ręczna synchronizacja aplikacji `shop` w Argo CD.
 
-**Powrót do `medium` z `server`.** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Potem
+**Powrót do `medium` z `server`.** `generate PROFILE=medium`. Potem
 `make -C infra/k8s accounts PROFILE=medium` (po zgodzie użytkownika) usuwa do 900 tys. kont pojedynczymi wywołaniami,
 a jego czas jest niezmierzony.
 

@@ -548,11 +548,11 @@ class LoadScript(unittest.TestCase):
         self.assertIn("ld-loadtest", self.cluster_calls("delete")[-1])
 
     def test_an_unknown_load_data_ends_with_2_before_any_docker_call(self):
-        for value in ("small", "bogus", "Medium", "medium full", "seed;x"):
+        for value in ("bogus", "Medium", "medium full", "seed;x", ".*"):
             with self.subTest(value=value):
                 self.log.write_text("")
                 result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", LOAD_BUILD="0", LOAD_DATA=value)
-                self.assert_no_docker_call(result, "LOAD_DATA", "seed, medium, server or full")
+                self.assert_no_docker_call(result, "LOAD_DATA", "is not in", "the profiles: small, medium, server, full")
 
     def test_without_the_photo_file_a_generated_profile_ends_with_2_before_any_docker_call(self):
         missing = str(pathlib.Path(self.tmp.name) / "missing.env")
@@ -613,15 +613,16 @@ class LoadScript(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         helm = [call for call in self.calls() if "alpine/helm" in call]
         self.assertEqual(1, len(helm))
-        self.assertIn("demoData.profile=server", helm[0])
+        self.assertNotIn("demoData.profile", helm[0])
         self.assertIn("demoData.photosSecretName=demo-photos", helm[0])
         jobs = [call for call in self.calls() if "create job" in call]
         self.assertEqual(1, len(jobs), jobs)
         self.assertIn("create job demo-data-load --from=cronjob/demo-data --dry-run=client -o json", jobs[0])
-        # The Job confirms the profile (the script of the Job refuses without DEMO_DATA_CONFIRM) and is created from that manifest.
+        # The Job confirms the run and names the profile (the script of the Job refuses without DEMO_DATA_CONFIRM) and is created from that manifest.
         confirmations = [call for call in self.calls() if "set env --local" in call]
         self.assertEqual(1, len(confirmations), self.calls())
-        self.assertIn("DEMO_DATA_CONFIRM=server", confirmations[0].split())
+        self.assertIn("DEMO_DATA_CONFIRM=generate", confirmations[0].split())
+        self.assertIn("DEMO_DATA_PROFILE=server", confirmations[0].split())
         manifests = [json.loads(path.read_text()) for path in sorted(self.stdin.iterdir())]
         self.assertEqual(["Secret", "Job"], [manifest["kind"] for manifest in manifests])
         self.assertLess(self.index_of("create job demo-data-load"), self.index_of("set env --local"))
@@ -926,7 +927,6 @@ class LoadScript(unittest.TestCase):
     def test_a_peak_that_cannot_be_read_from_the_profiles_ends_with_2_before_any_docker_call(self):
         cases = {
             "no file": None,
-            "no such profile": "profiles:\n  small:\n    diskPeakGb: 5\n",
             "no peak": "profiles:\n  medium:\n    staff: 50\n",
             "text": "profiles:\n  medium:\n    diskPeakGb: many\n",
             "with a unit": "profiles:\n  medium:\n    diskPeakGb: 25GB\n",

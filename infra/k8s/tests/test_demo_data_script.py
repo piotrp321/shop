@@ -1,8 +1,9 @@
 """The script of the Job of the CronJob demo-data (files/scripts/demo-data.sh; docs/features/demo-scale/spec.md, "Job generatora na
 serwerze (chart)") against stubs of df, bin/generate-demo, bin/seed-demo, bin/console and psql: it refuses without DEMO_DATA_CONFIRM
-(64) and with too little room before the start (74), runs the generator of the profile or the seed in a process group of its own,
-stops that whole group (with the command it runs in the foreground, which may ignore TERM) when the free space falls below the floor,
-cannot be read three times in a row or is no number, and on TERM (75), and touches nothing else. Every path writes one line of the
+or a profile (64) and without a reading of the free space before the start (74), runs the generator of the profile (DEMO_DATA_PROFILE) or
+the seed in a process group of its own, stops that whole group (with the command it runs in the foreground, which may ignore TERM) when
+the free space falls below the floor (DEMO_DATA_MIN_FREE_GB, once a reading was at or above it), cannot be read three times in a row or is
+no number, and on TERM (75), and touches nothing else. Every path writes one line of the
 reason to the termination log and to the end of the log.
 
 The stubs log one line per call ("<tool> <arguments>") in $STUB_DIR/calls. The generator stub behaves like bin/generate-demo: its
@@ -28,7 +29,7 @@ from support import REPO
 
 SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/demo-data.sh"
 ANCHOR = "2026-11-19T00:00:00Z"
-PROFILE_ARGS = ("--profile=medium", f"--anchor={ANCHOR}", "--min-free-gb=32")
+PROFILE_ARGS = (f"--anchor={ANCHOR}",)
 # KiB: 40.96 GB and 31.74 GB around the floor of 32 GB (31250000 KiB).
 PLENTY = "40000000"
 LOW = "31000000"
@@ -154,7 +155,9 @@ class Script(unittest.TestCase):
             "HOME": str(self.base),
             "TMPDIR": str(self.base),
             "STUB_DIR": str(self.base),
-            "DEMO_DATA_CONFIRM": "medium",
+            "DEMO_DATA_CONFIRM": "generate",
+            "DEMO_DATA_PROFILE": "medium",
+            "DEMO_DATA_MIN_FREE_GB": "32",
             "DEMO_DATA_SPACE_POLL": "1",
             "DEMO_DATA_STOP_GRACE": "1",
             "DEMO_DATA_TERMINATION_LOG": str(self.termination_log),
@@ -220,7 +223,7 @@ class Script(unittest.TestCase):
 
 class RefusalTest(Script):
     def test_without_the_confirmation_nothing_starts_and_the_code_is_64(self):
-        for confirm in (None, "", "server", "MEDIUM", " medium", "medium ", "small"):
+        for confirm in (None, "", "server", "medium", "GENERATE", " generate", "generate "):
             with self.subTest(confirm=confirm):
                 self.calls_file.write_text("")
                 code, out, _ = self.run_script(DEMO_DATA_CONFIRM=confirm)
@@ -229,18 +232,40 @@ class RefusalTest(Script):
                 self.assertEqual([], [call for call in self.calls() if call.startswith("df")], "nothing at all runs before the confirmation")
                 self.assertIn("DEMO_DATA_CONFIRM", self.reason(64, out))
 
-    def test_too_little_room_or_a_failed_reading_before_the_start_gives_74_and_nothing_starts(self):
-        for reading in (LOW, "31249999", "fail", "none", "n/a", "12G"):
+    def test_without_a_profile_or_with_a_bad_one_nothing_starts_and_the_code_is_64(self):
+        for confirm in ("generate", "accounts"):
+            for profile in (None, "", "Medium", "me dium", "medium;x", "../x"):
+                with self.subTest(confirm=confirm, profile=profile):
+                    self.calls_file.write_text("")
+                    code, out, _ = self.run_script(DEMO_DATA_CONFIRM=confirm, DEMO_DATA_PROFILE=profile)
+                    self.assertEqual(64, code, out)
+                    self.assertEqual([], self.started())
+                    self.assertIn("DEMO_DATA_PROFILE", self.reason(64, out))
+
+    def test_a_floor_that_is_no_positive_whole_number_gives_64(self):
+        for floor in ("0", "032", "-1", "3.5", "32G", " 32"):
+            with self.subTest(floor=floor):
+                code, out, _ = self.run_script(DEMO_DATA_MIN_FREE_GB=floor)
+                self.assertEqual(64, code, out)
+                self.assertEqual([], self.started())
+                self.assertIn("DEMO_DATA_MIN_FREE_GB", self.reason(64, out))
+
+    def test_arguments_of_the_old_command_are_refused(self):
+        for argument in ("--profile=medium", "--min-free-gb=32"):
+            with self.subTest(argument=argument):
+                code, out, _ = self.run_script((argument,))
+                self.assertEqual(64, code, out)
+                self.assertEqual([], self.started())
+
+    def test_a_failed_reading_before_the_start_gives_74_and_nothing_starts(self):
+        for reading in ("fail", "none", "n/a", "12G"):
             with self.subTest(reading=reading):
                 (self.base / "df.log").write_text("")
                 code, out, _ = self.run_script(STUB_DF=reading)
                 self.assertEqual(74, code, out)
                 self.assertEqual([], self.started())
                 self.assertIn("df -Pk /", self.calls())
-                line = self.reason(74, out)
-                if reading in (LOW, "31249999"):
-                    self.assertIn("32 GB", line)
-                    self.assertIn(reading, line)
+                self.reason(74, out)
 
 
 class RunTest(Script):
@@ -259,16 +284,25 @@ class RunTest(Script):
         self.assertEqual(["seed-demo --force-reset"], self.started())
         self.assertIn("bin/seed-demo --force-reset ended with 0", self.reason(0, out))
 
-    def test_accounts_runs_the_command_of_the_accounts_only_and_keeps_the_floor_of_the_profile(self):
+    def test_any_profile_runs_whatever_the_chart_says(self):
+        for profile in ("small", "server", "full"):
+            with self.subTest(profile=profile):
+                self.calls_file.write_text("")
+                code, out, _ = self.run_script(DEMO_DATA_PROFILE=profile, STUB_STEPS="Seeded:0")
+                self.assertEqual(0, code, out)
+                self.assertEqual([f"generate-demo --profile={profile} --anchor={ANCHOR} --force-reset"], self.started())
+
+    def test_without_an_anchor_the_generator_gets_none(self):
+        code, out, _ = self.run_script(())
+        self.assertEqual(0, code, out)
+        self.assertEqual(["generate-demo --profile=medium --force-reset"], self.started())
+
+    def test_accounts_runs_the_command_of_the_accounts_only(self):
         code, out, _ = self.run_script(DEMO_DATA_CONFIRM="accounts")
         self.assertEqual(0, code, out)
         self.assertEqual([], self.started())
         self.assertEqual(["console demo-data:accounts --demo-profile=medium"], [call for call in self.calls() if call.startswith("console")])
         self.assertIn("bin/console demo-data:accounts --demo-profile=medium ended with 0", self.reason(0, out))
-        (self.base / "df.log").write_text("")
-        code, out, _ = self.run_script(DEMO_DATA_CONFIRM="accounts", STUB_DF=LOW)
-        self.assertEqual(74, code, out)
-        self.assertIn("32 GB", self.reason(74, out))
 
     def test_the_code_of_the_generator_is_the_code_of_the_script(self):
         for exit_code in ("1", "2", "3"):
@@ -327,7 +361,7 @@ class GuardTest(Script):
         line = self.reason(75, out)
         self.assertIn(LOW, line)
         self.assertIn("32 GB", line)
-        self.assertIn("demoData.minFreeGb", line)
+        self.assertIn("DEMO_DATA_MIN_FREE_GB", line)
 
     def test_three_failed_readings_in_a_row_stop_the_group(self):
         code, out, _ = self.run_script(STUB_DF=f"{PLENTY} fail fail fail", STUB_CONSOLE_SECONDS="60", STUB_CONSOLE_IGNORES_TERM="1")
@@ -366,7 +400,8 @@ class SeedFloorTest(Script):
     """The seed (DEMO_DATA_CONFIRM=seed) has no floor of the free space: it is the one way back that make offers, it starts with
     TRUNCATE (it frees room at once) and needs less than 2 GiB, so a refusal would leave the operator with nothing to do. It needs a
     reading that is a number before the start, and the guard stops it only after three failed readings in a row or a reading that is
-    no number. A profile keeps the whole floor (demoData.minFreeGb)."""
+    no number. A profile has the guard of DEMO_DATA_MIN_FREE_GB, armed by the first reading at or above the floor (the reset frees room
+    at the start); without the variable there is no floor."""
 
     # KiB: 20.48 GB (below the floor of 32 GB of a profile).
     BELOW_FLOOR = "20000000"
@@ -379,7 +414,7 @@ class SeedFloorTest(Script):
                 code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF=reading)
                 self.assertEqual(0, code, out)
                 self.assertEqual(["seed-demo --force-reset"], self.started())
-                self.assertIn("the floor is none (the seed)", out)
+                self.assertIn("the floor is none", out)
                 self.reason(0, out)
 
     def test_the_seed_without_a_reading_that_is_a_number_refuses_with_74(self):
@@ -399,11 +434,25 @@ class SeedFloorTest(Script):
         self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 3, out)
         self.reason(0, out)
 
-    def test_a_profile_keeps_the_whole_floor(self):
-        code, out, _ = self.run_script(STUB_DF=self.BELOW_FLOOR)
-        self.assertEqual(74, code, out)
-        self.assertEqual([], self.started())
-        self.assertIn("32 GB (demoData.minFreeGb)", self.reason(74, out))
+    def test_a_profile_below_the_floor_at_the_start_is_not_stopped_before_a_reading_at_or_above_it(self):
+        code, out, _ = self.run_script(STUB_DF=self.BELOW_FLOOR, STUB_CONSOLE_READINGS="3", STUB_CONSOLE_SECONDS="30")
+        self.assertEqual(0, code, out)
+        self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 3, out)
+        self.assertEqual(1, len(self.started()))
+        self.reason(0, out)
+
+    def test_a_profile_that_was_below_the_floor_and_rose_above_it_is_stopped_when_it_falls_again(self):
+        code, out, _ = self.run_script(STUB_DF=f"{self.BELOW_FLOOR} {PLENTY} {LOW}", STUB_CONSOLE_SECONDS="60",
+                                       STUB_CONSOLE_IGNORES_TERM="1")
+        self.assertEqual(75, code, out)
+        self.assert_the_group_is_gone()
+        self.assertIn("DEMO_DATA_MIN_FREE_GB", self.reason(75, out))
+
+    def test_without_a_floor_the_guard_only_watches_the_readings(self):
+        code, out, _ = self.run_script(DEMO_DATA_MIN_FREE_GB=None, STUB_DF="1000 500 0", STUB_CONSOLE_READINGS="3",
+                                       STUB_CONSOLE_SECONDS="30")
+        self.assertEqual(0, code, out)
+        self.assertIn("the floor is none", out)
 
 
 if __name__ == "__main__":

@@ -44,11 +44,9 @@ render() {
   render prod-noaccounts prod --set image.tag=$rev1 $digests --set customerAccounts=false
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
-  # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.
   # worker-indexing at maxReplicas of prod (12, the replicas a Job of make reindex sets): the node fits them in every scenario but a
   # deployment (tests/test_workloads.py, tests/test_indexing.py).
   render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=12
-  render prod-demo-data-medium prod --set image.tag=$rev1 $digests --set demoData.profile=medium
 }
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,
 # which scripts/images-values.sh writes (no --set). The file is in the output directory, which the helm container
@@ -73,10 +71,8 @@ render ci-client-ip ci --set image.tag=$rev1 --set clientIpHeader=CF-Connecting-
 # The CronJob demo-data (tests/test_demo_data.py): ci with the switch off, the profile medium with an anchor, the secret of the photo
 # pool and other resources, and the profiles with the longer time limits.
 render ci-no-demo-data ci --set image.tag=$rev1 --set demoData.enabled=false
-render ci-demo-data-medium ci --set image.tag=$rev1 --set demoData.profile=medium --set demoData.anchor=2026-11-01 \
+render ci-demo-data ci --set image.tag=$rev1 --set demoData.anchor=2026-11-01 \
   --set demoData.photosSecretName=demo-photos --set resources.demoData.requests.memory=777Mi
-render ci-demo-data-server ci --set image.tag=$rev1 --set demoData.profile=server
-render ci-demo-data-full ci --set image.tag=$rev1 --set demoData.profile=full
 # Sentry (tests/test_sentry.py): one application with a DSN at a time, all three, prod with all three, a rate and an environment
 # without a DSN, and the default rate. The DSNs differ in the key and the project, so the test sees which one went where.
 sentry_api=https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@o1.ingest.de.sentry.io/1

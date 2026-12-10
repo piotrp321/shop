@@ -353,7 +353,6 @@ class DemoDataLib(unittest.TestCase):
 
     def test_a_peak_that_is_not_there_or_not_a_positive_number_is_a_failure_with_the_profile_and_the_file_in_the_error(self):
         cases = {
-            "no such profile": "profiles:\n  small:\n    diskPeakGb: 5\n",
             "no peak": "profiles:\n  medium:\n    staff: 50\n",
             "text": "profiles:\n  medium:\n    diskPeakGb: many\n",
             "with a unit": "profiles:\n  medium:\n    diskPeakGb: 25GB\n",
@@ -370,6 +369,14 @@ class DemoDataLib(unittest.TestCase):
                 self.assertIn("status 1", result.stdout)
                 self.assertIn("diskPeakGb of the profile medium in", result.stdout)
                 self.assertIn(path, result.stdout)
+
+    def test_a_profile_that_is_not_in_the_file_is_a_failure_that_lists_the_profiles(self):
+        path = self.profiles("profiles:\n  small:\n    diskPeakGb: 5\n  server:\n    diskPeakGb: 100\n")
+        for name in ("medium", "smal", "small-x"):
+            with self.subTest(profile=name):
+                result = self.run_lib(f'read_disk_peak {name} "{path}" || echo "status $?: $demo_data_error"')
+                self.assertIn("status 1", result.stdout)
+                self.assertIn(f"the profile {name} is not in {path} (the profiles: small, server)", result.stdout)
 
     def test_a_file_that_is_not_there_is_a_failure_that_names_it(self):
         missing = str(self.dir / "missing.yaml")

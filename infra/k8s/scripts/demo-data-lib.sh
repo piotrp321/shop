@@ -237,6 +237,14 @@ read_disk_peak() {
     demo_data_error="diskPeakGb of the profile $peak_profile cannot be read: $peak_file is not a readable file"
     return 1
   fi
+  if ! awk -v profile="$peak_profile" '
+    /^profiles:[ \t]*$/ { inside = 1; next }
+    inside && /^[^ \t#]/ { inside = 0 }
+    inside && /^  [A-Za-z0-9_-]+:[ \t]*(#.*)?$/ { name = $0; sub(/^  /, "", name); sub(/:.*/, "", name); if (name == profile) found = 1 }
+    END { exit !found }' "$peak_file"; then
+    demo_data_error="the profile $peak_profile is not in $peak_file (the profiles: $(awk '/^profiles:/ { inside = 1; next } inside && /^[^ \t#]/ { inside = 0 } inside && /^  [A-Za-z0-9_-]+:/ { n = $1; sub(/:.*/, "", n); printf "%s%s", sep, n; sep = ", " }' "$peak_file"))"
+    return 1
+  fi
   disk_peak="$(awk -v profile="$peak_profile" '
     /^profiles:[ \t]*$/ { inside = 1; next }
     inside && /^[^ \t#]/ { inside = 0 }

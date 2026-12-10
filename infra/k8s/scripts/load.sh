@@ -10,9 +10,9 @@
 #                                  Sharing); a short container tries the mount before any image is built
 #
 # The data (LOAD_DATA, docs/features/demo-data/spec.md, "k3d"): seed (the default) measures on the demo data that the Job
-# initialize loads and raises the stock of every variant. medium, server and full run, once the cluster is ready, one Job of
-# the suspended CronJob demo-data (files/scripts/demo-data.sh, confirmed with DEMO_DATA_CONFIRM=<LOAD_DATA>, runs bin/generate-demo
-# --profile=<LOAD_DATA>: it deletes the seed and generates the profile; hours for server and full) and wait for it; then the stock is raised only for the variants of the products of a few chunks of the
+# initialize loads and raises the stock of every variant. Any other profile of the profiles file runs, once the cluster is ready, one Job of
+# the suspended CronJob demo-data (files/scripts/demo-data.sh, confirmed with DEMO_DATA_CONFIRM=generate and DEMO_DATA_PROFILE=<LOAD_DATA>,
+# runs bin/generate-demo --profile=<LOAD_DATA>: it deletes the seed and generates the profile; hours for server and full) and wait for it; then the stock is raised only for the variants of the products of a few chunks of the
 # sitemap (DISCOVER_CHUNKS, or DISCOVER_CHUNK_COUNT of them chosen at random from the index GET /sitemap.xml of the store), and k6
 # reads its products from those chunks (DISCOVER_CHUNKS is passed to it). Those profiles take their photos from the private
 # bucket of the photo pool: the four read variables (DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID,
@@ -22,7 +22,7 @@
 # the generator is masked in case it held one). The lines of the token that writes (DEMO_PHOTOS_WRITE_*) are skipped: it
 # never reaches the cluster.
 #
-# The room on the disks (docs/features/demo-data/spec.md, W2; medium, server and full only, seed checks nothing): diskPeakGb of the
+# The room on the disks (docs/features/demo-data/spec.md, W2; every profile but seed, which checks nothing): diskPeakGb of the
 # profile (apps/api/fixtures/demo-data/profiles.yaml, the estimate of the peak disk use of the whole stack) is read before anything
 # is made. The free space is read in two places: in the Docker VM (`df -Pk /` in a container, whose root is on the disk where Docker
 # keeps its data) and on the disk of the host that holds the disk image of the VM (`df -Pk` of LOAD_DISK_PATH; the image of Docker
@@ -65,10 +65,10 @@
 # failed with 2 keeps 2 and only names the pause), 130 after INT (Ctrl-C) and 143 after TERM (the cluster is deleted on both).
 # Exit 125 of `docker run` of k6 is Docker failing to start it (named so in the message), not a shop that does not answer.
 #
-#   LOAD_DATA=seed        seed, medium, server or full (above)
+#   LOAD_DATA=seed        seed or any profile of the profiles file (above)
 #   DEMO_PHOTOS_ENV_FILE  the file of the user with the access of the photo pool (~/.config/shop/demo-photos.env)
 #   LOAD_DATA_TIMEOUT     seconds to wait for the Job of the generator; by default its activeDeadlineSeconds (the time
-#                         limit of the profile in the chart, demoData.activeDeadlineSeconds) and 600 more
+#                         limit of the Job in the chart, demoData.activeDeadlineSeconds) and 600 more
 #   LOAD_DATA_POLL=30     seconds between two readings of the Job of the generator
 #   LOAD_DISK_PATH        a directory on the disk of the host that holds the disk image of the Docker VM (default: the home
 #                         directory); its free space is the one that is checked on the host
@@ -334,12 +334,12 @@ fi
 # The data: a generated profile needs the read access of the photo pool, checked before anything is made.
 case "$LOAD_DATA" in
   seed) ;;
-  medium | server | full)
+  *)
+    read_disk_peak "$LOAD_DATA" "$LOAD_PROFILES_FILE" || fail "LOAD_DATA: $demo_data_error (or seed)"
     read_photo_access "$DEMO_PHOTOS_ENV_FILE" \
       || fail "LOAD_DATA=$LOAD_DATA takes the photos from the private bucket of the photo pool, and $demo_data_error"
     [ -d "$LOAD_DISK_PATH" ] || fail "LOAD_DISK_PATH '$LOAD_DISK_PATH' is not an existing directory (a directory on the disk of the host that holds the image of the Docker VM)"
-    read_disk_peak "$LOAD_DATA" "$LOAD_PROFILES_FILE" || fail "$demo_data_error" ;;
-  *) fail "LOAD_DATA must be seed, medium, server or full, got '$LOAD_DATA'" ;;
+    ;;
 esac
 
 docker_info="$(docker info --format '{{.NCPU}} {{.MemTotal}}' 2>/dev/null)" || fail "Docker is not available (docker info failed)"
@@ -655,11 +655,11 @@ sampler_loop() {
 # ---------------------------------------------------------------------------------------------------------------
 # The data (LOAD_DATA)
 # ---------------------------------------------------------------------------------------------------------------
-# One Job of the CronJob demo-data (its profile and anchor are values of the chart), waited for: Complete goes on, Failed or
+# One Job of the CronJob demo-data (its profile is passed to it here, its anchor is a value of the chart), waited for: Complete goes on, Failed or
 # no end in LOAD_DATA_TIMEOUT ends with 2, with the end of its log. Its whole log is in LOAD_OUT either way.
 run_generator() {
   create_photo_secret "$photos_secret" || fail "$demo_data_error"
-  cronjob_job demo-data "$data_job" "DEMO_DATA_CONFIRM=$LOAD_DATA" \
+  cronjob_job demo-data "$data_job" "DEMO_DATA_CONFIRM=generate" "DEMO_DATA_PROFILE=$LOAD_DATA" \
     || fail "the Job $data_job of the generator could not be created from the CronJob demo-data"
   data_job_created=1
   data_started="$(date +%s)"
@@ -792,10 +792,10 @@ sh "$here/import-images.sh" "$cluster" "$node" $(for app in $apps; do echo "$reg
   || fail "the images could not be imported into the node $node"
 
 log "install (profile load, LOAD_DATA=$LOAD_DATA)"
-# A generated profile: the profile and the anchor of the CronJob demo-data and the Secret it reads the photo pool from.
+# A generated profile: the anchor of the CronJob demo-data and the Secret it reads the photo pool from.
 data_values=""
 if [ "$LOAD_DATA" != seed ]; then
-  data_values="--set demoData.profile=$LOAD_DATA --set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
+  data_values="--set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
 fi
 wait_for_traefik
 # shellcheck disable=SC2086 # data_values is a list of options without spaces in them
