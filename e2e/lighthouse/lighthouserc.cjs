@@ -1,6 +1,8 @@
 // Configuration of the Lighthouse measurement (`make lighthouse`, see run.sh and docs/features/lighthouse/spec.md).
 // Mobile profile (the Lighthouse default: formFactor mobile, simulated throttling), 3 runs per address, reports only
 // on the filesystem (never in a public LHCI storage). Only the SEO score blocks; the other thresholds warn.
+// For the measurement the forwarder of this port leads to the HTML cache of the store (Varnish, e2e/entrypoint.sh), as
+// visitors in the cluster get the pages; the address stays the one of STORE_URL, so the canonical links match.
 const store = `http://localhost:${process.env.STORE_PORT ?? '3000'}`;
 
 // Home page, a category listing and a product page of the demo data (apps/api/fixtures/catalog.yaml).

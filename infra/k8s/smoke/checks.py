@@ -81,13 +81,22 @@ def check_api_and_store():
     status, _, text = through_ingress("/health", "api")
     expect(status == 200 and '"status":"ok"' in text.replace(" ", ""), "the /health of the API answers ok")
 
-    # The page is rendered on the first request (ISR) from the catalog the job `initialize` loaded.
+    # The page is rendered on the first request (then kept by Varnish) from the catalog the job `initialize` loaded.
     def home():
         status, headers, text = through_ingress("/")
         return (status, headers, text) if status == 200 and 'href="/p/' in text else None
 
     status, headers, text = retry("the home page of the store lists products", home)
     expect(True, "the home page of the store lists products")
+    # Varnish keeps the HTML (after an upgrade too: the Job purge-caches dropped the pages of the old revision), and every
+    # script and stylesheet the page names answers (the files of the revision that rendered it).
+    _, cached, page = through_ingress("/")
+    expect(cached.get("X-Cache") in ("HIT", "STALE"), f"Varnish answers the home page from its cache (X-Cache {cached.get('X-Cache')})")
+    assets = [path for path in SCRIPT_SRC.findall(page) + STYLESHEET_HREF.findall(page) if path.startswith("/_next/static/")]
+    expect(len(assets) > 0, f"the home page names its files under /_next/static/ ({len(assets)})")
+    for path in assets:
+        status, _, _ = through_ingress(path)
+        expect(status == 200, f"the store serves {path} (status {status})")
     expect("noindex" in headers.get("X-Robots-Tag", ""), "the store sends X-Robots-Tag with noindex")
     status, headers, _ = through_ingress("/", "admin")
     expect(status == 200 and "noindex" in headers.get("X-Robots-Tag", ""), "the panel answers with X-Robots-Tag noindex")
@@ -132,6 +141,7 @@ def check_admin_security_headers():
 
 
 SCRIPT_SRC = re.compile(r'<script[^>]*\ssrc="([^"]+)"')
+STYLESHEET_HREF = re.compile(r'<link[^>]*\srel="stylesheet"[^>]*\shref="([^"]+)"')
 # The comment that points a script or a stylesheet at its map, at the end of the file (where bundlers write it), possibly
 # followed by the debug ID comment of Sentry.
 SOURCE_MAPPING_COMMENT = re.compile(

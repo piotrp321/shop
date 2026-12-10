@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Shared;
 
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Tests\Integration\Shared\Cache\HttpDouble;
+use App\Tests\Support\InMemory\RecordingMessageBus;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -13,12 +14,11 @@ use Symfony\Component\HttpClient\HttpClient;
 
 /**
  * storefront:cache:purge-all from the kernel's console, with the storefront cache pointed at an HTTP double for
- * Varnish and the store. The test kernel waits no time between the attempts (app.storefront_cache.retry_delay).
+ * Varnish. The test kernel waits no time between the attempts (app.storefront_cache.retry_delay).
  */
 final class PurgeAllStorefrontCacheCommandTest extends KernelTestCase
 {
     private const string PURGE_SECRET = 'purge-secret-in-test';
-    private const string REVALIDATE_SECRET = 'revalidate-secret-in-test';
 
     private ?HttpDouble $double = null;
 
@@ -28,61 +28,56 @@ final class PurgeAllStorefrontCacheCommandTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testPurgesTheCatalogInVarnishThenRevalidatesItInTheStore(): void
+    public function testPurgesTheCatalogInVarnish(): void
     {
         $double = $this->double = HttpDouble::start();
 
-        $tester = $this->command($double->url, $double->url);
+        $tester = $this->command($double->url);
 
         self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        $requests = $double->requests();
-        self::assertSame(['varnish', 'store'], array_column($requests, 'side'));
-        self::assertSame('catalog', $requests[0]['headers']['xkey-purge']);
-        self::assertSame(['tags' => ['catalog']], json_decode($requests[1]['body'], true));
-        self::assertStringContainsString('Varnish and the store pages were invalidated.', $this->display($tester));
+        self::assertSame(['catalog'], array_column(array_column($double->requests(), 'headers'), 'xkey-purge'));
+        self::assertStringContainsString('The catalog was purged in Varnish.', $this->display($tester));
     }
 
-    public function testEachLayerIsRetriedUntilItSucceeds(): void
+    public function testWithPagesPurgesOnlyTheStorePages(): void
     {
-        $double = $this->double = HttpDouble::start(['varnish' => ['statuses' => [503, 503, 200]], 'store' => ['statuses' => [503, 200]]]);
+        $double = $this->double = HttpDouble::start();
 
-        $tester = $this->command($double->url, $double->url);
+        $tester = $this->command($double->url);
+
+        self::assertSame(0, $tester->execute(['--pages' => true]), $tester->getDisplay());
+        self::assertSame(['pages'], array_column(array_column($double->requests(), 'headers'), 'xkey-purge'));
+        self::assertStringContainsString('The store pages were purged in Varnish.', $this->display($tester));
+    }
+
+    public function testThePurgeIsRetriedUntilItSucceeds(): void
+    {
+        $double = $this->double = HttpDouble::start(['statuses' => [503, 503, 200]]);
+
+        $tester = $this->command($double->url);
 
         self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertSame(['varnish', 'varnish', 'varnish', 'store', 'store'], $double->sides());
+        self::assertCount(3, $double->requests());
         self::assertStringContainsString('Attempt 1 of 5 of the Varnish purge failed', $this->display($tester));
     }
 
-    public function testAVarnishThatKeepsFailingEndsWithTwoAfterTheFifthAttemptAndNoRevalidation(): void
+    public function testAVarnishThatKeepsFailingEndsWithTwoAfterTheFifthAttempt(): void
     {
-        $double = $this->double = HttpDouble::start(['varnish' => ['statuses' => [503]]]);
+        $double = $this->double = HttpDouble::start(['statuses' => [503]]);
 
-        $tester = $this->command($double->url, $double->url);
+        $tester = $this->command($double->url);
 
-        self::assertSame(2, $tester->execute([]), $tester->getDisplay());
-        self::assertSame(array_fill(0, 5, 'varnish'), $double->sides());
+        self::assertSame(2, $tester->execute(['--pages' => true]), $tester->getDisplay());
+        self::assertCount(5, $double->requests());
         $display = $this->display($tester);
-        self::assertStringContainsString('The storefront caches were not invalidated: The Varnish purge failed: HTTP 503.', $display);
+        self::assertStringContainsString('The storefront cache was not purged: The Varnish purge failed: HTTP 503.', $display);
         self::assertStringNotContainsString(self::PURGE_SECRET, $display);
     }
 
-    public function testAStoreThatKeepsFailingEndsWithTwoAfterTheFifthAttempt(): void
-    {
-        $double = $this->double = HttpDouble::start(['store' => ['statuses' => [503]]]);
-
-        $tester = $this->command($double->url, $double->url);
-
-        self::assertSame(2, $tester->execute([]), $tester->getDisplay());
-        self::assertSame(['varnish', 'store', 'store', 'store', 'store', 'store'], $double->sides());
-        $display = $this->display($tester);
-        self::assertStringContainsString('The storefront caches were not invalidated: The store revalidation failed: HTTP 503.', $display);
-        self::assertStringNotContainsString(self::REVALIDATE_SECRET, $display);
-    }
-
-    private function command(string $varnishUrl, string $storeUrl): CommandTester
+    private function command(string $varnishUrl): CommandTester
     {
         self::bootKernel();
-        self::getContainer()->set(HttpStorefrontCache::class, new HttpStorefrontCache(HttpClient::create(), $varnishUrl, self::PURGE_SECRET, $storeUrl, self::REVALIDATE_SECRET, 2.0, 2.0));
+        self::getContainer()->set(HttpStorefrontCache::class, new HttpStorefrontCache(HttpClient::create(), new RecordingMessageBus(), $varnishUrl, self::PURGE_SECRET, 30_000, 2.0));
         self::assertNotNull(self::$kernel);
 
         return new CommandTester(new Application(self::$kernel)->find('storefront:cache:purge-all'));

@@ -5,7 +5,6 @@ import { catalogHref } from "@/catalog/catalog-href";
 import { resolveCategoryPath } from "@/catalog/category-path";
 import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { CatalogListing } from "@/catalog/CatalogListing";
-import { CatalogUnavailable } from "@/catalog/CatalogUnavailable";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
 import { invalidFilterExit, isShortPhrase, listingHref, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
 import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
@@ -16,15 +15,14 @@ type CategoryNode = components["schemas"]["CategoryNode"];
 type Search =
   | { kind: "short-phrase"; state: ListingState }
   | { kind: "invalid-filter"; state: ListingState }
-  | { kind: "unavailable"; state: ListingState; chain: CategoryNode[] }
   | { kind: "ok"; state: ListingState; listing: Extract<CatalogResult, { kind: "ok" }>; chain: CategoryNode[] };
 
 /**
  * What `/szukaj` shows. A phrase shorter than 2 characters is not searched (no call for products, no tree). `kategoria`
  * is the slug path of a category; it is resolved in the category tree (read once per request, shared with the layout) and
  * the API gets its id. A path the tree does not know, a sort or filter the URL does not allow and a 400 of the API are
- * an `invalid-filter`, and so is a category the API no longer knows (a stale tree). A list that cannot be loaded now is
- * `unavailable` (docs/features/overload-protection/spec.md, R3).
+ * an `invalid-filter`, and so is a category the API no longer knows (a stale tree). A list that cannot be loaded now
+ * throws (`loadCatalog`).
  */
 async function read(query: SearchParams): Promise<Search> {
   const state = readListingState(query, "search");
@@ -40,7 +38,7 @@ async function read(query: SearchParams): Promise<Search> {
 
   const listing = await loadCatalogForRequest(apiQuery);
   if (listing.kind === "ok") return { kind: "ok", state, listing, chain };
-  return listing.kind === "unavailable" ? { kind: "unavailable", state, chain } : { kind: "invalid-filter", state };
+  return { kind: "invalid-filter", state };
 }
 
 export async function generateMetadata({ searchParams }: PageProps<"/szukaj">): Promise<Metadata> {
@@ -62,7 +60,8 @@ function crumbsOf(state: ListingState, chain: CategoryNode[]): BreadcrumbItem[] 
 }
 
 export default async function SearchPage({ searchParams }: PageProps<"/szukaj">) {
-  const search = await read(await searchParams);
+  // The tree of the header, read strictly: a page without the menu must fail, not be kept by Varnish.
+  const [search] = await Promise.all([read(await searchParams), loadCategoryTreeForRequest()]);
   if (search.kind === "invalid-filter") {
     return <InvalidFilter exit={invalidFilterExit("/szukaj", search.state)} />;
   }
@@ -73,10 +72,6 @@ export default async function SearchPage({ searchParams }: PageProps<"/szukaj">)
         <p>Wpisz co najmniej 2 znaki.</p>
       </main>
     );
-  }
-  if (search.kind === "unavailable") {
-    const { state, chain } = search;
-    return <CatalogUnavailable title={`Wyniki dla „${state.q}”`} crumbs={crumbsOf(state, chain)} retryHref={listingHref("/szukaj", state, { page: state.page })} />;
   }
   const { state, listing, chain } = search;
   return (

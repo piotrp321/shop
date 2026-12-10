@@ -600,9 +600,10 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
-    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE i `/api/revalidate`.
-  - Unieważnienie idzie przed widocznością zmiany w ES, więc listing wyrenderowany w tym oknie zostaje w Varnishu ze
-    starą ceną do 60 s. Dotyczy to także wsadu cen i stanów.
+    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
+  - Unieważnienie idzie po zapisie do indeksu, ale bez czekania na jego odświeżenie (1 s): drugi PURGE po 30 s
+    i okno listingów (30 s) usuwają stronę wyrenderowaną w tym oknie ze starą ceną. Dotyczy to także wsadu cen
+    i stanów.
   - E-maile zamówień mają własną kolejkę `notifications` (audyt 2026-12-04, punkt 10; „Kolejki i workery”), a relay
     outboxa, zdarzenia i e-maile mają osobne workery (`worker-relay`, `worker`, `worker-notifications`).
   - Reindeks kategorii to łańcuch na `jobs`; partia 500 produktów to jeden odczyt produktów, jeden odczyt ofert i jeden
@@ -778,9 +779,10 @@ D8, D9, D10, D13 i D15.
      odczytu, jeden odczyt migawek i jedno wywołanie ofert, zapis `indexMany`, „Zapis wsadu”). Przy `SearchIndexError`
      całego wsadu `reindexEach` zapisuje produkty po jednym (`reindex`) i zwraca błędy trwałe produktów, które zawodzą
      same.
-  4. Unieważnienie raz na wsad, po próbie zapisu i bez czekania na odświeżenie indeksu: tagi `product-<id>` bez
-     powtórzeń, `StorefrontCache::invalidateTags` wysyła je częściami po 100 (limit `/api/revalidate`): dla części
-     PURGE w Varnishu, potem rewalidacja w sklepie.
+  4. Unieważnienie raz na wsad, po próbie zapisu i bez czekania na odświeżenie indeksu:
+     `StorefrontCatalogCache::invalidateProducts` usuwa strony produktów (tagi `product-<id>` i `product-slug-<slug>`
+     bez powtórzeń, PURGE w Varnishu częściami do 4 KB nagłówka) i dopisuje ich kategorie do okna listingów
+     (frontend-cache F12).
   - Stany: reindeksowane są tylko produkty, których wariant zmienił to, czy można go kupić; unieważniane są wszystkie
     dotknięte produkty.
 - **Wynik zdarzeń:**
@@ -1144,7 +1146,7 @@ Kryteria 1, 2, 3 i 8 dotyczą niezrealizowanych D8, D10 i D15.
 4. Wsad cen i stanów daje:
    - jedno zapytanie `GetVariants` i jeden odczyt migawek oraz jedno wywołanie ofert;
    - jeden `_bulk` (`reindexMany`: dla każdego dokumentu pozycja aliasu przebudowy, potem aliasu);
-   - jedno unieważnienie na wsad: tagi bez powtórzeń, w częściach po najwyżej 100.
+   - jedno unieważnienie na wsad: tagi bez powtórzeń, w częściach do 4 KB nagłówka.
 
    Powtórzone produkty zapisuje raz. Błąd trwały jednego produktu odrzuca tylko jego zdarzenia (`reindexEach`),
    a błąd przejściowy po unieważnieniu stron odrzuca cały wsad. Dwa żądania z `wait_for` i testy W19a dla nich

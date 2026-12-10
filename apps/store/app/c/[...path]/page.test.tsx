@@ -25,7 +25,6 @@ const okPage = (page = 1, total = 1) => ({
   kind: "ok" as const,
   products: { items: [makeProduct(1)], page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets: EMPTY_FACETS },
   offers: { [makeProduct(1).id]: makeOffer(1) },
-  offersFailed: false,
 });
 const html = async (path: string[], query: Query = {}) => renderToStaticMarkup(await CategoryPage(props(path, query)));
 const ldOf = (markup: string) => [...markup.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
@@ -231,46 +230,14 @@ describe("generateMetadata of the category page", () => {
 
 });
 
-describe("the category page when the products cannot be loaded now", () => {
-  beforeEach(() => {
-    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+describe("the category page when a catalog read fails", () => {
+  it("rejects when the products or their offers cannot be loaded, so the page is a 5xx that Varnish does not keep", async () => {
+    vi.mocked(loadCatalog).mockRejectedValue(new Error("catalog unavailable"));
+    await expect(CategoryPage(props(["bieganie", "buty"]))).rejects.toThrow("catalog unavailable");
   });
 
-  it("keeps the title and the breadcrumbs, says it in a live region and links to the same address again", async () => {
-    const markup = await html(["bieganie", "buty"], { sort: "cena-rosnaco", page: "2" });
-    expect(markup).toContain('data-catalog-state="unavailable"');
-    expect(markup).toMatch(/<h1[^>]*>Buty<\/h1>/);
-    expect(markup).toContain('href="/c/bieganie"');
-    expect(markup).toMatch(/<p[^>]*role="status"[^>]*>Nie udało się teraz wczytać produktów\. Spróbuj ponownie za chwilę\.<\/p>/);
-    expect(markup).toContain('href="/c/bieganie/buty?sort=cena-rosnaco&amp;page=2"');
-    expect(markup).toContain(">Spróbuj ponownie</a>");
-  });
-
-  it("shows no list, no filters and no pagination", async () => {
-    const markup = await html(["bieganie", "buty"]);
-    expect(markup).not.toContain('data-catalog-state="ok"');
-    expect(markup).not.toContain("<form");
-    expect(markup).not.toContain("1 produkt");
-    expect(markup).not.toContain("<ul");
-  });
-
-  it("is a 200 with the metadata of the category, without noindex", async () => {
-    const metadata = await generateMetadata(metaProps(["bieganie", "buty"]));
-    expect(metadata.title).toBe("Buty | Worf");
-    expect(metadata.robots).toBeUndefined();
-    expect(metadata.alternates).toEqual({ canonical: "http://store.test/c/bieganie/buty" });
-  });
-});
-
-describe("the category page when the offers cannot be loaded now", () => {
-  // docs/features/overload-protection/spec.md, R3: the products show without prices, as before, but the answer is
-  // degraded for the measurements.
-  it("shows the list and marks it degraded, not ok", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(), offers: {}, offersFailed: true });
-    const markup = await html(["bieganie", "buty"]);
-    expect(markup).toContain('data-catalog-state="degraded"');
-    expect(markup).not.toContain('data-catalog-state="ok"');
-    expect(markup).toContain("Produkt 1");
-    expect(markup).not.toContain('data-catalog-state="unavailable"');
+  it("rejects in the metadata too, so the failure is not cached as a page", async () => {
+    vi.mocked(loadCatalog).mockRejectedValue(new Error("catalog unavailable"));
+    await expect(generateMetadata(metaProps(["bieganie", "buty"]))).rejects.toThrow("catalog unavailable");
   });
 });

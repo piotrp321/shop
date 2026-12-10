@@ -13,8 +13,8 @@ export const iterationsDone = new Counter('iterations_done');
 export const ordersPlaced = new Counter('orders_placed');
 export const paymentsStarted = new Counter('payments_started');
 
-// Whether a cache answered: the page cache of Next.js (x-nextjs-cache: HIT and STALE are answers from the cache) or Varnish
-// (X-Cache). Only answers that carry one of the headers count, so a flow that no cache serves has no share.
+// Whether a cache answered: Varnish (X-Cache: HIT and STALE are answers from the cache; the HTML of the store pages in the
+// cluster, the catalog reads of the API). Only answers that carry the header count, so a flow that no cache serves has no share.
 export const cacheHits = new Rate('cache_hits');
 
 function header(res, name) {
@@ -25,7 +25,7 @@ function header(res, name) {
 // Counts the answer under the tags of its request (flow, kind and, in a ramp, step).
 export function record(res, tags) {
   const status = res.status;
-  const cache = header(res, 'x-nextjs-cache') || header(res, 'x-cache');
+  const cache = header(res, 'x-cache');
   if (status === 200 && cache !== undefined) {
     cacheHits.add(cache === 'HIT' || cache === 'STALE', tags);
   }

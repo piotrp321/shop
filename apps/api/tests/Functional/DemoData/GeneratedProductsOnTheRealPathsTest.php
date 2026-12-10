@@ -6,7 +6,9 @@ namespace App\Tests\Functional\DemoData;
 
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\DemoData\Copy\Sql;
+use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
+use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -29,6 +31,8 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
         $this->client = static::createClient();
         // The container must survive between the steps and the requests: they share one connection and its transaction.
         $this->client->disableReboot();
+        // catalog:reindex drops the catalog in Varnish, which the tests do not run.
+        self::getContainer()->set(HttpStorefrontCache::class, new SpyStorefrontCache());
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_product')), 'shop_test has catalog rows that are not the ones of this test.');
 
         $this->catalogSteps();

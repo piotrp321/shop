@@ -4,7 +4,7 @@ import { buildCatalogMetadata, buildCategoryMetadata, buildSearchMetadata } from
 
 const STORE = "http://store.test";
 const page = (n: number, items = [makeProduct(1)]) => ({ items, page: n, perPage: 24, total: items.length, pageCount: 1, facets: EMPTY_FACETS });
-const ok = (n = 1, items = [makeProduct(1)]) => ({ kind: "ok" as const, products: page(n, items), offers: {}, offersFailed: false });
+const ok = (n = 1, items = [makeProduct(1)]) => ({ kind: "ok" as const, products: page(n, items), offers: {} });
 // Buty at /c/bieganie/buty.
 const BUTY = { ...node("buty", "Buty"), path: "bieganie/buty" };
 
@@ -142,27 +142,6 @@ describe("a refined listing (a sort or a filter in the address)", () => {
       title: "Nieprawidłowy filtr | Worf",
       robots: { index: false },
     });
-  });
-});
-
-describe("a listing whose products cannot be loaded now (unavailable)", () => {
-  const UNAVAILABLE = { kind: "unavailable" as const };
-
-  it("keeps the title, description and canonical address of the listing, with the page after page 1", () => {
-    expect(buildCatalogMetadata(UNAVAILABLE, { page: "3" }, STORE)).toEqual({
-      title: "Wszystkie produkty – strona 3 | Worf",
-      description: "Wszystkie produkty w sklepie Worf.",
-      alternates: { canonical: "http://store.test/?page=3" },
-    });
-    expect(buildCategoryMetadata(UNAVAILABLE, BUTY, "2", STORE)).toEqual({
-      title: "Buty – strona 2 | Worf",
-      description: "Produkty z kategorii Buty w sklepie Worf.",
-      alternates: { canonical: "http://store.test/c/bieganie/buty?page=2" },
-    });
-  });
-
-  it("is noindex, follow when refined, like the listing", () => {
-    expect(buildCategoryMetadata(UNAVAILABLE, BUTY, "2", STORE, true)).toMatchObject({ title: "Buty | Worf", robots: { index: false, follow: true } });
   });
 });
 

@@ -4,8 +4,8 @@ import { chooseWarehouse, stockRowOf } from "../support/catalog-admin";
 import { openMenuItem } from "../support/panel-menu";
 import { loginStaff } from "../support/staff-login";
 
-// A change of the availability level purges the product in Varnish and revalidates its page in the store (no waiting
-// for a cache time): the product page must show the new level within this time.
+// A change of the availability level purges the product in Varnish (no waiting for a cache
+// time): the product page must show the new level within this time.
 const STORE_AVAILABILITY_WAIT_MS = 20_000;
 // The demo product with nothing on the shelf in any variant (apps/api/fixtures/stock.yaml); it is in the category
 // "Sporty wodne" > "Kajaki".

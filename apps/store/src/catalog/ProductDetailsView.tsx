@@ -21,7 +21,7 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * (of the only variant of a product at once, also an unavailable one, which has no choice). The brand is above the name.
  * Under the photos and the data, over the whole width, are the sections „Opis” and „Parametry”, each only with content. A product without a purchasable variant
  * (`fromGross = null`) is „Niedostępny” without a price, a choice and a button. Nothing here depends on the session, so
- * the server can keep the HTML in the ISR cache.
+ * Varnish can share the HTML.
  */
 export function ProductDetailsView({ details, offer }: { details: ProductDetails; offer: ProductOffer }) {
   return (

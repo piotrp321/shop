@@ -320,8 +320,6 @@ def services(plan):
                 problems.append(f"{service}: the request {gib(request)} is below its heap {gib(xmx)} (-Xmx), the heap is memory that cannot be reclaimed")
         elif service == "redis":
             problems += redis(container, request, limit)
-        elif service == "redis-cache":
-            problems += redis_cache(container, request, limit)
         elif service == "varnish":
             problems += varnish(container, request, limit)
     return problems
@@ -377,27 +375,6 @@ def redis(container, request, limit):
             f"(the copy of the pages while the RDB is written)")
     if request < maxmemory:
         problems.append(f"redis: the request {gib(request)} is below maxmemory {gib(maxmemory)}: a full Redis is memory that cannot be reclaimed")
-    return problems
-
-
-def redis_cache(container, request, limit):
-    """The cache Redis: maxmemory with allkeys-lru (every key is a cache entry the store renders again) and nothing on a disk (no RDB, so
-    no fork: the request and the limit hold maxmemory and the overhead; a full cache is memory that cannot be reclaimed)."""
-    args = container.get("args", [])
-    memory, policy = last_value(args, "--maxmemory"), last_value(args, "--maxmemory-policy")
-    if memory is None or policy is None:
-        return [f"redis-cache: no --maxmemory or --maxmemory-policy in its arguments {args}: without a maxmemory the cache grows until the limit kills it"]
-    maxmemory = redis_bytes(memory)
-    problems = []
-    if policy != "allkeys-lru":
-        problems.append(f"redis-cache: the policy is not allkeys-lru (arguments {args}): a full cache must evict, not refuse the writes")
-    if last_value(args, "--save") != "" or last_value(args, "--appendonly") != "no":
-        problems.append(f"redis-cache: it keeps the cache on a disk (arguments {args}): it needs --save \"\" and --appendonly no")
-    needed = maxmemory + REDIS_OVERHEAD
-    if request < needed:
-        problems.append(f"redis-cache: the request {gib(request)} is below maxmemory {gib(maxmemory)} + overhead {gib(REDIS_OVERHEAD)}: a full cache is memory that cannot be reclaimed")
-    if limit < needed:
-        problems.append(f"redis-cache: the limit {gib(limit)} is below maxmemory {gib(maxmemory)} + overhead {gib(REDIS_OVERHEAD)}")
     return problems
 
 

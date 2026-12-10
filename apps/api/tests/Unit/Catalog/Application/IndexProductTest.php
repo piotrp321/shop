@@ -21,7 +21,9 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
@@ -33,11 +35,13 @@ final class IndexProductTest extends TestCase
 
     private RecordingProductIndexer $indexer;
     private InMemoryProductOfferFacts $offers;
+    private SpyStorefrontCatalogCache $storefront;
     private IndexProduct $handler;
 
     protected function setUp(): void
     {
         $this->indexer = new RecordingProductIndexer();
+        $this->storefront = new SpyStorefrontCatalogCache();
         $this->handler = $this->handlerFor([self::snapshot(self::PRODUCT_ID)]);
     }
 
@@ -148,6 +152,67 @@ final class IndexProductTest extends TestCase
         self::assertSame([], $this->indexer->indexed);
     }
 
+    public function testAChangeInTheIndexDropsThePagesOfTheProductAndTheListingsItLeft(): void
+    {
+        $left = '00000000-0000-4000-8000-000000000009';
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
+
+        self::assertSame([[[self::PRODUCT_ID], [$left]]], $this->storefront->products);
+    }
+
+    public function testAStaleWriteStillDropsTheListingsTheChangeLeft(): void
+    {
+        // The newer event that won the index does not carry the categories this change left.
+        $this->indexer->willReturn(IndexOutcome::Stale);
+        $left = '00000000-0000-4000-8000-000000000009';
+
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), [$left]));
+
+        self::assertSame([[[self::PRODUCT_ID], [$left]]], $this->storefront->products);
+    }
+
+    public function testACreatedDraftDropsNothing(): void
+    {
+        ($this->handler)($this->event());
+
+        self::assertSame([], $this->storefront->products);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, class-string<\Throwable>}>
+     */
+    public static function failedWrites(): iterable
+    {
+        yield 'transient' => [new SearchUnavailable('down'), SearchUnavailable::class];
+        yield 'permanent' => [new SearchIndexError('Mapping rejected.'), UnrecoverableMessageHandlingException::class];
+    }
+
+    /**
+     * @param class-string<\Throwable> $thrown
+     */
+    #[DataProvider('failedWrites')]
+    public function testAFailedWriteStillDropsThePagesOfTheChangedProduct(\Throwable $failure, string $thrown): void
+    {
+        $this->indexer->willReturn($failure);
+        try {
+            ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+            self::fail('The failure of the write was swallowed.');
+        } catch (\Throwable $e) {
+            self::assertInstanceOf($thrown, $e);
+        }
+
+        self::assertSame([[[self::PRODUCT_ID], []]], $this->storefront->products);
+    }
+
+    public function testAnEventWithoutUuidsIsNotRetried(): void
+    {
+        $this->storefront->failure = new \InvalidArgumentException('A product or a category must be named by its UUID.');
+
+        $this->expectException(UnrecoverableMessageHandlingException::class);
+
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), ['zima']));
+    }
+
     /**
      * @param list<ProductSearchSnapshot> $snapshots
      */
@@ -163,7 +228,7 @@ final class IndexProductTest extends TestCase
             $this->indexer,
             new ProductDocumentBuilder(),
             new FixedCatalogClock(),
-        ));
+        ), $this->storefront);
     }
 
     private function event(): ProductCreated

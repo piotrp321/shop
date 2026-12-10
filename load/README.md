@@ -62,6 +62,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
   to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
   się z przebiegami sprzed tej zmiany.
+- Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
+  (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
+  zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane
+  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/features/frontend-cache/plan.md`).
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
@@ -175,8 +179,9 @@ modelu, parametrów, ziarna i puli.
 
 - Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `2001:db8::/32` (zakres dokumentacyjny RFC 3849; API i sklep liczą adres IPv6 po prefiksie /64, więc adresy różnią się prefiksem; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
   słoik ciasteczek (nowa przeglądarka) i tagi `flow`, `kind`, w przebiegu rosnącym `step`.
-- Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `x-nextjs-cache` (sklep;
-  `HIT` i `STALE` to trafienie) albo `X-Cache` (Varnish); `-`, gdy żadna go nie miała (np. `api_listing` omija Varnisha).
+- Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `X-Cache` Varnisha (HTML
+  sklepu w klastrze i odczyty API; `HIT` i `STALE` to trafienie); `-`, gdy żadna go nie miała (np. `api_listing` omija
+  Varnisha, a w compose k6 woła sklep bez cache).
 - Wyniki: 409 (`conflicts_409`) i 429 (`rate_limited_429`) są liczone osobno i nie wchodzą do `http_req_failed`; błędem
   (`server_errors`) jest status 5xx albo błąd sieci; inne 4xx liczy `other_4xx`.
 

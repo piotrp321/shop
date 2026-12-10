@@ -19,6 +19,7 @@ use App\Pricing\Infrastructure\Search\ReindexProductOnPromotionChange;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -32,11 +33,13 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
 
     private InMemoryProductOfferFacts $offers;
     private RecordingProductIndexer $indexer;
+    private SpyStorefrontCatalogCache $storefront;
 
     protected function setUp(): void
     {
         $this->offers = new InMemoryProductOfferFacts([self::PRODUCT => new ProductFacts(4_720, [self::VARIANT => new VariantFacts(4_720, true)])]);
         $this->indexer = new RecordingProductIndexer();
+        $this->storefront = new SpyStorefrontCatalogCache();
     }
 
     public function testReindexesTheProductWithItsCurrentOffer(): void
@@ -80,9 +83,15 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
     {
         $failure = $breakIt($this);
 
-        $this->expectExceptionObject($failure);
+        try {
+            $this->consumer()(new PromotionPricesChanged(self::PRODUCT, PromotionPriceChangeSource::Promotion, new \DateTimeImmutable()));
+            self::fail('The transient failure was swallowed.');
+        } catch (\Throwable $e) {
+            self::assertSame($failure, $e);
+        }
 
-        $this->consumer()(new PromotionPricesChanged(self::PRODUCT, PromotionPriceChangeSource::Promotion, new \DateTimeImmutable()));
+        // The page does not come from the index: its old price is dropped while the write is retried.
+        self::assertSame([[[self::PRODUCT], []]], $this->storefront->products);
     }
 
     public function testAPermanentFailureOfTheIndexIsNotRetried(): void
@@ -95,6 +104,8 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());
         }
+
+        self::assertSame([[[self::PRODUCT], []]], $this->storefront->products);
     }
 
     public function failIndex(\Throwable $failure): \Throwable
@@ -119,6 +130,7 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
 
         return new ReindexProductOnPromotionChange(
             new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
+            $this->storefront,
         );
     }
 }

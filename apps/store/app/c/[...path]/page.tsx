@@ -6,9 +6,8 @@ import { resolveCategoryPath } from "@/catalog/category-path";
 import { categoryRedirectHref, loadCategoryRedirectForRequest } from "@/catalog/category-redirect";
 import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { CatalogListing } from "@/catalog/CatalogListing";
-import { CatalogUnavailable } from "@/catalog/CatalogUnavailable";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
-import { invalidFilterExit, isRefined, listingHref, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
+import { invalidFilterExit, isRefined, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
 import { loadCatalogForRequest } from "@/catalog/load-catalog";
 import { buildCategoryMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
@@ -69,9 +68,6 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   }
   // The last step is the page itself: text, not a link.
   const crumbs = crumbsOf(chain).map((crumb, index, all) => (index === all.length - 1 ? { name: crumb.name } : crumb));
-  if (listing.kind === "unavailable") {
-    return <CatalogUnavailable title={category.name} crumbs={crumbs} retryHref={listingHref(categoryHref(category.path), state, { page: state.page })} />;
-  }
 
   return (
     <>

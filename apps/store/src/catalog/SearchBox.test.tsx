@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ pathname: "/", params: new URLSearchParams(), pending: null as Promise<void> | null }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  // While `pending` is set the hook suspends, like it does on a page rendered without the address (ISR).
+  // While `pending` is set the hook suspends, like it does on a page rendered without the address.
   useSearchParams: () => {
     if (nav.pending) use(nav.pending);
     return nav.params;
@@ -61,7 +61,7 @@ describe("SearchBox", () => {
   });
 
   it("hydrates the field of the page HTML in place, so what was typed before the hydration stays", async () => {
-    // The server does not have the address (a product page is ISR), so the header is the fallback in the HTML.
+    // The server does not have the address (a product page), so the header is the fallback in the HTML.
     nav.pending = new Promise<void>(() => {});
     const container = document.createElement("div");
     document.body.append(container);

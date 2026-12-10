@@ -50,13 +50,13 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
 (security audit 2026-12-02, SA-05). Parameters: root, set (a key of the table below).
 */}}
 {{- define "shop.secretEnv" -}}
-{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "STORE_REVALIDATE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" -}}
+{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" -}}
 {{- $sets := dict
   "api" $api
   "api-server" (append $api "BACKOFFICE_API_CLIENT_SECRET")
   "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "order-expiry" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
-  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET" "REDIS_PASSWORD" "REDIS_CACHE_PASSWORD")
+  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "REDIS_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET" "BACKOFFICE_API_CLIENT_SECRET" "PANEL_TEST_PASSWORD")
   "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
@@ -127,7 +127,7 @@ the Job. Parameters: root, services (logical names of the table below; the port 
 tests/test_network_ready.py).
 */}}
 {{- define "shop.networkReady" -}}
-{{- $ports := dict "postgres" 5432 "redis" 6379 "elasticsearch" 9200 "rabbitmq" 5672 "garage" 3900 "keycloak" 8080 "varnish" 80 "store" 3000 -}}
+{{- $ports := dict "postgres" 5432 "redis" 6379 "elasticsearch" 9200 "rabbitmq" 5672 "garage" 3900 "keycloak" 8080 "varnish" 8090 "store" 3000 -}}
 {{- $targets := list -}}
 {{- range $service := required "shop.networkReady: services is required" .services -}}
 {{- $port := required (printf "shop.networkReady: no port for the service %q" $service) (get $ports $service) -}}
@@ -418,4 +418,14 @@ up the tracing of every request), nothing when the DSN is empty: without a DSN t
 {{- range $path, $_ := .Files.Glob "files/load/*.js" }}{{ $paths = append $paths (trimPrefix "files/load/" $path) }}{{ end -}}
 {{- range $path, $_ := .Files.Glob "files/load/lib/*.js" }}{{ $paths = append $paths (trimPrefix "files/load/" $path) }}{{ end -}}
 {{- $paths | sortAlpha | toJson -}}
+{{- end }}
+
+{{/*
+The names (app.kubernetes.io/name) of the pods of the image of the api, as a JSON list: the clients of the services of data
+(network-policies.yaml) and of the PURGE listener of Varnish (varnish.yaml). perf-measure-w13 is the Job of W13 of scripts/measure.sh.
+*/}}
+{{- define "shop.apiPods" -}}
+{{- $api := list "api" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "cart-purge-expired" "transfers-purge" "order-expiry" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
+{{- if .Values.image.digests.profiler }}{{- $api = append $api "api-profiler" }}{{- end }}
+{{- toJson $api -}}
 {{- end }}

@@ -332,7 +332,7 @@ z tokenów i wspólnych komponentów.
     `scroll-snap`, każde zdjęcie z `id`, np. `zdjecie-2`), miniatury jako linki `#zdjecie-n` („Pokaż zdjęcie n z m”,
     obraz miniatury z `alt=""`, najmniejsza szerokość rozmiaru `product`, `loading="lazy"`) i licznik „1 / m”.
     Pierwsze zdjęcie paska ma `priority`. Bez JavaScriptu zdjęcia przewija się palcem i miniaturami. Układ ma te same
-    wymiary przed hydratacją i po niej (bez przesunięcia nazwy, ceny i przycisku); HTML ISR nie zależy od sesji ani
+    wymiary przed hydratacją i po niej (bez przesunięcia nazwy, ceny i przycisku); HTML w cache Varnisha nie zależy od sesji ani
     stanu galerii, a pierwszy render w przeglądarce jest taki sam jak na serwerze;
   - JavaScript dodaje: `aria-current` przy miniaturze widocznego zdjęcia, licznik „n / m” (`aria-live="polite"`)
     podążający za przewijaniem (także palcem), przyciski „Poprzednie zdjęcie” i „Następne zdjęcie”, płynne

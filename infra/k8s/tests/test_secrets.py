@@ -9,22 +9,20 @@ SECRET = "shop-secrets"
 # when it is not there.
 API = {
     "SHOP_DB_PASSWORD", "RABBITMQ_DEFAULT_PASS", "GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY", "IMGPROXY_KEY", "IMGPROXY_SALT",
-    "VARNISH_PURGE_SECRET", "STORE_REVALIDATE_SECRET", "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
+    "VARNISH_PURGE_SECRET", "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
     "PAYMENT_DEMO_CARD_WEBHOOK_SECRET", "REDIS_PASSWORD",
 }
 # The step of the accounts of the generator and the command invoicing:forget-deleted-accounts of the CronJob order-expiry log in to
 # Keycloak as its administrator.
 DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD"}
 GARAGE_KEYS = {"GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY"}
-STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "STORE_REVALIDATE_SECRET", "REDIS_PASSWORD", "REDIS_CACHE_PASSWORD"}
+STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "REDIS_PASSWORD"}
 KEYS = {
     ("postgres", "postgres"): {"POSTGRES_PASSWORD", "SHOP_DB_PASSWORD", "KEYCLOAK_DB_PASSWORD", "EXPORTER_DB_PASSWORD"},
     ("migrate", "postgres-setup"): {"POSTGRES_PASSWORD", "EXPORTER_DB_PASSWORD"},
     ("rabbitmq", "rabbitmq"): {"RABBITMQ_DEFAULT_PASS"},
     # Redis takes connections only with its password (security audit 2026-12-02, H3): the server.
     ("redis", "redis"): {"REDIS_PASSWORD"},
-    # The cache Redis has a password of its own: its pod never learns the one of the sessions.
-    ("redis-cache", "redis-cache"): {"REDIS_CACHE_PASSWORD"},
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
     ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD"},
     # Only the Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md): not the workers,
@@ -71,7 +69,6 @@ class SecretsTest(unittest.TestCase):
         self.assertIn("PAYMENT_DEMO_CARD_WEBHOOK_SECRET", keys)
         self.assertIn("EXPORTER_DB_PASSWORD", keys)
         self.assertIn("REDIS_PASSWORD", keys)
-        self.assertIn("REDIS_CACHE_PASSWORD", keys)
         self.assertGreaterEqual(len(keys), 20)
 
     def test_prod_does_not_render_the_secret(self):
@@ -130,34 +127,3 @@ class RedisPasswordTest(unittest.TestCase):
         self.assertNotRegex(service, r"(?<!\$)\$\{REDIS_PASSWORD")
         # An empty value would start Redis without a password (--requirepass ""), and its healthcheck would pass.
         self.assertIn('\\"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\\" && exec docker-entrypoint.sh', service)
-
-
-class RedisCachePasswordTest(unittest.TestCase):
-    """The cache Redis of the store (the ISR cache) takes no command before AUTH either, with REDIS_CACHE_PASSWORD: a password
-    of its own, so that neither Redis knows the password of the other."""
-
-    def test_the_server_requires_its_own_password(self):
-        for case in ("prod", "ci"):
-            redis = containers(by_logical(case, "Deployment")["redis-cache"])[0]
-            env = {e["name"]: e for e in redis["env"]}
-            self.assertEqual({"name": SECRET, "key": "REDIS_CACHE_PASSWORD"}, env["REDISCLI_AUTH"]["valueFrom"]["secretKeyRef"], case)
-            args = redis["args"]
-            self.assertEqual("$(REDISCLI_AUTH)", args[args.index("--requirepass") + 1], case)
-            self.assertEqual(["sh", "-c", "redis-cli ping | grep -qx PONG"], redis["readinessProbe"]["exec"]["command"], case)
-
-    def test_compose_requires_the_password_of_env_local(self):
-        from test_workloads import compose_service
-        service = compose_service("redis-cache")
-        self.assertIn("    env_file:\n      - path: ./.env.local\n        required: true\n", service)
-        # An empty value would start Redis without a password (--requirepass ""), and its healthcheck would pass.
-        self.assertIn('\\"$${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD of .env.local is empty}\\" && exec docker-entrypoint.sh', service)
-        self.assertIn('redis-server --requirepass \\"$$REDIS_CACHE_PASSWORD\\"', service)
-        self.assertIn('REDISCLI_AUTH=\\"$$REDIS_CACHE_PASSWORD\\" redis-cli ping | grep -qx PONG', service)
-        # Never interpolated by compose ($$ is the shell of the container).
-        self.assertNotRegex(service, r"(?<!\$)\$\{REDIS_CACHE_PASSWORD")
-        # Only its own password: the cache Redis never reads the one of the sessions.
-        self.assertNotIn("REDIS_PASSWORD", service.replace("REDIS_CACHE_PASSWORD", ""))
-
-
-if __name__ == "__main__":
-    unittest.main()

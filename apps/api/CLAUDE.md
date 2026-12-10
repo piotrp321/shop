@@ -172,11 +172,12 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
 
 ## Infrastruktura
 
-- Varnish (`infra/varnish/default.vcl`) stoi tylko przed publicznymi odczytami `GET` katalogu z listy ścieżek w VCL;
-  TTL tylko z `Cache-Control`, odpowiedź pod `/api/v1` bez `public` dostaje `private, no-store`. Tagi xkey: nazwy tylko
-  z `CacheTags`, nagłówek ustawia `CacheTagger::tag()`. Nowy publiczny endpoint katalogu = ścieżka w VCL, jawny
+- Varnish (`infra/varnish/default.vcl`) przed API stoi tylko przed publicznymi odczytami `GET` katalogu z listy ścieżek
+  w VCL (strony sklepu: `docs/features/frontend-cache/spec.md`); TTL tylko z `Cache-Control`, odpowiedź pod `/api/v1`
+  bez `public` dostaje `private, no-store`. Tagi xkey: nazwy tylko z `CacheTags`, nagłówek ustawia `CacheTagger::tag()`. Nowy publiczny endpoint katalogu = ścieżka w VCL, jawny
   `Cache-Control`, tagi, `PublicReadErrorCacheSubscriber::ROUTE_DEFAULT` na trasie i unieważnianie po zmianie danych
-  (zdarzenie i konsument wołający `StorefrontCache`).
+  (zdarzenie i konsument wołający `StorefrontCache`). Zmiana produktu widoczna w sklepie unieważnia wyłącznie
+  `StorefrontCatalogCache::invalidateProducts()` po zapisie w indeksie (listingi dopiero wtedy pokazują zmianę).
 - Sentry (`docs/features/sentry/spec.md`): jeden kanał na źródło, jeden błąd to jedno zdarzenie; nowe zgłaszanie idzie
   istniejącym kanałem. Nowy format danych klienta w logach albo wyjątkach wymaga wzorca w `SentryEventFilter::MASKS`
   i w Alloy (`infra/k8s/argocd/apps/monitoring.yaml`, korpus `infra/k8s/tests/log-corpus`) w tym samym PR; test filtra

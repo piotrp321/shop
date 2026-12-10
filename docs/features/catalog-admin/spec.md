@@ -2,14 +2,14 @@
 
 Punkt 4 „Zakresu MVP” z `docs/vision.md`: zarządzanie katalogiem w panelu z uploadem zdjęć. Pracownik tworzy
 i edytuje produkty (dane, kategorie, klasa podatkowa, zdjęcia, osie i warianty), publikuje je i wycofuje ze sklepu.
-Każda zmiana trafia do indeksu wyszukiwania i unieważnia cache sklepu (Varnish, ISR).
+Każda zmiana trafia do indeksu wyszukiwania i unieważnia cache sklepu (Varnish, `docs/features/frontend-cache/spec.md`).
 
 Issues: #95
 
 **Zależności.** Funkcja opiera się na SEARCH (`docs/features/search/spec.md`): usługa
 `ProductIndexing::reindex(productId)` z wersją dokumentu `external_gte`, port `ProductOfferFacts`, `catalog:reindex`
 w `make seed`, slug kategorii i reguła „nazwa osi bez `:`”. Opiera się też na VARIANTS (warianty w agregacie
-`Product`) i PRODUCT-PAGE (Varnish, tagi xkey, `StorefrontCache`, ISR strony `/p/<slug>`).
+`Product`) i PRODUCT-PAGE (Varnish, tagi xkey, `StorefrontCache`, cache HTML strony `/p/<slug>`).
 
 ## Cel i zakres
 
@@ -22,7 +22,7 @@ w `make seed`, slug kategorii i reguła „nazwa osi bez `:`”. Opiera się te�
 - Upload oryginału zdjęcia do Garage przez API (walidacja typu po treści, rozmiaru i rozdzielczości), podgląd
   w panelu z podpisanego adresu imgproxy zbudowanego w API (rozmiar `thumbnail` na liście rozmiarów).
 - Zapis, publikacja i wycofanie publikują zdarzenie domenowe; konsumenci aktualizują indeks Elasticsearch
-  (szkic zostaje w nim jako dokument `draft`, którego zapytania sklepu nie widzą) i unieważniają Varnish oraz ISR strony produktu (także stronę 404 sluga, który właśnie
+  (szkic zostaje w nim jako dokument `draft`, którego zapytania sklepu nie widzą) i unieważniają Varnish: obiekty API i HTML strony produktu (także stronę 404 sluga, który właśnie
   został opublikowany).
 - Zmiana klasy podatkowej produktu przelicza ceny jego wariantów w Pricing (to samo brutto, nowa stawka).
 - Edycja z widoku z optimistic locking (wersja produktu).
@@ -56,7 +56,7 @@ Poza zakresem:
 | A1 | Status jest częścią agregatu `Product` (Catalog): metody `edit(...)`, `publish()`, `unpublish()` pilnują K2 i K4. |
 | A2 | Jedno zdarzenie `ProductChanged` (zapis, publikacja, wycofanie) publikowane przez handler komendy (jedyna droga zapisu to komendy `command.bus`). Konsumenci: reindeksacja (Catalog Application), unieważnienie sklepu (Catalog Infrastructure), przeliczenie cen przy zmianie klasy (Pricing Infrastructure). Pricing nie może zależeć od `Catalog_Domain` (Deptrac), więc `ProductChanged` jest zdarzeniem integracyjnym w `Catalog_Application` (publiczny kontrakt modułu, jak zapytania; implementuje `DomainEvent`, idzie przez outbox); agregat zapisuje je jako wewnętrzne zdarzenie, a handler komendy tłumaczy je na kontrakt przed publikacją. Jedyny przypadek, w którym context subskrybuje zdarzenie innego contextu. |
 | A3 | Szkic jest ukryty w odczytach sklepu w Catalog: indeks wyszukiwania (dokument szkicu zostaje jako trwały tombstone ze statusem `draft` i wersją, a każde zapytanie sklepu filtruje `status: published`), `GET /api/v1/products/{slug}` (404), `GetVariantSummaries` (koszyk, zamówienie) i `ListProductVariants` w trybie domyślnym (oferta sklepu). Listy cen i stanów panelu pytają `ListProductVariants` z `includeDrafts: true`. Cart i Ordering nie mają osobnej obsługi szkiców: wariant szkicu jest dla nich wariantem nieznanym. |
-| A4 | Nowy tag cache `product-slug-<slug>` na odpowiedzi 404 szczegółów produktu i na odczycie szczegółów w ISR, żeby publikacja produktu unieważniła zapamiętaną stronę 404 jego sluga bez pełnego unieważnienia katalogu. |
+| A4 | Nowy tag cache `product-slug-<slug>` na odpowiedzi 404 szczegółów produktu i na obiekcie HTML strony produktu, żeby publikacja produktu unieważniła zapamiętaną stronę 404 jego sluga bez pełnego unieważnienia katalogu. |
 | A6 | Blokadę usunięcia wariantu ze stanem (K5) rozstrzyga domena na podstawie faktów z Inventory: port `VariantStockFacts` w `Catalog_Application`, adapter w `Inventory_Infrastructure` (istniejące zapytanie `GetStockLevels`), jak `ProductOfferFacts` z SEARCH. Catalog nie zależy od Inventory w żadnej warstwie. |
 | A5 | Upload osobnym endpointem `multipart/form-data`, który zwraca klucz i podgląd; zapis produktu (JSON) wskazuje klucze. API sprawdza przy zapisie, że oryginał o kluczu istnieje w Garage. |
 
@@ -68,9 +68,8 @@ panel → POST /api/v1/admin/product-images (multipart) → walidacja → Garage
 panel → POST/PUT /api/v1/admin/products[/{id}], POST …/publish, POST …/unpublish
       → command.bus: Product (Catalog) + outbox ProductChanged
 ProductCreated, ProductChanged → RabbitMQ (events) ─┬→ Catalog IndexProduct → ProductIndexing::reindex (szkic: dokument `draft`)
-                                    ├→ Catalog InvalidateStorefrontOnProductChange
-                                    │     1. PURGE xkey product-<id> product-slug-<slug> w Varnishu
-                                    │     2. POST sklep /api/revalidate {tags: [product-<id>, product-slug-<slug>]}
+                                    │     po zapisie do indeksu: PURGE xkey product-<id> product-slug-<slug>
+                                    │     (od razu i po 30 s), listingi kategorii w oknie 30 s
                                     └→ Pricing RepriceOnTaxClassChange (ceny wariantów z inną klasą niż produkt)
 ```
 
@@ -225,14 +224,12 @@ ProductCreated, ProductChanged → RabbitMQ (events) ─┬→ Catalog IndexProd
 - `GET /api/v1/products/{slug}`: 200 z tagami `catalog`, `product-<id>` (slug zmienia się tylko w szkicu, który
   nie ma zapamiętanej odpowiedzi 200); 404 z tagami `catalog`, `product-slug-<slug>` (dla sluga poprawnego formatu;
   slug niezgodny z formatem: tylko `catalog`).
-- Sklep: `loadProduct` dodaje tag `product-slug-<slug>` do odczytu szczegółów (obok `catalog`) tylko dla sluga
-  w formacie `Slug` (ten sam wzorzec co w `/api/revalidate`; inny napis tylko z `catalog`); `POST /api/revalidate`
-  przyjmuje tag `product-slug-<slug>` (format sluga produktu).
-- `StorefrontCache::invalidateTags(tags)` (purge xkey wszystkich tagów, potem rewalidacja wszystkich) obok
-  `invalidateProduct(id)`.
-- Konsument `InvalidateStorefrontOnProductChange` (`Catalog_Infrastructure`, transport `events`, `ProductChanged`):
-  `invalidateTags([product-<id>, product-slug-<slug>])`. Bez odczytu bazy; ponowienia transportu jak u konsumentów
-  PRODUCT-PAGE; obsługa idempotentna.
+- Obiekt HTML strony produktu ma tag `product-slug-<slug>` (liczy go VCL z adresu, `docs/features/frontend-cache/spec.md`,
+  F7), więc purge `product-slug-<slug>` usuwa też zapamiętaną stronę 404 tego sluga.
+- `StorefrontCache::invalidateTags(tags)`: purge xkey wszystkich tagów od razu i drugi raz po 30 s (F8).
+- `IndexProduct` (`Catalog_Application`, transport `events`, `ProductChanged`) po zapisie dokumentu do indeksu
+  unieważnia `product-<id>` i `product-slug-<slug>` przez port `StorefrontCatalogCache`, a kategorie produktu
+  (także te, które opuścił) dopisuje do okna listingów (F9). Ponowienia transportu; obsługa idempotentna.
 - Listy sklepu: produkt opublikowany pojawia się na listach po reindeksacji i najpóźniej po TTL list (60 s, S11
   SEARCH); listy, na których produkt był, czyści purge `product-<id>`.
 
@@ -449,7 +446,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 | Klucz zdjęcia bez oryginału w Garage | 422 przy zdjęciu |
 | Garage niedostępny przy uploadzie albo zapisie produktu | upload: 503 ogólny komunikat, plik można ponowić; zapis produktu: nieznany wynik (szkic zostaje, „Sprawdź stan”) |
 | Pracownik bez roli | 403; panel ukrywa akcje |
-| Unieważnienie sklepu nie powiodło się | ponowienia transportu `events`, potem `failed`; sklep pokazuje stary stan do `s-maxage`/`revalidate` (1 h) |
+| Unieważnienie sklepu nie powiodło się | ponowienia transportu `events`, potem `failed`; sklep pokazuje stary stan do końca TTL obiektu w Varnishu |
 | Reindeksacja nie powiodła się | ponowienia, potem `failed`; listy pokazują stary stan do kolejnej reindeksacji |
 
 ## Kryteria akceptacji
@@ -500,7 +497,6 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   `GET /api/v1/products/{slug}` szkicu 404 i tagi `product-slug-<slug>`.
 - Panel (Vitest): `useProductList`, `useProductForm` (zapis, 409 po `type`, 422 przy polach, niezapisane zmiany,
   blokada akcji), upload po kolei z błędem jednego pliku, edytor wariantów.
-- Sklep (Vitest): `revalidate` przyjmuje `product-slug-<slug>`, `loadProduct` taguje szczegóły.
 - E2E `catalog-admin.spec.ts`: `marketing` tworzy produkt ze zdjęciem i wariantem, publikuje, `admin` ustawia cenę
   i przyjęcie; strona produktu pokazuje nazwę, zdjęcie i cenę; zmiana nazwy widoczna na stronie; wycofanie → 404.
   Pasek zapisu i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”) sprawdzają `SaveBar.test.ts` i `useUnsavedChangesGuard.test.ts`.

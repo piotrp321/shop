@@ -28,8 +28,8 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
     }
 
     /**
-     * A change of the tree reaches the menu, the breadcrumbs and the listings of the whole catalog: one purge and one
-     * revalidation of the tag `catalog` per event (decision of the spec: a rare change, so no tags per category).
+     * A change of the tree reaches the menu, the breadcrumbs and the listings of the whole catalog: one purge of the tag
+     * `catalog` per event (decision of the spec: a rare change, so no tags per category).
      */
     public function testACategoryTreeChangeInvalidatesTheCatalogOncePerEvent(): void
     {

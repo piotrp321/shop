@@ -33,7 +33,8 @@
 #
 # Results in LOAD_OUT: environment.txt (host, Docker, versions, resources, LOAD_DATA and the data, the chunks), sizes.txt (the
 # databases, the tables and the indexes of Postgres and the indices of Elasticsearch before the measurement), ramp.json,
-# ramp.txt, steady.json, steady.txt, warmup.txt, top.log (kubectl top pods every 10 s), node-stats.log (the node container,
+# ramp.txt, steady.json, steady.txt, warmup.txt, varnish-start.txt, varnish-ramp.txt and varnish-steady.txt (the counters of Varnish
+# before the warm-up and after the ramp and the steady run), top.log (kubectl top pods every 10 s), node-stats.log (the node container,
 # every 10 s; both from the moment the cluster is ready, so they cover the Job of the generator, the data phase and k6: the
 # peak memory of Postgres and of the Job is read from top.log); with a generated profile also demo-data.log (the log of the Job,
 # with the time of every line), demo-data-steps.txt (the seconds of each step of the generator, from its [OK] lines) and
@@ -87,6 +88,9 @@
 #                         FrankenPHP in the API (below half of them, D18)
 #   LOAD_STEADY_RATE      iterations per second of the steady run; by default 70% of what the ramp held
 #   LOAD_COOLDOWN=60      seconds between the ramp and the steady run
+#   LOAD_STORE_REPLICAS   replicas of store (the catalog pages) instead of those of the profile, to compare the capacity of the
+#                         replicas behind the HTML cache of Varnish
+#   RSC_NAVIGATION_SHARE  the share of the catalog views that are a navigation of the client router (load/README.md)
 #   RAMP_*, STEADY_SECONDS, WARMUP_*, CHECKOUT_THINK_SECONDS   settings of the k6 scripts (see their headers), e.g.
 #                         RAMP_STEPS=2 RAMP_STEP_SECONDS=10 STEADY_SECONDS=20 WARMUP_SECONDS=10 for a short run
 #
@@ -572,7 +576,7 @@ script_settings() {
   settings=""
   for name in RAMP_START_RATE RAMP_RATE_STEP RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS \
     WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS \
-    LOAD_SEED TRAFFIC ZIPF_S BOT_SHARE POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES; do
+    LOAD_SEED TRAFFIC ZIPF_S BOT_SHARE POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES RSC_NAVIGATION_SHARE; do
     value="$(printenv "$name" || true)"
     [ -z "$value" ] || settings="$settings -e $name=$value"
   done
@@ -602,6 +606,14 @@ run_k6() {
   wait "$k6_pid" || k6_status=$?
   k6_pid=""
   cat "$out/$logname.txt"
+}
+
+# varnish_counters <name>: the counters of Varnish (hits, misses, passes, objects, purges, memory) in LOAD_OUT/varnish-<name>.txt;
+# the difference of two readings is what a phase did. A reading that fails is a warning, never the end of the run.
+varnish_counters() {
+  kc exec deploy/varnish -c varnish -- varnishstat -1 -f MAIN.client_req -f MAIN.cache_hit -f MAIN.cache_miss -f MAIN.cache_hitpass \
+    -f MAIN.cache_hitmiss -f MAIN.s_pass -f MAIN.backend_req -f MAIN.n_object -f MAIN.n_purges -f MAIN.n_obj_purged \
+    -f 'XKEY.*' -f 'SMA.s0.g_bytes' > "$out/varnish-$1.txt" 2>&1 || echo "load: the counters of Varnish could not be read ($1)" >&2
 }
 
 sample_top() {
@@ -788,7 +800,8 @@ fi
 wait_for_traefik
 # shellcheck disable=SC2086 # data_values is a list of options without spaces in them
 helm_cluster upgrade --install shop charts/shop --namespace "$namespace" --create-namespace \
-  -f environments/ci/values.yaml -f environments/load/values.yaml --set image.tag=r1 --set "image.registry=$registry" $data_values >/dev/null
+  -f environments/ci/values.yaml -f environments/load/values.yaml --set image.tag=r1 --set "image.registry=$registry" $data_values \
+  ${LOAD_STORE_REPLICAS:+--set "store.replicas=$LOAD_STORE_REPLICAS"} >/dev/null
 wait_ready
 start_samplers
 
@@ -871,6 +884,7 @@ run_k6 pool.js pool
 [ "$k6_status" -eq 0 ] || fail "the pool of the pages could not be read (k6 exit $k6_status; above)"
 pool_file="-e POOL_FILE=/out/pool.json"
 
+varnish_counters start
 log "warm-up"
 # shellcheck disable=SC2086 # pool_file is an option and its value
 run_k6 warmup.js warmup $pool_file
@@ -888,6 +902,7 @@ case "$k6_status" in
   *) echo "load: the ramp failed (k6 exit $k6_status; above)" >&2; exit 1 ;;
 esac
 [ -s "$out/ramp.json" ] && [ -s "$out/steady-rate" ] || { echo "load: the ramp wrote no result (above)" >&2; exit 1; }
+varnish_counters ramp
 
 steady_rate="${LOAD_STEADY_RATE:-$(cat "$out/steady-rate")}"
 echo "load: cooling down for ${LOAD_COOLDOWN} s; steady run: $steady_rate iterations/s and $checkout_vus checkout users"
@@ -902,4 +917,5 @@ run_k6 steady.js steady -e "STEADY_RATE=$steady_rate" -e "CHECKOUT_VUS=$checkout
 [ "$k6_status" -ne 99 ] || { echo "load: the steady run is not a measurement at the rate: the generator dropped iterations (k6 exit 99; above)" >&2; exit 1; }
 [ "$k6_status" -eq 0 ] || { echo "load: the steady run failed (k6 exit $k6_status; above)" >&2; exit 1; }
 [ -s "$out/steady.json" ] || { echo "load: the steady run wrote no result (above)" >&2; exit 1; }
+varnish_counters steady
 echo "load: peak CPU and memory per pod: see top.log; the node: node-stats.log"

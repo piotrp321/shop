@@ -510,7 +510,11 @@ class SentrySourceMaps(unittest.TestCase):
             self.assertEqual("${{ steps.sentry.outputs.upload }}", args["SENTRY_UPLOAD"])
             self.assertEqual("${{ vars.SENTRY_ORG }}", args["SENTRY_ORG"])
             self.assertEqual("${{ vars.%s }}" % project, args["SENTRY_PROJECT"])
-            self.assertEqual({"SENTRY_UPLOAD", "SENTRY_ORG", "SENTRY_PROJECT"}, set(args))
+            # The store also takes the revision as its deploymentId (docs/features/frontend-cache/spec.md, F13).
+            revision = {"NEXT_DEPLOYMENT_ID"} if build_id == "build-store" else set()
+            self.assertEqual({"SENTRY_UPLOAD", "SENTRY_ORG", "SENTRY_PROJECT"} | revision, set(args))
+            if revision:
+                self.assertEqual("${{ github.sha }}", args["NEXT_DEPLOYMENT_ID"])
             # An empty value is no valid secret for the build action, so the input is empty unless the upload is on.
             self.assertEqual(
                 "${{ steps.sentry.outputs.upload == 'true' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}",

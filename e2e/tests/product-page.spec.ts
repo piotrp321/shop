@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openCategoryFromMenu } from "../support/menu";
 import { emptyCart, logInAsJan } from "../support/shop";
+import { urls } from "../support/urls";
 import { cartLineOf } from "../support/variants";
 
 // Demo product with variants and a photo (apps/api/fixtures/catalog.yaml), in Bieganie > Buty biegowe > Buty szosowe.
@@ -56,15 +57,20 @@ test("an unknown product is a 404 that search engines do not index", async ({ pa
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
-test("the second request of a product page comes from the ISR cache", async ({ request }) => {
-  // Only the production build (`next build` + `next start`) has the ISR cache; `next dev` renders on every request.
-  test.skip(process.env.STORE_MODE !== "production", "ISR cache exists only with STORE_MODE=production");
+test("Varnish keeps the HTML of a product page, never its RSC payload or the cart", async ({ request }) => {
+  const get = (path: string, headers: Record<string, string> = {}) => request.get(`${urls.storeCache}${path}`, { headers, maxRedirects: 0 });
 
-  const first = await request.get(PRODUCT_PATH);
-  expect(first.status()).toBe(200);
-  const second = await request.get(PRODUCT_PATH);
+  expect((await get(PRODUCT_PATH)).status()).toBe(200);
+  const second = await get(PRODUCT_PATH);
   expect(second.status()).toBe(200);
-  expect(second.headers()["x-nextjs-cache"]).toBe("HIT");
+  expect(second.headers()["x-cache"]).toBe("HIT");
+  expect(second.headers()["cache-control"]).toBe("no-cache");
+
+  // The navigation of the client (RSC) and the cart go to the store every time.
+  for (const [path, headers] of [[PRODUCT_PATH, { RSC: "1" }], ["/cart", {}], ["/cart", {}]] as const) {
+    const response = await get(path, headers);
+    expect(response.headers()["x-cache"], `${path} ${JSON.stringify(headers)}`).not.toBe("HIT");
+  }
 });
 
 // Every variant of this product is in stock (apps/api/fixtures/stock.yaml), so no value is disabled here; the

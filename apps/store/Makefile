@@ -1,4 +1,4 @@
-.PHONY: shell check audit lint typecheck test test-unit check-dynamic-routes check-isr-memory-cache
+.PHONY: shell check audit lint typecheck test test-unit check-dynamic-routes
 
 # Override RUN to run outside Docker Compose, e.g. inside CI.
 RUN ?= docker compose exec
@@ -32,10 +32,3 @@ test-unit:
 # exits with 2 for any failed recipe; the code of the script is in the `Error N` line.
 check-dynamic-routes:
 	$(RUN) store node scripts/check-dynamic-routes.mjs
-
-# Needs the seeded stack with STORE_MODE=production: visits product pages and unique 404 slugs until the ISR cache
-# overflows maxmemory of the cache Redis and fails when a cache file was written to disk, no old entry was evicted or the
-# cache Redis has no maxmemory, another policy than allkeys-lru or persistence (script exit code 1), or when it cannot
-# tell: not production, no cache Redis or API, an unexpected status (exit code 2).
-check-isr-memory-cache:
-	$(RUN) store node scripts/check-isr-memory-cache.mjs

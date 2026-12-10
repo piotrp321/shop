@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { categoryRedirectHref } from "@/catalog/category-redirect";
-import { loadCategoryTreeForRequest, loadMenuCategories } from "@/catalog/category-tree";
+import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { findCategoryPath } from "@/catalog/category-path";
 import { CatalogListing } from "@/catalog/CatalogListing";
-import { CatalogUnavailable } from "@/catalog/CatalogUnavailable";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
-import { defaultSort, invalidFilterExit, isRefined, listingHref, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
+import { defaultSort, invalidFilterExit, isRefined, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
 import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
 import { buildCatalogMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
@@ -70,7 +69,8 @@ export async function generateMetadata({ searchParams }: PageProps<"/">): Promis
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const query: SearchParams = await searchParams;
-  const home = await readHome(query);
+  // The tree is the header's (one read per request), read strictly: a page without the menu must fail, not be kept by Varnish.
+  const [home, tree] = await Promise.all([readHome(query), loadCategoryTreeForRequest()]);
   if (home.kind === "unknown-category") {
     notFound();
   }
@@ -80,11 +80,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   if (home.kind === "invalid-filter") {
     return <InvalidFilter exit={invalidFilterExit("/", home.state)} />;
   }
-  // The tree is the header's (one read per request); a failure gives the hero without a link and no tiles.
-  const intro = isDefaultState(home.state) ? <HomeIntro categories={await loadMenuCategories()} /> : undefined;
-  if (home.kind === "unavailable") {
-    return <CatalogUnavailable title="Wszystkie produkty" retryHref={listingHref("/", home.state, { page: home.state.page })} intro={intro} />;
-  }
+  const intro = isDefaultState(home.state) ? <HomeIntro categories={tree} /> : undefined;
   // The structured data of the store belongs to the listing the home page shows (with results or an empty one), not to the error pages above.
   const storeUrl = readStoreUrl();
   return (

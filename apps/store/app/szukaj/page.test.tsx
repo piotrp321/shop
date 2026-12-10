@@ -20,7 +20,6 @@ const okPage = (page = 1, total = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
   products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets: EMPTY_FACETS },
   offers: { [makeProduct(1).id]: makeOffer(1) },
-  offersFailed: false,
 });
 
 beforeEach(() => {
@@ -55,11 +54,10 @@ describe("the search page", () => {
   });
 
   describe("a phrase of fewer than 2 characters", () => {
-    it.each<Query>([{}, { q: "" }, { q: " " }, { q: "k" }, { q: " k " }, { q: "ą" }])("says to type 2 characters, without asking for products or the tree: %j", async (query) => {
+    it.each<Query>([{}, { q: "" }, { q: " " }, { q: "k" }, { q: " k " }, { q: "ą" }])("says to type 2 characters, without asking for products: %j", async (query) => {
       const markup = await html(query);
       expect(markup).toContain("Wpisz co najmniej 2 znaki.");
       expect(loadCatalog).not.toHaveBeenCalled();
-      expect(loadTree).not.toHaveBeenCalled();
     });
 
     it("has the title Wyszukiwanie, is noindex, follow and has no canonical address", async () => {
@@ -120,10 +118,11 @@ describe("the search page", () => {
     expect(await html({ q: "kurtka", kategoria: "bieganie" })).toContain("Nieprawidłowy filtr");
   });
 
-  it("fails (the error page) when the tree needed for `kategoria` cannot be read, and only then", async () => {
+  it("fails (the error page) when the category tree cannot be read, with or without `kategoria`, so Varnish keeps no page without the menu", async () => {
     vi.mocked(loadTree).mockRejectedValue(new Error("GET /api/v1/categories failed with status 503."));
     await expect(html({ q: "kurtka", kategoria: "bieganie" })).rejects.toThrow(/503/);
-    expect(await html({ q: "kurtka" })).toContain("Wyniki dla");
+    await expect(html({ q: "kurtka" })).rejects.toThrow(/503/);
+    await expect(html({ q: "k" })).rejects.toThrow(/503/);
   });
 
   it("says nothing was found and links to all the products", async () => {
@@ -149,18 +148,8 @@ describe("the search page", () => {
 });
 
 describe("the search page when the products cannot be loaded now", () => {
-  beforeEach(() => {
-    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+  it("rejects, so the page is a 5xx that Varnish does not keep", async () => {
+    vi.mocked(loadCatalog).mockRejectedValue(new Error("catalog unavailable"));
+    await expect(html({ q: "buty", kategoria: "bieganie" })).rejects.toThrow("catalog unavailable");
   });
-
-  it("keeps the title with the phrase, says it in a live region and links to the same search again, without a list", async () => {
-    const markup = renderToStaticMarkup(await SearchPage(props({ q: "buty", kategoria: "bieganie" })));
-    expect(markup).toContain('data-catalog-state="unavailable"');
-    expect(markup).toContain("Wyniki dla „buty”");
-    expect(markup).toMatch(/role="status"[^>]*>Nie udało się teraz wczytać produktów\. Spróbuj ponownie za chwilę\./);
-    expect(markup).toContain('href="/szukaj?q=buty&amp;kategoria=bieganie"');
-    expect(markup).not.toContain("Nieprawidłowy filtr");
-    expect(markup).not.toContain("<form");
-  });
-
 });

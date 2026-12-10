@@ -55,7 +55,7 @@ final readonly class ReindexCategoryBatchHandler
     /**
      * @throws SearchUnavailable|OfferFactsUnavailable a transient failure; the transport retries the batch
      * @throws UnrecoverableMessageHandlingException   a permanent failure of the index; the message goes to `failed`
-     * @throws \RuntimeException                       the store did not take the invalidation; the batch is retried
+     * @throws \RuntimeException                       Varnish did not take the invalidation; the batch is retried
      */
     public function __invoke(ReindexCategoryBatch $message): void
     {

@@ -10,8 +10,8 @@ import { changePriceInPanel, formatPln, normalize } from "../support/price-chang
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
-// A change of the product is handled (outbox, RabbitMQ, purge of Varnish and revalidation of the store) within this
-// time; the store page and the panel are compared after it at the latest.
+// A change of the product is handled (outbox, RabbitMQ, index, purge of Varnish) within this time; the store page and
+// the panel are compared after it at the latest.
 const EVENT_WAIT_MS = 20_000;
 const RECEIVED_QUANTITY = 10;
 
@@ -54,7 +54,8 @@ async function expectStorePage(page: Page, slug: string, message: string, accept
   return last as StorePage;
 }
 
-const getStatus = async (request: APIRequestContext, slug: string) => (await request.get(productPath(slug))).status();
+// Through the HTML cache of the store (Varnish), like a visitor in the cluster.
+const getStatus = async (request: APIRequestContext, slug: string) => (await request.get(`${urls.storeCache}${productPath(slug)}`)).status();
 
 test("marketing creates and publishes a product, admin prices it and receives stock; it is edited and withdrawn", async ({ page, browser }) => {
   test.setTimeout(6 * EVENT_WAIT_MS + 180_000);
@@ -103,15 +104,15 @@ test("marketing creates and publishes a product, admin prices it and receives st
   await expectStorePage(store, product.slug, "the withdrawn product page was not a 404", (page) => page.status === 404);
 });
 
-test("production build: a slug visited before the publication is a 404 and shows the product page after it", async ({ page, request }) => {
-  test.skip(process.env.STORE_MODE !== "production", "the ISR cache and its invalidation exist only with STORE_MODE=production");
+test("a slug visited before the publication is a 404 and shows the product page after it", async ({ page, request }) => {
   test.setTimeout(3 * EVENT_WAIT_MS + 120_000);
   const product = newProduct("Cache");
 
   await loginStaff(page, staff.marketing);
   await createDraftInPanel(page, product);
 
-  // The 404 is visited twice, so the second answer may come from the caches (ISR and Varnish).
+  // The 404 is visited twice, so the second answer may come from the cache of the API in Varnish (the 404 page itself
+  // is never cached).
   expect(await getStatus(request, product.slug)).toBe(404);
   expect(await getStatus(request, product.slug)).toBe(404);
 
@@ -123,7 +124,7 @@ test("production build: a slug visited before the publication is a 404 and shows
       intervals: [250],
     })
     .toBe(200);
-  const html = await (await request.get(productPath(product.slug))).text();
+  const html = await (await request.get(`${urls.storeCache}${productPath(product.slug)}`)).text();
   expect(html).toContain(product.name);
 
   // Take the product off the shop again: products cannot be deleted, a published one would stay in the catalog.
@@ -191,7 +192,7 @@ test("an old category address follows the renamed category: 308 to the new addre
     expect(revised.status(), await revised.text()).toBe(200);
     category = (await revised.json()) as { id: string; version: number };
 
-    // The change reaches the store through the outbox, the purge of Varnish and the revalidation of the tag `catalog`.
+    // The change reaches the store through the outbox and the purge of the tag `catalog` in Varnish.
     // Until then the tree still has the old slug (200); the 308 means that the store reads the tree after the change.
     await expect
       .poll(() => locationOf(`/c/${oldPath}${query}`), { message: `the old address did not redirect to /c/${newPath} with the query within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })

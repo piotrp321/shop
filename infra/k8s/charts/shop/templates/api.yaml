@@ -91,11 +91,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 {{- end }}
 - name: MAILER_FROM
   value: {{ include "shop.mailerFrom" . | quote }}
-# The caches of the store invalidated after a price or stock change.
+# The purges of the cache of the store pages and the catalog reads: the PURGE listener of Varnish.
 - name: VARNISH_URL
-  value: http://varnish
-- name: STORE_INTERNAL_URL
-  value: http://store:3000
+  value: http://varnish:8090
 # The payment simulator inside the API: addresses only (the webhook secrets are in the secret).
 - name: PAYMENT_SIMULATOR_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "api") | quote }}

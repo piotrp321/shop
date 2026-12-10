@@ -353,15 +353,15 @@ Wszystko **użytkownik**.
   - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`, `timeout`, `connection`, `rejected`, `unavailable`):
     `sum by (cause) (count_over_time({namespace="shop", container="api"} |= "search_unavailable" | json cause="context.cause" [5m]))`;
   - odmowy list zamówień i klientów panelu: `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
-  - strony katalogu sklepu bez produktów (`unavailable`) albo bez ofert (`read_failed`):
+  - odczyty strony katalogu sklepu, które zakończą render wyjątkiem: lista nieosiągalna (`unavailable`) albo bez ofert (`read_failed`):
     `sum by (kind, cause) (count_over_time({namespace="shop", container="store"} |= "catalog_degraded" | json [5m]))`.
   Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej
   wyszukiwarce to ruch ponad przepustowość; `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
-  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Cache ISR obu Deploymentów jest w `redis-cache` (bez
-  wolumenu, restart to pusty cache). Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
-  unavailable`).
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. HTML stron katalogu cache'uje wyłącznie Varnish
+  (`docs/features/frontend-cache/spec.md`); restart Varnisha to pusty cache, a Job `purge-caches` czyści strony po każdym
+  wdrożeniu. Gdy `store` nie odpowiada, Varnish serwuje zapisaną stronę do godziny (`X-Cache: STALE`), a bez niej stronę 503.
 
 ### TOTP panelu i przełączanie Cloudflare Access
 
@@ -553,9 +553,9 @@ ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne
 `scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
 
 **Warunek wstępny.** `generate` z profilem `medium` albo `server` na worf.pl dopiero po wdrożeniu i weryfikacji na
-serwerze poprawki L9 (cache ISR sklepu w pamięci; `docs/features/product-page/spec.md`, „Cache ISR”) oraz po **zgodzie
+serwerze cache HTML sklepu w Varnishu (`docs/features/frontend-cache/spec.md`; weryfikacja: `docs/features/demo-scale/spec.md`) oraz po **zgodzie
 użytkownika** w rozmowie, która nazywa operację (`generate`), host (worf.pl) i profil. `generate PROFILE=seed` też wymaga
-zgody, ale nie czeka na L9. `open` i `close` agent uruchamia po zwykłym poleceniu użytkownika, które nazywa operację i host.
+zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym poleceniu użytkownika, które nazywa operację i host.
 
 **Przygotowanie.**
 

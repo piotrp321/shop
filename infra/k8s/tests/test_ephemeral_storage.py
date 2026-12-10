@@ -1,5 +1,5 @@
-"""The disk limit of the store (docs/features/product-page/spec.md, „Cache ISR”): the writable layer of the container
-counts to its `ephemeral-storage`, and the limit guards the disk of the node (the ISR cache stays in memory). prod (and
+"""The disk limit of the store: the writable layer of the container counts to its `ephemeral-storage`, and the limit
+guards the disk of the node (the store writes no cache). prod (and
 its copy load) request 256Mi and limit 2Gi; the chart defaults and the profile ci have no entry (helm merges maps, so an
 entry in the defaults would reach ci and the throwaway clusters)."""
 
