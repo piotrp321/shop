@@ -59,7 +59,7 @@ final class ReceiveStockController
         tags: ['Inventory'],
         parameters: [
             new OA\Parameter(name: 'variantId', in: 'path', required: true, description: 'Variant id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-            new OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, description: 'Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a returned order).', schema: new OA\Schema(type: 'string', maxLength: ReceiptKey::MAX_LENGTH, minLength: 1, pattern: '^[A-Za-z0-9._:-]{1,100}$')),
+            new OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, description: 'Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a return of an order).', schema: new OA\Schema(type: 'string', maxLength: ReceiptKey::MAX_LENGTH, minLength: 1, pattern: '^[A-Za-z0-9._:-]{1,100}$')),
         ],
         responses: [
             new OA\Response(

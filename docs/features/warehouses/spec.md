@@ -55,7 +55,7 @@ Poza zakresem (dopiero osobna potrzeba):
   (`ReserveStock`, `ReleaseReservation`) przekazuje tylko wariant i ilość, `CommitReservation` także plan pobrania
   (R6). Przejścia rezerwacji
   blokują najpierw wiersz rezerwacji, potem stany (`ReservationTransitionHandler`).
-- **Przyjęcie zwrotu na stan (#1212).** Działa przez `ReceiveStock::byStaff` z magazynem (Z1) i kluczem `return:<orderId>:<variantId>`
+- **Przyjęcie zwrotu na stan (#1212).** Działa przez `ReceiveStock::byStaff` z magazynem (Z1) i kluczem `return:<returnId>:<variantId>`
   (`CommandBusReturnedStock`; `docs/features/order-management/spec.md`, P4).
 - **Przyjęcie przez API panelu** wołają też `load/shop.js`, `load/writes.js` i `e2e/tests/product-data.spec.ts`.
 
@@ -220,7 +220,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<orderId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
+| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<returnId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
 
 ### Migracja i wdrożenie (D4)
 

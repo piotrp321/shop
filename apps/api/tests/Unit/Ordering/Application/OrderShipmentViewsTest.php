@@ -82,7 +82,7 @@ final class OrderShipmentViewsTest extends TestCase
     {
         $now = new \DateTimeImmutable(self::NOW);
 
-        return [OrderView::of($order), CustomerOrderView::of($order, $now), BackofficeOrderView::of($order, $now)];
+        return [OrderView::of($order), CustomerOrderView::of($order, [], $now), BackofficeOrderView::of($order, $now)];
     }
 
     private static function shipped(?string $number, ?OrderDelivery $delivery = null): Order

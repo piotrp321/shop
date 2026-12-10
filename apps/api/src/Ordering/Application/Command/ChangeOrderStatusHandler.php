@@ -15,12 +15,14 @@ use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumber;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Changes the status of an order for a staff member in the transaction of command.bus: the lock of the order, its
@@ -79,7 +81,7 @@ final readonly class ChangeOrderStatusHandler
                 }
                 break;
             case StaffTransition::Return:
-                $order->registerReturn($staff, $command->note, $now, ReturnLine::quantities($command->returnLines));
+                $order->registerReturn(OrderReturnId::fromString(Uuid::v7()->toRfc4122()), $staff, $command->note, $now, ReturnLine::quantities($command->returnLines));
                 break;
         }
         $this->orders->save($order);

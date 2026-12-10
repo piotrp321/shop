@@ -20,9 +20,8 @@ final readonly class ListedOrder
         public int $totalGross,
         public string $currency,
         public int $itemCount,
-        public ?int $refundAmount,
-        public ?\DateTimeImmutable $refundDueAt,
-        public ?\DateTimeImmutable $refundCompletedAt,
+        public ?int $pendingRefundAmount,
+        public ?\DateTimeImmutable $pendingRefundDueAt,
     ) {
     }
 }

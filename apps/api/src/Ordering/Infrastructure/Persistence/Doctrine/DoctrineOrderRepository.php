@@ -26,6 +26,8 @@ use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderNumber;
 use App\Ordering\Domain\OrderOwner;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturn;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderStatusChange;
 use App\Ordering\Domain\PaymentId;
@@ -44,6 +46,7 @@ use App\Ordering\Domain\VariantId;
 use App\Ordering\Infrastructure\Persistence\Doctrine\Record\OrderDeliveryVatRecord;
 use App\Ordering\Infrastructure\Persistence\Doctrine\Record\OrderLineRecord;
 use App\Ordering\Infrastructure\Persistence\Doctrine\Record\OrderRecord;
+use App\Ordering\Infrastructure\Persistence\Doctrine\Record\OrderReturnRecord;
 use App\Ordering\Infrastructure\Persistence\Doctrine\Record\OrderStatusChangeRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
@@ -66,6 +69,9 @@ use Symfony\Component\Uid\Uuid;
  * are immutable, so a record of them already in the identity map is never stale. The copy of the delivery and its
  * shares are written only when the order is added; an order stored without a delivery (before it) is read with none.
  * The tracking number of the shipment is written with the other changes (it is set by the shipment and corrected after it).
+ * The returns are rows of their own (OrderReturnRecord): a new one is added after the versioned UPDATE, like the
+ * history; an existing one changes only by the completion of its refund and its restock. A save that changes no
+ * column of the order (a restock) raises its version itself, so every change of the aggregate moves its version.
  * The contact and the address are read as stored, without the rule of texts (spec api-input-contract, E7).
  */
 final readonly class DoctrineOrderRepository implements OrderRepository
@@ -121,8 +127,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
     }
 
     /**
-     * Writes what changes after placement: the status with its moments, the payment, the cancellation, the refund and
-     * the new entries of the history (the emails are recorded outside the order, in ordering_order_notification). The version
+     * Writes what changes after placement: the status with its moments, the payment, the cancellation, the refunds, the
+     * returns and the new entries of the history (the emails are recorded outside the order, in ordering_order_notification). The version
      * the order was read at must still be stored: the UPDATE checks it (and raises it), so of two concurrent saves
      * (e.g. paying and cancelling) only one succeeds.
      */
@@ -133,16 +139,20 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             throw new OrderModifiedConcurrently();
         }
         self::writeChanges($order, $record);
+        if (!$this->rowChanged($record)) {
+            $this->incrementVersion($record);
+        }
 
         try {
             $this->entityManager->flush();
         } catch (OptimisticLockException) {
             throw new OrderModifiedConcurrently();
         }
-        // The new entries only after the versioned UPDATE: a flush inserts before it updates, so a save that lost the
-        // race would otherwise fail on the primary key of the history (the position the winner took) instead of the
-        // version.
-        if (self::appendHistory($order, $record)) {
+        // The new entries and returns only after the versioned UPDATE: a flush inserts before it updates, so a save
+        // that lost the race would otherwise fail on the primary key of the history (the position the winner took) or
+        // the sequence of the returns instead of the version.
+        $appended = self::appendHistory($order, $record);
+        if (self::appendReturns($order, $record) || $appended) {
             $this->entityManager->flush();
         }
     }
@@ -154,9 +164,11 @@ final readonly class DoctrineOrderRepository implements OrderRepository
      */
     public function get(OrderId $id): Order
     {
+        // The returns are joined so the hint refreshes them as well: unlike the lines and the history they change.
         $record = $this->entityManager->createQueryBuilder()
-            ->select('o')
+            ->select('o', 'r')
             ->from(OrderRecord::class, 'o')
+            ->leftJoin('o.returns', 'r')
             ->where('o.id = :id')
             ->setParameter('id', $id->toString())
             ->getQuery()
@@ -171,7 +183,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
      * Locks the row of the order (SELECT … FOR UPDATE) and reads it under the lock. A record already in the identity
      * map is refreshed under the lock (a find() with a lock would return it as it was read before); whether the row
      * still exists is asked first, since a refresh of a missing row keeps the stale record. The refresh leaves the
-     * lines and the history to load anew; their records are immutable.
+     * lines and the history to load anew (their records are immutable) and cascades to the returns, locking them.
      */
     public function lock(OrderId $id): Order
     {
@@ -238,6 +250,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->paymentDeadline = $order->paymentDeadline();
         self::writeChanges($order, $record);
         self::appendHistory($order, $record);
+        self::appendReturns($order, $record);
         $record->version = $order->version();
     }
 
@@ -259,22 +272,113 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->refundCompletedByStaffId = $refund?->completedBy()?->staffId();
         $record->refundCompletedByUsername = $refund?->completedBy()?->username();
         $record->refundNote = $refund?->note();
-        $returned = $order->returnedQuantities();
-        $record->returnLines = null === $returned ? null : array_map(
-            static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity],
-            array_keys($returned),
-            array_values($returned),
-        );
-        $restock = $order->restock();
+        $pending = $order->pendingRefunds();
+        $record->pendingRefundAmount = [] === $pending ? null : array_sum(array_map(static fn (Refund $refund): int => $refund->amount()->amount(), $pending));
+        $record->pendingRefundDueAt = [] === $pending ? null : min(array_map(static fn (Refund $refund): \DateTimeImmutable => $refund->dueAt(), $pending));
+        foreach ($record->returns as $returnRecord) {
+            $return = $order->returnOf(OrderReturnId::fromString($returnRecord->id));
+            \assert(null !== $return);
+            self::writeReturnChanges($return, $returnRecord);
+        }
+    }
+
+    /**
+     * The completion of the refund and the restock of a stored return, the only parts of it that change.
+     */
+    private static function writeReturnChanges(OrderReturn $return, OrderReturnRecord $record): void
+    {
+        $refund = $return->refund();
+        $record->refundCompletedAt = $refund->completedAt();
+        $record->refundCompletedByStaffId = $refund->completedBy()?->staffId();
+        $record->refundCompletedByUsername = $refund->completedBy()?->username();
+        $record->refundNote = $refund->note();
+        $restock = $return->restock();
         $record->restockedAt = $restock?->restockedAt();
         $record->restockedByStaffId = $restock?->staff()->staffId();
         $record->restockedByUsername = $restock?->staff()->username();
         $record->restockNote = $restock?->note();
-        $record->restockLines = null === $restock ? null : array_map(
+        $record->restockLines = null === $restock ? null : self::pieces($restock->quantities());
+    }
+
+    /**
+     * Adds the returns beyond the stored ones, in their sequence.
+     *
+     * @return bool whether any was added
+     */
+    private static function appendReturns(Order $order, OrderRecord $record): bool
+    {
+        $returns = $order->returns();
+        $stored = $record->returns->count();
+        for ($position = $stored; $position < \count($returns); ++$position) {
+            $return = $returns[$position];
+            $returnRecord = new OrderReturnRecord(
+                $return->id()->toString(),
+                $record,
+                $return->sequence(),
+                $return->registeredAt(),
+                $return->staff()->staffId(),
+                $return->staff()->username(),
+                $return->note(),
+                self::pieces($return->quantities()),
+                $return->refund()->amount()->amount(),
+                $return->refund()->dueAt(),
+                $return->requestId(),
+            );
+            self::writeReturnChanges($return, $returnRecord);
+            $record->returns->add($returnRecord);
+        }
+
+        return \count($returns) > $stored;
+    }
+
+    /**
+     * @param array<string, int> $quantities
+     *
+     * @return list<array{variantId: string, quantity: int}>
+     */
+    private static function pieces(array $quantities): array
+    {
+        return array_map(
             static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity],
-            array_keys($restock->quantities()),
-            array_values($restock->quantities()),
+            array_keys($quantities),
+            array_values($quantities),
         );
+    }
+
+    /**
+     * @param list<array{variantId: string, quantity: int}> $pieces
+     *
+     * @return array<string, int>
+     */
+    private static function quantities(array $pieces): array
+    {
+        $quantities = [];
+        foreach ($pieces as $piece) {
+            $quantities[$piece['variantId']] = $piece['quantity'];
+        }
+
+        return $quantities;
+    }
+
+    private function rowChanged(OrderRecord $record): bool
+    {
+        // Relies on flush() running right after it in save(): recomputeSingleEntityChangeSet is an API meant for flush listeners.
+        $unitOfWork = $this->entityManager->getUnitOfWork();
+        $unitOfWork->recomputeSingleEntityChangeSet($this->entityManager->getClassMetadata(OrderRecord::class), $record);
+
+        return [] !== $unitOfWork->getEntityChangeSet($record);
+    }
+
+    private function incrementVersion(OrderRecord $record): void
+    {
+        $affected = $this->entityManager->getConnection()->executeStatement(
+            'UPDATE ordering_order SET version = version + 1 WHERE id = :id AND version = :version',
+            ['id' => $record->id, 'version' => $record->version],
+        );
+        if (0 === $affected) {
+            throw new OrderModifiedConcurrently();
+        }
+        ++$record->version;
     }
 
     /**
@@ -351,23 +455,43 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             history: array_values(array_map(self::statusChange(...), $record->statusChanges->toArray())),
             version: $record->version,
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
-            restock: self::restock($record),
             billingDetails: null === $record->billingDetails ? null : BillingDetails::stored(...$record->billingDetails),
-            returnedQuantities: null === $record->returnLines ? null : array_column($record->returnLines, 'quantity', 'variantId'),
+            returns: self::returns($record, $currency),
         );
     }
 
-    private static function restock(OrderRecord $record): ?ReturnRestock
+    /**
+     * @return list<OrderReturn> by sequence (a record from the identity map keeps the order it was added in)
+     */
+    private static function returns(OrderRecord $record, Currency $currency): array
     {
-        if (null === $record->restockedAt || null === $record->restockLines) {
-            return null;
-        }
-        $quantities = [];
-        foreach ($record->restockLines as $line) {
-            $quantities[$line['variantId']] = $line['quantity'];
-        }
+        $records = $record->returns->toArray();
+        usort($records, static fn (OrderReturnRecord $left, OrderReturnRecord $right): int => $left->sequence <=> $right->sequence);
 
-        return ReturnRestock::of($record->restockedAt, StaffActor::of($record->restockedByStaffId ?? '', $record->restockedByUsername ?? ''), $record->restockNote, $quantities);
+        return array_map(static fn (OrderReturnRecord $return): OrderReturn => self::orderReturn($return, $currency), $records);
+    }
+
+    private static function orderReturn(OrderReturnRecord $record, Currency $currency): OrderReturn
+    {
+        $completedBy = null === $record->refundCompletedByStaffId ? null : StaffActor::of($record->refundCompletedByStaffId, $record->refundCompletedByUsername ?? '');
+        $restock = null === $record->restockedAt || null === $record->restockLines ? null : ReturnRestock::of(
+            $record->restockedAt,
+            StaffActor::of($record->restockedByStaffId ?? '', $record->restockedByUsername ?? ''),
+            $record->restockNote,
+            self::quantities($record->restockLines),
+        );
+
+        return OrderReturn::stored(
+            OrderReturnId::fromString($record->id),
+            $record->sequence,
+            $record->registeredAt,
+            StaffActor::of($record->staffId, $record->staffUsername),
+            $record->note,
+            self::quantities($record->lines),
+            Refund::reconstitute(Money::of($record->refundAmount, $currency), $record->refundDueAt, $record->refundCompletedAt, $completedBy, $record->refundNote),
+            $restock,
+            $record->requestId,
+        );
     }
 
     /**

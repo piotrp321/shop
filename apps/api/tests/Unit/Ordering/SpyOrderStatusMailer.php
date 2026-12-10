@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Ordering;
 
 use App\Ordering\Application\Port\OrderStatusMailer;
 use App\Ordering\Application\View\OrderView;
+use App\Ordering\Application\View\ReturnRequestView;
 
 final class SpyOrderStatusMailer implements OrderStatusMailer
 {
@@ -41,9 +42,19 @@ final class SpyOrderStatusMailer implements OrderStatusMailer
         $this->send('shipped', $order);
     }
 
-    public function sendReturnReceived(OrderView $order): void
+    public function sendReturnReceived(OrderView $order, array $quantities): void
     {
         $this->send('return_received', $order);
+    }
+
+    public function sendReturnRequestReceived(OrderView $order, ReturnRequestView $request): void
+    {
+        $this->send('return_request_received', $order);
+    }
+
+    public function sendReturnRequestRejected(OrderView $order, ReturnRequestView $request): void
+    {
+        $this->send('return_request_rejected', $order);
     }
 
     private function send(string $kind, OrderView $order): void

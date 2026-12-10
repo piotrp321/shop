@@ -7,8 +7,9 @@ namespace App\Ordering\Domain;
 use App\Shared\Domain\Exception\InvalidInput;
 
 /**
- * The returned quantities of a return break its rules (F8 of docs/features/invoicing/spec.md): a variant of no line
- * or twice, a quantity below 0 or over the ordered one, or no piece returned at all. It names the place in the list
+ * The returned quantities of a return (or the pieces of a request of a customer) break its rules (F8 of docs/features/invoicing/spec.md): a variant of no line
+ * or twice, a quantity below 0 or over the pieces still to return (ordered minus returned before), no piece returned at all,
+ * or a part of a shipped order (an undelivered parcel comes back whole). It names the place in the list
  * (the index of the element and its field, or none for the list as a whole), so the API puts the message at that field.
  */
 final class InvalidReturnQuantities extends \DomainException implements InvalidInput
@@ -37,11 +38,31 @@ final class InvalidReturnQuantities extends \DomainException implements InvalidI
 
     public static function quantity(int $index): self
     {
-        return new self($index, 'quantity', 'Podaj liczbę sztuk od 0 do ilości z zamówienia.');
+        return new self($index, 'quantity', 'Podaj liczbę sztuk od 0 do liczby sztuk, które można jeszcze zwrócić.');
+    }
+
+    public static function undeliveredInPart(): self
+    {
+        return new self(null, '', 'Niedoręczona paczka wraca w całości.');
     }
 
     public static function nothingReturned(): self
     {
         return new self(null, '', 'Zwróć co najmniej jedną sztukę.');
+    }
+
+    public static function requestedQuantity(int $index): self
+    {
+        return new self($index, 'quantity', 'Podaj liczbę sztuk od 1 do liczby sztuk, które można jeszcze zgłosić.');
+    }
+
+    public static function nothingRequested(): self
+    {
+        return new self(null, '', 'Zgłoś co najmniej jedną sztukę.');
+    }
+
+    public static function overRequested(int $index): self
+    {
+        return new self($index, 'quantity', 'Podaj liczbę sztuk od 0 do liczby sztuk zgłoszonych w tym zgłoszeniu.');
     }
 }

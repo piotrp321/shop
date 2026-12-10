@@ -21,7 +21,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * 2 the run stopped on an error (e.g. the database is unavailable; the command prints a message and hands the error on
  * to the console, which ends with 2). The batches done until then stay anonymized.
  */
-#[AsCommand(name: 'ordering:anonymize-expired', description: 'Removes the personal data of the real orders placed more than 30 days ago (in batches).')]
+#[AsCommand(name: 'ordering:anonymize-expired', description: 'Removes the personal data of the real orders placed and of the return requests submitted more than 30 days ago (in batches).')]
 final readonly class AnonymizeExpiredPersonalDataCommand
 {
     public const int ERROR = 2;
@@ -45,13 +45,20 @@ final readonly class AnonymizeExpiredPersonalDataCommand
 
         try {
             $anonymized = $this->retention->anonymizeExpired($size);
+            $cleared = $this->retention->clearExpiredRequestDescriptions($size);
         } catch (\Throwable $e) {
             $io->error(\sprintf('The retention stopped: %s The batches done so far stay anonymized; run the command again.', rtrim($e->getMessage(), '.').'.'));
 
             // Handed on, not swallowed: the console reports it (a log with the exception, an event of Sentry) and ends with this code.
             throw new \RuntimeException($e->getMessage(), self::ERROR, $e);
         }
-        $io->success(0 === $anonymized ? 'No personal data past the retention.' : \sprintf('Anonymized %d %s.', $anonymized, 1 === $anonymized ? 'order' : 'orders'));
+        $io->success(0 === $anonymized + $cleared ? 'No personal data past the retention.' : \sprintf(
+            'Anonymized %d %s, cleared the descriptions of %d return %s.',
+            $anonymized,
+            1 === $anonymized ? 'order' : 'orders',
+            $cleared,
+            1 === $cleared ? 'request' : 'requests',
+        ));
 
         return Command::SUCCESS;
     }

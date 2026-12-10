@@ -29,7 +29,7 @@ kodu, który zmienia ich działanie.
 | D6 | Pracownik przy przyjęciu może zmniejszyć ilości (0 do zgłoszonej ilości pozycji, co najmniej jedna sztuka w sumie); kwotę pokazuje istniejąca wycena `return-quote`. | Paczka może zawierać mniej, niż zgłoszono. |
 | D7 | Wersja zgłoszenia (optimistic locking) chroni decyzję; wersji zamówienia przyjęcie nie porównuje, bo kwota zależy tylko od pozycji i wcześniejszych zwrotów, a te sprawdza reguła agregatu pod blokadą zamówienia. | Notatka albo numer przesyłki dodane do zamówienia nie unieważniają decyzji o zgłoszeniu. |
 | D8 | Zgłoszenie wymaga `Idempotency-Key` (istniejący mechanizm złożenia zamówienia: klucz i odcisk treści). | Zamówienie może mieć kilka otwartych zgłoszeń, więc podwójne kliknięcie bez klucza dałoby dwa. |
-| D9 | E-maile: „otrzymaliśmy zgłoszenie” i „zgłoszenie odrzucone” (z powodem) to nowe rodzaje; przyjęcie wysyła istniejący e-mail zwrotu (P14), raz na każdy zwrot. Znaczniki wysyłki zgłoszeń i zwrotów w `ordering_return_notification (subject_id, kind)` przez `DbalNotificationLedger`. | Jeden mechanizm e-maili (`OnceSender`); znacznik zamówienia `(order_id, kind)` nie pomieści kilku zwrotów ani zgłoszeń. |
+| D9 | E-maile: „otrzymaliśmy zgłoszenie” i „zgłoszenie odrzucone” (z powodem) to nowe rodzaje; przyjęcie wysyła istniejący e-mail zwrotu (P14), raz na każdy zwrot. Znaczniki wysyłki w `ordering_order_return_notification (return_id, kind)` i `ordering_return_request_notification (request_id, kind)` (każda z kluczem obcym do swojej tabeli) przez `DbalNotificationLedger`. | Jeden mechanizm e-maili (`OnceSender`); znacznik zamówienia `(order_id, kind)` nie pomieści kilku zwrotów ani zgłoszeń. |
 | D10 | Uprawnienia jak przy zwrocie (P6): kolejkę i szczegół widzą `admin`, `support`, `warehouse`; przyjmują i odrzucają `admin`, `support`. | Decyzja o zgłoszeniu jest rejestracją zwrotu. |
 
 ## Zwroty zamówienia (rozszerzenie ORDER-MANAGEMENT)
@@ -48,15 +48,19 @@ kodu, który zmienia ich działanie.
 - `completeRefund(staff, note, now, ?returnId)` i `restockReturn(staff, returnId, quantities, note, now)`: na
   wskazanym zwrocie (płatność po anulowaniu bez `returnId`); przyjęcie na stan raz na zwrot, ilości do zwróconych
   w tym zwrocie. Klucz przyjęcia Inventory `return:<returnId>:<variantId>`.
-- Persystencja: tabela `ordering_order_return` (zwrot, płatność, przyjęcie na stan); kolumny `return_lines`,
-  `restock_*` i płatności zwrotu znikają z `ordering_order`. Kolejka „Zwroty do wykonania” czyta płatności do zwrotu
-  z obu miejsc przez wspólny klucz: `ordering_order` dostaje podsumowanie oczekujących płatności (najbliższy termin,
-  suma), zapisywane tym samym wersjonowanym `UPDATE`, więc lista i jej indeks `(refund_due_at, id)` zostają.
-- Invoicing: korekta dla każdego zwrotu (`OrderReturned.returnId`, korekta zapisuje `order_return_id`); ponowienie
-  rozpoznaje istniejącą korektę tego zwrotu. Korekta danych nabywcy ze zmianą NIP jest niemożliwa po pierwszym
-  zwrocie (jak dziś po zwrocie).
+- Persystencja: tabela `ordering_order_return` (zwrot, płatność, przyjęcie na stan, `request_id` zgłoszenia bez klucza
+  obcego, bo zgłoszenie wskazuje zwrot kluczem obcym); kolumny `return_lines`, `restock_*` i płatności zwrotu znikają
+  z `ordering_order`, które zachowuje płatność po anulowaniu. Kolejka „Zwroty do wykonania” i lista zamówień czytają
+  podsumowanie oczekujących płatności w `ordering_order` (`pending_refund_amount` suma, `pending_refund_due_at`
+  najbliższy termin), zapisywane tym samym wersjonowanym `UPDATE` zamówienia.
+- Invoicing: korekta dla każdego zwrotu, bez kolumny zwrotu w dokumencie: n-ta korekta zwrotu odpowiada n-temu
+  zwrotowi zamówienia, bo korekty powstają po kolei pod blokadą zamówienia; ponowienie wystawia korekty tylko zwrotów
+  bez korekty. Korekta danych nabywcy ze zmianą NIP jest niemożliwa po pierwszym zwrocie (jak dziś po zwrocie).
 - Panel zamówienia: sekcja „Zwroty” z listą zwrotów, każdy z kwotą, terminem, wykonaniem płatności i przyjęciem na
-  stan; okno zwrotu przyjmuje pozostałe sztuki.
+  stan; akcje zwrotu (wykonanie płatności, przyjęcie na stan) są w karcie „Akcje” z wyborem zwrotu; okno zwrotu
+  przyjmuje pozostałe sztuki.
+- E-maile zwrotu mają znaczniki wysyłki na zwrot (`ordering_order_return_notification`), e-maile zgłoszeń na
+  zgłoszenie i rodzaj (`ordering_return_request_notification`).
 
 ## Zgłoszenie (Ordering Domain)
 
@@ -97,8 +101,10 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
   od najstarszego (`submitted_at ASC, id ASC`), pozostałe od najnowszego; licznik `BoundedCounter` na pierwszej
   stronie; indeksy `(status, submitted_at, id)` i `(submitted_at, id)`, test planu pierwszej strony.
 - `GetBackofficeReturnRequest(requestId)`: zgłoszenie, numer i status zamówienia, pozycje z nazwą, SKU, zamówioną,
-  zwróconą i zgłoszoną ilością, wycena zgłoszonych sztuk (`Order::returnRefund`, gdy zwrot dozwolony), historia
-  (zgłoszenie, decyzja), `canDecide`.
+  zwróconą i zgłoszoną ilością, wycena zgłoszonych sztuk (`Order::returnRefund`, gdy zwrot dozwolony), chwile
+  zgłoszenia i decyzji (bez osobnej listy historii), `canDecide`. Wycenę mniejszych ilości w oknie przyjęcia daje
+  istniejąca wycena zwrotu zamówienia (`/orders/{orderId}/return-quote`).
+- Zły kursor listy to 400 tym samym wyjątkiem co lista zamówień.
 
 ## API
 
@@ -128,7 +134,9 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
 - Istniejące akcje zwrotu wskazują zwrot: `refund-completion` i `return-restock` dostają `returnId` (`null` przy
   płatności po anulowaniu); `BackofficeOrder` ma `returns` (lista zwrotów) zamiast pojedynczych `refund`
   i `restock` oraz `returnRequests` (`id`, `number`, `kind`, `status`, `submittedAt`).
-- Uprawnienia w `OrderVoter` (D10); 403 przed walidacją treści.
+- Uprawnienia w `OrderVoter` (D10); 403 przed walidacją treści. Obie decyzje obsługuje jeden kontroler; konflikty
+  panelu mają schemat konfliktu zamówienia (`BackofficeOrderConflictProblem`) z typem `return-request-decided`,
+  sklepu własny `ReturnRequestConflictProblem`.
 
 ## E-maile (D9)
 
@@ -142,23 +150,26 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
 Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs/features/admin-design/spec.md`) i skilla
 `admin-patterns`:
 
-- menu „Zgłoszenia” w grupie zamówień; lista z filtrem statusu (domyślnie „Zgłoszone”) i rodzaju, kolumny: numer,
+- menu „Zgłoszenia” w grupie zamówień; lista z filtrem statusu (domyślnie „Zgłoszone”, także „Wszystkie”) i rodzaju, kolumny: numer,
   zamówienie, rodzaj, powód, liczba sztuk, data, status;
-- szczegół: dane zgłoszenia, pozycje, wycena, historia, link do zamówienia; akcje „Przyjmij” (okno z ilościami,
+- szczegół: dane zgłoszenia, pozycje, wycena, chwile zgłoszenia i decyzji, link do zamówienia; akcje „Przyjmij” (okno z ilościami,
   kwotą z wyceny i notatką) i „Odrzuć” (okno z powodem), tylko gdy `canDecide`;
 - szczegół zamówienia: sekcje „Zwroty” i „Zgłoszenia”.
 
 ## Dane osobowe
 
-Opis zgłoszenia może zawierać dane osobowe: dla zamówień rzeczywistych (`demo = false`) retencja
-(`PersonalDataRetention`) czyści opis zgłoszeń starszych niż 30 dni od zgłoszenia (`docs/features/privacy/spec.md`).
+Opis zgłoszenia może zawierać dane osobowe: retencja (`PersonalDataRetention`) czyści opis zgłoszeń z `demo = false`
+starszych niż 30 dni od zgłoszenia, w osobnych partiach po częściowym indeksie (`docs/features/privacy/spec.md`, P8).
+Flaga `demo` jest własna zgłoszenia: każde zgłoszenie z API ma `false`, `true` zapisuje tylko generator.
 
 ## Generator danych demo
 
-`DemoData` wstawia zwroty do `ordering_order_return` i zgłoszenia (`COPY`, deterministycznie z `Prng`): każde
-wygenerowane zamówienie zwrócone po dostarczeniu ma przyjęte zgłoszenie (zgłoszone 1–5 dni przed zwrotem, po
-`delivered_at`), część dostarczonych zamówień ma zgłoszenia otwarte (w oknie D3 względem `--anchor`) i odrzucone.
-Rodzaj: około 70% zwrotów, 30% reklamacji. Korekty faktur wskazują zwrot. `GENERATOR_VERSION` rośnie.
+`DemoData` wstawia zwroty do `ordering_order_return` i zgłoszenia (`COPY`, deterministycznie z osobnego strumienia
+`Prng`, więc zamówienia się nie zmieniają): każde wygenerowane zamówienie zwrócone po dostarczeniu ma przyjęte
+zgłoszenie (zgłoszone 1–5 dni przed zwrotem, po `delivered_at`), część dostarczonych zamówień ma zgłoszenia otwarte
+(w oknie D3 względem `--anchor`) i odrzucone. Rodzaj: około 70% zwrotów, 30% reklamacji. Korekta faktury każdego
+zwrotu jest jedna (zwroty generatora są całkowite). Losowanie osób i kont się nie zmienia, więc `GENERATOR_VERSION`
+zostaje (`docs/features/demo-data/spec.md`, „Zgłoszenia”).
 
 ## Wymagania
 

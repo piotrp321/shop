@@ -23,7 +23,7 @@ final class OrderDeliveryViewsTest extends TestCase
         $now = new \DateTimeImmutable('2026-11-05 12:10:00+00:00');
         $expected = new OrderDeliveryView('Kurier standardowy', OrderExamples::DELIVERY_COST);
 
-        foreach ([OrderView::of($order), CustomerOrderView::of($order, $now), BackofficeOrderView::of($order, $now)] as $view) {
+        foreach ([OrderView::of($order), CustomerOrderView::of($order, [], $now), BackofficeOrderView::of($order, $now)] as $view) {
             self::assertEquals($expected, $view->delivery);
             self::assertSame(OrderExamples::TOTAL + OrderExamples::DELIVERY_COST, $view->totals->gross);
         }
@@ -39,7 +39,7 @@ final class OrderDeliveryViewsTest extends TestCase
         $order = OrderExamples::copy(OrderExamples::placed(byCustomer: true), withoutDelivery: true);
         $now = new \DateTimeImmutable('2026-11-05 12:10:00+00:00');
 
-        foreach ([OrderView::of($order), CustomerOrderView::of($order, $now), BackofficeOrderView::of($order, $now)] as $view) {
+        foreach ([OrderView::of($order), CustomerOrderView::of($order, [], $now), BackofficeOrderView::of($order, $now)] as $view) {
             self::assertNull($view->delivery);
             self::assertSame(OrderExamples::TOTAL, $view->totals->gross);
         }

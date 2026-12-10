@@ -41,7 +41,7 @@ final class CompleteRefundController
     #[OA\Post(
         operationId: 'completeOrderRefund',
         summary: 'Mark the refund of an order made',
-        description: 'Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, '
+        description: 'Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, '
             .'the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order '
             .'stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an '
             .'order changed since then is a 409, so repeating a completion that succeeded is a 409 too.',
@@ -56,7 +56,7 @@ final class CompleteRefundController
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The order changed since the given version, or it has no refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
+            new ProblemResponse(409, 'The order changed since the given version, or it has no such refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -70,9 +70,9 @@ final class CompleteRefundController
         CompleteRefundRequest $completion,
     ): JsonResponse {
         // Validated by the payload mapping: an integer and a string or null.
-        \assert(\is_int($completion->version) && (null === $completion->note || \is_string($completion->note)));
+        \assert(\is_int($completion->version) && (null === $completion->note || \is_string($completion->note)) && (null === $completion->returnId || \is_string($completion->returnId)));
 
-        $order = $this->handle(new CompleteRefund($orderId, $completion->version, $completion->note, $staffMember->id(), $staffMember->username()));
+        $order = $this->handle(new CompleteRefund($orderId, $completion->version, $completion->note, $staffMember->id(), $staffMember->username(), $completion->returnId));
         \assert($order instanceof BackofficeOrderView);
 
         return $this->responder->respond($order);

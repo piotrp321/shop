@@ -893,20 +893,26 @@ nelmio_api_doc:
                         CustomerOrderLine:
                             type: object
                             description: A line of an order in the history of its customer, the properties of OrderLine and the returned pieces.
-                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, returnedQuantity]
+                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, returnedQuantity, requestableQuantity]
                             properties:
                                 <<: *order_line_properties
                                 returnedQuantity:
                                     type: integer
                                     minimum: 0
                                     nullable: true
-                                    description: The pieces of the line that came back with the return (0 for none); null for an order not returned.
+                                    description: The pieces of the line that came back with the returns (0 for none); null for an order without a return.
+                                requestableQuantity:
+                                    type: integer
+                                    minimum: 0
+                                    description: >-
+                                        The pieces of the line a return or complaint request may still name: ordered, minus returned, minus those
+                                        in the requests waiting for a decision; 0 while the order is not delivered or after the time of both kinds.
                         CustomerOrder:
                             type: object
                             description: >-
                                 An order of the customer with copies of the names and prices of the placement. Amounts in grosze.
                                 No history of changes, notes, data of staff, refund or payment.
-                            required: [orderId, number, status, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt]
+                            required: [orderId, number, status, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
                             properties:
                                 orderId:
                                     type: string
@@ -977,6 +983,115 @@ nelmio_api_doc:
                                     format: date-time
                                     nullable: true
                                     description: When the return was received (RFC 3339, UTC); null for an order that was not returned.
+                                returnRequests:
+                                    type: array
+                                    description: The return and complaint requests of the order, by their number.
+                                    items:
+                                        $ref: '#/components/schemas/ReturnRequest'
+                                returnRequestWindow:
+                                    allOf:
+                                        - $ref: '#/components/schemas/ReturnRequestWindow'
+                                    nullable: true
+                                    description: The last days of the requests of the order; null while it is not delivered.
+                        ReturnRequestWindow:
+                            type: object
+                            description: The last days a request of each kind may be submitted, days of Europe/Warsaw, included.
+                            required: [withdrawalUntil, complaintUntil, kinds]
+                            properties:
+                                withdrawalUntil:
+                                    type: string
+                                    format: date
+                                    description: The last day of a return, 14 days after the delivery.
+                                    example: '2026-11-26'
+                                complaintUntil:
+                                    type: string
+                                    format: date
+                                    description: The last day of a complaint, 24 months after the delivery.
+                                    example: '2028-11-12'
+                                kinds:
+                                    type: array
+                                    description: The kinds that may be submitted now.
+                                    items:
+                                        type: string
+                                        enum: [withdrawal, complaint]
+                        ReturnRequest:
+                            type: object
+                            description: >-
+                                A return or complaint request of the customer. Staff accepts it (a return of the order with its refund, possibly
+                                of fewer pieces) or rejects it with a reason.
+                            required: [id, number, kind, reason, description, lines, status, submittedAt, decidedAt, rejectionReason]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                number:
+                                    type: string
+                                    description: The number of the order and of the request among its requests.
+                                    example: R-100001/1
+                                kind:
+                                    type: string
+                                    enum: [withdrawal, complaint]
+                                reason:
+                                    type: string
+                                    nullable: true
+                                    enum: [changed_mind, wrong_size, not_as_expected, damaged, defective, not_as_described, wrong_item, other, null]
+                                description:
+                                    type: string
+                                    nullable: true
+                                lines:
+                                    type: array
+                                    description: The pieces requested by variant.
+                                    items:
+                                        $ref: '#/components/schemas/ReturnRequestLine'
+                                status:
+                                    type: string
+                                    enum: [submitted, accepted, rejected]
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-15T09:00:00+00:00'
+                                decidedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                    description: When staff decided (RFC 3339, UTC); null while it waits.
+                                rejectionReason:
+                                    type: string
+                                    nullable: true
+                                    description: The reason of the rejection; null unless rejected.
+                        ReturnRequestLine:
+                            type: object
+                            required: [variantId, quantity]
+                            properties:
+                                variantId:
+                                    type: string
+                                    format: uuid
+                                quantity:
+                                    type: integer
+                                    minimum: 1
+                                    example: 1
+                        ReturnRequestConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the submission of a request. `type` names the cause (the `detail` is Polish text for people and may
+                                change): the order is not delivered or the time of the kind is over (`return-request-window-closed`), or the
+                                `Idempotency-Key` was used by another request of the order. Nothing is stored.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/return-request-window-closed'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/idempotency-key-reused'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the customer.
                         # Response schemas of Payment (Payment\Application\View\PaymentView, Query\PaymentStatusView,
                         # Query\PaymentProviderView, formatted by PaymentEndpoints), checked against real responses by the
                         # functional tests of the payment endpoints.
@@ -1237,28 +1352,23 @@ nelmio_api_doc:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderListRefund'
                                     nullable: true
-                                    description: The refund of an order cancelled by staff or returned; null for any other order.
+                                    description: The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do.
                         BackofficeOrderListRefund:
                             type: object
-                            required: [amount, dueAt, completedAt, overdue]
+                            required: [amount, dueAt, overdue]
                             properties:
                                 amount:
                                     type: integer
-                                    description: The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
+                                    description: The sum of the refunds still to make in grosze, in the currency of the order.
                                     example: 39998
                                 dueAt:
                                     type: string
                                     format: date-time
-                                    description: The refund is to be made by this moment, 14 days after the cancellation or the return (RFC 3339, UTC).
+                                    description: The nearest due date of them, 14 days after the cancellation or the return (RFC 3339, UTC).
                                     example: '2026-11-19T12:30:00+00:00'
-                                completedAt:
-                                    type: string
-                                    format: date-time
-                                    nullable: true
-                                    description: When a staff member marked it made (RFC 3339, UTC); null while it is to do.
                                 overdue:
                                     type: boolean
-                                    description: Still to do past `dueAt`, computed by the API.
+                                    description: Past `dueAt`, computed by the API.
                         BackofficeOrderStatus:
                             type: string
                             description: '`new` (waits for the payment), `paid`, `shipped`, `delivered`, `cancelled` (unpaid in time, or by staff), `returned`.'
@@ -1272,7 +1382,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn, timeline]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1380,7 +1490,12 @@ nelmio_api_doc:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderRefund'
                                     nullable: true
-                                    description: The refund of an order cancelled by staff or returned; null for any other order.
+                                    description: The refund of an order cancelled by staff after its payment; null for any other order (a return has its own, in `returns`).
+                                returns:
+                                    type: array
+                                    description: The returns of the order, oldest first; an order may have many (pieces of it come back at different times).
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeOrderReturn'
                                 allowedTransitions:
                                     type: array
                                     description: The changes of the status the staff member of the token may make now (the status allows them and so do their roles).
@@ -1388,35 +1503,228 @@ nelmio_api_doc:
                                         $ref: '#/components/schemas/BackofficeOrderTransition'
                                 canCompleteRefund:
                                     type: boolean
-                                    description: The refund is to do and the staff member of the token may mark it made.
+                                    description: A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made.
                                 canChangeTrackingNumber:
                                     type: boolean
                                     description: The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number.
-                                restock:
-                                    allOf:
-                                        - $ref: '#/components/schemas/BackofficeOrderRestock'
-                                    nullable: true
-                                    description: The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then.
                                 canRestockReturn:
                                     type: boolean
-                                    description: The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.
+                                    description: A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it.
                                 timeline:
                                     type: array
                                     description: >-
-                                        The changes of the status (`history`), the restock of a returned order (`restock`, after the
-                                        history) and the internal notes of staff, oldest first; at the same moment the change of the
-                                        status or the restock comes before the note, and the notes keep the order they were added in.
+                                        The changes of the status (`history`), the returns and their restocks (`returns`) and the internal
+                                        notes of staff, oldest first; at the same moment a return or a restock comes before the change of
+                                        the status, both before the note, and the notes keep the order they were added in.
                                     items:
                                         oneOf:
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineStatus'
+                                            - $ref: '#/components/schemas/BackofficeOrderTimelineReturn'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineRestock'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineNote'
                                         discriminator:
                                             propertyName: type
                                             mapping:
                                                 status: '#/components/schemas/BackofficeOrderTimelineStatus'
+                                                return: '#/components/schemas/BackofficeOrderTimelineReturn'
                                                 restock: '#/components/schemas/BackofficeOrderTimelineRestock'
                                                 note: '#/components/schemas/BackofficeOrderTimelineNote'
+                                returnRequests:
+                                    type: array
+                                    description: The return and complaint requests of the customer for the order, by their number.
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeOrderReturnRequest'
+                        BackofficeOrderReturnRequest:
+                            type: object
+                            required: [id, number, kind, reason, status, submittedAt, lines]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                number:
+                                    type: string
+                                    example: R-100001/1
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestKind'
+                                reason:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeReturnRequestReason'
+                                    nullable: true
+                                status:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestStatus'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                lines:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeReturnRequestPieces'
+                        BackofficeReturnRequestPieces:
+                            type: object
+                            required: [variantId, quantity]
+                            properties:
+                                variantId:
+                                    type: string
+                                    format: uuid
+                                quantity:
+                                    type: integer
+                                    minimum: 1
+                        BackofficeReturnRequestKind:
+                            type: string
+                            enum: [withdrawal, complaint]
+                        BackofficeReturnRequestReason:
+                            type: string
+                            enum: [changed_mind, wrong_size, not_as_expected, damaged, defective, not_as_described, wrong_item, other]
+                        BackofficeReturnRequestStatus:
+                            type: string
+                            enum: [submitted, accepted, rejected]
+                        BackofficeReturnRequestList:
+                            type: object
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeReturnRequestListItem'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: The `after` of the next page; null on the last one.
+                                total:
+                                    nullable: true
+                                    description: How many requests match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        BackofficeReturnRequestListItem:
+                            type: object
+                            required: [id, number, orderId, orderNumber, kind, reason, pieces, submittedAt, status]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                number:
+                                    type: string
+                                    example: R-100001/1
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    example: R-100001
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestKind'
+                                reason:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeReturnRequestReason'
+                                    nullable: true
+                                pieces:
+                                    type: integer
+                                    minimum: 1
+                                    description: The pieces requested in all.
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                status:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestStatus'
+                        BackofficeReturnRequest:
+                            type: object
+                            description: A return or complaint request with what the panel shows of it and what the staff member may do.
+                            required: [id, number, sequence, version, orderId, orderNumber, orderStatus, kind, reason, description, lines, status, submittedAt, decidedAt, decidedBy, rejectionReason, returnId, quoteAmount, currency, canDecide]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                number:
+                                    type: string
+                                    example: R-100001/1
+                                sequence:
+                                    type: integer
+                                    minimum: 1
+                                version:
+                                    type: integer
+                                    minimum: 1
+                                    description: The version to send with the decision.
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    example: R-100001
+                                orderStatus:
+                                    $ref: '#/components/schemas/BackofficeOrderStatus'
+                                kind:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestKind'
+                                reason:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeReturnRequestReason'
+                                    nullable: true
+                                description:
+                                    type: string
+                                    nullable: true
+                                lines:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeReturnRequestLine'
+                                status:
+                                    $ref: '#/components/schemas/BackofficeReturnRequestStatus'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                decidedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                decidedBy:
+                                    type: object
+                                    nullable: true
+                                    description: The staff member who decided; null while the request waits.
+                                    required: [staffId, username]
+                                    properties:
+                                        staffId:
+                                            type: string
+                                        username:
+                                            type: string
+                                            example: anna
+                                rejectionReason:
+                                    type: string
+                                    nullable: true
+                                returnId:
+                                    type: string
+                                    format: uuid
+                                    nullable: true
+                                    description: The return of the order registered by the acceptance (`returns[].returnId` of the order); null unless accepted.
+                                quoteAmount:
+                                    type: integer
+                                    nullable: true
+                                    description: The refund in grosze of all the pieces requested, while the request waits; null once decided or when the pieces no longer fit the order.
+                                    example: 12999
+                                currency:
+                                    type: string
+                                    example: PLN
+                                canDecide:
+                                    type: boolean
+                                    description: The request waits and the staff member of the token (an administrator or support) may accept or reject it.
+                        BackofficeReturnRequestLine:
+                            type: object
+                            required: [variantId, productName, variantLabel, orderedQuantity, returnedQuantity, requestedQuantity]
+                            properties:
+                                variantId:
+                                    type: string
+                                    format: uuid
+                                productName:
+                                    type: string
+                                variantLabel:
+                                    type: string
+                                orderedQuantity:
+                                    type: integer
+                                    minimum: 1
+                                returnedQuantity:
+                                    type: integer
+                                    minimum: 0
+                                    description: The pieces of the line returned so far by all the returns of the order.
+                                requestedQuantity:
+                                    type: integer
+                                    minimum: 1
                         BackofficeOrderAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -1463,7 +1771,7 @@ nelmio_api_doc:
                                     enum: [PL]
                         BackofficeOrderLine:
                             type: object
-                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity]
+                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity, returnableQuantity]
                             properties:
                                 variantId:
                                     type: string
@@ -1504,12 +1812,16 @@ nelmio_api_doc:
                                     type: integer
                                     minimum: 0
                                     nullable: true
-                                    description: The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock.
+                                    description: The pieces of the line put back on the stock by all the restocks of the returns (0 for none fit for sale); null until a return is restocked.
                                 returnedQuantity:
                                     type: integer
                                     minimum: 0
                                     nullable: true
-                                    description: The pieces of the line that came back with the return (0 for none); null for an order not returned.
+                                    description: The pieces of the line that came back with all the returns (0 for none); null for an order without a return.
+                                returnableQuantity:
+                                    type: integer
+                                    minimum: 0
+                                    description: The pieces of the line that may still come back (`quantity` less `returnedQuantity`).
                         BackofficeOrderLinePromotion:
                             type: object
                             description: The copy of a promotion in a line of an order.
@@ -1634,16 +1946,50 @@ nelmio_api_doc:
                                       type:
                                           type: string
                                           enum: [status]
+                        BackofficeOrderTimelineReturn:
+                            type: object
+                            description: A return registered by a staff member, the entry of `returns` it is.
+                            required: [type, returnId, sequence, occurredAt, staffId, staffUsername, note]
+                            properties:
+                                type:
+                                    type: string
+                                    enum: [return]
+                                returnId:
+                                    type: string
+                                    format: uuid
+                                sequence:
+                                    type: integer
+                                    minimum: 1
+                                    description: The number of the return among the returns of the order, from 1.
+                                occurredAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-12T10:00:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                note:
+                                    type: string
+                                    example: Telefon wrócił kurierem
                         BackofficeOrderTimelineRestock:
-                            description: The restock of a returned order in the timeline, the `restock` of the order it is.
+                            description: The restock of a return in the timeline, the `restock` of the entry of `returns` it is.
                             allOf:
                                 - $ref: '#/components/schemas/BackofficeOrderRestock'
                                 - type: object
-                                  required: [type]
+                                  required: [type, returnId, sequence]
                                   properties:
                                       type:
                                           type: string
                                           enum: [restock]
+                                      returnId:
+                                          type: string
+                                          format: uuid
+                                      sequence:
+                                          type: integer
+                                          minimum: 1
+                                          description: The number of the return among the returns of the order.
                         BackofficeOrderTimelineNote:
                             type: object
                             description: An internal note of a staff member, seen only in the panel.
@@ -1688,7 +2034,7 @@ nelmio_api_doc:
                             properties:
                                 amount:
                                     type: integer
-                                    description: The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
+                                    description: The refund in grosze; the gross total for a cancellation, the value of the returned pieces for a return, with the delivery for the return that brings back the last piece.
                                     example: 39998
                                 currency:
                                     type: string
@@ -1717,9 +2063,68 @@ nelmio_api_doc:
                                     type: string
                                     nullable: true
                                     example: Przelew wysłany
+                        BackofficeOrderReturn:
+                            type: object
+                            description: >-
+                                A return of pieces of the order, registered by a staff member: its refund (made by hand, then marked
+                                made) and the restock of its goods fit for sale (once per return).
+                            required: [returnId, sequence, registeredAt, staffId, staffUsername, note, lines, refund, restock, requestId]
+                            properties:
+                                returnId:
+                                    type: string
+                                    format: uuid
+                                sequence:
+                                    type: integer
+                                    minimum: 1
+                                    description: The number of the return among the returns of the order, from 1.
+                                registeredAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-12T10:00:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                note:
+                                    type: string
+                                    example: Telefon wrócił kurierem
+                                lines:
+                                    type: array
+                                    description: The returned pieces by variant, only the lines with a piece.
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeOrderReturnLine'
+                                refund:
+                                    $ref: '#/components/schemas/BackofficeOrderRefund'
+                                restock:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderRestock'
+                                    nullable: true
+                                    description: The goods of the return put back on the stock; null until then.
+                                requestId:
+                                    type: string
+                                    format: uuid
+                                    nullable: true
+                                    description: The request of the customer this return accepted; null for a return staff registered directly.
+                        BackofficeOrderReturnLine:
+                            type: object
+                            required: [variantId, quantity, restockedQuantity]
+                            properties:
+                                variantId:
+                                    type: string
+                                    format: uuid
+                                quantity:
+                                    type: integer
+                                    minimum: 1
+                                    example: 1
+                                restockedQuantity:
+                                    type: integer
+                                    minimum: 0
+                                    nullable: true
+                                    description: The pieces put back on the stock (0 for none fit for sale); null until the restock.
                         BackofficeOrderRestock:
                             type: object
-                            description: The goods of a returned order fit for sale, received on the stock by a staff member, once per order.
+                            description: The goods of a return fit for sale, received on the stock by a staff member, once per return.
                             required: [restockedAt, staffId, staffUsername, note]
                             properties:
                                 restockedAt:
@@ -1740,8 +2145,8 @@ nelmio_api_doc:
                             type: object
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
-                                people and may change): the status of the order does not allow the change, the order has no
-                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change
+                                people and may change): the status of the order does not allow the change, the refund named is
+                                not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -1754,6 +2159,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/return-not-restockable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/order-note-limit'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/return-request-decided'
                                         - about:blank
                                 title:
                                     type: string

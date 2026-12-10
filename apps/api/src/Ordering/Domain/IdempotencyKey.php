@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Domain;
 
 /**
- * The Idempotency-Key of a placement: 1 to 100 characters [A-Za-z0-9._:-], the format of the keys of Inventory.
+ * The Idempotency-Key of a placement or of a return request: 1 to 100 characters [A-Za-z0-9._:-], the format of the keys of Inventory.
  */
 final readonly class IdempotencyKey
 {
