@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 import type { ReturnRequestKind, ReturnRequestStatus } from "@/return-requests/format";
 
 export type ReturnRequestListItem = components["schemas"]["BackofficeReturnRequestListItem"];
@@ -92,7 +93,14 @@ export function useReturnRequestList() {
   /** A filter other than the queue of all kinds is set: „Wyczyść filtry” shows. */
   const filtered = computed(() => status.value !== DEFAULT_STATUS || kind.value !== "all");
 
+  /** The filters of „Eksportuj CSV”: the status and the kind of the list (not „Wszystkie”), without the paging. */
+  function filtersOfExport(): ExportFilters {
+    const { status: selectedStatus, kind: selectedKind } = url.query.value;
+    return exportFilters({ status: selectedStatus === "all" ? undefined : selectedStatus, kind: selectedKind === "all" ? undefined : selectedKind });
+  }
+
   return {
+    exportFilters: filtersOfExport,
     query: url.query,
     status,
     kind,

@@ -16,9 +16,12 @@ use App\Shared\Domain\BoundedCount;
 interface BackofficeReturnRequestReader
 {
     /**
+     * @param \DateTimeImmutable|null $submittedUntil only the requests submitted at or before this moment (the start of an
+     *                                                export, E4 of docs/features/csv-transfer/spec.md); null for the list
+     *
      * @return list<ListedReturnRequest>
      */
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit): array;
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null): array;
 
     public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000): BoundedCount;
 }

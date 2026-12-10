@@ -20,6 +20,8 @@ final readonly class ListedReturnRequest
         public \DateTimeImmutable $submittedAt,
         /** The requested pieces of all its lines. */
         public int $pieces,
+        /** When the request was decided, null while it waits. */
+        public ?\DateTimeImmutable $decidedAt = null,
     ) {
     }
 }

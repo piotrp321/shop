@@ -3,7 +3,7 @@
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
 Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
 D1–D5 z 2026-12-06. Eksport wszystkich gridów panelu (produkty, ceny, stany, zamówienia, klienci, zwroty płatności,
-promocje, kody rabatowe, metody dostawy i magazyny) oraz import produktów, cen i stanów działają według tej
+zgłoszenia zwrotów i reklamacji, promocje, kody rabatowe, metody dostawy i magazyny) oraz import produktów, cen i stanów działają według tej
 specyfikacji.
 
 Zakres:
@@ -121,6 +121,7 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`); z filtrem zwrotów też `placed_at, id` malejąco (indeks częściowy oczekujących płatności; najbliższy termin zmienia się po wykonaniu jednej z płatności zamówienia); granica czasu `placed_at` ≤ start zadania, „po terminie” względem startu | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;id_zamowienia` (`zwrot_*`: suma oczekujących płatności do zwrotu i najbliższy termin) |
 | Klienci (`customers`) | PG, `id` klienta (każdy sort listy zmienia nowe zamówienie), granica czasu `first_order_at` (tabela nie ma `created_at`); filtr: wyszukiwanie listy | `email;klient;zamowienia;wartosc_oplaconych;waluta;ostatnie_zamowienie;id_klienta` |
 | Zwroty płatności (`payment_refunds`) | PG, klucz sortu listy stanu: do wykonania `refund_required_at, id`, wykonane `refund_completed_at, id` malejąco (obie chwile ustawiane raz); granica czasu `refund_required_at` (zwrot nie ma osobnego wiersza ani `created_at`) | `zamowienie;dostawca;kwota;waluta;powod;do_zwrotu_od;wykonany;id_zwrotu` (`id_zwrotu` to id płatności) |
+| Zgłoszenia (`return_requests`) | PG, klucz sortu listy: kolejka oczekujących `submitted_at, id` rosnąco, inaczej malejąco (chwila ustawiana raz; rozpatrzenie zmienia tylko status), indeksy `(status, submitted_at, id)` i `(submitted_at, id)`; granica czasu `submitted_at` ≤ start zadania; filtry: status i rodzaj listy | `zamowienie;numer;rodzaj;powod;sztuk;status;zgloszone;rozpatrzone;id_zgloszenia` (`numer`: `{numer zamówienia}/{kolejny}` jak w panelu; `rodzaj`, `powod`, `status`: polskie nazwy z panelu) |
 | Promocje (`promotions`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `nazwa;obnizka_procent;poczatek;koniec;status;warianty;id_promocji` |
 | Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
 | Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |

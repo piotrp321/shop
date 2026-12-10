@@ -4,16 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { useAuthStore } from "@/stores/auth";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
 type RequestList = WithOptionalTotal<components["schemas"]["BackofficeReturnRequestList"]>;
 type RequestListItem = components["schemas"]["BackofficeReturnRequestListItem"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const LIST = "/api/v1/admin/return-requests";
 
@@ -40,12 +40,13 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(path = "/return-requests") {
+async function mountView(path = "/return-requests", roles: StaffMe["roles"] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/exports", name: "exports", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/return-requests", name: "return-requests", component: ReturnRequestsView },
@@ -55,7 +56,7 @@ async function mountView(path = "/return-requests") {
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles: ["admin"] };
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
   const wrapper = mount(ReturnRequestsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -66,6 +67,7 @@ describe("ReturnRequestsView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.post.mockReset();
     // The table (a screen from 640 px), not the cards of a phone.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(min-width: 640px)",
@@ -179,5 +181,36 @@ describe("ReturnRequestsView", () => {
     wrapper = await mountView();
     expect(wrapper.get("[data-testid=return-requests-error]").text()).toBe("Nie masz dostępu do zgłoszeń.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it.each([["admin"], ["support"]] as const)("starts for the %s an export with the status and the kind of the list, without the paging", async (role) => {
+      serve({ items: [item("R-100001/1")], nextCursor: null });
+      mocks.post.mockResolvedValue({ data: { id: "e1", type: "return_requests", status: "pending" }, response: { status: 202 } });
+      wrapper = await mountView("/return-requests?status=rejected&kind=complaint&perPage=50", [role]);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "return_requests", filters: { status: "rejected", kind: "complaint" } } });
+    });
+
+    it("leaves out the filters set to „Wszystkie”", async () => {
+      serve({ items: [item("R-100001/1")], nextCursor: null });
+      mocks.post.mockResolvedValue({ data: { id: "e1", type: "return_requests", status: "pending" }, response: { status: 202 } });
+      wrapper = await mountView("/return-requests?status=all");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "return_requests", filters: {} } });
+    });
+
+    it.each([["warehouse"], ["marketing"]] as const)("is not offered to the %s", async (role) => {
+      serve({ items: [item("R-100001/1")], nextCursor: null });
+      wrapper = await mountView("/return-requests", [role]);
+
+      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    });
   });
 });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -10,11 +11,14 @@ import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
+import { canExport } from "@/csv/csvExport";
 import { formatDateTime } from "@/prices/format";
 import { KIND_OPTIONS, kindLabel, reasonLabel, requestStatusLabel, STATUS_OPTIONS } from "@/return-requests/format";
+import { useAuthStore } from "@/stores/auth";
 import { EMPTY_MESSAGE, EMPTY_SUBMITTED_MESSAGE, type KindFilter, type ReturnRequestListItem, type StatusFilter, useReturnRequestList } from "@/return-requests/useReturnRequestList";
 
 /** The return and complaint requests of the customers (docs/features/post-sale/spec.md, „Panel”). */
+const auth = useAuthStore();
 const list = useReturnRequestList();
 const { query, status, kind, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
@@ -99,6 +103,13 @@ const columns = computed<ListColumn<ReturnRequestListItem>[]>(() => [
               {{ option.label }}
             </SelectItem>
           </ListSelect>
+        </template>
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'return_requests') && !forbidden"
+            type="return_requests"
+            :filters="list.exportFilters"
+          />
         </template>
       </ListToolbar>
 

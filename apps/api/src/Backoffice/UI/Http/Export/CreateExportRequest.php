@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final readonly class CreateExportRequest
 {
     public function __construct(
-        #[OA\Property(type: 'string', description: 'The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.', example: 'products')]
+        #[OA\Property(type: 'string', description: 'The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.', example: 'products')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Rodzaj eksportu jest wymagany.'),
             new Assert\Type('string', message: 'Rodzaj eksportu musi być tekstem.'),

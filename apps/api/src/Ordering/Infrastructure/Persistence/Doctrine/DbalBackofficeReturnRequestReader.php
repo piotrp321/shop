@@ -22,20 +22,24 @@ use Doctrine\DBAL\Connection;
  */
 final readonly class DbalBackofficeReturnRequestReader implements BackofficeReturnRequestReader
 {
-    private const string COLUMNS = 'r.id, r.order_id, o.number, r.sequence, r.kind, r.reason, r.status, r.submitted_at, '
+    private const string COLUMNS = 'r.id, r.order_id, o.number, r.sequence, r.kind, r.reason, r.status, r.submitted_at, r.decided_at, '
         ."(SELECT COALESCE(SUM((line->>'quantity')::int), 0) FROM jsonb_array_elements(r.lines) AS line) AS pieces";
 
     public function __construct(private Connection $connection, private BoundedCounter $counter)
     {
     }
 
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit): array
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
         $ascending = ReturnRequestStatus::Submitted === $status;
         [$conditions, $parameters] = self::filter($status, $kind);
+        if (null !== $submittedUntil) {
+            $conditions[] = 'r.submitted_at <= :submitted_until';
+            $parameters['submitted_until'] = $submittedUntil->format('Y-m-d H:i:s.uP');
+        }
         if (null !== $after) {
             if ($after->ascending !== $ascending) {
                 throw new \InvalidArgumentException('The cursor is one of another direction.');
@@ -85,8 +89,8 @@ final readonly class DbalBackofficeReturnRequestReader implements BackofficeRetu
     {
         \assert(\is_string($row['id']) && \is_string($row['order_id']) && \is_string($row['number']) && \is_int($row['sequence']));
         \assert(\is_string($row['kind']) && (null === $row['reason'] || \is_string($row['reason'])) && \is_string($row['status']));
-        \assert(\is_string($row['submitted_at']) && \is_int($row['pieces']));
+        \assert(\is_string($row['submitted_at']) && (null === $row['decided_at'] || \is_string($row['decided_at'])) && \is_int($row['pieces']));
 
-        return new ListedReturnRequest($row['id'], $row['order_id'], $row['number'], $row['sequence'], $row['kind'], $row['reason'], $row['status'], new \DateTimeImmutable($row['submitted_at']), $row['pieces']);
+        return new ListedReturnRequest($row['id'], $row['order_id'], $row['number'], $row['sequence'], $row['kind'], $row['reason'], $row['status'], new \DateTimeImmutable($row['submitted_at']), $row['pieces'], null === $row['decided_at'] ? null : new \DateTimeImmutable($row['decided_at']));
     }
 }

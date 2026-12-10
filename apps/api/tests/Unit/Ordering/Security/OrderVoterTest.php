@@ -120,6 +120,7 @@ final class OrderVoterTest extends TestCase
     public function testAdminAndSupportDecideReturnRequests(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::DECIDE_RETURN_REQUEST));
+        self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::EXPORT_RETURN_REQUESTS));
     }
 
     /**

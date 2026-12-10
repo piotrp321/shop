@@ -74,6 +74,26 @@ final class ReturnRequestListPlanTest extends KernelTestCase
     }
 
     /**
+     * The pages of the export (E4 of docs/features/csv-transfer/spec.md) are the pages of the list with the bound of the
+     * start of the job: the bound is one more condition on the index scan, never a sort or a scan of the table.
+     */
+    #[DataProvider('pages')]
+    public function testEveryPageOfTheExportIsServedByItsIndexWithoutASort(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, bool $next, string $index): void
+    {
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeReturnRequestReader($recording, new BoundedCounter($recording));
+        $ascending = ReturnRequestStatus::Submitted === $status;
+        $after = $next ? BackofficeReturnRequestCursor::after(new ListedReturnRequest('0192f0c4-7c1a-7c4e-9a6e-000000005000', '0192f0c4-7c1a-7c4e-9a6e-000000000001', 'R-100001', 1, 'withdrawal', null, 'submitted', new \DateTimeImmutable('2026-01-15 00:00:00+00:00'), 1), $ascending) : null;
+
+        $reader->page($status, $kind, $after, 501, new \DateTimeImmutable('2026-02-01 12:00:00+00:00'));
+        $plan = $recording->planOfTheLastQuery($this->connection);
+
+        self::assertMatchesRegularExpression('/ using '.$index.' on ordering_return_request r /', $plan, $plan);
+        self::assertStringNotContainsString('Sort', $plan);
+        self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_return_request(?![_a-z])/', $plan, $plan);
+    }
+
+    /**
      * The copy names its indexes after its columns: every index of the copy takes the name of the index of the table
      * with the same definition.
      */
