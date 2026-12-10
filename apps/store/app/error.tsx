@@ -17,7 +17,7 @@ export default function Error({ error, retry }: { error: unknown; retry: () => v
   }, [error]);
 
   return (
-    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
+    <main className="container-page pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <PageHero icon={TriangleAlertIcon} label="Chwilowy błąd" title="Nie udało się wczytać katalogu" lead="Sklep jest chwilowo niedostępny. Spróbuj ponownie za chwilę.">
         <Button size="lg" onClick={() => retry()}>
           Spróbuj ponownie

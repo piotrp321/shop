@@ -13,12 +13,12 @@ const CATEGORIES_PER_DEPARTMENT = 5;
 const SERVICE = [...SERVICE_LINKS, { href: "/konto/zamowienia", label: "Moje zamówienia" }] as const;
 
 const heading = "text-base font-bold tracking-tight";
-const link = "inline-flex min-h-9 items-center text-ui text-soft-foreground wrap-anywhere hover:text-primary lg:min-h-0 lg:py-1.5";
+const link = "inline-flex min-h-9 items-center text-ui leading-[1.7] text-soft-foreground wrap-anywhere hover:text-primary lg:min-h-0 lg:py-1.25";
 
 function LinkColumn({ title, links }: { title: string; links: readonly { href: string; label: string }[] }) {
   return (
     <nav aria-label={title}>
-      <h2 className={`${heading} mb-2 lg:mb-3`}>{title}</h2>
+      <h2 className={`${heading} mb-2 lg:mb-2.75`}>{title}</h2>
       <ul>
         {links.map((item) => (
           <li key={item.href}>
@@ -35,26 +35,26 @@ function LinkColumn({ title, links }: { title: string; links: readonly { href: s
 /**
  * The footer of every page, as in the template (docs/features/store-design/spec.md, „Stopka”): „Wszystkie działy” with
  * the departments and up to five of their categories (the tree the layout has already read for the header, so it asks
- * for nothing; six columns from `lg`, two on a phone, where the categories are left out), then the brand with a word on
+ * for nothing; six columns from `lg`, three from `md`, two on a phone, where the categories are left out), then the brand with a word on
  * the demo, „Obsługa klienta” and „Informacje”, and the bottom bar with the year and the source of the photos.
  * `categories` is `null` or empty when the tree could not be read: the footer then has no departments, and the
  * information links stay (legal-content L4).
  */
 export function SiteFooter({ categories }: { categories: CategoryNode[] | null }) {
   return (
-    <footer className="border-t border-border bg-card">
+    <footer className="border-t border-border-soft bg-card">
       <div className="container-page">
         {categories !== null && categories.length > 0 && (
-          <nav aria-label="Wszystkie działy" className="border-b border-border py-10 lg:pt-16 lg:pb-12">
-            <h2 className="mb-5 text-xl font-bold tracking-tight lg:mb-7">Wszystkie działy</h2>
-            <ul className="grid grid-cols-2 gap-x-6 gap-y-1 md:grid-cols-3 lg:grid-cols-6 lg:gap-y-10">
+          <nav aria-label="Wszystkie działy" className="border-b border-border pt-14 pb-12">
+            <h2 className="mb-7 text-xl leading-[1.15] font-semibold tracking-[-0.02em]">Wszystkie działy</h2>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-1 md:grid-cols-3 md:gap-y-10 lg:grid-cols-6">
               {categories.map((department) => (
                 <li key={department.id} className="min-w-0">
-                  <Link href={categoryHref(department.path)} prefetch={false} className={`${heading} inline-flex min-h-11 items-center wrap-anywhere hover:text-primary lg:mb-2 lg:min-h-0`}>
+                  <Link href={categoryHref(department.path)} prefetch={false} className={`${heading} inline-flex min-h-11 items-center wrap-anywhere hover:text-primary md:mb-2 md:min-h-0`}>
                     {department.name}
                   </Link>
                   {department.children.length > 0 && (
-                    <ul className="max-lg:hidden">
+                    <ul className="max-md:hidden">
                       {department.children.slice(0, CATEGORIES_PER_DEPARTMENT).map((category) => (
                         <li key={category.id}>
                           <Link href={categoryHref(category.path)} prefetch={false} className={link}>
@@ -69,10 +69,10 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
             </ul>
           </nav>
         )}
-        <div className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:py-12">
+        <div className="grid gap-x-8 gap-y-10 pt-12 pb-14 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="sm:col-span-2 lg:col-span-1">
             <Brand />
-            <p className="mt-5 max-w-sm text-ui text-soft-foreground">
+            <p className="mt-5 max-w-[36ch] text-base leading-[1.7] text-soft-foreground">
               {STORE_NAME} to sklep demonstracyjny: produkty, ceny i stany są przykładowe, a płatności symulowane.
             </p>
           </div>
@@ -81,7 +81,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
         </div>
       </div>
       <div className="border-t border-border">
-        <p className="container-page py-6 text-ui text-soft-foreground lg:py-8">
+        <p className="container-page py-6 text-base text-muted-foreground">
           © {new Date().getFullYear()} {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
         </p>
       </div>

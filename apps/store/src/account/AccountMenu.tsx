@@ -6,10 +6,11 @@ import { LogOutIcon, PackageIcon, UserIcon } from "lucide-react";
 import { useSiteSwitches } from "@/components/SiteSwitches";
 import { useHeaderAccount } from "./header-account";
 
-// The header (from `lg`): the icon and the word, 48 px, 15/600 as „Sign In” of the template. The drawer of a phone: rows
+// The header (from `lg`): the 24 px icon and the word, 48 px, 15/600, the soft grey under the pointer, as „Sign In” of
+// the template. The drawer of a phone: rows
 // over its width.
 const LINK = {
-  header: "inline-flex min-h-12 items-center gap-2 rounded-md px-2.5 text-ui font-semibold hover:text-primary",
+  header: "inline-flex h-12 items-center gap-2.5 rounded-md pr-4 pl-3.5 text-ui leading-6 font-semibold hover:bg-soft",
   drawer: "flex min-h-11 w-full items-center gap-3 text-ui font-medium hover:text-primary",
 } as const;
 
@@ -38,7 +39,7 @@ export function AccountMenu({ variant = "header", onNavigate }: { variant?: "hea
     const returnTo = query ? `${pathname}?${query}` : pathname;
     return (
       <a href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`} className={LINK[variant]}>
-        <UserIcon aria-hidden className="size-5.5" />
+        <UserIcon aria-hidden className={variant === "header" ? "size-6" : "size-5.5"} />
         Zaloguj się
       </a>
     );
@@ -48,12 +49,12 @@ export function AccountMenu({ variant = "header", onNavigate }: { variant?: "hea
     <div className={variant === "header" ? "flex items-center gap-1" : "flex flex-col"}>
       <span className="sr-only">Zalogowany jako {result.session.name}</span>
       <Link href="/konto/zamowienia" prefetch={false} onClick={onNavigate} className={LINK[variant]}>
-        <PackageIcon aria-hidden className="size-5.5" />
+        <PackageIcon aria-hidden className={variant === "header" ? "size-6" : "size-5.5"} />
         Moje zamówienia
       </Link>
       <form method="post" action="/auth/logout">
-        <button type="submit" title={variant === "header" ? "Wyloguj się" : undefined} className={variant === "header" ? "inline-grid size-11 place-items-center rounded-full hover:bg-soft" : LINK.drawer}>
-          <LogOutIcon aria-hidden className="size-5" />
+        <button type="submit" title={variant === "header" ? "Wyloguj się" : undefined} className={variant === "header" ? "inline-grid size-12 place-items-center rounded-md hover:bg-soft" : LINK.drawer}>
+          <LogOutIcon aria-hidden className={variant === "header" ? "size-6" : "size-5"} />
           <span className={variant === "header" ? "sr-only" : undefined}>Wyloguj się</span>
         </button>
       </form>

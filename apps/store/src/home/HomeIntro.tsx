@@ -16,12 +16,14 @@ export function HomeIntro({ categories }: { categories: CategoryNode[] }) {
   const departments = departmentTiles(categories);
   const linked = departments.find((department) => department.slug === HERO.link.slug);
   return (
-    <div className="flex flex-col gap-8 lg:gap-10">
+    <div className="flex flex-col">
       <HomeBoard departments={departments} heroHref={linked?.href ?? null} />
       {departments.length > 0 && (
         <>
-          <DepartmentCircles departments={departments} />
-          <div className="mt-8 lg:mt-14">
+          <div className="mt-9">
+            <DepartmentCircles departments={departments} />
+          </div>
+          <div className="mt-[clamp(3rem,2rem+2vw,4.5rem)]">
             <DepartmentCards departments={departments} />
           </div>
         </>

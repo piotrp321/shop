@@ -29,23 +29,30 @@ afterEach(() => {
 
 const trigger = () => screen.getByRole("button", { name: "Menu" });
 
+// The panel the button controls; `null` while it is closed (hidden).
+const panel = () => {
+  const element = document.getElementById(trigger().getAttribute("aria-controls")!)!;
+  return element.hidden ? null : element;
+};
+
 async function open() {
   render(<MobileMenu departments={menuDepartments(TREE)} />);
   trigger().focus();
   await act(async () => fireEvent.click(trigger()));
-  return screen.getByRole("dialog", { name: "Menu" });
+  return panel()!;
 }
 
 describe("MobileMenu", () => {
   it("is a closed Menu button that reads nothing before it opens", () => {
     render(<MobileMenu departments={menuDepartments(TREE)} />);
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel()).toBeNull();
     expect(loadMenu).not.toHaveBeenCalled();
   });
 
-  it("opens a dialog with the departments and the information pages", async () => {
+  it("opens a panel with the departments and the information pages, and the button says it is open", async () => {
     const dialog = await open();
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
     const departments = within(dialog).getByRole("navigation", {
       name: "Działy",
     });
@@ -77,11 +84,33 @@ describe("MobileMenu", () => {
     expect(loadMenu).toHaveBeenCalledTimes(1);
   });
 
-  it("closes with „Zamknij” and gives the focus back to the Menu button", async () => {
+  it("closes with the same button", async () => {
+    await open();
+    fireEvent.click(trigger());
+    expect(panel()).toBeNull();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes with Escape from inside and gives the focus back to the Menu button", async () => {
     const dialog = await open();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Zamknij" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const link = within(dialog).getByRole("link", { name: "Bieganie" });
+    link.focus();
+    fireEvent.keyDown(link, { key: "Escape" });
+    expect(panel()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger()));
+  });
+
+  it("closes when the focus moves to something outside it, so no focus is hidden under it", async () => {
+    render(
+      <>
+        <MobileMenu departments={menuDepartments(TREE)} />
+        <button type="button">Poza</button>
+      </>,
+    );
+    await act(async () => fireEvent.click(trigger()));
+    const outside = screen.getByRole("button", { name: "Poza" });
+    fireEvent.blur(within(panel()!).getByRole("link", { name: "Bieganie" }), { relatedTarget: outside });
+    expect(panel()).toBeNull();
   });
 
   it("closes when „Moje zamówienia” of the signed-in account is followed", async () => {
@@ -92,15 +121,15 @@ describe("MobileMenu", () => {
       </HeaderAccount>,
     );
     await act(async () => fireEvent.click(trigger()));
-    const orders = within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Moje zamówienia" });
+    const orders = within(panel()!).getByRole("link", { name: "Moje zamówienia" });
     orders.addEventListener("click", (event) => event.preventDefault());
     fireEvent.click(orders);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel()).toBeNull();
   });
 
   it("closes when another panel of the header opens", async () => {
     await open();
     act(() => announcePanel("search"));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel()).toBeNull();
   });
 });

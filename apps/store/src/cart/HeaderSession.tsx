@@ -90,21 +90,21 @@ export function CartLink() {
     <Link
       href="/cart"
       prefetch={false}
-      className="inline-flex h-11 min-w-12.5 shrink-0 items-center justify-center gap-2.5 rounded-md bg-primary px-3.5 text-ui font-semibold text-primary-foreground hover:bg-primary-hover lg:h-12 lg:px-4.5"
+      className="inline-flex h-11 min-w-12.5 shrink-0 items-center justify-center gap-2.5 rounded-md bg-primary px-3.5 text-ui leading-6 font-semibold text-primary-foreground hover:bg-primary-hover lg:ml-1.5 lg:h-12 lg:gap-3 lg:pr-4.5 lg:pl-4 lg:font-bold"
     >
       <span className="relative inline-flex">
-        <ShoppingCartIcon aria-hidden className="size-5.5" />
+        <ShoppingCartIcon aria-hidden className="size-5.5 lg:size-6" />
         {itemCount === null ? null : (
           <span
             data-testid="cart-count"
             aria-hidden
-            className="absolute -top-2.5 -right-3 inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-card px-1 text-2xs leading-none font-bold text-primary ring-2 ring-primary"
+            className="absolute -top-1.75 -right-2.5 inline-grid max-lg:-top-1 max-lg:-right-2 h-4.5 min-w-4.5 place-items-center rounded-full bg-card px-1.25 text-2xs leading-4.5 font-bold text-primary ring-2 ring-primary"
           >
             {itemCount}
           </span>
         )}
       </span>
-      <span className="sr-only lg:not-sr-only lg:ml-1">Koszyk</span>
+      <span className="sr-only lg:not-sr-only">Koszyk</span>
       {/* The number sits on the icon, but a screen reader hears it after the name: „Koszyk 3”. */}
       {itemCount === null ? null : (
         <>

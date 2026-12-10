@@ -53,10 +53,10 @@ describe("DepartmentsMenu", () => {
       .map((link) => [link.textContent, link.getAttribute("href")]);
     expect(links).toEqual([
       ["Bieganie", "/bieganie"],
-      ["Wszystko z działu", "/bieganie"],
       ["Buty", "/bieganie/buty"],
       ["Trailowe", "/bieganie/buty/trailowe"],
       ["Odzież", "/bieganie/odziez"],
+      ["Wszystko z działu", "/bieganie"],
       ["Rower", "/rower"],
     ]);
     fireEvent.click(button());

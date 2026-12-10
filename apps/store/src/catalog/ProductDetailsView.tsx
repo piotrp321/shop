@@ -25,17 +25,19 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  */
 export function ProductDetailsView({ details, offer }: { details: ProductDetails; offer: ProductOffer }) {
   return (
-    <main className="container-page flex flex-col gap-5 pt-6 pb-16 lg:gap-8 lg:pt-8 lg:pb-24">
+    <main className="container-page flex flex-col gap-6 pt-6 pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <Breadcrumbs items={crumbsOf(details.breadcrumb)} />
-      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-12 xl:gap-16">
-        <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-start lg:gap-12">
+        <div className="min-w-0 lg:col-span-7">
+          <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           {details.brand !== "" && (
-            <p data-testid="brand" className="-mb-2 text-2xs font-bold tracking-wide text-primary uppercase wrap-anywhere">
+            <p data-testid="brand" className="-mb-2 text-2xs leading-[1.6] font-semibold tracking-wide text-primary uppercase wrap-anywhere">
               {details.brand}
             </p>
           )}
-          <h1 className="text-3xl font-bold tracking-tight wrap-anywhere lg:text-4xl">{details.name}</h1>
+          <h1 className="text-product-title font-bold tracking-tight wrap-anywhere">{details.name}</h1>
           {details.shortDescription !== "" && (
             <p data-testid="description" className="max-w-xl text-lg text-soft-foreground">
               {details.shortDescription}
@@ -58,7 +60,7 @@ export function ProductDetailsView({ details, offer }: { details: ProductDetails
           )}
         </div>
       </div>
-      <div className="mt-4 grid gap-5 lg:mt-8 lg:grid-cols-2 lg:items-start">
+      <div className="mt-7 grid gap-5 lg:grid-cols-2 lg:items-start">
         <ProductDescription description={details.description} />
         <ProductParameters parameters={details.parameters} />
       </div>

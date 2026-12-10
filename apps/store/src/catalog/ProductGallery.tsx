@@ -55,7 +55,7 @@ const stripClasses = "flex overflow-x-auto overscroll-x-contain snap-x snap-mand
 function Thumbnails({ photos, current, goTo, layout }: { photos: Photo[]; current: number | null; goTo: (position: number) => void; layout: "beside" | "after" }) {
   const beside = layout === "beside";
   return (
-    <ul aria-label="Miniatury zdjęć" className={beside ? "hidden gap-2.5 p-1 lg:flex lg:flex-col" : "flex gap-2.5 overflow-x-auto p-1 lg:hidden"}>
+    <ul aria-label="Miniatury zdjęć" className={beside ? "-m-1 hidden gap-2.5 p-1 lg:flex lg:flex-col" : "-m-1 flex gap-2.5 overflow-x-auto p-1 lg:hidden"}>
       {photos.map(({ image }, position) => {
         const thumb = smallestVariant(image)!;
         return (
@@ -65,7 +65,7 @@ function Thumbnails({ photos, current, goTo, layout }: { photos: Photo[]; curren
               aria-label={`Pokaż zdjęcie ${position + 1} z ${photos.length}`}
               aria-current={position === current ? "true" : undefined}
               className={cn(
-                "block overflow-hidden rounded-lg bg-product aria-[current=true]:outline-2 aria-[current=true]:outline-offset-2 aria-[current=true]:outline-foreground",
+                "block overflow-hidden rounded-md bg-card opacity-55 transition-opacity hover:opacity-90 aria-[current=true]:opacity-100",
                 beside ? "size-21" : "size-18",
               )}
               onClick={(event) => {
@@ -116,9 +116,9 @@ export function ProductGallery({ name, images, zoomImages }: { name: string; ima
   }
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
+    <div className="flex flex-col gap-3.5 lg:flex-row lg:gap-4">
       {several && <Thumbnails photos={photos} current={hydrated ? index : null} goTo={goTo} layout="beside" />}
-      <div className="relative min-w-0 overflow-hidden rounded-xl bg-product lg:flex-1">
+      <div className="relative min-w-0 overflow-hidden rounded-xl bg-card shadow-card lg:flex-1">
         {/* The arrow keys of the photo buttons inside bubble up to the strip. */}
         <div ref={stripRef} role="group" aria-label="Zdjęcia produktu" className={stripClasses} onScroll={onScroll} onKeyDown={onKeyDown}>
           {photos.map(({ image }, position) => {
@@ -137,12 +137,8 @@ export function ProductGallery({ name, images, zoomImages }: { name: string; ima
                     }}
                   >
                     {photo}
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-card px-4 text-sm font-semibold text-foreground shadow-pop"
-                    >
+                    <span aria-hidden="true" className="absolute top-5 right-5 inline-grid size-11 place-items-center rounded-full bg-soft text-foreground">
                       <SearchIcon className="size-4.5" />
-                      Powiększ
                     </span>
                   </button>
                 ) : (

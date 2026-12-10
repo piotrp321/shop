@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
  */
 export default function NotFound() {
   return (
-    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
+    <main className="container-page pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <PageHero icon={CompassIcon} label="Błąd 404" title="Nie znaleźliśmy tej strony." lead="Adres mógł się zmienić albo produkt nie jest już dostępny.">
         <Button asChild size="lg">
           <Link href="/" prefetch={false}>Wróć do sklepu</Link>

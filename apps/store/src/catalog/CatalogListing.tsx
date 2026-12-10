@@ -45,11 +45,11 @@ export function CatalogListing({
   // template with an h2 (the hero has the h1), which „Wszystkie produkty” of the hero links to.
   const head =
     intro === undefined ? (
-      <div className="mb-8 flex flex-col gap-3 lg:mb-10">
+      <div className="mb-[clamp(2rem,1.25rem+1.6vw,2.75rem)] flex flex-col gap-5">
         {crumbs && <Breadcrumbs items={crumbs} />}
-        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
-          <h1 className="text-page font-bold tracking-tight wrap-anywhere">{title}</h1>
-          <p className="text-lg text-soft-foreground">{formatProductCount(products.total)}</p>
+        <div className="grid gap-x-16 gap-y-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <h1 className="text-page font-semibold tracking-tight wrap-anywhere">{title}</h1>
+          <p className="max-w-lg text-lg text-soft-foreground">{formatProductCount(products.total)}</p>
         </div>
       </div>
     ) : (
@@ -65,18 +65,20 @@ export function CatalogListing({
             <ListingFilters mode={mode} facets={products.facets} />
           </aside>
           <div className="min-w-0">
-            <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card md:gap-x-6">
               {/* One status there from the first render: a change of a filter or the sort replaces its text, which a
                   screen reader announces (#201). */}
-              <p role="status" className="text-ui text-soft-foreground">
-                {resultsText(products.page, products.perPage, products.items.length, products.total)}
+              <p role="status" className="text-ui leading-[1.7] text-soft-foreground">
+                <ResultsText page={products.page} perPage={products.perPage} shown={products.items.length} total={products.total} />
               </p>
-              <ActiveFilters basePath={basePath} state={state} categoryName={categoryName} />
               <div className="ml-auto">
                 <SortSelect />
               </div>
             </div>
-            {products.items.length === 0 ? <EmptyResults basePath={basePath} state={state} /> : <ProductGrid products={products.items} offers={offers} home={intro !== undefined} />}
+            <ActiveFilters basePath={basePath} state={state} categoryName={categoryName} />
+            <div className="mt-6">
+              {products.items.length === 0 ? <EmptyResults basePath={basePath} state={state} /> : <ProductGrid products={products.items} offers={offers} home={intro !== undefined} />}
+            </div>
             <CatalogPagination
               page={products.page}
               pageCount={products.pageCount}
@@ -88,7 +90,7 @@ export function CatalogListing({
     </div>
   );
   return (
-    <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
+    <main className={`container-page pb-16 lg:pb-24 ${intro === undefined ? "pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)]" : "pt-5"}`}>
       {intro}
       {intro === undefined ? body : <div className="mt-16 lg:mt-24">{body}</div>}
     </main>
@@ -97,7 +99,20 @@ export function CatalogListing({
 
 /** „Wyniki 1–24 z 120”: the products of this page among all of them; „Brak wyników” without any. */
 export function resultsText(page: number, perPage: number, shown: number, total: number): string {
-  if (shown === 0) return "Brak wyników";
+  return shown === 0 ? "Brak wyników" : `Wyniki ${resultsRange(page, perPage, shown)} z ${total}`;
+}
+
+function resultsRange(page: number, perPage: number, shown: number): string {
   const first = (page - 1) * perPage + 1;
-  return `Wyniki ${first}–${first + shown - 1} z ${total}`;
+  return `${first}–${first + shown - 1}`;
+}
+
+/** The same text with the range in bold ink, as „Showing 1–24 of 24” of the template. */
+function ResultsText({ page, perPage, shown, total }: { page: number; perPage: number; shown: number; total: number }) {
+  if (shown === 0) return "Brak wyników";
+  return (
+    <>
+      Wyniki <strong className="font-bold text-foreground">{resultsRange(page, perPage, shown)}</strong> z {total}
+    </>
+  );
 }

@@ -13,7 +13,8 @@ komponentów bez zmiany układu.
 ## Zasady
 
 - Miarą jest zgodność z ekranem wzorca na zrzutach (1440, 768 i 375 px): układ, rozmiary, kolory, promienie, cienie
-  i odstępy. Ekran sklepu, którego wzorzec nie ma, odtwarza najbliższy ekran wzorca (tabela „Ekrany”).
+  i odstępy, odczytane z CSS wzorca i z computed styles w przeglądarce przy tej samej szerokości (bez wartości „na
+  oko”). Gdzie ten dokument rozmija się z wzorcem, rozstrzyga wzorzec. Ekran sklepu, którego wzorzec nie ma, odtwarza najbliższy ekran wzorca (tabela „Ekrany”).
 - Odstępstwo tylko z powodu WCAG 2.2 AA albo funkcji, zapisane w tabeli „Odstępstwa”.
 - Wartości wzorca żyją wyłącznie w `tokens.css` (paleta `--palette-*`, warstwa semantyczna, `@theme`); komponenty
   używają klas semantycznych. Wspólny element (karta, nagłówek sekcji, kontener, przycisk) istnieje raz.
@@ -38,16 +39,22 @@ komponentów bez zmiany układu.
   - linie: `border` oklch(0.885 0.0073 258.6), `border-soft` oklch(0.925 0.0064 258.6), obrys kart `line` (granat 8%);
   - `badge-sale` oklch(0.767 0.138 80.9) z tekstem oklch(0.256 0 0), `accent` bursztyn #e0a93b;
   - `destructive` #c81e1e (czerwień szablonu #dc2626 przyciemniona: na tle strony miała kontrast poniżej 4,5:1), `success` #16a34a (tekst dostępności w ciemniejszych odcieniach o kontraście 4,5:1).
-- **Cienie:** karta `0 0 0 1px line, 0 12px 32px -22px` granat 16%; warstwa (panel menu, szuflada)
+- **Cienie:** karta `0 0 0 1px line, 0 12px 32px -22px` granat 16%; warstwa (panel działów)
   `0 0 0 1px line, 0 28px 56px -28px` granat 26%.
 - **Promienie:** 3, 6, 10, 16, 24, 32 px (`xs`–`2xl`); przyciski 8 px, pola i przyciski nagłówka 10 px, karty 24 px,
   zdjęcie w karcie 16 px, pigułki pełne.
 - **Krój:** Inter (SIL OFL) z osiami `wght` i `opsz` (optyczny rozmiar dobiera przeglądarka, jak we wzorcu), pliki
   `latin` i `latin-ext` Fontsource `@fontsource-variable/inter` 5.3.1 w `src/styles/fonts/`, `next/font/local`,
   wpis w `THIRD_PARTY_NOTICES.md`. Treść 16 px, interlinia 1,6, tracking −0,01em; nagłówki 600, tracking −0,03em.
-- **Skala:** 11 (etykiety wielkimi literami, 0,1em), 13 (pasek górny), 14 (okruszki, opcje filtrów), 15 (linki
-  nawigacji, przyciski, nazwy produktów), 16, 17 (lead), 20, 24, 28, 36 (h2 sekcji) px; h1 listingu
-  `clamp(2rem, 1.3rem + 1.6vw, 3rem)`, h1 strony produktu i hero ok. 34–37 px.
+- **Skala:** 11 (liczniki opcji), 12 (`label`: nagłówki grup filtrów wielkimi literami, pigułka „Promocja”, liczniki
+  kategorii), 13 (pasek górny), 14 (okruszki, kategorie filtrów, pigułki aktywnych filtrów), 15 (`ui`: linki
+  nawigacji, opcje filtrów, nazwy i ceny produktów, warianty), 16, 17 (lead), 20, 24, 28 px; h2 sekcji
+  `clamp(1.625rem, 1.15rem + 1vw, 2.125rem)`/1,1; h1 listingu i stron informacyjnych
+  `clamp(2rem, 1.3rem + 1.6vw, 3rem)`/1,05; h1 strony produktu `clamp(1.625rem, 2.2vw, 2rem)`/1,1; tytuł
+  wyszukiwarki telefonu `clamp(1.75rem, 1.1rem + 2.6vw, 3.25rem)`, pole wyszukiwarki telefonu
+  `clamp(1rem, 0.9rem + 0.4vw, 1.25rem)`. Nagłówki stron i sekcji 600.
+- **Odstęp kart treści** (`p-panel`): `clamp(1.25rem, 0.5rem + 2.4vw, 3rem)` (karty „Opis”, „Parametry”, treść stron
+  informacyjnych).
 - **Kontener:** `container-page`: marginesy 20 px, od `md` 2,4rem, od `lg` 40 px; maksymalna szerokość 768 px od `md`,
   1024 px od `lg` i 1600 px od 1280 px (`clamp(1600px, 91.7vw, 1760px)` jak wzorzec).
 - **Fokus:** globalna reguła `:focus-visible` (2 px `primary` z odstępem 2 px, kontrast ≥ 3:1 na każdym tle). Kontrolka
@@ -59,9 +66,9 @@ komponentów bez zmiany układu.
 - `Button` (shadcn): `default` (primary, 44 px, promień 8 px), `outline`, `outline-primary`, `secondary` (tło `soft`), `ghost`, `destructive`, `link`;
   `lg` 56 px z odstępem 14×32 px; `icon` okrągły 44 px.
 - `Surface` (`src/components/Surface.tsx`): biała karta, promień 24 px, cień karty; warianty odstępu.
-- `SectionHead`: etykieta z ikoną (15/500, `text-soft`), h2 36 px i link „… →” po prawej.
+- `SectionHead`: etykieta z ikoną 20 px (15/500, `text-soft`), h2 sekcji i link „… →” (16/600) po prawej.
 - `PageHero`: karta nagłówka strony informacyjnej, 404 i błędu: okruszki, etykieta, h1, lead, akcje.
-- `Badge` `sale`: pigułka bursztynowa („Promocja”).
+- `Badge` `sale`: pigułka bursztynowa 23 px („Promocja”, 12/600, cień 0 1px 2px granat 8%).
 
 ## Nagłówek
 
@@ -76,26 +83,30 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
   działów: lista działów po lewej (wiersze 42 px), po prawej kategorie 2. i 3. poziomu działu wskazanego najechaniem
   albo fokusem, link „Wszystko z działu”. Obok, od `xl`, linki działów (15/500, `text-soft`; dział bieżącej strony 600 z kreską
   primary; przy 1024 px zawijały się w drugi rząd), po prawej link „O demo”. Długie nazwy zawijają się w swoim miejscu i nie nachodzą na sąsiadów (#851).
-- **Telefon i tablet** (< 1024 px, 68 px): znak, przycisk wyszukiwarki (otwiera formularz w panelu pod nagłówkiem,
-  fokus w polu), koszyk (primary 50×44 z licznikiem), przycisk menu (44 px, okrągły). Menu to szuflada z lewej:
-  działy z rozwijanymi kategoriami 2. i 3. poziomu, linki konta, linki informacyjne. Nic nie nachodzi na siebie od
+- **Telefon i tablet** (< 1024 px, 68 px): znak (słowo 21 px), przycisk wyszukiwarki, koszyk (primary 50×44
+  z licznikiem), przycisk menu (44 px, okrągły), odstęp 12 px, ikony 20 px. Wyszukiwarka otwiera się jak `.site-search`
+  wzorca na cały ekran: tytuł „Szukaj w sklepie”, pole jako linia (56 px) z samą lupą na końcu, krzyżyk w prawym
+  górnym rogu; fokus w polu. Menu jak wzorzec: przycisk zmienia się w krzyżyk i rozwija panel pod rzędem nagłówka na
+  całą szerokość (tło strony, linia u góry, przewijany): działy w wierszach 18/600 z przyciskiem rozwijającym
+  kategorie 2. i 3. poziomu, konto, „Informacje” w dwóch kolumnach. Nic nie nachodzi na siebie od
   320 px, także po zalogowaniu (#369).
 - **Zachowanie:** HTML nie zależy od sesji (licznik i konto ładuje przeglądarka, jak dotąd). Linki działów są w HTML
   także przy zamkniętych panelach; poziomy 2 i 3 ładuje pierwsze otwarcie (`GET /api/menu`) ze stanem
   „Wczytywanie kategorii…”, błędem „Nie udało się wczytać kategorii.” i „Spróbuj ponownie” w `aria-live`. Panele są
   wzajemnie wyłączne (otwarcie jednego zamyka drugi w obu kierunkach, #370); Escape, kliknięcie poza panelem
-  i wyjście fokusem zamykają panel, Escape oddaje fokus wyzwalaczowi. Formularz wyszukiwania jest w HTML raz;
+  i wyjście fokusem zamykają panel, Escape (i krzyżyk wyszukiwarki) oddaje fokus wyzwalaczowi. Panel menu telefonu
+  to rozwijany region (`aria-expanded`, `aria-controls`), nie okno dialogowe. Formularz wyszukiwania jest w HTML raz;
   znacznik wysłania kasuje nawigacja pod inny adres (#371). Kolejność w dokumencie jest kolejnością wizualną.
 
 ## Stopka
 
-Biała (tło `card`, linia u góry), jak wzorzec:
+Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 
-- blok „Wszystkie działy”: działy z nagłówkiem i do pięciu podkategorii, sześć kolumn od `lg` (dane z drzewa layoutu,
-  bez dodatkowego żądania);
-- rząd: znak i opis sklepu demo; kolumny „Obsługa klienta” (Kontakt, Dostawa i płatności, Zwroty i reklamacje, Moje
+- blok „Wszystkie działy” (odstęp 56/48, tytuł 20/600): działy z nagłówkiem i do pięciu podkategorii (15/1,7),
+  sześć kolumn od `lg`, trzy od `md` (dane z drzewa layoutu, bez dodatkowego żądania);
+- rząd (odstęp 48/56, kolumny 32×40): znak i opis sklepu demo (16/1,7, 36 znaków); kolumny „Obsługa klienta” (Kontakt, Dostawa i płatności, Zwroty i reklamacje, Moje
   zamówienia) i „Informacje” (O demo, Regulamin, Polityka prywatności);
-- pasek dolny: „© <rok> Worf · Zdjęcia: Unsplash”.
+- pasek dolny (24 px, 16 px `muted`): „© <rok> Worf · Zdjęcia: Unsplash”.
 - Na telefonie działy są w dwóch kolumnach bez podkategorii (dział prowadzi do swojej strony), kolumny obsługi
   i informacji pod znakiem; długie nazwy zawijają się bez poziomego przewijania (#631).
   Nawigacja „Informacje” jest także przy błędzie drzewa (legal-content L4).
@@ -124,41 +135,51 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 
 ## Listing
 
-- Okruszki (14 px, `text-soft`, separator `›`), nagłówek: h1 po lewej, liczba produktów jako lead po prawej.
+- Okruszki (14 px, `text-soft`, separator `›` w `muted`), nagłówek: h1 po lewej, liczba produktów jako lead (17 px)
+  po prawej.
 - Od `lg` kolumna filtrów 264 px i siatka, odstęp 56 px. Filtry w karcie `Surface` (24 px wewnątrz): grupy
-  `<details open>` z nagłówkiem 11 px wielkimi literami i ikoną minus/plus, opcje 14 px z licznikami w pigułkach,
-  cena w dwóch polach. Na telefonie przycisk „Filtry” (outline primary) rozwija ten sam formularz nad
+  `<details open>` z nagłówkiem 12/600 wielkimi literami i ikoną minus/plus 12 px, kategorie 14 px z licznikiem na
+  tle `soft`, opcje 15 px (wiersz 36 px) z polem wyboru 16 px (promień 6, zaznaczone primary z ptaszkiem) i licznikiem
+  w obrysowanej pigułce (zaznaczona opcja: pigułka wypełniona kolorem tekstu), cena w dwóch polach. Na telefonie przycisk „Filtry” (outline primary) rozwija ten sam formularz nad
   wynikami. Bez JavaScriptu formularz jest widoczny i ma przycisk wysłania.
-- Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): „Wyniki 1–24 z N” w stałym `role="status"` (ogłaszany po zmianie
-  filtra, #201), aktywne filtry jako pigułki i sortowanie (pole `soft`, 44 px).
-- Siatka: 4 kolumny od `lg`, 3 od `sm`, 2 na telefonie; odstęp 48×24 px (telefon 16×16).
+- Pasek narzędzi: karta 16 px (odstęp 12/12/12/20): „Wyniki **1–24** z N” (15 px, zakres pogrubiony) w stałym
+  `role="status"` (ogłaszany po zmianie filtra, #201) i sortowanie (białe pole, etykieta ukryta wizualnie poniżej
+  `md`). Pod paskiem aktywne filtry jako pigułki `chip` (jasnoniebieskie tło i obrys, tekst granatowy 14/500, krzyżyk
+  w kółku) i link „Wyczyść wszystko” (16/600, podkreślony).
+- Siatka: 4 kolumny od `lg`, 2 poniżej; odstęp 48×24 px od `md`, 40×16 px poniżej.
 - Pusty wynik: karta z komunikatem, „Wyczyść filtry” i link „Zobacz wszystkie produkty” w stylu linku akcentu (#422).
-- Paginacja: przyciski poprzednia/następna i „Strona X z Y” w stylu wzorca.
+- Paginacja jak wzorzec: okrągłe przyciski 44 px z numerami (pierwsza, ostatnia, bieżąca ±1, wielokropek przy
+  przerwie dłuższej niż jedna strona; bieżąca wypełniona kolorem tekstu), poprzednia/następna jako pigułki (na
+  telefonie same strzałki); „Strona X z Y” tylko dla czytników ekranu.
 
 ## Karta produktu na liście
 
-- Biała karta, promień 24, odstęp 8/8/20, cień karty; zdjęcie 1:1 w ramce 16 px na tle `product`, pigułka
-  „Promocja” w lewym górnym rogu (dotyczy ceny „od”; po wyborze wariantu znika, a wariant w promocji ma pigułkę przy
+- Biała karta, promień 24, odstęp 8/8/20, bez cienia (jak wzorzec); zdjęcie 1:1 w ramce 16 px na tle `product`,
+  pigułka „Promocja” 14 px od lewego górnego rogu (dotyczy ceny „od”; po wyborze wariantu znika, a wariant w promocji ma pigułkę przy
   swojej cenie), zdjęcie niedostępnego produktu wyblakłe.
-- Treść (16 12 0, odstęp 6): nazwa 15/500 (link na całą kartę), cena 15/600
+- Treść (16 12 0, odstęp 6): nazwa 15/500 w dwóch wierszach (link na całą kartę), cena 15/600
   („od X zł” przy różnych cenach), linia Omnibus, dostępność.
 - Akcja: „Do koszyka” (jeden wariant) albo „Wybierz wariant” na dole karty, 44 px (#368). Wybór wariantu otwiera się
   w karcie jako zwarta lista pigułek z przewijaniem do 4 rzędów, bez rozciągania sąsiednich kart (#850).
 
 ## Strona produktu
 
-- Okruszki; od `lg` dwie kolumny: galeria (miniatury pionowo po lewej, zdjęcie główne 1:1 w karcie 24 px na tle
-  `product`, przyciski poprzednie/następne i „Powiększ”), dane (etykieta marki w primary, h1 ok. 34 px, krótki opis,
-  cena 28/700, „Promocja” i Omnibus, dostępność, warianty jako pigułki (wybrana wypełniona kolorem tekstu), przycisk
-  „Do koszyka” 52 px, kod i EAN). Pod spodem karty „Opis” i „Parametry”.
+- Okruszki; od `lg` siatka 12 kolumn 7 | 5 z odstępem 48 px: galeria (miniatury pionowo po lewej, nieaktywne
+  przygaszone, zdjęcie główne 1:1 w karcie 24 px na tle `product`, przyciski poprzednie/następne i okrągła lupa
+  powiększenia 44 px), dane (marka 11/600 wielkimi literami w primary, h1 produktu 700, krótki opis, cena 24/700
+  z linią pod spodem, „Promocja” i Omnibus, dostępność, warianty jako pigułki 44 px (wybrana wypełniona kolorem
+  tekstu), przycisk „Do koszyka” 56 px z ikoną koszyka, pod nim kod i EAN jako lista „nazwa – wartość”). Pod spodem
+  karty „Opis” i „Parametry” (wiersze 16 px z linią, wartość 600 do prawej).
 - Na telefonie galeria z miniaturami pod zdjęciem; strzałki nie przechwytują gestu na ekranie dotykowym, a zmiana
   szerokości okna zostawia bieżące zdjęcie (#372).
 - Powiększenie zdjęcia (`zoomImages` z API, rozmiar `zoom`: `fit`, szerokości 1280, 1920, 2560) w oknie na cały ekran.
 
 ## Strony informacyjne, 404 i błąd
 
-- Wszystkie w layoucie sklepu, z `PageHero` (karta 24 px: okruszki, etykieta, h1, lead) i treścią w kartach `Surface`
-  (`LegalPage`), z jednym h1, treścią w `src/legal/`, bez odczytu API.
+- Wszystkie w layoucie sklepu, z `PageHero` (karta 24 px, odstęp `clamp(1.5rem, 0.75rem + 2.4vw, 3rem)`: okruszki,
+  etykieta z ikoną 20 px 40 px niżej, h1 600 bez ograniczenia szerokości, lead do 40rem) i treścią w karcie `p-panel`
+  (`LegalPage`, sekcje 20/600, tekst 16/1,7), z jednym h1, treścią w `src/legal/`, bez odczytu API. Karty linków:
+  promień 16, ikona 22 px, opis 15 px `muted`, trzy kolumny od `xl`.
 - Trasy: `/kontakt`, `/dostawa-i-platnosci`, `/zwroty-i-reklamacje`, `/regulamin` (regulamin demo), `/o-demo`
   („O demo”, strona „o nas”), `/polityka-prywatnosci`. Treść jest zgodna z demo: zamówienia nie są realizowane,
   płatności symulowane, koszty i sposoby dostawy pokazuje kasa (bez wymyślonych cen i progów), kontakt z
@@ -187,6 +208,12 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 | wybór kategorii w polu wyszukiwania | jest | brak | wyszukiwarka nie filtruje po kategorii |
 | filtry na telefonie | szuflada z lewej | formularz rozwijany nad wynikami | ten sam formularz bez JavaScriptu; bez drugiego mechanizmu |
 | zdjęcie w karcie nagłówka stron informacyjnych | jest | brak | sklep nie ma zdjęć obsługi klienta |
+| szerokość tekstu regulaminu i polityki | pełna szerokość karty | do 48rem | WCAG 1.4.8 (długość wiersza) |
+| podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
+| nagłówek przyklejony przy przewijaniu (`sticky`) | jest | zwykły | WCAG 2.4.11 (fokus zasłonięty przez nagłówek); decyzja właściciela |
+| szybki podgląd, ulubione, ilość przy koszyku, zakładki i opinie produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
+| pigułka „Promocja” na zdjęciu strony produktu | jest | przy cenie | galeria nie zna oferty; promocja dotyczy wariantu |
+| podpowiedzi „Popularne” w wyszukiwarce telefonu, kafel „plus” strony głównej, naklejki i liczniki działów, półka powiązanych | są | brak | brak danych i funkcji |
 
 ## Zgłoszenia #777 w części 1
 
@@ -211,7 +238,8 @@ Zgłoszenia koszyka, kasy i konta (#262, #345, #848, #861, #865, #879, #887, #90
 
 ## Weryfikacja
 
-- Zrzuty każdego ekranu z tabeli „Ekrany” na 1440, 768 i 375 px obok zrzutu wzorca; reflow 320 px.
+- Zrzuty każdego ekranu z tabeli „Ekrany” na 1440, 768 i 375 px obok zrzutu wzorca przy tej samej szerokości,
+  z otwartym panelem działów, menu i wyszukiwarką telefonu; reflow 320 px.
 - Brak poziomego przewijania; cele dotyku ≥ 24 px (kontrolki główne 44 px); axe bez naruszeń (`checkA11y` w E2E);
   klawiatura w nagłówku, menu, filtrach, galerii; kolejność fokusu (`e2e/support/focus-order.ts`).
 - `make -C apps/store check test`, E2E zmienionych ekranów, `make varnish-test`, test slugów zarezerwowanych w API.

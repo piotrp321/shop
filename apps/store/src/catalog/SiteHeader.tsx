@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoIcon, StoreIcon } from "lucide-react";
 import { type ReactNode, Suspense } from "react";
 import { AccountMenu } from "@/account/AccountMenu";
 import type { components } from "@/api/schema";
@@ -27,10 +28,13 @@ type CategoryNode = components["schemas"]["CategoryNode"];
 export function SiteHeader({ categories, search }: { categories: CategoryNode[] | null; search: ReactNode }) {
   const departments = categories === null ? [] : menuDepartments(categories);
   return (
-    <header className="relative z-30 border-b border-border bg-background">
-      <div className="hidden bg-soft lg:block">
-        <div className="container-page flex min-h-8.5 items-center justify-between gap-6 text-xs text-soft-foreground">
-          <p>Sklep demonstracyjny: płatności są symulowane</p>
+    <header className="relative z-30 border-b border-border bg-card">
+      <div className="hidden h-8.5 border-b border-border-soft bg-soft lg:block">
+        <div className="container-page flex h-full items-center justify-between gap-6 text-xs text-soft-foreground">
+          <p className="flex items-center gap-2">
+            <StoreIcon aria-hidden className="size-3.5" />
+            Sklep demonstracyjny: płatności są symulowane
+          </p>
           <ul className="flex items-center gap-6">
             {SERVICE_LINKS.map((link) => (
               <li key={link.href}>
@@ -43,26 +47,31 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
         </div>
       </div>
       <HeaderSession>
-        <div className="container-page flex min-h-17 items-center gap-2 lg:min-h-21 lg:gap-6">
-          <Brand />
-          <div className="flex flex-1 items-center justify-end lg:justify-start lg:pl-5">{search}</div>
-          <div className="hidden lg:block">
-            <Suspense fallback={null}>
-              <AccountMenu />
-            </Suspense>
+        <div className="container-page flex min-h-17 items-center gap-2 lg:min-h-21 lg:gap-4">
+          <div className="shrink-0 lg:mr-4 lg:w-46">
+            <Brand />
           </div>
-          <CartLink />
-          <MobileMenu departments={departments} />
+          <div className="flex flex-1 items-center justify-end lg:mr-2 lg:justify-start">{search}</div>
+          <div className="flex items-center gap-3 lg:gap-1.5">
+            <div className="hidden lg:block">
+              <Suspense fallback={null}>
+                <AccountMenu />
+              </Suspense>
+            </div>
+            <CartLink />
+            <MobileMenu departments={departments} />
+          </div>
         </div>
-        <div className="hidden border-t border-border-soft lg:block">
-          <nav aria-label="Działy" className="relative container-page flex min-h-14 items-center gap-6">
+        <div className="hidden border-y border-border-soft lg:block">
+          <nav aria-label="Działy" className="relative container-page flex min-h-13.5 items-center">
             {departments.length > 0 && (
               <>
                 <DepartmentsMenu departments={departments} />
                 <DepartmentLinks departments={departments} />
               </>
             )}
-            <Link href="/o-demo" prefetch={false} className="ml-auto shrink-0 text-ui font-medium text-soft-foreground hover:text-foreground">
+            <Link href="/o-demo" prefetch={false} className="-mr-3.5 ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-sm px-3.5 text-ui leading-6 font-medium text-soft-foreground hover:bg-soft hover:text-foreground">
+              <InfoIcon aria-hidden className="size-5 text-primary" />
               O demo
             </Link>
           </nav>

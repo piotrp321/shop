@@ -48,9 +48,10 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
           ))}
         </ul>
       ) : (
-        axes.map((axis, index) => (
-          <fieldset key={axis} className="flex flex-col gap-2">
-            <legend className="mb-3 text-ui font-semibold">
+        <div className="flex flex-col gap-6 pt-2">
+        {axes.map((axis, index) => (
+          <fieldset key={axis} className="flex flex-col">
+            <legend className="mb-3 text-ui leading-6 font-semibold">
               {axis}
               {/* The chosen value, as the template; the pressed button already says it to a screen reader. */}
               {selection[index] != null && <span aria-hidden="true" className="font-normal text-soft-foreground">: {selection[index]}</span>}
@@ -68,8 +69,8 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
                     disabled={state !== "enabled"}
                     onClick={() => setSelection(selectValue(variants, selection, index, value))}
                     className={cn(
-                      "min-w-11 rounded-full border-input bg-card px-5 font-medium",
-                      isChosen && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground disabled:border-foreground disabled:bg-foreground disabled:text-background",
+                      "h-auto min-h-11 min-w-11 rounded-full border-input bg-card px-4.5 py-2.5 text-ui leading-6 font-medium text-soft-foreground",
+                      isChosen && "border-foreground bg-foreground text-card hover:border-foreground hover:bg-foreground disabled:border-foreground disabled:bg-foreground disabled:text-background",
                       state === "unavailable" && "border-dashed line-through",
                     )}
                   >
@@ -85,10 +86,11 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
               })}
             </div>
           </fieldset>
-        ))
+        ))}
+        </div>
       )}
-      {coded !== undefined && <VariantCodes variant={coded} />}
       <AddToCartButton key={chosen?.variantId ?? ""} variantId={chosen?.variantId ?? null} size="lg" className="mt-2" />
+      {coded !== undefined && <VariantCodes variant={coded} />}
     </>
   );
 }

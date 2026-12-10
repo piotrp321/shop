@@ -4,9 +4,9 @@ import { ProductTile } from "./ProductTile";
 type ProductListItem = components["schemas"]["ProductListItem"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
-// The columns of the grid below: 4 from `lg` (1024px), 3 from `sm` (640px), otherwise 2. From `lg` the filter column makes
-// the real width smaller than 25vw, so the browser picks a file that is a little larger than needed, never smaller.
-const TILE_SIZES = "(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw";
+// The columns of the grid below: 4 from `lg` (1024px), otherwise 2, as the template. From `lg` the filter column makes the
+// real width smaller than 25vw, so the browser picks a file that is a little larger than needed, never smaller.
+const TILE_SIZES = "(min-width: 1024px) 25vw, 50vw";
 // The first row is above the fold on large screens.
 const EAGER_TILES = 4;
 
@@ -27,7 +27,7 @@ export function ProductGrid({
   return (
     // The cards keep their own height (`items-start`): an open variant choice makes its card taller, never the
     // neighbours of its row (#850).
-    <ul data-testid="product-grid" className="mb-10 grid grid-cols-2 items-start gap-4 sm:grid-cols-3 lg:mb-14 lg:grid-cols-4 lg:gap-6">
+    <ul data-testid="product-grid" className="mb-12 grid grid-cols-2 items-start gap-x-4 gap-y-10 md:gap-x-6 md:gap-y-12 lg:grid-cols-4">
       {products.map((product, index) => (
         <li key={product.id} className="min-w-0">
           <ProductTile

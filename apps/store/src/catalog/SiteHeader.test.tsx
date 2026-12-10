@@ -28,9 +28,9 @@ afterEach(cleanup);
 
 const header = (categories: Parameters<typeof SiteHeader>[0]["categories"] = TREE) => <SiteHeader categories={categories} search={<SearchBox />} />;
 
-/** The tab order of the page without a stylesheet: the document order of the interactive elements. */
+/** The tab order of the page without a stylesheet: the document order of the interactive elements outside closed (hidden) panels. */
 const tabOrder = () =>
-  [...document.querySelectorAll<HTMLElement>("header a[href], header button, header input")].map((element) => {
+  [...document.querySelectorAll<HTMLElement>("header a[href], header button, header input")].filter((element) => element.closest("[hidden]") === null).map((element) => {
     if (element.tagName === "INPUT") return "search field";
     if (element.getAttribute("type") === "submit") return "search button";
     return (element.getAttribute("aria-label") ?? element.textContent ?? "").trim();

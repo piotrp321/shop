@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
-import { MinusIcon, PlusIcon, SlidersHorizontal } from "lucide-react";
+import { type ComponentProps, type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -15,33 +15,53 @@ import { FILTER_FORM_ID } from "./SortSelect";
 const CURRENCY = "PLN";
 
 // The native checkbox keeps the filter working without JavaScript; its mark takes the primary of the template.
-const checkboxClass = "size-4.5 shrink-0 accent-primary";
-const optionClass = "flex min-h-9 cursor-pointer items-center gap-3 text-sm text-soft-foreground has-checked:font-medium has-checked:text-foreground";
-// The groups of the template: a disclosure open from the start, its head 11 px capitals with a minus (open) or a plus.
-const groupClass = "group/filter border-b border-border-soft py-4 first:pt-0 last:border-b-0 last:pb-0";
+const optionClass = "group/option flex min-h-9 cursor-pointer items-center gap-2.5 text-ui text-soft-foreground has-checked:font-medium has-checked:text-foreground";
+// The groups of the template: a disclosure open from the start, its head 12 px capitals with a minus (open) or a plus.
+const groupClass = "group/filter border-b border-border py-5.5 first:pt-0 last:border-b-0 last:pb-0";
 const summaryClass =
-  "flex min-h-9 cursor-pointer list-none items-center justify-between gap-3 text-2xs font-bold tracking-wide uppercase [&::-webkit-details-marker]:hidden";
+  "flex min-h-6 cursor-pointer list-none items-center justify-between gap-3 text-label font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden";
+
+/**
+ * The check box of the template: 16 px, a 5 px radius, white with the frame of fields, filled with the primary blue and
+ * a white tick when it is checked.
+ */
+function Checkbox(props: ComponentProps<"input">) {
+  return (
+    <span className="relative grid size-4 shrink-0 place-items-center">
+      <input {...props} className="peer size-4 cursor-pointer appearance-none rounded-inset border border-input bg-card checked:border-primary checked:bg-primary" />
+      <CheckIcon aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100" />
+    </span>
+  );
+}
 
 /** The head of a group: the name and the sign of its state, which a screen reader gets from the `<details>` itself. */
 function GroupSummary({ children }: { children: string }) {
   return (
     <summary className={summaryClass}>
       {children}
-      <MinusIcon aria-hidden className="hidden size-4 group-open/filter:block" />
-      <PlusIcon aria-hidden className="size-4 group-open/filter:hidden" />
+      <MinusIcon aria-hidden className="hidden size-3 group-open/filter:block" />
+      <PlusIcon aria-hidden className="size-3 group-open/filter:hidden" />
     </summary>
   );
 }
 
 /**
- * The number of products of an option, in a pill as the template; a screen reader hears it as „czarne (4)”, and the
- * text of the label ends with „(4)” too.
+ * The number of products, in a pill as the template: on the soft grey beside a category, in a frame beside an option
+ * (ink with white figures when it is chosen). A screen reader hears it as „czarne (4)”, and the text of the label ends
+ * with „(4)” too.
  */
-function Count({ value }: { value: number }) {
+function Count({ value, kind = "option" }: { value: number; kind?: "category" | "option" }) {
   return (
     <>
       {" "}
-      <span aria-hidden className="ml-auto inline-grid h-5.5 min-w-6 place-items-center rounded-full bg-soft px-1.5 text-2xs font-semibold text-soft-foreground">
+      <span
+        aria-hidden
+        className={
+          kind === "category"
+            ? "ml-auto inline-grid min-w-7 place-items-center rounded-full bg-soft px-1.5 py-0.5 text-label leading-[1.2] font-medium text-muted-foreground"
+            : "ml-auto inline-grid min-w-7.5 place-items-center rounded-full border border-border px-1.75 text-2xs leading-[1.5] font-medium text-muted-foreground group-has-checked/option:border-foreground group-has-checked/option:bg-foreground group-has-checked/option:text-card"
+        }
+      >
         {value}
       </span>
       <span className="sr-only">{`(${value})`}</span>
@@ -124,16 +144,16 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
             <details open className={groupClass}>
               <GroupSummary>Kategorie</GroupSummary>
               <nav aria-label="Kategorie">
-                <ul className="mt-1 flex flex-col">
+                <ul className="mt-4 flex flex-col gap-0.5">
                   {facets.categories.map((category) => (
                     <li key={category.id}>
                       <Link
                         href={categoryFacetHref(mode, category.path, current)}
                         prefetch={false}
-                        className="flex min-h-9 items-center gap-3 text-sm text-soft-foreground wrap-anywhere hover:text-primary"
+                        className="flex items-center gap-3 py-1.75 text-sm leading-[1.6] text-soft-foreground wrap-anywhere hover:text-primary"
                       >
                         {category.name}
-                        <Count value={category.count} />
+                        <Count value={category.count} kind="category" />
                       </Link>
                     </li>
                   ))}
@@ -145,19 +165,18 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
           {facets.options.map((facet) => (
             <details key={facet.axis} open className={groupClass}>
               <GroupSummary>{facet.axis}</GroupSummary>
-              <fieldset className="mt-1 flex min-w-0 flex-col">
+              <fieldset className="mt-4 flex min-w-0 flex-col">
                 <legend className="sr-only">{facet.axis}</legend>
                 {facet.values.map((value) => {
                   const option = `${facet.axis}:${value.value}`;
                   return (
                     <label key={value.value} className={optionClass}>
-                      <input
+                      <Checkbox
                         type="checkbox"
                         name="o"
                         value={option}
                         checked={current.options.includes(option)}
                         onChange={() => go(toggleOption(current, option))}
-                        className={checkboxClass}
                       />
                       <span className="min-w-0 wrap-anywhere">{value.value}</span>
                       <Count value={value.count} />
@@ -170,7 +189,7 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
 
           <details open className={groupClass}>
             <GroupSummary>Cena (zł)</GroupSummary>
-          <fieldset ref={priceGroup} className="mt-2 min-w-0">
+          <fieldset ref={priceGroup} className="mt-4 min-w-0">
             <legend className="sr-only">Cena (zł)</legend>
             <div className="grid grid-cols-2 gap-2.5">
               <label className="flex flex-col gap-1 text-sm text-soft-foreground">
@@ -190,13 +209,12 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
 
           <div className={groupClass}>
             <label className={optionClass}>
-              <input
+              <Checkbox
                 type="checkbox"
                 name="dostepne"
                 value="1"
                 checked={current.available === "1"}
                 onChange={() => go({ ...current, available: current.available === "1" ? undefined : "1", page: undefined })}
-                className={checkboxClass}
               />
               Tylko dostępne
               <Count value={facets.availableCount} />

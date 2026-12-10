@@ -13,8 +13,8 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 /**
  * A product of the list, the product card of the template (docs/features/store-design/spec.md, „Karta produktu na
- * liście”): a white card with the photo in a 16 px frame on the product background, the pill „Promocja” over its top left
- * corner, and the text under it. The name links to
+ * liście”): a white card without a shadow, the photo in a 16 px frame on the product background, the pill „Promocja”
+ * over its top left corner, and the text under it. The name links to
  * the product page (`productHref`), and the photo is the area of the same link. The server renders the name, the photo, the price („od X zł” when the
  * purchasable variants cost differently; the effective one, with the badge „Promocja” and the Omnibus line when the variant
  * of that price is in a promotion that has the Omnibus price) and the level of the product; the variant choice and the
@@ -40,7 +40,7 @@ export function ProductTile({
   const unavailable = offer !== undefined && offer.fromGross === null;
   const onSale = offer !== undefined && hasOmnibus(offer.fromPromotion?.lowestPriorGross);
   return (
-    <div className="group/tile flex flex-col rounded-xl bg-card p-2 pb-5 shadow-card">
+    <div className="group/tile flex flex-col rounded-xl bg-card p-2 pb-5">
       {/* One link per tile, the name: its pseudo-element stretches over the box of the photo and the name, so the photo is
           the same link for the pointer, while the keyboard and screen readers meet it once. No prefetch: a listing
           would otherwise ask the server for every product page in view. */}
@@ -49,16 +49,16 @@ export function ProductTile({
         <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
           <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply", unavailable && "opacity-60 grayscale")} />
           {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
-          {onSale && <SaleBadge className="absolute top-3 left-3 group-has-[[data-variant-chosen]]/tile:hidden" />}
+          {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
         </div>
         {/* Two lines at least, so the cards of a row line up their prices. */}
-        <Heading className="min-h-15 px-1.5 pt-4 sm:px-3 text-ui leading-snug font-medium">
+        <Heading className="min-h-15 px-3 pt-4 text-ui font-medium">
           <Link href={href} prefetch={false} className="after:absolute after:inset-0 after:rounded-lg hover:text-primary">
             {product.name}
           </Link>
         </Heading>
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 px-1.5 pt-1.5 sm:px-3">
+      <div className="flex flex-1 flex-col gap-1.5 px-3 pt-1.5">
         {offer === undefined ? (
           <p data-testid="price" className="text-sm text-muted-foreground">
             Cena niedostępna
@@ -67,7 +67,7 @@ export function ProductTile({
           <AvailabilityLabel level="out_of_stock" />
         ) : (
           <TileOffer offer={tileOffer(offer)}>
-            <p data-testid="price" className="text-ui font-bold">
+            <p data-testid="price" className="text-ui leading-[1.7] font-semibold tabular-nums">
               {offer.hasPriceRange ? `od ${formatPrice(offer.fromGross, offer.currency)}` : formatPrice(offer.fromGross, offer.currency)}
             </p>
             <PromotionNotice lowestPriorGross={offer.fromPromotion?.lowestPriorGross} currency={offer.currency} badge={false} />

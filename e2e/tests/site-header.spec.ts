@@ -37,13 +37,15 @@ test("the header fits a 375 px screen on the search page", async ({ page }) => {
   await expectHeaderFits(page);
 });
 
-test("the menu drawer has the departments with their categories, the account and the information pages", async ({ page }) => {
+test("the menu panel has the departments with their categories, the account and the information pages", async ({ page }) => {
   await page.goto("/");
   const trigger = page.getByRole("banner").getByRole("button", { name: "Menu" });
   await trigger.click();
-  const drawer = page.getByRole("dialog", { name: "Menu" });
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const drawer = page.locator(`[id="${await trigger.getAttribute("aria-controls")}"]`);
   await expect(drawer.getByRole("link", { name: "Zaloguj się" })).toBeVisible();
   await expect(drawer.getByRole("navigation", { name: "Informacje" }).getByRole("link", { name: "Kontakt" })).toBeVisible();
+  await expectInsideScreen(drawer);
   await drawer.getByRole("button", { name: "Kategorie: Bieganie" }).click();
   await expect(drawer.getByRole("link", { name: "Buty biegowe", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

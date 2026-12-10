@@ -25,7 +25,7 @@ function DepartmentList({ departments }: { departments: DepartmentTile[] }) {
             <Link
               href={department.href}
               prefetch={false}
-              className="flex min-h-10.5 items-center justify-between gap-3 rounded-sm px-4 py-2 text-ui font-medium wrap-anywhere hover:bg-soft hover:text-primary"
+              className="flex min-h-10.5 items-center justify-between gap-3 rounded-sm px-4 py-2 text-ui leading-[1.2] font-medium wrap-anywhere hover:bg-soft hover:text-primary"
             >
               {department.name}
               <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-soft-foreground" />
@@ -45,7 +45,7 @@ function DepartmentList({ departments }: { departments: DepartmentTile[] }) {
 function HeroCard({ href }: { href: string | null }) {
   const photo = photoAttributes(HERO.imageId, "portrait");
   return (
-    <section aria-labelledby="home-hero" className="grid min-h-0 overflow-hidden rounded-xl bg-hero bg-radial from-hero-light to-hero to-70% p-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] md:items-center md:gap-8 lg:p-9 xl:gap-10">
+    <section aria-labelledby="home-hero" className="grid min-h-0 overflow-hidden rounded-xl bg-hero bg-radial-[44%_56%_at_72%_50%] from-hero-light from-46% to-hero to-72% p-6 md:aspect-4/3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] md:items-center md:gap-8 md:p-7 lg:aspect-auto lg:p-9.5 xl:gap-10">
       <img
         src={photo.src}
         srcSet={photo.srcSet}
@@ -58,14 +58,14 @@ function HeroCard({ href }: { href: string | null }) {
         className="mb-6 aspect-4/5 w-full rounded-lg object-cover shadow-pop max-md:max-h-80 md:order-last md:mb-0 md:max-h-full"
       />
       <div>
-        <p className="mb-3 inline-flex items-center gap-2 text-ui font-medium text-soft-foreground">
-          <MountainIcon aria-hidden className="size-4.5 text-primary" />
+        <p className="mb-4 inline-flex items-center gap-2 text-ui leading-[1.7] font-medium text-soft-foreground">
+          <MountainIcon aria-hidden className="size-5 text-primary" />
           {HERO.label}
         </p>
-        <h1 id="home-hero" className="text-4xl font-bold tracking-tight lg:text-5xl">
+        <h1 id="home-hero" className="max-w-[14ch] text-4xl leading-[1.04] font-semibold tracking-tight md:text-[2rem] lg:text-5xl">
           {HERO.heading}
         </h1>
-        <p className="mt-4 max-w-md text-lg text-soft-foreground">{HERO.text}</p>
+        <p className="mt-4 max-w-[30ch] text-lg leading-normal text-soft-foreground max-md:text-base">{HERO.text}</p>
         <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
           {href !== null && (
             <Button asChild size="lg">
@@ -74,7 +74,7 @@ function HeroCard({ href }: { href: string | null }) {
               </Link>
             </Button>
           )}
-          <Link href="#wszystkie-produkty" prefetch={false} className="inline-flex min-h-11 items-center gap-2 text-ui font-semibold hover:text-primary">
+          <Link href="#wszystkie-produkty" prefetch={false} className="inline-flex min-h-11 items-center gap-1.5 text-base font-semibold hover:text-primary">
             Wszystkie produkty
             <ArrowRightIcon aria-hidden className="size-4" />
           </Link>
@@ -92,17 +92,17 @@ function SideTile({ department, title, text, tone }: { department: DepartmentTil
       prefetch={false}
       className={
         tone === "card"
-          ? "group flex flex-col overflow-hidden rounded-xl bg-card p-2 shadow-card"
-          : "group flex flex-col overflow-hidden rounded-xl bg-hero bg-radial from-hero-light to-hero to-70% p-2"
+          ? "group flex min-h-64 flex-col overflow-hidden rounded-xl bg-card p-2 shadow-card md:min-h-60 lg:min-h-0"
+          : "group flex min-h-64 flex-col overflow-hidden rounded-xl bg-hero bg-radial from-hero-light to-hero to-70% p-2 md:min-h-60 lg:min-h-0"
       }
     >
-      <DepartmentPhoto imageId={department.imageId} sizes={TILE_SIZES} className="h-34 w-full shrink-0 rounded-lg" />
-      <span className="mt-auto flex items-end justify-between gap-3 px-3 pt-4 pb-3">
-        <span className="min-w-0">
-          <span className="block text-xl font-bold tracking-tight wrap-anywhere">{title}</span>
-          <span className="mt-1 block text-sm text-soft-foreground">{text}</span>
+      <DepartmentPhoto imageId={department.imageId} sizes={TILE_SIZES} className="h-34 w-full shrink-0 rounded-lg max-lg:h-31.5 max-sm:h-auto max-sm:flex-1" />
+      <span className="relative mt-auto flex items-end justify-between gap-3 px-3 pt-4 pb-3 max-sm:block max-sm:px-1.5">
+        <span className="block min-w-0 max-sm:pr-12">
+          <span className="block text-xl leading-[1.15] font-semibold tracking-[-0.02em] wrap-anywhere max-sm:text-[1.0625rem]">{title}</span>
+          <span className="mt-1.5 block text-ui leading-[1.45] text-soft-foreground max-sm:text-sm">{text}</span>
         </span>
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-soft text-foreground group-hover:bg-primary group-hover:text-primary-foreground">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-soft text-foreground group-hover:bg-primary group-hover:text-primary-foreground max-sm:absolute max-sm:right-0 max-sm:bottom-3">
           <ArrowRightIcon className="size-4" />
         </span>
       </span>
@@ -126,7 +126,7 @@ export function HomeBoard({ departments, heroHref }: { departments: DepartmentTi
       {departments.length > 0 ? <DepartmentList departments={departments} /> : <div className="hidden xl:block" />}
       <HeroCard href={heroHref} />
       {tiles.length > 0 && (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
+        <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-1 lg:grid-rows-2">
           {tiles.map((tile, index) => (
             <SideTile key={tile.slug} department={tile.department} title={tile.title} text={tile.text} tone={index === 0 ? "card" : "hero"} />
           ))}

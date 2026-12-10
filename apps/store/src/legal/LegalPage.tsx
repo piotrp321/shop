@@ -10,18 +10,18 @@ import { CONTACT_EMAIL } from "./operator";
  */
 export function LegalPage({ icon, label, title, lead, aside, children }: { icon: LucideIcon; label: string; title: string; lead?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
-    <main className="container-page flex flex-col gap-6 pt-6 pb-16 lg:gap-8 lg:pt-8 lg:pb-24">
+    <main className="container-page flex flex-col gap-[clamp(2rem,1.25rem+1.6vw,2.75rem)] pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <PageHero icon={icon} label={label} title={title} lead={lead} crumbs={[{ name: "Wszystkie produkty", href: "/" }, { name: title }]} />
       {aside}
-      <div className="flex flex-col gap-8 rounded-xl bg-card p-6 leading-relaxed text-soft-foreground shadow-card sm:p-9 lg:px-12 lg:py-11 [&>*]:max-w-3xl">{children}</div>
+      <div className="flex flex-col gap-8 rounded-xl bg-card p-panel leading-[1.7] text-soft-foreground shadow-card [&>*]:max-w-3xl">{children}</div>
     </main>
   );
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-bold tracking-tight text-foreground">{title}</h2>
+    <section className="flex flex-col gap-2">
+      <h2 className="text-xl leading-[1.15] font-semibold tracking-[-0.02em] text-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -61,16 +61,16 @@ export function ExternalLink({ href, children }: { href: string; children: React
 export function LinkCards({ label, links }: { label: string; links: { href: string; title: string; text: string; icon: LucideIcon }[] }) {
   return (
     <nav aria-label={label}>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {links.map(({ href, title, text, icon: Icon }) => (
           <li key={href}>
-            <Link href={href} prefetch={false} className="group flex h-full items-center gap-4 rounded-xl bg-card p-5 shadow-card hover:text-primary">
+            <Link href={href} prefetch={false} className="group flex h-full items-center gap-4 rounded-lg bg-card p-5 shadow-card hover:text-primary">
               <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-soft text-primary">
-                <Icon className="size-5" />
+                <Icon className="size-5.5" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{title}</span>
-                <span className="mt-0.5 block text-sm text-soft-foreground">{text}</span>
+                <span className="mt-0.5 block text-ui leading-6 text-muted-foreground">{text}</span>
               </span>
               <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-soft-foreground group-hover:text-primary" />
             </Link>

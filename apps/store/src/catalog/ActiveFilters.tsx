@@ -25,7 +25,7 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
 
   if (chips.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+    <div className="mt-5 flex flex-wrap items-center gap-2">
       <ul aria-label="Aktywne filtry" className="flex flex-wrap items-center gap-2">
         {chips.map((chip) => (
           <li key={chip.label}>
@@ -33,15 +33,17 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
               href={chip.href}
               prefetch={false}
               aria-label={`Usuń filtr: ${chip.label}`}
-              className="inline-flex min-h-9 items-center gap-2 rounded-full bg-soft px-3.5 text-sm font-medium hover:bg-primary-tint hover:text-primary"
+              className="group/chip inline-flex min-h-7 items-center gap-1 rounded-full border border-chip-border bg-chip py-1 pr-1.5 pl-2.5 text-sm leading-[1.2] font-medium text-chip-foreground"
             >
               {chip.label}
-              <X aria-hidden="true" className="size-3.5" />
+              <span aria-hidden="true" className="grid size-4.5 place-items-center rounded-full group-hover/chip:bg-chip-foreground group-hover/chip:text-card">
+                <X className="size-3" />
+              </span>
             </Link>
           </li>
         ))}
       </ul>
-      <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false} className="inline-flex min-h-9 items-center text-sm font-semibold text-link hover:underline">
+      <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false} className="ml-1 inline-flex min-h-6.5 items-center text-base font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground">
         Wyczyść filtry
       </Link>
     </div>

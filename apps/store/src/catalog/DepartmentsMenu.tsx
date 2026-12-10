@@ -10,30 +10,26 @@ import type { MenuCategory, MenuDepartment } from "./menu";
 import { MenuStatus, menuStatusText } from "./MenuStatus";
 import { useMenuPanels } from "./use-menu-panels";
 
-/** The levels 2 and 3 of a department beside the list: a column per category of level 2 with its level 3 links. */
+/**
+ * The levels 2 and 3 of a department beside the list, as the flyout of the template: three columns, a column per category
+ * of level 2 (15/600 ink) with its level 3 links (15/400 soft), and under a line the pill „Wszystko z działu”.
+ */
 function Flyout({ department, subtree, panels, onNavigate }: { department: MenuDepartment; subtree: MenuCategory[]; panels: ReturnType<typeof useMenuPanels>; onNavigate: () => void }) {
   return (
-    <div data-menu-panel className="absolute top-0 right-0 left-75 min-h-full rounded-xl bg-card p-8 shadow-pop">
-      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <p className="text-2xl font-semibold tracking-tight wrap-anywhere">{department.name}</p>
-        <Link href={categoryHref(department.path)} prefetch={false} onClick={onNavigate} className="inline-flex items-center gap-1.5 py-1 text-ui font-semibold text-link hover:underline">
-          Wszystko z działu
-          <ArrowRightIcon aria-hidden className="size-4" />
-        </Link>
-      </div>
+    <div data-menu-panel className="pointer-events-auto absolute top-0 left-full flex min-h-full w-[calc(100cqw-17.5rem)] max-w-240 flex-col gap-5 rounded-br-lg bg-card pt-7 pr-7 pb-6 pl-9 shadow-pop">
       <MenuStatus panels={panels.panels} onRetry={panels.retry} />
       {subtree.length > 0 && (
-        <ul className="grid grid-cols-3 gap-x-10 gap-y-6 xl:grid-cols-4">
+        <ul className="grid grid-cols-3 content-start gap-6">
           {subtree.map((category) => (
-            <li key={category.id} className="min-w-0">
-              <Link href={categoryHref(category.path)} prefetch={false} onClick={onNavigate} className="inline-block py-1 text-ui font-semibold wrap-anywhere hover:text-primary">
+            <li key={category.id} className="flex min-w-0 flex-col gap-0.5">
+              <Link href={categoryHref(category.path)} prefetch={false} onClick={onNavigate} className="pb-1.5 text-ui font-semibold wrap-anywhere hover:text-primary">
                 {category.name}
               </Link>
               {category.children.length > 0 && (
-                <ul className="mt-1">
+                <ul className="flex flex-col gap-0.5">
                   {category.children.map((child) => (
                     <li key={child.id}>
-                      <Link href={categoryHref(child.path)} prefetch={false} onClick={onNavigate} className="inline-block py-1 text-sm text-soft-foreground wrap-anywhere hover:text-primary">
+                      <Link href={categoryHref(child.path)} prefetch={false} onClick={onNavigate} className="block py-1.25 text-ui text-soft-foreground wrap-anywhere hover:text-primary">
                         {child.name}
                       </Link>
                     </li>
@@ -44,6 +40,12 @@ function Flyout({ department, subtree, panels, onNavigate }: { department: MenuD
           ))}
         </ul>
       )}
+      <div className="mt-auto flex justify-end border-t border-line pt-4.5">
+        <Link href={categoryHref(department.path)} prefetch={false} onClick={onNavigate} className="inline-flex h-10 items-center gap-2 rounded-full bg-soft px-4 text-ui font-semibold whitespace-nowrap hover:bg-inverse hover:text-inverse-foreground">
+          Wszystko z działu
+          <ArrowRightIcon aria-hidden className="size-4" />
+        </Link>
+      </div>
     </div>
   );
 }
@@ -99,7 +101,7 @@ export function DepartmentsMenu({ departments }: { departments: MenuDepartment[]
   };
 
   return (
-    <div ref={root} onBlur={onBlur} className="shrink-0">
+    <div ref={root} onBlur={onBlur} className="mr-1.5 shrink-0">
       <p aria-live="polite" className="sr-only">
         {open ? menuStatusText(panels.panels) : ""}
       </p>
@@ -112,18 +114,18 @@ export function DepartmentsMenu({ departments }: { departments: MenuDepartment[]
           panels.loadOnce();
           setOpen(!open);
         }}
-        className="w-70 justify-start gap-3 rounded-md px-5"
+        className="w-70 justify-start gap-3 rounded-md px-2.5"
       >
         <MenuIcon aria-hidden />
         Wszystkie działy
-        <ChevronDownIcon aria-hidden className="ml-auto size-4 transition-transform group-aria-expanded/button:rotate-180" />
+        <ChevronDownIcon aria-hidden className="ml-auto size-4 opacity-80 transition-transform group-aria-expanded/button:rotate-180" />
       </Button>
-      <div id={panelId} hidden={!open} className="absolute inset-x-gutter top-full z-40 mt-2">
-        <ul className="w-70 rounded-xl bg-card p-2.5 shadow-pop">
+      <div id={panelId} hidden={!open} className="pointer-events-none absolute inset-x-gutter top-full z-40 mt-px @container">
+        <ul className={`pointer-events-auto relative flex w-70 scrim-below flex-col rounded-b-lg bg-card p-2 ${activeId ? "rounded-br-none" : ""}`}>
           {departments.map((department) => {
             const active = department.id === activeId;
             return (
-              <li key={department.id}>
+              <li key={department.id} className="flex">
                 <Link
                   href={categoryHref(department.path)}
                   prefetch={false}
@@ -131,10 +133,10 @@ export function DepartmentsMenu({ departments }: { departments: MenuDepartment[]
                   onFocus={() => setActiveId(department.id)}
                   onPointerEnter={() => setActiveId(department.id)}
                   data-active={active || undefined}
-                  className="flex min-h-10.5 items-center justify-between gap-3 rounded-sm px-3.5 py-2 text-ui font-medium wrap-anywhere hover:bg-soft data-active:bg-soft data-active:text-primary"
+                  className="group/row flex min-h-11.25 flex-1 items-center gap-3.5 rounded-sm pr-3 pl-3.5 text-ui leading-4.5 font-medium wrap-anywhere hover:bg-soft data-active:bg-soft"
                 >
-                  {department.name}
-                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-soft-foreground" />
+                  <span className="min-w-0 flex-1">{department.name}</span>
+                  <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 -translate-x-1 opacity-0 transition group-hover/row:translate-x-0 group-hover/row:opacity-100 group-data-active/row:translate-x-0 group-data-active/row:opacity-100" />
                 </Link>
                 {active && <Flyout department={department} subtree={panels.subtreeOf(department.id)} panels={panels} onNavigate={close} />}
               </li>

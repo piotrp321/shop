@@ -26,17 +26,17 @@ export function PageHero({
   className?: string;
 }) {
   return (
-    <section aria-labelledby="page-title" className={cn("rounded-xl bg-card p-6 shadow-card sm:p-9 lg:px-12 lg:py-11", className)}>
+    <section aria-labelledby="page-title" className={cn("rounded-xl bg-card p-[clamp(1.5rem,0.75rem+2.4vw,3rem)] shadow-card", className)}>
       {crumbs !== undefined && <Breadcrumbs items={crumbs} />}
-      <p className={cn("inline-flex items-center gap-2 text-ui font-medium text-soft-foreground", crumbs !== undefined && "mt-8 lg:mt-12")}>
-        <Icon aria-hidden className="size-4.5 text-primary" />
+      <p className={cn("inline-flex items-center gap-2 text-ui leading-[1.7] font-medium text-soft-foreground", crumbs !== undefined && "mt-10")}>
+        <Icon aria-hidden className="size-5 text-primary" />
         {label}
       </p>
-      <h1 id="page-title" className="mt-3 max-w-3xl text-page font-bold tracking-tight wrap-anywhere">
+      <h1 id="page-title" className="mt-4 text-page font-semibold tracking-tight text-balance wrap-anywhere">
         {title}
       </h1>
-      {lead !== undefined && <div className="mt-4 max-w-2xl text-lg text-soft-foreground">{lead}</div>}
-      {children !== undefined && <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">{children}</div>}
+      {lead !== undefined && <div className="mt-4 max-w-[40rem] text-lg text-soft-foreground">{lead}</div>}
+      {children !== undefined && <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">{children}</div>}
     </section>
   );
 }

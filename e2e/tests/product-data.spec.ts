@@ -134,9 +134,9 @@ test("a product created in the panel shows its brand, description, parameters, c
   // The codes follow the variant that is chosen (after the hydration), none before.
   await expect(store.getByTestId("variant-codes")).toHaveCount(0);
   await store.getByRole("button", { name: "czarny", exact: true }).click();
-  await expect(store.getByTestId("variant-codes")).toHaveText(`Kod produktu: ${skuOf(1)}EAN: ${GLOBAL_EAN}`);
+  await expect(store.getByTestId("variant-codes")).toHaveText(`Kod produktu${skuOf(1)}EAN${GLOBAL_EAN}`);
   await store.getByRole("button", { name: "biały", exact: true }).click();
-  await expect(store.getByTestId("variant-codes"), "the EAN of restricted circulation is on the card").toHaveText(`Kod produktu: ${skuOf(2)}EAN: ${RESTRICTED_EAN}`);
+  await expect(store.getByTestId("variant-codes"), "the EAN of restricted circulation is on the card").toHaveText(`Kod produktu${skuOf(2)}EAN${RESTRICTED_EAN}`);
 
   // 375 px: the page does not scroll sideways.
   await store.setViewportSize({ width: 375, height: 812 });

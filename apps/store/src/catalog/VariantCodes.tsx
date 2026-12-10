@@ -11,9 +11,19 @@ export function VariantCodes({ variant }: { variant: Pick<DetailsVariant, "sku" 
     return null;
   }
   return (
-    <div data-testid="variant-codes" className="flex flex-col gap-0.5 text-sm text-soft-foreground wrap-anywhere">
-      {variant.sku !== "" && <p>Kod produktu: {variant.sku}</p>}
-      {variant.ean !== "" && <p>EAN: {variant.ean}</p>}
-    </div>
+    <dl data-testid="variant-codes" className="grid gap-1.5 text-sm wrap-anywhere">
+      {variant.sku !== "" && (
+        <div className="flex gap-3">
+          <dt className="w-24 shrink-0 text-soft-foreground">Kod produktu</dt>
+          <dd className="min-w-0 font-medium">{variant.sku}</dd>
+        </div>
+      )}
+      {variant.ean !== "" && (
+        <div className="flex gap-3">
+          <dt className="w-24 shrink-0 text-soft-foreground">EAN</dt>
+          <dd className="min-w-0 font-medium">{variant.ean}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

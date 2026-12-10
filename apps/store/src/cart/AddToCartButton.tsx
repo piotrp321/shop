@@ -1,5 +1,6 @@
 "use client";
 
+import { ShoppingCartIcon } from "lucide-react";
 import { useState } from "react";
 import { addCartItem, type CartFailure } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,8 @@ export function AddToCartButton({ variantId, size = "default", className }: { va
         aria-disabled={pending ? true : undefined}
         onClick={() => void add()}
       >
+        {/* The large button of the product page has the cart of the template before its text. */}
+        {size === "lg" && <ShoppingCartIcon aria-hidden className="size-4.5" />}
         Do koszyka
       </Button>
       {feedback?.kind === "added" && feedback.variantId === variantId ? (

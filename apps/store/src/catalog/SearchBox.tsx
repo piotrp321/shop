@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ const TOGGLE_ID = "header-search-toggle";
 // Below 1024 px the row of the header is the template's phone row (the brand, the search button, the cart, the menu), so
 // the form is a panel under the header that the button opens. Without JavaScript the button cannot open it, so the form is
 // then a row of its own under the first one.
-const COMPACT_CSS = `@media (max-width: 1023.98px) { #${FORM_ID} { display: flex !important; position: static !important; padding: 0 var(--gutter) 0.75rem !important; border: 0 !important; box-shadow: none !important; } #${TOGGLE_ID} { display: none !important; } }`;
+const COMPACT_CSS = `@media (max-width: 1023.98px) { #${FORM_ID} { display: flex !important; position: static !important; padding: 0 var(--gutter) 0.75rem !important; background: none !important; } #${FORM_ID} [data-panel-only], #${TOGGLE_ID} { display: none !important; } }`;
 
 // A submit from the open panel to a search from another page replaces the page of the `@search` slot, so the box is mounted
 // again and the focus that `submit` gave the button is lost with the old button. The marker outlives the old box: it holds
@@ -69,10 +69,11 @@ function CurrentPhrase() {
  * is empty. After that the browser keeps the field in step with the address. The form and the field are outside
  * `Suspense`, which only holds the part that reads the address.
  *
- * As in the template: from `lg` a field 48 px tall with the blue submit button (52 × 40) inside its right end, in the middle of the main
- * row. Below `lg` a round search button of the phone row (`aria-expanded`) opens the form as a panel under the header
- * (focus goes to the field; Escape, a submit, a click outside, the focus leaving and another panel of the header close it,
- * and Escape and a submit give the focus back to the button, also when the submit mounts the box again). The form is in
+ * As in the template: from `lg` a field 52 px tall with the blue submit button (52 × 40) inside its right end, in the middle of the main
+ * row. Below `lg` a round search button of the phone row (`aria-expanded`) opens the form as a panel over the whole
+ * screen: the title, a field drawn as a line with the bare magnifier at its end, and a cross that closes it (focus goes
+ * to the field; the cross, Escape, a submit, the focus leaving and another panel of the header close it, and they give
+ * the focus back to the button, also when the submit mounts the box again). The form is in
  * the HTML once, so there is no second copy to skip.
  */
 export function SearchBox({ phrase }: { phrase?: string }) {
@@ -146,7 +147,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         size="icon"
         aria-expanded={open}
         aria-controls={FORM_ID}
-        className="lg:hidden"
+        className="max-lg:-mr-1.5 lg:hidden"
         onClick={() => {
           focusField.current = !open;
           setOpen(!open);
@@ -154,7 +155,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         onKeyDown={closeOnEscape}
         onBlur={closeOnLeave}
       >
-        <SearchIcon aria-hidden className="size-5.5" />
+        <SearchIcon aria-hidden className="size-5" />
         <span className="sr-only">Wyszukiwarka</span>
       </Button>
       <form
@@ -164,29 +165,51 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         role="search"
         data-state={open ? "open" : "closed"}
         className={
-          "relative flex min-w-0 items-center " +
-          "max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:z-20 max-lg:border-b max-lg:border-border max-lg:bg-card max-lg:px-gutter max-lg:py-3 max-lg:shadow-pop max-lg:data-[state=closed]:hidden " +
-          "lg:w-full lg:max-w-170"
+          "flex min-w-0 items-center " +
+          "max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex-col max-lg:overflow-y-auto max-lg:bg-background max-lg:px-gutter max-lg:pt-[clamp(3.5rem,11vh,7rem)] max-lg:pb-14 max-lg:data-[state=closed]:hidden " +
+          "lg:w-full lg:max-w-147"
         }
         onSubmit={submit}
         onKeyDown={closeOnEscape}
         onBlur={closeOnLeave}
       >
-        <label htmlFor={FIELD_ID} className="sr-only">
-          Szukaj produktów
-        </label>
-        <Input
-          id={FIELD_ID}
-          type="search"
-          name="q"
-          defaultValue={phrase}
-          placeholder="Czego szukasz?"
-          className="h-12 flex-1 pr-17 pl-4.5"
-        />
-        <Button type="submit" className="absolute right-1 h-10 w-13 px-0 max-lg:right-gutter max-lg:mr-1">
-          <SearchIcon aria-hidden className="size-5" />
-          <span className="sr-only">Szukaj</span>
+        <Button
+          data-panel-only
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="absolute top-5 right-gutter rounded-full text-muted-foreground lg:hidden"
+          onClick={() => {
+            setOpen(false);
+            toggle.current?.focus();
+          }}
+        >
+          <XIcon aria-hidden className="size-5" />
+          <span className="sr-only">Zamknij wyszukiwarkę</span>
         </Button>
+        <p data-panel-only aria-hidden="true" className="mb-9 text-center text-search-title font-semibold tracking-tight lg:hidden">
+          Szukaj w sklepie
+        </p>
+        <div className="relative flex w-full min-w-0 items-center max-lg:max-w-176">
+          <label htmlFor={FIELD_ID} className="sr-only">
+            Szukaj produktów
+          </label>
+          <Input
+            id={FIELD_ID}
+            type="search"
+            name="q"
+            defaultValue={phrase}
+            placeholder="Czego szukasz?"
+            className="h-13 flex-1 pr-17 pl-4.75 md:text-base max-lg:h-14 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:bg-transparent max-lg:pr-12 max-lg:pl-0 max-lg:text-search"
+          />
+          <Button
+            type="submit"
+            className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
+          >
+            <SearchIcon aria-hidden className="size-5 max-lg:size-5.5" />
+            <span className="sr-only">Szukaj</span>
+          </Button>
+        </div>
         <noscript>
           <style>{COMPACT_CSS}</style>
         </noscript>
