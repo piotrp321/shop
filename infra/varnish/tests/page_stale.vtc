@@ -2,7 +2,7 @@ varnishtest "Store pages: a failed render serves the copy up to an hour old, a f
 
 server s1 -listen 127.0.0.1:3000 {
 	rxreq
-	expect req.url == "/szukaj?q=a"
+	expect req.url == "/szukaj/ab"
 	txresp -hdr "Content-Type: text/html" -body "old"
 } -start
 
@@ -10,7 +10,7 @@ setenv VARNISH_PURGE_SECRET "s3cret"
 varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
 
 client c1 {
-	txreq -url "/szukaj?q=a"
+	txreq -url "/szukaj/ab"
 	rxresp
 	expect resp.body == "old"
 } -run
@@ -21,12 +21,12 @@ server s1 -wait
 delay 33
 server s1 -repeat 2 {
 	rxreq
-	expect req.url == "/szukaj?q=a"
+	expect req.url == "/szukaj/ab"
 	txresp -status 500 -hdr "Content-Type: text/html" -body "error"
 } -start
 
 client c2 {
-	txreq -url "/szukaj?q=a"
+	txreq -url "/szukaj/ab"
 	rxresp
 	expect resp.status == 200
 	expect resp.body == "old"
@@ -37,12 +37,12 @@ server s1 -wait
 # The store works again: the new page.
 server s1 {
 	rxreq
-	expect req.url == "/szukaj?q=a"
+	expect req.url == "/szukaj/ab"
 	txresp -hdr "Content-Type: text/html" -body "new"
 } -start
 
 client c3 {
-	txreq -url "/szukaj?q=a"
+	txreq -url "/szukaj/ab"
 	rxresp
 	expect resp.body == "new"
 	expect resp.http.X-Cache == "MISS"

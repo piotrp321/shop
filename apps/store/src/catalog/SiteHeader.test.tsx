@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }));
 
 import { isValidElement } from "react";
 import { STORE_NAME } from "@/site";
@@ -45,9 +45,9 @@ describe("SiteHeader", () => {
 
   it("keeps the department links in the HTML while the menu is closed, without levels 2 and 3", () => {
     const html = renderToStaticMarkup(header());
-    expect(html).toContain('href="/c/bieganie"');
-    expect(html).toContain('href="/c/rower"');
-    expect(html).not.toContain("/c/bieganie/buty");
+    expect(html).toContain('href="/bieganie"');
+    expect(html).toContain('href="/rower"');
+    expect(html).not.toContain("/bieganie/buty");
     expect(html).not.toContain("Trailowe");
   });
 

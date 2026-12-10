@@ -393,7 +393,7 @@ czasu ceny z nieaktualną stawką są niedostępne w sklepie (bezpieczne zachowa
 
 ## Przeliczenie po zmianie klasy podatkowej
 
-Klasę zmienia edycja produktu w Catalog (`EditProduct`), która publikuje integracyjne `ProductChanged {productId, slug,
+Klasę zmienia edycja produktu w Catalog (`EditProduct`), która publikuje integracyjne `ProductChanged {productId,
 occurredAt}` przez outbox. Ceny przelicza konsument `RepriceOnTaxClassChange` (`Pricing_Infrastructure`, transport
 `events`) przez `RepriceProductPrices` (`Pricing_Application`):
 

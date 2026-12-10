@@ -12,23 +12,22 @@ Funkcja opiera się na wariantach produktu w Catalog i na ofercie produktów `GE
 
 ## Cel i zakres
 
-- Strona `/p/<slug>` w sklepie: marka, nazwa, ścieżka kategorii, zdjęcia, krótki opis, cena, dostępność, wybór wariantu
+- Strona `/p<publicId>-<slug>` w sklepie: marka, nazwa, ścieżka kategorii, zdjęcia, krótki opis, cena, dostępność, wybór wariantu
   z kodem produktu i EAN, dodanie do koszyka, sekcje „Opis” i „Parametry”. HTML renderuje serwer przy żądaniu, a cache'uje go Varnish (`docs/features/frontend-cache/spec.md`); metadane, adres kanoniczny i JSON-LD `Product`
   oraz `BreadcrumbList`.
 - Kafelek listy prowadzi do strony produktu.
-- Varnish (usługa w `infra`) przed publicznymi `GET` katalogu: `/api/v1/products`, `/api/v1/products/{slug}`,
+- Varnish (usługa w `infra`) przed publicznymi `GET` katalogu: `/api/v1/products`, `/api/v1/products/{publicId}`,
   `/api/v1/categories`, `/api/v1/product-offers`. Odpowiedzi mają jawny `Cache-Control` i tagi xkey.
 - Zmiana ceny wariantu (Pricing) i poziomu dostępności wariantu (Inventory) publikuje zdarzenie domenowe; konsument
   po zapisie dokumentu produktu do indeksu unieważnia w Varnishu odpowiedzi API i HTML strony z tagiem produktu.
   Edycja, publikacja i wycofanie produktu (`ProductChanged`, CATALOG-ADMIN) unieważniają tak samo tag produktu i tag
-  jego sluga (strona 404 sluga odwiedzonego przed publikacją).
-- Szkic (produkt nieopublikowany) nie ma strony: `GET /api/v1/products/{slug}` szkicu to 404 jak nieznany slug.
+  jego strony `product-page-<publicId>` (strona 404 numeru odwiedzonego przed publikacją).
+- Szkic (produkt nieopublikowany) nie ma strony: `GET /api/v1/products/{publicId}` szkicu to 404 jak nieznany numer.
 - `make seed` kończy się pełnym unieważnieniem Varnisha (tag `catalog`).
 
 Poza zakresem:
 - biblioteka karuzeli, lupa i powiększenie gestem szczypnięcia (galeria z powiększeniem jest zrobiona, patrz „Galeria”);
 - wyszukiwarka i filtry (SEARCH #94);
-- przekierowania 301 po zmianie sluga: slug jest stały od pierwszej publikacji produktu (CATALOG-ADMIN #95);
 - tagi i unieważnianie po zmianie kategorii: kategorie powstają tylko w danych demo (`make seed` z pełnym
   unieważnieniem); listingi kategorii unieważnia dopiero zmiana produktu (`docs/features/frontend-cache/spec.md`, F9);
 - `sitemap.xml`, `robots.txt`, JSON-LD `Organization`, pomiar Lighthouse w CI;
@@ -61,7 +60,7 @@ przeglądarka → Varnish (HTML stron katalogu) → sklep (Next.js, render przy 
                                                  │ koszyk, logowanie → API (API_INTERNAL_URL)
 panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → RabbitMQ → handler (worker):
         1. zapis dokumentu produktu do indeksu
-        2. PURGE xkey product-<productId> [product-slug-<slug>] w Varnishu (port 8090): obiekty API i HTML strony produktu
+        2. PURGE xkey product-<productId> product-page-<publicId> w Varnishu (port 8090): obiekty API i HTML strony produktu
         3. po 30 s drugi PURGE; listingi kategorii produktu w oknie 30 s
 ```
 
@@ -69,11 +68,11 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 
 - Słownik tagów Varnisha: `catalog` (każda odpowiedź katalogu i każda strona katalogu), `pages` (każda strona HTML),
   `product-<productId>` (UUID małymi literami) dla każdego produktu, którego dane zawiera odpowiedź API,
-  `product-slug-<slug>` (slug w formacie `Slug`) dla odpowiedzi 404 szczegółów i strony produktu, `category-<id>`
+  `product-page-<publicId>` (numer publiczny produktu) dla odpowiedzi 404 szczegółów i strony produktu, `category-<id>`
   dla listy API z filtrem kategorii oraz `listing-<ścieżka>`, `home` i `search` dla HTML (tagi HTML liczy VCL z adresu,
   `docs/features/frontend-cache/spec.md`, F7).
 - Nazwy tagów buduje jedna klasa w `Shared_Infrastructure` (`CacheTags`: `product(id)` z UUID małymi literami,
-  `productSlug(slug)` tylko dla sluga w formacie `Slug`, inny napis to wyjątek, i stała `catalog`); używają jej
+  `productPage(publicId)` tylko dla liczby od 1 do 2^53 - 1, inna to wyjątek, i stała `catalog`); używają jej
   nagłówki odpowiedzi i `StorefrontCache` (`invalidateTags(tags)`, `purgeTags(tags)`, `purgeAll()` dla tagu `catalog`
   i `purgePages()` dla tagu `pages`), konsumenci nie składają napisów, więc nagłówek i purge nie mogą się rozjechać.
 - Nagłówek odpowiedzi `xkey: <tag> <tag> …` (spacje). Ustawia go mały serwis tagów w `Shared_Infrastructure`
@@ -83,8 +82,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 |---|---|---|
 | `GET /api/v1/products` | `public, max-age=60` (bez zmian) | `catalog`, `product-<id>` każdego produktu strony, `category-<id>` przy filtrze kategorii |
 | `GET /api/v1/categories` | `public, max-age=60` (bez zmian) | `catalog` |
-| `GET /api/v1/products/{slug}` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` |
-| `GET /api/v1/products/{slug}` 404 | `public, max-age=60` | `catalog`, `product-slug-<slug>` (slug w formacie `Slug`; inny: tylko `catalog`) |
+| `GET /api/v1/products/{publicId}` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` |
+| `GET /api/v1/products/{publicId}` 404 | `public, max-age=60` | `catalog`, `product-page-<publicId>` (numer do 2^53 - 1; większy: tylko `catalog`) |
 | `GET /api/v1/product-offers` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` każdego żądanego id |
 
 - `s-maxage=3600` to siatka bezpieczeństwa dla zmian bez zdarzenia (np. koniec okresu stawki VAT, utracone
@@ -93,9 +92,9 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 
 ## Catalog: szczegóły produktu
 
-- Zapytanie `GetProductBySlug(slug)` (`query.bus`, DBAL, odczyt z PostgreSQL, nie z Elasticsearch) → `ProductDetails`
+- Zapytanie `GetProductByPublicId(publicId)` (`query.bus`, DBAL, odczyt z PostgreSQL, nie z Elasticsearch) → `ProductDetails`
   albo `null`:
-  `{id, slug, name, shortDescription, brand, description, parameters: [{name, value}], breadcrumb: [{id, name, path}], images: [ImageView],
+  `{id, publicId, slug, name, shortDescription, brand, description, parameters: [{name, value}], breadcrumb: [{id, name, path}], images: [ImageView],
   zoomImages: [ZoomImageView], variantAxes: [string], variants: [{variantId, label, values: [string], sku, ean, gtin}]}`.
   - `brand`, `description` (zwykły tekst, akapity rozdzielone pustym wierszem), `parameters` (w kolejności prezentacji)
     i `sku`, `ean`, `gtin` wariantu są puste, gdy produkt albo wariant ich nie ma; `gtin` to `ean`, gdy jest globalnym
@@ -107,14 +106,16 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     zbudowane z tych samych kluczy i opisów, bez dodatkowego odczytu. `ZoomImageView` to `{alt, size, variants}` bez
     `aspectRatio` (schemat OpenAPI `ZoomImage`).
   - `variants` w kolejności pozycji; `label` z `ProductVariant::label()`, `values` w kolejności osi.
+  - `publicId` to niezmienny numer produktu nadany przez bazę; `slug` liczy `ProductSlug::of()` z bieżącej nazwy (nie
+    jest zapisany), adres strony produktu to `/p<publicId>-<slug>`.
 - Rozmiar `product` (karta produktu) w `ImageSize`: 1:1, szerokości 640, 960, 1280, 1600, WebP, `fill`, `sm`.
 - Rozmiar `zoom` (powiększenie): całe zdjęcie bez przycinania (`fit`), bez stałych proporcji (wysokość wynika z
   szerokości, w adresie imgproxy `rs:fit:<szerokość>:0`), szerokości 1280, 1920, 2560, WebP, bez powiększania ponad oryginał.
-- `GET /api/v1/products/{slug}` (`Catalog_UI`, `PUBLIC_ACCESS`): 200 `ProductDetails` opublikowanego produktu;
-  szkic, nieznany slug albo slug niezgodny z formatem `Slug`: ta sama odpowiedź 404 „Produkt nie istnieje.” (problem
-  details). Nagłówki z tabeli wyżej: 200 ma tagi `catalog` `product-<id>` (slug zmienia się tylko w szkicu, który nie
-  ma zapamiętanej odpowiedzi 200), 404 sluga w formacie `Slug` dodatkowo `product-slug-<slug>`, więc publikacja
-  produktu z tym slugiem usuwa zapamiętane 404. Kontrakt w `openapi.json`, klient sklepu wygenerowany.
+- `GET /api/v1/products/{publicId}` (`Catalog_UI`, `PUBLIC_ACCESS`; wymaganie trasy `[1-9][0-9]{0,15}`, inny segment
+  to 404 routera bez cache): 200 `ProductDetails` opublikowanego produktu; szkic, nieznany numer albo numer powyżej
+  2^53 - 1: ta sama odpowiedź 404 „Produkt nie istnieje.” (problem details). Nagłówki z tabeli wyżej: 200 ma tagi
+  `catalog` `product-<id>`, 404 numeru do 2^53 - 1 dodatkowo `product-page-<publicId>`, więc publikacja produktu
+  z tym numerem usuwa zapamiętane 404. Kontrakt w `openapi.json`, klient sklepu wygenerowany.
 
 ## Pricing: zdarzenie zmiany ceny
 
@@ -155,7 +156,7 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     albo przesunięty koniec aktywnej, jedno na produkt) → reindeks i unieważnienie produktu ze zdarzenia, bez pytania
     Catalog.
   - `Catalog_Application` (`IndexProduct`): integracyjne `ProductChanged` (edycja, publikacja, wycofanie) → reindeks
-    i unieważnienie `product-<productId>` i `product-slug-<slug>` (zdarzenie ma id i slug po zmianie) oraz kategorii
+    i unieważnienie `product-<productId>` i `product-page-<publicId>` (numer czytany z bazy po id) oraz kategorii
     produktu, także tych, które opuścił.
   - Zdarzenie ze źródła `seed` konsument potwierdza bez unieważnienia (A3): seed kończy się `purge-all`, a ok. 2 tys.
     wywołań HTTP po każdym `make seed` opóźniałoby zdarzenia testów E2E w kolejce jednego workera.
@@ -169,7 +170,7 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 - Idempotencja: purge tagu nie zależy od stanu ani od liczby powtórzeń. Powtórzone, spóźnione albo
   przestawione zdarzenie powoduje najwyżej dodatkowe odświeżenie z bieżących danych (wyjątek: wyścig w „Ryzykach”).
 - Zakres: tag `product-<id>` mają szczegóły produktu, oferta (`/api/v1/product-offers`, także oferta strony listy
-  z wieloma produktami), strona listy produktów w API i HTML strony produktu (przez `product-slug-<slug>` i ofertę).
+  z wieloma produktami), strona listy produktów w API i HTML strony produktu (przez `product-page-<publicId>` i ofertę).
   Purge tagu usuwa więc z Varnisha każdą odpowiedź API, w której produkt występuje. HTML listingów nie ma tagów
   produktów: unieważniają je tagi kategorii w oknie 30 s (`docs/features/frontend-cache/spec.md`, F9).
 - Komenda `bin/console storefront:cache:purge-all` (`Shared_UI`) unieważnia tag `catalog` (cały cache API i HTML),
@@ -214,22 +215,22 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 - `API_CATALOG_URL` (`http://varnish`): odczyty katalogu (lista, kategorie, oferty, szczegóły produktu).
   `API_INTERNAL_URL` (`http://api`) bez zmian dla koszyka, logowania i scalania (A1).
 
-### Strona `/p/[slug]`
+### Strona `/p<publicId>-<slug>`
 
 - Render przy żądaniu (`dynamic = "force-dynamic"` w głównym layoucie), bez `generateStaticParams` i prerenderu
   produktów. HTML nie zależy od sesji: licznik koszyka i konto ładują Client Components, więc Varnish może go
   zapisać dla wszystkich.
-- Dane: `GET /api/v1/products/{slug}`, potem `GET /api/v1/product-offers?productId=<id>`, oba przez
-  `API_CATALOG_URL`, wspólne dla `generateMetadata` i strony (`React.cache`). Slug spoza formatu `Slug` (małe litery
-  i cyfry w grupach łączonych pojedynczym `-`, do 200 znaków) to strona 404 bez odczytu API, bo żaden produkt nie może
-  go mieć. Odczyty nie trafiają do data cache Next (`no-store`); cache jest w Varnishu. Layout czyta też drzewo
+- Dane: `GET /api/v1/products/{publicId}`, potem `GET /api/v1/product-offers?productId=<id>`, oba przez
+  `API_CATALOG_URL`, wspólne dla `generateMetadata` i strony (`React.cache`). Numer spoza `[1-9][0-9]{0,15}` to
+  strona 404 bez odczytu API. Slug inny niż bieżący (także brak) daje 308 na adres kanoniczny
+  `/p<publicId>-<slug>` (bez cache). Odczyty nie trafiają do data cache Next (`no-store`); cache jest w Varnishu. Layout czyta też drzewo
   kategorii dla menu działów w nagłówku (`GET /api/v1/categories`); gdy odczyt zawiedzie, render kończy się
   wyjątkiem (500), którego Varnish nie zapisuje.
 - 404 API → `notFound()` (strona 404 z `noindex`). Inny błąd szczegółów lub oferty (status, sieć, nieoczekiwana
   treść) → wyjątek (P7): Varnish nie zapisuje odpowiedzi 500 i podaje ostatni zapisany obiekt strony (grace do 1 h)
   albo 503 (`docs/features/frontend-cache/spec.md`, F6); następne wejście renderuje stronę od nowa.
 - Treść (tokeny i komponenty shadcn/ui wybranego kierunku wyglądu, `docs/features/visual-design/spec.md`; na desktopie galeria obok danych, na telefonie nad danymi):
-  - ścieżka: „Wszystkie produkty” › kategorie z `breadcrumb`, linki `/c/<ścieżka>` (`path` elementu);
+  - ścieżka: „Wszystkie produkty” › kategorie z `breadcrumb`, linki `/<ścieżka>` (`path` elementu);
   - marka (`brand`, zwykły tekst) nad nazwą, gdy niepusta; `h1` z nazwą, galeria zdjęć (`ProductGallery`, P4; patrz
     „Galeria”; produkt bez zdjęć: `PhotoPlaceholder` jak na kafelku, bez powiększenia), krótki opis;
   - cena i dostępność: bez wyboru „od X zł” (gdy `hasPriceRange`) albo „X zł” i etykieta `level` produktu; po
@@ -270,7 +271,7 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     `ProductParameters`); każda tylko wtedy, gdy ma treść (opis z samych białych znaków API oddaje jako pusty).
     Produkt bez marki, opisu, parametrów i kodów nie ma na karcie tych elementów ani sekcji „Opis” i „Parametry”. 375 px bez poziomego przewijania strony.
   Front niczego nie liczy poza dopasowaniem wybranych wartości do wariantu: ceny, poziomy i `purchasable` z oferty.
-- Metadane (`generateMetadata`): tytuł `<nazwa> | Worf`, opis = krótki opis, kanoniczny `<STORE_URL>/p/<slug>`,
+- Metadane (`generateMetadata`): tytuł `<nazwa> | Worf`, opis = krótki opis, kanoniczny `<STORE_URL>/p<publicId>-<slug>`,
   Open Graph: tytuł, opis, obraz = pierwsze zdjęcie w największej szerokości (bez zdjęć: bez obrazu).
 - JSON-LD (`<script type="application/ld+json">`; każdy znak `<` w treści zakodowany jako ucieczka Unicode U+003C,
   jak w przewodniku JSON-LD Next.js):
@@ -284,8 +285,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     w promocji ma też `priceValidUntil`: data `YYYY-MM-DD` chwili `endsAt − 1 s` w strefie `Europe/Warsaw` (promocja
     trwa do chwili przed `endsAt`, więc koniec o 00:00 czasu warszawskiego daje poprzedni dzień); to formatowanie
     daty z API, nie logika cenowa. Wariant bez promocji nie ma `priceValidUntil`;
-  - `BreadcrumbList`: „Wszystkie produkty” i kategorie ścieżki z bezwzględnymi adresami `/c/<ścieżka>`.
-- Kafelek listy: nazwa to jedyny link do `/p/<slug>`, którego obszar obejmuje też zdjęcie; reszta kafelka bez zmian.
+  - `BreadcrumbList`: „Wszystkie produkty” i kategorie ścieżki z bezwzględnymi adresami `/<ścieżka>`.
+- Kafelek listy: nazwa to jedyny link do `/p<publicId>-<slug>`, którego obszar obejmuje też zdjęcie; reszta kafelka bez zmian.
 
 ### Cache stron
 
@@ -309,8 +310,9 @@ Cache odczytów katalogu przez Varnish (sekcja „Tagi i nagłówki cache (API)�
 
 | Sytuacja | Wynik |
 |---|---|
-| Nieznany slug | API 404; sklep: strona 404 z `noindex` |
-| Slug spoza formatu `Slug` | strona 404 z `noindex` bez odczytu API |
+| Nieznany numer produktu | API 404; sklep: strona 404 z `noindex` |
+| Numer spoza zakresu | strona 404 z `noindex` bez odczytu API |
+| Zły albo brakujący slug przy poprawnym numerze | 308 na adres kanoniczny |
 | Błąd oferty albo szczegółów na stronie produktu | render kończy się wyjątkiem (500), Varnish podaje stary obiekt (grace do 1 h) albo 503, bez zapisu błędu |
 | Varnish niedostępny | strony katalogu niedostępne (ingress idzie przez Varnish), BFF i koszyk działają |
 | Purge nie powiódł się | ponowienia Messengera, potem `failed`; do tego czasu dane do końca TTL obiektu stare |
@@ -332,7 +334,7 @@ Koszyk i checkout idą do API bezpośrednio (`API_INTERNAL_URL`, A1), nigdy prze
 
 ## Galeria i powiększenie
 
-Wygląd i układ: `docs/features/visual-design/spec.md` („Karta produktu `/p/[slug]`”, decyzja D6) i makieta
+Wygląd i układ: `docs/features/visual-design/spec.md` („Karta produktu `/p<publicId>-<slug>`”, decyzja D6) i makieta
 `docs/features/visual-design/mockups/kierunek.html`. Komponent `ProductGallery` (`apps/store/src/catalog/`, Client
 Component renderowany też na serwerze) dostaje `images` (rozmiar `product`) i `zoomImages` (rozmiar `zoom`) z API,
 zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze swoim odpowiednikiem `zoom`.
@@ -377,12 +379,12 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 
 ## Kryteria akceptacji
 
-1. `/p/<slug>` pokazuje nazwę, ścieżkę kategorii, galerię zdjęć z powiększeniem, krótki opis, cenę, dostępność i wybór wariantu; gość
+1. `/p<publicId>-<slug>` pokazuje nazwę, ścieżkę kategorii, galerię zdjęć z powiększeniem, krótki opis, cenę, dostępność i wybór wariantu; gość
    i klient dodają wybrany wariant do koszyka.
 2. Strona ma tytuł, opis, kanoniczny adres, Open Graph i JSON-LD `Product` (oferty wariantów z ceną) oraz
-   `BreadcrumbList`; nieznany slug daje 404.
+   `BreadcrumbList`; nieznany numer daje 404, zły slug 308.
 2a. Karta pokazuje markę, sekcje „Opis” i „Parametry” oraz kod produktu i EAN wariantu; JSON-LD ma `brand`, `sku` i `gtin`
-   według sekcji „Strona `/p/[slug]`”; produkt bez tych danych nie ma na karcie marki, sekcji „Opis” i „Parametry” ani kodów, a jego JSON-LD nie ma `brand`, `sku` ani `gtin`.
+   według sekcji „Strona `/p<publicId>-<slug>`”; produkt bez tych danych nie ma na karcie marki, sekcji „Opis” i „Parametry” ani kodów, a jego JSON-LD nie ma `brand`, `sku` ani `gtin`.
 3. Strona produktu jest serwowana z cache Varnisha (drugie wejście przez Varnish: `X-Cache: HIT`).
 4. Odczyty katalogu sklepu przechodzą przez Varnish; koszyk, logowanie i żądania z `Authorization` lub `Cookie`
    nigdy nie są cache'owane.
@@ -400,10 +402,10 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   `StockLevelChanged` tylko przy zmianie poziomu (przejścia `out_of_stock`↔`low_stock`↔`in_stock`, operacje bez
   zmiany, zatwierdzenie); konsumenci z dublerem `StorefrontCache` (kolejność, wariant nieznany, źródło `seed` bez
   unieważnienia, błąd).
-- Integracyjne: `GetProductBySlug` (ścieżka kategorii, zdjęcia w kolejności i w rozmiarze `zoom`, warianty i wartości, nieznany slug);
+- Integracyjne: `GetProductByPublicId` (ścieżka kategorii, zdjęcia w kolejności i w rozmiarze `zoom`, warianty i wartości, numer i slug, szkic, nieznany numer);
   zdarzenia trafiają do outboxu w transakcji i znikają przy rollbacku (także savepoint w Inventory); `StorefrontCache`
   wobec dublera HTTP (nagłówki, kolejność, błąd purge zatrzymuje rewalidację, błąd rewalidacji to wyjątek).
-- Funkcjonalne API: `GET /api/v1/products/{slug}` (200, 404, zły format, 401 przy złym tokenie, nagłówki
+- Funkcjonalne API: `GET /api/v1/products/{publicId}` (200, 404, numer poza zakresem, zły format, 401 przy złym tokenie, nagłówki
   `Cache-Control` i `xkey`); nagłówki `xkey` listy, kategorii i ofert; `storefront:cache:purge-all` (0 i 2 przy
   niedostępnym Varnishu).
 - VCL: `varnishtest` (sekcja „Varnish”).
@@ -418,7 +420,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 - E2E (`make e2e`; w CI na buildzie produkcyjnym):
   - `product-page.spec.ts`: z listy do strony „Buty szosowe Tarvik Asfalt 200”, ścieżka, zdjęcie, JSON-LD, wybór
     „czarny” i „42”, cena i poziom wariantu, dodanie do koszyka jako gość, linia z etykietą; to samo jako zalogowany
-    klient; nieznany slug → 404; drugie wejście
+    klient; nieznany numer → 404, zły slug → 308; drugie wejście
     na stronę z `X-Cache: HIT` przez Varnish;
   - `product-gallery.spec.ts`: galeria i powiększenie (patrz „Galeria i powiększenie”);
   - `product-data.spec.ts`: produkt utworzony w panelu z marką, opisem (akapity, znacznik `<script>` pokazany dosłownie),
@@ -428,7 +430,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   - `price-change.spec.ts`: nowa cena widoczna na stronie produktu i na liście w ciągu 20 s;
   - `stock-receipt.spec.ts`: po przyjęciu strona produktu pokazuje „Dostępny” w ciągu 20 s;
   - `product-page-freshness.spec.ts` sprawdza P5 przez Varnish (`http://varnish`): produkt z wariantem domyślnym
-    („Hantle regulowane Lumora Para 10”); dwa wejścia na `/p/<slug>`, drugie z `X-Cache: HIT`; zmiana ceny w panelu;
+    („Hantle regulowane Lumora Para 10”); dwa wejścia na `/p<publicId>-<slug>`, drugie z `X-Cache: HIT`; zmiana ceny w panelu;
     test odpytuje stronę, dopóki odpowiedź jest `HIT` ze starą ceną, najwyżej 20 s; pierwsza odpowiedź inna niż `HIT`
     ma już nową cenę w treści i w JSON-LD; listing kategorii pokazuje nową cenę na kafelku po oknie 30 s. Żadna
     odpowiedź po pierwszej nowej cenie nie wraca do starej.
@@ -451,7 +453,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 - Sekret `PURGE` jest porównywany w VCL zwykłym porównaniem napisów (nie w stałym czasie); Varnish jest dostępny
   tylko w sieci compose, a ACL zawęża nadawców.
 - Cache HTML w Varnishu ma limit `VARNISH_SIZE` (LRU): przy katalogu w skali wejście na rzadko odwiedzaną stronę
-  renderuje ją od nowa, a seria unikalnych adresów wypycha z cache strony odwiedzane rzadziej (nieznane slugi i 404 nie są
+  renderuje ją od nowa, a seria unikalnych adresów wypycha z cache strony odwiedzane rzadziej (przekierowania, nieznane numery i 404 nie są
   zapisywane). Koszt CPU renderu pod ruchem robotów: PERFORMANCE (#781).
 - Seed publikuje zdarzenie dla każdej ceny i zmiany poziomu (ok. 2 tys. wiadomości); konsument potwierdza je bez
   wywołań HTTP.

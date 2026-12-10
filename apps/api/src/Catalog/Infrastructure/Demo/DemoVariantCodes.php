@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Demo;
 
-use App\Catalog\Domain\Product\Slug;
+use Symfony\Component\String\Slugger\AsciiSlugger;
 
 /**
  * The codes of the variants of the demo catalog, computed without randomness from what the definition says.
@@ -37,7 +37,7 @@ final class DemoVariantCodes
     }
 
     /**
-     * @param string $variantKey the key of the variant, <slug>/<values> (VariantKey)
+     * @param string $variantKey the key of the variant, <product key>/<values> (VariantKey)
      */
     public static function ean(string $variantKey): string
     {
@@ -56,7 +56,7 @@ final class DemoVariantCodes
      */
     private static function words(string $text): array
     {
-        $slug = Slug::slugify($text);
+        $slug = new AsciiSlugger('pl')->slug($text)->lower()->toString();
 
         return '' === $slug ? [] : explode('-', $slug);
     }

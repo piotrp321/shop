@@ -24,11 +24,11 @@ vi.mock("react", async (importOriginal) => ({ ...(await importOriginal<typeof im
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 
 import { loadMenuCategories } from "@/catalog/category-tree";
-import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import CategoryPage, { generateMetadata as categoryMetadata } from "./c/[...path]/page";
+import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct } from "@/catalog/fixtures";
+import CatalogPage, { generateMetadata as catalogMetadata } from "./[...path]/page";
 import RootLayout from "./layout";
 import Home, { generateMetadata } from "./page";
-import SearchPage, { generateMetadata as searchMetadata } from "./szukaj/page";
+import SearchPage, { generateMetadata as searchMetadata } from "./szukaj/[phrase]/[[...page]]/page";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 const PAGE = { items: [makeProduct(1)], page: 2, perPage: 24, total: 40, pageCount: 2, facets: EMPTY_FACETS };
@@ -46,6 +46,7 @@ beforeEach(() => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       requested.push(url.pathname);
       if (url.pathname === "/api/v1/categories") return json(TREE);
+      if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
       if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 })] });
       return json(PAGE);
     }),
@@ -57,73 +58,76 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const props = (params: Record<string, string | string[]>) =>
-  ({ searchParams: Promise.resolve(params) }) as unknown as Parameters<typeof Home>[0];
-const categoryProps = (path: string[], params: Record<string, string> = {}) =>
-  ({ params: Promise.resolve({ path }), searchParams: Promise.resolve(params) }) as unknown as Parameters<typeof CategoryPage>[0];
+const props = (query: Record<string, string | string[]>) =>
+  ({ searchParams: Promise.resolve(query) }) as unknown as Parameters<typeof Home>[0];
+const catalogProps = (path: string[], query: Record<string, string | string[]> = {}) =>
+  ({ params: Promise.resolve({ path }), searchParams: Promise.resolve(query) }) as unknown as Parameters<typeof CatalogPage>[0];
+const searchProps = (phrase: string, page?: string[], query: Record<string, string | string[]> = {}) =>
+  ({ params: Promise.resolve({ phrase, page }), searchParams: Promise.resolve(query) }) as unknown as Parameters<typeof SearchPage>[0];
+
+const THREE = ["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"];
 
 // The root layout reads the tree through `loadMenuCategories`, in parallel with the page.
 describe("catalogue page requests", () => {
-  it("makes one categories, one products and one product offers request for the layout, the metadata and the page together", async () => {
-    const request = props({ page: "2" });
-    await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
-  });
-
-  it("makes the same three requests for the default state, which shows the hero and the tiles from the tree the layout reads", async () => {
+  it("makes one request per endpoint for the home page, which shows the hero and the tiles from the tree the layout reads", async () => {
     const request = props({});
     const [, , page] = await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
+    expect(requested.sort()).toEqual(THREE);
     const markup = renderToStaticMarkup(page);
     expect(markup).toContain("Sprzęt na każdy szlak");
-    expect(markup).toContain('href="/c/bieganie"');
+    expect(markup).toContain('href="/bieganie"');
   });
 
-  it("makes one request per endpoint for a category page too", async () => {
-    const request = categoryProps(["bieganie", "buty"], { page: "2" });
-    await Promise.all([loadMenuCategories(), categoryMetadata(request as never), CategoryPage(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
+  it("makes one request per endpoint for a later page of all the products (/2)", async () => {
+    const request = catalogProps(["2"]);
+    await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
+    expect(requested.sort()).toEqual(THREE);
   });
 
-  it("makes one request per endpoint for the search page, with filters", async () => {
-    const request = props({ q: "kurtki", sort: "cena-rosnaco", o: "Kolor:czarne", page: "2" });
+  it("makes one request per endpoint for filters on the home page", async () => {
+    const request = props({ "cena-od": "100", o: ["Kolor:czarne", "Rozmiar:42"] });
+    await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
+    expect(requested.sort()).toEqual(THREE);
+  });
+
+  it("makes one request per endpoint for a category page, also a later one", async () => {
+    const request = catalogProps(["bieganie", "buty", "2"]);
+    await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
+    expect(requested.sort()).toEqual(THREE);
+  });
+
+  it("makes one details, one offers and one categories request for a product page", async () => {
+    const request = catalogProps(["p1-produkt-1"]);
+    await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
+    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products/1"]);
+  });
+
+  it("makes one request per endpoint for the search page, with filters, also a later one", async () => {
+    const request = searchProps("kurtki", ["2"], { sort: "cena-rosnaco", o: "Kolor:czarne" });
     await Promise.all([loadMenuCategories(), searchMetadata(request as never), SearchPage(request as never)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
+    expect(requested.sort()).toEqual(THREE);
   });
 
   it("makes one request per endpoint for a search narrowed to a category", async () => {
-    const request = props({ q: "kurtki", kategoria: "bieganie/buty" });
+    const request = searchProps("kurtki", undefined, { kategoria: "bieganie/buty" });
     await Promise.all([loadMenuCategories(), searchMetadata(request as never), SearchPage(request as never)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
+    expect(requested.sort()).toEqual(THREE);
   });
 
   it("makes no products request for a phrase that is too short", async () => {
-    const request = props({ q: "k" });
+    const request = searchProps("k");
     await Promise.all([loadMenuCategories(), searchMetadata(request as never), SearchPage(request as never)]);
     expect(requested).toEqual(["/api/v1/categories"]);
   });
 
-  it("makes one request per endpoint for filters on the catalogue page", async () => {
-    const request = props({ "cena-od": "100", o: ["Kolor:czarne", "Rozmiar:42"] });
-    await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"]);
-  });
-
-  it("makes one request per endpoint for the redirect from /?category=<id>", async () => {
-    const request = props({ category: "buty" });
-    await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request).catch(() => undefined)]);
-    expect(requested.filter((path) => path === "/api/v1/categories")).toHaveLength(1);
-    expect(requested.filter((path) => path === "/api/v1/products")).toHaveLength(1);
-  });
-
   it("makes no categories request of its own for the footer: layout (header and footer) and page share one", async () => {
-    const request = props({ page: "2" });
+    const request = props({});
     const [layout] = await Promise.all([
       RootLayout({ children: null } as unknown as Parameters<typeof RootLayout>[0]),
       generateMetadata(request),
       Home(request),
     ]);
-    expect(renderToStaticMarkup(layout)).toMatch(/<footer[\s\S]*href="\/c\/bieganie"[\s\S]*<\/footer>/);
+    expect(renderToStaticMarkup(layout)).toMatch(/<footer[\s\S]*href="\/bieganie"[\s\S]*<\/footer>/);
     expect(requested.filter((path) => path === "/api/v1/categories")).toHaveLength(1);
   });
 

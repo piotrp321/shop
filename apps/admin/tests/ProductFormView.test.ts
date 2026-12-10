@@ -38,8 +38,8 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     status: "draft",
     firstPublishedAt: null,
     name: "Buty biegowe",
+    publicId: 123456,
     slug: "buty-biegowe",
-    slugLocked: false,
     shortDescription: "Lekkie buty.",
     brand: "Hallen",
     description: "Pierwszy akapit.\n\nDrugi akapit.",
@@ -153,24 +153,10 @@ describe("ProductFormView", () => {
       const { wrapper } = mounted;
 
       expect((wrapper.get("[data-testid=name]").element as HTMLInputElement).value).toBe("Buty biegowe");
-      expect((wrapper.get("[data-testid=slug]").element as HTMLInputElement).value).toBe("buty-biegowe");
+      expect(wrapper.find("[data-testid=slug]").exists()).toBe(false);
       expect((wrapper.get("[data-testid=short-description]").element as HTMLTextAreaElement).value).toBe("Lekkie buty.");
       expect(wrapper.get("[data-testid=tax-class]").text()).toContain("Standardowa");
       expect(wrapper.get("[data-testid=product-status]").text()).toBe("Szkic");
-    });
-
-    it("hints that an empty slug is derived from the name", async () => {
-      mounted = await mountForm("/products/new");
-
-      expect(mounted.wrapper.get("[data-testid=slug-hint]").text()).toBe("pusty: wyliczony z nazwy");
-    });
-
-    it("makes the slug of a product that was published read-only and says why", async () => {
-      serve(view({ slugLocked: true, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
-      mounted = await mountForm("/products/p-1");
-
-      expect((mounted.wrapper.get("[data-testid=slug]").element as HTMLInputElement).readOnly).toBe(true);
-      expect(mounted.wrapper.get("[data-testid=slug-locked-note]").text()).toContain("publikacji");
     });
 
     it("counts the characters of the short description", async () => {
@@ -232,7 +218,7 @@ describe("ProductFormView", () => {
       const name = mounted.wrapper.get("[data-testid=name]");
       expect(name.attributes("aria-invalid")).toBe("true");
       expect(name.attributes("aria-describedby")).toBe(mounted.wrapper.get("[data-testid=error-name]").attributes("id"));
-      expect(mounted.wrapper.get("[data-testid=slug]").attributes("aria-invalid")).toBeUndefined();
+      expect(mounted.wrapper.get("[data-testid=brand]").attributes("aria-invalid")).toBeUndefined();
     });
 
     it("shows an error at the field the API names", async () => {
@@ -244,17 +230,6 @@ describe("ProductFormView", () => {
       await flushPromises();
 
       expect(mounted.wrapper.get("[data-testid=error-name]").text()).toBe("Nazwa jest wymagana.");
-    });
-
-    it("shows slug-taken at the slug field", async () => {
-      mounted = await mountForm("/products/p-1");
-      mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}slug-taken`, detail: "x" }));
-
-      await mounted.wrapper.get("[data-testid=slug]").setValue("zajety");
-      await mounted.wrapper.get("[data-testid=save]").trigger("click");
-      await flushPromises();
-
-      expect(mounted.wrapper.get("[data-testid=error-slug]").text()).toBe("Ten slug ma już inny produkt. Podaj własny slug.");
     });
   });
 
@@ -453,24 +428,14 @@ describe("ProductFormView", () => {
         problem(422, {
           violations: [
             { propertyPath: "taxClass", title: "Wybierz klasę." },
-            { propertyPath: "slug", title: "Zły slug." },
+            { propertyPath: "brand", title: "Zła marka." },
           ],
         }),
       );
 
       await click("save");
 
-      revealed("slug");
-    });
-
-    it("moves to the message of a field that cannot be focused", async () => {
-      serve(view({ slugLocked: true, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
-      await edited("/products/p-1");
-      mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}slug-locked`, detail: "Slug jest zablokowany." }));
-
-      await click("save");
-
-      revealed("error-slug");
+      revealed("brand");
     });
 
     it("moves to the message of the form when there is no field to show", async () => {
@@ -609,7 +574,7 @@ describe("ProductFormView", () => {
       expect(limits).toMatchObject({
         name: "400", brand: "120", "short-description": "1000", description: "10000", "image-alt": "400",
         "parameter-name": "120", "parameter-value": "400", "axis-name": "60", "variant-value": "80",
-        slug: "200", "variant-sku": "40", "variant-ean": "14",
+        "variant-sku": "40", "variant-ean": "14",
       });
     });
 
@@ -766,7 +731,7 @@ describe("ProductFormView", () => {
       mounted = await mountForm("/products/p-1", [role]);
       const { wrapper } = mounted;
       const texts = [
-        "name", "brand", "slug", "short-description", "description", "parameter-name", "parameter-value",
+        "name", "brand", "short-description", "description", "parameter-name", "parameter-value",
         "image-alt", "axis-name", "variant-value", "variant-sku", "variant-ean",
       ];
 
@@ -794,8 +759,7 @@ describe("ProductFormView", () => {
       expect(mocks.put).not.toHaveBeenCalled();
     });
 
-    it("keeps the fields of an editor editable, and the slug of a published product read-only", async () => {
-      serve(view({ slugLocked: true, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
+    it("keeps the fields of an editor editable", async () => {
       mounted = await mountForm("/products/p-1");
       const { wrapper } = mounted;
 
@@ -804,8 +768,6 @@ describe("ProductFormView", () => {
         expect(element.readOnly, `${testid} is editable`).toBe(false);
         expect(element.disabled, `${testid} is on`).toBe(false);
       }
-      expect((wrapper.get("[data-testid=slug]").element as HTMLInputElement).readOnly).toBe(true);
-      expect((wrapper.get("[data-testid=slug]").element as HTMLInputElement).disabled).toBe(false);
     });
   });
 
@@ -1364,7 +1326,6 @@ describe("ProductFormView", () => {
     // The controls of the draft: the fields, the tax class, the images and the editor of the variants.
     const CONTROLS = [
       "name",
-      "slug",
       "short-description",
       "brand",
       "description",

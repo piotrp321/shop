@@ -53,7 +53,6 @@ final class RepriceOnTaxClassChangeTest extends MessagingKernelTestCase
             '',
             '',
             '',
-            '',
             [],
             self::CATEGORY_ID,
             [],
@@ -97,7 +96,7 @@ final class RepriceOnTaxClassChangeTest extends MessagingKernelTestCase
         }
         self::assertSame(0, $this->rows('failed'));
 
-        $this->publisher()->publish(new ProductChanged(self::PRODUCT_ID, 'atlas-tatr', new \DateTimeImmutable()));
+        $this->publisher()->publish(new ProductChanged(self::PRODUCT_ID, new \DateTimeImmutable()));
         $this->consumeOutboxAndEvents(2);
 
         self::assertSame($this->stored(8990, 500, 'printed_book', 2), $this->price(self::HARDCOVER));
@@ -113,7 +112,6 @@ final class RepriceOnTaxClassChangeTest extends MessagingKernelTestCase
             1,
             'staff-sub-2',
             'Atlas Tatr',
-            'atlas-tatr',
             '',
             '',
             '',

@@ -12,7 +12,7 @@ use Doctrine\DBAL\Connection;
 
 /**
  * StorefrontCatalogCache over StorefrontCache: the tags of a product page (`product-<id>` for the reads of the API,
- * `product-slug-<slug>` for the HTML and the read by the slug) and the categories of the products for ListingPurges,
+ * `product-page-<publicId>` for the HTML and the 404 of the read by the number) and the categories of the products for ListingPurges,
  * read with one query by the primary keys (drafts included, so an unpublished product drops its pages too).
  */
 final readonly class HttpStorefrontCatalogCache implements StorefrontCatalogCache
@@ -41,14 +41,14 @@ final readonly class HttpStorefrontCatalogCache implements StorefrontCatalogCach
             return;
         }
 
-        /** @var list<array{id: string, slug: string, category_id: string}> $rows */
+        /** @var list<array{id: string, public_id: int, category_id: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT p.id::text AS id, p.slug, p.primary_category_id::text AS category_id
+                SELECT p.id::text AS id, p.public_id, p.primary_category_id::text AS category_id
                 FROM catalog_product p
                 WHERE p.id IN (:ids)
                 UNION ALL
-                SELECT p.id::text, p.slug, pc.category_id::text
+                SELECT p.id::text, p.public_id, pc.category_id::text
                 FROM catalog_product_category pc
                 JOIN catalog_product p ON p.id = pc.product_id
                 WHERE pc.product_id IN (:ids)
@@ -60,7 +60,7 @@ final readonly class HttpStorefrontCatalogCache implements StorefrontCatalogCach
         $tags = [];
         foreach ($rows as $row) {
             $tags[CacheTags::product($row['id'])] = true;
-            $tags[CacheTags::productSlug($row['slug'])] = true;
+            $tags[CacheTags::productPage($row['public_id'])] = true;
             $categoryIds[strtolower($row['category_id'])] = true;
         }
         if ([] !== $tags) {

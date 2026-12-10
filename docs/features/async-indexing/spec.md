@@ -780,7 +780,7 @@ D8, D9, D10, D13 i D15.
      całego wsadu `reindexEach` zapisuje produkty po jednym (`reindex`) i zwraca błędy trwałe produktów, które zawodzą
      same.
   4. Unieważnienie raz na wsad, po próbie zapisu i bez czekania na odświeżenie indeksu:
-     `StorefrontCatalogCache::invalidateProducts` usuwa strony produktów (tagi `product-<id>` i `product-slug-<slug>`
+     `StorefrontCatalogCache::invalidateProducts` usuwa strony produktów (tagi `product-<id>` i `product-page-<publicId>`
      bez powtórzeń, PURGE w Varnishu częściami do 4 KB nagłówka) i dopisuje ich kategorie do okna listingów
      (frontend-cache F12).
   - Stany: reindeksowane są tylko produkty, których wariant zmienił to, czy można go kupić; unieważniane są wszystkie

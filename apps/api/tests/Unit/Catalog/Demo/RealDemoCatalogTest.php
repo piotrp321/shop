@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Demo\DemoCatalog;
 use App\Catalog\Application\Demo\DemoProduct;
 use App\Catalog\Domain\Product\Ean;
@@ -12,7 +13,6 @@ use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Demo\DemoCatalogDefinition;
 use App\Catalog\Infrastructure\Demo\DemoCatalogExpander;
@@ -144,7 +144,7 @@ final class RealDemoCatalogTest extends TestCase
                         continue;
                     }
                     self::assertStringNotContainsString(mb_strtolower($value), mb_strtolower($product->name), $product->name);
-                    self::assertStringNotContainsString(Slug::slugify($value), $product->slug, $product->name);
+                    self::assertStringNotContainsString(ProductSlug::of($value), ProductSlug::of($product->name), $product->name);
                 }
             }
         }

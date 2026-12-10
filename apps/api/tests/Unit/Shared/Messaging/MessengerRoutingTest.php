@@ -52,7 +52,7 @@ final class MessengerRoutingTest extends KernelTestCase
             }
         }));
         $container->set(DbalProductSearchSource::class, new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT_ID, 'Buty biegowe', 'buty-biegowe', 'Lekkie', self::CATEGORY_ID, [], [[self::CATEGORY_ID]], null, [], [], [], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::PRODUCT_ID, 'Buty biegowe', 1, 'Lekkie', self::CATEGORY_ID, [], [[self::CATEGORY_ID]], null, [], [], [], ProductStatus::Published, 0, 1),
         ]));
     }
 

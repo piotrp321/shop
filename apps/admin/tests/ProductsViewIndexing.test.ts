@@ -19,7 +19,7 @@ const CATEGORIES = "/api/v1/admin/categories";
 const STATUS = "/api/v1/admin/products/{id}/search-status";
 
 function item(name: string): ProductListItem {
-  return { id: `id-${name}`, code: `K-${name}`.toUpperCase(), name, slug: name.toLowerCase(), status: "published", mainCategory: { id: "c-1", name: "Sport" }, variantCount: 1, image: null, updatedAt: "2026-11-01T12:30:00+00:00" };
+  return { id: `id-${name}`, publicId: 4711, code: `K-${name}`.toUpperCase(), name, slug: name.toLowerCase(), status: "published", mainCategory: { id: "c-1", name: "Sport" }, variantCount: 1, image: null, updatedAt: "2026-11-01T12:30:00+00:00" };
 }
 
 type StatusCall = { id: string; version: number; signal: AbortSignal };

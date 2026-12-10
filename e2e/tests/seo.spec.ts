@@ -49,7 +49,7 @@ test("the listing map has the home page and every category of the tree", async (
 
   const listing = await xml(request, "/sitemaps/listing.xml");
   expect(listing).not.toContain("lastmod");
-  expect(locsOf(listing)).toEqual([`${urls.store}/`, ...paths.map((path) => `${urls.store}/c/${path}`)]);
+  expect(locsOf(listing)).toEqual([`${urls.store}/`, ...paths.map((path) => `${urls.store}/${path}`)]);
 });
 
 test("a product from the chunk map is a page that opens", async ({ request, page }) => {
@@ -58,7 +58,7 @@ test("a product from the chunk map is a page that opens", async ({ request, page
   const products = await xml(request, new URL(chunkMap!).pathname);
   const addresses = locsOf(products);
   expect(addresses.length).toBeGreaterThan(1);
-  expect(addresses.every((address) => address.startsWith(`${urls.store}/p/`))).toBe(true);
+  expect(addresses.every((address) => new RegExp(`^${urls.store}/p[1-9][0-9]*-[a-z0-9-]+$`).test(address))).toBe(true);
   expect([...products.matchAll(/<lastmod>/g)]).toHaveLength(addresses.length);
 
   const response = await page.goto(addresses[0]!);
@@ -84,6 +84,6 @@ test("the home page HTML has the Organization and WebSite structured data, the c
   }
 
   const tree = (await (await request.get(`${urls.api}/api/v1/categories`)).json()) as CategoryNode[];
-  const category = await request.get(`/c/${tree[0]!.path}`);
+  const category = await request.get(`/${tree[0]!.path}`);
   expect(scriptsOf(await category.text()).map((item) => item["@type"])).toEqual(["BreadcrumbList"]);
 });

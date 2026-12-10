@@ -62,7 +62,7 @@ final class ParallelSearchWriter
 
     public static function snapshot(string $id, string $name): ProductSearchSnapshot
     {
-        return new ProductSearchSnapshot($id, $name, 'slug-'.$id, '', self::CATEGORY, [], [[self::CATEGORY]], null, [], [], [['id' => '1'.substr($id, 1), 'values' => []]], ProductStatus::Published, 0, 1);
+        return new ProductSearchSnapshot($id, $name, crc32($id), '', self::CATEGORY, [], [[self::CATEGORY]], null, [], [], [['id' => '1'.substr($id, 1), 'values' => []]], ProductStatus::Published, 0, 1);
     }
 
     /**

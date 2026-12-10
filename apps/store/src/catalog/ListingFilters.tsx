@@ -89,7 +89,6 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
         onSubmit={submit}
         className={cn(open ? "flex" : "hidden lg:flex", "flex-col rounded-md border border-input bg-card p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0")}
       >
-        {current.q !== undefined && <input type="hidden" name="q" value={current.q} />}
         {current.category !== undefined && <input type="hidden" name="kategoria" value={current.category} />}
 
         <div className="flex flex-col divide-y divide-border">

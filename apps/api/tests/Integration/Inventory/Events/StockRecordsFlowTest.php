@@ -39,7 +39,6 @@ final class StockRecordsFlowTest extends MessagingKernelTestCase
         $this->commandBus()->dispatch(new CreateProduct(
             self::PRODUCT_ID,
             'Kajak Rzeka',
-            'kajak-rzeka',
             '',
             '',
             '',
@@ -64,7 +63,6 @@ final class StockRecordsFlowTest extends MessagingKernelTestCase
             1,
             'staff-sub-2',
             'Kajak Rzeka',
-            'kajak-rzeka',
             '',
             '',
             '',

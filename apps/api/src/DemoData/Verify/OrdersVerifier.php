@@ -55,7 +55,7 @@ final readonly class OrdersVerifier
      */
     public function violations(RunContext $context, ?string $since = null): array
     {
-        $seedSlugs = Sql::textArray(array_keys($this->seed->products()));
+        $seedIds = Sql::textArray($this->seed->ids());
         $scoped = null !== $since;
         if ($scoped) {
             $this->scope($since);
@@ -72,7 +72,7 @@ final readonly class OrdersVerifier
 
         return [
             ...$this->generatorOrders($context),
-            ...($scoped ? [] : $this->variantsWithoutStock($seedSlugs)),
+            ...($scoped ? [] : $this->variantsWithoutStock($seedIds)),
             ...$this->listed('The reserved stock of a variant is not the sum of its active reservations (variants)',
                 "SELECT s.variant_id, count(*) OVER () FROM $items s
                  LEFT JOIN (SELECT l.variant_id, sum(l.quantity) AS quantity FROM inventory_reservation_line l JOIN inventory_reservation r ON r.reservation_key = l.reservation_key WHERE r.status = 'active'$reserving GROUP BY l.variant_id) a ON a.variant_id = s.variant_id
@@ -184,12 +184,12 @@ final readonly class OrdersVerifier
     /**
      * @return list<string>
      */
-    private function variantsWithoutStock(string $seedSlugs): array
+    private function variantsWithoutStock(string $seedIds): array
     {
         $rows = $this->connection->fetchAllNumeric(
-            'SELECT d.slug, count(*) OVER () FROM (SELECT DISTINCT p.slug FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id
-             WHERE NOT (p.slug = ANY(?::text[])) AND NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)) d ORDER BY d.slug LIMIT '.(Listing::SHOWN + 1),
-            [$seedSlugs],
+            'SELECT d.name, count(*) OVER () FROM (SELECT DISTINCT p.name FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id
+             WHERE NOT (p.id = ANY(?::uuid[])) AND NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)) d ORDER BY d.name LIMIT '.(Listing::SHOWN + 1),
+            [$seedIds],
         );
 
         return Listing::counted('A variant has no stock record (products)', array_map(static fn (array $row): string => Sql::string($row[0]), $rows), [] === $rows ? 0 : Sql::int($rows[0][1]));

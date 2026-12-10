@@ -20,12 +20,15 @@ warstwy cache obok Varnisha, własnego handlera cache (`cacheHandler`, `cacheHan
 łatki Next.js; nie rób też benchmarków ani researchu takich wariantów. `revalidateTag`, `revalidatePath` i `updateTag`
 blokuje ESLint.
 
-- Strona katalogu (`/`, `/c/…`, `/p/…`, `/szukaj`) odpowiada 200 wyłącznie po pełnym renderze: nieudany odczyt listy,
-  ofert, produktu albo drzewa kategorii rzuca wyjątek (Varnish nie zapisuje 5xx i podaje starą kopię albo 503). Nie
-  renderuj zastępczej strony 200 ani strony bez menu; drzewo stron katalogu czyta `loadCategoryTreeForRequest()`
-  (ścisły), a łagodny `loadMenuCategories()` tylko layout.
+- Strona katalogu (lista, kategoria, produkt, wyszukiwarka; adresy: `docs/features/storefront-urls/spec.md`)
+  odpowiada 200 wyłącznie po pełnym renderze: nieudany odczyt listy, ofert, produktu albo drzewa kategorii rzuca wyjątek
+  (Varnish nie zapisuje 5xx i podaje starą kopię albo 503). Nie renderuj zastępczej strony 200 ani strony bez menu;
+  drzewo stron katalogu czyta `loadCategoryTreeForRequest()` (ścisły), a łagodny `loadMenuCategories()` tylko layout.
 - HTML strony katalogu nie zależy od sesji, nagłówków ani parametrów spoza listy F2 specyfikacji: klucz Varnisha to
   znormalizowany adres. Nowy parametr listingu dopisz do listy w VCL (`infra/varnish/default.vcl`) i do jej testu VTC.
+- Adresy katalogu składają wyłącznie funkcje `src/catalog/catalog-href.ts` (rozbiór ścieżki też tam); nowa trasa
+  w korzeniu `app/` to slug zarezerwowany: dopisz ją do `CategorySlug::RESERVED_AT_ROOT` w API i do wyjątków listingu
+  w VCL.
 - Skill `store-caching`: wczytaj przed zmianą odczytów katalogu, layoutu, tras i mapy strony.
 
 ## Nagłówki bezpieczeństwa

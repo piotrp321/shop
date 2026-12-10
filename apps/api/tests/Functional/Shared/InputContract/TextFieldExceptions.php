@@ -29,7 +29,7 @@ final class TextFieldExceptions
         $closed = 'a closed alphabet or a closed list of values, no text typed by people';
 
         return [
-            ['field' => 'slug', 'operations' => [...$categories, ...$products], 'reason' => $closed],
+            ['field' => 'slug', 'operations' => $categories, 'reason' => $closed],
             ['field' => 'taxClass', 'operations' => $products, 'reason' => $closed],
             ['field' => 'images[].key', 'operations' => $products, 'reason' => $closed],
             ['field' => 'variants[].sku', 'operations' => $products, 'reason' => 'a closed alphabet (A-Z, 0-9 and - _ . /) with its own trimming and capitals; T1 on the value as it came, then T2, then the format (docs/features/product-data/spec.md)'],

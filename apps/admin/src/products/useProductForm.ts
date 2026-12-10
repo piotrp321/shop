@@ -30,7 +30,6 @@ export interface ProductFormData {
   /** The code of the product: typed on creation (empty: the API gives the code of the id), never changed afterwards. */
   code: string;
   name: string;
-  slug: string;
   shortDescription: string;
   brand: string;
   description: string;
@@ -49,7 +48,6 @@ export interface ProductState {
   version: number;
   status: ProductEditView["status"];
   firstPublishedAt: string | null;
-  slugLocked: boolean;
   updatedAt: string;
 }
 
@@ -67,7 +65,7 @@ export interface ProductFormOptions {
   onLateSaved?: (message: string) => void;
 }
 
-const FIELD_ROOTS = new Set(["code", "name", "slug", "shortDescription", "brand", "description", "parameters", "mainCategoryId", "additionalCategoryIds", "taxClass", "images", "variantAxes", "variants"]);
+const FIELD_ROOTS = new Set(["code", "name", "shortDescription", "brand", "description", "parameters", "mainCategoryId", "additionalCategoryIds", "taxClass", "images", "variantAxes", "variants"]);
 
 export const MAX_AXES = 2;
 export const MAX_VARIANTS = 100;
@@ -75,7 +73,6 @@ export const MAX_PARAMETERS = 30;
 
 /** The version of a product changed while the staff member edited it: the draft stays. */
 export const MODIFIED_MESSAGE = "Produkt został w międzyczasie zmieniony. Twoje zmiany zostają w formularzu.";
-export const SLUG_TAKEN_MESSAGE = "Ten slug ma już inny produkt. Podaj własny slug.";
 /** What the API says of a code of the product another product has (409 `product-code-taken`). */
 export const PRODUCT_CODE_TAKEN_MESSAGE = "Ten kod ma już inny produkt. Podaj inny kod albo zostaw pole puste.";
 /** What the API says of a SKU that a variant of another product has (422 at the SKU, 409 `sku-taken`); the note of an earlier unknown creation goes with it. */
@@ -92,7 +89,6 @@ function emptyForm(): ProductFormData {
   return {
     code: "",
     name: "",
-    slug: "",
     shortDescription: "",
     brand: "",
     description: "",
@@ -111,7 +107,6 @@ function fromView(view: ProductEditView): ProductFormData {
   return {
     code: view.code,
     name: view.name,
-    slug: view.slug,
     shortDescription: view.shortDescription,
     brand: view.brand,
     description: view.description,
@@ -131,7 +126,6 @@ function stateOf(view: ProductEditView): ProductState {
     version: view.version,
     status: view.status,
     firstPublishedAt: view.firstPublishedAt,
-    slugLocked: view.slugLocked,
     updatedAt: view.updatedAt,
   };
 }
@@ -143,7 +137,6 @@ function toBody(form: ProductFormData) {
   return {
     code: form.code,
     name: form.name,
-    slug: form.slug,
     shortDescription: form.shortDescription,
     brand: form.brand,
     description: form.description,
@@ -158,14 +151,6 @@ function toBody(form: ProductFormData) {
 }
 
 /**
- * The request the form sends for `form` (without the version), or null when the server decides part of it: an empty slug is
- * derived from the name, so such a draft is never the same as an object on the server (`useFormSafety`, „Sprawdź stan”).
- */
-function requestOf(form: ProductFormData): ProductBody | null {
-  return form.slug === "" ? null : toBody(form);
-}
-
-/**
  * The request the API would store of the draft, for the comparison of „Sprawdź stan” only: the brand, the description, the
  * parameters and the codes of the variants go through the normalization of the API (T1–T3 and the capitals of the SKU,
  * `contentText.ts`), because the API trims them and the server then has them without their edges; null when a text has a
@@ -174,10 +159,7 @@ function requestOf(form: ProductFormData): ProductBody | null {
  * `dirty` is `toBody`, untouched.
  */
 function comparableRequestOf(form: ProductFormData): ProductBody | null {
-  const request = requestOf(form);
-  if (request === null) {
-    return null;
-  }
+  const request = toBody(form);
   const brand = normalizeContentText(form.brand);
   const description = normalizeContentText(form.description, "paragraphs");
   const parameters: ParameterRow[] = [];
@@ -211,7 +193,7 @@ export const CREATED_MESSAGE = "Produkt zapisany. Ustaw cenę, inaczej produkt b
 /**
  * The product form: loads a product (or starts an empty one), tracks unsaved changes, saves, publishes and withdraws
  * with the version of the view it shows, and turns the answers of the API into messages at the right place. The
- * API computes everything (the slug, `slugLocked`, the status, the version); the form only holds and sends what the
+ * API computes everything (the slug of the address, the status, the version); the form only holds and sends what the
  * staff member typed. The variant editor changes the axes and the rows; it keeps the `variantId` of every row that
  * exists (null for a new row) and never computes the comparison key or the uniqueness of the combinations, the API
  * does.
@@ -263,11 +245,11 @@ export function useProductForm(options: ProductFormOptions) {
     read: fetchProduct,
     version: () => view.value?.version ?? null,
     draftRequest: () => comparableRequestOf(form.value),
-    draftState: () => requestOf(form.value),
+    draftState: () => toBody(form.value),
     // A draft without a code leaves the code to the API (the code of the id), so whatever code the server has matches it.
     servedRequest: (served) => {
-      const request = requestOf(fromView(served));
-      return request !== null && normalizeSku(form.value.code) === "" ? { ...request, code: "" } : request;
+      const request = toBody(fromView(served));
+      return normalizeSku(form.value.code) === "" ? { ...request, code: "" } : request;
     },
     adopt: (served) => {
       apply(served);
@@ -450,7 +432,7 @@ export function useProductForm(options: ProductFormOptions) {
   function validationFailure(body: unknown, status: number): void {
     const { fields, message } = splitViolations(body, (path) => FIELD_ROOTS.has(path.split(/[.[]/)[0] ?? ""), `API odrzuciło dane (HTTP ${status}).`);
     for (const { propertyPath, title } of fields) {
-      // A taken SKU may be the one a creation made whose answer never came (`withDuplicateNote`, like a taken slug).
+      // A taken SKU may be the one a creation made whose answer never came (`withDuplicateNote`).
       addFieldError(propertyPath, /^variants\[\d+\]\.sku$/.test(propertyPath) && title === SKU_TAKEN_MESSAGE ? safety.withDuplicateNote(title) : title);
     }
     if (message !== null) {
@@ -467,18 +449,12 @@ export function useProductForm(options: ProductFormOptions) {
         // What this 409 says about the server, for the button that stays after „Odrzuć”.
         safety.offerRestore(OTHER_VERSION_MESSAGE);
         return;
-      case "slug-taken":
-        addFieldError("slug", safety.withDuplicateNote(SLUG_TAKEN_MESSAGE));
-        return;
       case "product-code-taken":
-        // A taken code may be the one a creation made whose answer never came (`withDuplicateNote`, like a taken slug).
+        // A taken code may be the one a creation made whose answer never came (`withDuplicateNote`).
         addFieldError("code", safety.withDuplicateNote(PRODUCT_CODE_TAKEN_MESSAGE));
         return;
       case "sku-taken":
         variantsConflict.value = safety.withDuplicateNote(SKU_TAKEN_MESSAGE);
-        return;
-      case "slug-locked":
-        addFieldError("slug", detail ?? "Slug nie może się zmienić po pierwszej publikacji.");
         return;
       case "product-not-publishable":
         error.value = action === "publish" ? NOT_PUBLISHABLE_MESSAGE : LAST_IMAGE_MESSAGE;

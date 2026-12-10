@@ -194,9 +194,9 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
     private function insertProduct(int $number, string $name, string $category, string $images, string $status, string $updatedAt): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-             VALUES (?, ?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, ?)",
-            [self::productId($number), 'p-'.$number, $name, $images, $category, $status, $updatedAt.'+00'],
+            "INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+             VALUES (?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, ?)",
+            [self::productId($number), $name, $images, $category, $status, $updatedAt.'+00'],
         );
     }
 

@@ -53,7 +53,7 @@ final class BackofficeProductViewsTest extends KernelTestCase
 
     public function testListItemCarriesTheSummaryOfTheProduct(): void
     {
-        $product = $this->save(['name' => 'Buty', 'slug' => 'buty', 'imageAlts' => ['front', 'tyl'], 'variantAxes' => ['Rozmiar'], 'variants' => [
+        $product = $this->save(['name' => 'Buty Żółte', 'imageAlts' => ['front', 'tyl'], 'variantAxes' => ['Rozmiar'], 'variants' => [
             ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'values' => ['40']],
             ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'values' => ['41']],
             ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', 'values' => ['42']],
@@ -65,8 +65,8 @@ final class BackofficeProductViewsTest extends KernelTestCase
         self::assertCount(1, $list->items);
         $item = $list->items[0];
         self::assertSame($product->id()->toString(), $item->id);
-        self::assertSame('Buty', $item->name);
-        self::assertSame('buty', $item->slug);
+        self::assertSame('Buty Żółte', $item->name);
+        self::assertSame([$this->publicId($product->id()->toString()), 'buty-zolte'], [$item->publicId, $item->slug]);
         self::assertSame('published', $item->status);
         self::assertSame($this->category->id()->toString(), $item->mainCategory->id);
         self::assertSame('Obuwie', $item->mainCategory->name);
@@ -143,7 +143,7 @@ final class BackofficeProductViewsTest extends KernelTestCase
         $extra = CategoryFactory::createOne();
         $this->categories->save($extra);
         $product = $this->save([
-            'name' => 'Kurtka', 'slug' => 'kurtka', 'shortDescription' => 'Ciepła', 'additionalCategories' => [$extra],
+            'name' => 'Kurtka', 'shortDescription' => 'Ciepła', 'additionalCategories' => [$extra],
             'brand' => 'Tarvik', 'description' => "Pierwszy.\n\nDrugi.", 'parameters' => [['name' => 'Waga', 'value' => '450 g'], ['name' => 'Materiał', 'value' => 'puch']],
             'imageAlts' => ['przód', 'tył'], 'variantAxes' => ['Kolor'], 'taxClass' => \App\Catalog\Domain\Product\TaxClassCode::EnergyBar,
             'variants' => [['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'values' => ['czarne']], ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'values' => ['białe']]],
@@ -155,7 +155,7 @@ final class BackofficeProductViewsTest extends KernelTestCase
         self::assertSame(1, $view->version);
         self::assertSame('published', $view->status);
         self::assertNotNull($view->firstPublishedAt);
-        self::assertTrue($view->slugLocked);
+        self::assertSame($this->publicId($product->id()->toString()), $view->publicId);
         self::assertSame(['Kurtka', 'kurtka', 'Ciepła'], [$view->name, $view->slug, $view->shortDescription]);
         self::assertSame(['Tarvik', "Pierwszy.\n\nDrugi."], [$view->brand, $view->description]);
         self::assertSame([['Waga', '450 g'], ['Materiał', 'puch']], array_map(static fn ($parameter): array => [$parameter->name, $parameter->value], $view->parameters));
@@ -185,7 +185,7 @@ final class BackofficeProductViewsTest extends KernelTestCase
         self::assertSame([['KURTKA-CZ', '5901234123457'], ['', '']], array_map(static fn ($variant): array => [$variant->sku, $variant->ean], $view->variants));
     }
 
-    public function testEditViewOfADraftIsNotSlugLockedAndHasNoFirstPublication(): void
+    public function testEditViewOfADraftHasNoFirstPublication(): void
     {
         $product = $this->save(['status' => ProductStatus::Draft, 'createdAt' => new \DateTimeImmutable()]);
 
@@ -193,7 +193,6 @@ final class BackofficeProductViewsTest extends KernelTestCase
 
         self::assertSame('draft', $view->status);
         self::assertNull($view->firstPublishedAt);
-        self::assertFalse($view->slugLocked);
         self::assertSame([], $view->images);
         self::assertSame([], $view->variantAxes);
         self::assertCount(1, $view->variants);
@@ -231,6 +230,14 @@ final class BackofficeProductViewsTest extends KernelTestCase
         self::assertInstanceOf(BackofficeProductList::class, $list);
 
         return $list;
+    }
+
+    private function publicId(string $id): int
+    {
+        $publicId = $this->entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$id]);
+        self::assertIsInt($publicId);
+
+        return $publicId;
     }
 
     private function view(string $id): ProductEditView

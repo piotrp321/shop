@@ -11,7 +11,7 @@ final readonly class ProductEditView
 {
     /**
      * @param string                     $status                `draft` or `published`
-     * @param bool                       $slugLocked            whether the product was ever published, so its slug cannot change
+     * @param string                     $slug                  worked out from the name, for the address of the store page `/p<publicId>-<slug>`
      * @param list<ProductParameterView> $parameters            in presentation order
      * @param list<string>               $additionalCategoryIds
      * @param list<ProductEditImage>     $images                in position order, previews in the `thumbnail` size
@@ -25,8 +25,8 @@ final readonly class ProductEditView
         public string $status,
         public ?\DateTimeImmutable $firstPublishedAt,
         public string $name,
+        public int $publicId,
         public string $slug,
-        public bool $slugLocked,
         public string $shortDescription,
         public string $brand,
         public string $description,

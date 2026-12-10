@@ -29,7 +29,6 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -159,7 +158,6 @@ final class GetCatalogStatisticsHandlerTest extends TestCase
             ProductId::fromString($id),
             null,
             ProductName::of('Product '.$id),
-            new Slug('product-'.substr($id, 0, 8).'-'.substr($id, -4)),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),

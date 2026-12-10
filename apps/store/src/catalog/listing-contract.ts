@@ -30,7 +30,8 @@ const isImage = (value: unknown) =>
     isRecord(value.variants) &&
     Object.values(value.variants).every((widths) => isListOf(widths, (width) => isRecord(width) && isInt(width.width) && isText(width.url))));
 
-const isItem = (value: unknown) => isRecord(value) && hasTexts(value, "id", "name", "slug", "shortDescription") && isImage(value.image);
+const isItem = (value: unknown) =>
+  isRecord(value) && hasTexts(value, "id", "name", "slug", "shortDescription") && Number.isSafeInteger(value.publicId) && isImage(value.image);
 
 const isFacets = (value: unknown) =>
   isRecord(value) &&

@@ -65,7 +65,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         self::assertSame($expected['values'], self::values($view['variants']));
         self::assertSame([$expected['alt']], array_column(self::list($view['images']), 'alt'));
 
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($id);
         self::assertResponseStatusCodeSame(200);
         self::assertSame($expected['name'], $page['name']);
         self::assertSame($expected['axes'], $page['variantAxes']);

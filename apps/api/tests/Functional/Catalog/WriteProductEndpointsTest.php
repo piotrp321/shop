@@ -88,8 +88,8 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame('draft', $view['status']);
         self::assertSame(1, $view['version']);
         self::assertNull($view['firstPublishedAt']);
-        self::assertFalse($view['slugLocked']);
         self::assertSame('buty-biegowe', $view['slug']);
+        self::assertSame($this->connection->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$view['id']]), $view['publicId']);
         self::assertSame([['M'], ['L']], array_column(self::list($view['variants']), 'values'));
         $this->assertKeysMatchSchema($view, 'ProductEditViewResponse');
         self::assertSame('9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11', $this->connection->fetchOne('SELECT updated_by FROM catalog_product WHERE id = ?', [$view['id']]));
@@ -107,9 +107,9 @@ final class WriteProductEndpointsTest extends WebTestCase
         }
     }
 
-    public function testNewVariantsGetIdsAndAnEmptySlugIsDerivedFromTheName(): void
+    public function testNewVariantsGetIdsAndTheSlugIsWorkedOutFromTheName(): void
     {
-        $view = $this->createProduct(['name' => 'Żółte Łapki 2', 'slug' => '']);
+        $view = $this->createProduct(['name' => 'Żółte Łapki 2']);
 
         self::assertSame('zolte-lapki-2', $view['slug']);
         $ids = array_column(self::list($view['variants']), 'variantId');
@@ -132,7 +132,6 @@ final class WriteProductEndpointsTest extends WebTestCase
     {
         $this->api('POST', self::PRODUCTS, $this->body([
             'name' => ' ',
-            'slug' => 'Zły Slug',
             'additionalCategoryIds' => [$this->category->id()->toString()],
             'taxClass' => 'luxury',
             'images' => [['key' => 'originals/x.jpg', 'alt' => '']],
@@ -142,7 +141,6 @@ final class WriteProductEndpointsTest extends WebTestCase
 
         self::assertSame([
             ['propertyPath' => 'name', 'title' => 'Podaj nazwę produktu.'],
-            ['propertyPath' => 'slug', 'title' => 'Slug może zawierać tylko małe litery bez polskich znaków, cyfry i pojedyncze myślniki.'],
             ['propertyPath' => 'additionalCategoryIds[0]', 'title' => 'Kategoria główna nie może być też dodatkowa.'],
             ['propertyPath' => 'taxClass', 'title' => 'Wybierz klasę podatkową.'],
             ['propertyPath' => 'images[0].key', 'title' => 'Klucz zdjęcia jest nieprawidłowy.'],
@@ -219,7 +217,7 @@ final class WriteProductEndpointsTest extends WebTestCase
         $this->api('POST', self::PRODUCTS, []);
 
         self::assertSame(
-            ['name', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants'],
+            ['name', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants'],
             array_column($this->violations(), 'propertyPath'),
         );
     }
@@ -276,7 +274,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     {
         $this->createProduct(['code' => 'BUTY-01']);
 
-        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inne-buty', 'code' => 'buty-01']));
+        $this->api('POST', self::PRODUCTS, $this->body(['code' => 'buty-01']));
 
         $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
     }
@@ -286,18 +284,9 @@ final class WriteProductEndpointsTest extends WebTestCase
         $stored = $this->createProduct();
         $this->connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$stored['id']]);
 
-        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inne-buty', 'code' => strtolower(self::string($stored['code']))]));
+        $this->api('POST', self::PRODUCTS, $this->body(['code' => strtolower(self::string($stored['code']))]));
 
         $this->assertProblem(409, 'product-code-taken', 'Ten kod ma już inny produkt. Podaj inny kod.');
-    }
-
-    public function testATakenSlugIsAConflictOfItsOwnType(): void
-    {
-        $this->createProduct();
-
-        $this->api('POST', self::PRODUCTS, $this->body(['name' => 'Inne buty']));
-
-        $this->assertProblem(409, 'slug-taken');
     }
 
     public function testWhileTheSearchIndexIsRebuiltACreationIsAConflictOfItsOwnTypeAndSavesNothing(): void
@@ -321,24 +310,8 @@ final class WriteProductEndpointsTest extends WebTestCase
             $holder->close();
         }
 
-        // Nothing was saved: the same slug is free after the rebuild.
-        $this->createProduct();
-    }
-
-    public function testASlugDerivedFromTheNameThatIsTakenIsAConflictToo(): void
-    {
-        $this->createProduct(['slug' => 'buty-biegowe']);
-
-        $this->api('POST', self::PRODUCTS, $this->body(['slug' => '']));
-
-        $this->assertProblem(409, 'slug-taken');
-    }
-
-    public function testANameWithoutLettersAndAnEmptySlugIsAskedForASlug(): void
-    {
-        $this->api('POST', self::PRODUCTS, $this->body(['name' => '!!!', 'slug' => '']));
-
-        self::assertSame([['propertyPath' => 'slug', 'title' => 'Podaj slug.']], $this->violations());
+        // Nothing was saved.
+        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM catalog_product'));
     }
 
     public function testAnUnknownCategoryIsAViolationAtItsFieldNotANotFound(): void
@@ -387,12 +360,12 @@ final class WriteProductEndpointsTest extends WebTestCase
 
     public function testAnUnavailableImageStorageIsAServiceUnavailableOnCreateAndEdit(): void
     {
-        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'status' => ProductStatus::Draft, 'imageAlts' => ['front'], 'slug' => 'zapisany']);
+        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'status' => ProductStatus::Draft, 'imageAlts' => ['front']]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
         $view = $this->api('GET', self::PRODUCTS.'/'.$product->id()->toString());
         $this->breakImageStorage();
 
-        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'inny']));
+        $this->api('POST', self::PRODUCTS, $this->body());
         $created = $this->assertProblem(503);
         $this->api('PUT', self::PRODUCTS.'/'.$product->id()->toString(), $this->editBody($view));
         $edited = $this->assertProblem(503);
@@ -410,7 +383,6 @@ final class WriteProductEndpointsTest extends WebTestCase
 
         $view = $this->api('PUT', self::PRODUCTS.'/'.self::string($created['id']), $this->editBody($created, [
             'name' => 'Buty trailowe',
-            'slug' => 'buty-trailowe',
             'taxClass' => 'energy_bar',
             'images' => [['key' => $this->originalKey('sample.png'), 'alt' => 'Nowe zdjęcie']],
             'variants' => [['variantId' => $variants[1]['variantId'], 'values' => ['L'], 'sku' => '', 'ean' => ''], ['variantId' => null, 'values' => ['XL'], 'sku' => '', 'ean' => '']],
@@ -474,16 +446,6 @@ final class WriteProductEndpointsTest extends WebTestCase
         ], $this->violations());
     }
 
-    public function testEditToASlugOfAnotherProductIsSlugTaken(): void
-    {
-        $this->createProduct(['slug' => 'zajety']);
-        $created = $this->createProduct(['slug' => 'wolny']);
-
-        $this->api('PUT', self::PRODUCTS.'/'.self::string($created['id']), $this->editBody($created, ['slug' => 'zajety']));
-
-        $this->assertProblem(409, 'slug-taken');
-    }
-
     public function testEditOfAnUnknownVariantAndOfAMissingOriginalPointAtTheirFields(): void
     {
         $created = $this->createProduct();
@@ -496,23 +458,14 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame([['propertyPath' => 'images[0].key', 'title' => 'Nie ma takiego zdjęcia. Wyślij plik ponownie.']], $this->violations());
     }
 
-    public function testThePublishedSlugIsLocked(): void
+    public function testARenamedPublishedProductKeepsItsNumberAndGetsTheSlugOfTheNewName(): void
     {
         $published = $this->publish($this->createProduct());
 
-        $this->api('PUT', self::PRODUCTS.'/'.self::string($published['id']), $this->editBody($published, ['slug' => 'inny-slug']));
-
-        $this->assertProblem(409, 'slug-locked');
-    }
-
-    public function testAPublishedProductKeepsItsSlugWhenTheEditSendsNone(): void
-    {
-        $published = $this->publish($this->createProduct());
-
-        $view = $this->api('PUT', self::PRODUCTS.'/'.self::string($published['id']), $this->editBody($published, ['slug' => '', 'name' => 'Nowa nazwa']));
+        $view = $this->api('PUT', self::PRODUCTS.'/'.self::string($published['id']), $this->editBody($published, ['name' => 'Nowa nazwa']));
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame('buty-biegowe', $view['slug']);
+        self::assertSame([$published['publicId'], 'nowa-nazwa'], [$view['publicId'], $view['slug']]);
     }
 
     public function testTheLastImageOfAPublishedProductCannotBeRemoved(): void
@@ -570,7 +523,6 @@ final class WriteProductEndpointsTest extends WebTestCase
         $this->assertPrivateAndNotStored();
         self::assertSame('published', $view['status']);
         self::assertSame(2, $view['version']);
-        self::assertTrue($view['slugLocked']);
         self::assertIsString($view['firstPublishedAt']);
         $this->assertKeysMatchSchema($view, 'ProductEditViewResponse');
     }
@@ -595,7 +547,7 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame($published, $view);
     }
 
-    public function testUnpublishReturnsToDraftAndKeepsTheSlugLocked(): void
+    public function testUnpublishReturnsToDraft(): void
     {
         $published = $this->publish($this->createProduct());
 
@@ -604,7 +556,6 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertSame('draft', $view['status']);
         self::assertSame(3, $view['version']);
-        self::assertTrue($view['slugLocked']);
         $this->assertKeysMatchSchema($view, 'ProductEditViewResponse');
     }
 

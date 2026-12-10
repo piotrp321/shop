@@ -12,9 +12,9 @@ Przykład: „Namiot turystyczny Hallen Halny 4” (`namiot-turystyczny-hallen-h
 
 | Miejsce | Co jest dziś |
 |---|---|
-| Panel, formularz produktu | Nazwa (200), slug, krótki opis (500), klasa podatkowa, kategoria główna i dodatkowe, do 10 zdjęć z tekstem alternatywnym, do 2 osi i 100 wariantów (same wartości osi). Ceny i stany na osobnych listach. |
-| API panelu, `POST`/`PUT /api/v1/admin/products` | `name`, `slug`, `shortDescription`, `mainCategoryId`, `additionalCategoryIds`, `taxClass`, `images[{key, alt}]`, `variantAxes`, `variants[{variantId, values}]` (+ `version` w `PUT`). |
-| API sklepu, `GET /api/v1/products/{slug}` | `id`, `slug`, `name`, `shortDescription`, `breadcrumb`, `images`, `zoomImages`, `variantAxes`, `variants[{variantId, label, values}]`. |
+| Panel, formularz produktu | Nazwa (200), krótki opis (500), klasa podatkowa, kategoria główna i dodatkowe, do 10 zdjęć z tekstem alternatywnym, do 2 osi i 100 wariantów (same wartości osi). Ceny i stany na osobnych listach. |
+| API panelu, `POST`/`PUT /api/v1/admin/products` | `name`, `shortDescription`, `mainCategoryId`, `additionalCategoryIds`, `taxClass`, `images[{key, alt}]`, `variantAxes`, `variants[{variantId, values}]` (+ `version` w `PUT`). |
+| API sklepu, `GET /api/v1/products/{publicId}` | `id`, `publicId`, `slug`, `name`, `shortDescription`, `breadcrumb`, `images`, `zoomImages`, `variantAxes`, `variants[{variantId, label, values}]`. |
 | Karta w sklepie | Ścieżka kategorii, jedno zdjęcie, nazwa, jedno zdanie opisu („Czteroosobowy namiot na każdą pogodę, ze wzmocnionym stelażem.”), cena z najniższą ceną z 30 dni, dostępność, wybór koloru, „Do koszyka”. |
 | JSON-LD `Product` | `name`, `description` (krótki opis), `image`, `url`, `offers[]` (`name`, `price`, `priceCurrency`, `priceValidUntil`, `availability`, `url`). Bez `brand`, `sku`, `gtin`. |
 
@@ -171,7 +171,7 @@ wartości. Znak U+000D w opisie jest znakiem niedozwolonym (jak w krótkim opisi
   `variants[i].sku` (tabela wyżej).
 - Gwarancją jest indeks unikalny kolumny `sku`. Zapis, który przeszedł sprawdzenie, a przegrał wyścig z równoległym
   zapisem innego produktu, kończy się 409 z `type` `…/problems/sku-taken` i `detail` „Kod SKU jest już używany przez
-  inny produkt.”, bez `violations` (wzorzec `slug-taken`: repozytorium rozpoznaje naruszenie po nazwie ograniczenia).
+  inny produkt.”, bez `violations` (repozytorium rozpoznaje naruszenie po nazwie ograniczenia).
   Nigdy 500 i nigdy dwa warianty z tym samym SKU.
 - Zamiana kodów między wariantami jednego produktu w jednym zapisie jest dozwolona (repozytorium usuwa stare wiersze
   wariantów przed dodaniem nowych, jak dla pozycji i wartości).
@@ -220,7 +220,7 @@ na serwerze przy 3 mln wariantów.
 
 ### Sklep (`openapi.json`)
 
-- `GET /api/v1/products/{slug}` (`ProductDetails`): `brand`, `description`, `parameters[{name, value}]`,
+- `GET /api/v1/products/{publicId}` (`ProductDetails`): `brand`, `description`, `parameters[{name, value}]`,
   `variants[{variantId, label, values, sku, ean, gtin}]`; `gtin` według „EAN z puli obiegu ograniczonego”. Nagłówki
   cache i tagi xkey bez zmian; zapis produktu unieważnia odpowiedź i stronę jak dziś (`ProductChanged`).
 - `GET /api/v1/products`, `GET /api/v1/product-offers`, kontrakty między modułami (`GetVariantSummaries`,
@@ -296,13 +296,13 @@ Skutek i pozostałe zasady:
   wariantu bez identyfikatora jest dopasowany po wartościach, jak dziś, i porównany razem z kodami.
 - Po nieznanym wyniku utworzenia produktu ponowny zapis odrzucony z powodu zajętego SKU (422 przy `variants[i].sku`
   albo 409 `sku-taken`) ma przy tym komunikacie zdanie „Możliwe, że utworzył go Twój wcześniejszy zapis.”, tak jak
-  dziś 409 zajętego sluga.
+  dziś 409 zajętego SKU.
 - Istniejące pola formularza (nazwa, krótki opis, teksty zdjęć, osie i wartości) zostają przy ścisłym porównaniu B4:
   ich przycięte brzegi dalej dają brak zgodności.
 
 ## Sklep (`apps/store`)
 
-Karta `/p/<slug>` (`ProductDetailsView.tsx`, `VariantChoice.tsx`):
+Karta `/p<publicId>-<slug>` (`ProductDetailsView.tsx`, `VariantChoice.tsx`):
 
 - Marka nad nazwą (zwykły tekst), gdy niepusta.
 - „Kod produktu: <SKU>” i „EAN: <EAN>” pod wyborem wariantu, każdy tylko gdy niepusty: dla produktu z jednym
@@ -439,7 +439,7 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
 | Marka z tabulatorem na końcu, wartość parametru z U+2028, SKU z tabulatorem na brzegu | Panel wysyła wartość bez zmian; 422 przy polu (niedozwolone znaki albo format kodu), nic nie jest zapisane. |
 | Nieznany wynik zapisu, a szkic ma w nowym polu znak niedozwolony przez T1 | „Sprawdź stan” nie stwierdza zgodności, niezależnie od stanu serwera. |
 | Edycja: ten sam `PUT` wysłany ponownie ze starą wersją po udanym zapisie | 409 `product-modified`, bez naruszenia przy SKU. |
-| Nowy produkt: utworzenie się udało, odpowiedź nie dotarła, pracownik zapisuje ponownie | Odmowa z powodu zajętego SKU (albo sluga) ze zdaniem „Możliwe, że utworzył go Twój wcześniejszy zapis.”; drugi produkt z tym kodem nie powstaje. |
+| Nowy produkt: utworzenie się udało, odpowiedź nie dotarła, pracownik zapisuje ponownie | Odmowa z powodu zajętego SKU ze zdaniem „Możliwe, że utworzył go Twój wcześniejszy zapis.”; drugi produkt z tym kodem nie powstaje. |
 | EAN z puli obiegu ograniczonego (np. każdy EAN danych demo) | Karta pokazuje „EAN: …”, JSON-LD nie ma `gtin`. |
 | Opis z samych białych znaków | Zapisany brak opisu; sekcja „Opis” niewidoczna. |
 | Opis ze znakami `<script>` | Pokazany dosłownie jako tekst; JSON-LD bez zmian (`serializeJsonLd`). |
@@ -463,7 +463,7 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
 ## Kryteria akceptacji
 
 1. Zapis produktu z panelu z marką, opisem, parametrami oraz SKU i EAN wariantów zwraca te wartości w
-   `GET /api/v1/admin/products/{id}` i w `GET /api/v1/products/{slug}`; SKU wraca wielkimi literami, teksty bez
+   `GET /api/v1/admin/products/{id}` i w `GET /api/v1/products/{publicId}`; SKU wraca wielkimi literami, teksty bez
    brzegów (T2).
 2. Każdy wiersz tabeli „Naruszenia” daje 422 z podanym `propertyPath` i komunikatem; żadne błędne wejście nowych pól
    nie daje 500.

@@ -56,7 +56,7 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
         );
 
         $this->publish($view);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($view['id']);
         self::assertResponseStatusCodeSame(200);
         // The shop gets the code of the seller and the global trade item number: empty for a number of restricted circulation.
         self::assertSame([['BUT-M', '5901234123457', '5901234123457'], ['BUT-L', '2000000000008', '']], array_map(
@@ -73,7 +73,7 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
         self::assertSame([['', ''], ['', '']], $this->codes($view));
         self::assertSame([[null, null], [null, null]], array_map(static fn (array $row): array => array_values($row), $this->connection->fetchAllAssociative('SELECT sku, ean FROM catalog_product_variant WHERE product_id = ? ORDER BY position', [$view['id']])));
         $this->publish($view);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($view['id']);
         self::assertSame([['', '', ''], ['', '', '']], array_map(static fn (array $variant): array => [$variant['sku'], $variant['ean'], $variant['gtin']], self::list($this->variantsOf($page))));
     }
 
@@ -428,10 +428,10 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
     #[DataProvider('skusOfAnotherProduct')]
     public function testASkuOfAVariantOfAnotherProductIsAViolationAtItsRowAndNothingIsSaved(string $existing, string $given): void
     {
-        $this->createProduct(['slug' => 'pierwszy', 'variants' => [['variantId' => null, 'values' => ['M'], 'sku' => $existing, 'ean' => '']], 'variantAxes' => ['Rozmiar']]);
-        $second = $this->createProduct(['slug' => 'drugi', 'variants' => [['variantId' => null, 'values' => ['M'], 'sku' => 'DRUGI-1', 'ean' => '']]]);
+        $this->createProduct(['variants' => [['variantId' => null, 'values' => ['M'], 'sku' => $existing, 'ean' => '']], 'variantAxes' => ['Rozmiar']]);
+        $second = $this->createProduct(['variants' => [['variantId' => null, 'values' => ['M'], 'sku' => 'DRUGI-1', 'ean' => '']]]);
 
-        $this->api('POST', self::PRODUCTS, $this->body(['slug' => 'trzeci', 'variants' => [
+        $this->api('POST', self::PRODUCTS, $this->body(['variants' => [
             ['variantId' => null, 'values' => ['M'], 'sku' => 'WOLNY-1', 'ean' => ''],
             ['variantId' => null, 'values' => ['L'], 'sku' => $given, 'ean' => ''],
         ]]));
@@ -450,11 +450,11 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
 
     public function testASkuOfADraftIsTakenAsWellAndASkuOfARemovedVariantIsFreeAtOnce(): void
     {
-        $first = $this->createProduct(['slug' => 'pierwszy', 'variants' => [
+        $first = $this->createProduct(['variants' => [
             ['variantId' => null, 'values' => ['M'], 'sku' => 'BUT-1', 'ean' => ''],
             ['variantId' => null, 'values' => ['L'], 'sku' => '', 'ean' => ''],
         ]]);
-        $body = $this->body(['slug' => 'drugi', 'variants' => [['variantId' => null, 'values' => ['M'], 'sku' => 'but-1', 'ean' => '']]]);
+        $body = $this->body(['variants' => [['variantId' => null, 'values' => ['M'], 'sku' => 'but-1', 'ean' => '']]]);
         $this->api('POST', self::PRODUCTS, $body);
         self::assertSame([['propertyPath' => 'variants[0].sku', 'title' => self::TAKEN]], $this->violations());
 
@@ -494,8 +494,8 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
                 }
                 $this->done = true;
                 $this->connection->executeStatement(
-                    "INSERT INTO catalog_product (id, slug, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
-                     VALUES ('99999999-9999-4999-8999-999999999999', 'konkurent', 'Konkurent', '', ?, 'standard', '[]'::jsonb, '[]'::jsonb, 'draft', now(), 1)",
+                    "INSERT INTO catalog_product (id, name, short_description, primary_category_id, tax_class, images, variant_axes, status, updated_at, version)
+                     VALUES ('99999999-9999-4999-8999-999999999999', 'Konkurent', '', ?, 'standard', '[]'::jsonb, '[]'::jsonb, 'draft', now(), 1)",
                     [$this->category],
                 );
                 $this->connection->executeStatement(
@@ -533,7 +533,7 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
         $this->connection->executeStatement("UPDATE catalog_product_variant SET sku = 'low case', ean = '123' WHERE product_id = ? AND position = 0", [$id]);
 
         $view = $this->api('GET', self::PRODUCTS.'/'.$id);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($id);
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['low case', '123'], [$this->variantsOf($view)[0]['sku'], $this->variantsOf($view)[0]['ean']]);

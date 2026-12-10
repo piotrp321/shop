@@ -61,7 +61,12 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         $golden = json_decode((string) file_get_contents(\sprintf('%s/../../../Unit/Catalog/Search/golden/product-document-v%d.json', __DIR__, ProductIndexDefinition::DOCUMENT_VERSION)), true, flags: \JSON_THROW_ON_ERROR);
         $stored = self::esClient()->get(['index' => $this->alias(), 'id' => self::PRODUCT]);
         \assert($stored instanceof Elasticsearch);
-        self::assertSame($golden, $stored->asArray()['_source'] ?? null, 'The _source of a search document changed: raise ProductIndexDefinition::DOCUMENT_VERSION (ProductDocumentVersionTest says how).');
+        $source = $stored->asArray()['_source'] ?? null;
+        self::assertIsArray($source);
+        // The database numbers the products (public_id), so the number of the golden document stands in for it.
+        self::assertSame($this->entityManager()->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [self::PRODUCT]), $source['public_id'] ?? null);
+        $source['public_id'] = 42;
+        self::assertSame($golden, $source, 'The _source of a search document changed: raise ProductIndexDefinition::DOCUMENT_VERSION (ProductDocumentVersionTest says how).');
     }
 
     private function createReferenceProduct(): void
@@ -82,7 +87,6 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         $product = ProductFactory::createOne([
             'id' => self::PRODUCT,
             'name' => 'Żel do mycia',
-            'slug' => 'zel-do-mycia',
             'shortDescription' => 'Delikatny żel',
             'mainCategory' => $leaf,
             'additionalCategories' => [$sibling, $other],

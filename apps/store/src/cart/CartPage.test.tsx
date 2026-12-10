@@ -1407,6 +1407,7 @@ describe("CartPage focus after removing a line (criterion 12)", () => {
     vi.mocked(loadCart).mockResolvedValue(ok(view([line(A, "Produkt A", 1)])));
     render(
       <>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link outside the store pages; the catch-all app/[...path] matches every path */}
         <a href="/inne">Inne</a>
         <CartPage />
       </>,
@@ -1518,6 +1519,7 @@ describe("CartPage retry after a failed load (criterion 13)", () => {
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "failed" }).mockReturnValueOnce(second);
     render(
       <>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link outside the store pages; the catch-all app/[...path] matches every path */}
         <a href="/inne">Inne</a>
         <CartPage />
       </>,
@@ -1982,6 +1984,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
       vi.mocked(loadCart).mockResolvedValue(ok(view([line(A, "Produkt A", 1)])));
       render(
         <>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link outside the store pages; the catch-all app/[...path] matches every path */}
           <a href="/inne">Inne</a>
           <CartPage />
         </>,

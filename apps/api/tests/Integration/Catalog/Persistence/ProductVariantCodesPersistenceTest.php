@@ -101,7 +101,6 @@ final class ProductVariantCodesPersistenceTest extends KernelTestCase
         $stored = $this->products->get($product->id());
         $stored->edit(
             $stored->name(),
-            $stored->slug(),
             $stored->shortDescription(),
             $stored->brand(),
             $stored->description(),
@@ -196,8 +195,8 @@ final class ProductVariantCodesPersistenceTest extends KernelTestCase
 
     public function testASkuOfAVariantOfAnotherProductIsSkuAlreadyTakenAndTheTableKeepsOneVariantWithTheCode(): void
     {
-        $first = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']], ['slug' => 'pierwszy']);
-        $second = $this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-1']], ['slug' => 'drugi']);
+        $first = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']]);
+        $second = $this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-1']]);
         $this->products->save($first, null, null, new \DateTimeImmutable());
 
         try {
@@ -214,8 +213,8 @@ final class ProductVariantCodesPersistenceTest extends KernelTestCase
 
     public function testASkuOfAnotherProductInAnEditIsSkuAlreadyTakenAndTheEditIsNotSaved(): void
     {
-        $first = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']], ['slug' => 'pierwszy']);
-        $second = $this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-2']], ['slug' => 'drugi']);
+        $first = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']]);
+        $second = $this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-2']]);
         $this->products->save($first, null, null, new \DateTimeImmutable());
         $this->products->save($second, null, null, new \DateTimeImmutable());
         $this->entityManager->clear();
@@ -237,24 +236,24 @@ final class ProductVariantCodesPersistenceTest extends KernelTestCase
         $first = $this->product(['Kolor'], [
             ['id' => self::BLACK_M, 'values' => ['czarne'], 'sku' => 'BUT-1'],
             ['id' => self::BLACK_L, 'values' => ['białe']],
-        ], ['slug' => 'pierwszy']);
+        ]);
         $this->products->save($first, null, null, new \DateTimeImmutable());
         $this->entityManager->clear();
         $this->saveVariants($first->id()->toString(), ['Kolor'], [['id' => self::BLACK_L, 'values' => ['białe']]]);
         $this->entityManager->clear();
 
-        $this->products->save($this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-1']], ['slug' => 'drugi']), null, null, new \DateTimeImmutable());
+        $this->products->save($this->product([], [['id' => self::WHITE_M, 'values' => [], 'sku' => 'BUT-1']]), null, null, new \DateTimeImmutable());
 
         self::assertSame(self::WHITE_M, $this->connection->fetchOne("SELECT id FROM catalog_product_variant WHERE sku = 'BUT-1'"));
     }
 
     public function testTheSkusHeldByOtherProductsAreTheOnesOfTheirVariantsDraftsIncludedAndNeverTheOwn(): void
     {
-        $draft = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']], ['slug' => 'szkic', 'status' => ProductStatus::Draft]);
+        $draft = $this->product([], [['id' => self::BLACK_M, 'values' => [], 'sku' => 'BUT-1']], ['status' => ProductStatus::Draft]);
         $own = $this->product(['Kolor'], [
             ['id' => self::BLACK_L, 'values' => ['czarne'], 'sku' => 'BUT-2'],
             ['id' => self::WHITE_M, 'values' => ['białe'], 'sku' => 'BUT-3'],
-        ], ['slug' => 'wlasny']);
+        ]);
         $this->products->save($draft, null, null, new \DateTimeImmutable());
         $this->products->save($own, null, null, new \DateTimeImmutable());
 
@@ -310,7 +309,6 @@ final class ProductVariantCodesPersistenceTest extends KernelTestCase
         $product = $this->products->get(ProductId::fromString($productId));
         $product->edit(
             $product->name(),
-            $product->slug(),
             $product->shortDescription(),
             $product->brand(),
             $product->description(),

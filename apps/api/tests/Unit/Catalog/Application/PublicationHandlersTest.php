@@ -52,7 +52,7 @@ final class PublicationHandlersTest extends TestCase
         self::assertEquals($this->clock->now, $product->firstPublishedAt());
         self::assertSame(2, $product->version());
         self::assertEquals(['actorId' => self::ACTOR, 'at' => $this->clock->now], $this->products->lastWrites[StoredProducts::PRODUCT_ID]);
-        self::assertEquals([new ProductChanged(StoredProducts::PRODUCT_ID, StoredProducts::SLUG, $this->clock->now)], $this->events->published);
+        self::assertEquals([new ProductChanged(StoredProducts::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     public function testPublicationOfAPublishedProductSavesAndPublishesNothing(): void
@@ -74,7 +74,7 @@ final class PublicationHandlersTest extends TestCase
         $product = $this->stored();
         self::assertSame(ProductStatus::Draft, $product->status());
         self::assertSame(2, $product->version());
-        self::assertEquals([new ProductChanged(StoredProducts::PRODUCT_ID, StoredProducts::SLUG, $this->clock->now)], $this->events->published);
+        self::assertEquals([new ProductChanged(StoredProducts::PRODUCT_ID, $this->clock->now)], $this->events->published);
     }
 
     public function testUnpublicationOfADraftSavesAndPublishesNothing(): void

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Query;
 
+use App\Catalog\Application\Address\VariantKey;
 use App\Catalog\Application\Port\VariantSource;
 use App\Catalog\Domain\Product\VariantId;
-use App\Catalog\Domain\Product\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -31,7 +31,7 @@ final readonly class ListVariantIdentitiesHandler
         return array_map(
             static fn (array $row): VariantIdentity => new VariantIdentity(
                 $row['id'],
-                VariantKey::of($row['productSlug'], VariantValues::stored($row['values'])),
+                VariantKey::of($row['productName'], VariantValues::stored($row['values'])),
                 $row['taxClass'],
             ),
             $this->source->page(null === $query->after ? null : VariantId::fromString($query->after), $query->limit),

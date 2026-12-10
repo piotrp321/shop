@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Pricing\Catalog;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
@@ -56,12 +57,12 @@ final class QueryBusCatalogVariantsTest extends KernelTestCase
         $expected = [];
         foreach ([TaxClassCode::Standard, TaxClassCode::EnergyBar] as $taxClass) {
             $product = $this->saveProduct($taxClass);
-            $expected[] = [$product->variants()->toList()[0]->id()->toString(), $product->slug()->value().'/standard', $taxClass->value];
+            $expected[] = [$product->variants()->toList()[0]->id()->toString(), ProductSlug::of($product->name()->value()).'/standard', $taxClass->value];
         }
         $book = $this->saveProduct(TaxClassCode::PrintedBook, ['Oprawa'], [
             ['id' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', 'values' => ['oprawa twarda']],
         ]);
-        $expected[] = ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', $book->slug()->value().'/oprawa-twarda', 'printed_book'];
+        $expected[] = ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03', ProductSlug::of($book->name()->value()).'/oprawa-twarda', 'printed_book'];
         sort($expected);
 
         $first = $this->catalog->page(null, 2);

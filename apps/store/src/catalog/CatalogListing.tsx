@@ -13,7 +13,7 @@ import { ProductGrid } from "./ProductGrid";
 import { SortSelect } from "./SortSelect";
 
 /**
- * One page of a listing (`/`, `/c/<path>` or `/szukaj`): the path, the title with the number of products, the filter
+ * One page of a listing (`/`, `/<category path>` or `/szukaj/<phrase>`, on one of their pages): the path, the title with the number of products, the filter
  * panel, the active filters and the sort, the tiles and the pagination. `basePath` is the address of the listing without
  * parameters and `state` its parameters; every link of the page is built from them. `categoryName` is the name of the
  * category of a search (`state.category`). `intro` is what the home page puts above the listing (the hero and the

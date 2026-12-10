@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Query;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ListingImage;
 use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Port\ProductSearch;
@@ -125,8 +126,9 @@ final readonly class ListProductsHandler
     {
         return new ProductListItem(
             $document->id,
+            $document->publicId,
             $document->name,
-            $document->slug,
+            ProductSlug::of($document->name),
             $document->shortDescription,
             null === $document->mainImage ? null : $this->image($document->mainImage['key'], $document->mainImage['alt']),
         );

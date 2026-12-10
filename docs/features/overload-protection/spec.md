@@ -196,7 +196,7 @@ płatności demo.
 - Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
 - Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów
   z kontraktu OpenAPI w polach, które listing renderuje: liczby strony, produkty ze zdjęciem albo `null`, fasety
-  kategorii, opcji, ceny i dostępności) na `/`, `/c/...` i `/szukaj`, render strony kończy się wyjątkiem (500). Tak
+  kategorii, opcji, ceny i dostępności) na `/`, w kategorii i w wyszukiwarce, render strony kończy się wyjątkiem (500). Tak
   samo, gdy brakuje oferty albo oferta jest niezgodna z kontraktem dla choć jednego produktu strony (API odpowiada
   jedną ofertą na każdy żądany produkt), gdy drzewo kategorii (menu) albo dane produktu nie wczytują się. Varnish nie
   zapisuje takiej odpowiedzi: serwuje ostatni zapisany obiekt tej strony (grace do 1 h) albo odpowiada 503

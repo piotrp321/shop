@@ -40,8 +40,8 @@ final class ProductsWithoutImagesPlanTest extends KernelTestCase
         $this->connection->executeStatement('CREATE TEMP TABLE catalog_product (LIKE public.catalog_product INCLUDING ALL)');
         $this->connection->executeStatement(
             <<<'SQL'
-                INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-                SELECT gen_random_uuid(), 'produkt-'||n, 'Produkt '||lpad(n::text, 6, '0'), '', 'standard',
+                INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+                SELECT gen_random_uuid(), 'Produkt '||lpad(n::text, 6, '0'), '', 'standard',
                        CASE WHEN n % :every = 0 THEN '[]'::jsonb ELSE '[{"key": "originals/a.jpg", "alt": "a"}]'::jsonb END,
                        gen_random_uuid(), 1, '[]'::jsonb, CASE WHEN n % 7 = 0 THEN 'draft' ELSE 'published' END,
                        timestamptz '2026-01-01 00:00:00+00' + n * interval '1 minute'

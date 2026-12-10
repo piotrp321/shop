@@ -142,14 +142,24 @@ sub page_recv {
             req.http.Next-Router-Segment-Prefetch || req.http.Next-Action || req.url ~ "[?&]_rsc=") {
         return;
     }
-    if (req.url ~ "^/p/[a-z0-9]+(-[a-z0-9]+)*(\?|$)") {
+    # The paths of the store (docs/features/storefront-urls/spec.md): a product `/p<public id>-<slug>`, the list of all
+    # products `/` and its pages `/<n>`, a category `/<slug>/…` (at most 4 slugs) and its pages, a search
+    # `/szukaj/<phrase>` and its pages. A category path never starts with a route of the store (`CategorySlug::RESERVED_AT_ROOT`
+    # in the API, the same list here): those pages depend on the session and must keep the cookies. A phrase is cached
+    # only in the spelling of encodeURIComponent with upper-case escapes, the one the store links to: any other spelling
+    # of the same phrase (lower-case escapes, an escape of a letter, a digit or `-_.!~*'()`) is passed, so it cannot make a
+    # second object.
+    if (req.url ~ "^/p[1-9][0-9]{0,15}(-[a-z0-9]+)*(\?|$)") {
         set req.http.X-Shop-Page = "product";
-    } elsif (req.url ~ "^/c(/[a-z0-9]+(-[a-z0-9]+)*)+(\?|$)") {
-        set req.http.X-Shop-Page = "listing";
-    } elsif (req.url ~ "^/(\?|$)") {
+    } elsif (req.url ~ "^/([1-9][0-9]{0,8})?(\?|$)") {
         set req.http.X-Shop-Page = "home";
-    } elsif (req.url ~ "^/szukaj(\?|$)") {
+    } elsif (req.url ~ "^/szukaj/([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})+(/[1-9][0-9]{0,8})?(\?|$)" &&
+            req.url !~ "^/szukaj/[^/?]*%(2[17-9ADE]|3[0-9]|4[1-9A-F]|5[0-9AF]|6[1-9A-F]|7[0-9AE])") {
+        # An escape of a character encodeURIComponent leaves as it is (`%62` for `b`) is another spelling: passed.
         set req.http.X-Shop-Page = "search";
+    } elsif (req.url ~ "^(/[a-z0-9]+(-[a-z0-9]+)*){1,4}(/[1-9][0-9]{0,8})?(\?|$)" &&
+            req.url !~ "^/(api|auth|cart|checkout|konto|o-demo|polityka-prywatnosci|sitemaps|szukaj|zamowienie)(/|\?|$)") {
+        set req.http.X-Shop-Page = "listing";
     } else {
         return;
     }
@@ -157,12 +167,11 @@ sub page_recv {
         return;
     }
 
-    # Parameters the page does not read: the marketing ones, the empty ones (also a name without `=`), and the values
-    # the store takes as the default (listing-query.ts: page 1; sort by name, by relevance on a search with a phrase).
+    # Parameters the page does not read: the marketing ones, the empty ones (also a name without `=`), and the sort the
+    # store takes as the default (listing-query.ts: by name, by relevance on a search).
     set req.url = regsuball(req.url, "(?<=[?&])(utm_[^=&]*|gclid|fbclid|msclkid|gbraid|wbraid|_ga)(=[^&]*)?(&|$)", "");
     set req.url = regsuball(req.url, "(?<=[?&])[^=&]*=?(&|$)", "");
-    set req.url = regsuball(req.url, "(?<=[?&])page=1(&|$)", "");
-    if (req.http.X-Shop-Page == "search" && req.url ~ "[?&]q=") {
+    if (req.http.X-Shop-Page == "search") {
         set req.url = regsuball(req.url, "(?<=[?&])sort=trafnosc(&|$)", "");
     } else {
         set req.url = regsuball(req.url, "(?<=[?&])sort=nazwa(&|$)", "");
@@ -174,17 +183,18 @@ sub page_recv {
     }
 
     # The whitelist per kind of page: an unknown parameter, or a repeated one other than `o` (the options of the
-    # facets), is not cached, so a client cannot make objects with parameters the page ignores (F2, F14).
+    # facets), is not cached, so a client cannot make objects with parameters the page ignores (F2, F14). The page and
+    # the phrase are in the path, never in the query.
     set req.http.X-Shop-Query = regsub(req.url, "^[^?]*\?", "&");
     if (req.http.X-Shop-Page == "product") {
         unset req.http.X-Shop-Page;
-    } elsif (req.http.X-Shop-Query ~ "&(sort|cena-od|cena-do|dostepne|page|q|kategoria)=[^&]*&\1=") {
+    } elsif (req.http.X-Shop-Query ~ "&(sort|cena-od|cena-do|dostepne|kategoria)=[^&]*&\1=") {
         unset req.http.X-Shop-Page;
     } elsif (req.http.X-Shop-Page == "search") {
-        if (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne|page|q|kategoria)=[^&]*", "") != "") {
+        if (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne|kategoria)=[^&]*", "") != "") {
             unset req.http.X-Shop-Page;
         }
-    } elsif (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne|page)=[^&]*", "") != "") {
+    } elsif (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne)=[^&]*", "") != "") {
         unset req.http.X-Shop-Page;
     }
     unset req.http.X-Shop-Query;
@@ -261,9 +271,10 @@ sub page_backend_response {
     set beresp.grace = 1h;
     # The tags of the purges (F7): every page has `pages` (the deployment) and `catalog` (the category tree of its menu).
     if (bereq.http.X-Shop-Page == "product") {
-        set beresp.http.xkey = "pages catalog product-slug-" + regsub(bereq.url, "^/p/([^?]+).*$", "\1");
+        set beresp.http.xkey = "pages catalog product-page-" + regsub(bereq.url, "^/p([0-9]+).*$", "\1");
     } elsif (bereq.http.X-Shop-Page == "listing") {
-        set beresp.http.xkey = "pages catalog listing-" + regsub(bereq.url, "^/c/([^?]+).*$", "\1");
+        # Every page of a category, with any filters, has the one tag of its path.
+        set beresp.http.xkey = "pages catalog listing-" + regsub(bereq.url, "^/(.*?)(/[0-9]+)?(\?.*)?$", "\1");
     } else {
         set beresp.http.xkey = "pages catalog " + bereq.http.X-Shop-Page;
     }

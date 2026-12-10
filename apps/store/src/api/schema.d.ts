@@ -292,7 +292,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/products/{slug}": {
+    "/api/v1/products/{publicId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -301,7 +301,7 @@ export interface paths {
         };
         /**
          * Product details
-         * @description The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. A slug that names no published product (a draft, an unknown slug, one that is not in the format of a slug) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.
+         * @description The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. `slug` is worked out from the current name (the address of the store page is `/p<publicId>-<slug>`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.
          */
         get: operations["getProduct"];
         put?: never;
@@ -689,9 +689,18 @@ export interface components {
         ProductListItem: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
             /** @example Buty do biegania Puls 2 granatowe */
             name: string;
-            /** @example buty-do-biegania-puls-2-granatowe */
+            /**
+             * @description Worked out from the current name (never stored, not unique), for the address of the store page.
+             * @example buty-do-biegania-puls-2-granatowe
+             */
             slug: string;
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
@@ -749,7 +758,16 @@ export interface components {
         ProductDetails: {
             /** Format: uuid */
             id: string;
-            /** @example buty-szosowe-tarvik-asfalt-200 */
+            /**
+             * Format: int64
+             * @description The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
+            /**
+             * @description Worked out from the current name (never stored, not unique), for the address of the store page.
+             * @example buty-szosowe-tarvik-asfalt-200
+             */
             slug: string;
             /** @example Buty szosowe Tarvik Asfalt 200 */
             name: string;
@@ -2974,8 +2992,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Slug of the product. */
-                slug: string;
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
             };
             cookie?: never;
         };
@@ -2999,7 +3017,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description No published product has the slug (problem details). */
+            /** @description No published product has the number (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;

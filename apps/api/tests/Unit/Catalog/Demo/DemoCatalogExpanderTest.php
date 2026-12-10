@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Demo;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Demo\DemoCatalog;
 use App\Catalog\Application\Demo\DemoProduct;
 use App\Catalog\Domain\Product\Ean;
@@ -48,13 +49,13 @@ final class DemoCatalogExpanderTest extends TestCase
         self::assertSame('freeze_dried_meal', $products[6]->taxClass);
     }
 
-    public function testSlugIsTransliteratedNameWithoutPolishCharacters(): void
+    public function testProductKeyIsTheTransliteratedSlugOfTheName(): void
     {
         $products = $this->expand()->products;
 
-        self::assertSame('buty-tarvik-asfalt-200', $products[0]->slug);
-        self::assertSame('buty-norvane-asfalt-200', $products[3]->slug);
-        self::assertSame('plecak-tarvik-zab-20', $products[6]->slug);
+        self::assertSame('buty-tarvik-asfalt-200', ProductSlug::of($products[0]->name));
+        self::assertSame('buty-norvane-asfalt-200', ProductSlug::of($products[3]->name));
+        self::assertSame('plecak-tarvik-zab-20', ProductSlug::of($products[6]->name));
     }
 
     public function testIdsAreUuidV5OfSlugsInTheNamespace(): void
@@ -63,7 +64,7 @@ final class DemoCatalogExpanderTest extends TestCase
         $namespace = Uuid::fromString(self::NAMESPACE);
 
         foreach ($catalog->products as $product) {
-            self::assertSame(Uuid::v5($namespace, 'product:'.$product->slug)->toRfc4122(), $product->id);
+            self::assertSame(Uuid::v5($namespace, 'product:'.ProductSlug::of($product->name))->toRfc4122(), $product->id);
         }
         $byPath = [];
         foreach ($catalog->categories as $category) {
@@ -155,15 +156,15 @@ final class DemoCatalogExpanderTest extends TestCase
         }
     }
 
-    public function testDuplicateSlugThrowsWithThatSlug(): void
+    public function testDuplicateProductKeyThrowsWithThatKey(): void
     {
         $data = $this->with(['templates', 0, 'models', 1, 'name'], 'Asfalt 200');
 
         try {
             new DemoCatalogExpander()->expand(DemoCatalogDefinition::fromArray($data), self::IMAGES);
-            self::fail('A duplicate slug must be rejected.');
+            self::fail('A duplicate product key must be rejected.');
         } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('product slug "buty-tarvik-asfalt-200"', $e->getMessage());
+            self::assertStringContainsString('product key "buty-tarvik-asfalt-200"', $e->getMessage());
         }
     }
 

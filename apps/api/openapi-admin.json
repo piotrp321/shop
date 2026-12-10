@@ -2209,7 +2209,7 @@
                         }
                     },
                     "409": {
-                        "description": "A sibling has the slug (`category-slug-taken`) or the parent is on the fourth level (`category-too-deep`); see `CategoryConflictProblem`. Nothing is changed.",
+                        "description": "A sibling has the slug (`category-slug-taken`), a root would take an address of the store (`category-slug-reserved`) or the parent is on the fourth level (`category-too-deep`); see `CategoryConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2338,7 +2338,7 @@
                         }
                     },
                     "409": {
-                        "description": "The category changed since the given version (`category-modified`) or a sibling has the slug (`category-slug-taken`); see `CategoryConflictProblem`. Nothing is changed.",
+                        "description": "The category changed since the given version (`category-modified`) a sibling has the slug (`category-slug-taken`) or a root would take an address of the store (`category-slug-reserved`); see `CategoryConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2567,7 +2567,7 @@
                         }
                     },
                     "409": {
-                        "description": "The category changed since the given version (`category-modified`), the parent is the category or one of its descendants (`category-cycle`), the subtree would end below the fourth level (`category-too-deep`) or a child of the parent has the slug (`category-slug-taken`); see `CategoryConflictProblem`. Nothing is changed.",
+                        "description": "The category changed since the given version (`category-modified`), the parent is the category or one of its descendants (`category-cycle`), the subtree would end below the fourth level (`category-too-deep`) a child of the parent has the slug (`category-slug-taken`) or a root would take an address of the store (`category-slug-reserved`); see `CategoryConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2781,7 +2781,7 @@
                     "Catalog"
                 ],
                 "summary": "Create a product",
-                "description": "Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids and, for an empty `slug`, derives it from the name. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.",
+                "description": "Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids, and PostgreSQL its public number. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.",
                 "operationId": "createProduct",
                 "requestBody": {
                     "required": true,
@@ -2835,7 +2835,7 @@
                         }
                     },
                     "409": {
-                        "description": "The slug belongs to another product (`type` slug-taken), the code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
+                        "description": "The code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2855,7 +2855,7 @@
                         }
                     },
                     "422": {
-                        "description": "A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).",
+                        "description": "A field is invalid, a category or a variant does not exist, an original of an image is not stored (problem details with `violations`, each at the path of its field).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2956,7 +2956,7 @@
                     "Catalog"
                 ],
                 "summary": "Edit a product",
-                "description": "Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. An empty `slug` derives it from the name, or keeps the slug once the product was published. The product records the staff member of the token and the time of the change.",
+                "description": "Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. The product records the staff member of the token and the time of the change.",
                 "operationId": "editProduct",
                 "parameters": [
                     {
@@ -3033,7 +3033,7 @@
                         }
                     },
                     "409": {
-                        "description": "The `type` names the cause: product-modified (the version is not the current one), slug-taken, sku-taken (an SKU was taken by a variant of another product between the check and the write; found before the write it is a 422 at the SKU), slug-locked (the slug of a product that was published cannot change), product-not-publishable (the last image of a published product that had images cannot be removed), variant-locked (after the first publication an axis or the meaning of a variant cannot change), variant-in-use (a removed variant has stock or reservations).",
+                        "description": "The `type` names the cause: product-modified (the version is not the current one), sku-taken (an SKU was taken by a variant of another product between the check and the write; found before the write it is a 422 at the SKU), product-not-publishable (the last image of a published product that had images cannot be removed), variant-locked (after the first publication an axis or the meaning of a variant cannot change), variant-in-use (a removed variant has stock or reservations).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3053,7 +3053,7 @@
                         }
                     },
                     "422": {
-                        "description": "A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).",
+                        "description": "A field is invalid, a category or a variant does not exist, an original of an image is not stored (problem details with `violations`, each at the path of its field).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3293,7 +3293,7 @@
                     "Catalog"
                 ],
                 "summary": "Publish a product",
-                "description": "Makes a draft visible in the store; a draft needs at least one image. The first publication fixes the slug for good. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).",
+                "description": "Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).",
                 "operationId": "publishProduct",
                 "parameters": [
                     {
@@ -3423,7 +3423,7 @@
                     "Catalog"
                 ],
                 "summary": "Withdraw a product from the store",
-                "description": "Turns a published product back into a draft: the store stops showing it. The slug stays fixed. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already a draft. Withdrawing a draft changes nothing (200, same version).",
+                "description": "Turns a published product back into a draft: the store stops showing it. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already a draft. Withdrawing a draft changes nothing (200, same version).",
                 "operationId": "unpublishProduct",
                 "parameters": [
                     {
@@ -10416,7 +10416,7 @@
                 "type": "object"
             },
             "CategoryConflictProblem": {
-                "description": "A 409 of the category endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the category changed since the `version` sent, a sibling has the slug, the tree would have more than 4 levels, the new parent is the category or one of its descendants, or the category has subcategories or products (counted in `subcategoryCount` and `productCount`). Nothing is changed.",
+                "description": "A 409 of the category endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the category changed since the `version` sent, a sibling has the slug, the tree would have more than 4 levels, the new parent is the category or one of its descendants, a root would take an address of the store, or the category has subcategories or products (counted in `subcategoryCount` and `productCount`). Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -10429,6 +10429,7 @@
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/category-modified",
                             "tag:piotrp321.github.io,2026:shop/problems/category-slug-taken",
+                            "tag:piotrp321.github.io,2026:shop/problems/category-slug-reserved",
                             "tag:piotrp321.github.io,2026:shop/problems/category-too-deep",
                             "tag:piotrp321.github.io,2026:shop/problems/category-cycle",
                             "tag:piotrp321.github.io,2026:shop/problems/category-not-empty"
@@ -10468,7 +10469,7 @@
                 "type": "object"
             },
             "ProductConflictProblem": {
-                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the slug belongs to another product, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the slug is locked since the first publication, the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
+                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
                 "required": [
                     "type",
                     "title",
@@ -10480,10 +10481,8 @@
                         "type": "string",
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/product-modified",
-                            "tag:piotrp321.github.io,2026:shop/problems/slug-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/product-code-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/sku-taken",
-                            "tag:piotrp321.github.io,2026:shop/problems/slug-locked",
                             "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable",
                             "tag:piotrp321.github.io,2026:shop/problems/variant-locked",
                             "tag:piotrp321.github.io,2026:shop/problems/variant-in-use",
@@ -11368,7 +11367,6 @@
                 "description": "The data of a new product. The product is a draft.",
                 "required": [
                     "name",
-                    "slug",
                     "shortDescription",
                     "brand",
                     "description",
@@ -11389,14 +11387,6 @@
                         "default": null,
                         "maxLength": 200,
                         "minLength": 1
-                    },
-                    "slug": {
-                        "description": "Slug: lower-case letters without Polish diacritics, digits and single dashes. Empty: the API derives it from the name (or keeps it once the product was published). Changeable only until the first publication.",
-                        "type": "string",
-                        "example": "buty-biegowe-trail",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 200
                     },
                     "shortDescription": {
                         "description": "Short description, up to 500 characters; may be empty.",
@@ -11574,7 +11564,6 @@
                 "required": [
                     "version",
                     "name",
-                    "slug",
                     "shortDescription",
                     "brand",
                     "description",
@@ -11603,14 +11592,6 @@
                         "default": null,
                         "maxLength": 200,
                         "minLength": 1
-                    },
-                    "slug": {
-                        "description": "Slug: lower-case letters without Polish diacritics, digits and single dashes. Empty: the API derives it from the name (or keeps it once the product was published). Changeable only until the first publication.",
-                        "type": "string",
-                        "example": "buty-biegowe-trail",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 200
                     },
                     "shortDescription": {
                         "description": "Short description, up to 500 characters; may be empty.",
@@ -14248,6 +14229,7 @@
                     "id",
                     "code",
                     "name",
+                    "publicId",
                     "slug",
                     "status",
                     "mainCategory",
@@ -14269,7 +14251,16 @@
                         "type": "string",
                         "example": "Buty biegowe Trail"
                     },
+                    "publicId": {
+                        "description": "The public number of the product, never changed: the address of its store page is `/p<publicId>-<slug>`.",
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 123456,
+                        "maximum": 9007199254740991,
+                        "minimum": 1
+                    },
                     "slug": {
+                        "description": "Worked out from the current name (never stored, not unique), for the address of the store page.",
                         "type": "string",
                         "example": "buty-biegowe-trail"
                     },
@@ -14436,8 +14427,8 @@
                     "status",
                     "firstPublishedAt",
                     "name",
+                    "publicId",
                     "slug",
-                    "slugLocked",
                     "shortDescription",
                     "brand",
                     "description",
@@ -14481,12 +14472,18 @@
                     "name": {
                         "type": "string"
                     },
-                    "slug": {
-                        "type": "string"
+                    "publicId": {
+                        "description": "The public number of the product, never changed: the address of its store page is `/p<publicId>-<slug>`.",
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 123456,
+                        "maximum": 9007199254740991,
+                        "minimum": 1
                     },
-                    "slugLocked": {
-                        "description": "The slug cannot change: the product was published at least once.",
-                        "type": "boolean"
+                    "slug": {
+                        "description": "Worked out from the current name (never stored, not unique), for the address of the store page (a preview link).",
+                        "type": "string",
+                        "example": "buty-biegowe-trail"
                     },
                     "shortDescription": {
                         "type": "string"

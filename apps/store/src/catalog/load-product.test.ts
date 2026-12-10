@@ -40,63 +40,44 @@ afterEach(() => {
 describe("loadProduct", () => {
   it("returns the details and the offer of the product", async () => {
     stubApi(okApi);
-    expect(await loadProduct("produkt-1")).toEqual({ kind: "ok", details: DETAILS, offer: OFFER });
+    expect(await loadProduct("1")).toEqual({ kind: "ok", details: DETAILS, offer: OFFER });
   });
 
-  it("reads the details by slug and then the offer of that product, both from API_CATALOG_URL", async () => {
+  it("reads the details by public id and then the offer of that product, both from API_CATALOG_URL", async () => {
     const calls = stubApi(okApi);
-    await loadProduct("produkt-1");
+    await loadProduct("1");
     expect(calls.map((call) => call.url.href)).toEqual([
-      "http://catalog.test/api/v1/products/produkt-1",
+      "http://catalog.test/api/v1/products/1",
       `http://catalog.test/api/v1/product-offers?productId=${DETAILS.id}`,
     ]);
   });
 
   it("reads without Next.js data cache options", async () => {
     const calls = stubApi(okApi);
-    await loadProduct("produkt-1");
+    await loadProduct("1");
     expect(calls).toHaveLength(2);
     for (const call of calls) {
       expect(call.init).toBeUndefined();
     }
   });
 
-  it.each([
-    ["upper case", "Produkt-1"],
-    ["a Polish letter", "kurtka-różowa"],
-    ["a dash at the end", "kurtka-"],
-    ["a dash at the start", "-kurtka"],
-    ["two dashes", "kurtka--puchowa"],
-    ["a space", "kurtka puchowa"],
-    ["a dot", "kurtka.puchowa"],
-    ["a slash and a query", "a/b?c"],
-    ["an encoded character", "kurtka%2Fpuchowa"],
-    ["a line break", "kurtka\npuchowa"],
-    ["more than 200 characters", "a".repeat(201)],
-    ["nothing", ""],
-  ])("answers not-found for a slug with %s without calling the API", async (_case, slug) => {
-    const calls = stubApi(okApi);
-    expect(await loadProduct(slug)).toEqual({ kind: "not-found" });
-    expect(calls).toHaveLength(0);
-  });
-
   it("answers not-found for a 404 of the details, without asking for the offer", async () => {
     const calls = stubApi(() => problem(404));
-    expect(await loadProduct("nie-ma")).toEqual({ kind: "not-found" });
+    expect(await loadProduct("999")).toEqual({ kind: "not-found" });
     expect(calls).toHaveLength(1);
   });
 
   describe("failures are thrown, not turned into a page", () => {
     it.each([500, 503, 401, 400])("details answer %i", async (status) => {
       stubApi(() => problem(status));
-      await expect(loadProduct("produkt-1")).rejects.toThrow(`/api/v1/products/{slug} failed with status ${status}`);
+      await expect(loadProduct("1")).rejects.toThrow(`/api/v1/products/{publicId} failed with status ${status}`);
     });
 
     it("details cannot be reached", async () => {
       stubApi(() => {
         throw new TypeError("fetch failed");
       });
-      await expect(loadProduct("produkt-1")).rejects.toThrow("fetch failed");
+      await expect(loadProduct("1")).rejects.toThrow("fetch failed");
     });
 
     it.each([
@@ -104,6 +85,9 @@ describe("loadProduct", () => {
       ["no variants", { ...DETAILS, variants: undefined }],
       ["no images", { ...DETAILS, images: "x" }],
       ["no breadcrumb", { ...DETAILS, breadcrumb: null }],
+      ["no public id", { ...DETAILS, publicId: undefined }],
+      ["a public id that is text", { ...DETAILS, publicId: "1" }],
+      ["no slug", { ...DETAILS, slug: undefined }],
       ["no short description", { ...DETAILS, shortDescription: undefined }],
       ["a numeric short description", { ...DETAILS, shortDescription: 5 }],
       ["no brand", { ...DETAILS, brand: undefined }],
@@ -119,12 +103,12 @@ describe("loadProduct", () => {
       ["a variant with a numeric gtin", { ...DETAILS, variants: [{ ...DETAILS.variants[0], gtin: 5901234123457 }] }],
     ])("details with an unexpected body (%s)", async (_name, body) => {
       stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(body) : json({ items: [OFFER] })));
-      await expect(loadProduct("produkt-1")).rejects.toThrow("unexpected");
+      await expect(loadProduct("1")).rejects.toThrow("unexpected");
     });
 
     it.each([500, 503, 400])("the offer answers %i", async (status) => {
       stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : problem(status)));
-      await expect(loadProduct("produkt-1")).rejects.toThrow(`/api/v1/product-offers failed with status ${status}`);
+      await expect(loadProduct("1")).rejects.toThrow(`/api/v1/product-offers failed with status ${status}`);
     });
 
     it("the offer cannot be reached", async () => {
@@ -132,7 +116,7 @@ describe("loadProduct", () => {
         if (url.pathname.startsWith("/api/v1/products/")) return json(DETAILS);
         throw new TypeError("fetch failed");
       });
-      await expect(loadProduct("produkt-1")).rejects.toThrow("fetch failed");
+      await expect(loadProduct("1")).rejects.toThrow("fetch failed");
     });
 
     it.each([
@@ -142,12 +126,12 @@ describe("loadProduct", () => {
       ["offer variants that are not a list", { items: [{ ...OFFER, variants: null }] }],
     ])("the offer has an unexpected body (%s)", async (_name, body) => {
       stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json(body)));
-      await expect(loadProduct("produkt-1")).rejects.toThrow("unexpected");
+      await expect(loadProduct("1")).rejects.toThrow("unexpected");
     });
 
     it("API_CATALOG_URL is not set", async () => {
       vi.stubEnv("API_CATALOG_URL", "");
-      await expect(loadProduct("produkt-1")).rejects.toThrow("API_CATALOG_URL");
+      await expect(loadProduct("1")).rejects.toThrow("API_CATALOG_URL");
     });
   });
 });

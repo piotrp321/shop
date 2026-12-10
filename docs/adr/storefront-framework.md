@@ -130,7 +130,7 @@ Wyniki są porównawcze: jeden host i dane lokalne.
 - Poprawność HTML Varnish rozpoznaje po statusie 200, więc strona katalogu nie może zwrócić 200 z degradacją: każdy
   błąd odczytu kończy render błędem, a przy awarii Varnish serwuje starą wersję albo 503.
 - Listing kategorii może być nieświeży do ok. 30 s (przy wyścigu ok. 60 s), stary HTML po wyczerpanych ponowieniach
-  PURGE do 24 h. Slug opublikowanego produktu się nie zmienia.
+  PURGE do 24 h. Adres produktu ma niezmienny numer publiczny, a zmiana nazwy przekierowuje stary slug (308).
 - Koszt renderu RSC i SSR App Routera zostaje. Każda nawigacja klienta to render w sklepie, więc przy dużym udziale
   nawigacji sklep skaluje się replikami. Dalsze zyski przepustowości są poza frontendem (Elasticsearch, dostępność
   `store-checkout`).
