@@ -196,7 +196,8 @@ def projects_dir():
 
 def repo_project():
     """The transcript directory of this repository in ~/.claude/projects: the path of its main checkout with every
-    character but letters and digits as `-`. The directories of its worktrees start with it and WORKTREE_DIR."""
+    character but letters and digits as `-`. The directories of its worktrees and of the checkouts beside it
+    (`<repository>-<name>`) start with it."""
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
     return re.sub(r'[^A-Za-z0-9]', '-', root.split('/.claude/worktrees/', 1)[0])
 
@@ -303,7 +304,7 @@ def backfill(days=BACKFILL_DAYS):
             continue
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
         project = os.path.basename(os.path.dirname(path))
-        ours, previous = project == repo or project.startswith(repo + WORKTREE_DIR), None
+        ours, previous = project.startswith(repo), None
         try:
             with open(target, encoding='utf-8') as handle:
                 written = json.load(handle)
