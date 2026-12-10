@@ -31,7 +31,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 | T13 | Hasło kont testowych w klastrze jest losowe (256 bitów), tylko w Secrecie `shop-secrets` (zapieczętowane w repo); nie pojawia się w argumentach poleceń, wyjściu, logach ani kontekście agenta | testy skryptów (wyjście bez sekretu), przegląd |
 | T14 | E2E, k6 (`panel`, `writes`, `panel_mix`), `measure`, `load` na k3d i profilowanie API panelu dostają token bez udziału człowieka, także równolegle (każdy przebieg ma własną sesję), i odnawiają go w trakcie; odmowa odnowienia kończy przebieg z nazwaną przyczyną | przebieg lokalny każdego narzędzia, dwa przebiegi naraz |
 | T15 | Jedna implementacja logowania HTTP (Python), jedna obsługa odnawiania w k6, jedna sesja administracyjna Keycloaka w API; Playwright loguje się przez UI panelu | przegląd, `git grep` |
-| T16 | Przypomnienie hasła (`resetPasswordAllowed`, natywny przepływ `reset credentials`) nie omija TOTP: link z e-maila prowadzi do nowego hasła, ale nie loguje (`force-login` kroku „Send Reset Email”), więc pracownik loguje się potem przepływem `browser-totp` (kod, konfiguracja albo wyjątek jak zawsze); krok resetujący kod jednorazowy jest wyłączony, więc reset hasła nie usuwa ani nie zakłada TOTP | E2E `admin-password-reset`, `test_keycloak_config.py` |
+| T16 | Przypomnienie hasła (`resetPasswordAllowed`, natywny przepływ `reset credentials`) nie omija TOTP: link z e-maila prowadzi do nowego hasła, ale nie loguje (`force-login` kroku „Send Reset Email”), więc pracownik loguje się potem przepływem `browser-totp` (kod, konfiguracja albo wyjątek jak zawsze); krok resetujący kod jednorazowy jest wyłączony, więc reset hasła nie usuwa ani nie zakłada TOTP: skonfigurowany wcześniej TOTP działa po resecie | E2E `admin-password-reset`, `test_keycloak_config.py` |
 
 ## Rozwiązanie
 
@@ -101,8 +101,9 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
    Ciało żądania z hasłem idzie do `kcadm` przez plik roboczy Joba, nigdy w argumencie. Innych kont Job nie dotyka.
 
 7. Przypomnienie hasła (T16): „Send Reset Email” ma `force-login=true`, a podprzepływ resetu kodu przepływu `reset
-   credentials` jest `DISABLED`; ustawiane przy każdym przebiegu, więc realm sprzed zmiany też je dostaje. Brak kroku
-   „Send Reset Email” to błąd Joba.
+   credentials` jest `DISABLED`; ustawiane przy każdym przebiegu, więc realm sprzed zmiany też je dostaje. Dopiero potem
+   Job włącza `resetPasswordAllowed` (nie jest w `backoffice.settings.json`): istniejący realm nie oferuje przypomnienia, zanim przepływ
+   jest zabezpieczony. Brak kroku „Send Reset Email” to błąd Joba przed włączeniem.
 
 Zasada D9 (`docs/features/deploy/spec.md`): Job zakłada brakujące konta testowe z grupy-znacznika; innych
 kont nie zakłada ani nie zmienia.

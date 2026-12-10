@@ -314,6 +314,7 @@ backoffice_reset() {
       | kcb update "authentication/config/$email_config" -f -
     echo "keycloak-config: realm backoffice: reset credentials forces the login after the reset"
   fi
+  kcb update realms/backoffice --merge -s resetPasswordAllowed=true
 }
 
 # The test accounts of the panel (T12): the tools log in with them by the password only. They are those of the realm file,

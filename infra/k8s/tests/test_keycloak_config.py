@@ -495,11 +495,21 @@ class KeycloakConfigTest(unittest.TestCase):
         forced = next(c for c in document["authenticatorConfig"] if c["alias"] == "reset-force-login")
         self.assertEqual({"force-login": "true"}, forced["config"])
         settings = json.loads(realm_files("ci")["backoffice.settings.json"])
-        self.assertEqual((True, "worf-panel"), (settings["resetPasswordAllowed"], settings["loginTheme"]))
+        self.assertEqual("worf-panel", settings["loginTheme"])
+        self.assertNotIn("resetPasswordAllowed", settings, "the job switches the reminder on only after the flow is safe")
+        enable = "update realms/backoffice --merge -s resetPasswordAllowed=true -r backoffice"
+
+        # The first run on a realm of the older shape makes the flow safe, and only then switches the reminder on.
+        older = state(flows=[browser_totp(), ("reset credentials", reset_credentials(forced=False))])
+        _, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=older)
+        safe = [i for i, c in enumerate(calls) if c.startswith(("update authentication/flows/reset%20credentials", "create authentication/executions/r-email/config"))]
+        self.assertEqual(2, len(safe))
+        self.assertGreater(calls.index(enable), max(safe))
 
         older = state(flows=[browser_totp(), ("reset credentials", reset_credentials(forced=False))])
         result, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=older, runs=2)
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, calls.count(enable), "every run switches the reminder on")
         flow = self.after["flows"]["reset credentials"]
         self.assertEqual("DISABLED", next(e for e in flow["executions"] if e["id"] == "r-sub")["requirement"])
         email = next(e for e in flow["executions"] if e["id"] == "r-email")
