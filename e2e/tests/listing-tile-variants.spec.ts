@@ -2,9 +2,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { gridTiles } from "../support/listing";
 
-// The entrance of the blocks is tied to the scroll (`anim-fade-up`): a block below the view is transparent until it
-// comes in, so axe would measure the contrast of a frame of the motion. These checks look at the page at rest.
-test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 // The variant choice on the tile and the listing pages in the direction „Granit” (VISUAL-DESIGN-7).
 

@@ -75,7 +75,7 @@ komponentów bez zmiany układu.
 - Przycisk „Do góry” (`BackToTop`): okrągły primary 44 px w prawym dolnym rogu (32 px od krawędzi), pojawia się po
   500 px przewinięcia (500 ms), przewija na górę i oddaje fokus pierwszemu linkowi nagłówka.
 - Wejście bloków (`anim-fade-up`, jak `data-anim="fade-up"` wzorca): kafelki listingu, sekcja działów strony głównej
-  i panel tekstów produktu wjeżdżają 32 px z rozjaśnieniem, gdy wchodzą w widok.
+  i panel tekstów produktu wjeżdżają 32 px, gdy wchodzą w widok (bez rozjaśnienia, tabela „Odstępstwa”).
 - `Surface` (`src/components/Surface.tsx`): biała karta, promień 24 px, cień karty; warianty odstępu.
 - `SectionHead`: etykieta z ikoną 20 px (15/500, `text-soft`), h2 sekcji i link „… →” (16/600) po prawej.
 - `PageHero`: karta nagłówka strony informacyjnej, 404 i błędu: okruszki, etykieta, h1, lead, akcje.
@@ -229,6 +229,8 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 
 ## Odstępstwa
 
+Wszystkie odstępstwa z tabeli zaakceptował właściciel.
+
 | Element | Wzorzec | Sklep | Powód |
 |---|---|---|---|
 | obramowania pól i pól wyboru | linia `border` (ok. 1,3:1) | linia `input` ≥ 3:1 | WCAG 1.4.11 |
@@ -246,12 +248,14 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 | wybór kategorii w polu wyszukiwania | jest | brak | wyszukiwarka nie filtruje po kategorii |
 | zdjęcie w karcie nagłówka stron informacyjnych | jest | brak | sklep nie ma zdjęć obsługi klienta |
 | szerokość tekstu regulaminu i polityki | pełna szerokość karty | do 48rem | czytelność długiego tekstu (wzorem WCAG 1.4.8, kryterium AAA) |
-| wejście bloków (`data-anim="fade-up"`) | animacja 1,1 s po wejściu w widok (skrypt) | ten sam ruch związany z przewijaniem (`animation-timeline: view()`), bez skryptu | bez skryptu i bez ukrywania treści przed jego uruchomieniem (LCP); do akceptacji właściciela |
+| wejście bloków (`data-anim="fade-up"`) | animacja 1,1 s po wejściu w widok (skrypt), z rozjaśnieniem | ruch o 32 px związany z przewijaniem (`animation-timeline: view()`), bez skryptu i bez rozjaśnienia | bez skryptu i bez ukrywania treści przed jego uruchomieniem (LCP); przewijanie zatrzymane w trakcie wejścia nie zostawia półprzezroczystego tekstu (WCAG 1.4.3) |
 | slajd hero | karuzela promocji z kropkami | jeden slajd (odstęp 84 px u dołu jak wzorzec) | sklep ma jedną treść hero; bez nowej funkcji |
 | linki działów w rzędzie nawigacji | od 1024 px | od 1280 px | przy 1024 px przyklejony koszyk zasłaniał linki (we wzorcu też) |
 | „O demo” w przyklejonym nagłówku | wzorzec nie ma linku w tym miejscu | ukryte, gdy konto i koszyk zajmują koniec rzędu | funkcja: link „O demo” |
 | sekcja działu w stopce telefonu | nazwa działu jest przyciskiem | przycisk i link „Wszystko z działu” na początku listy | funkcja: strona działu dostępna z telefonu |
 | szuflada filtrów od `lg` | `aside` | ten sam `<dialog>` pokazany w stronie | jeden formularz filtrów na każdej szerokości |
+| napis „Clear All” w stopce szuflady filtrów | „Clear All” | „Wyczyść” (czytnik ekranu: „Wyczyść wszystko”) | „Wyczyść wszystko” nie mieści się obok „Pokaż N produktów” na 375 px |
+| kafel produktu po najechaniu | szybkie akcje i podmiana zdjęcia na drugie | samo powiększenie zdjęcia | funkcji nie ma w sklepie; lista nie ma drugiego zdjęcia |
 | podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
 | szybki podgląd, ulubione, ilość przy koszyku, zakładki „Opinie” i „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
 | pigułka „Promocja” na zdjęciu strony produktu | jest | przy cenie | galeria nie zna oferty; promocja dotyczy wariantu |

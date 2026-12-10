@@ -296,9 +296,9 @@
   }
 }
 
-/* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px and fades in as it enters the view. Tied to
-   the scroll (no script): a block already in view is shown at once, and without support or with reduced motion it is
-   simply there. */
+/* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px as it enters the view. Tied to the scroll
+   (no script): a block already in view is shown at once, and without support or with reduced motion it is simply
+   there. No fade: a scroll that stops mid-entrance would leave the text half transparent. */
 @utility anim-fade-up {
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
@@ -311,7 +311,6 @@
 
 @keyframes fade-up {
   from {
-    opacity: 0.01;
     translate: 0 32px;
   }
 }

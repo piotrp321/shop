@@ -1,9 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// The entrance of the blocks is tied to the scroll (`anim-fade-up`): a block below the view is transparent until it
-// comes in, so axe would measure the contrast of a frame of the motion. These checks look at the page at rest.
-test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 // The home page of the template (docs/features/store-design/spec.md): the board with the hero, the departments in circles
 // and in cards, then the listing.
