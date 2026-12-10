@@ -13,7 +13,7 @@ export default function NotFound() {
     <main className="container-page pt-6 pb-16 lg:pt-8 lg:pb-24">
       <PageHero icon={CompassIcon} label="Błąd 404" title="Nie znaleźliśmy tej strony." lead="Adres mógł się zmienić albo produkt nie jest już dostępny.">
         <Button asChild size="lg">
-          <Link href="/">Wróć do sklepu</Link>
+          <Link href="/" prefetch={false}>Wróć do sklepu</Link>
         </Button>
         <Link href="/#wszystkie-produkty" prefetch={false} className="inline-flex min-h-11 items-center gap-2 text-ui font-semibold hover:text-primary">
           Wszystkie produkty

@@ -82,10 +82,14 @@ describe("DepartmentsMenu", () => {
     const loading = live().textContent;
     await act(async () => release(null));
     expect(live().textContent).not.toBe(loading);
+    fireEvent.focus(within(panel()).getByRole("link", { name: "Rower" }));
     vi.mocked(loadMenu).mockResolvedValue(menuTree(TREE));
     await act(async () => fireEvent.click(within(panel()).getByRole("button", { name: "Spróbuj ponownie" })));
     expect(loadMenu).toHaveBeenCalledTimes(2);
-    expect(within(panel()).getByRole("link", { name: "Buty" })).toBeTruthy();
+    // The focus stays in the flyout of the same department, on its „Wszystko z działu”.
+    expect(document.activeElement?.textContent).toBe("Wszystko z działu");
+    expect(document.activeElement?.getAttribute("href")).toBe("/rower");
+    expect(within(panel()).getByRole("link", { name: "Kaski" })).toBeTruthy();
   });
 
   it("closes on Escape and gives the focus back to the button", async () => {

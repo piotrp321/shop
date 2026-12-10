@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 const DEPARTMENTS = ["Bieganie", "Fitness", "Rower", "Sporty drużynowe", "Sporty wodne", "Sporty zimowe", "Turystyka"];
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
+const HERO_TITLE = "Sprzęt na każdy szlak";
 
 const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const tiles = (page: Page) => page.getByRole("region", { name: "Działy", exact: true });
@@ -45,7 +46,7 @@ test.describe("the default state of /", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fitness");
   });
 
-  for (const viewport of [DESKTOP, { width: 768, height: 1024 }, PHONE, { width: 320, height: 640 }]) {
+  for (const viewport of [DESKTOP, { width: 1024, height: 768 }, { width: 768, height: 1024 }, PHONE, { width: 320, height: 640 }]) {
     test(`axe finds no serious or critical violation at ${viewport.width} px and the page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto("/");
@@ -56,6 +57,12 @@ test.describe("the default state of /", () => {
       const serious = results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
       expect(serious.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
       expect(await scrollWidth(page)).toBeLessThanOrEqual(viewport.width);
+      // The hero clips what does not fit: its links stay whole inside it.
+      const hero = (await page.getByRole("region", { name: HERO_TITLE }).boundingBox())!;
+      for (const name of ["Zobacz Turystykę", "Wszystkie produkty"]) {
+        const link = (await page.getByRole("region", { name: HERO_TITLE }).getByRole("link", { name }).boundingBox())!;
+        expect(link.x >= hero.x && link.x + link.width <= hero.x + hero.width && link.y + link.height <= hero.y + hero.height, name).toBe(true);
+      }
     });
   }
 });

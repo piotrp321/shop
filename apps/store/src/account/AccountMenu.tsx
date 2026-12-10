@@ -18,7 +18,7 @@ const LINK = {
 
 /**
  * Account box in the header (from `lg`) and in the menu drawer of a phone (`variant="drawer"`). Shows the session the header read in the browser with the summary of the cart
- * (`HeaderAccount` of `CartBadge`), so the catalog HTML stays the same for everybody. Shows nothing while loading or
+ * (`HeaderAccount` of `HeaderSession`), so the catalog HTML stays the same for everybody. Shows nothing while loading or
  * when the session cannot be checked. A store without customer
  * accounts (`customerAccounts` of `/api/site`) has no login link; the link also waits for the switches, so it never
  * shows up and disappears. A session another part of the page read later (`announceSession`: every read of the

@@ -12,8 +12,8 @@ export function menuStatusText(panels: MenuPanels): string {
 
 /**
  * The state of the levels 2 and 3 while they are not ready: „Wczytywanie kategorii…” or the error with „Spróbuj
- * ponownie”. The retry moves the focus to the first link of the panel (`data-menu-panel`; a link is there in every
- * state), because the button goes away.
+ * ponownie”. The retry moves the focus to the first link of the panel (`data-menu-panel`: the flyout of the department,
+ * whose first link is „Wszystko z działu”, or the list of the drawer), because the button goes away.
  */
 export function MenuStatus({ panels, onRetry }: { panels: MenuPanels; onRetry: () => void }) {
   const retry = (event: MouseEvent<HTMLButtonElement>) => {

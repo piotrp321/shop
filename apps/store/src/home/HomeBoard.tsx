@@ -18,7 +18,7 @@ const TILE_SIZES = "(min-width: 1024px) 304px, 50vw";
 /** The list of the departments beside the hero (from `lg`; on a phone it is in the menu). */
 function DepartmentList({ departments }: { departments: DepartmentTile[] }) {
   return (
-    <Surface as="nav" aria-label="Działy sklepu" padding="none" className="hidden p-2.5 lg:block">
+    <Surface as="nav" aria-label="Działy sklepu" padding="none" className="hidden p-2.5 xl:block">
       <ul>
         {departments.map((department) => (
           <li key={department.id}>
@@ -74,7 +74,7 @@ function HeroCard({ href }: { href: string | null }) {
               </Link>
             </Button>
           )}
-          <Link href="#wszystkie-produkty" className="inline-flex min-h-11 items-center gap-2 text-ui font-semibold hover:text-primary">
+          <Link href="#wszystkie-produkty" prefetch={false} className="inline-flex min-h-11 items-center gap-2 text-ui font-semibold hover:text-primary">
             Wszystkie produkty
             <ArrowRightIcon aria-hidden className="size-4" />
           </Link>
@@ -121,8 +121,9 @@ export function HomeBoard({ departments, heroHref }: { departments: DepartmentTi
     return department === undefined ? [] : [{ ...tile, department }];
   });
   return (
-    <div className="grid gap-5 lg:h-130 lg:grid-cols-[17.5rem_minmax(0,1fr)_19rem]">
-      {departments.length > 0 ? <DepartmentList departments={departments} /> : <div className="hidden lg:block" />}
+    <div className="grid gap-5 lg:h-130 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17.5rem_minmax(0,1fr)_19rem]">
+      {/* The list of departments beside the hero from `xl`: at 1024 px three columns left the hero too narrow for its text. */}
+      {departments.length > 0 ? <DepartmentList departments={departments} /> : <div className="hidden xl:block" />}
       <HeroCard href={heroHref} />
       {tiles.length > 0 && (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">

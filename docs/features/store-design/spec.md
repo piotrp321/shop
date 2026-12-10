@@ -102,7 +102,8 @@ Biała (tło `card`, linia u góry), jak wzorzec:
 
 ## Strona główna `/` (stan domyślny)
 
-- **Tablica** (od `lg` siatka 280 | 1fr | 304, odstęp 20, wysokość 520): lista działów (karta `Surface`, wiersze
+- **Tablica** (od `xl` siatka 280 | 1fr | 304, od `lg` bez listy działów 1fr | 304, bo przy 1024 px trzy kolumny
+  ucinały slajd; odstęp 20, wysokość 520): lista działów (karta `Surface`, wiersze
   42 px z ikoną strzałki), slajd hero (karta 24 px, chłodne szare tło `hero` ze światłem radialnym, zdjęcie hero
   w pionowej ramce; etykieta, h1 37 px, tekst 17 px, przycisk `lg` do działu i link „Wszystkie produkty →”), dwa
   kafle boczne (linki do działów ze zdjęciem). Na telefonie slajd, potem kafle; lista działów jest w menu.

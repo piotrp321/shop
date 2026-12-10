@@ -13,7 +13,7 @@ import { useMenuPanels } from "./use-menu-panels";
 /** The levels 2 and 3 of a department beside the list: a column per category of level 2 with its level 3 links. */
 function Flyout({ department, subtree, panels, onNavigate }: { department: MenuDepartment; subtree: MenuCategory[]; panels: ReturnType<typeof useMenuPanels>; onNavigate: () => void }) {
   return (
-    <div className="absolute top-0 right-0 left-75 min-h-full rounded-xl bg-card p-8 shadow-pop">
+    <div data-menu-panel className="absolute top-0 right-0 left-75 min-h-full rounded-xl bg-card p-8 shadow-pop">
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <p className="text-2xl font-semibold tracking-tight wrap-anywhere">{department.name}</p>
         <Link href={categoryHref(department.path)} prefetch={false} onClick={onNavigate} className="inline-flex items-center gap-1.5 py-1 text-ui font-semibold text-link hover:underline">
@@ -118,7 +118,7 @@ export function DepartmentsMenu({ departments }: { departments: MenuDepartment[]
         Wszystkie działy
         <ChevronDownIcon aria-hidden className="ml-auto size-4 transition-transform group-aria-expanded/button:rotate-180" />
       </Button>
-      <div id={panelId} hidden={!open} data-menu-panel className="absolute inset-x-gutter top-full z-40 mt-2">
+      <div id={panelId} hidden={!open} className="absolute inset-x-gutter top-full z-40 mt-2">
         <ul className="w-70 rounded-xl bg-card p-2.5 shadow-pop">
           {departments.map((department) => {
             const active = department.id === activeId;

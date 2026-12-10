@@ -10,8 +10,8 @@ export type MenuPanels = { status: "idle" | "loading" | "failed" } | { status: "
 const NO_CATEGORIES: MenuCategory[] = [];
 
 /**
- * The levels 2 and 3 of the departments, shared by the departments panel and the menu drawer: the page carries only the
- * departments, and the first opening reads the rest once. One read at a time; a failed one is read again only by the
+ * The levels 2 and 3 of the departments, for the departments panel and the menu drawer (each its own, as only one of them
+ * is shown at a width): the page carries only the departments, and the first opening reads the rest once. One read at a time; a failed one is read again only by the
  * retry of the error.
  */
 export function useMenuPanels() {

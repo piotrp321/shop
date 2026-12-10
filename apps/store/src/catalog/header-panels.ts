@@ -1,8 +1,7 @@
 /**
  * The panels of the header (the departments panel, the menu drawer of a phone, the search panel of a phone) are open one
- * at a time: a panel that opens announces itself on `document`, and every other open panel closes. A hover opens the
- * departments panel without a click and without moving the focus, so the click-outside and focus handlers of the
- * others would not see it.
+ * at a time: a panel that opens announces itself on `document`, and every other open panel closes, so the closing does
+ * not depend on the click-outside and focus handlers of each panel.
  */
 const PANEL_OPENED = "header-panel-opened";
 

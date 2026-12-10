@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.mocked(loadSiteSwitches).mockReset();
 });
 
-/** The menu in the header, whose `CartBadge` gives it the account read with the summary of the cart (`null`: loading). */
+/** The menu in the header, whose `HeaderSession` gives it the account read with the summary of the cart (`null`: loading). */
 const menu = (account: AccountSessionResult | null) => (
   <HeaderAccount value={account}>
     <AccountMenu />
