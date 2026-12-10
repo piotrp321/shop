@@ -44,7 +44,8 @@ final class ValidatorRows
      */
     public static function category(string $operation, ?string $token): iterable
     {
-        foreach (['category[]=x' => self::TYPE, 'category=' => self::BLANK, 'category=abc' => self::UUID] as $invalid => $title) {
+        // The nil and the max UUID are no UUID of a known version: the same violation as a text (#644).
+        foreach (['category[]=x' => self::TYPE, 'category=' => self::BLANK, 'category=abc' => self::UUID, 'category=00000000-0000-0000-0000-000000000000' => self::UUID, 'category=ffffffff-ffff-ffff-ffff-ffffffffffff' => self::UUID] as $invalid => $title) {
             yield InputCase::query($operation, $token, 'product', 'category', $invalid, 'category={categoryId}', $invalid, [['category', $title]]);
         }
     }
