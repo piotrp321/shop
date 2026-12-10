@@ -91,7 +91,7 @@ async function clearFilters() {
         ref="toolbar"
         v-model:search="search"
         search-label="Szukaj po numerze zamówienia lub e-mailu"
-        search-placeholder="Numer zamówienia lub e-mail"
+        search-placeholder="Nr zamówienia, e-mail lub nazwisko"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="list.searchHint.value"
         :search-rule="SEARCH_HINT"

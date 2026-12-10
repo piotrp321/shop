@@ -51,7 +51,8 @@ const CURRENT = [
   "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-active",
   "aria-[current=page]:font-medium aria-[current=page]:text-sidebar-active",
 ];
-const OPEN = ["aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-active", "aria-expanded:text-sidebar-active"];
+// The open group keeps its look in the collapsed sidebar too, where its items are hidden and it is not „expanded”.
+const OPEN = ["data-open:bg-sidebar-accent data-open:text-sidebar-active", "data-open:text-sidebar-active"];
 const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, classes.length - 1)];
 </script>
 
@@ -61,7 +62,8 @@ const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, cl
       <button
         type="button"
         :class="itemClass(depth, OPEN)"
-        :aria-expanded="menu.isOpen(entry.id)"
+        :aria-expanded="menu.isOpen(entry.id) && !menu.compact.value"
+        :data-open="menu.isOpen(entry.id) || undefined"
         :aria-controls="menu.regionId(entry.id)"
         @click="menu.toggle(entry.id)"
       >
