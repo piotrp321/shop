@@ -324,7 +324,8 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     );
   }
 
-  function completeRefund(note: string | null): Promise<OrderChange> {
+  /** Marks a refund to do of the order that is shown as made: the one of the return `returnId`, or with null the one of the cancellation. */
+  function completeRefund(returnId: string | null, note: string | null): Promise<OrderChange> {
     if (order.value !== null && !order.value.canCompleteRefund) {
       return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
     }
@@ -332,13 +333,13 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     return change(REFUND_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/refund-completion", {
         params: { path: { orderId: shown.orderId } },
-        body: { version: shown.version, note: sent },
+        body: { returnId, version: shown.version, note: sent },
       }),
     );
   }
 
-  /** Puts the pieces fit for sale of the lines of the returned order that is shown back on the stock of the chosen warehouse (P4). */
-  function restockReturn(lines: PiecesOfLine[], note: string | null, warehouseId: string): Promise<OrderChange> {
+  /** Puts the pieces fit for sale of the return `returnId` of the order that is shown back on the stock of the chosen warehouse (P4). */
+  function restockReturn(returnId: string, lines: PiecesOfLine[], note: string | null, warehouseId: string): Promise<OrderChange> {
     if (order.value !== null && !order.value.canRestockReturn) {
       return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
     }
@@ -346,7 +347,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     return change(RESTOCK_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/return-restock", {
         params: { path: { orderId: shown.orderId } },
-        body: { version: shown.version, warehouseId, note: sent, lines },
+        body: { returnId, version: shown.version, warehouseId, note: sent, lines },
       }),
     );
   }

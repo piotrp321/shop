@@ -74,7 +74,7 @@ final class InvoicingFixture
 
     /**
      * The staff command of Ordering that registers the return of the order at its stored version: the given pieces by
-     * the position of the line (a line left out returns none), or the whole order without them.
+     * the position of the line (a line left out returns none), or the whole order without them (a part of an order comes back only from a delivered one).
      *
      * @param array<int, int>|null $piecesByPosition
      */
@@ -82,6 +82,8 @@ final class InvoicingFixture
     {
         $lines = null;
         if (null !== $piecesByPosition) {
+            // A part of an order comes back only from a delivered one: the shipped order is delivered first.
+            $connection->executeStatement("UPDATE ordering_order SET status = 'delivered', delivered_at = shipped_at, version = version + 1 WHERE id = ? AND status = 'shipped'", [$orderId]);
             $lines = [];
             foreach ($piecesByPosition as $position => $pieces) {
                 $variantId = $connection->fetchOne('SELECT variant_id FROM ordering_order_line WHERE order_id = ? AND position = ?', [$orderId, $position]);

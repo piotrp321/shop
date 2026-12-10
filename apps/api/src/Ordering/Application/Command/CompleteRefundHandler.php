@@ -10,6 +10,7 @@ use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\RefundNotPending;
 use App\Ordering\Domain\StaffActor;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -38,9 +39,24 @@ final readonly class CompleteRefundHandler
         $order = StaffOrderLock::lock($this->orders, $command->orderId, $command->expectedVersion);
         $now = $this->clock->now();
 
-        $order->completeRefund(StaffActor::of($command->staffId, $command->staffUsername), $command->note, $now);
+        $order->completeRefund(StaffActor::of($command->staffId, $command->staffUsername), $command->note, $now, self::returnId($command->returnId));
         $this->orders->save($order);
 
         return BackofficeOrderView::of($this->orders->get($order->id()), $now);
+    }
+
+    /**
+     * @throws RefundNotPending an id that is no UUID names no return
+     */
+    private static function returnId(?string $returnId): ?OrderReturnId
+    {
+        if (null === $returnId) {
+            return null;
+        }
+        try {
+            return OrderReturnId::fromString($returnId);
+        } catch (\InvalidArgumentException) {
+            throw new RefundNotPending();
+        }
     }
 }

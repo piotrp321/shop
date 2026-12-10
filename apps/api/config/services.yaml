@@ -384,12 +384,20 @@ services:
     ordering.notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'ordering_order_notification', 'order_id']
+    ordering.return_notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'ordering_order_return_notification', 'return_id']
+    ordering.return_request_notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'ordering_return_request_notification', 'request_id']
     invoicing.notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'invoicing_invoice_notification', 'invoice_id']
     App\Ordering\Application\EventHandler\NotificationSender:
         arguments:
             $notifications: '@ordering.notification_ledger'
+            $returnNotifications: '@ordering.return_notification_ledger'
+            $requestNotifications: '@ordering.return_request_notification_ledger'
     App\Invoicing\Application\EventHandler\SendInvoice:
         arguments:
             $notifications: '@invoicing.notification_ledger'

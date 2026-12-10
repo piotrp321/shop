@@ -27,6 +27,7 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
 | P4 | Zamówienie bez danych osobowych (pusty e-mail, `Contact::isAnonymized`) nie dostaje e-maila o późniejszej zmianie statusu i nie zajmuje wysyłki: nie ma do kogo pisać. | `SendOrderEmailsTest` |
 | P5 | Żadne API HTTP nie ustawia, nie zmienia ani nie pokazuje flagi `demo`: nie ma jej w `openapi.json` ani `openapi-admin.json`, a `"demo": true` w treści złożenia zamówienia daje zamówienie z `false`. Flagę `true` zapisuje wyłącznie generator (`OrdersLoader`). | `DemoFlagOutsideTheApiContractTest`, `GuestOrderEndpointTest`, `OrderStepsTest`, `OrderDemoFlagMigrationTest` |
 | P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`. Po niej `invoicing:anonymize-expired` usuwa dane nabywcy z dokumentów tych zamówień (`docs/features/invoicing/spec.md`, F19). | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
+| P8 | Opis zgłoszenia zwrotu albo reklamacji (`ordering_return_request`, `docs/features/post-sale/spec.md`) z `demo = false` złożonego ponad 30 dni temu (`submitted_at`) dostaje `NULL`, odcisk żądania stałą wartość z samych zer, a wersja zgłoszenia rośnie; reszta zgłoszenia zostaje. Flaga `demo` jest własna zgłoszenia: zgłoszenie z API ma zawsze `false`, także do zamówienia generatora, `true` zapisuje tylko generator. Ta sama komenda, osobne partie po częściowym indeksie `ordering_return_request_retention_idx (submitted_at, id) WHERE NOT demo AND description IS NOT NULL`. | `DbalOrderPersonalDataTest`, `AnonymizeExpiredPersonalDataCommandTest` |
 | P7 | Partia czyta częściowy indeks `ordering_order_retention_idx (placed_at, id) WHERE NOT demo AND email <> ''`, nigdy całej tabeli: przy 10 mln zamówień demo koszt zależy od liczby zamówień rzeczywistych do anonimizacji, nie od rozmiaru tabeli. | test planu w `DbalOrderPersonalDataTest` (100 000 zamówień demo, `ANALYZE`) |
 
 ## Działanie
@@ -38,6 +39,8 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   przez równoległą zmianę zostaje do następnego przebiegu), czyści ich dane osobowe, podnosi wersję i czyści kopie
   w `ordering_customer`, których `last_order_id` jest w partii. To jawny wyjątek od persystencji przez rekordy ORM
   (`apps/api/CLAUDE.md`, „Architektura”): masowa zmiana bez wczytywania agregatów.
+- `PersonalDataRetention::clearExpiredRequestDescriptions()` robi to samo dla opisów zgłoszeń (P8), z własną granicą
+  i partiami; komenda wypisuje liczbę zanonimizowanych zamówień i wyczyszczonych opisów.
 - Pusty e-mail jest znacznikiem anonimizacji: złożone zamówienie zawsze ma poprawny adres, więc pusty pojawia się tylko
   po retencji. Kod pocztowy (`CHAR(6)`) przechowuje pusty tekst jako spacje; odczyt zamówienia zwraca pusty tekst.
   Lista adresów na karcie klienta w panelu pomija zamówienia zanonimizowane.

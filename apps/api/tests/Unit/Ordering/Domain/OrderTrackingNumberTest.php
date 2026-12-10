@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Ordering\Domain;
 use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderDelivery;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderShipped;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\PaymentId;
@@ -176,7 +177,7 @@ final class OrderTrackingNumberTest extends TestCase
             $order->deliver(self::staff(), null, new \DateTimeImmutable('2026-11-07 10:00:00+00:00'));
         }
         if ('returned' === $state) {
-            $order->registerReturn(self::staff(), 'Zwrot towaru', new \DateTimeImmutable('2026-11-08 10:00:00+00:00'));
+            $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), self::staff(), 'Zwrot towaru', new \DateTimeImmutable('2026-11-08 10:00:00+00:00'));
         }
         $order->releaseEvents();
 

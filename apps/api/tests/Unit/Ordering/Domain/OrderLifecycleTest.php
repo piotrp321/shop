@@ -10,6 +10,7 @@ use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderReturned;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderShipped;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderStatusChange;
@@ -17,9 +18,11 @@ use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\PaymentResult;
 use App\Ordering\Domain\RefundNotPending;
+use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\StatusActor;
+use App\Ordering\Domain\VariantId;
 use App\Tests\Unit\Ordering\OrderExamples;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +34,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class OrderLifecycleTest extends TestCase
 {
+    private const string RETURN = '0192f0c4-7c1a-7c4e-9a6e-0000000000e1';
     private const string PAYMENT = '0192f0c4-7c1a-7c4e-9a6e-0000000000b1';
     private const string OTHER_PAYMENT = '0192f0c4-7c1a-7c4e-9a6e-0000000000b2';
     private const string PAID_AT = '2026-11-05 12:10:05+00:00';
@@ -208,19 +212,20 @@ final class OrderLifecycleTest extends TestCase
         $deliveredAt = $order->deliveredAt();
         $now = new \DateTimeImmutable(self::NOW);
 
-        $order->registerReturn(self::staff(), 'Paczka wróciła', $now);
+        $order->registerReturn(self::returnId(), self::staff(), 'Paczka wróciła', $now);
 
         self::assertSame(OrderStatus::Returned, $order->status());
         self::assertEquals($now, $order->returnedAt());
         self::assertEquals($deliveredAt, $order->deliveredAt(), 'a return from shipped leaves deliveredAt null');
         self::assertEquals(new \DateTimeImmutable(self::SHIPPED_AT), $order->shippedAt());
         self::assertNull($order->cancellationReason());
-        $refund = $order->refund();
-        self::assertNotNull($refund);
+        self::assertNull($order->refund(), 'the refund of a cancellation is not the one of a return');
+        self::assertCount(1, $order->returns());
+        $refund = $order->returns()[0]->refund();
         self::assertSame(OrderExamples::TOTAL, $refund->amount()->amount());
         self::assertEquals($now->modify('+14 days'), $refund->dueAt());
         self::assertTrue($refund->isPending());
-        self::assertEquals([new OrderReturned(OrderExamples::ORDER, $now)], $order->releaseEvents());
+        self::assertEquals([new OrderReturned(OrderExamples::ORDER, self::RETURN, $now)], $order->releaseEvents());
     }
 
     public function testCompleteRefundCompletesAPendingRefundOnceWithoutAHistoryEntry(): void
@@ -254,22 +259,47 @@ final class OrderLifecycleTest extends TestCase
         self::assertEquals($now, $order->refund()?->completedAt(), 'the first completion stays');
     }
 
+    public function testCompleteRefundOfAReturnCompletesOnlyThatReturnAndOnce(): void
+    {
+        $order = self::orderIn('delivered');
+        $order->registerReturn(self::returnId(), self::staff(), 'Pierwszy', new \DateTimeImmutable(self::NOW), [new ReturnedQuantity(VariantId::fromString('0192f0c4-7c1a-7c4e-9a6e-000000000001'), 1)]);
+        $second = OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e2');
+        $order->registerReturn($second, self::staff(), 'Drugi', new \DateTimeImmutable(self::NOW));
+        $now = new \DateTimeImmutable('2026-11-10 08:00:00+00:00');
+
+        $order->completeRefund(self::staff(), 'Przelew', $now, $second);
+
+        self::assertTrue($order->returns()[0]->refund()->isPending());
+        self::assertFalse($order->returns()[1]->refund()->isPending());
+        self::assertCount(1, $order->pendingRefunds());
+        foreach ([$second, OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e3'), null] as $returnId) {
+            try {
+                $order->completeRefund(self::staff(), null, $now, $returnId);
+                self::fail('Expected RefundNotPending.');
+            } catch (RefundNotPending) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        self::assertTrue($order->returns()[0]->refund()->isPending());
+    }
+
     public function testACompletedRefundWithANoteOfNonBreakingSpacesHasNone(): void
     {
         $order = self::orderIn('returned');
 
-        $order->completeRefund(self::staff(), "\u{00A0}\u{00A0}", new \DateTimeImmutable(self::NOW));
+        $order->completeRefund(self::staff(), "\u{00A0}\u{00A0}", new \DateTimeImmutable(self::NOW), self::returnId());
 
-        self::assertNull($order->refund()?->note());
+        self::assertNull($order->returns()[0]->refund()->note());
+        self::assertFalse($order->returns()[0]->refund()->isPending());
     }
 
     public function testACompletedRefundWithAnEmptyNoteHasNone(): void
     {
         $order = self::orderIn('returned');
 
-        $order->completeRefund(self::staff(), '   ', new \DateTimeImmutable(self::NOW));
+        $order->completeRefund(self::staff(), '   ', new \DateTimeImmutable(self::NOW), self::returnId());
 
-        self::assertNull($order->refund()?->note());
+        self::assertNull($order->returns()[0]->refund()->note());
     }
 
     /**
@@ -313,7 +343,7 @@ final class OrderLifecycleTest extends TestCase
     public function testTheHistoryRecordsThePlacementThePaymentAndTheStaffChanges(): void
     {
         $order = self::orderIn('delivered');
-        $order->registerReturn(self::staff(), 'Zwrot towaru', new \DateTimeImmutable(self::NOW));
+        $order->registerReturn(self::returnId(), self::staff(), 'Zwrot towaru', new \DateTimeImmutable(self::NOW));
         $staff = StatusActor::staff(self::staff());
 
         self::assertEquals([
@@ -458,10 +488,10 @@ final class OrderLifecycleTest extends TestCase
         }
         $refunded = self::orderIn('returned');
         try {
-            $refunded->completeRefund(self::staff(), $note, new \DateTimeImmutable(self::NOW));
+            $refunded->completeRefund(self::staff(), $note, new \DateTimeImmutable(self::NOW), self::returnId());
             self::fail('Expected InvalidOrderInput for the completion of the refund.');
         } catch (InvalidOrderInput) {
-            self::assertTrue($refunded->refund()?->isPending());
+            self::assertTrue($refunded->returns()[0]->refund()->isPending());
         }
     }
 
@@ -523,7 +553,7 @@ final class OrderLifecycleTest extends TestCase
     public function testReconstituteKeepsTheLifecycleState(): void
     {
         $order = self::orderIn('returned');
-        $order->completeRefund(StaffActor::of('kc-staff-2', 'bartek'), 'Przelew', new \DateTimeImmutable('2026-11-09 08:00:00+00:00'));
+        $order->completeRefund(StaffActor::of('kc-staff-2', 'bartek'), 'Przelew', new \DateTimeImmutable('2026-11-09 08:00:00+00:00'), self::returnId());
 
         $copy = OrderExamples::copy($order, 7);
 
@@ -537,6 +567,11 @@ final class OrderLifecycleTest extends TestCase
         self::assertNotSame([], $history);
 
         return $history[\count($history) - 1];
+    }
+
+    private static function returnId(): OrderReturnId
+    {
+        return OrderReturnId::fromString(self::RETURN);
     }
 
     private static function staff(): StaffActor
@@ -576,7 +611,7 @@ final class OrderLifecycleTest extends TestCase
             $order->deliver(self::staff(), null, new \DateTimeImmutable(self::DELIVERED_AT));
         }
         if ('returned' === $state) {
-            $order->registerReturn(self::staff(), 'Zwrot towaru', new \DateTimeImmutable(self::NOW));
+            $order->registerReturn(self::returnId(), self::staff(), 'Zwrot towaru', new \DateTimeImmutable(self::NOW));
         }
         $order->releaseEvents();
 
@@ -589,7 +624,7 @@ final class OrderLifecycleTest extends TestCase
             StaffTransition::Ship => $order->ship(self::staff(), $note, null, $now),
             StaffTransition::Deliver => $order->deliver(self::staff(), $note, $now),
             StaffTransition::Cancel => $order->cancel(self::staff(), $note, $now),
-            StaffTransition::Return => $order->registerReturn(self::staff(), $note, $now),
+            StaffTransition::Return => $order->registerReturn(self::returnId(), self::staff(), $note, $now),
         };
     }
 
@@ -608,6 +643,7 @@ final class OrderLifecycleTest extends TestCase
             'cancelledAt' => $order->cancelledAt(),
             'cancellationReason' => $order->cancellationReason(),
             'refund' => $order->refund(),
+            'returns' => $order->returns(),
             'history' => $order->history(),
             'version' => $order->version(),
         ];

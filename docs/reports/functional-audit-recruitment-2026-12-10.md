@@ -224,6 +224,8 @@ nic nie istnieje.
 - #1363 PROMOTIONS-2;
 - #1364 STOCK-TRANSFERS.
 
+Właściciel wydzielił 2026-12-10 ekrany sklepu z #1357 do osobnego epiku #1371 POST-SALE-STORE (E1S).
+
 Zmienione zgłoszenia:
 
 - #117 jest epikiem CHECKOUT-DELIVERY (zapisane adresy i punkty odbioru);
@@ -276,7 +278,8 @@ Szacunek pracy to aktywny czas agenta. Koszt to równowartość cen API w USD (m
 | D1 | STORE-DESIGN cz. 1 (#777; poz. 2) | tokeny, nagłówek z mega menu, stopka, strona główna (sekcje statyczne), listing, karta produktu, 404 i błąd, strony informacyjne | XL | 20–30 h | 300–450 |
 | D2 | STORE-DESIGN cz. 2 (#777) | koszyk, kasa, potwierdzenie, konto, status zamówienia gościa, wygląd logowania realmu `shop` (jak #1351) | L | 12–18 h | 200–300 |
 | Q | #779 + #1349 (poz. 13) | według roadmapy 10.12 | L + M | 15–25 h | 250–450 |
-| E1 | POST-SALE #1357 (poz. 1) | zgłoszenie zwrotu i reklamacji z konta i linku gościa, statusy, e-maile, kolejka i decyzje w panelu wołające istniejące zwroty i korekty | L–XL | 15–25 h | 250–400 |
+| E1 | POST-SALE #1357 (poz. 1) | API zgłoszeń zwrotu i reklamacji klienta i gościa, statusy, e-maile, kolejka i decyzje w panelu wołające istniejące zwroty i korekty, generator danych demo | L | 12–20 h | 200–320 |
+| E1S | POST-SALE-STORE #1371 (poz. 1) | ekrany sklepu do API E1: formularz zgłoszenia i statusy w koncie i na stronie zamówienia gościa | S–M | 3–5 h | 50–80 |
 | E2 | CHECKOUT-DELIVERY #117 (poz. 3, 12) | książka adresowa i adres domyślny, wybór i zapis w kasie; punkty odbioru z danych demo, wyszukiwarka, wybór, migawka w zamówieniu | L | 12–18 h | 180–300 |
 | E3 | REVIEWS #1358 (poz. 4) | opinie zweryfikowanych nabywców, jedna edytowalna, moderacja w panelu, średnia w dokumencie ES na listingu i karcie | L | 12–18 h | 200–300 |
 | E4 | SALES-REPORTS #1360 (poz. 5) | agregaty dzienne, zakres i porównanie okresów, netto i brutto, AOV, zwroty, top produktów i kategorii, wykresy SVG, eksport przez istniejący CSV | M–L | 8–14 h | 130–220 |
@@ -295,8 +298,8 @@ Bez backfilli: dane demo odtwarza generator.
 Zależności twarde:
 
 - **D1 przed każdą zmianą interfejsu sklepu** (tokeny, komponenty, układ).
-- **D2 przed zmianami kasy i konta**: E2, część sklepowa E1, strona ulubionych E7, podsumowanie promocji w kasie E8.
-- **E2, E8 i część sklepowa E1 zmieniają te same pliki kasy i konta**, więc idą po kolei, nie równolegle.
+- **D2 przed zmianami kasy i konta**: E2, E1S, strona ulubionych E7, podsumowanie promocji w kasie E8.
+- **E2, E8 i E1S zmieniają te same pliki kasy i konta**, więc idą po kolei, nie równolegle. E1S idzie też po E1.
 - **E5 przed E6** w części sekcji produktowych, jeśli sekcje mają korzystać z zapytań ES. W przeciwnym razie E6 jest
   niezależny.
 - E3, E4, E9 i części API pozostałych epików nie zależą od wyglądu.
@@ -304,7 +307,7 @@ Zależności twarde:
 | Fala | Strumień A (sklep, UI) | Strumień B (API i panel) | Strumień C (jakość i API) |
 |---|---|---|---|
 | 0 (teraz) | **D1 STORE-DESIGN cz. 1** | D0 kończy sesja panelu; **E1 POST-SALE**: API, panel po merge'u #1354 | **Q: #779**, potem #1349 (testy panelu po merge'u #1354) |
-| 1 | **D2 STORE-DESIGN cz. 2** | E1: ekrany klienta po D2 | E4 SALES-REPORTS, E9 STOCK-TRANSFERS |
+| 1 | **D2 STORE-DESIGN cz. 2** | E1S POST-SALE-STORE po D2 | E4 SALES-REPORTS, E9 STOCK-TRANSFERS |
 | 2 | E2 CHECKOUT-DELIVERY | E3 REVIEWS | E5 SEARCH |
 | 3 | E8 PROMOTIONS-2 | E6 CONTENT, E7 WISHLIST | — |
 
@@ -317,8 +320,7 @@ Najwyżej 3 sesje implementujące naraz. Powody:
 - równoległe pomiary ES na obciążonym hoście są tylko porównawcze;
 - przepustowość przeglądu PR-ów przez właściciela.
 
-Każdy epik to jedna gałąź `epic/*` i jeden PR do `develop` (ASH). Jedyny wyjątek od „jednej sesji na pliki” to
-E1: API i panel idą od razu, a ekrany klienta po merge'u D2, na tej samej gałęzi epiku.
+Każdy epik to jedna gałąź `epic/*` i jeden PR do `develop` (ASH).
 
 **Kalendarz:** ok. 2,5–3,5 tygodnia przy 2–3 strumieniach. O tempie decydują przeglądy i merge'e właściciela oraz
 tygodniowe limity subskrypcji, a nie czas agentów. Dla porównania: roadmapa z 5.12 (ok. 10 epików) zeszła w 5 dni.

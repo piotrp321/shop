@@ -131,22 +131,47 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame(['returned', 5, [], true], [$returned['status'], $returned['version'], $returned['allowedTransitions'], $returned['canCompleteRefund']]);
     }
 
-    public function testAPartialReturnRefundsTheReturnedPiecesWithoutTheDeliveryAndKeepsTheirQuantities(): void
+    public function testAPartialReturnOfADeliveredOrderRefundsTheReturnedPiecesWithoutTheDeliveryAndLeavesTheStatus(): void
     {
-        [$orderId, $variant] = $this->shippedOrder(1_999);
+        [$orderId, $variant] = $this->deliveredOrder(1_999);
 
-        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot jednej pary', 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 1]]], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot jednej pary', 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 1]]], self::staff(['support']));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
-        self::assertIsArray($order['refund']);
-        self::assertSame(['returned', 12_300], [$order['status'], $order['refund']['amount']], 'one of two pieces, the delivery stays with the shop');
+        self::assertSame(['delivered', 5, null, ['return']], [$order['status'], $order['version'], $order['refund'], $order['allowedTransitions']], 'the order stays delivered and takes the rest of the pieces');
+        self::assertIsArray($order['returns']);
+        self::assertCount(1, $order['returns']);
+        self::assertIsArray($order['returns'][0]);
+        self::assertIsArray($order['returns'][0]['refund']);
+        self::assertSame([1, 12_300, true], [$order['returns'][0]['sequence'], $order['returns'][0]['refund']['amount'], $order['canCompleteRefund']], 'one of two pieces, the delivery stays with the shop');
+        self::assertSame([['variantId' => $variant, 'quantity' => 1, 'restockedQuantity' => null]], $order['returns'][0]['lines']);
         self::assertIsArray($order['lines']);
         self::assertIsArray($order['lines'][0]);
-        self::assertSame(1, $order['lines'][0]['returnedQuantity']);
-        $stored = $this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$orderId]);
+        self::assertSame([1, 1], [$order['lines'][0]['returnedQuantity'], $order['lines'][0]['returnableQuantity']]);
+        self::assertNull($order['returnedAt']);
+        $stored = $this->connection->fetchOne('SELECT lines FROM ordering_order_return WHERE order_id = ?', [$orderId]);
         self::assertIsString($stored);
         self::assertSame([['quantity' => 1, 'variantId' => $variant]], json_decode($stored, true, flags: \JSON_THROW_ON_ERROR));
+    }
+
+    public function testTheRestOfTheOrderComesBackWithASecondReturnThatClosesTheOrder(): void
+    {
+        [$orderId, $variant] = $this->deliveredOrder(1_999);
+        $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Pierwsza para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support']));
+
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 5, 'note' => 'Druga para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['returned', 6, []], [$order['status'], $order['version'], $order['allowedTransitions']]);
+        self::assertIsArray($order['returns']);
+        self::assertSame([1, 2], array_column($order['returns'], 'sequence'));
+        self::assertNotNull($order['returnedAt']);
+        self::assertIsArray($order['lines']);
+        $line = $order['lines'][0] ?? null;
+        self::assertIsArray($line);
+        self::assertSame([2, 0], [$line['returnedQuantity'], $line['returnableQuantity']]);
+        self::assertSame(2, $this->connection->fetchOne('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]));
     }
 
     /**
@@ -154,7 +179,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function refusedReturnLines(): iterable
     {
-        yield 'more pieces than ordered' => [[['variantId' => 'VARIANT', 'quantity' => 3]], 'lines[0].quantity', 'Podaj liczbę sztuk od 0 do ilości z zamówienia.'];
+        yield 'more pieces than ordered' => [[['variantId' => 'VARIANT', 'quantity' => 3]], 'lines[0].quantity', 'Podaj liczbę sztuk od 0 do liczby sztuk, które można jeszcze zwrócić.'];
         yield 'no piece' => [[['variantId' => 'VARIANT', 'quantity' => 0]], 'lines', 'Zwróć co najmniej jedną sztukę.'];
         yield 'a negative quantity' => [[['variantId' => 'VARIANT', 'quantity' => -1]], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
         yield 'a quantity as a string' => [[['variantId' => 'VARIANT', 'quantity' => '1']], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
@@ -167,17 +192,17 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     #[DataProvider('refusedReturnLines')]
     public function testRefusedReturnLinesAreA422AtTheirFieldAndChangeNothing(mixed $lines, string $path, string $message): void
     {
-        [$orderId, $variant] = $this->shippedOrder();
+        [$orderId, $variant] = $this->deliveredOrder();
         $lines = self::withVariant($lines, $variant);
 
-        $problem = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => $lines], self::staff(['admin']));
+        $problem = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot', 'lines' => $lines], self::staff(['admin']));
 
         self::assertSame([$path], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
         self::assertIsArray($problem['violations'][0]);
         self::assertSame($message, $problem['violations'][0]['title'] ?? null);
-        self::assertSame(['shipped', 3], $this->stored($orderId));
-        self::assertNull($this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame(['delivered', 4], $this->stored($orderId));
+        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]));
     }
 
     /**
@@ -585,6 +610,20 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder(deliveryGross: $deliveryGross);
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $this->entityManager->clear();
+
+        return [$orderId, $variant];
+    }
+
+    /**
+     * A delivered order of a guest (version 4): the shipped one of shippedOrder() delivered.
+     *
+     * @return array{string, string} the order and its variant
+     */
+    private function deliveredOrder(int $deliveryGross = 0): array
+    {
+        [$orderId, $variant] = $this->shippedOrder($deliveryGross);
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'marek'));
         $this->entityManager->clear();
 
         return [$orderId, $variant];

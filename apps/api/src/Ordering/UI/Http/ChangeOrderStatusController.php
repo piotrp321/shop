@@ -70,7 +70,7 @@ final class ChangeOrderStatusController
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).'),
+            new ProblemResponse(422, 'The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, in a request of the customer waiting for a decision, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]

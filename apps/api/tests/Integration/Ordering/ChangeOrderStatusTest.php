@@ -174,10 +174,10 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame('returned', $view->status);
         self::assertSame([4, 0], OrderingFixture::stock($this->db, $shoes), 'one of the two shipped pieces is back');
         self::assertSame(
-            ['receipt', 1, 'Zwrot zamówienia '.$view->number, 'return:'.$orderId.':'.$shoes, 'staff', 'kc-staff-1', 'anna'],
+            ['receipt', 1, 'Zwrot 1 zamówienia '.$view->number, 'return:'.$this->returnIdOf($orderId).':'.$shoes, 'staff', 'kc-staff-1', 'anna'],
             $this->db->fetchNumeric("SELECT type, physical_delta, note, reference, source, actor_id, actor_name FROM inventory_stock_movement WHERE variant_id = ? AND source = 'staff'", [$shoes]),
         );
-        self::assertSame(['Jedna para zniszczona', 'kc-staff-1', 'anna'], $this->db->fetchNumeric('SELECT restock_note, restocked_by_staff_id, restocked_by_username FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame(['Jedna para zniszczona', 'kc-staff-1', 'anna'], $this->db->fetchNumeric('SELECT restock_note, restocked_by_staff_id, restocked_by_username FROM ordering_order_return WHERE order_id = ?', [$orderId]));
         self::assertSame(4, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM ordering_order_status_change WHERE order_id = ?', [$orderId]), 'no history entry of a status');
         self::assertSame($outbox, $this->rows('outbox'), 'no event');
     }
@@ -196,6 +196,28 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes));
         self::assertSame($movements, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id = ?', [$shoes]));
         self::assertSame($after, $this->state($orderId, $shoes));
+    }
+
+    public function testEachReturnOfAnOrderIsRestockedOnItsOwnOnTheStockOnce(): void
+    {
+        [$shoes, $orderId] = $this->paidOrder();
+        $this->change($orderId, StaffTransition::Ship, 2, null);
+        $this->change($orderId, StaffTransition::Deliver, 3, null);
+        $first = $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 4, 'Jedna para', 'kc-staff-1', 'anna', null, [], [new ReturnLine($shoes, 1)]));
+        self::assertInstanceOf(BackofficeOrderView::class, $first);
+        self::assertSame('delivered', $first->status, 'a part of a delivered order leaves its status');
+        $second = $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 5, 'Reszta', 'kc-staff-1', 'anna'));
+        self::assertInstanceOf(BackofficeOrderView::class, $second);
+        self::assertSame(['returned', 2], [$second->status, \count($second->returns)]);
+        [$firstId, $secondId] = [$second->returns[0]->returnId, $second->returns[1]->returnId];
+
+        $this->restock($orderId, 6, [new ReturnLine($shoes, 1)], null, $firstId);
+        $this->expectFailure(ReturnNotRestockable::class, fn () => $this->restock($orderId, 7, [new ReturnLine($shoes, 1)], null, $firstId));
+        $view = $this->restock($orderId, 7, [new ReturnLine($shoes, 1)], null, $secondId);
+
+        self::assertSame(8, $view->version);
+        self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes), 'both pieces are back, once each');
+        self::assertSame(['Zwrot 1 zamówienia '.$view->number, 'Zwrot 2 zamówienia '.$view->number], $this->db->fetchFirstColumn("SELECT note FROM inventory_stock_movement WHERE variant_id = ? AND source = 'staff' ORDER BY note", [$shoes]));
     }
 
     /**
@@ -247,9 +269,9 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
     /**
      * @param list<ReturnLine> $lines
      */
-    private function restock(string $orderId, int $version, array $lines, ?string $note): BackofficeOrderView
+    private function restock(string $orderId, int $version, array $lines, ?string $note, ?string $returnId = null): BackofficeOrderView
     {
-        $view = $this->dispatch(new RestockReturn($orderId, $version, Warehouse::MAIN_ID, $lines, $note, 'kc-staff-1', 'anna'));
+        $view = $this->dispatch(new RestockReturn($orderId, $returnId ?? $this->returnIdOf($orderId), $version, Warehouse::MAIN_ID, $lines, $note, 'kc-staff-1', 'anna'));
         self::assertInstanceOf(BackofficeOrderView::class, $view);
 
         return $view;
@@ -290,6 +312,17 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertInstanceOf(BackofficeOrderView::class, $view);
 
         return $view;
+    }
+
+    /**
+     * The id of the first return of the order.
+     */
+    private function returnIdOf(string $orderId): string
+    {
+        $id = $this->db->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ? ORDER BY sequence LIMIT 1', [$orderId]);
+        \assert(\is_string($id));
+
+        return $id;
     }
 
     private function completeRefund(string $orderId, int $version): BackofficeOrderView
@@ -353,6 +386,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
     {
         return [
             'order' => $this->db->fetchAssociative('SELECT * FROM ordering_order WHERE id = ?', [$orderId]),
+            'returns' => $this->db->fetchAllAssociative('SELECT * FROM ordering_order_return WHERE order_id = ? ORDER BY sequence', [$orderId]),
             'history' => $this->db->fetchAllAssociative('SELECT * FROM ordering_order_status_change WHERE order_id = ? ORDER BY position', [$orderId]),
             'stock' => OrderingFixture::stock($this->db, $variant),
             'reservation' => $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]),

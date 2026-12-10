@@ -68,7 +68,7 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
     #[DataProvider('forbidden')]
     public function testTheNoteOfARefundCompletionIsRefused(string $note): void
     {
-        self::assertSame([['note', 'Notatka zawiera niedozwolone znaki.']], $this->violations(new CompleteRefundRequest(3, $note)));
+        self::assertSame([['note', 'Notatka zawiera niedozwolone znaki.']], $this->violations(new CompleteRefundRequest(null, 3, $note)));
     }
 
     /**
@@ -107,9 +107,9 @@ final class ForbiddenCharactersInRequestsTest extends TestCase
         $edges = "\u{00A0}\u{3000}\u{200B}";
 
         self::assertSame([], $this->violations(self::request('cancel', 2, $edges.str_repeat('ż', 500).$edges, null)));
-        self::assertSame([], $this->violations(new CompleteRefundRequest(3, $edges.str_repeat('ż', 500).$edges)));
+        self::assertSame([], $this->violations(new CompleteRefundRequest(null, 3, $edges.str_repeat('ż', 500).$edges)));
         self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(self::request('cancel', 2, $edges.str_repeat('ż', 501).$edges, null)));
-        self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(new CompleteRefundRequest(3, $edges.str_repeat('ż', 501).$edges)));
+        self::assertSame([['note', 'Notatka może mieć najwyżej 500 znaków.']], $this->violations(new CompleteRefundRequest(null, 3, $edges.str_repeat('ż', 501).$edges)));
     }
 
     /**

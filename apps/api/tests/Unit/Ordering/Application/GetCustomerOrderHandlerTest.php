@@ -13,6 +13,7 @@ use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\StaffActor;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
+use App\Tests\Unit\Ordering\InMemoryReturnRequests;
 use App\Tests\Unit\Ordering\OrderExamples;
 use App\Tests\Unit\Ordering\VersionedOrders;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -159,6 +160,6 @@ final class GetCustomerOrderHandlerTest extends TestCase
 
     private function read(string $orderId, OrderAccess $access): ?CustomerOrderView
     {
-        return new GetCustomerOrderHandler($this->orders, $this->clock)(new GetCustomerOrder($orderId, $access));
+        return new GetCustomerOrderHandler($this->orders, new InMemoryReturnRequests(), $this->clock)(new GetCustomerOrder($orderId, $access));
     }
 }

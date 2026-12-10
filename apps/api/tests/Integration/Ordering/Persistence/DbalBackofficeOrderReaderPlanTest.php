@@ -76,7 +76,7 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
         yield 'oldest first of a status' => [BackofficeOrderSort::PlacedAscending, OrderStatus::Paid, 'ordering_order_status_placed_at_id_idx'];
         yield 'highest amount first of a status' => [BackofficeOrderSort::TotalDescending, OrderStatus::Paid, 'ordering_order_status_total_gross_id_idx'];
         yield 'lowest amount first of a status' => [BackofficeOrderSort::TotalAscending, OrderStatus::Paid, 'ordering_order_status_total_gross_id_idx'];
-        yield 'the pending refunds' => [BackofficeOrderSort::RefundDueDate, null, 'ordering_order_pending_refund_idx'];
+        yield 'the pending refunds' => [BackofficeOrderSort::RefundDueDate, null, 'ordering_order_pending_refund_due_idx'];
     }
 
     #[DataProvider('indexedFirstPages')]
@@ -95,7 +95,7 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
 
     /**
      * Paid and new orders in fifties (2 % each, as in a shop the orders leave these statuses quickly), the rest delivered,
-     * and a returned order with a refund for every thousandth: every other of them is completed.
+     * and a returned order with a refund for every thousandth: every other of them is completed (a completed refund is not in the summary of the pending ones).
      */
     private function fill(): void
     {
@@ -104,8 +104,7 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
                     total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline,
-                    paid_at, payment_id, shipped_at, delivered_at, returned_at, refund_amount, refund_due_at,
-                    refund_completed_at, refund_completed_by_staff_id, refund_completed_by_username, version
+                    paid_at, payment_id, shipped_at, delivered_at, returned_at, pending_refund_amount, pending_refund_due_at, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), s.status, 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43),
                        substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
@@ -117,11 +116,8 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
                        CASE WHEN s.status IN ('delivered', 'returned') THEN timestamptz '2026-01-01 01:00:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status IN ('delivered', 'returned') THEN timestamptz '2026-01-01 02:00:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status = 'returned' THEN timestamptz '2026-01-01 03:00:00+00' + n * interval '5 minutes' END,
-                       CASE WHEN s.status = 'returned' THEN 1000 END,
-                       CASE WHEN s.status = 'returned' THEN timestamptz '2026-01-01 00:00:00+00' + (n / 1000) * interval '1 day' END,
-                       CASE WHEN s.status = 'returned' AND n % 2000 = 5 THEN timestamptz '2026-01-01 04:00:00+00' + n * interval '5 minutes' END,
-                       CASE WHEN s.status = 'returned' AND n % 2000 = 5 THEN 'staff-1' END,
-                       CASE WHEN s.status = 'returned' AND n % 2000 = 5 THEN 'anna' END,
+                       CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN 1000 END,
+                       CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN timestamptz '2026-01-01 00:00:00+00' + (n / 1000) * interval '1 day' END,
                        1
                 FROM generate_series(1, :orders) AS n
                 CROSS JOIN LATERAL (SELECT CASE WHEN n % 1000 = 5 THEN 'returned' WHEN n % 50 = 0 THEN 'paid' WHEN n % 50 = 1 THEN 'new' ELSE 'delivered' END AS status) s

@@ -163,8 +163,8 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
     public function testThePendingRefundsArePagedByTheirDueDate(): void
     {
         $this->reader->orders = [
-            self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00', null]),
-            self::listed(2, refund: [26_600, '2026-11-21 09:00:00+00:00', null]),
+            self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00']),
+            self::listed(2, refund: [26_600, '2026-11-21 09:00:00+00:00']),
         ];
 
         $list = $this->list(new ListBackofficeOrders(OrderStatus::Cancelled, true, null, null, 1));
@@ -177,7 +177,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
 
     public function testTheOverdueRefundsAreThePendingOnesDueBeforeTheMomentOfTheRead(): void
     {
-        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00', null])];
+        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00'])];
 
         $list = $this->list(new ListBackofficeOrders(OrderStatus::Returned, true, 'R-100001', null, 25, null, null, null, true));
         $this->list(new ListBackofficeOrders(null, true, null, null, 25));
@@ -191,7 +191,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
 
     public function testACursorOfThePendingRefundsLeadsTheOverdueOnesOnAndTheOtherWayRound(): void
     {
-        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00', null]), self::listed(2, refund: [26_600, '2026-11-19 10:00:00+00:00', null])];
+        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00']), self::listed(2, refund: [26_600, '2026-11-19 10:00:00+00:00'])];
         $pending = $this->list(new ListBackofficeOrders(null, true, null, null, 1))->nextCursor;
         $overdue = $this->list(new ListBackofficeOrders(null, true, null, null, 1, null, null, null, true))->nextCursor;
         self::assertNotNull($pending);
@@ -216,7 +216,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
 
     public function testACursorOfTheOtherSortIsRefused(): void
     {
-        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00', null]), self::listed(2)];
+        $this->reader->orders = [self::listed(1, refund: [26_600, '2026-11-19 09:00:00+00:00']), self::listed(2)];
         $byDate = $this->list(new ListBackofficeOrders(null, false, null, null, 1))->nextCursor;
         $byRefund = $this->list(new ListBackofficeOrders(null, true, null, null, 1))->nextCursor;
         self::assertNotNull($byDate);
@@ -413,18 +413,17 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array{int, string, ?string}, bool}>
+     * @return iterable<string, array{array{int, string}, bool}>
      */
     public static function refunds(): iterable
     {
         yield 'pending before its due date' => [[26_600, '2026-11-21 09:00:00+00:00', null], false];
         yield 'pending at its due date' => [[26_600, self::NOW, null], false];
         yield 'pending past its due date' => [[26_600, '2026-11-20 08:59:59+00:00', null], true];
-        yield 'completed past its due date' => [[26_600, '2026-11-01 09:00:00+00:00', '2026-11-02 10:00:00+00:00'], false];
     }
 
     /**
-     * @param array{int, string, ?string} $refund
+     * @param array{int, string} $refund
      */
     #[DataProvider('refunds')]
     public function testARefundIsOverdueWhenPendingPastItsDueDate(array $refund, bool $overdue): void
@@ -436,7 +435,6 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
         self::assertNotNull($listed);
         self::assertSame([$refund[0], $overdue], [$listed->amount, $listed->overdue]);
         self::assertEquals(new \DateTimeImmutable($refund[1]), $listed->dueAt);
-        self::assertEquals(null === $refund[2] ? null : new \DateTimeImmutable($refund[2]), $listed->completedAt);
     }
 
     private function list(ListBackofficeOrders $query): BackofficeOrderList
@@ -452,7 +450,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
     /**
      * An order placed at 12:00:0n.
      *
-     * @param array{int, string, ?string}|null $refund amount, due date and completion
+     * @param array{int, string}|null $refund the pending refunds: their amount and the nearest due date
      */
     private static function listed(int $n, ?array $refund = null): ListedOrder
     {
@@ -468,7 +466,6 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
             3,
             $refund[0] ?? null,
             null === $refund ? null : new \DateTimeImmutable($refund[1]),
-            null === $refund || null === $refund[2] ? null : new \DateTimeImmutable($refund[2]),
         );
     }
 }

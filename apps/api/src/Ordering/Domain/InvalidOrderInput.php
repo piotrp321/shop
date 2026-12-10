@@ -131,4 +131,49 @@ final class InvalidOrderInput extends \DomainException implements InvalidInput
     {
         return new self('Notatka zawiera niedozwolone znaki.');
     }
+
+    public static function returnRequestKind(): self
+    {
+        return new self('Wybierz zwrot albo reklamację.');
+    }
+
+    public static function returnRequestReason(): self
+    {
+        return new self('Wybierz powód z listy.');
+    }
+
+    public static function complaintReasonMissing(): self
+    {
+        return new self('Podaj powód reklamacji.');
+    }
+
+    public static function returnRequestDescriptionTooLong(): self
+    {
+        return new self(\sprintf('Opis może mieć najwyżej %d znaków.', ReturnRequest::DESCRIPTION_MAX_LENGTH));
+    }
+
+    public static function complaintDescriptionTooShort(): self
+    {
+        return new self(\sprintf('Opisz problem w co najmniej %d znakach.', ReturnRequest::COMPLAINT_DESCRIPTION_MIN_LENGTH));
+    }
+
+    public static function returnRequestDescriptionCharacters(): self
+    {
+        return new self('Opis zawiera niedozwolone znaki.');
+    }
+
+    public static function rejectionReasonMissing(): self
+    {
+        return new self('Podaj powód odrzucenia.');
+    }
+
+    public static function rejectionReasonTooLong(): self
+    {
+        return new self(\sprintf('Powód odrzucenia może mieć najwyżej %d znaków.', StaffNote::MAX_LENGTH));
+    }
+
+    public static function rejectionReasonCharacters(): self
+    {
+        return new self('Powód odrzucenia zawiera niedozwolone znaki.');
+    }
 }

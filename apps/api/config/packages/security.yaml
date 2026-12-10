@@ -62,6 +62,9 @@ security:
         # A guest reads the order with its access token (header Order-Access-Token): the page of the order status (spec:
         # docs/features/checkout/spec.md, P11); a customer uses /api/v1/me/orders/{id}.
         - { path: ^/api/v1/orders/[^/]+$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        # A guest submits a return or complaint request of the order with its access token (docs/features/post-sale/spec.md,
+        # D4); a customer uses /api/v1/me/orders/{id}/return-requests.
+        - { path: ^/api/v1/orders/[^/]+/return-requests\z, methods: [POST], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payments/webhooks/, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payment-providers$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1(/|$), roles: ROLE_CUSTOMER }

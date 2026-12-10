@@ -33,7 +33,7 @@ final class CorrectInvoiceOnReturnFlowTest extends MessagingKernelTestCase
         self::assertSame(['VAT', 'KOR'], array_column(InvoicingFixture::invoices($this->connection(), $orderId), 'kind'));
         self::assertSame(4, $this->rows('outbox'), 'InvoiceIssued of both documents waits in the outbox for events and notifications');
 
-        $this->transport('notifications')->send(new Envelope(new OrderReturned($orderId, new \DateTimeImmutable()), [new BusNameStamp('event.bus')]));
+        $this->transport('notifications')->send(new Envelope(new OrderReturned($orderId, $this->returnIdOf($orderId), new \DateTimeImmutable()), [new BusNameStamp('event.bus')]));
         $this->consume('notifications');
 
         self::assertCount(2, InvoicingFixture::invoices($this->connection(), $orderId));
@@ -47,5 +47,13 @@ final class CorrectInvoiceOnReturnFlowTest extends MessagingKernelTestCase
         $tester = new CommandTester((new Application(self::$kernel))->find('messenger:consume'));
         $tester->execute(['receivers' => ['outbox', 'notifications'], '--limit' => $messages, '--time-limit' => 10, '--sleep' => 0.05]);
         $tester->assertCommandIsSuccessful();
+    }
+
+    private function returnIdOf(string $orderId): string
+    {
+        $id = $this->connection()->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($id));
+
+        return $id;
     }
 }

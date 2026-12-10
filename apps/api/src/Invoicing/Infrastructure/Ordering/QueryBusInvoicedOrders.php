@@ -6,6 +6,7 @@ namespace App\Invoicing\Infrastructure\Ordering;
 
 use App\Invoicing\Application\Port\InvoicedOrder;
 use App\Invoicing\Application\Port\InvoicedOrders;
+use App\Invoicing\Application\Port\InvoicedReturn;
 use App\Invoicing\Domain\Buyer;
 use App\Invoicing\Domain\InvoiceLine;
 use App\Invoicing\Domain\OrderReference;
@@ -13,6 +14,7 @@ use App\Ordering\Application\Query\GetOrderForInvoice;
 use App\Ordering\Application\Query\OrderForInvoice;
 use App\Ordering\Application\Query\OrderForInvoiceDeliveryShare;
 use App\Ordering\Application\Query\OrderForInvoiceLine;
+use App\Ordering\Application\Query\OrderForInvoiceReturn;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -43,19 +45,9 @@ final class QueryBusInvoicedOrders implements InvoicedOrders
             static fn (OrderForInvoiceLine $line): InvoiceLine => InvoiceLine::of(self::lineName($line), $line->quantity, $line->unitGross, $line->vatRateBp, $line->discount, $line->gross),
             $order->lines,
         );
-        $returned = [];
-        foreach ($order->lines as $line) {
-            if ($line->returnedQuantity > 0) {
-                $units = $line->unitGross * $line->returnedQuantity;
-                $returned[] = InvoiceLine::of(self::lineName($line), $line->returnedQuantity, $line->unitGross, $line->vatRateBp, $units - $line->returnedGross, $line->returnedGross);
-            }
-        }
         foreach ($order->deliveryShares as $share) {
             /** @var OrderForInvoiceDeliveryShare $share */
             $lines[] = InvoiceLine::delivery($order->deliveryMethodName ?? '', $share->vatRateBp, $share->gross);
-            if ($order->deliveryReturned) {
-                $returned[] = InvoiceLine::delivery($order->deliveryMethodName ?? '', $share->vatRateBp, $share->gross);
-            }
         }
         $billing = $order->billing;
 
@@ -72,9 +64,27 @@ final class QueryBusInvoicedOrders implements InvoicedOrders
             },
             $order->personalDataRemoved ? null : $order->email,
             $lines,
-            $returned,
-            $order->refundGross,
+            array_map(static fn (OrderForInvoiceReturn $return): InvoicedReturn => self::returnOf($order, $return), $order->returns),
         );
+    }
+
+    private static function returnOf(OrderForInvoice $order, OrderForInvoiceReturn $return): InvoicedReturn
+    {
+        $returned = [];
+        foreach ($order->lines as $i => $line) {
+            $piece = $return->lines[$i] ?? throw new \LogicException('A return has a line for each line of the order.');
+            if ($piece->quantity > 0) {
+                $units = $line->unitGross * $piece->quantity;
+                $returned[] = InvoiceLine::of(self::lineName($line), $piece->quantity, $line->unitGross, $line->vatRateBp, $units - $piece->gross, $piece->gross);
+            }
+        }
+        if ($return->deliveryReturned) {
+            foreach ($order->deliveryShares as $share) {
+                $returned[] = InvoiceLine::delivery($order->deliveryMethodName ?? '', $share->vatRateBp, $share->gross);
+            }
+        }
+
+        return new InvoicedReturn($return->sequence, $returned, $return->refundGross);
     }
 
     private static function lineName(OrderForInvoiceLine $line): string

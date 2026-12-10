@@ -14,8 +14,9 @@ use Doctrine\DBAL\Types\Types;
  * The emails of a module in its own table, through DBAL, not through records of the ORM (the record of the table only
  * defines the schema), and never through the row of the subject, so its version stays. The table has the primary key
  * (<subject column>, kind) and the columns claimed_until and sent_at; each module wires one instance with its table
- * (config/services.yaml): ordering_order_notification (order_id), invoicing_invoice_notification (invoice_id). Every
- * call is one statement that commits on its own, as the handlers run outside a transaction.
+ * (config/services.yaml): ordering_order_notification (order_id), ordering_order_return_notification (return_id),
+ * invoicing_invoice_notification (invoice_id). Every call is one statement that commits on its own, as the handlers
+ * run outside a transaction.
  *
  * The claim is one conditional upsert: a concurrent first claim of the same notification waits for the row of the
  * other and then finds it held, instead of a unique violation (which would close the EntityManager shared with the

@@ -56,13 +56,18 @@ final readonly class OrderDocuments
 
     public function hasReturnCorrection(): bool
     {
-        foreach ($this->documents as $document) {
-            if (CorrectionKind::Return === $document->correctionKind()) {
-                return true;
-            }
-        }
+        return [] !== $this->returnCorrections();
+    }
 
-        return false;
+    /**
+     * The corrections of the returns, oldest first: the n-th corrects the n-th return of the order, because the
+     * returns are corrected one by one in their order under the lock of the order.
+     *
+     * @return list<Invoice>
+     */
+    public function returnCorrections(): array
+    {
+        return array_values(array_filter($this->documents, static fn (Invoice $document): bool => CorrectionKind::Return === $document->correctionKind()));
     }
 
     /**

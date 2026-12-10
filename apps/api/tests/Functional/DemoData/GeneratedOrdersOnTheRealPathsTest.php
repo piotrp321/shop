@@ -50,7 +50,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
             self::assertSame('delivered', $status);
         }
 
-        $row = $this->connection()->fetchAssociative("SELECT id, number FROM ordering_order WHERE status = 'returned' AND refund_completed_at IS NOT NULL ORDER BY number LIMIT 1");
+        $row = $this->connection()->fetchAssociative("SELECT o.id, o.number FROM ordering_order o WHERE o.status = 'returned' AND EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.refund_completed_at IS NOT NULL) ORDER BY o.number LIMIT 1");
         self::assertIsArray($row);
         $found = $this->get('/api/v1/admin/orders?q='.$this->text($row['number']), $staff);
         self::assertSame([$this->text($row['id'])], $this->column($found, 'items', 'orderId'));
@@ -61,8 +61,10 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         self::assertSame(['customer', 'system', 'staff', 'staff', 'staff'], $this->column($order, 'history', 'actorType'));
         self::assertNotNull($order['paidAt']);
         self::assertNotNull($order['paymentId']);
-        self::assertIsArray($order['refund']);
-        self::assertNotNull($order['refund']['completedAt']);
+        self::assertIsArray($order['returns']);
+        self::assertIsArray($order['returns'][0]);
+        self::assertIsArray($order['returns'][0]['refund']);
+        self::assertNotNull($order['returns'][0]['refund']['completedAt']);
     }
 
     public function testStaffShipAndCancelGeneratedPaidOrders(): void

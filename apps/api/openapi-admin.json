@@ -4548,7 +4548,7 @@
                     {
                         "name": "Idempotency-Key",
                         "in": "header",
-                        "description": "Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\", not starting with \"seed:\", \"opening:\" or \"return:\" (the keys the server makes for the demo data and for the restock of a returned order).",
+                        "description": "Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\", not starting with \"seed:\", \"opening:\" or \"return:\" (the keys the server makes for the demo data and for the restock of a return of an order).",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -6667,6 +6667,204 @@
                 ]
             }
         },
+        "/api/v1/admin/return-requests": {
+            "get": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Return and complaint requests",
+                "description": "A page of the requests: those waiting for a decision (`status=submitted`) oldest first, any other filter newest first, then by id. The total is only on the first page. Administrators, support and the warehouse.",
+                "operationId": "listReturnRequests",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only the requests in this status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "submitted",
+                                "accepted",
+                                "rejected"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "description": "Only the requests of this kind.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "withdrawal",
+                                "complaint"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page of the same filters.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeReturnRequestList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A parameter is invalid, or the cursor was not issued for these filters (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see the requests (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/return-requests/{requestId}": {
+            "get": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Return or complaint request",
+                "description": "The request with its lines (the line of the order, the pieces ordered and returned so far, the pieces requested), the refund of all the pieces requested while it waits for a decision (`quoteAmount`, null when they no longer fit the order) and what the staff member may do (`canDecide`: administrators and support, while the request waits). Administrators, support and the warehouse.",
+                "operationId": "getReturnRequest",
+                "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "description": "Request id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The request.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeReturnRequest"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see the requests (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such request, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/orders/{orderId}/status-changes": {
             "post": {
                 "tags": [
@@ -6770,7 +6968,7 @@
                         }
                     },
                     "422": {
-                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, in a request of the customer waiting for a decision, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -6933,7 +7131,7 @@
                     "Ordering"
                 ],
                 "summary": "Mark the refund of an order made",
-                "description": "Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.",
+                "description": "Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.",
                 "operationId": "completeOrderRefund",
                 "parameters": [
                     {
@@ -7010,7 +7208,7 @@
                         }
                     },
                     "409": {
-                        "description": "The order changed since the given version, or it has no refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "description": "The order changed since the given version, or it has no such refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7062,8 +7260,8 @@
                 "tags": [
                     "Ordering"
                 ],
-                "summary": "Put the goods of a returned order back on the stock",
-                "description": "Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note \"Zwrot zam\u00f3wienia <number>\" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.",
+                "summary": "Put the goods of a return of an order back on the stock",
+                "description": "Records how many pieces of each line of a return of an order are fit for sale and receives them on the stock (a receipt of the staff member with the note \"Zwrot <sequence> zam\u00f3wienia <number>\" in the stock history of each variant). Once per return; the status, the history of statuses and the refunds stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.",
                 "operationId": "restockOrderReturn",
                 "parameters": [
                     {
@@ -7140,7 +7338,7 @@
                         }
                     },
                     "409": {
-                        "description": "The order changed since the given version, or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "description": "The order changed since the given version, or the return is not of the order or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7160,7 +7358,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
+                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the pieces of the line returned with the return, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7291,6 +7489,264 @@
                     },
                     "422": {
                         "description": "The key is missing, or the pieces are of a wrong shape, not of the order, over its quantities or none at all (problem details with Polish `violations` at `lines`, `lines[i].variantId` or `lines[i].quantity`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/return-requests/{requestId}/acceptance": {
+            "post": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Accept a return or complaint request",
+                "description": "Registers a return of the order with the pieces accepted (all the pieces requested, or fewer) and the note, as the registration of a return from the panel does: its refund to do, the correction of the invoice and the restock later. The request is accepted with the return. Administrators and support. Send the `version` of the request you saw.",
+                "operationId": "acceptReturnRequest",
+                "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "description": "Request id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AcceptReturnRequestRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The request as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeReturnRequest"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such request, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request changed since the given version (also when a decision that succeeded is sent again), it was decided already, or the order no longer allows a return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type, the note breaks its rules, or a line names a variant not of the request, twice, more pieces than requested or more than the order still has to return, or no piece at all (problem details with Polish `violations`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/return-requests/{requestId}/rejection": {
+            "post": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Reject a return or complaint request",
+                "description": "Rejects the request with the reason, which the customer gets by email. The order does not change. Administrators and support. Send the `version` of the request you saw.",
+                "operationId": "rejectReturnRequest",
+                "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "description": "Request id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RejectReturnRequestRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The request as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeReturnRequest"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such request, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request changed since the given version (also when a decision that succeeded is sent again), it was decided already, or the order no longer allows a return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type, or the reason breaks its rules (problem details with Polish `violations`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -9172,7 +9628,7 @@
                         "example": 3
                     },
                     "refund": {
-                        "description": "The refund of an order cancelled by staff or returned; null for any other order.",
+                        "description": "The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do.",
                         "nullable": true,
                         "allOf": [
                             {
@@ -9187,29 +9643,22 @@
                 "required": [
                     "amount",
                     "dueAt",
-                    "completedAt",
                     "overdue"
                 ],
                 "properties": {
                     "amount": {
-                        "description": "The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.",
+                        "description": "The sum of the refunds still to make in grosze, in the currency of the order.",
                         "type": "integer",
                         "example": 39998
                     },
                     "dueAt": {
-                        "description": "The refund is to be made by this moment, 14 days after the cancellation or the return (RFC 3339, UTC).",
+                        "description": "The nearest due date of them, 14 days after the cancellation or the return (RFC 3339, UTC).",
                         "type": "string",
                         "format": "date-time",
                         "example": "2026-11-19T12:30:00+00:00"
                     },
-                    "completedAt": {
-                        "description": "When a staff member marked it made (RFC 3339, UTC); null while it is to do.",
-                        "type": "string",
-                        "format": "date-time",
-                        "nullable": true
-                    },
                     "overdue": {
-                        "description": "Still to do past `dueAt`, computed by the API.",
+                        "description": "Past `dueAt`, computed by the API.",
                         "type": "boolean"
                     }
                 },
@@ -9266,12 +9715,13 @@
                     "returnedAt",
                     "history",
                     "refund",
+                    "returns",
                     "allowedTransitions",
                     "canCompleteRefund",
                     "canChangeTrackingNumber",
-                    "restock",
                     "canRestockReturn",
-                    "timeline"
+                    "timeline",
+                    "returnRequests"
                 ],
                 "properties": {
                     "orderId": {
@@ -9420,13 +9870,20 @@
                         }
                     },
                     "refund": {
-                        "description": "The refund of an order cancelled by staff or returned; null for any other order.",
+                        "description": "The refund of an order cancelled by staff after its payment; null for any other order (a return has its own, in `returns`).",
                         "nullable": true,
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderRefund"
                             }
                         ]
+                    },
+                    "returns": {
+                        "description": "The returns of the order, oldest first; an order may have many (pieces of it come back at different times).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeOrderReturn"
+                        }
                     },
                     "allowedTransitions": {
                         "description": "The changes of the status the staff member of the token may make now (the status allows them and so do their roles).",
@@ -9436,34 +9893,26 @@
                         }
                     },
                     "canCompleteRefund": {
-                        "description": "The refund is to do and the staff member of the token may mark it made.",
+                        "description": "A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made.",
                         "type": "boolean"
                     },
                     "canChangeTrackingNumber": {
                         "description": "The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number.",
                         "type": "boolean"
                     },
-                    "restock": {
-                        "description": "The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then.",
-                        "nullable": true,
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/BackofficeOrderRestock"
-                            }
-                        ]
-                    },
                     "canRestockReturn": {
-                        "description": "The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.",
+                        "description": "A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it.",
                         "type": "boolean"
                     },
                     "timeline": {
-                        "description": "The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in.",
+                        "description": "The changes of the status (`history`), the returns and their restocks (`returns`) and the internal notes of staff, oldest first; at the same moment a return or a restock comes before the change of the status, both before the note, and the notes keep the order they were added in.",
                         "type": "array",
                         "items": {
                             "discriminator": {
                                 "propertyName": "type",
                                 "mapping": {
                                     "status": "#/components/schemas/BackofficeOrderTimelineStatus",
+                                    "return": "#/components/schemas/BackofficeOrderTimelineReturn",
                                     "restock": "#/components/schemas/BackofficeOrderTimelineRestock",
                                     "note": "#/components/schemas/BackofficeOrderTimelineNote"
                                 }
@@ -9473,6 +9922,9 @@
                                     "$ref": "#/components/schemas/BackofficeOrderTimelineStatus"
                                 },
                                 {
+                                    "$ref": "#/components/schemas/BackofficeOrderTimelineReturn"
+                                },
+                                {
                                     "$ref": "#/components/schemas/BackofficeOrderTimelineRestock"
                                 },
                                 {
@@ -9480,6 +9932,356 @@
                                 }
                             ]
                         }
+                    },
+                    "returnRequests": {
+                        "description": "The return and complaint requests of the customer for the order, by their number.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeOrderReturnRequest"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderReturnRequest": {
+                "required": [
+                    "id",
+                    "number",
+                    "kind",
+                    "reason",
+                    "status",
+                    "submittedAt",
+                    "lines"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "R-100001/1"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestKind"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            }
+                        ]
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestStatus"
+                    },
+                    "submittedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeReturnRequestPieces"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReturnRequestPieces": {
+                "required": [
+                    "variantId",
+                    "quantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReturnRequestKind": {
+                "type": "string",
+                "enum": [
+                    "withdrawal",
+                    "complaint"
+                ]
+            },
+            "BackofficeReturnRequestReason": {
+                "type": "string",
+                "enum": [
+                    "changed_mind",
+                    "wrong_size",
+                    "not_as_expected",
+                    "damaged",
+                    "defective",
+                    "not_as_described",
+                    "wrong_item",
+                    "other"
+                ]
+            },
+            "BackofficeReturnRequestStatus": {
+                "type": "string",
+                "enum": [
+                    "submitted",
+                    "accepted",
+                    "rejected"
+                ]
+            },
+            "BackofficeReturnRequestList": {
+                "required": [
+                    "items",
+                    "nextCursor",
+                    "total"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeReturnRequestListItem"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "The `after` of the next page; null on the last one.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "total": {
+                        "description": "How many requests match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReturnRequestListItem": {
+                "required": [
+                    "id",
+                    "number",
+                    "orderId",
+                    "orderNumber",
+                    "kind",
+                    "reason",
+                    "pieces",
+                    "submittedAt",
+                    "status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "R-100001/1"
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderNumber": {
+                        "type": "string",
+                        "example": "R-100001"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestKind"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            }
+                        ]
+                    },
+                    "pieces": {
+                        "description": "The pieces requested in all.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "submittedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestStatus"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReturnRequest": {
+                "description": "A return or complaint request with what the panel shows of it and what the staff member may do.",
+                "required": [
+                    "id",
+                    "number",
+                    "sequence",
+                    "version",
+                    "orderId",
+                    "orderNumber",
+                    "orderStatus",
+                    "kind",
+                    "reason",
+                    "description",
+                    "lines",
+                    "status",
+                    "submittedAt",
+                    "decidedAt",
+                    "decidedBy",
+                    "rejectionReason",
+                    "returnId",
+                    "quoteAmount",
+                    "currency",
+                    "canDecide"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "R-100001/1"
+                    },
+                    "sequence": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "version": {
+                        "description": "The version to send with the decision.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderNumber": {
+                        "type": "string",
+                        "example": "R-100001"
+                    },
+                    "orderStatus": {
+                        "$ref": "#/components/schemas/BackofficeOrderStatus"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestKind"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            }
+                        ]
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeReturnRequestLine"
+                        }
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BackofficeReturnRequestStatus"
+                    },
+                    "submittedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "decidedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "decidedBy": {
+                        "description": "The staff member who decided; null while the request waits.",
+                        "required": [
+                            "staffId",
+                            "username"
+                        ],
+                        "properties": {
+                            "staffId": {
+                                "type": "string"
+                            },
+                            "username": {
+                                "type": "string",
+                                "example": "anna"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "rejectionReason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "returnId": {
+                        "description": "The return of the order registered by the acceptance (`returns[].returnId` of the order); null unless accepted.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "quoteAmount": {
+                        "description": "The refund in grosze of all the pieces requested, while the request waits; null once decided or when the pieces no longer fit the order.",
+                        "type": "integer",
+                        "example": 12999,
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "PLN"
+                    },
+                    "canDecide": {
+                        "description": "The request waits and the staff member of the token (an administrator or support) may accept or reject it.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReturnRequestLine": {
+                "required": [
+                    "variantId",
+                    "productName",
+                    "variantLabel",
+                    "orderedQuantity",
+                    "returnedQuantity",
+                    "requestedQuantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "productName": {
+                        "type": "string"
+                    },
+                    "variantLabel": {
+                        "type": "string"
+                    },
+                    "orderedQuantity": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "returnedQuantity": {
+                        "description": "The pieces of the line returned so far by all the returns of the order.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "requestedQuantity": {
+                        "type": "integer",
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -9575,7 +10377,8 @@
                     "lineGross",
                     "promotion",
                     "restockedQuantity",
-                    "returnedQuantity"
+                    "returnedQuantity",
+                    "returnableQuantity"
                 ],
                 "properties": {
                     "variantId": {
@@ -9626,15 +10429,20 @@
                         ]
                     },
                     "restockedQuantity": {
-                        "description": "The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock.",
+                        "description": "The pieces of the line put back on the stock by all the restocks of the returns (0 for none fit for sale); null until a return is restocked.",
                         "type": "integer",
                         "nullable": true,
                         "minimum": 0
                     },
                     "returnedQuantity": {
-                        "description": "The pieces of the line that came back with the return (0 for none); null for an order not returned.",
+                        "description": "The pieces of the line that came back with all the returns (0 for none); null for an order without a return.",
                         "type": "integer",
                         "nullable": true,
+                        "minimum": 0
+                    },
+                    "returnableQuantity": {
+                        "description": "The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance).",
+                        "type": "integer",
                         "minimum": 0
                     }
                 },
@@ -9852,15 +10660,63 @@
                     }
                 ]
             },
+            "BackofficeOrderTimelineReturn": {
+                "description": "A return registered by a staff member, the entry of `returns` it is.",
+                "required": [
+                    "type",
+                    "returnId",
+                    "sequence",
+                    "occurredAt",
+                    "staffId",
+                    "staffUsername",
+                    "note"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "return"
+                        ]
+                    },
+                    "returnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sequence": {
+                        "description": "The number of the return among the returns of the order, from 1.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-11-12T10:00:00+00:00"
+                    },
+                    "staffId": {
+                        "type": "string"
+                    },
+                    "staffUsername": {
+                        "type": "string",
+                        "example": "anna"
+                    },
+                    "note": {
+                        "type": "string",
+                        "example": "Telefon wr\u00f3ci\u0142 kurierem"
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderTimelineRestock": {
-                "description": "The restock of a returned order in the timeline, the `restock` of the order it is.",
+                "description": "The restock of a return in the timeline, the `restock` of the entry of `returns` it is.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/BackofficeOrderRestock"
                     },
                     {
                         "required": [
-                            "type"
+                            "type",
+                            "returnId",
+                            "sequence"
                         ],
                         "properties": {
                             "type": {
@@ -9868,6 +10724,15 @@
                                 "enum": [
                                     "restock"
                                 ]
+                            },
+                            "returnId": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "sequence": {
+                                "description": "The number of the return among the returns of the order.",
+                                "type": "integer",
+                                "minimum": 1
                             }
                         },
                         "type": "object"
@@ -9949,7 +10814,7 @@
                 ],
                 "properties": {
                     "amount": {
-                        "description": "The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.",
+                        "description": "The refund in grosze; the gross total for a cancellation, the value of the returned pieces for a return, with the delivery for the return that brings back the last piece.",
                         "type": "integer",
                         "example": 39998
                     },
@@ -9992,8 +10857,101 @@
                 },
                 "type": "object"
             },
+            "BackofficeOrderReturn": {
+                "description": "A return of pieces of the order, registered by a staff member: its refund (made by hand, then marked made) and the restock of its goods fit for sale (once per return).",
+                "required": [
+                    "returnId",
+                    "sequence",
+                    "registeredAt",
+                    "staffId",
+                    "staffUsername",
+                    "note",
+                    "lines",
+                    "refund",
+                    "restock",
+                    "requestId"
+                ],
+                "properties": {
+                    "returnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sequence": {
+                        "description": "The number of the return among the returns of the order, from 1.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "registeredAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-11-12T10:00:00+00:00"
+                    },
+                    "staffId": {
+                        "type": "string"
+                    },
+                    "staffUsername": {
+                        "type": "string",
+                        "example": "anna"
+                    },
+                    "note": {
+                        "type": "string",
+                        "example": "Telefon wr\u00f3ci\u0142 kurierem"
+                    },
+                    "lines": {
+                        "description": "The returned pieces by variant, only the lines with a piece.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeOrderReturnLine"
+                        }
+                    },
+                    "refund": {
+                        "$ref": "#/components/schemas/BackofficeOrderRefund"
+                    },
+                    "restock": {
+                        "description": "The goods of the return put back on the stock; null until then.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderRestock"
+                            }
+                        ]
+                    },
+                    "requestId": {
+                        "description": "The request of the customer this return accepted; null for a return staff registered directly.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderReturnLine": {
+                "required": [
+                    "variantId",
+                    "quantity",
+                    "restockedQuantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    },
+                    "restockedQuantity": {
+                        "description": "The pieces put back on the stock (0 for none fit for sale); null until the restock.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderRestock": {
-                "description": "The goods of a returned order fit for sale, received on the stock by a staff member, once per order.",
+                "description": "The goods of a return fit for sale, received on the stock by a staff member, once per return.",
                 "required": [
                     "restockedAt",
                     "staffId",
@@ -10022,7 +10980,7 @@
                 "type": "object"
             },
             "BackofficeOrderConflictProblem": {
-                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
+                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the refund named is not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -10039,6 +10997,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable",
                             "tag:piotrp321.github.io,2026:shop/problems/order-note-limit",
                             "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed",
+                            "tag:piotrp321.github.io,2026:shop/problems/return-request-decided",
                             "about:blank"
                         ]
                     },
@@ -11122,7 +12081,7 @@
                 ],
                 "properties": {
                     "type": {
-                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.",
+                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.",
                         "type": "string",
                         "example": "products"
                     },
@@ -12540,6 +13499,43 @@
                 },
                 "type": "object"
             },
+            "BackofficeReturnRequestListQuery": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "submitted",
+                            "accepted",
+                            "rejected"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "withdrawal",
+                            "complaint"
+                        ]
+                    },
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "ChangeOrderStatusRequest": {
                 "description": "A change of the status of an order, based on the version of the order the staff member saw.",
                 "required": [
@@ -12670,12 +13666,20 @@
                 "type": "object"
             },
             "CompleteRefundRequest": {
-                "description": "The refund of an order marked made, based on the version of the order the staff member saw.",
+                "description": "A refund of an order marked made, based on the version of the order the staff member saw.",
                 "required": [
+                    "returnId",
                     "version",
                     "note"
                 ],
                 "properties": {
+                    "returnId": {
+                        "description": "The return whose refund was made (`returns[].returnId` of the order, UUID); null for the refund of the cancellation (`refund` of the order).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000002",
+                        "nullable": true
+                    },
                     "version": {
                         "description": "The `version` of the order the completion is based on.",
                         "type": "integer",
@@ -12694,14 +13698,21 @@
                 "type": "object"
             },
             "RestockReturnRequest": {
-                "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
+                "description": "The pieces of a return of an order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
                 "required": [
+                    "returnId",
                     "version",
                     "warehouseId",
                     "note",
                     "lines"
                 ],
                 "properties": {
+                    "returnId": {
+                        "description": "The return of the order whose goods come back (`returns[].returnId` of the order, UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000002"
+                    },
                     "version": {
                         "description": "The `version` of the order the restock is based on.",
                         "type": "integer",
@@ -12723,7 +13734,7 @@
                         "maxLength": 500
                     },
                     "lines": {
-                        "description": "The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements.",
+                        "description": "The pieces fit for sale of the lines of the return: each variant of the order at most once, 0 up to the pieces of its line returned with the return; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements.",
                         "type": "array",
                         "items": {
                             "required": [
@@ -12737,7 +13748,7 @@
                                     "format": "uuid"
                                 },
                                 "quantity": {
-                                    "description": "Pieces fit for sale, at most the quantity of the line.",
+                                    "description": "Pieces fit for sale, at most the pieces of the line returned with the return.",
                                     "type": "integer",
                                     "maximum": 99,
                                     "minimum": 0
@@ -12781,6 +13792,80 @@
                         },
                         "nullable": true,
                         "maxItems": 50
+                    }
+                },
+                "type": "object"
+            },
+            "AcceptReturnRequestRequest": {
+                "description": "The acceptance of a request based on the version of the request the staff member saw: a return of the order with the pieces accepted.",
+                "required": [
+                    "version",
+                    "note",
+                    "lines"
+                ],
+                "properties": {
+                    "version": {
+                        "description": "The `version` of the request the decision is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    },
+                    "note": {
+                        "description": "The note of the return, required like the note of a return registered from the panel: one line with a visible character, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Przyj\u0119te po ogl\u0119dzinach",
+                        "maxLength": 500
+                    },
+                    "lines": {
+                        "description": "The pieces accepted: null for all the pieces requested; otherwise each variant of the request at most once, 0 up to its pieces requested, a variant left out is 0, and at least one piece in all. At most 50 elements.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the request (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Pieces accepted, at most the pieces requested.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "nullable": true,
+                        "maxItems": 50
+                    }
+                },
+                "type": "object"
+            },
+            "RejectReturnRequestRequest": {
+                "description": "The rejection of a request with its reason for the customer, based on the version of the request the staff member saw.",
+                "required": [
+                    "version",
+                    "reason"
+                ],
+                "properties": {
+                    "version": {
+                        "description": "The `version` of the request the decision is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    },
+                    "reason": {
+                        "description": "The reason sent to the customer: one line, 1 to 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Uszkodzenie mechaniczne powsta\u0142o z winy u\u017cytkownika.",
+                        "maxLength": 500,
+                        "minLength": 1
                     }
                 },
                 "type": "object"

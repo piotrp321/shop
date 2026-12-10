@@ -99,7 +99,11 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         $this->expectInner(InvoiceNotFound::class, fn () => $this->correct('not-an-id', 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa'));
         $this->expectInner(InvalidBillingDetails::class, fn () => $this->correct($invoice['id'], 1, 'company', 'Firma', '5260250275', 'Długa 2', '00-951', 'Kraków'));
 
-        $this->connection()->executeStatement("UPDATE ordering_order SET status = 'returned', delivered_at = shipped_at, returned_at = shipped_at, refund_amount = total_gross, refund_due_at = shipped_at WHERE id = ?", [$orderId]);
+        $this->connection()->executeStatement("UPDATE ordering_order SET status = 'returned', delivered_at = shipped_at, returned_at = shipped_at WHERE id = ?", [$orderId]);
+        $this->connection()->executeStatement(
+            "INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at) SELECT gen_random_uuid(), o.id, 1, now(), 'kc-staff-1', 'anna', 'Zwrot', jsonb_build_array(jsonb_build_object('variantId', l.variant_id, 'quantity', l.quantity)), o.total_gross, now() FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id AND l.position = 0 WHERE o.id = ?",
+            [$orderId],
+        );
         $this->expectInner(BuyerNotCorrectable::class, fn () => $this->correct($invoice['id'], 1, 'company', 'Firma', '5260250274', 'Długa 2', '00-951', 'Kraków'));
         $this->correct($invoice['id'], 1, 'person', 'Jan Nowak', null, 'Długa 1', '00-950', 'Warszawa');
         self::assertCount(2, $this->documents($orderId), 'the same taxpayer is corrected after the return');

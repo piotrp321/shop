@@ -8,19 +8,13 @@ use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\View\OrderView;
-use App\Ordering\Domain\IdempotencyKey;
-use App\Ordering\Domain\InvalidOrderInput;
 use App\Shared\Infrastructure\Http\ClientIp;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
-use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * What both order endpoints do once they know the cart and the email: read the Idempotency-Key, dispatch PlaceOrder
@@ -31,8 +25,6 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final readonly class OrderPlacement
 {
-    private const string IDEMPOTENCY_KEY = 'Idempotency-Key';
-
     public function __construct(
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
         private ClientIp $clientIp,
@@ -49,7 +41,7 @@ final readonly class OrderPlacement
         \assert(\is_string($details->postalCode) && \is_string($details->city) && \is_int($details->expectedTotalGross));
         \assert(\is_string($details->deliveryMethodId));
         \assert(null === $details->discountCode || \is_string($details->discountCode));
-        $key = self::idempotencyKey($request);
+        $key = IdempotencyKeyHeader::of($request);
 
         $placed = $this->commandBus
             ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request), self::billingDetails($details->billingDetails)))
@@ -92,29 +84,6 @@ final readonly class OrderPlacement
         \assert(\is_string($value['type']) && \is_string($value['name']) && \is_string($value['street']) && \is_string($value['postalCode']) && \is_string($value['city']) && (null === $nip || \is_string($nip)));
 
         return ['type' => $value['type'], 'name' => $value['name'], 'nip' => $nip, 'street' => $value['street'], 'postalCode' => $value['postalCode'], 'city' => $value['city']];
-    }
-
-    /**
-     * A missing or malformed key is a 400 with a violation of the header, like a bad query parameter.
-     */
-    private static function idempotencyKey(Request $request): string
-    {
-        $key = $request->headers->get(self::IDEMPOTENCY_KEY);
-        if (null === $key) {
-            throw self::badKey($key, 'Nagłówek Idempotency-Key jest wymagany.');
-        }
-        try {
-            return IdempotencyKey::fromString($key)->toString();
-        } catch (InvalidOrderInput $invalid) {
-            throw self::badKey($key, $invalid->getMessage());
-        }
-    }
-
-    private static function badKey(?string $key, string $message): BadRequestHttpException
-    {
-        $violations = new ConstraintViolationList([new ConstraintViolation($message, $message, [], $key, self::IDEMPOTENCY_KEY, $key)]);
-
-        return new BadRequestHttpException($message, new ValidationFailedException($key, $violations));
     }
 
     /**
