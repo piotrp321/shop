@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountSessionResult, loadSiteSwitches } from "@/api/client";
 import { SiteSwitchesProvider } from "@/components/SiteSwitches";
 import { AccountMenu } from "./AccountMenu";
 import { HeaderAccount } from "./header-account";
-import { announceSession } from "./session-events";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
@@ -64,41 +63,6 @@ describe("AccountMenu", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
-  });
-});
-
-// The checkout reads the session again after a changed buyer (docs/features/checkout/spec.md, „Zmiana kupującego”):
-// the header shows what it read, without a request of its own (U3).
-describe("AccountMenu after another part of the page read the session", () => {
-  const JAN = { name: "Jan Kowalski", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" };
-  const ANNA = { name: "Anna Nowak", email: "anna.nowak@example.com", buyer: "buyer-tag-of-anna" };
-  const renderOnSite = (account: AccountSessionResult | null) => render(<SiteSwitchesProvider>{menu(account)}</SiteSwitchesProvider>);
-
-  beforeEach(() => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
-  });
-
-  it("shows the account announced, then nobody, with the login link", async () => {
-    renderOnSite({ status: "ok", session: JAN });
-    expect(await screen.findByText("Zalogowany jako Jan Kowalski")).toBeTruthy();
-
-    act(() => announceSession(ANNA));
-    expect(screen.getByText("Zalogowany jako Anna Nowak")).toBeTruthy();
-    expect(screen.queryByText(/Jan Kowalski/)).toBeNull();
-
-    act(() => announceSession(null));
-    expect(screen.getByRole("link", { name: "Zaloguj się" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Wyloguj się" })).toBeNull();
-  });
-
-  it("keeps the session announced while the read of the header was on its way, when that read answers later", async () => {
-    const { rerender } = renderOnSite(null);
-
-    act(() => announceSession(ANNA));
-    rerender(<SiteSwitchesProvider>{menu({ status: "ok", session: JAN })}</SiteSwitchesProvider>);
-
-    expect(screen.getByText("Zalogowany jako Anna Nowak")).toBeTruthy();
-    expect(screen.queryByText(/Jan Kowalski/)).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ShoppingCartIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { HeaderAccount } from "@/account/header-account";
+import { subscribeToSession } from "@/account/session-events";
 import { type AccountSessionResult, type CartResult, type CartSummaryBody, loadAccountSession, loadCartSummary } from "@/api/client";
 import { subscribeToCartChanges } from "./events";
 import { MERGE_TRUNCATED } from "./messages";
@@ -15,7 +16,10 @@ const CartCount = createContext<number | null>(null);
  * header): the number of units of the cart for `CartLink`, the account for `AccountMenu` (`HeaderAccount`) and the notice
  * of a guest cart that did not fit into the customer's at the login. The catalog HTML stays the same for everybody. The
  * number follows the cart through the change event; when it cannot be loaded it is hidden and the link stays. When the
- * summary has no account, the account is read from `/auth/session`.
+ * summary has no account, the account is read from `/auth/session`. A session another part of the page read later
+ * (`announceSession`: every read of the session by the checkout, and its 401 that ended the session) replaces it, also
+ * when the header's read answers after it; it is kept here, not in `AccountMenu`, so a menu mounted later (the drawer
+ * of a phone) shows it too.
  *
  * Wraps the rows of the header (`children`) and renders the notice after them, over the whole width in the flow, so the
  * notice is the last element of the header in the document, as it is the last row on the screen and never covers the page.
@@ -27,16 +31,17 @@ export function HeaderSession({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    // A change announced while the summary was loading is newer than the summary.
+    // A change of the cart or a session announced while the summary was loading is newer than the summary.
     let changed = false;
+    let announced = false;
     void loadCartSummary().then((result) => {
       if (!active) return;
       const read = accountOf(result);
       if (read) {
-        setAccount(read);
+        if (!announced) setAccount(read);
       } else {
         void loadAccountSession().then((session) => {
-          if (active) setAccount(session);
+          if (active && !announced) setAccount(session);
         });
       }
       if (result.status !== "ok") return;
@@ -47,9 +52,14 @@ export function HeaderSession({ children }: { children?: ReactNode }) {
       changed = true;
       setItemCount(count);
     });
+    const unsubscribeSession = subscribeToSession((session) => {
+      announced = true;
+      setAccount({ status: "ok", session });
+    });
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeSession();
     };
   }, []);
 

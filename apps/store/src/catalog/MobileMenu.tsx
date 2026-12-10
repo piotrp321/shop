@@ -107,7 +107,7 @@ export function MobileMenu({ departments }: { departments: MenuDepartment[] }) {
         </nav>
         <div className="border-t border-border px-5 py-3">
           <Suspense fallback={null}>
-            <AccountMenu variant="drawer" />
+            <AccountMenu variant="drawer" onNavigate={close} />
           </Suspense>
         </div>
         <nav aria-label="Informacje" className="border-t border-border bg-soft px-5 py-3">

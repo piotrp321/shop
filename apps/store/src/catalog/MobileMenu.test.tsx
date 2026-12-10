@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { HeaderAccount } from "@/account/header-account";
 import { loadMenu } from "@/api/client";
 import { TREE } from "./fixtures";
 import { announcePanel } from "./header-panels";
@@ -81,6 +82,20 @@ describe("MobileMenu", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Zamknij" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger()));
+  });
+
+  it("closes when „Moje zamówienia” of the signed-in account is followed", async () => {
+    const session = { name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" };
+    render(
+      <HeaderAccount value={{ status: "ok", session }}>
+        <MobileMenu departments={menuDepartments(TREE)} />
+      </HeaderAccount>,
+    );
+    await act(async () => fireEvent.click(trigger()));
+    const orders = within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Moje zamówienia" });
+    orders.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(orders);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("closes when another panel of the header opens", async () => {

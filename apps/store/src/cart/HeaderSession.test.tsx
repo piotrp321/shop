@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountSessionResult, loadAccountSession, loadCartSummary } from "@/api/client";
 import { useHeaderAccount } from "@/account/header-account";
+import { announceSession } from "@/account/session-events";
 import { CartLink, HeaderSession } from "./HeaderSession";
 import { announceCartChange } from "./events";
 
@@ -137,6 +138,44 @@ describe("HeaderSession and CartLink", () => {
       expect(seen[0]).toBeNull();
       expect(loadCartSummary).toHaveBeenCalledTimes(1);
       expect(loadAccountSession).not.toHaveBeenCalled();
+    });
+
+    // The checkout reads the session again after a changed buyer (docs/features/checkout/spec.md, „Zmiana kupującego”):
+    // the header shows what it read, without a request of its own (U3).
+    describe("after another part of the page read the session", () => {
+      const ANNA = { name: "Anna", email: "anna.nowak@example.com", buyer: "buyer-tag-of-anna" };
+
+      it("gives the account announced, then nobody", async () => {
+        vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null, session: JAN } });
+        render(<HeaderSession><Probe /></HeaderSession>);
+        await vi.waitFor(() => expect(seen.at(-1)).toEqual({ status: "ok", session: JAN }));
+
+        act(() => announceSession(ANNA));
+        expect(seen.at(-1)).toEqual({ status: "ok", session: ANNA });
+        act(() => announceSession(null));
+        expect(seen.at(-1)).toEqual({ status: "ok", session: null });
+      });
+
+      it("keeps the session announced while the read of the header was on its way, when that read answers later", async () => {
+        let finish: (value: Awaited<ReturnType<typeof loadCartSummary>>) => void = () => {};
+        vi.mocked(loadCartSummary).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        render(<HeaderSession><Probe /></HeaderSession>);
+
+        act(() => announceSession(ANNA));
+        await act(async () => finish({ status: "ok", data: { itemCount: 1, notice: null, session: JAN } }));
+        expect(seen.at(-1)).toEqual({ status: "ok", session: ANNA });
+      });
+
+      // The drawer of a phone mounts its account menu only when it opens, after the announcement.
+      it("gives the account announced to a menu mounted after the announcement", async () => {
+        vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null, session: JAN } });
+        const { rerender } = render(<HeaderSession />);
+        await vi.waitFor(() => expect(loadCartSummary).toHaveBeenCalled());
+        act(() => announceSession(ANNA));
+
+        rerender(<HeaderSession><Probe /></HeaderSession>);
+        expect(seen.at(-1)).toEqual({ status: "ok", session: ANNA });
+      });
     });
 
     // A failure of the cart (its API down, the network) must not take the login link or the logout away: the account is
