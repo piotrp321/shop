@@ -846,7 +846,7 @@ function statusName(status: string | undefined): string {
               <dt class="text-muted-foreground">
                 Imię i nazwisko
               </dt>
-              <dd class="min-w-0 break-words">
+              <dd class="min-w-0 wrap-anywhere">
                 {{ nameOrRemoved(order.fullName) }}
               </dd>
             </div>
@@ -869,7 +869,7 @@ function statusName(status: string | undefined): string {
               <dt class="text-muted-foreground">
                 Telefon
               </dt>
-              <dd class="min-w-0 break-words">
+              <dd class="min-w-0 wrap-anywhere">
                 {{ valueOrDash(order.phone) }}
               </dd>
             </div>
@@ -897,7 +897,7 @@ function statusName(status: string | undefined): string {
         <FormSection title="Adres dostawy">
           <address
             data-testid="address"
-            class="text-sm not-italic"
+            class="min-w-0 text-sm not-italic wrap-anywhere"
           >
             <template v-if="order.shippingAddress.street">
               {{ order.shippingAddress.street }}<br>
@@ -934,7 +934,7 @@ function statusName(status: string | undefined): string {
                 Adres
               </dt>
               <dd>
-                <address class="not-italic">
+                <address class="min-w-0 not-italic wrap-anywhere">
                   {{ order.billingDetails.street }}<br>
                   {{ order.billingDetails.postalCode }} {{ order.billingDetails.city }}<br>
                   {{ order.billingDetails.country }}

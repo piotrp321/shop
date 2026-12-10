@@ -141,7 +141,7 @@ async function clearFilters() {
         <template #cell-name="{ row }">
           <RouterLink
             data-testid="promotion-link"
-            class="rounded-sm font-bold text-heading hover:underline"
+            class="rounded-sm font-bold wrap-anywhere text-heading hover:underline"
             :to="{ name: 'promotion', params: { id: row.id } }"
           >
             {{ row.name }}

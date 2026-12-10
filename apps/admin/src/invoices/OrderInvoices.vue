@@ -17,8 +17,6 @@ const { invoices, loading, error, forbidden, retry } = useOrderInvoices(
   () => props.version,
 );
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 </script>
 
 <template>
@@ -35,7 +33,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       v-else-if="error"
       data-testid="order-invoices-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>

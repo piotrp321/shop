@@ -257,7 +257,7 @@ async function clearFilters() {
         <template #cell-customer="{ row }">
           <span
             data-testid="full-name"
-            class="block"
+            class="block min-w-0 whitespace-normal wrap-anywhere"
           >{{ nameOrRemoved(row.fullName) }}</span>
           <span
             data-testid="email"
@@ -324,7 +324,7 @@ async function clearFilters() {
             <div class="min-w-0 text-sm">
               <span
                 data-testid="full-name"
-                class="block"
+                class="block min-w-0 whitespace-normal wrap-anywhere"
               >{{ nameOrRemoved(row.fullName) }}</span>
               <span
                 data-testid="email"

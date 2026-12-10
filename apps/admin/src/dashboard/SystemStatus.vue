@@ -125,7 +125,7 @@ function countText(count: number, capped: boolean): string {
                 <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Gotowe
                 </TableHead>
-                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
+                <TableHead class="hidden px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase sm:table-cell">
                   Najstarsza gotowa
                 </TableHead>
                 <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
@@ -138,11 +138,9 @@ function countText(count: number, capped: boolean): string {
                 v-for="transport in system.messages.transports"
                 :key="transport.name"
               >
-                <TableCell
-                  data-testid="transport-name"
-                  class="px-3 font-bold"
-                >
-                  {{ transportLabel(transport.name) }}
+                <TableCell class="px-3 font-bold whitespace-normal">
+                  <span data-testid="transport-name">{{ transportLabel(transport.name) }}</span>
+                  <span class="block text-xs font-normal text-muted-foreground sm:hidden">Najstarsza gotowa: {{ formatAge(transport.oldestReadyAgeSeconds) }}</span>
                 </TableCell>
                 <TableCell
                   data-testid="transport-ready"
@@ -152,7 +150,7 @@ function countText(count: number, capped: boolean): string {
                 </TableCell>
                 <TableCell
                   data-testid="transport-age"
-                  class="px-3 text-right tabular-nums"
+                  class="hidden px-3 text-right tabular-nums sm:table-cell"
                 >
                   {{ formatAge(transport.oldestReadyAgeSeconds) }}
                 </TableCell>
