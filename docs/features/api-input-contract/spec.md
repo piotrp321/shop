@@ -234,7 +234,7 @@ stanu zgodnego z tabelą: ich RED pokazuje próba obejścia w teście (zmieniona
 - `title` problemu, opisy OpenAPI i komunikaty komend konsoli zostają po angielsku.
 - Upload zdjęcia, weryfikacja podpisu webhooka, `Order-Access-Token` (zły token to celowo 404), `page` ponad zakres
   liczby całkowitej.
-- #440 (odczyt wierszy zapisanych przed ostrzejszymi regułami): etap 2. Fala 2 z #779 (#642, #643, #662, #702, #760).
+- #440 (odczyt wierszy zapisanych przed ostrzejszymi regułami): etap 2. Fala 2 z #779 (#662, #702, #760).
 
 ## Ryzyka i założenia
 
@@ -699,7 +699,8 @@ tabeli albo listy wyjątków).
 - Znaki kierunku tekstu (U+202A–U+202E, U+2066–U+2069) w środku tekstu zostają; nie zaobserwowano skutku w sklepie
   ani w panelu.
 - Znaki, które Unicode klasyfikuje jako widoczne, a czcionki rysują pusto (np. U+2800).
-- Angielskie `detail` pozostałych wyjątków projektu.
+- Dwa różne naruszenia `q` przy `productId` (#632 F3), angielskie `detail` pozostałych wyjątków projektu, fala 2
+  z #779 (#662, #702, #760).
 - Niezgodność przycinania między frontem a API (#198, #336) i walidacja pustych pól w sklepie (#345): po tym etapie
   o tym, co jest puste, rozstrzyga reguła T3.
 

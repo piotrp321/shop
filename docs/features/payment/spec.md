@@ -474,7 +474,7 @@ liczy oczekujące.
   kwota, przyciski „Zapłać” i „Odrzuć płatność” oraz link „Wróć do sklepu” na adres powrotu (bez decyzji). Nieznane `transactionId`: strona HTML 404 „Nie znaleźliśmy tej płatności.”.
   Formularz `POST` z tokenem CSRF w ukrytym polu
   (HMAC-SHA256 id transakcji sekretem webhooków tego dostawcy). Bez sekretu webhooków dostawcy token dałoby się
-  policzyć, więc decyzja jest wtedy odrzucona jak zły token (403), tak jak webhooki bez sekretu. Transakcja zamknięta (opłacona, odrzucona,
+  policzyć, więc strona płatności pokazuje wtedy HTML 503 „Płatność jest teraz niedostępna.” bez formularza, a decyzja jest odrzucona jak zły token (403), tak jak webhooki bez sekretu. Transakcja zamknięta (opłacona, odrzucona,
   anulowana) albo po `expiresAt`: komunikat „Ta płatność jest już zamknięta.” bez przycisków i link powrotu.
 - `POST` decyzji: pod blokadą wiersza transakcji status (raz, tylko z `open` i przed `expiresAt`; inaczej tylko
   przekierowanie), `decided_at`, wiadomość `DeliverSimulatedWebhook` na transport `payment_simulator` w tej samej

@@ -21,7 +21,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * like every other violation of a body. An empty object stays: it is the same array as an empty list, and the request class judges it.
  *
  * It runs before the readers of #[MapRequestPayload] and #[RequiredKeysBody] (priority -10100) and after the checks of
- * attributes such as #[IsGranted] (-10000), so a 403 still comes first. A body that is not JSON or does not parse is
+ * attributes such as #[IsGranted] (-10000) and of #[ExistingDeliveryMethod] (-10050), so a 403 or a 404 still comes
+ * first. A body that is not JSON or does not parse is
  * left to the readers (415, 400).
  */
 final readonly class ListShapedObjectGuard implements EventSubscriberInterface
@@ -30,7 +31,7 @@ final readonly class ListShapedObjectGuard implements EventSubscriberInterface
 
     public static function getSubscribedEvents(): array
     {
-        return [KernelEvents::CONTROLLER_ARGUMENTS => ['onKernelControllerArguments', -10050]];
+        return [KernelEvents::CONTROLLER_ARGUMENTS => ['onKernelControllerArguments', -10075]];
     }
 
     public function onKernelControllerArguments(ControllerArgumentsEvent $event): void

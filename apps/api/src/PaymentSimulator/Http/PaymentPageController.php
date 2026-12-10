@@ -42,7 +42,12 @@ final readonly class PaymentPageController
     #[Route(self::PATH, name: 'payment_simulator_page', methods: ['GET'])]
     public function show(string $provider, string $transactionId): Response
     {
-        $transaction = $this->find(Provider::tryFrom($provider), $transactionId);
+        $kind = Provider::tryFrom($provider);
+        if (null !== $kind && '' === $this->credentials->webhookSecret($kind)) {
+            // No form can be signed without the secret, and decide() refuses every decision then.
+            return PaymentPageHtml::unavailable();
+        }
+        $transaction = $this->find($kind, $transactionId);
         if (null === $transaction) {
             return PaymentPageHtml::notFound();
         }

@@ -21,7 +21,7 @@ use Doctrine\DBAL\Connection;
 final readonly class PostgresUnpaidOrderLock implements UnpaidOrderLock
 {
     /**
-     * The first keys of the two-key advisory locks of the limit, chosen for it (Payment: 0x5041, Inventory: "ST",
+     * The first keys of the two-key advisory locks of the limit, chosen for it (Payment: 0x5041 and 0x504B, Inventory: "ST",
      * the barriers of the concurrency tests: 0x1A7E, 0x1A7F); the one-key locks never meet the two-key ones.
      */
     public const int ADDRESS_NAMESPACE = 0x4F41; // "OA"

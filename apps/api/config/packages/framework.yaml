@@ -16,6 +16,9 @@ framework:
         # outcome of a request, logged at `info` so a burst of refused requests does not set off `fingers_crossed`.
         App\Shared\Domain\Exception\Unavailable:
             log_level: critical
+        # A 422 that only a wrong configuration gives (a class of Catalog without a rate in Pricing).
+        App\Pricing\Domain\Tax\TaxClassWithoutRate:
+            log_level: critical
         App\Shared\Domain\Exception\ProblemException:
             log_level: info
         # A query or a body validated in a controller is a 400 (ExceptionStatus), not the 422 that the attribute of

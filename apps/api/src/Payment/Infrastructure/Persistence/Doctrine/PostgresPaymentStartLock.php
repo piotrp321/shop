@@ -23,7 +23,7 @@ use Doctrine\DBAL\Connection;
 final readonly class PostgresPaymentStartLock implements PaymentStartLock
 {
     /**
-     * The first key of the two-key advisory locks of the payment starts, chosen for them (Inventory: "ST", the
+     * The first key of the two-key advisory locks of the payment starts, chosen for them (Ordering: 0x4F41, 0x4F49, Inventory: "ST", the
      * barriers of the concurrency tests: 0x1A7E, 0x1A7F); the one-key locks never meet the two-key ones.
      */
     public const int LOCK_NAMESPACE = 0x5041; // "PA"

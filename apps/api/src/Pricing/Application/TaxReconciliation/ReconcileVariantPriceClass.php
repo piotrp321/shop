@@ -31,7 +31,12 @@ final readonly class ReconcileVariantPriceClass
     }
 
     /**
+     * When the price was saved, the class is read again, as RepriceProductPrices does: a change of the class committed
+     * meanwhile may have been repriced before this save, which wrote the class read before.
+     *
      * @return TaxDiscrepancy|null null when the price is in the class of its product, or there is no price or variant
+     *
+     * @throws TaxClassChangedWhileRepricing the class changed while the price was saved; the message is to be retried
      */
     public function __invoke(VariantId $variantId): ?TaxDiscrepancy
     {
@@ -41,6 +46,14 @@ final readonly class ReconcileVariantPriceClass
             return null;
         }
 
-        return $this->reconciler->reconcile($price, $taxClass, apply: true);
+        $discrepancy = $this->reconciler->reconcile($price, $taxClass, apply: true);
+        if (true === $discrepancy?->isFixed()) {
+            $now = $this->taxClasses->taxClassOf($variantId);
+            if (null !== $now && !$now->equals($taxClass)) {
+                throw new TaxClassChangedWhileRepricing();
+            }
+        }
+
+        return $discrepancy;
     }
 }

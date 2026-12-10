@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Catalog;
 
 use App\Pricing\Application\TaxReconciliation\ReconcileVariantPriceClass;
+use App\Pricing\Application\TaxReconciliation\TaxClassChangedWhileRepricing;
 use App\Pricing\Application\TaxReconciliation\TaxDiscrepancyOutcome;
 use App\Pricing\Domain\Price\PriceChangeSource;
 use App\Pricing\Domain\Price\PriceModifiedConcurrently;
@@ -29,6 +30,7 @@ final readonly class ReconcileClassOnPriceChange
      * @throws UnrecoverableMessageHandlingException the class of the product has no VAT rate, or the event does not
      *                                               name a variant; the message goes to `failed`
      * @throws PriceModifiedConcurrently             a save was refused twice; Messenger retries the message
+     * @throws TaxClassChangedWhileRepricing         the class changed while the price was saved; Messenger retries the message
      */
     public function __invoke(VariantPriceChanged $event): void
     {

@@ -32,4 +32,16 @@ final class PaymentPageTokenWithoutSecretTest extends TestCase
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
+
+    public function testThePageOfAProviderWithoutASecretShowsNoForm(): void
+    {
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::never())->method('find');
+        $controller = new PaymentPageController($entityManager, self::createStub(MessageBusInterface::class), new ProviderCredentials('', 'card-secret'), self::createStub(ClockInterface::class));
+
+        $response = $controller->show(Provider::DemoTransfer->value, 'tx_0001');
+
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        self::assertStringNotContainsString('<form', (string) $response->getContent());
+    }
 }

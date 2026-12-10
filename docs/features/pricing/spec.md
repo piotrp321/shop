@@ -419,7 +419,9 @@ occurredAt}` przez outbox. Ceny przelicza konsument `RepriceOnTaxClassChange` (`
   to konsument `ReconcileClassOnPriceChange` (`VariantPriceChanged`, transport `events`): po zatwierdzeniu zapisu czyta
   bieżącą klasę produktu i cenę w innej klasie przelicza tak samo (to samo brutto, źródło `tax_reconciliation`).
   Zdarzenia ze źródła `tax_reconciliation` pomija (bez pętli). Błędy jak wyżej: klasa bez stawki → `failed`
-  z komunikatem, konflikt wersji → `PriceModifiedConcurrently` i ponowienie, zły identyfikator → `failed`.
+  z komunikatem, konflikt wersji → `PriceModifiedConcurrently` i ponowienie, zły identyfikator → `failed`. Po
+  przeliczeniu czyta klasę jeszcze raz: inna (zmiana zatwierdzona w trakcie zapisu) to `TaxClassChangedWhileRepricing`
+  i ponowienie całego sprawdzenia.
 
 ## API
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared;
 
+use App\Pricing\Domain\Tax\TaxClassWithoutRate;
 use App\Shared\Domain\Exception\Conflict;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
@@ -46,6 +47,7 @@ final class ProblemLogLevelConfigurationTest extends TestCase
         yield 'problem of no known kind' => ['problem', 'info'];
         yield 'try again later' => ['try-again-later', 'info'];
         yield 'unavailable' => ['unavailable', 'critical'];
+        yield 'tax class without a rate' => ['no-rate', 'critical'];
         yield 'error outside the project' => ['logic', 'critical'];
     }
 
@@ -65,6 +67,7 @@ final class ProblemLogLevelConfigurationTest extends TestCase
                 }
             },
             'unavailable' => new class('x') extends \RuntimeException implements Unavailable {},
+            'no-rate' => new TaxClassWithoutRate(),
             default => new \LogicException('x'),
         };
         $mapping = ConfigurationOfEnvironment::definitions('prod')['exception_listener']->getArgument(3);
