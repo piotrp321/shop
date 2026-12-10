@@ -15,7 +15,9 @@ use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\RefundView;
 use App\Ordering\Application\View\StatusChangeView;
+use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\InvalidOrderInput;
+use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
@@ -25,10 +27,14 @@ use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\RefundNotPending;
+use App\Ordering\Domain\ReturnedQuantity;
+use App\Ordering\Domain\ReturnRequest;
+use App\Ordering\Domain\ReturnRequestId;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumberNotChangeable;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
+use App\Tests\Unit\Ordering\InMemoryReturnRequests;
 use App\Tests\Unit\Ordering\InMemoryStockReservations;
 use App\Tests\Unit\Ordering\InMemoryUnpaidOrderClaims;
 use App\Tests\Unit\Ordering\Journal;
@@ -57,6 +63,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
     private FixedOrderingClock $clock;
     private InMemoryDiscountCodeRedemptions $redemptions;
     private InMemoryUnpaidOrderClaims $claims;
+    private InMemoryReturnRequests $requests;
 
     protected function setUp(): void
     {
@@ -70,6 +77,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable(self::NOW));
         $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
+        $this->requests = new InMemoryReturnRequests();
     }
 
     public function testShipLocksTheOrderCommitsTheReservationBeforeTheSaveAndReturnsTheSavedOrder(): void
@@ -372,6 +380,25 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         }
     }
 
+    public function testAReturnOfThePiecesOfAnOpenRequestChangesNothing(): void
+    {
+        $this->change(StaffTransition::Ship, self::PAID_VERSION, null);
+        $this->change(StaffTransition::Deliver, self::PAID_VERSION + 1, null);
+        $order = $this->orders->get(self::orderId());
+        $lines = [new ReturnedQuantity($order->lines()[0]->variantId(), 1)];
+        $this->requests->add(ReturnRequest::submit(ReturnRequestId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000f1'), $order, [], 'withdrawal', null, null, $lines, IdempotencyKey::fromString('request-1'), ReturnRequest::fingerprintOf('withdrawal', null, null, $lines), $this->clock->now));
+        $this->orders->saved = [];
+        $this->events->published = [];
+
+        try {
+            $this->change(StaffTransition::Return, self::PAID_VERSION + 2, 'Zwrot towaru');
+            self::fail('A return takes the pieces of an open request.');
+        } catch (InvalidReturnQuantities) {
+            self::assertSame([], $this->orders->saved);
+            self::assertSame([], $this->events->published);
+        }
+    }
+
     public function testCompleteRefundWithAStaleVersionIsAConflict(): void
     {
         $this->change(StaffTransition::Cancel, self::PAID_VERSION, 'Brak towaru');
@@ -423,7 +450,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
 
     private function changeHandler(): ChangeOrderStatusHandler
     {
-        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims);
+        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims, $this->requests);
     }
 
     private function trackingHandler(): ChangeTrackingNumberHandler

@@ -17,6 +17,8 @@ use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
+use App\Ordering\Domain\ReturnRequest;
+use App\Ordering\Domain\ReturnRequestRepository;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumber;
@@ -48,6 +50,7 @@ final readonly class ChangeOrderStatusHandler
         private Clock $clock,
         private DiscountCodeRedemptions $redemptions,
         private UnpaidOrderClaims $unpaidClaims,
+        private ReturnRequestRepository $requests,
     ) {
     }
 
@@ -56,7 +59,7 @@ final readonly class ChangeOrderStatusHandler
      * @throws OrderModifiedConcurrently the version is not the stored one
      * @throws OrderTransitionNotAllowed
      * @throws InvalidOrderInput         the note or the tracking number of a shipment breaks its rules
-     * @throws InvalidReturnQuantities   the returned pieces break the rules of the order
+     * @throws InvalidReturnQuantities   the returned pieces break the rules of the order or are in an open request
      */
     public function __invoke(ChangeOrderStatus $command): BackofficeOrderView
     {
@@ -81,7 +84,10 @@ final readonly class ChangeOrderStatusHandler
                 }
                 break;
             case StaffTransition::Return:
-                $order->registerReturn(OrderReturnId::fromString(Uuid::v7()->toRfc4122()), $staff, $command->note, $now, ReturnLine::quantities($command->returnLines));
+                // Under the lock of the order, which a request of the customer takes too.
+                $quantities = ReturnLine::quantities($command->returnLines);
+                ReturnRequest::assertNotRequested($order, $this->requests->ofOrder($order->id()), $quantities);
+                $order->registerReturn(OrderReturnId::fromString(Uuid::v7()->toRfc4122()), $staff, $command->note, $now, $quantities);
                 break;
         }
         $this->orders->save($order);

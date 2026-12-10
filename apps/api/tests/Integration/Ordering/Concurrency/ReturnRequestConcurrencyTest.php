@@ -14,7 +14,6 @@ use App\Ordering\Application\Command\SubmitReturnRequest;
 use App\Ordering\Application\OrderAccess;
 use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\OrderModifiedConcurrently;
-use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\ReturnRequestAlreadyDecided;
 use App\Ordering\Domain\ReturnRequestModifiedConcurrently;
 use App\Ordering\Domain\StaffTransition;
@@ -150,7 +149,7 @@ final class ReturnRequestConcurrencyTest extends KernelTestCase
         }
     }
 
-    public function testAnAcceptanceAndAReturnFromThePanelOfTheSamePiecesReturnThemOnce(): void
+    public function testAnAcceptanceAndAReturnFromThePanelOfItsPiecesEndWithTheAcceptance(): void
     {
         for ($round = 1; $round <= self::ROUNDS; ++$round) {
             [$orderId, $token, $variant] = $this->deliveredOrder(2);
@@ -161,14 +160,14 @@ final class ReturnRequestConcurrencyTest extends KernelTestCase
                 new ChangeOrderStatus($orderId, StaffTransition::Return, 4, 'Paczka wróciła', 'kc-staff-2', 'ewa', null, [], [new ReturnLine($variant, 2)]),
             ]);
 
+            // The pieces of the open request are not the panel's: before the acceptance they are in the request, after
+            // it the version of the order has changed.
             $message = 'round '.$round.': '.self::messages($outcomes);
-            self::assertSame(1, self::ofKind($outcomes, Outcome::SUCCESS), $message);
-            self::assertContains($outcomes[0]->kind, [Outcome::SUCCESS, InvalidReturnQuantities::class, OrderTransitionNotAllowed::class], $message);
-            self::assertContains($outcomes[1]->kind, [Outcome::SUCCESS, OrderModifiedConcurrently::class], $message);
+            self::assertSame(Outcome::SUCCESS, $outcomes[0]->kind, $message);
+            self::assertContains($outcomes[1]->kind, [InvalidReturnQuantities::class, OrderModifiedConcurrently::class], $message);
             self::assertSame(2, OrderingFixture::count($this->control, "SELECT COALESCE(SUM((line->>'quantity')::int), 0) FROM ordering_order_return, jsonb_array_elements(lines) line WHERE order_id = ?", [$orderId]), $message.': the two pieces returned once');
             self::assertSame(1, OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]), $message);
-            $expected = Outcome::SUCCESS === $outcomes[0]->kind ? ['accepted', 2] : ['submitted', 1];
-            self::assertSame($expected, $this->control->fetchNumeric('SELECT status, version FROM ordering_return_request WHERE id = ?', [$requestId]), $message);
+            self::assertSame(['accepted', 2], $this->control->fetchNumeric('SELECT status, version FROM ordering_return_request WHERE id = ?', [$requestId]), $message);
         }
     }
 

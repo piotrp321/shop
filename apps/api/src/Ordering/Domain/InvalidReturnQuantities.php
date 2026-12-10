@@ -51,6 +51,14 @@ final class InvalidReturnQuantities extends \DomainException implements InvalidI
         return new self(null, '', 'Zwróć co najmniej jedną sztukę.');
     }
 
+    /**
+     * @param ?int $index the element of the list, null for a return of every piece
+     */
+    public static function inOpenRequest(?int $index): self
+    {
+        return new self($index, null === $index ? '' : 'quantity', 'Część tych sztuk jest w otwartym zgłoszeniu klienta: przyjmij je albo odrzuć zgłoszenie.');
+    }
+
     public static function requestedQuantity(int $index): self
     {
         return new self($index, 'quantity', 'Podaj liczbę sztuk od 1 do liczby sztuk, które można jeszcze zgłosić.');

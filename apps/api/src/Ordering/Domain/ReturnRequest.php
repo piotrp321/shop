@@ -128,7 +128,7 @@ final class ReturnRequest
 
     /**
      * The quantities a staff member accepts: the given pieces of the requested lines (0 to the requested ones; a line
-     * left out keeps none), or every requested piece without $lines; at least one piece in all.
+     * left out or of 0 keeps none), or every requested piece without $lines; at least one piece in all.
      *
      * @param list<ReturnedQuantity>|null $lines
      *
@@ -155,17 +155,42 @@ final class ReturnRequest
             }
             $given[$variantId] = $line->quantity;
         }
-        $accepted = [];
-        foreach ($given as $variantId => $quantity) {
-            if ($quantity > 0) {
-                $accepted[] = new ReturnedQuantity(VariantId::fromString($variantId), $quantity);
-            }
-        }
-        if ([] === $accepted) {
+        if ([] === array_filter($given)) {
             throw InvalidReturnQuantities::nothingReturned();
         }
 
-        return $accepted;
+        // The lines as given, those of 0 too (the return keeps none of them), so an error of the return names the line
+        // of the staff member.
+        return $lines;
+    }
+
+    /**
+     * A return registered in the panel takes no piece of an open request: those come back by the acceptance of their
+     * request (or stay with the customer by its rejection). Pieces beyond the returnable ones are left to the order,
+     * which tells that error.
+     *
+     * @param list<self>                  $requestsOfTheOrder
+     * @param list<ReturnedQuantity>|null $quantities         null for every piece still to return
+     *
+     * @throws InvalidReturnQuantities
+     */
+    public static function assertNotRequested(Order $order, array $requestsOfTheOrder, ?array $quantities): void
+    {
+        if (null === $quantities) {
+            foreach ($requestsOfTheOrder as $request) {
+                if ($request->isOpen()) {
+                    throw InvalidReturnQuantities::inOpenRequest(null);
+                }
+            }
+
+            return;
+        }
+        foreach ($quantities as $index => $quantity) {
+            $pieces = $quantity->quantity;
+            if ($pieces <= $order->returnableQuantityOf($quantity->variantId) && $pieces > self::freeQuantityOf($order, $requestsOfTheOrder, $quantity->variantId)) {
+                throw InvalidReturnQuantities::inOpenRequest($index);
+            }
+        }
     }
 
     /**

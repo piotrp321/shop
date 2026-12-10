@@ -197,8 +197,34 @@ final class ReturnRequestTest extends TestCase
         $request = self::submit(self::delivered(), [], 'withdrawal', null, null, [self::pieces(self::SHOES, 2), self::pieces(self::CAP, 1)]);
 
         self::assertEquals([self::pieces(self::SHOES, 2), self::pieces(self::CAP, 1)], $request->acceptedQuantities(null));
-        // A line left out or with 0 keeps none.
-        self::assertEquals([self::pieces(self::SHOES, 1)], $request->acceptedQuantities([self::pieces(self::SHOES, 1), self::pieces(self::CAP, 0)]));
+        // A line left out or with 0 keeps none; the lines stay as given, so an error of the return names the line.
+        $order = self::delivered();
+        $accepted = $request->acceptedQuantities([self::pieces(self::CAP, 0), self::pieces(self::SHOES, 1)]);
+        self::assertEquals([self::pieces(self::CAP, 0), self::pieces(self::SHOES, 1)], $accepted);
+        $return = $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), self::staff(), 'Przyjęte zgłoszenie', new \DateTimeImmutable(self::NOW), $accepted, $request->id()->toString());
+        self::assertSame([self::SHOES => 1], $return->quantities());
+    }
+
+    public function testAReturnInThePanelTakesNoPieceOfAnOpenRequest(): void
+    {
+        $order = self::delivered();
+        $open = self::submit($order, [], 'complaint', 'damaged', 'Pęknięta podeszwa buta.', [self::pieces(self::SHOES, 1)]);
+
+        // Two pieces of shoes, one of them in the open request: one is free, the cap is free.
+        ReturnRequest::assertNotRequested($order, [$open], [self::pieces(self::SHOES, 1), self::pieces(self::CAP, 1)]);
+        foreach ([[[self::pieces(self::CAP, 1), self::pieces(self::SHOES, 2)], 1, 'quantity'], [null, null, '']] as [$lines, $index, $field]) {
+            try {
+                ReturnRequest::assertNotRequested($order, [$open], $lines);
+                self::fail('A return takes a piece of an open request.');
+            } catch (InvalidReturnQuantities $e) {
+                self::assertSame([$index, $field], [$e->index, $e->field]);
+            }
+        }
+        // More pieces than the order has are the error of the order, not of the request.
+        ReturnRequest::assertNotRequested($order, [$open], [self::pieces(self::SHOES, 3)]);
+
+        $open->reject(self::staff(), 'Brak śladów wady.', new \DateTimeImmutable(self::NOW));
+        ReturnRequest::assertNotRequested($order, [$open], null);
     }
 
     /**
