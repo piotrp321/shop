@@ -37,7 +37,8 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   subagentów: tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, czas pracy jako suma odstępów między
   kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym planie; wiadomość strumieniowana
   liczy się raz), robi to samo dla sesji z ostatnich 45 dni bez pliku (epik już zapisany zostaje; sesja innego projektu
-  Claude, czyli z katalogu transkryptu, który nie zaczyna się od ścieżki tego repozytorium, dostaje plik bez epiku), po czym do `--timeout`
+  Claude, czyli z katalogu transkryptu, który nie zaczyna się od ścieżki głównego checkoutu tego repozytorium, dostaje
+  plik bez epiku), po czym do `--timeout`
   sprawdza w Grafanie: epik, zgodność tokenów
   sesji głównej i subagentów z transkryptem (±10%; telemetria sumowana `increase(... anchored)`, bo ostatnia wartość
   licznika zaniża sesję po restarcie), aktualność (ostatnia próbka nie wcześniej niż 10 minut przed ostatnią wiadomością),

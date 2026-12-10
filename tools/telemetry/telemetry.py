@@ -44,6 +44,7 @@ import math
 import os
 import random
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -197,9 +198,17 @@ def projects_dir():
 def repo_project():
     """The transcript directory of this repository in ~/.claude/projects: the path of its main checkout with every
     character but letters and digits as `-`. The directories of its worktrees and of the checkouts beside it
-    (`<repository>-<name>`) start with it."""
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-    return re.sub(r'[^A-Za-z0-9]', '-', root.split('/.claude/worktrees/', 1)[0])
+    (`<repository>-<name>`) start with it. Git names the main checkout (the parent of the common directory), so the
+    script gives the same name from every worktree; without git it is the checkout of the script."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    try:
+        root = os.path.dirname(subprocess.run(
+            ['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            capture_output=True, text=True, check=True, timeout=10).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        root = ''
+    root = root or os.path.dirname(os.path.dirname(here)).split('/.claude/worktrees/', 1)[0]
+    return re.sub(r'[^A-Za-z0-9]', '-', root)
 
 
 def worktree_epic(name):
@@ -292,10 +301,9 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file has no active time yet. Only a session of this repository gets an epic (from the working branch of the
-    transcript, else from the worktree name, None when neither gives one; an epic already written is kept): a branch
-    or a worktree of another project is no epic of the shop, and an epic written for one is removed. Number of files
-    written. Time = last message, not the modification time of the file (an
+    file has no active time yet. An epic already written is kept; a new one goes only to a session of this
+    repository (from the working branch of the transcript, else from the worktree name, None when neither gives one):
+    a branch or a worktree of another project is no epic of the shop. Number of files written. Time = last message, not the modification time of the file (an
     update of the app may touch old transcripts)."""
     count, since, repo = 0, time.time() - days * 86400, repo_project()
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
@@ -309,14 +317,13 @@ def backfill(days=BACKFILL_DAYS):
             with open(target, encoding='utf-8') as handle:
                 written = json.load(handle)
             previous = written.get('epic')
-            current = 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path)
-            if current and (ours or previous is None):
+            if 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
-        summary, epic = summarize(path), None
-        if ours:
-            epic = previous or branch_epic(summary['branch']) or (
+        summary, epic = summarize(path), previous
+        if ours and not epic:
+            epic = branch_epic(summary['branch']) or (
                 worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
         write_session(session_id, epic if epic and EPIC_NAME.match(epic) else None, summary)
         count += 1

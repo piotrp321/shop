@@ -312,16 +312,17 @@ class SessionTest(unittest.TestCase):
         with open(os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')) as handle:
             self.assertEqual(json.load(handle)['epic'], 'real-epic')
 
-    def test_backfill_gives_no_epic_to_a_session_of_another_project_and_removes_a_written_one(self):
+    def test_backfill_gives_no_epic_to_a_session_of_another_project_and_keeps_a_written_one(self):
         path = self.transcript('-x-other--claude-worktrees-task-aaaaaa', [self.message('a', 'm', 1, branch='task/CART-4')])
-        telemetry.write_session(self.ID, 'CART-4', telemetry.summarize(path))   # as the earlier rule wrote it
-        target = os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')
-        os.utime(target, (time.time() + 10, time.time() + 10))
         self.assertEqual(telemetry.backfill(), 1)
+        target = os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')
         with open(target) as handle:
             self.assertIsNone(json.load(handle)['epic'])
-        os.utime(target, (time.time() + 10, time.time() + 10))
-        self.assertEqual(telemetry.backfill(), 0)
+        telemetry.write_session(self.ID, 'written', telemetry.summarize(path))
+        os.utime(path, (time.time() + 5, time.time() + 5))   # refreshed by a run that takes the session for foreign
+        self.assertEqual(telemetry.backfill(), 1)
+        with open(target) as handle:
+            self.assertEqual(json.load(handle)['epic'], 'written')
 
     def test_writes_leave_no_temporary_files(self):
         path = self.transcript('p', [self.message('a', 'm', 1)])
