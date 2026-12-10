@@ -249,13 +249,29 @@ class SessionTest(unittest.TestCase):
         return path
 
     @staticmethod
-    def message(mid, model, output, stamp='2026-12-09T10:00:00.000Z'):
+    def message(mid, model, output, stamp='2026-12-09T10:00:00.000Z', branch=None):
         usage = {'input_tokens': 1, 'output_tokens': output, 'cache_read_input_tokens': 10, 'cache_creation_input_tokens': 2}
-        return {'type': 'assistant', 'timestamp': stamp, 'message': {'id': mid, 'model': model, 'usage': usage}}
+        entry = {'type': 'assistant', 'timestamp': stamp, 'message': {'id': mid, 'model': model, 'usage': usage}}
+        return dict(entry, gitBranch=branch) if branch else entry
 
     def test_worktree_name_without_the_hash_is_the_epic(self):
         self.assertEqual(telemetry.worktree_epic('invoicing-admin-panel-b8c8a1'), 'invoicing-admin-panel')
         self.assertEqual(telemetry.worktree_epic('plain'), 'plain')
+
+    def test_working_branch_is_the_epic_and_trunk_branches_are_not(self):
+        self.assertEqual(telemetry.branch_epic('claude/storefront-cache-702bcc'), 'storefront-cache')
+        self.assertEqual(telemetry.branch_epic('epic/storefront-urls'), 'storefront-urls')
+        for branch in ('main', 'develop', 'HEAD', 'promote/2026-12-09', 'epic/', None):
+            self.assertIsNone(telemetry.branch_epic(branch), branch)
+
+    def test_summary_has_the_last_working_branch_and_the_time_without_long_gaps(self):
+        path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-09T10:00:00.000Z', 'claude/first-aaaaaa'),
+                                     self.message('b', 'm', 1, '2026-12-09T10:10:00.000Z', 'epic/second'),
+                                     self.message('c', 'm', 1, '2026-12-09T12:00:00.000Z', 'develop')],
+                               sub=[self.message('d', 'n', 1, '2026-12-09T12:04:00.000Z', 'epic/of-the-subagent')])
+        summary = telemetry.summarize(path)
+        self.assertEqual(summary['branch'], 'epic/second')
+        self.assertEqual(summary['active_seconds'], 600 + 240)   # the gap of 110 minutes is a wait
 
     def test_summary_counts_a_streamed_message_once_and_separates_subagents(self):
         path = self.transcript('p', [self.message('a', 'm', 5), self.message('a', 'm', 5, '2026-12-09T10:00:05.000Z'),
@@ -272,7 +288,7 @@ class SessionTest(unittest.TestCase):
         target = os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')
         with open(target) as handle:
             self.assertEqual(json.load(handle)['epic'], 'csv-transfer')
-        telemetry.write_session(self.ID, 'manual', path)
+        telemetry.write_session(self.ID, 'manual', telemetry.summarize(path))
         os.utime(path, (time.time() + 5, time.time() + 5))   # the transcript changed: refreshed, epic kept
         self.assertEqual(telemetry.backfill(), 1)
         with open(target) as handle:
@@ -282,9 +298,15 @@ class SessionTest(unittest.TestCase):
         os.utime(old, (1, 1))
         self.assertEqual(telemetry.backfill(), 0)
 
+    def test_backfill_takes_the_branch_of_the_transcript_before_the_name_of_a_foreign_worktree(self):
+        self.transcript('-x-shop--claude-worktrees-other-task-aaaaaa', [self.message('a', 'm', 1, branch='epic/real-epic')])
+        telemetry.backfill()
+        with open(os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')) as handle:
+            self.assertEqual(json.load(handle)['epic'], 'real-epic')
+
     def test_writes_leave_no_temporary_files(self):
         path = self.transcript('p', [self.message('a', 'm', 1)])
-        telemetry.write_session(self.ID, 'e', path)
+        telemetry.write_session(self.ID, 'e', telemetry.summarize(path))
         self.assertEqual(os.listdir(os.path.join(self.home.name, 'state', 'sessions')), [self.ID + '.json'])
 
     def grafana(self, tokens_main, tokens_sub=None, last_sample=1.7e9 + 3600):
@@ -310,7 +332,8 @@ class SessionTest(unittest.TestCase):
         return server.url
 
     def summary(self):
-        return {'first': '2023-11-14T22:13:20.000Z', 'last': '2023-11-14T23:13:20.000Z', 'messages': 2,
+        return {'first': '2023-11-14T22:13:20.000Z', 'last': '2023-11-14T23:13:20.000Z', 'active_seconds': 1200,
+                'branch': None, 'messages': 2,
                 'tokens': {'m': {'main': {'input': 10, 'output': 10, 'cache_read': 70, 'cache_write': 10}}}}
 
     def verdicts(self, url):
