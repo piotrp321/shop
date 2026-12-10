@@ -19,14 +19,12 @@ kodu, który zmienia ich działanie.
 
 ## Decyzje
 
-Decyzje oznaczone „do decyzji” czekają na właściciela; do tego czasu specyfikacja opisuje rekomendację.
-
 | # | Decyzja | Uzasadnienie |
 |---|---|---|
 | D1 | Zgłoszenie to nowy agregat `ReturnRequest` w contexcie Ordering, z własną tabelą `ordering_return_request`, a nie nowy moduł. Przyjęcie blokuje zamówienie, potem zgłoszenie, i w jednej transakcji `command.bus` woła `Order::registerReturn()` z ilościami zgłoszenia. Decyzja właściciela z 2026-12-10. | Zgłoszenie dotyczy wyłącznie zamówienia i korzysta z jego dostępu (token gościa, `sub` klienta), blokady pracownika, wyceny, rejestracji zwrotu, e-maili i retencji. Osobny moduł potrzebowałby portów do każdej z tych rzeczy i transakcji między contextami bez żadnego innego konsumenta. |
 | D2 | Zamówienie ma wiele zwrotów. Każde przyjęte zgłoszenie i każdy zwrot zarejestrowany w panelu to osobny zwrot zamówienia z własnymi sztukami, płatnością do zwrotu, przyjęciem na stan i korektą faktury. Suma zwróconych sztuk pozycji nie przekracza zamówionej ilości; sztuki z otwartych zgłoszeń nie mogą trafić do kolejnego zgłoszenia. Kwota zwrotu to wartość wszystkich zwróconych sztuk po tym zwrocie minus wartość przed nim, a dostawa wraca ze zwrotem, który zamyka wszystkie sztuki. Zamówienie zostaje `delivered`, dopóki nie wrócą wszystkie sztuki, wtedy przechodzi na `returned`; zwrot z `shipped` (paczka niedoręczona) obejmuje całe zamówienie jak dziś. Przyjęta reklamacja kończy się zwrotem pieniędzy za przyjęte sztuki; naprawy i wymiany nie ma. Bez limitu liczby zgłoszeń na zamówienie: nadużycia ogranicza limiter żądań (D4). Decyzja właściciela z 2026-12-10. | Klient zwraca jedną rzecz, a pół roku później reklamuje inną z tego samego zamówienia. Różnica wartości narastających trzyma sumę zwrotów pozycji w jej wartości i zgadza się z różnicą VAT korekt (INVOICING, „Kwoty korekty”). |
 | D3 | Samoobsługa klienta i gościa przyjmuje zgłoszenie tylko dla zamówienia `delivered`: zwrot do 14 dni od `deliveredAt`, reklamacja do 24 miesięcy od `deliveredAt` (granica włącznie, do końca dnia w Europe/Warsaw). Terminy nie ograniczają pracownika: zwrot z panelu i przyjęcie zgłoszenia po terminie działają jak dziś. Bez dodatkowych wyjątków prawnych. Decyzja właściciela z 2026-12-10. | Terminy ustawowe dla konsumenta; liczy je API, sklep wyświetla wynik. Pracownik rozstrzyga sytuacje nietypowe ręcznie. |
-| D4 | **Do decyzji (bezpieczeństwo).** Nowa publiczna trasa zapisu gościa `POST /api/v1/orders/{orderId}/return-requests` (klucz: `Order-Access-Token`) i limiter żądań na obu trasach zgłoszenia, fail open jak pozostałe. | Zapis bez logowania wymaga limitera i testu obejść (`apps/api/CLAUDE.md`, „API”). |
+| D4 | Nowa publiczna trasa zapisu gościa `POST /api/v1/orders/{orderId}/return-requests` (klucz: `Order-Access-Token`) i osobny limiter `return_request` w istniejącym mechanizmie limitów: 10 zgłoszeń na godzinę na adres gościa (`BY_GUEST`) albo na klienta (`BY_CUSTOMER`), fail open jak pozostałe. Decyzja właściciela z 2026-12-10. | Zapis bez logowania wymaga limitera i testu obejść (`apps/api/CLAUDE.md`, „API”); wspólny licznik z innym limitem łączyłby budżety niezależnych operacji. |
 | D5 | Przyjęcie to jedna decyzja: rejestracja zwrotu następuje w chwili przyjęcia (pracownik przyjmuje zgłoszenie po odebraniu paczki, jak dziś rejestruje zwrot). Przyjęcie na stan i oznaczenie zwrotu pieniędzy jako wykonanego zostają osobnymi akcjami zwrotu (P4, P3; inne role). | #1357: „decyzja (przyjęcie, odrzucenie z powodem)”; rozdzielenie ról z P6 zostaje. |
 | D6 | Pracownik przy przyjęciu może zmniejszyć ilości (0 do zgłoszonej ilości pozycji, co najmniej jedna sztuka w sumie); kwotę pokazuje istniejąca wycena `return-quote`. | Paczka może zawierać mniej, niż zgłoszono. |
 | D7 | Wersja zgłoszenia (optimistic locking) chroni decyzję; wersji zamówienia przyjęcie nie porównuje, bo kwota zależy tylko od pozycji i wcześniejszych zwrotów, a te sprawdza reguła agregatu pod blokadą zamówienia. | Notatka albo numer przesyłki dodane do zamówienia nie unieważniają decyzji o zgłoszeniu. |
@@ -115,7 +113,7 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
   `description`, `lines`, `status`, `submittedAt`, `decidedAt`, `rejectionReason`), `returnRequestWindow`
   (`{withdrawalUntil, complaintUntil, kinds}`: rodzaje, które można teraz zgłosić) i przy pozycjach
   `requestableQuantity`. Bez danych pracownika i notatek.
-- Limiter na obu trasach (D4); trasa gościa w `access_control` jako wpis `PUBLIC_ACCESS` tylko `POST` z zakotwiczonym
+- Limiter `return_request` na obu trasach (D4); trasa gościa w `access_control` jako wpis `PUBLIC_ACCESS` tylko `POST` z zakotwiczonym
   wyrażeniem.
 
 ### Panel (`apps/api/openapi-admin.json`)
