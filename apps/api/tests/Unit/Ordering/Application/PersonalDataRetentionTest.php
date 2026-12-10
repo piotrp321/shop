@@ -42,11 +42,6 @@ final class PersonalDataRetentionTest extends TestCase
             {
                 return 0;
             }
-
-            public function clearRequestDescriptionsSubmittedBefore(\DateTimeImmutable $submittedBefore, int $limit): int
-            {
-                return 0;
-            }
         };
 
         $anonymized = new PersonalDataRetention($orders, $clock)->anonymizeExpired(3);

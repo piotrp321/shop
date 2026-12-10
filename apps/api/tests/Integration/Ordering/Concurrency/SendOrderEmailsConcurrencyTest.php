@@ -11,6 +11,7 @@ use App\Ordering\Application\OrderShippedText;
 use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\PaymentReceivedText;
 use App\Ordering\Application\ReturnReceivedText;
+use App\Ordering\Application\ReturnRequestText;
 use App\Ordering\Domain\OrderPaid;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderStatusMailer;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
@@ -108,7 +109,7 @@ final class SendOrderEmailsConcurrencyTest extends KernelTestCase
             \assert(\is_string($from));
             $other = $flags.'/'.(1 - $index);
             $container->set(SymfonyOrderStatusMailer::class, new WaitingOrderStatusMailer(
-                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new OrderStatusLink('http://localhost:3000'), $from),
+                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new ReturnRequestText(), new OrderStatusLink('http://localhost:3000'), $from),
                 static fn (): bool => is_file($other),
                 self::OVERLAP_TIMEOUT_SECONDS,
             ));

@@ -102,11 +102,8 @@ final class OrderExamples
     /**
      * A copy of the order with the same state at the given version, as a repository reads it back; without its
      * delivery, as an order placed before the delivery is read.
-     *
-     * @param array<string, int>|false|null $returnedQuantities false for the ones of the order, null for a return stored
-     *                                                          without them (before partial returns)
      */
-    public static function copy(Order $order, ?int $version = null, bool $withoutDelivery = false, array|false|null $returnedQuantities = false): Order
+    public static function copy(Order $order, ?int $version = null, bool $withoutDelivery = false): Order
     {
         return Order::reconstitute(
             id: $order->id(),
@@ -134,8 +131,7 @@ final class OrderExamples
             history: $order->history(),
             version: $version ?? $order->version(),
             trackingNumber: $order->trackingNumber(),
-            restock: $order->restock(),
-            returnedQuantities: false === $returnedQuantities ? $order->returnedQuantities() : $returnedQuantities,
+            returns: $order->returns(),
         );
     }
 }

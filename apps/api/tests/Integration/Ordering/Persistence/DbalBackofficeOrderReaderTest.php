@@ -56,12 +56,12 @@ final class DbalBackofficeOrderReaderTest extends KernelTestCase
         [$cancelled, $returned, $paid] = $this->reader->page(self::all(), null, 10);
 
         self::assertEquals(
-            new ListedOrder($orderId, 'R-100042', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'cancelled', 'Anna.Nowak@Example.com', 'Jan Kowalski', 5_000, 'PLN', 5, 5_000, new \DateTimeImmutable('2026-11-19 11:00:00+00:00'), null),
+            new ListedOrder($orderId, 'R-100042', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'cancelled', 'Anna.Nowak@Example.com', 'Jan Kowalski', 5_000, 'PLN', 5, 5_000, new \DateTimeImmutable('2026-11-19 11:00:00+00:00')),
             $cancelled,
         );
         self::assertSame($completed, $returned->orderId);
-        self::assertEquals(new \DateTimeImmutable('2026-11-10 08:30:00+00:00'), $returned->refundCompletedAt);
-        self::assertSame([null, null, null, 1], [$paid->refundAmount, $paid->refundDueAt, $paid->refundCompletedAt, $paid->itemCount]);
+        self::assertSame([null, null], [$returned->pendingRefundAmount, $returned->pendingRefundDueAt], 'a completed refund is no pending one');
+        self::assertSame([null, null, 1], [$paid->pendingRefundAmount, $paid->pendingRefundDueAt, $paid->itemCount]);
     }
 
     public function testTheStatusFilter(): void
@@ -151,7 +151,7 @@ final class DbalBackofficeOrderReaderTest extends KernelTestCase
         $count = $recording->planOfTheLastQuery($this->connection);
 
         foreach ([$page, $count] as $plan) {
-            self::assertStringContainsString('ordering_order_pending_refund_idx', $plan);
+            self::assertMatchesRegularExpression('/ordering_order_pending_refund_(due|placed)_idx/', $plan, 'a partial index of the pending refunds');
             self::assertStringNotContainsString('Seq Scan', $plan);
         }
         self::assertStringNotContainsString('Sort', $page);

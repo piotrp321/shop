@@ -253,8 +253,10 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame([], $this->stock->committed);
         self::assertSame([], $this->stock->released);
         self::assertSame(['publish'], $this->journal->calls, 'only the return has an event');
-        self::assertEquals([new OrderReturned(OrderExamples::ORDER, $this->clock->now)], $this->events->published);
-        self::assertNotNull($returned->refund);
+        self::assertCount(1, $returned->returns);
+        self::assertEquals([new OrderReturned(OrderExamples::ORDER, $returned->returns[0]->returnId, $this->clock->now)], $this->events->published);
+        self::assertNull($returned->refund, 'the refund of a return is the one of the return');
+        self::assertSame(OrderExamples::TOTAL, $returned->returns[0]->refund->amount);
     }
 
     public function testAStaleVersionIsAConflictWithoutAnyChange(): void
@@ -346,6 +348,28 @@ final class ChangeOrderStatusHandlerTest extends TestCase
             $this->addToAssertionCount(1);
         }
         self::assertSame([OrderExamples::ORDER], $this->orders->saved, 'saved once');
+    }
+
+    public function testCompleteRefundOfAReturnCompletesThatReturnOnly(): void
+    {
+        $this->change(StaffTransition::Ship, self::PAID_VERSION, null);
+        $this->change(StaffTransition::Deliver, self::PAID_VERSION + 1, null);
+        $returned = $this->change(StaffTransition::Return, self::PAID_VERSION + 2, 'Zwrot towaru');
+        $this->clock->now = new \DateTimeImmutable('2026-11-21 10:00:00+00:00');
+        $returnId = $returned->returns[0]->returnId;
+
+        $view = $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 3, 'Przelew', 'kc-staff-2', 'bartek', $returnId));
+
+        self::assertSame(self::PAID_VERSION + 4, $view->version);
+        self::assertSame('kc-staff-2', $view->returns[0]->refund->completedByStaffId);
+        self::assertEquals($this->clock->now, $view->returns[0]->refund->completedAt);
+
+        try {
+            $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 4, null, 'kc-staff-2', 'bartek', $returnId));
+            self::fail('Expected RefundNotPending.');
+        } catch (RefundNotPending) {
+            $this->addToAssertionCount(1);
+        }
     }
 
     public function testCompleteRefundWithAStaleVersionIsAConflict(): void

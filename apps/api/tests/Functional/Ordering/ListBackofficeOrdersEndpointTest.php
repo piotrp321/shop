@@ -50,7 +50,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         );
         self::assertUtc($cancelled['placedAt']);
         self::assertIsArray($cancelled['refund']);
-        self::assertSame([1_000, null, true], [$cancelled['refund']['amount'], $cancelled['refund']['completedAt'], $cancelled['refund']['overdue']]);
+        self::assertSame([1_000, true], [$cancelled['refund']['amount'], $cancelled['refund']['overdue']]);
         self::assertUtc($cancelled['refund']['dueAt']);
         self::assertSame([5_000, 5, null], [$paid['totalGross'], $paid['itemCount'], $paid['refund']]);
     }

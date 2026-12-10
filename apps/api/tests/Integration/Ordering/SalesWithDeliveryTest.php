@@ -60,7 +60,7 @@ final class SalesWithDeliveryTest extends KernelTestCase
         self::assertSame(MarkOrderPaidResult::Paid, $this->pay($returned, self::GOODS + self::DELIVERY));
 
         $this->connection->executeStatement("UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', refund_amount = total_gross, refund_due_at = now() + interval '14 days' WHERE id = ?", [$cancelled]);
-        $this->connection->executeStatement("UPDATE ordering_order SET status = 'returned', shipped_at = now(), returned_at = now(), refund_amount = total_gross, refund_due_at = now() + interval '14 days' WHERE id = ?", [$returned]);
+        $this->connection->executeStatement("UPDATE ordering_order SET status = 'returned', shipped_at = now(), returned_at = now() WHERE id = ?", [$returned]);
         $this->rebuild();
 
         self::assertSame([2, 2 * self::GOODS], $this->sales());
