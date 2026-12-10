@@ -390,6 +390,23 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    1.01.2027), retencja dokumentów do przedawnienia, decyzja o kasie fiskalnej albo zwolnieniu, tabela stawek
    sprawdzona przez księgową i reguły faktur zaliczkowych.
 
+8. Zakres końcowy (decyzja właściciela z 2026-12-10, uzasadnienie i roadmapa w
+   `docs/reports/functional-audit-recruitment-2026-12-10.md`):
+   - docelowy wygląd sklepu i panelu;
+   - zgłaszanie zwrotów i reklamacji przez klienta i gościa z obsługą w panelu;
+   - strony informacyjne i stopka (regulamin demo bez skutków prawnych);
+   - zapisane adresy i punkty odbioru z danych demo, bez integracji i mapy;
+   - opinie z moderacją;
+   - raport sprzedaży;
+   - fasety marki i atrybutów, podpowiedzi, literówki, trafność i produkty podobne;
+   - treści strony głównej i stron informacyjnych w panelu, bez CMS-a i page buildera;
+   - ulubione;
+   - promocje kwotowe i na kategorie, automatyczne promocje koszyka z zasadami łączenia;
+   - przesunięcia międzymagazynowe.
+
+   Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
+   zostają newsletter i powiadomienia o dostępności.
+
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
 w backlogu.
 
@@ -437,7 +454,7 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 - Rzeczywista sprzedaż i wszystko, czego wymaga tylko ona: prawdziwy operator płatności i zwroty przez jego API,
   integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), komunikacja z prawdziwym KSeF i ewidencja
   sprzedaży, prawdziwa poczta
-  zamówień, regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
+  zamówień, prawnie wiążący regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
 - Publiczne konta demo w panelu: wymagałyby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
 - Wiele walut, wiele języków, funkcje marketplace.
 
