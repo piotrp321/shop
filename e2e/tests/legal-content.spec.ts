@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { addVariantOf, tileNamed } from "../support/shop";
 
@@ -15,7 +16,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
   test(`the footer leads to the page about the demo and from it to the privacy policy at ${viewport.width} px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    const info = page.getByRole("navigation", { name: "Informacje" });
+    const info = page.getByRole("contentinfo").getByRole("navigation", { name: "Informacje" });
     // Enter, not a click: on a phone the indicator of `next dev` covers the bottom left corner.
     await info.getByRole("link", { name: "O demo" }).press("Enter");
     await expect(page).toHaveURL(/\/o-demo$/);
@@ -28,7 +29,31 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     await expect(page.getByRole("heading", { level: 1, name: "Polityka prywatności" })).toBeVisible();
     await expectNoHorizontalScroll(page);
     // The footer of every page has the links, also of these.
-    await expect(page.getByRole("navigation", { name: "Informacje" }).getByRole("link", { name: "Polityka prywatności" })).toBeVisible();
+    await expect(page.getByRole("contentinfo").getByRole("navigation", { name: "Informacje" }).getByRole("link", { name: "Polityka prywatności" })).toBeVisible();
+  });
+}
+
+const INFO_PAGES = [
+  { nav: "Obsługa klienta", link: "Kontakt", path: "/kontakt" },
+  { nav: "Obsługa klienta", link: "Dostawa i płatności", path: "/dostawa-i-platnosci" },
+  { nav: "Obsługa klienta", link: "Zwroty i reklamacje", path: "/zwroty-i-reklamacje" },
+  { nav: "Informacje", link: "Regulamin", path: "/regulamin" },
+];
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+  test(`the footer leads to the information pages, each with one h1, no sideways scroll and no serious axe violation at ${viewport.width} px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    for (const { nav, link, path } of INFO_PAGES) {
+      await page.goto("/");
+      await page.getByRole("contentinfo").getByRole("navigation", { name: nav }).getByRole("link", { name: link, exact: true }).press("Enter");
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(link);
+      await expect(page).toHaveTitle(new RegExp(`^${link}`));
+      await expectNoHorizontalScroll(page);
+      const results = await new AxeBuilder({ page }).exclude("nextjs-portal").analyze();
+      const serious = results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
+      expect(serious.map((violation) => violation.id), path).toEqual([]);
+    }
   });
 }
 

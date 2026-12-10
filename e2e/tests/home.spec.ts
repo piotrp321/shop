@@ -1,26 +1,28 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// The home page of the visual direction (VISUAL-DESIGN-6): hero, department tiles and responsive marketing photos.
+// The home page of the template (docs/features/store-design/spec.md): the board with the hero, the departments in circles
+// and in cards, then the listing.
 
 const DEPARTMENTS = ["Bieganie", "Fitness", "Rower", "Sporty drużynowe", "Sporty wodne", "Sporty zimowe", "Turystyka"];
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
 
 const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
-const tiles = (page: Page) => page.getByRole("region", { name: "Działy sklepu" });
+const tiles = (page: Page) => page.getByRole("region", { name: "Działy", exact: true });
 
 test.describe("the default state of /", () => {
   for (const path of ["/", "/?utm_source=x", "/1", "/?sort=nazwa"]) {
-    test(`${path} has the hero with one h1 and a tile of every department, the listing under them`, async ({ page }) => {
+    test(`${path} has the hero with one h1 and a card of every department, the listing under them`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sprzęt na każdy szlak");
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByRole("link", { name: "Zobacz Turystykę" })).toHaveAttribute("href", "/turystyka");
-      await expect(tiles(page).getByRole("heading", { level: 2 })).toHaveText(DEPARTMENTS);
-      await expect(tiles(page).getByRole("link", { name: "Rower" })).toHaveAttribute("href", "/rower");
+      await expect(tiles(page).getByRole("heading", { level: 3 })).toHaveText(DEPARTMENTS);
+      await expect(tiles(page).getByRole("heading", { name: "Rower" }).getByRole("link")).toHaveAttribute("href", "/rower");
       await expect(page.getByRole("heading", { level: 2, name: "Wszystkie produkty", exact: true })).toBeVisible();
       await expect(page.getByTestId("product-grid").getByRole("heading", { level: 3 }).first()).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Działy w skrócie" }).getByRole("link")).toHaveCount(DEPARTMENTS.length);
       await expect(page.getByTestId("product-grid").getByRole("heading", { level: 2 })).toHaveCount(0);
     });
   }
@@ -36,14 +38,14 @@ test.describe("the default state of /", () => {
     });
   }
 
-  test("a department tile leads to its category page", async ({ page }) => {
+  test("a department card leads to its category page", async ({ page }) => {
     await page.goto("/");
-    await tiles(page).getByRole("link", { name: "Fitness" }).click();
+    await tiles(page).getByRole("heading", { name: "Fitness" }).getByRole("link").click();
     await expect(page).toHaveURL(/\/fitness$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fitness");
   });
 
-  for (const viewport of [DESKTOP, PHONE]) {
+  for (const viewport of [DESKTOP, { width: 768, height: 1024 }, PHONE, { width: 320, height: 640 }]) {
     test(`axe finds no serious or critical violation at ${viewport.width} px and the page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto("/");

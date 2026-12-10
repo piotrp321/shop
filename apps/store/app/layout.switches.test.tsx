@@ -77,7 +77,7 @@ describe("the root layout and the site switches", () => {
     const withVariables = renderToStaticMarkup(await layout());
 
     expect(withVariables).toBe(without);
-    expect(without).not.toContain("Sklep demonstracyjny");
+    expect(without).not.toContain(NOTICE);
     expect(loadSiteSwitches).not.toHaveBeenCalled();
   });
 });

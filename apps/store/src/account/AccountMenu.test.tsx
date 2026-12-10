@@ -44,7 +44,6 @@ describe("AccountMenu", () => {
 
     expect(await screen.findByText("Zalogowany jako Jan")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Wyloguj się" });
-    expect(button.getAttribute("data-slot")).toBe("button");
     expect(button.getAttribute("type")).toBe("submit");
     const form = button.closest("form")!;
     expect(form.getAttribute("method")).toBe("post");

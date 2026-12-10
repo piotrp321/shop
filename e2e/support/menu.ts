@@ -1,14 +1,20 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** The department menu of the header (wide viewport: the bar of departments and the panel of the open one). */
-export const departmentMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Działy" });
+/** The navigation row of the header (wide viewport): „Wszystkie działy” with its panel and the links of the departments. */
+export const departmentMenu = (page: Page): Locator => page.getByRole("banner").getByRole("navigation", { name: "Działy" });
 
-/** Opens a department of the menu with a click; its panel (levels 2 and 3 and "Wszystko z działu") becomes visible. */
+/**
+ * Opens „Wszystkie działy” and points at a department of its panel; the panel shows its levels 2 and 3 and
+ * „Wszystko z działu” beside the list.
+ */
 export async function openDepartment(page: Page, department: string): Promise<Locator> {
-  const button = departmentMenu(page).getByRole("button", { name: department, exact: true });
+  const button = departmentMenu(page).getByRole("button", { name: "Wszystkie działy" });
   await button.click();
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  return departmentMenu(page).locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  const panel = departmentMenu(page).locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  await panel.getByRole("link", { name: department, exact: true }).hover();
+  await expect(panel.getByRole("link", { name: "Wszystko z działu" })).toBeVisible();
+  return panel;
 }
 
 /** Goes to a category through the menu: opens the department and follows the link (level 2 or 3) of its panel. */
