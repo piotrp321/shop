@@ -52,7 +52,8 @@ Układ ekranu przy szerokości od 1024 px:
   600, opcjonalny opis 13 px wyciszony pod nim i akcje karty po prawej, odstęp 20 px w poziomie i 15 px w pionie,
   przerywana jasna linia pod nagłówkiem; treść karty z odstępem 20 px. Karta listy: pasek narzędzi u góry (oddzielony
   przerywaną linią), tabela, stopka z zakresem i pagerem.
-- **Pasek narzędzi listy** w jednym rzędzie (zawija się na wąskim ekranie): wyszukiwarka z ikoną lupy, filtry jako
+- **Pasek narzędzi listy** w jednym rzędzie od 1024 px; na węższym ekranie zawija się, a poniżej 768 px każda
+  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu): wyszukiwarka z ikoną lupy, filtry jako
   listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
   „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
   wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
@@ -891,8 +892,10 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
   dostępność (WCAG 2.2 AA) albo rzeczywista potrzeba funkcjonalna panelu, i każde jest opisane w tej specyfikacji
   z powodem. Bez własnych wariantów stylistycznych. Wynikające z tego ustalenia z audytu (sekcja „Dopasowanie
   wyglądu do wzorca”): topbar w kolorze tła; pola tekstowe i listy wyboru z ramką 3:1 (WCAG 1.4.11; ramka wzorca
-  ma ok. 1,3:1); filtr listy pokazuje swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej
-  etykiety po wyborze wartości nie mówi, co filtruje (WCAG 3.3.2).
+  ma ok. 1,3:1, porównanie obu wariantów na formularzu produktu czeka na decyzję właściciela); filtr listy pokazuje
+  swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej etykiety po wyborze wartości nie mówi, co
+  filtruje (WCAG 3.3.2). Szary topbar i jednorzędowy pasek filtrów zaakceptowane; na telefonie pasek zostaje
+  responsywny (sekcja „Wzorzec wyglądu”).
 
 ## Poza zakresem
 
