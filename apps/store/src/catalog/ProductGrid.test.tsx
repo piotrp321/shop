@@ -33,7 +33,7 @@ describe("ProductGrid", () => {
     render(<ProductGrid products={[makeProduct(1)]} offers={{}} />);
     const img = screen.getByAltText("Zdjęcie 1");
     expect(img.getAttribute("srcset")).toContain("256w");
-    expect(img.getAttribute("sizes")).toBe("(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw");
+    expect(img.getAttribute("sizes")).toBe("(min-width: 1024px) 25vw, 50vw");
   });
 
   it("renders a placeholder for a product without a photo", () => {

@@ -793,8 +793,8 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
   - kolory w atrybucie `style`,
   - klasy nieznane Tailwindowi skonfigurowanemu z `tokens.css` (reguła `no-unregistered-classes` z
     `eslint-plugin-better-tailwindcss`), więc `bg-black` czy `text-red-500` nie przejdą.
-- Wygląd sklepu to kierunek „Granit” (paleta, krój Outfit, ostre kształty): opis, makieta i wymagania w
-  `docs/features/visual-design/spec.md`, tokeny w `src/styles/tokens.css`. `/` w stanie domyślnym ma nad listą hero
+- Wygląd sklepu odtwarza wzorzec Framo, Megastore 1: opis i odstępstwa w
+  `docs/features/store-design/spec.md`, tokeny w `src/styles/tokens.css`. `/` w stanie domyślnym ma nad listą hero
   i kafelki działów (zdjęcia marketingowe to statyczne pliki sklepu, patrz tamże).
 - Komponenty i układy przenoszone później z vercel/shop podlegają zasadom z `apps/store/CLAUDE.md`
   (informacja o licencji MIT, dane tylko z naszego API, obrazy przez `ProductPhoto`).
@@ -821,7 +821,7 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
   zwraca jeden format.
 - Front niczego nie podpisuje ani nie dobiera rozmiarów spoza odpowiedzi API.
 - Wyjątek: zdjęcia marketingowe strony głównej (hero i kafelki działów) to statyczne pliki WebP sklepu renderowane
-  zwykłym `<picture>`/`<img srcset>` (opis: `docs/features/visual-design/spec.md`, „Zdjęcia strony głównej”).
+  zwykłym `<picture>`/`<img srcset>` (opis: `docs/features/store-design/spec.md`, „Zdjęcia strony głównej”).
 - Globalny loader obrazów Next.js (`images.loader: 'custom'`) rzuca błąd, więc użycie `<Image>` jest niemożliwe, a wbudowana optymalizacja nigdy nie przetwarza obrazów.
 
 ### Logowanie (BFF)
@@ -948,7 +948,7 @@ Vue 3 (Composition API), Vite, TypeScript, Pinia, Vue Router, Tailwind CSS 4, ko
 | Aplikacja | Testy jednostkowe (bez usług) | Testy integracyjne i funkcjonalne (na stosie) |
 |---|---|---|
 | api | domena: ścieżka kategorii, niezmienniki produktu, `TaxCategory`; handlery z adapterami in-memory; budowa dokumentu wyszukiwarki; przebieg przebudowy indeksu na fake'ach portów; routing Messengera na transportach `in-memory://` | repozytoria Doctrine (z wersją produktu); odczyt paczkami; adapter ES (filtr po przodkach, sortowanie, paginacja, wersje, bulk, alias); zapis do Garage; podpis imgproxy na żywym imgproxy; droga seed → outbox → RabbitMQ → ES; sondy usług; testy funkcjonalne endpointów |
-| store | reguły ESLint (kolory, klasy spoza tokenów, `fetch`); walidacja `returnTo`; budowa `srcset` z wariantów; `MegaMenu`; `ProductGrid` | blokada odświeżania na prawdziwym Redisie |
+| store | reguły ESLint (kolory, klasy spoza tokenów, `fetch`); walidacja `returnTo`; budowa `srcset` z wariantów; menu nagłówka; `ProductGrid` | blokada odświeżania na prawdziwym Redisie |
 | admin | dashboard; `useIdleLogout`; 401 → `signinRedirect`; guard routera | — |
 
 Wymagane przypadki:

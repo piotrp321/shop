@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-import { CatalogListing } from "./CatalogListing";
+import { CatalogListing, resultsText } from "./CatalogListing";
 import { EMPTY_FACETS, makeOffer, makeProduct } from "./fixtures";
 import type { ListingState } from "./listing-query";
 
@@ -101,6 +101,7 @@ describe("CatalogListing", () => {
   it("shows the filter panel from the facets of the API and the sort list", () => {
     const facets = { ...EMPTY_FACETS, options: [{ axis: "Kolor", values: [{ value: "czarne", count: 2 }] }] };
     render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(2, [makeProduct(1)], 1, facets)} />);
+    document.querySelector("dialog")?.setAttribute("open", ""); // from `lg` the drawer is a panel in the page
     expect(screen.getByRole("checkbox", { name: "czarne (2)" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Sortuj" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Aktywne filtry" })).toBeNull();
@@ -111,4 +112,15 @@ describe("CatalogListing", () => {
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Kolor: czarne");
   });
 
+});
+
+describe("resultsText", () => {
+  it.each([
+    [1, 24, 0, 0, "Brak wyników"],
+    [1, 24, 1, 1, "Wyniki 1–1 z 1"],
+    [1, 24, 24, 100, "Wyniki 1–24 z 100"],
+    [5, 24, 4, 100, "Wyniki 97–100 z 100"],
+  ])("page %i of %i with %i shown of %i: %s", (page, perPage, shown, total, expected) => {
+    expect(resultsText(page, perPage, shown, total)).toBe(expected);
+  });
 });

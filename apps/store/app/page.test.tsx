@@ -112,14 +112,15 @@ describe("Home page", () => {
       { dostepne: "1" },
       { o: "Kolor:czarne" },
     ];
-    const headings = (markup: string, level: number) => [...markup.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "g"))].map((match) => match[1]!.replace(/<[^>]*>/g, ""));
+    const headings = (markup: string, level: number) => [...markup.matchAll(new RegExp(`<h${level}(?![^>]*dialog-title)[^>]*>(.*?)</h${level}>`, "g"))].map((match) => match[1]!.replace(/<[^>]*>/g, ""));
     // Only the images (React also writes a `<link rel="preload">` for a photo with priority).
     const priorityImages = (markup: string) => markup.match(/<img[^>]*fetchPriority="high"/gi)?.length ?? 0;
 
     it.each(DEFAULT_STATES)("shows the hero and a tile of every root category for %j", async (query) => {
       const markup = renderToStaticMarkup(await Home(props(query)));
       expect(headings(markup, 1)).toEqual(["Sprzęt na każdy szlak"]);
-      expect(headings(markup, 2)).toEqual(["Bieganie", "Rower", "Wszystkie produkty"]);
+      expect(headings(markup, 2)).toEqual(["Działy", "Wszystkie produkty"]);
+      expect(headings(markup, 3)).toEqual(["Bieganie", "Rower", "Produkt 1"]);
       expect(markup).toContain('href="/bieganie"');
       expect(markup).toContain('href="/rower"');
       expect(loadTree).toHaveBeenCalled();
@@ -127,8 +128,8 @@ describe("Home page", () => {
 
     it("keeps the count next to „Wszystkie produkty” and names the products with h3", async () => {
       const markup = renderToStaticMarkup(await Home(props()));
-      expect(markup).toMatch(/<h2[^>]*>Wszystkie produkty<\/h2><p[^>]*>1 produkt<\/p>/);
-      expect(headings(markup, 3)).toEqual(["Produkt 1"]);
+      expect(markup).toMatch(/<h2[^>]*>Wszystkie produkty<\/h2><\/div><p[^>]*>1 produkt<\/p>/);
+      expect(headings(markup, 3).at(-1)).toBe("Produkt 1");
     });
 
     it.each(OTHER_STATES)("is only the listing for %j: h1 „Wszystkie produkty”, products in h2, no hero and no tiles", async (query) => {

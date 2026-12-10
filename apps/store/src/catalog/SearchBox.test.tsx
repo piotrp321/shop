@@ -163,6 +163,15 @@ describe("SearchBox where the row of the header has no room for the field (1024 
     expect(document.activeElement).toBe(toggle());
   });
 
+  it("closes with the cross of the panel and gives the focus back to the button", () => {
+    render(<SearchBox />);
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Zamknij wyszukiwarkę" }));
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(form().getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(toggle());
+  });
+
   it("leaves Escape alone while it is closed", () => {
     render(<SearchBox />);
     toggle().focus();

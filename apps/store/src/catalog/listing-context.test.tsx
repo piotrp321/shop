@@ -33,10 +33,12 @@ function setup(state: Partial<ListingState> = {}) {
   const full: ListingState = { options: [], ...state };
   render(
     <ListingProvider basePath="/bieganie" state={full}>
-      <ListingFilters mode="list" facets={FACETS} />
+      <ListingFilters mode="list" facets={FACETS} total={24} />
       <SortSelect />
     </ListingProvider>,
   );
+  // From `lg` the drawer is a panel in the page: shown as an open dialog.
+  document.querySelector("dialog")?.setAttribute("open", "");
 }
 
 const select = () => screen.getByRole("combobox", { name: "Sortuj" }) as HTMLSelectElement;

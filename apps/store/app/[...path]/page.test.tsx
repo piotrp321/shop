@@ -248,9 +248,9 @@ describe("the category page", () => {
 
   it("shows the breadcrumbs with the categories of the path linked and the last one as text, the title and the count", async () => {
     const markup = await html(["bieganie", "buty"]);
-    expect(markup).toContain('<a class="underline-offset-4 hover:underline" href="/">Wszystkie produkty</a>');
+    expect(markup).toMatch(/<a[^>]*href="\/"[^>]*>Wszystkie produkty<\/a>/);
     expect(markup).toContain('href="/bieganie">Bieganie</a>');
-    expect(markup).toContain('<span aria-current="page">Buty</span>');
+    expect(markup).toMatch(/<span aria-current="page"[^>]*>Buty<\/span>/);
     expect(markup).not.toContain('href="/bieganie/buty">Buty</a>');
     expect(markup).toMatch(/<h1[^>]*>Buty<\/h1><p[^>]*>1 produkt<\/p>/);
   });

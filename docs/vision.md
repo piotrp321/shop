@@ -185,7 +185,7 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 - Tokeny (paleta i warstwa semantyczna) są w jednym miejscu, a kolory „na sztywno” blokuje ESLint.
 - Część komponentów i układów pochodzi z github.com/vercel/shop (MIT, z informacją o licencji); dane wyłącznie z naszego
   API przez wygenerowanego klienta.
-- Obecny wygląd to kierunek „Granit” (`docs/features/visual-design/spec.md`); zastępuje go epik STORE-DESIGN (#777).
+- Wygląd sklepu odtwarza wzorzec Framo, Megastore 1: `docs/features/store-design/spec.md`.
 
 ## Bounded contexty (api)
 

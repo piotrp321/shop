@@ -43,7 +43,7 @@ describe("the root layout", () => {
   it("renders the header without the menu, logs on the server and still renders the cart page when the tree fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const html = await render("failing");
-    expect(html).not.toContain("Działy");
+    expect(html).not.toContain("Wszystkie działy");
     expect(html).not.toContain('href="/bieganie"');
     expect(html).toContain("Worf");
     expect(html).toContain("Koszyk");
@@ -59,14 +59,15 @@ describe("the root layout", () => {
     expect(html).toMatch(/<header[^>]*>[\s\S]*<p id="search-slot">slot<\/p>[\s\S]*<\/header>/);
   });
 
-  it("renders the footer after the page, with the departments from the same tree", async () => {
+  it("renders the footer after the page, with the departments and their first categories from the same tree", async () => {
     const html = await render("ok");
     const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0];
     expect(footer).toBeDefined();
     expect(html.indexOf("<footer")).toBeGreaterThan(html.indexOf("</header>"));
     expect(footer).toContain('href="/bieganie"');
     expect(footer).toContain('href="/rower"');
-    expect(footer).not.toContain("/bieganie/buty");
+    expect(footer).toContain('href="/bieganie/buty"');
+    expect(footer).not.toContain("/bieganie/buty/trailowe");
   });
 
 });

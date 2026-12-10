@@ -1,14 +1,15 @@
 /*
- * The only place where appearance is defined: the direction „Granit” of the store (docs/features/visual-design/spec.md).
- * Three layers:
+ * The only place where appearance is defined: the store after the Framo template, Megastore 1
+ * (docs/features/store-design/spec.md). Three layers:
  * 1. The raw palette in @theme under `--palette-*`, a namespace that Tailwind does not turn into utilities, so
  *    classes like bg-gray-500 do not exist. `--color-*: initial` removes the default Tailwind palette.
- * 2. The semantic layer: shadcn/ui theme variables and the tokens of the screens (availability, footer, hero) that
- *    point at the palette. Components use only these.
- * 3. Shape and type: radius, no shadows, the type scale, the font (Outfit, loaded by `src/styles/fonts.ts`) and the
- *    page gutter.
- * Contrast of every pair (WCAG 2.2 AA) is listed in docs/features/visual-design/mockups/README.md. This file is also
- * the entry point of the Tailwind class check in ESLint, so it imports Tailwind itself.
+ * 2. The semantic layer: shadcn/ui theme variables and the tokens of the screens that point at the palette. Components
+ *    use only these.
+ * 3. Shape and type: radii, the two shadows of the template, the type scale, the font (Inter, loaded by
+ *    `src/styles/fonts.ts`) and the page container.
+ * Where the template is below WCAG 2.2 AA (borders of fields, the text of availability) the token is darker; the
+ * deviations are listed in the specification. This file is also the entry point of the Tailwind class check in
+ * ESLint, so it imports Tailwind itself.
  */
 
 @import "tailwindcss";
@@ -17,87 +18,127 @@
 @theme static {
   --color-*: initial;
 
-  /* Surfaces and text. */
-  --palette-paper: oklch(0.975 0.004 95);
+  /* Ink and the greys of the template (a blue-grey hue). */
   --palette-white: oklch(1 0 0);
-  --palette-ink: oklch(0.21 0.008 260);
-  --palette-muted: oklch(0.46 0.012 260);
-  /* Borders of fields and buttons (3:1 on the surfaces); `hair` is only for separators that carry no information. */
-  --palette-line: oklch(0.58 0.012 260);
-  --palette-hair: oklch(0.9 0.005 95);
+  --palette-ink: #142038;
+  --palette-ink-soft: oklch(0.48 0.0188 262.76);
+  --palette-ink-muted: oklch(0.5 0.0188 262.76);
+  --palette-page: oklch(0.975 0.0041 258.6);
+  --palette-soft: oklch(0.952 0.0064 258.6);
+  --palette-muted: oklch(0.928 0.0073 258.6);
+  --palette-border: oklch(0.885 0.0073 258.6);
+  --palette-border-soft: oklch(0.925 0.0064 258.6);
+  /* The border of fields and choices: 3:1 on white and on the page (the template's border is lighter). */
+  --palette-field: oklch(0.62 0.015 262);
+  /* The 1 px outline of the cards and the tint of their shadows (the ink at 8%, 16% and 26%). */
+  --palette-line: oklch(0.2389 0.0454 264.1 / 0.08);
+  --palette-shade: oklch(0.2389 0.0454 264.1 / 0.16);
+  --palette-shade-deep: oklch(0.2389 0.0454 264.1 / 0.26);
+  /* The background of product photos: the tertiary grey #e9edf3 at 45% on white. */
+  --palette-product: color-mix(in oklch, #e9edf3 45%, #fff);
 
-  /* The one accent: the main action, the cart badge, the underline of the open department. `deep` is the accent for
-     text and the focus ring. */
-  --palette-accent: oklch(0.74 0.16 55);
-  --palette-on-accent: oklch(0.2 0.008 260);
-  --palette-accent-deep: oklch(0.5 0.125 50);
+  /* The primary blue of the template („Mart” theme) and its hover. */
+  --palette-blue: #2453c4;
+  --palette-blue-hover: oklch(from #2453c4 calc(l - 0.06) c h);
+  --palette-blue-tint: oklch(0.95 0.025 262);
+  /* The primary scale of the template at 50, 100 and 700: the chips of the active filters. */
+  --palette-blue-50: oklch(0.97 0.0147 263.75);
+  --palette-blue-100: oklch(0.9247 0.0332 263.75);
+  --palette-blue-700: oklch(0.3187 0.1842 263.75);
+  --palette-sky: #9db4f0;
 
-  /* Graphite: the footer and the other dark surfaces. */
-  --palette-dark: oklch(0.18 0.008 260);
-  --palette-on-dark: oklch(0.96 0.004 95);
-  --palette-on-dark-muted: oklch(0.78 0.01 260);
-  --palette-dark-line: oklch(0.32 0.01 260);
+  /* The amber of the sale badge. */
+  --palette-amber: oklch(0.767 0.138 80.9);
+  --palette-on-amber: oklch(0.256 0 0);
 
-  /* The sign of the logo (three rising bars, the first in the shade): blue and navy on light surfaces, white and sky on dark ones. */
-  --palette-logo-blue: #2453c4;
-  --palette-logo-navy: #142038;
-  --palette-logo-sky: #9db4f0;
+  /* States: the text tones are darker than the template's #16a34a and amber to keep 4.5:1. */
+  --palette-red: #c81e1e;
+  --palette-green-text: oklch(0.5 0.13 150);
+  --palette-amber-text: oklch(0.52 0.12 62);
 
-  /* Availability labels. */
-  --palette-ok: oklch(0.44 0.09 155);
-  --palette-low: oklch(0.5 0.16 38);
-
-  /* The overlay under the text on the hero photo (72% where the text is, then clear). */
-  --palette-overlay: oklch(0.15 0.01 260 / 0.72);
-  --palette-overlay-clear: oklch(0.15 0.01 260 / 0);
+  /* The hero card of the home page: a cool grey with a radial light, as the template. */
+  --palette-hero: oklch(0.945 0.009 258.6);
+  --palette-hero-light: oklch(0.99 0.003 258.6);
 }
 
 :root {
   /* shadcn/ui. */
-  --background: var(--palette-paper);
+  --background: var(--palette-page);
   --foreground: var(--palette-ink);
   --card: var(--palette-white);
   --card-foreground: var(--palette-ink);
   --popover: var(--palette-white);
   --popover-foreground: var(--palette-ink);
-  --primary: var(--palette-accent);
-  --primary-foreground: var(--palette-on-accent);
-  --secondary: var(--palette-hair);
+  --primary: var(--palette-blue);
+  --primary-foreground: var(--palette-white);
+  --secondary: var(--palette-soft);
   --secondary-foreground: var(--palette-ink);
-  --muted: var(--palette-hair);
-  --muted-foreground: var(--palette-muted);
-  --accent: var(--palette-hair);
+  --muted: var(--palette-muted);
+  --muted-foreground: var(--palette-ink-muted);
+  --accent: var(--palette-soft);
   --accent-foreground: var(--palette-ink);
-  /* Errors reuse the warm red of the direction (6:1 on the page), so the palette has no colour for them alone. */
-  --destructive: var(--palette-low);
-  --border: var(--palette-hair);
-  --input: var(--palette-line);
-  --ring: var(--palette-accent-deep);
+  --destructive: var(--palette-red);
+  --border: var(--palette-border);
+  --input: var(--palette-field);
+  --ring: var(--palette-blue);
 
-  /* Added by the direction. */
-  --link: var(--palette-accent-deep);
-  --success: var(--palette-ok);
-  --warning: var(--palette-low);
-  --inverse: var(--palette-dark);
-  --inverse-foreground: var(--palette-on-dark);
-  --inverse-muted: var(--palette-on-dark-muted);
-  --inverse-border: var(--palette-dark-line);
-  --ring-inverse: var(--palette-accent);
-  --hero-overlay: var(--palette-overlay);
-  --hero-overlay-clear: var(--palette-overlay-clear);
-  --logo: var(--palette-logo-blue);
-  --logo-shade: var(--palette-logo-navy);
+  /* Added by the template. */
+  --primary-hover: var(--palette-blue-hover);
+  --primary-tint: var(--palette-blue-tint);
+  --soft: var(--palette-soft);
+  --soft-foreground: var(--palette-ink-soft);
+  --border-soft: var(--palette-border-soft);
+  --line: var(--palette-line);
+  --product: var(--palette-product);
+  --sale: var(--palette-amber);
+  --sale-foreground: var(--palette-on-amber);
+  --link: var(--palette-blue);
+  --chip: var(--palette-blue-50);
+  --chip-border: var(--palette-blue-100);
+  --chip-foreground: var(--palette-blue-700);
+  --success: var(--palette-green-text);
+  --warning: var(--palette-amber-text);
+  /* The ink surfaces: the chosen variant, the counter of the gallery, the enlargement. */
+  --inverse: var(--palette-ink);
+  --inverse-foreground: var(--palette-white);
+  --inverse-muted: var(--palette-border);
+  --inverse-border: var(--palette-ink-soft);
+  --ring-inverse: var(--palette-sky);
+  --hero: var(--palette-hero);
+  --hero-light: var(--palette-hero-light);
+  --logo: var(--palette-blue);
+  --logo-shade: var(--palette-ink);
   --logo-inverse: var(--palette-white);
-  --logo-inverse-shade: var(--palette-logo-sky);
+  --logo-inverse-shade: var(--palette-sky);
 
-  --radius: 0.25rem;
-  /* One margin at the sides of the page and one maximum width of the content (the mockup: 16 px, 48 px, 1440 px). */
-  --gutter: 1rem;
+  --radius: 0.625rem;
+  /* The side margin of the page container: 20 px, 2.4rem from `md`, 40 px from `lg` (as the template). */
+  --gutter: 1.25rem;
+  /* The two shadows of the template: a card and a layer over the page (menu panel, drawer). */
+  --shadow-card-value: 0 0 0 1px var(--palette-line), 0 12px 32px -22px var(--palette-shade);
+  --shadow-pop-value: 0 0 0 1px var(--palette-line), 0 28px 56px -28px var(--palette-shade-deep);
+  /* The lift of a badge on a photo: the ink at 8%. */
+  --shadow-badge-value: 0 1px 2px oklch(from var(--palette-ink) l c h / 0.08);
+  /* The dimming of the page under an open menu of the header: the ink at 32%. */
+  --scrim: oklch(from var(--palette-ink) l c h / 0.32);
+  /* The hover lift of a button of the template: its own colour at 75% under it. */
+  /* The drawer of the filters (template --shadow-2xl) and the hover of a dark button (ink mixed with 16% white). */
+  --shadow-drawer-value: 0 25px 55px oklch(0 0 0 / 0.22);
+  --inverse-hover: color-mix(in srgb, var(--palette-ink) 84%, var(--palette-white));
+  --shadow-close-value: 0 4px 12px oklch(from var(--palette-ink) l c h / 0.08);
+  --shadow-sticky-value: 0 6px 16px -12px oklch(from var(--palette-ink) l c h / 0.12);
+  --shadow-button-value: 0 10px 22px -10px color-mix(in srgb, var(--palette-blue) 75%, transparent);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --gutter: 2.4rem;
+  }
 }
 
 @media (min-width: 64rem) {
   :root {
-    --gutter: 3rem;
+    --gutter: 2.5rem;
   }
 }
 
@@ -110,6 +151,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-tint: var(--primary-tint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -118,95 +161,213 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-soft: var(--soft);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-line: var(--line);
+  --color-product: var(--product);
+  --color-sale: var(--sale);
+  --color-sale-foreground: var(--sale-foreground);
   --color-link: var(--link);
+  --color-chip: var(--chip);
+  --color-chip-border: var(--chip-border);
+  --color-chip-foreground: var(--chip-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-inverse: var(--inverse);
+  --color-inverse-hover: var(--inverse-hover);
   --color-inverse-foreground: var(--inverse-foreground);
   --color-inverse-muted: var(--inverse-muted);
   --color-inverse-border: var(--inverse-border);
   --color-ring-inverse: var(--ring-inverse);
-  --color-hero-overlay: var(--hero-overlay);
-  --color-hero-overlay-clear: var(--hero-overlay-clear);
+  --color-hero: var(--hero);
+  --color-hero-light: var(--hero-light);
   --color-logo: var(--logo);
   --color-logo-shade: var(--logo-shade);
   --color-logo-inverse: var(--logo-inverse);
   --color-logo-inverse-shade: var(--logo-inverse-shade);
 
-  /* Sharp, not round: 4 px everywhere, a little less for small marks such as a checkbox. */
-  --radius-sm: calc(var(--radius) * 0.6);
+  /* The radii of the template: 3, 6, 10, 16, 24, 32 px; buttons 8 px (`rounded-button`); a control inside a 10 px
+     frame with a 5 px padding (the search button) 5 px (`rounded-inset`). */
+  --radius-xs: 0.1875rem;
+  --radius-inset: calc(var(--radius) - 0.3125rem);
+  --radius-sm: 0.375rem;
+  --radius-button: 0.5rem;
   --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 2rem;
+
 
   --spacing-gutter: var(--gutter);
-  --container-content: 90rem;
+  /* The padding of a white panel of the template (the texts of the product, the information pages). */
+  --spacing-panel: clamp(1.25rem, 0.5rem + 2.4vw, 3rem);
 
-  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme static {
-  /* No shadows in this direction: the utilities stay (components from shadcn use them) and draw nothing. */
+  /* shadcn components use the default shadow utilities: the small ones draw nothing, the large ones are the layer. */
   --shadow-*: initial;
   --shadow-2xs: 0 0 transparent;
   --shadow-xs: 0 0 transparent;
   --shadow-sm: 0 0 transparent;
   --shadow-md: 0 0 transparent;
-  --shadow-lg: 0 0 transparent;
-  --shadow-xl: 0 0 transparent;
-  --shadow-2xl: 0 0 transparent;
+  --shadow-lg: var(--shadow-pop-value);
+  --shadow-xl: var(--shadow-pop-value);
+  --shadow-2xl: var(--shadow-pop-value);
+  --shadow-card: var(--shadow-card-value);
+  --shadow-pop: var(--shadow-pop-value);
+  --shadow-badge: var(--shadow-badge-value);
+  --shadow-button: var(--shadow-button-value);
+  --shadow-drawer: var(--shadow-drawer-value);
+  --shadow-sticky: var(--shadow-sticky-value);
+  --shadow-close: var(--shadow-close-value);
+  /* The motion of the template: one easing, 250 ms for colours of links and fields, 500 ms for buttons and panels. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: fade-in 300ms var(--ease-out);
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-duration: 250ms;
 
-  /* The type scale of the mockup (sizes in rem, 1 rem = 16 px; line height in the pair). */
+  /* The type scale of the template (sizes in rem, 1 rem = 16 px; line height in the pair). */
   --text-*: initial;
-  --text-xs: 0.8125rem; /* 13: availability labels, field labels, the line under the footer */
-  --text-xs--line-height: 1.4;
-  --text-sm: 0.875rem; /* 14: breadcrumbs, secondary text */
+  --text-2xs: 0.6875rem; /* 11: labels in capitals (category of a card, filter groups) */
+  --text-2xs--line-height: 1.35;
+  --text-label: 0.75rem; /* 12: the heads of the filter groups, the counters, the pill „Promocja” */
+  --text-label--line-height: 1.6;
+  --text-xs: 0.8125rem; /* 13: the top bar, availability, field notes */
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem; /* 14: breadcrumbs, filter options, secondary text */
   --text-sm--line-height: 1.5;
-  --text-ui: 0.9375rem; /* 15: buttons, fields, links of the menus */
-  --text-ui--line-height: 1.5;
+  --text-ui: 0.9375rem; /* 15: buttons, fields, navigation, names and prices of cards */
+  --text-ui--line-height: 1.4;
   --text-base: 1rem; /* 16: body */
-  --text-base--line-height: 1.5;
-  --text-lg: 1.125rem; /* 18: hero paragraph on a phone, the count of products */
-  --text-lg--line-height: 1.5;
-  --text-xl: 1.375rem; /* 22: hero paragraph on a desktop */
-  --text-xl--line-height: 1.4;
-  --text-brand-sm: 1.5rem; /* 24: the wordmark of the footer on a phone (28 from `lg`: text-2xl) */
-  --text-brand-sm--line-height: 1.1;
-  --text-2xl: 1.75rem; /* 28: wordmark, price on the product page (phone), h2 (phone) */
-  --text-2xl--line-height: 1.1;
-  --text-3xl: 2rem; /* 32: product name (phone) */
-  --text-3xl--line-height: 1.1;
-  --text-4xl: 2.25rem; /* 36: h1 of a listing (phone), h2 (desktop) */
-  --text-4xl--line-height: 1.1;
-  --text-5xl: 2.75rem; /* 44: hero h1 (phone), product name (desktop) */
-  --text-5xl--line-height: 1.02;
-  --text-6xl: 3rem; /* 48: h1 of a listing (desktop) */
-  --text-6xl--line-height: 1.1;
-  --text-7xl: 5.25rem; /* 84: hero h1 (desktop) */
-  --text-7xl--line-height: 1.02;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.0625rem; /* 17: leads */
+  --text-lg--line-height: 1.6;
+  --text-xl: 1.25rem; /* 20: card titles */
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem; /* 24: the wordmark, section titles of a page */
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 1.75rem; /* 28: price of the product page, h1 on a phone */
+  --text-3xl--line-height: 1.2;
+  --text-4xl: 2.125rem; /* 34: h1 of the product page */
+  --text-4xl--line-height: 1.15;
+  --text-5xl: 2.3125rem; /* 37: h1 of the hero, h2 of sections */
+  --text-5xl--line-height: 1.12;
+  --text-section: clamp(1.625rem, 1.15rem + 1vw, 2.125rem); /* h2 of a section, the title of a panel */
+  --text-section--line-height: 1.1;
+  --text-product-title: clamp(1.625rem, 2.2vw, 2rem); /* h1 of the product page */
+  --text-product-title--line-height: 1.1;
+  --text-search-title: clamp(1.75rem, 1.1rem + 2.6vw, 3.25rem); /* the title of the search panel of a phone */
+  --text-search-title--line-height: 1.1;
+  --text-search: clamp(1rem, 0.9rem + 0.4vw, 1.25rem); /* the field of the search panel of a phone */
+  --text-search--line-height: 1.6;
+  --text-page: clamp(2rem, 1.3rem + 1.6vw, 3rem); /* h1 of a listing and of a page */
+  --text-page--line-height: 1.05;
 
   --tracking-*: initial;
-  --tracking-tight: -0.025em; /* headings */
-  --tracking-hero: -0.04em;
-  --tracking-brand: -0.045em; /* the wordmark */
+  --tracking-tight: -0.03em; /* headings, the wordmark */
+  --tracking-body: -0.01em;
+  --tracking-wide: 0.1em; /* labels in capitals */
+}
+
+/* The page container of the template: the full width with the gutter, at most 768 px from `md`, 1024 px from `lg` and
+   from 1280 px the width of the screen up to 1600 px (1760 px on very wide screens). */
+@utility container-page {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  @media (min-width: 48rem) {
+    max-width: 48rem;
+  }
+  @media (min-width: 64rem) {
+    max-width: 64rem;
+  }
+  @media (min-width: 80rem) {
+    max-width: clamp(1600px, 91.7vw, 1760px);
+  }
+}
+
+/* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px as it enters the view. Tied to the scroll
+   (no script): a block already in view is shown at once, and without support or with reduced motion it is simply
+   there. No fade: a scroll that stops mid-entrance would leave the text half transparent. */
+@utility anim-fade-up {
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: fade-up var(--ease-out) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+  }
+}
+
+@keyframes fade-up {
+  from {
+    translate: 0 32px;
+  }
+}
+
+/* An open menu of the header (the panel of the departments): its pop shadow and the scrim over the page below its top
+   edge, as the template's `0 0 0 100vmax` shadow clipped above the panel. */
+@utility scrim-below {
+  box-shadow: var(--shadow-pop-value), 0 0 0 100vmax var(--scrim);
+  clip-path: inset(0 -100vmax -100vmax);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-base tracking-body text-foreground font-sans;
   }
-  /* A visible focus ring on every interactive element: 3 px, the deep accent (3:1 on the page and on white). */
+  /* A visible focus ring on every interactive element: 2 px of the primary blue with a 2 px gap (3:1 on every surface
+     of the store). A control that is disabled for a moment keeps the full ring: its look comes from its colours, never
+     from `opacity`. */
+  /* Links change colour as in the template (250 ms). */
+  a {
+    transition: color var(--default-transition-duration) var(--ease-out);
+  }
+  button:not(:disabled),
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+  /* A target of a link or the focus stops below the stuck header (WCAG 2.4.11): its whole height on a phone, the row of
+     the departments from `lg`. */
+  html {
+    scroll-padding-top: 5rem;
+    @media (min-width: 64rem) {
+      scroll-padding-top: 4.5rem;
+    }
+  }
+  /* An open drawer stops the page under it from scrolling, as in the template. */
+  :root:has(dialog[data-lock-scroll][open]) {
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
   :focus-visible {
-    outline: 3px solid var(--ring);
-    outline-offset: 3px;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
-  /* On a dark surface (the footer) the ring is the accent (7.8:1 on graphite). */
+  /* On an ink surface the ring is the light blue. */
   [data-surface="inverse"] :focus-visible {
     outline-color: var(--ring-inverse);
   }

@@ -74,8 +74,8 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
   na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish).
 - Jedno wejście to jedno żądanie na endpoint: loadery owinięte w `React.cache` (skill `store-caching`).
-- Do `MegaMenu` i innych Client Componentów layoutu trafiają tylko działy, nigdy drzewo kategorii (props idą do HTML
-  każdej strony).
+- Do menu nagłówka (`DepartmentsMenu`, `MobileMenu`) i innych Client Componentów layoutu trafiają tylko działy, nigdy
+  drzewo kategorii (props idą do HTML każdej strony).
 - Linki i formularze nagłówka, listingu, strony głównej i stopki mają `prefetch={false}` (prefetch na buildzie
   produkcyjnym renderował kilkanaście celów na wejście).
 - Kolejność w dokumencie jest kolejnością wizualną (WCAG 2.4.3): bez CSS zmieniającego kolejność fokusu (`order`,
@@ -117,9 +117,10 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
 ## Wygląd
 
 - Wzorzec: szablon Framo, Megastore 1 (`docs/adr/ui-reference-templates.md`, kopia lokalna
-  `~/.local/state/store-design/framo-1.0.0/framo-html/demo-megastore-1*.html`). Obecny kierunek „Granit”
-  (`docs/features/visual-design/spec.md`) zastępuje epik STORE-DESIGN (#777); nowe ekrany powstają już według wzorca.
-  Kontrast WCAG 2.2 AA i widoczny fokus.
+  `~/.local/state/store-design/framo-1.0.0/framo-html/demo-megastore-1*.html`); tokeny, komponenty, ekrany
+  i odstępstwa: `docs/features/store-design/spec.md`. Wzorzec obowiązuje też dla zachowania (przyklejanie, menu,
+  filtry, galeria, zakładki, najechanie, animacje); odstępstwo tylko za akceptacją właściciela. Kontrast WCAG 2.2 AA
+  i widoczny fokus; `prefers-reduced-motion` wyłącza ruch (`tokens.css`).
 - Nowy komponent shadcn dodaj CLI w kontenerze (`npx shadcn@latest add <komponent>`) i dopasuj do tokenów: popraw
   import `cn` na `@/lib/utils`, cofnij zmianę w `package.json` i `package-lock.json`; klasy `data-open:` i `dark:`
   z szablonów nie działają (Radix ustawia `data-state`, ciemnego motywu nie ma).
@@ -127,7 +128,7 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
   (nie paletę `--palette-*`). Bez wartości arbitralnych (`bg-[#…]`), kolorów w `style` i klas spoza tokenów
   (`bg-black`); ESLint to pilnuje. Zmiana palety to zmiana specyfikacji; można dopisać nowy token semantyczny.
 - Focus: globalna reguła `:focus-visible` w `tokens.css`; komponenty jej nie wyłączają (bez `outline-none`).
-- Font Outfit z repozytorium przez `next/font/local`, bez żądań do hostów fontów.
+- Font Inter z repozytorium przez `next/font/local`, bez żądań do hostów fontów.
 - Z github.com/vercel/shop (MIT) wolno przenosić komponenty i układy: nagłówek pliku
   `// Adapted from vercel/shop (MIT): <ścieżka>`, wpis z pełnym tekstem licencji w `THIRD_PARTY_NOTICES.md`; dane tylko
   z naszego API, obrazy przez `ProductPhoto`, kolory z naszych tokenów.
@@ -138,13 +139,11 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
   adresów i nie dodaje rozmiarów; nowy rozmiar dopisuje się do listy w API. `<Image>` z `next/image` bez loadera
   wariantów nie zadziała (globalny loader celowo rzuca błąd).
 - Wyjątek: zdjęcia marketingowe strony głównej (hero, kafelki działów) to statyczne WebP w `src/home/images/`
-  (`images.generated.ts`, nie edytuj ręcznie), renderowane `<picture>`/`<img srcset>` z `srcset`, `sizes`, `width`,
-  `height`; hero `fetchpriority="high"`, kafelki `loading="lazy"` i `alt=""`.
+  (`images.generated.ts`, nie edytuj ręcznie), renderowane `<img>` z `srcset`, `sizes`, `width`
+  i `height`; hero `fetchpriority="high"`, zdjęcia działów `loading="lazy"` i `alt=""`.
 - Lista `src/home/marketing-images.ts` jest jedynym miejscem rozmiarów tych zdjęć (kadr, szerokości, budżet KB).
   Dodanie zdjęcia: wpis w liście, w kontenerze `store` `node scripts/marketing-images.mjs`, commit listy, plików
   i `images.generated.ts`. Błąd skryptu przed zapisem niczego nie zapisuje; kody wyjścia w nagłówku skryptu.
-- Playwright z `isMobile` pobiera przy `<picture>` także plik szerokiego ekranu; test E2E na 375 px używa wąskiego
-  okna bez `isMobile`.
 
 ## Testy
 

@@ -40,7 +40,10 @@ test("from the menu to a category: subcategories, a colour and then a size narro
   await expect(page).toHaveURL(new RegExp(`${SHOES}$`));
   await expect(page.getByRole("navigation", { name: "Ścieżka" }).getByRole("link")).toHaveText(["Wszystkie produkty", "Bieganie"]);
   const categories = page.getByRole("navigation", { name: "Kategorie" });
-  await expect(categories.getByRole("link")).toHaveText(["Buty szosowe (6)", "Buty trailowe (6)"]);
+  // The count is a pill on the screen and „(6)” for a screen reader.
+  await expect(categories.getByRole("link")).toHaveCount(2);
+  await expect(categories.getByRole("link").nth(0)).toHaveAccessibleName("Buty szosowe (6)");
+  await expect(categories.getByRole("link").nth(1)).toHaveAccessibleName("Buty trailowe (6)");
   expect(await shownCount(page)).toBe(12);
 
   // The number next to a value is the number of products after adding it.
