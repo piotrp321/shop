@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { Pencil, Plus } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { formatDateTime } from "@/prices/format";
 import { STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/promotions/format";
 import { canManagePromotions } from "@/auth/permissions";
@@ -28,7 +28,6 @@ const { query, filtered, items, loading, loaded, error, forbidden, hasPrevious, 
 const auth = useAuthStore();
 const canAdd = computed(() => canManagePromotions(auth.staff));
 
-const statusFilterId = useId();
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
 
 function selectStatus(value: unknown): void {
@@ -51,13 +50,13 @@ function actionsOf(promotion: PromotionListItem): RowAction[] {
   return canAdd.value ? [{ key: "edit", label: "Edytuj", icon: Pencil, to: { name: "promotion", params: { id: promotion.id } } }] : [];
 }
 
-const statusFilter = ref<InstanceType<typeof SelectTrigger> | null>(null);
+const statusFilter = ref<InstanceType<typeof ListSelect> | null>(null);
 
 // „Wyczyść filtry” goes away with the filter, so the focus goes to the first control of the toolbar: the filter.
 async function clearFilters() {
   list.clearFilters();
   await nextTick();
-  (statusFilter.value?.$el as HTMLElement | undefined)?.focus();
+  (statusFilter.value?.$el as HTMLElement | undefined)?.querySelector("button")?.focus();
 }
 </script>
 
@@ -76,33 +75,23 @@ async function clearFilters() {
         @clear="clearFilters"
       >
         <template #filters>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="statusFilterId">
-              Status
-            </Label>
-            <Select
-              :model-value="query.status ?? 'all'"
-              @update:model-value="selectStatus"
+          <ListSelect
+            ref="statusFilter"
+            label="Status"
+            :model-value="query.status ?? 'all'"
+            :value-text="statusFilterLabel ?? ''"
+            testid="status-filter"
+            class="md:w-52"
+            @update:model-value="selectStatus"
+          >
+            <SelectItem
+              v-for="option in STATUS_FILTER_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="statusFilterId"
-                ref="statusFilter"
-                data-testid="status-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ statusFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in STATUS_FILTER_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
         </template>
         <template #actions>
           <CsvExportButton

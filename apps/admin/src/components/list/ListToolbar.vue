@@ -22,6 +22,11 @@ const props = withDefaults(
     searchPlaceholder?: string;
     searchMax?: number;
     searchHint?: string | null;
+    /**
+     * What the search takes, always in the accessible description of the field but not shown (the pattern has no permanent
+     * hints under the search): a `searchHint` equal to it is not shown either, any other hint (a text too short) is.
+     */
+    searchRule?: string;
     /** The search is off (another filter excludes it): the field is disabled; `searchHint` or `searchDescribedBy` says why. */
     searchDisabled?: boolean;
     /** The id of another text that describes the field (a status elsewhere on the page, so it is not announced twice). */
@@ -42,6 +47,7 @@ const props = withDefaults(
     searchPlaceholder: undefined,
     searchMax: undefined,
     searchHint: null,
+    searchRule: undefined,
     searchDisabled: false,
     searchDescribedBy: undefined,
     perPageOptions: () => [10, 25, 50],
@@ -53,11 +59,14 @@ const props = withDefaults(
 
 defineEmits<{ "update:search": [value: string]; "update:perPage": [value: number]; "update:sort": [value: string]; clear: []; submit: [] }>();
 
-const ids = { hint: useId(), sortHint: useId() };
+const ids = { hint: useId(), rule: useId(), sortHint: useId() };
+const shownHint = computed(() => (props.searchHint === props.searchRule ? null : props.searchHint));
 const sortLabel = computed(() => props.sortOptions?.find((option) => option.value === props.sort)?.label ?? props.sortPlaceholder ?? "");
 // What the disabled options say, once each: a visible text (the options themselves are dimmed as disabled).
 const sortHint = computed(() => [...new Set(props.sortOptions?.map((option) => option.disabledReason).filter((reason) => reason !== undefined))].join(" "));
-const searchDescription = computed(() => (props.searchDescribedBy === undefined ? ids.hint : `${ids.hint} ${props.searchDescribedBy}`));
+const searchDescription = computed(() =>
+  [props.searchRule === undefined ? null : ids.rule, ids.hint, props.searchDescribedBy ?? null].filter((id) => id !== null).join(" "),
+);
 const searchField = ref<InstanceType<typeof Input> | null>(null);
 
 defineExpose({
@@ -99,8 +108,13 @@ defineExpose({
         data-testid="search-hint"
         class="text-xs text-muted-foreground empty:hidden"
       >
-        {{ searchHint }}
+        {{ shownHint }}
       </p>
+      <span
+        v-if="searchRule !== undefined"
+        :id="ids.rule"
+        class="sr-only"
+      >{{ searchRule }}</span>
     </div>
     <slot name="filters" />
     <Button

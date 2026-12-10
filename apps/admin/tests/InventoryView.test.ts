@@ -353,7 +353,7 @@ describe("InventoryView", () => {
 
       const trigger = page().get<HTMLButtonElement>("[data-testid=level-filter]");
       expect(trigger.element.labels?.[0]?.textContent?.trim()).toBe("Poziom");
-      expect(trigger.text()).toBe("Wszystkie");
+      expect(trigger.text()).toBe("Poziom: Wszystkie");
       trigger.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
       const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
@@ -383,14 +383,14 @@ describe("InventoryView", () => {
       expect(page().get("[data-testid=search-hint]").text(), "the description is read once, from the one region").toBe("");
       expect(search.attributes("aria-describedby")?.split(" ")).toContain(hint.attributes("id"));
       expect(category.attributes("aria-describedby")?.split(" ")).toContain(hint.attributes("id"));
-      expect(page().get("[data-testid=level-filter]").text()).toBe("Bez stanu");
+      expect(page().get("[data-testid=level-filter]").text()).toBe("Poziom: Bez stanu");
     });
 
     it("enables the search and the category again when the level is dropped", async () => {
       serve({ pages: { "": { items: [item("A")], next: null } } });
       wrapper = await mountView(["support"], "/inventory?level=low_stock");
       expect(page().get<HTMLInputElement>("[data-testid=search]").element.disabled).toBe(true);
-      expect(page().get("[data-testid=level-filter]").text()).toBe("Niski stan");
+      expect(page().get("[data-testid=level-filter]").text()).toBe("Poziom: Niski stan");
 
       wrapper.findAllComponents(Select)[0]!.vm.$emit("update:modelValue", "all");
       await settle();

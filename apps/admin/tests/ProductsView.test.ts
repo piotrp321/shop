@@ -156,7 +156,7 @@ describe("ProductsView", () => {
 
       const images = wrapper.get<HTMLButtonElement>("[data-testid=images-filter]");
       expect(images.element.labels?.[0]?.textContent?.trim()).toBe("Zdjęcia");
-      expect(images.text()).toBe("Wszystkie");
+      expect(images.text()).toBe("Zdjęcia: Wszystkie");
       images.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
       const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
@@ -173,7 +173,7 @@ describe("ProductsView", () => {
 
       expect(productQueries().at(-1)).toEqual({ images: "none" });
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/products?images=none");
-      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Bez zdjęć");
+      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Zdjęcia: Bez zdjęć");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(true);
 
       imagesSelect().vm.$emit("update:modelValue", "all");
@@ -187,7 +187,7 @@ describe("ProductsView", () => {
       wrapper = await mountView(["admin"], "/products?images=none");
 
       expect(productQueries()).toEqual([{ images: "none" }]);
-      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Bez zdjęć");
+      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Zdjęcia: Bez zdjęć");
     });
   });
 
@@ -404,7 +404,7 @@ describe("ProductsView", () => {
       expect(category.props("label")).toBe("Kategoria");
       const status = wrapper.get<HTMLButtonElement>("[data-testid=status-filter]");
       expect(status.element.labels?.[0]?.textContent?.trim()).toBe("Status");
-      expect(status.text()).toBe("Wszystkie");
+      expect(status.text()).toBe("Status: Wszystkie");
 
       status.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
@@ -463,7 +463,7 @@ describe("ProductsView", () => {
 
       expect(productQueries()).toEqual([{ q: "buty", category: "c-sport", status: "published", perPage: 10 }]);
       expect(wrapper.get<HTMLInputElement>("[data-testid=search]").element.value).toBe("buty");
-      expect(statusSelect().text()).toBe("Opublikowane");
+      expect(statusSelect().text()).toBe("Status: Opublikowane");
       expect(perPageSelect().text()).toBe("Na stronie: 10");
       expect(wrapper.get<HTMLInputElement>("[role=combobox]").element.value).toBe("Sport");
     });

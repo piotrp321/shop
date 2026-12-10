@@ -8,18 +8,19 @@ import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ariaSortOf } from "@/composables/listSort";
 import { useAuthStore } from "@/stores/auth";
 import { type OrderStatus, STATUS_OPTIONS, statusLabel } from "@/orders/format";
-import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, useOrderList } from "@/orders/useOrderList";
+import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
@@ -33,7 +34,6 @@ const tableLayout = useMediaQuery("(min-width: 640px)");
 
 const ALL_STATUSES = "all";
 
-const statusFilterId = useId();
 const rangeIds = { from: useId(), to: useId(), error: useId(), hint: useId() };
 // What describes a date field: the reason the range is off, and (on „Do”, which the message names) the error of the range.
 const fromDescription = computed(() => (list.rangeDisabledReason.value === null ? undefined : rangeIds.hint));
@@ -94,6 +94,7 @@ async function clearFilters() {
         search-placeholder="Numer zamówienia lub e-mail"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="list.searchHint.value"
+        :search-rule="SEARCH_HINT"
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
@@ -105,35 +106,25 @@ async function clearFilters() {
         @clear="clearFilters"
       >
         <template #filters>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="statusFilterId">
-              Status
-            </Label>
-            <Select
-              :model-value="query.status ?? ALL_STATUSES"
-              @update:model-value="selectStatus"
+          <ListSelect
+            label="Status"
+            :model-value="query.status ?? ALL_STATUSES"
+            :value-text="statusFilterLabel"
+            testid="status-filter"
+            class="md:w-52"
+            @update:model-value="selectStatus"
+          >
+            <SelectItem :value="ALL_STATUSES">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in STATUS_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="statusFilterId"
-                data-testid="status-filter"
-                class="w-52"
-              >
-                <SelectValue>{{ statusFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="ALL_STATUSES">
-                  Wszystkie
-                </SelectItem>
-                <SelectItem
-                  v-for="option in STATUS_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
           <fieldset class="flex min-w-0 flex-col gap-1.5">
             <legend class="mb-1.5 text-sm leading-none font-medium">
               Data zamówienia
