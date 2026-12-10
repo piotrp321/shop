@@ -147,6 +147,10 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     await test.step("the panel takes back one of the two units, which gives the correction", async () => {
       await openOrderList(admin);
       await openOrderDetail(admin, number);
+      // A parcel that was not delivered comes back whole; a part of the order comes back after the delivery.
+      await admin.getByTestId("action-deliver").click();
+      await confirmWithNote(admin, "E2E: paczka doręczona");
+      await expect(admin.getByTestId("status")).toHaveText("Dostarczone");
       await admin.getByTestId("action-return").click();
       const dialog = admin.getByTestId("change-dialog");
       const quantity = dialog.getByTestId("return-quantity");
@@ -157,7 +161,8 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
       refund = ((await quote.innerText()).match(/(\d[\d\s ]*,\d{2})/)?.[1] ?? "").trim();
       expect(refund, "the quote of the return has an amount").not.toBe("");
       await confirmWithNote(admin, "E2E: zwrot jednej sztuki");
-      await expect(admin.getByTestId("status")).toHaveText("Zwrócone");
+      // One of two units came back: the order stays delivered.
+      await expect(admin.getByTestId("status")).toHaveText("Dostarczone");
     });
 
     await test.step("the buyer gets the correction by e-mail and in the account", async () => {
