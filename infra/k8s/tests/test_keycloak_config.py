@@ -133,6 +133,8 @@ elif verb == "create" and parts[:2] == ["authentication", "executions"]:
         for execution in flow["executions"]:
             if execution["id"] == parts[2]:
                 execution.update(authenticationConfig=config_id, alias=config["alias"])
+elif (verb, parts[:2]) == ("update", ["authentication", "config"]):
+    state["configs"][parts[2]] = {k: v for k, v in json.loads(body).items() if k != "id"}
 elif (verb, parts[:2]) == ("get", ["authentication", "config"]):
     print(json.dumps({"id": parts[2]} | state["configs"][parts[2]], indent=2, separators=(",", " : ")))
 elif (verb, resource) == ("get", "roles"):
@@ -194,9 +196,25 @@ def browser_otp(requirement="REQUIRED"):
     }
 
 
+# The built-in flow reset credentials as the realm file has it (the step of the e-mail forces the login, no step resets the
+# one-time code) and as a realm made before it has it (the e-mail logs the user in, the conditional subflow resets the code).
+def reset_credentials(forced=True):
+    steps = [execution("r-choose", 0, 0, "reset-credentials-choose-user", "REQUIRED"),
+             execution("r-email", 0, 1, "reset-credential-email", "REQUIRED", config="config-reset" if forced else None),
+             execution("r-password", 0, 2, "reset-password", "REQUIRED")]
+    if forced:
+        return {"id": "flow-reset", "subflows": [], "executions": steps}
+    return {"id": "flow-reset", "subflows": ["Reset - Conditional OTP"], "executions": steps + [
+        execution("r-sub", 0, 3, None, "CONDITIONAL", display="Reset - Conditional OTP"),
+        execution("r-cond", 1, 0, "conditional-user-configured", "REQUIRED"),
+        execution("r-otp", 1, 1, "reset-otp", "REQUIRED")]}
+
+
 BUILT_IN = {"browser": {"id": "flow-browser", "subflows": [], "executions": [execution("b-cookie", 0, 0, "auth-cookie", "ALTERNATIVE")]},
-            "direct grant": {"id": "flow-direct-grant", "subflows": [], "executions": []}}
-CONFIG = {"config-file": {"alias": "totp-unless-exempt", "config": {"skipOtpRole": "totp-exempt", "defaultOtpOutcome": "force"}}}
+            "direct grant": {"id": "flow-direct-grant", "subflows": [], "executions": []},
+            "reset credentials": reset_credentials()}
+CONFIG = {"config-file": {"alias": "totp-unless-exempt", "config": {"skipOtpRole": "totp-exempt", "defaultOtpOutcome": "force"}},
+          "config-reset": {"alias": "reset-force-login", "config": {"force-login": "true"}}}
 ROLES = {"default-roles-backoffice": ["offline_access", "uma_authorization"], "offline_access": [], "uma_authorization": [],
          "admin": [], "support": [], "warehouse": [], "marketing": [], "totp-exempt": []}
 
@@ -468,6 +486,27 @@ class KeycloakConfigTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("update authentication/required-actions/CONFIGURE_TOTP --merge -s defaultAction=false -r backoffice", calls)
 
+    def test_the_reset_of_the_password_forces_the_login_and_does_not_reset_the_code_on_every_run(self):
+        """T16: the link of the reset must not log the user in without the one-time code."""
+        document = json.loads(realm_files("ci")["backoffice.json"])
+        reset = next(f for f in document["authenticationFlows"] if f["alias"] == "reset credentials")
+        self.assertEqual(["reset-credentials-choose-user", "reset-credential-email", "reset-password"],
+                         [e["authenticator"] for e in reset["authenticationExecutions"]])
+        forced = next(c for c in document["authenticatorConfig"] if c["alias"] == "reset-force-login")
+        self.assertEqual({"force-login": "true"}, forced["config"])
+        settings = json.loads(realm_files("ci")["backoffice.settings.json"])
+        self.assertEqual((True, "worf-panel"), (settings["resetPasswordAllowed"], settings["loginTheme"]))
+
+        older = state(flows=[browser_totp(), ("reset credentials", reset_credentials(forced=False))])
+        result, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=older, runs=2)
+        self.assertEqual(0, result.returncode, result.stderr)
+        flow = self.after["flows"]["reset credentials"]
+        self.assertEqual("DISABLED", next(e for e in flow["executions"] if e["id"] == "r-sub")["requirement"])
+        email = next(e for e in flow["executions"] if e["id"] == "r-email")
+        self.assertEqual({"force-login": "true"}, self.after["configs"][email["authenticationConfig"]]["config"])
+        self.assertEqual([], [c for c in calls if "reset" in c and c.startswith(("update authentication", "create authentication"))],
+                         "the second run changes nothing")
+
     def test_the_pinned_flow_of_the_current_shape_is_left_as_it_is_with_the_switch_of_the_panel(self):
         """T1: the job never changes the requirement of the TOTP form, the state the panel sets."""
         for requirement in ("REQUIRED", "DISABLED"):
@@ -511,7 +550,7 @@ class KeycloakConfigTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([LOGOUT, PIN, LOGOUT], [c for c in calls if c in (LOGOUT, PIN)])
         self.assertEqual("browser-totp", self.after["pinned"])
-        self.assertEqual(["browser", "direct grant", "browser-totp"], list(self.after["flows"]))
+        self.assertEqual(["browser", "direct grant", "reset credentials", "browser-totp"], list(self.after["flows"]))
 
     def test_a_failed_second_logout_fails_the_job_after_the_pinning(self):
         keycloak = state("browser-otp", [browser_otp()])

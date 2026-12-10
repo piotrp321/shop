@@ -5,7 +5,8 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             exist in the cluster) and with the addresses of this environment; the job creates the realm
                             from it, or adds what is missing to an existing one (partialImport, existing resources skipped)
   <realm>.settings.json     the values of the realm the job sets on every run: the SMTP of keycloak.mail and the
-                            passwordPolicy of the realm file (an existing realm does not take it from the file); for shop
+                            passwordPolicy of the realm file (an existing realm does not take it from the file), for
+                            backoffice also resetPasswordAllowed and loginTheme; for shop
                             also the registration (customerAccounts) and the e-mail verification. The login flow of
                             backoffice is not among them: the job pins it itself once the flow is complete, and never
                             changes the requirement of its TOTP form, which the panel sets (docs/features/admin-totp)
@@ -45,6 +46,10 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{ $realm }}.json: |
   {{- toPrettyJson $document | nindent 2 }}
 {{- $settings := dict "smtpServer" $smtp "passwordPolicy" (required (printf "files/realms/%s.json has no passwordPolicy" $realm) $document.passwordPolicy) }}
+{{- if eq $realm "backoffice" }}
+{{- $_ := set $settings "resetPasswordAllowed" $document.resetPasswordAllowed }}
+{{- $_ := set $settings "loginTheme" $document.loginTheme }}
+{{- end }}
 {{- if eq $realm "shop" }}
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}

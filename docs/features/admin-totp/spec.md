@@ -31,6 +31,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 | T13 | Hasło kont testowych w klastrze jest losowe (256 bitów), tylko w Secrecie `shop-secrets` (zapieczętowane w repo); nie pojawia się w argumentach poleceń, wyjściu, logach ani kontekście agenta | testy skryptów (wyjście bez sekretu), przegląd |
 | T14 | E2E, k6 (`panel`, `writes`, `panel_mix`), `measure`, `load` na k3d i profilowanie API panelu dostają token bez udziału człowieka, także równolegle (każdy przebieg ma własną sesję), i odnawiają go w trakcie; odmowa odnowienia kończy przebieg z nazwaną przyczyną | przebieg lokalny każdego narzędzia, dwa przebiegi naraz |
 | T15 | Jedna implementacja logowania HTTP (Python), jedna obsługa odnawiania w k6, jedna sesja administracyjna Keycloaka w API; Playwright loguje się przez UI panelu | przegląd, `git grep` |
+| T16 | Przypomnienie hasła (`resetPasswordAllowed`, natywny przepływ `reset credentials`) nie omija TOTP: link z e-maila prowadzi do nowego hasła, ale nie loguje (`force-login` kroku „Send Reset Email”), więc pracownik loguje się potem przepływem `browser-totp` (kod, konfiguracja albo wyjątek jak zawsze); krok resetujący kod jednorazowy jest wyłączony, więc reset hasła nie usuwa ani nie zakłada TOTP | E2E `staff-password-reset`, `test_keycloak_config.py` |
 
 ## Rozwiązanie
 
@@ -52,6 +53,15 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
   zestaw w `shop.secretEnv`, nie zestaw `api` workerów, CronJobów, `restore`, `reindex` ani `api-profiler`; test
   renderu chartu). Podmiana placeholderów w Jobie (`with_secrets`) kończy się błędem, gdy w pliku realmu zostaje
   jakikolwiek placeholder zmiennej (`${NAZWA}`; klucze komunikatów Keycloaka `${role_…}` zostają), więc klient nie powstanie ze znanym z repo sekretem.
+- Przypomnienie hasła (T16): `resetPasswordAllowed`, poczta realmu (SMTP jak w realmie `shop`: lokalnie Mailpit, w klastrze
+  ustawia ją Job) i wbudowany przepływ `reset credentials` bez własnych authenticatorów: „Send Reset Email” z
+  konfiguracją `force-login=true` (po nowym haśle Keycloak nie zakłada sesji, tylko prosi o ponowne logowanie, a to
+  idzie przepływem `browser-totp`), bez podprzepływu „Reset - Conditional OTP” (jego „Reset OTP” kasuje i zakłada
+  TOTP poza wymaganiem globalnym). Plik realmu ma przepływ w tym kształcie; istniejącemu realmowi ustawia go Job (krok 7).
+- Wygląd stron logowania: motyw `worf-panel` (`infra/keycloak/themes/`): domyślny motyw Keycloaka z własnym CSS na
+  tokenach panelu i czcionką Hanken Grotesk, bez nadpisanych szablonów, więc identyfikatory i nazwy pól (`username`,
+  `password`, `kc-login`, `otp`) zostają tymi, od których zależą E2E, `kc_login.py` i k6. Compose montuje katalog, chart
+  ConfigMapę `keycloak-theme`; `loginTheme` ustawia plik realmu i Job.
 - `create-admin`: e-mail z akcją „ustaw hasło” (`UPDATE_PASSWORD`); akcji `CONFIGURE_TOTP` nie zapisuje na koncie, TOTP konfiguruje przepływ logowania zgodnie z globalnym ustawieniem.
 
 ### Job `keycloak-config` (przy każdym uruchomieniu)
@@ -89,6 +99,10 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
    kończy pracę). Najpierw sprawdza, że hasło jest ustawione, potem
    że członkowie grupy to podzbiór czterech loginów, a konta o tych loginach należą do grupy; inaczej błąd bez zmian.
    Ciało żądania z hasłem idzie do `kcadm` przez plik roboczy Joba, nigdy w argumencie. Innych kont Job nie dotyka.
+
+7. Przypomnienie hasła (T16): „Send Reset Email” ma `force-login=true`, a podprzepływ resetu kodu przepływu `reset
+   credentials` jest `DISABLED`; ustawiane przy każdym przebiegu, więc realm sprzed zmiany też je dostaje. Brak kroku
+   „Send Reset Email” to błąd Joba.
 
 Zasada D9 (`docs/features/deploy/spec.md`): Job zakłada brakujące konta testowe z grupy-znacznika; innych
 kont nie zakłada ani nie zmienia.
