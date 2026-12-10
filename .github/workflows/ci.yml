@@ -1,8 +1,8 @@
 # CI of `main`: static analysis and the tests of the three apps, in parallel jobs, the E2E tests on the full stack and, in the
 # full scope, the smoke test of the chart on k3d and the store checks of the production build. It runs for a pull request
-# into main (a candidate `promote/*` or a hotfix) and by hand on any branch (`gh workflow run ci.yml --ref <branch>`: the
-# full CI of an epic before it enters develop). A push to main deploys (deploy.yml) and runs nothing here: main admits only a
-# pull request with green `checks` and `e2e`.
+# into main (a candidate `promote/*` or a hotfix) and by hand on any branch (`gh workflow run ci.yml --ref <branch>`: only
+# when really needed or on the owner's request; an epic enters develop with green quick). A push to main deploys
+# (deploy.yml) and runs nothing here: main admits only a pull request with green `checks` and `e2e`.
 # A pull request into develop is quick.yml. Pushes to any branch but main and pull requests into any base but main and
 # develop start no run (the `branches` filters below).
 #

@@ -19,7 +19,8 @@ decyzjami właściciela D1–D13, które ta decyzja zapisuje. Obowiązuje ASH 2.
    wykonany przez niezależnego subagenta w świeżym kontekście zamiast sesji autora; po poprawkach najwyżej przegląd
    diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
 4. **Migracje** (D1): tylko schematu, potem regeneracja danych demo; bez backfilli i zgodności wstecznej.
-5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`; pełne CI tylko dla gotowego epiku i wydania na `main`.
+5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`, także epiku; pełne CI obowiązkowe dopiero przed wydaniem na
+   `main`, wcześniej tylko przy rzeczywistej potrzebie albo na polecenie właściciela.
 6. **Modele** (D8): model i effort proporcjonalne do trudności; najdroższe tylko z uzasadnieniem.
 7. **Komunikacja** (D12): jedna decyzja na wiadomość, z rekomendacją; po zatwierdzeniu zakresu praca samodzielna;
    polecenia właściciela mają pierwszeństwo przed procedurami ASH, w granicach bezpieczeństwa i uprawnień.

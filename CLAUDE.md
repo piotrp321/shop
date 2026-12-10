@@ -47,6 +47,8 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
 - **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (epik z gałęzi roboczej sesji, inny podaje `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
+- **Zakończenie sesji:** polecenie właściciela „zakończ sesję” to zgoda na niezbędne sprzątanie, sprawdzenie metryk
+  (D11) i archiwizację sesji, bez ponownego pytania. Trwające CI, którego nic nie wymaga, nie blokuje zakończenia.
 
 ## Prostota, modele, kroki
 
@@ -139,13 +141,14 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 - Praca idzie z `develop`: gałąź robocza albo `epic/*` od `develop`, PR `--base develop` po zakończeniu pracy (szkic
   nie ma CI). Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo
   hotfix; po zmianie `main` sesja synchronizuje go do `develop` (`docs/features/ci/spec.md`).
-- Pełne CI tylko dla gotowego epiku przed mergem do `develop` i przed wydaniem na `main`.
+- Do merge'a do `develop` (także epiku) wystarcza zielone `quick`. Pełne CI jest obowiązkowe dopiero przed merge'em
+  do `main`; wcześniej tylko przy rzeczywistej potrzebie albo na polecenie właściciela, nigdy tylko dlatego, że zmianę
+  zmergowano.
 - **CI.** Szczegóły: `docs/features/ci/spec.md`. Gałęzie robocze i `epic/*` nie mają CI. PR gotowy do `develop` ma
   tylko `quick` (`quick.yml`: jedno zadanie, tylko aplikacje, które zmiana dotyka, wg `.github/scripts/scope.sh --quick`;
   szkic PR go nie uruchamia, `gh pr ready` tak). Pełne CI (`ci.yml`: testy integracyjne i funkcjonalne API, E2E,
-  `make -C infra/k8s check` wg zakresu) biegnie w trzech miejscach: ręcznie na gotowym epiku przed merge'em do `develop`
-  (`gh workflow run ci.yml --ref epic/<nazwa>`, wynik w opisie PR epiku), na PR kandydata `promote/*` i hotfixu do
-  `main` oraz po `workflow_dispatch`. Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
+  `make -C infra/k8s check` wg zakresu) biegnie na PR kandydata `promote/*` i hotfixu do `main` oraz ręcznie
+  (`gh workflow run ci.yml --ref <gałąź>`). Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
   zielonym pełnym CI. Pełne testy generatora danych demo (`demo-data.yml`)
   biegną tylko na żądanie. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie `flaky`
   i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
