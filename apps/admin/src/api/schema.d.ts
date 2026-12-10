@@ -1947,7 +1947,7 @@ export interface components {
             restockedQuantity: number | null;
             /** @description The pieces of the line that came back with all the returns (0 for none); null for an order without a return. */
             returnedQuantity: number | null;
-            /** @description The pieces of the line that may still come back (`quantity` less `returnedQuantity`). */
+            /** @description The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance). */
             returnableQuantity: number;
         };
         /** @description The copy of a promotion in a line of an order. */
@@ -10214,7 +10214,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, in a request of the customer waiting for a decision, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;

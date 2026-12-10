@@ -280,6 +280,9 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertIsString($submitted['id']);
         $this->guestSubmit($orderId, $token, self::withdrawal($variant), 'request-2');
         self::assertContains('lines[0].quantity', $this->violationPaths(422, $this->decoded()), 'the pieces are held by the open request');
+        self::assertSame(0, $this->returnableInThePanel($orderId), 'the panel may not return the pieces of the open request');
+        $this->postJson('/api/v1/admin/orders/'.$orderId.'/status-changes', ['transition' => 'return', 'version' => 4, 'note' => 'Paczka wróciła', 'trackingNumber' => null, 'picking' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['admin']));
+        self::assertSame(['lines[0].quantity'], $this->violationPaths(422, $this->decoded()));
 
         $this->assertConflict('about:blank', 'Zgłoszenie zostało w międzyczasie zmienione. Odśwież widok.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Ślady używania'], self::staff(['admin'])));
         self::assertSame(['reason'], $this->violationPaths(422, $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => "\u{00A0}"], self::staff(['admin']))));
@@ -292,8 +295,19 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame('Ślady używania', $rejected['rejectionReason']);
         self::assertNull($rejected['returnId']);
         self::assertSame(4, $this->scalarInt('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame(2, $this->returnableInThePanel($orderId));
         $this->guestSubmit($orderId, $token, self::withdrawal($variant), 'request-2');
         self::assertResponseStatusCodeSame(201, 'a rejected request frees its pieces');
+    }
+
+    private function returnableInThePanel(string $orderId): int
+    {
+        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertIsInt($order['lines'][0]['returnableQuantity']);
+
+        return $order['lines'][0]['returnableQuantity'];
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Ordering\Application\View\RefundView;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Application\View\ReturnRestockView;
 use App\Ordering\Application\View\StatusChangeView;
+use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
@@ -39,6 +40,15 @@ final class BackofficeOrderJson
             }
         }
         $anyRestock = [] !== array_filter($order->returns, static fn (OrderReturnView $return): bool => null !== $return->restock);
+        // The pieces of the open requests are not the panel's to return (ReturnRequest::assertNotRequested).
+        $requested = [];
+        foreach ($returnRequests as $request) {
+            if (ReturnRequestStatus::Submitted->value === $request->status) {
+                foreach ($request->quantities as $variantId => $quantity) {
+                    $requested[$variantId] = ($requested[$variantId] ?? 0) + $quantity;
+                }
+            }
+        }
 
         return [
             'orderId' => $order->orderId,
@@ -68,7 +78,7 @@ final class BackofficeOrderJson
                 ...OrderLineJson::line($line),
                 'restockedQuantity' => $anyRestock ? $restocked[$line->variantId] ?? 0 : null,
                 'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
-                'returnableQuantity' => $line->quantity - ($order->returnedQuantities[$line->variantId] ?? 0),
+                'returnableQuantity' => max(0, $line->quantity - ($order->returnedQuantities[$line->variantId] ?? 0) - ($requested[$line->variantId] ?? 0)),
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,

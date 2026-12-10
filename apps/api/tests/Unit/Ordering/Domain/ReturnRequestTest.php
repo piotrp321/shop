@@ -9,6 +9,7 @@ use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderReturnId;
+use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\ReturnRequest;
@@ -225,6 +226,20 @@ final class ReturnRequestTest extends TestCase
 
         $open->reject(self::staff(), 'Brak śladów wady.', new \DateTimeImmutable(self::NOW));
         ReturnRequest::assertNotRequested($order, [$open], null);
+    }
+
+    public function testAnOpenRequestWithNothingLeftToReturnDoesNotStopTheReturnOfTheRest(): void
+    {
+        $order = self::delivered();
+        $open = self::submit($order, [], 'withdrawal', null, null, [self::pieces(self::SHOES, 1)]);
+        // Its pieces came back without it (the order does not know the requests).
+        $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), self::staff(), 'Paczka wróciła', new \DateTimeImmutable(self::NOW), [self::pieces(self::SHOES, 2)]);
+
+        ReturnRequest::assertNotRequested($order, [$open], null);
+        $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e2'), self::staff(), 'Paczka wróciła', new \DateTimeImmutable(self::NOW), null);
+        // Returned in full: the order tells that it allows no return.
+        ReturnRequest::assertNotRequested($order, [$open], null);
+        self::assertSame(OrderStatus::Returned, $order->status());
     }
 
     /**

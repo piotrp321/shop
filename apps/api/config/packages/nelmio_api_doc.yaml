@@ -1821,7 +1821,7 @@ nelmio_api_doc:
                                 returnableQuantity:
                                     type: integer
                                     minimum: 0
-                                    description: The pieces of the line that may still come back (`quantity` less `returnedQuantity`).
+                                    description: The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance).
                         BackofficeOrderLinePromotion:
                             type: object
                             description: The copy of a promotion in a line of an order.

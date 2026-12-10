@@ -166,8 +166,8 @@ final class ReturnRequest
 
     /**
      * A return registered in the panel takes no piece of an open request: those come back by the acceptance of their
-     * request (or stay with the customer by its rejection). Pieces beyond the returnable ones are left to the order,
-     * which tells that error.
+     * request (or stay with the customer by its rejection). The errors of the order (a status without a return, pieces
+     * beyond the returnable ones) are left to the order, which tells them.
      *
      * @param list<self>                  $requestsOfTheOrder
      * @param list<ReturnedQuantity>|null $quantities         null for every piece still to return
@@ -176,19 +176,15 @@ final class ReturnRequest
      */
     public static function assertNotRequested(Order $order, array $requestsOfTheOrder, ?array $quantities): void
     {
-        if (null === $quantities) {
-            foreach ($requestsOfTheOrder as $request) {
-                if ($request->isOpen()) {
-                    throw InvalidReturnQuantities::inOpenRequest(null);
-                }
-            }
-
+        if (!$order->status()->allowsStaff(StaffTransition::Return)) {
             return;
         }
-        foreach ($quantities as $index => $quantity) {
-            $pieces = $quantity->quantity;
-            if ($pieces <= $order->returnableQuantityOf($quantity->variantId) && $pieces > self::freeQuantityOf($order, $requestsOfTheOrder, $quantity->variantId)) {
-                throw InvalidReturnQuantities::inOpenRequest($index);
+        $pieces = null === $quantities
+            ? array_map(static fn (OrderLine $line): ReturnedQuantity => new ReturnedQuantity($line->variantId(), $order->returnableQuantityOf($line->variantId())), $order->lines())
+            : $quantities;
+        foreach ($pieces as $index => $quantity) {
+            if ($quantity->quantity <= $order->returnableQuantityOf($quantity->variantId) && $quantity->quantity > self::freeQuantityOf($order, $requestsOfTheOrder, $quantity->variantId)) {
+                throw InvalidReturnQuantities::inOpenRequest(null === $quantities ? null : $index);
             }
         }
     }
