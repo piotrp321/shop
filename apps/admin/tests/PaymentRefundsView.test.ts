@@ -102,7 +102,7 @@ describe("PaymentRefundsView", () => {
     expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty płatności$/);
     expect(mocks.get).toHaveBeenCalledWith(LIST, expect.anything());
     expect(queries()).toEqual([{}]);
-    expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Do wykonania");
+    expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Do wykonania");
   });
 
   it("shows the order with its link, the provider, the amount, the reason and since when, as the API sent them", async () => {
@@ -140,7 +140,7 @@ describe("PaymentRefundsView", () => {
     wrapper = await mountView("/payment-refunds?state=completed");
 
     expect(queries()).toEqual([{ state: "completed" }]);
-    expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Wykonane");
+    expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Wykonane");
     const row = wrapper.get("[data-testid=payment-refund-row]");
     expect(flat(row.get("[data-testid=refund-completed]").text())).toMatch(/^06\.11\.2026.*10:00:00, ola$/);
     expect(row.get("[data-testid=refund-completion-note]").text()).toBe("Przelew zwrotny");

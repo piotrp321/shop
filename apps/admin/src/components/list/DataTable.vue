@@ -60,6 +60,12 @@ const props = withDefaults(
     groupTestid?: string;
     /** Shows the rows as cards (slot `card`) instead of a table. */
     cards?: boolean;
+    /**
+     * Hides the columns by the width of the table's own box instead of the window (container queries): `lg` is then
+     * 48 rem and `md` 36 rem of the box. For a table in a card of a narrower column (a form), where the window width says
+     * nothing about the room.
+     */
+    containerWidth?: boolean;
     /** The `data-testid` of the error message; a list that keeps the identifier of its old view passes it. */
     errorTestid?: string;
     loading: boolean;
@@ -68,7 +74,7 @@ const props = withDefaults(
     forbidden: boolean;
     retry: () => Promise<void>;
   }>(),
-  { rowTestid: "row", groupKey: undefined, groupTestid: "group-row", cards: false, errorTestid: "list-error" },
+  { rowTestid: "row", groupKey: undefined, groupTestid: "group-row", cards: false, containerWidth: false, errorTestid: "list-error" },
 );
 
 interface Section {
@@ -99,12 +105,16 @@ const sections = computed<Section[]>(() => {
 // The hide classes are written out in full so that Tailwind finds them.
 const HIDDEN_CELL = { lg: "hidden lg:table-cell", md: "hidden min-[900px]:table-cell" } as const;
 const HIDDEN_LINE = { lg: "lg:hidden", md: "min-[900px]:hidden" } as const;
+const HIDDEN_CELL_BOX = { lg: "hidden @3xl:table-cell", md: "hidden @xl:table-cell" } as const;
+const HIDDEN_LINE_BOX = { lg: "@3xl:hidden", md: "@xl:hidden" } as const;
+const hiddenCell = (below: "lg" | "md") => (props.containerWidth ? HIDDEN_CELL_BOX : HIDDEN_CELL)[below];
+const hiddenLine = (below: "lg" | "md") => (props.containerWidth ? HIDDEN_LINE_BOX : HIDDEN_LINE)[below];
 
 const mainKey = computed(() => (props.columns.find((column) => column.main) ?? props.columns[0])?.key);
 const hiddenColumns = computed(() => props.columns.filter((column) => column.hideBelow !== undefined));
 
 const cellClass = (column: ListColumn<Row>) =>
-  cn("px-2.5 py-3 first:pl-4.5 last:pr-4.5", column.align === "right" && "text-right", column.hideBelow && HIDDEN_CELL[column.hideBelow], column.key === mainKey.value && "whitespace-normal");
+  cn("px-2.5 py-3 first:pl-4.5 last:pr-4.5", column.align === "right" && "text-right", column.hideBelow && hiddenCell(column.hideBelow), column.key === mainKey.value && "whitespace-normal");
 
 const alertElement = ref<HTMLElement | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
@@ -124,7 +134,7 @@ const { edges, measure } = useScrollEdges(region, table);
 </script>
 
 <template>
-  <div class="flex flex-col">
+  <div :class="cn('flex flex-col', containerWidth && '@container')">
     <div
       v-if="error"
       ref="alertElement"
@@ -205,7 +215,7 @@ const { edges, measure } = useScrollEdges(region, table);
                     cn(
                       'px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
                       column.align === 'right' && 'text-right',
-                      column.hideBelow && HIDDEN_CELL[column.hideBelow],
+                      column.hideBelow && hiddenCell(column.hideBelow),
                     )
                   "
                 >
@@ -265,7 +275,7 @@ const { edges, measure } = useScrollEdges(region, table);
                           v-for="hidden in hiddenColumns"
                           :key="hidden.key"
                           :data-testid="`line-${hidden.key}`"
-                          :class="HIDDEN_LINE[hidden.hideBelow!]"
+                          :class="hiddenLine(hidden.hideBelow!)"
                         >{{ hidden.header }}: {{ hidden.text?.(row) }}</span>
                       </div>
                     </div>

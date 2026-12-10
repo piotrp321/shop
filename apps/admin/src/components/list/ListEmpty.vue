@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Inbox, SearchX } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -19,6 +20,19 @@ defineEmits<{ clear: [] }>();
     data-testid="empty"
     class="flex flex-col items-center gap-4 px-4 py-10 text-center"
   >
+    <span
+      class="flex size-14 items-center justify-center rounded-full bg-interface-soft text-interface"
+      aria-hidden="true"
+    >
+      <SearchX
+        v-if="filtered && !laterPage"
+        class="size-6"
+      />
+      <Inbox
+        v-else
+        class="size-6"
+      />
+    </span>
     <p
       v-if="laterPage"
       class="text-sm text-muted-foreground"

@@ -37,30 +37,56 @@ z tabeli tokenów.
 Układ ekranu przy szerokości od 1024 px:
 
 - **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px) znak Worf: słowo „Worf” (jasne,
-  700, ok. 27 px, ciasne odstępy liter) poprzedzone znakiem logo (trzy rosnące słupki ze skośnymi szczytami, 28 px wysokości;
-  na sidebarze biało-błękitny, na jasnym tle niebiesko-granatowy, jak favicon `public/favicon.svg`). Pod znakiem
-  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, etykieta
-  14 px 500; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze granatowe tło i jasny tekst.
-  Podpozycje są wcięte (drugi i trzeci poziom), bez tła; bieżąca ma jasny tekst 500.
-- **Topbar** biały, 64 px, płaski (bez cienia): wyszukiwarka (zaokrąglone pole), link „Sklep” z ikoną otwarcia
-  w nowej karcie, po prawej konto pracownika (kółko z inicjałami, granatowe na jasnogranatowym tle, nazwa użytkownika,
-  polska rola pod spodem, rozwijane menu z „Wyloguj”).
+  700, ok. 27 px, ciasne odstępy liter) poprzedzone znakiem logo (trzy rosnące słupki ze skośnymi szczytami, 28 px
+  wysokości; na sidebarze biało-błękitny, na jasnym tle niebiesko-granatowy, jak favicon `public/favicon.svg`), a po
+  prawej okrągły przycisk zwijania (kółko z obwódką, z kropką w środku, gdy sidebar jest rozwinięty na stałe). Pod znakiem
+  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, odstęp
+  10 px, etykieta 14 px 500, odstęp 8/12 px; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze
+  granatowe tło i jasny tekst, pod kursorem jaśnieje tekst. Podpozycje 14 px 400 są wcięte (drugi i trzeci poziom),
+  bez tła; bieżąca ma jasny tekst 500.
+- **Sidebar zwinięty** (przycisk zwijania; wybór zapamiętany w przeglądarce, `localStorage`): pas 75 px z samymi
+  ikonami (o 15% większymi), bez nagłówków sekcji, etykiet, strzałek i podpozycji; zamiast znaku sam znak logo (słupki). Kursor
+  albo fokus klawiatury w sidebarze rozwija go na pełną szerokość nad treścią (treść się nie przesuwa), więc każda
+  pozycja i przycisk zwijania są dostępne myszą i klawiaturą. Ponowne kliknięcie przycisku przypina sidebar
+  rozwinięty.
+- **Topbar** w kolorze tła aplikacji (`background`), 64 px, płaski (bez cienia i bez linii), od lewej: okrągły
+  granatowy przycisk „Menu” z ikoną (tylko poniżej 1024 px), wyszukiwarka (zaokrąglone pole 37 px, 230 px szerokości,
+  ikona lupy, jaśniejsze tło `search`, ramka `input-border`), po prawej ikona „Sklep” (ikona 22 px jak przyciski
+  ikon topbaru, otwiera sklep w nowej karcie), pionowa linia i konto pracownika: kółko 32 px z inicjałami, nazwa
+  użytkownika 13 px 500 i polska rola 12 px pod spodem, strzałka w dół. Menu konta: mały nagłówek „Witaj ponownie!”,
+  pozycja „Wyloguj” z ikoną. Bez elementów demonstracyjnych wzorca (mega menu, aplikacje, motyw, powiadomienia,
+  pełny ekran, język, ustawienia wyglądu).
 - **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
   prawej (`Pulpit › Katalog › Produkty`, bieżąca pozycja bez linku).
-- **Treść** na jasnoszarym tle, marginesy 16 px, odstępy między blokami 16–24 px; elementy w białych kartach
-  z promieniem 10 px, bez cienia i bez obramowania. Karta listy: pasek narzędzi u góry (oddzielony przerywaną linią),
-  tabela, stopka z zakresem i pagerem.
+- **Treść** na jasnoszarym tle, marginesy 16 px, odstęp 12 px między kartami i kolumnami (jedna wartość na całym
+  panelu); elementy w białych kartach z promieniem 10 px, bez cienia i bez obramowania. Nagłówek karty: tytuł 16 px
+  600, opcjonalny opis 13 px wyciszony pod nim i akcje karty po prawej, odstęp 20 px w poziomie i 15 px w pionie,
+  przerywana jasna linia pod nagłówkiem; treść karty z odstępem 20 px. Karta listy: pasek narzędzi u góry (oddzielony
+  przerywaną linią), tabela, stopka z zakresem i pagerem.
+- **Pasek narzędzi listy** w jednym rzędzie od 1024 px; na węższym ekranie zawija się, a poniżej 768 px każda
+  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu): wyszukiwarka z ikoną lupy, filtry jako
+  listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
+  „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
+  wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
+- **Pager**: kwadratowe przyciski 30 px z jasną ramką (poprzednia, następna) i bieżący numer strony w kwadracie
+  wypełnionym granatem.
 - **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
   kółku 46 px, liczba (26 px, 700, cyfry tabelaryczne), opcjonalna etykieta zmiany (pastelowa: zielona wzrost,
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
 - **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
   z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
-  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa pogrubiona z drugą linią 13 px pod spodem, status jako
-  pastelowa etykieta, akcje jako kwadratowe przyciski 34 px z ikoną i ramką.
+  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod spodem,
+  status jako pastelowa etykieta (12 px 500), akcje jako kwadratowe przyciski 30 px z ikoną i jasną ramką; pusta
+  wartość komórki to „—”.
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
-- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 40 px, promień 8 px, etykieta
+- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 8 px, etykieta
   500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
-  (drugorzędny), czerwony (niszczący).
+  jasną ramką (drugorzędny; identyfikuje go etykieta), czerwony (niszczący). Pola tekstowe i listy wyboru mają tę samą
+  wysokość 37 px.
+- **Formularz**: krótkie pola (np. kod, ilość, daty, e-mail i telefon) po dwa w rzędzie od 768 px, długie (nazwa,
+  opis) na całą szerokość; etykieta 14 px 500 z odstępem 8 px nad polem.
+- **Pusty stan**: wyśrodkowany w karcie, ikona w pastelowym kółku, tekst i przycisk główny listy, gdy rola może
+  tworzyć.
 
 ## Biblioteka komponentów i zależności
 
@@ -129,20 +155,23 @@ wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). K
 | Token semantyczny | Wartość | Użycie | Kontrast | Uwagi |
 |---|---|---|---|---|
 | `background` | `#f1f1f5` | tło aplikacji i stopki | — | |
-| `card` | `#ffffff` | karty, topbar, okna | — | |
+| `card` | `#ffffff` | karty, okna | — | |
+| `search` | `#f7f8fd` | tło pola wyszukiwania w topbarze | `muted-foreground` na nim ≥ 4,5:1 | |
 | `page-title` | `#e9e9ef` | pasek tytułu strony (H1 i okruszki) | — | |
 | `table-head` | `#f9fafc` | tło nagłówka tabeli | — | |
 | `separator` | `#eceef2` | linie wierszy i kart (dekoracja) | — | |
 | `foreground` | `#4c4c5c` | tekst | 7,5:1 na tle, 8,4:1 na bieli | |
 | `heading` | `#313a46` | tytuły, liczby KPI | 11,5:1 na bieli, 9,5:1 na `page-title` | |
 | `muted-foreground` | `#5f6674` | tekst drugorzędny, podpowiedzi, placeholder, okruszki | 5,1:1 na tle, 5,8:1 na bieli, 4,8:1 na `page-title` | wzorzec ma jaśniejszy szary, poniżej 4,5:1 na pasku tytułu |
-| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli | jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
+| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli, 3,1:1 na `search` | najjaśniejszy odcień 3:1 na tłach pól; jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
 | `interface` | `#4557a3` | linki, zaznaczenie, aktywna strona pagera, przyciski główne i akcji interfejsu, fokus | 6,7:1 na bieli, 5,5:1 na `page-title` | |
 | `interface-hover` | `#34417a` | stan najechania | 9,6:1 na bieli | |
 | `interface-soft` | `#e8eaf5` | tła pastelowe granatowe | `interface` na nim 5,6:1 | |
 | `interface-foreground` | `#ffffff` | tekst przycisków głównych i akcji interfejsu | 6,7:1 na `interface`, 9,6:1 na `interface-hover` | |
 | `primary`, `primary-hover`, `primary-foreground` | = `interface`, `interface-hover`, `interface-foreground` | przycisk główny | jak wyżej | |
-| `brand` | `#f68c36` | romb znaku Worf, fokus w sidebarze | 5,7:1 na `sidebar`, 5,0:1 na `sidebar-accent` | tylko grafika, nie tekst na jasnym tle |
+| `brand` | `#f68c36` | fokus w sidebarze | 5,7:1 na `sidebar`, 5,0:1 na `sidebar-accent` | tylko grafika, nie tekst na jasnym tle |
+| `logo`, `logo-shade` | `#2453c4`, `#142038` | znak logo na jasnym tle | ≥ 3:1 na `card` i `background` (test tokenów) | tylko grafika |
+| `logo-inverse`, `logo-inverse-shade` | `#ffffff`, `#9db4f0` | znak logo w sidebarze | ≥ 3:1 na `sidebar` (test tokenów) | tylko grafika |
 | `destructive` | `#c0283d` | przycisk niszczący, tekst niskiego stanu i błędów | 5,8:1 na bieli | |
 | `destructive-foreground` | `#ffffff` | tekst przycisku niszczącego | 5,8:1 na `destructive` | |
 | `sidebar` | `#1b2e4a` | tło sidebaru | — | |
@@ -169,7 +198,10 @@ o przezroczystości 50% dla tła okien, zamiast `bg-black/50`, którego po `--co
 komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie są zastąpione tokenami.
 
 Kształt i odstępy: promień 8 px kontrolek, 10 px kart, okien i paska tytułu, 4 px etykiet statusu; karty i topbar
-bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
+bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px; odstęp między kartami 12 px;
+kontrolki 37 px (małe 30 px). Ramka 3:1 (`input-border`) jest tylko tam, gdzie wymaga jej WCAG 1.4.11: pola
+tekstowe, listy wyboru i pola zaznaczenia, których bez ramki nie widać. Pozostałe ramki są jasne jak we wzorcu
+(`separator`): przyciski obrysowane i akcje wierszy (identyfikuje je etykieta albo ikona), pager, karty i tabele. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
 Wyjątek: H1 z `tabindex="-1"` w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje
 pierścienia (to cel skryptu, nie element kolejności Tab).
 
@@ -179,7 +211,9 @@ warstwa `base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem)
 (`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700`, pliki `fonts.gstatic.com` dla podzbiorów
 `latin` i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v12`), licencję i sumy
 SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 14 px, drugie linie i podpowiedzi
-13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Liczby w tabelach i kaflach mają
+13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
+nazwy w wierszach, przyciski, pozycje menu i etykiety statusu, 600 tytuły kart, 700 H1, liczby KPI i nagłówki tabel.
+Liczby w tabelach i kaflach mają
 `tabular-nums`, a w kolumnach tabel są wyrównane do prawej. Hanken Grotesk z Google Fonts nie ma cechy `tnum`, ale
 każda cyfra 0–9 ma tę samą szerokość (560 jednostek, więc „111” i „888” są równej szerokości), dlatego kolumny
 liczbowe używają tego kroju z `tabular-nums`, bez stosu systemowego. Polskie znaki (ą, ę, ł, ś, ź, ż, ć, ń) są
@@ -210,6 +244,10 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   na `/` (#251 F15). Formularze i szczegóły podświetlają pozycję listy (`/products/:id` → „Lista produktów”,
   `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/invoices/:id` → „Faktury”, `/delivery/new` i `/delivery/:id` → „Dostawa”); `/orders?refund=pending` podświetla „Zwroty do
   wykonania”, a nie „Lista zamówień” (rola bez tej pozycji ma podświetloną „Listę zamówień”). Pozycje do czasu wczytania `/me` wymagające roli są ukryte.
+- **Sidebar zwijany** (od 1024 px): przycisk zwijania (`aria-pressed`, nazwa „Zwiń menu”) przełącza między
+  sidebarem rozwiniętym na stałe a zwiniętym do ikon; stan w `localStorage` (`admin.sidebar`), domyślnie rozwinięty.
+  W zwiniętym ikona pozycji ma nazwę dostępną z etykiety (etykieta jest ukryta tylko wizualnie), a kursor albo fokus
+  w sidebarze rozwija go nad treścią. Bez automatycznego zwijania przy szerokości okna: wybór należy do pracownika.
 - **Topbar**: na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…”
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
   liczy API i lista produktów), przechodzi do `/products?q=` z tą frazą. Fraza pusta nic nie robi. Fraza krótsza niż
@@ -596,7 +634,7 @@ z tego dokumentu; ich wygląd i zachowanie opisuje `docs/features/admin-screens/
 
 - ≥ 1280 px: pełny układ; formularze w dwóch kolumnach.
 - 1024–1279 px: sidebar stały, formularze w jednej kolumnie.
-- < 1024 px: sidebar jako szuflada, przycisk „Menu” w topbarze.
+- < 1024 px: sidebar jako szuflada wysuwana z lewej (z tłem przyciemniającym), przycisk „Menu” w topbarze.
 - 768 px: lista pokazuje nazwę, status i akcje bez przewijania w poziomie (kolumny niższego priorytetu ukryte według
   sekcji ekranów); pulpit i formularze w jednej kolumnie.
 - 375 px: każde okno mieści się w ekranie; lista i szczegóły zamówienia są zaprojektowane pod telefon;
@@ -662,6 +700,31 @@ Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma te
   zwrotu, obsługa 409, 422 i 403, 404 z linkiem do listy.
 
 Testy composables sprawdzają te funkcje; stronicowanie listy produktów sprawdzają testy `useCursorPager`.
+
+## Dopasowanie wyglądu do wzorca
+
+Audyt 2026-12-10 (każdy ekran przy 1440 i 375 px obok wzorca) pokazał różnice, które usuwa się we wspólnych
+elementach, więc jedna zmiana poprawia wszystkie widoki:
+
+| Priorytet | Element | Zmiana |
+|---|---|---|
+| 1 | odstępy (`AppLayout`, siatki widoków) | 12 px między kartami i kolumnami |
+| 1 | `Card`, `FormSection` | nagłówek z przerywaną linią, opis i akcje karty, treść 20 px |
+| 1 | wagi kroju (`tokens.css`) | według „Tokeny i typografia”: nazwy, etykiety i przyciski 500 |
+| 1 | `Button`, `Input`, `SelectTrigger` | 37 px; przyciski obrysowane z jasną ramką |
+| 1 | `RowActions` | 30 px, jasna ramka |
+| 1 | `ListToolbar` i paski list | jeden rząd, nazwa filtra w liście wyboru |
+| 2 | `ListPager` | kwadraty 30 px, bieżąca strona wypełniona |
+| 2 | `Badge` | 12 px 500, mniejszy odstęp |
+| 2 | pulpit | gęstsza siatka, „Odśwież” i świeżość danych w nagłówku karty, wyrównane wysokości |
+| 2 | formularze | krótkie pola po dwa w rzędzie |
+| 2 | szczegóły zamówienia, faktury, klienta, pracownika | akcje w nagłówku karty |
+| 3 | `ListEmpty`, komórki tabel | pusty stan z ikoną; „—” zamiast pustej komórki |
+
+W tym samym epiku: zawijanie długich nazw i tytułów okien (#573, #574, #628, `DialogTitle` bez `leading-none`,
+#581 F8), szerokość podpowiedzi (#576), tabela cen i stanów w formularzu produktu (#629), tabela „Stanu systemu”
+(#827), układ kwot zamówienia (#581 F3), jeden wygląd komunikatu błędu (#581 F11) i punkty #867 o długim tekście
+i pagerze w niskich oknach. Ekrany logowania i odzyskiwania hasła są poza tym dopasowaniem.
 
 ## Zgłoszenia zamykane przez epik
 
@@ -810,7 +873,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 ## Decyzje
 
 Podjęte przez właściciela 2026-11-12: dwa epiki (ten bez API, potem ADMIN-FEATURES); panel używa Tailwind
-CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, biały topbar, okruszki,
+CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, okruszki,
 pastelowe kafle KPI z kropką w stopce, WCAG 2.2 AA. Wzorzec wyglądu wybrany 2026-12-06 (sekcja „Wzorzec wyglądu”):
 płaskie białe karty bez cienia, granatowy sidebar, szary pasek tytułu strony, granatowe linki i przyciski główne
 z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
@@ -843,12 +906,21 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
   „Sortuj” z kluczami API, bez modelu tabeli.
 - D14. Podział na dwie części (2026-11-12): ten dokument (fundament, powłoka, pulpit, „Stan systemu”, produkty,
   standardy) i ekrany cen, stanów, promocji, kodów i zamówień (`docs/features/admin-screens/spec.md`).
+- D15. Wzorzec wyglądu jest nadrzędny (2026-12-10): panel odtwarza jego wygląd; odstępstwo tylko wtedy, gdy wymaga go
+  dostępność (WCAG 2.2 AA) albo rzeczywista potrzeba funkcjonalna panelu, i każde jest opisane w tej specyfikacji
+  z powodem. Bez własnych wariantów stylistycznych. Wynikające z tego ustalenia z audytu (sekcja „Dopasowanie
+  wyglądu do wzorca”): topbar w kolorze tła; ramki możliwie jasne, 3:1 tylko na polach tekstowych, listach wyboru
+  i polach zaznaczenia (WCAG 1.4.11; ramka wzorca ma ok. 1,3:1), reszta ramek jasna jak we wzorcu; filtr listy pokazuje
+  swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej etykiety po wyborze wartości nie mówi, co
+  filtruje (WCAG 3.3.2). Szary topbar i jednorzędowy pasek filtrów zaakceptowane; na telefonie pasek zostaje
+  responsywny (sekcja „Wzorzec wyglądu”). Sidebar zwijany do ikon i topbar przeprojektowany jak we wzorcu, bez jego
+  funkcji demonstracyjnych; na telefonie sidebar jest wysuwaną szufladą.
 
 ## Poza zakresem
 
 Każda zmiana API i klienta TS (liczniki wyników, kolejki z liczbami, filtr „bez zdjęć”,
 filtr poziomu stanu, klienci, kategorie, akcje masowe, eksport, wyszukiwarka globalna Ctrl+K, dziennik zmian,
-wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Tryb ciemny. Zwijanie sidebaru na desktopie do ikon. Wygląd
+wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Tryb ciemny. Wygląd
 strony logowania Keycloaka. Ostrzeżenie przed wylogowaniem po bezczynności. Cena i stan w formularzu produktu
 (ADMIN-FEATURES). Pełna wersja na telefon poza listą i szczegółami zamówienia.
 

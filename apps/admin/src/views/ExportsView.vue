@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Ban, Download, History, RotateCw, Trash2 } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
 import { canViewAllExports } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -14,8 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { type ExportJob, exportTypeLabel } from "@/csv/csvExport";
 import { type ExportActionResult, type ExportAuthor, type ExportDownload, isActive, useExportList } from "@/csv/useExportList";
 import { focusAfterAction } from "@/lib/focus";
@@ -33,7 +33,6 @@ const AUTHOR_OPTIONS: { value: ExportAuthor; label: string }[] = [
   { value: "all", label: "Wszyscy" },
   { value: "mine", label: "Moje" },
 ];
-const authorFilterId = useId();
 const authorLabel = computed(() => AUTHOR_OPTIONS.find((option) => option.value === query.value.author)?.label);
 
 function selectAuthor(value: unknown): void {
@@ -247,32 +246,22 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
           v-if="seesAll"
           #filters
         >
-          <div class="flex flex-col gap-1.5">
-            <Label :for="authorFilterId">
-              Autor
-            </Label>
-            <Select
-              :model-value="query.author"
-              @update:model-value="selectAuthor"
+          <ListSelect
+            label="Autor"
+            :model-value="query.author"
+            :value-text="authorLabel ?? ''"
+            testid="export-author-filter"
+            class="md:w-52"
+            @update:model-value="selectAuthor"
+          >
+            <SelectItem
+              v-for="option in AUTHOR_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="authorFilterId"
-                data-testid="export-author-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ authorLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in AUTHOR_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
         </template>
       </ListToolbar>
 

@@ -251,14 +251,12 @@ const saveReason = computed(() => (ending.value ? ids.ending : starting.value ? 
 // A read of the promotion after „Zakończ teraz” or after a save „od teraz” that failed or ran out of time.
 const readError = computed(() => endError.value ?? startError.value);
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 </script>
 
 <template>
   <div
     ref="root"
-    class="flex flex-col gap-6"
+    class="flex flex-col gap-3"
   >
     <PageHeader
       ref="header"
@@ -270,7 +268,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       v-if="loadError"
       data-testid="load-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ loadError }}</span>
@@ -299,7 +296,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         data-testid="form-error"
         data-form-error
         variant="destructive"
-        :class="ERROR_ALERT"
       >
         <AlertDescription>{{ error }}</AlertDescription>
       </Alert>
@@ -312,10 +308,10 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
 
       <!-- From 1280 px two columns: the data on the left, the side column of 320 px on the right. Below that one column
            with the side card above the data, which is the order of the source. -->
-      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+      <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
         <div
           v-if="view"
-          class="flex flex-col gap-6 xl:col-start-2 xl:row-start-1"
+          class="flex flex-col gap-3 xl:col-start-2 xl:row-start-1"
         >
           <FormSection
             ref="statusCard"
@@ -384,7 +380,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
               v-if="readError"
               :data-testid="endError ? 'end-error' : 'start-error'"
               variant="destructive"
-              :class="ERROR_ALERT"
             >
               <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span>{{ readError }}</span>
@@ -440,14 +435,14 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         <!-- While a save runs, while the form waits for the start of a promotion saved „od teraz” and while „Odśwież”
              reads the promotion, nothing can be typed or chosen: the answer rebuilds the form from the API and would
              overwrite it (#580). -->
-        <div class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1">
+        <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
           <!-- The card „Warianty” is outside the disabled fieldset on purpose: its tables scroll in focusable regions, and
                everything inside a disabled fieldset counts as not focusable (axe: `scrollable-region-focusable`). Its
                controls are disabled one by one with `locked`. -->
           <fieldset
             data-testid="promotion-fields"
             :disabled="locked"
-            class="flex min-w-0 flex-col gap-6"
+            class="flex min-w-0 flex-col gap-3"
           >
             <FormSection title="Dane promocji">
               <p
@@ -478,78 +473,82 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
                 </template>
               </FormField>
 
-              <FormField
-                :control-id="ids.percent"
-                label="Obniżka (%)"
-                :errors="errorsAt('percentOff')"
-                error-testid="percent-error"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Input
-                    :id="ids.percent"
-                    v-model="data.percentOff"
-                    data-testid="percent-input"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :disabled="variantsLocked"
-                    :aria-invalid="invalid ? 'true' : undefined"
-                    :aria-describedby="describedBy"
-                  />
-                </template>
-              </FormField>
-
-              <FormField
-                :control-id="ids.starts"
-                label="Początek"
-                :errors="errorsAt('startsAt')"
-                error-testid="starts-error"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div class="grid gap-4 md:grid-cols-2">
+                <FormField
+                  :control-id="ids.percent"
+                  label="Obniżka (%)"
+                  :errors="errorsAt('percentOff')"
+                  error-testid="percent-error"
+                >
+                  <template #default="{ describedBy, invalid }">
                     <Input
-                      :id="ids.starts"
-                      v-model="data.startsAt"
-                      data-testid="starts-input"
-                      type="datetime-local"
-                      class="w-auto"
-                      :disabled="startDisabled"
+                      :id="ids.percent"
+                      v-model="data.percentOff"
+                      data-testid="percent-input"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      :disabled="variantsLocked"
                       :aria-invalid="invalid ? 'true' : undefined"
                       :aria-describedby="describedBy"
                     />
-                    <div class="flex items-center gap-3">
-                      <Switch
-                        :id="ids.startNow"
-                        v-model="data.startNow"
-                        data-testid="start-now"
-                        :disabled="variantsLocked"
-                      />
-                      <Label :for="ids.startNow">
-                        Od teraz
-                      </Label>
-                    </div>
-                  </div>
-                </template>
-              </FormField>
+                  </template>
+                </FormField>
+              </div>
 
-              <FormField
-                :control-id="ids.ends"
-                label="Koniec"
-                :errors="errorsAt('endsAt')"
-                error-testid="ends-error"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Input
-                    :id="ids.ends"
-                    v-model="data.endsAt"
-                    data-testid="ends-input"
-                    type="datetime-local"
-                    class="w-auto"
-                    :disabled="readOnly"
-                    :aria-invalid="invalid ? 'true' : undefined"
-                    :aria-describedby="describedBy"
-                  />
-                </template>
-              </FormField>
+              <div class="grid gap-4 md:grid-cols-2">
+                <FormField
+                  :control-id="ids.starts"
+                  label="Początek"
+                  :errors="errorsAt('startsAt')"
+                  error-testid="starts-error"
+                >
+                  <template #default="{ describedBy, invalid }">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <Input
+                        :id="ids.starts"
+                        v-model="data.startsAt"
+                        data-testid="starts-input"
+                        type="datetime-local"
+                        class="w-auto"
+                        :disabled="startDisabled"
+                        :aria-invalid="invalid ? 'true' : undefined"
+                        :aria-describedby="describedBy"
+                      />
+                      <div class="flex items-center gap-3">
+                        <Switch
+                          :id="ids.startNow"
+                          v-model="data.startNow"
+                          data-testid="start-now"
+                          :disabled="variantsLocked"
+                        />
+                        <Label :for="ids.startNow">
+                          Od teraz
+                        </Label>
+                      </div>
+                    </div>
+                  </template>
+                </FormField>
+
+                <FormField
+                  :control-id="ids.ends"
+                  label="Koniec"
+                  :errors="errorsAt('endsAt')"
+                  error-testid="ends-error"
+                >
+                  <template #default="{ describedBy, invalid }">
+                    <Input
+                      :id="ids.ends"
+                      v-model="data.endsAt"
+                      data-testid="ends-input"
+                      type="datetime-local"
+                      class="w-auto"
+                      :disabled="readOnly"
+                      :aria-invalid="invalid ? 'true' : undefined"
+                      :aria-describedby="describedBy"
+                    />
+                  </template>
+                </FormField>
+              </div>
               <p class="text-sm text-muted-foreground">
                 Czas w strefie Europe/Warsaw (czas polski).
               </p>

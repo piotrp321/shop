@@ -46,6 +46,7 @@
   --palette-mist: #f1f1f5;
   --palette-cloud: #e9e9ef;
   --palette-frost: #f9fafc;
+  --palette-snow: #f7f8fd;
   --palette-hair: #eceef2;
   --palette-ash: #eef0f4;
 
@@ -96,6 +97,7 @@
   /* Tokens of the spec. */
   --background: var(--palette-mist);
   --card: var(--palette-white);
+  --search: var(--palette-snow);
   --page-title: var(--palette-cloud);
   --table-head: var(--palette-frost);
   --separator: var(--palette-hair);
@@ -172,6 +174,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-card: var(--card);
+  --color-search: var(--search);
   --color-page-title: var(--page-title);
   --color-table-head: var(--table-head);
   --color-separator: var(--separator);
