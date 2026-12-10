@@ -1,0 +1,177 @@
+/*
+ * The look of the panel on the stock login pages: the values are those of apps/admin/src/styles/tokens.css (the palette
+ * and the shape), the layout a centred card on the grey page. Hanken Grotesk: SIL OFL 1.1, apps/admin/THIRD_PARTY_NOTICES.md.
+ */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-ext-wght.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/hanken-grotesk-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --worf-background: #f1f1f5;
+  --worf-ink: #4c4c5c;
+  --worf-heading: #313a46;
+  --worf-muted: #5f6674;
+  --worf-line: #878e9f;
+  --worf-blue: #4557a3;
+  --worf-blue-deep: #34417a;
+  --worf-red: #b4233a;
+  --worf-orange: #f68c36;
+
+  --pf-v5-global--FontFamily--text: "Hanken Grotesk", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: "Hanken Grotesk", system-ui, sans-serif;
+  --pf-v5-global--primary-color--100: var(--worf-blue);
+  --pf-v5-global--primary-color--200: var(--worf-blue-deep);
+  --pf-v5-global--link--Color: var(--worf-blue);
+  --pf-v5-global--link--Color--hover: var(--worf-blue-deep);
+  --pf-v5-global--active-color--100: var(--worf-blue);
+  --pf-v5-global--danger-color--100: var(--worf-red);
+  --pf-v5-global--Color--100: var(--worf-ink);
+  --pf-v5-global--BorderColor--100: var(--worf-line);
+  --pf-v5-global--BorderRadius--sm: 0.5rem;
+}
+
+html.login-pf body {
+  background: var(--worf-background);
+  color: var(--worf-ink);
+}
+
+.pf-v5-c-login__container {
+  max-width: 28rem;
+  margin: auto;
+  padding: 1.5rem 1rem;
+}
+
+/* The name of the realm above the card, in dark ink on the grey page (the stock page has white text on a photo). */
+#kc-header-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#kc-header-wrapper::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--worf-orange);
+  transform: rotate(45deg);
+}
+
+.pf-v5-c-login__main {
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px rgb(49 58 70 / 12%);
+}
+
+.pf-v5-c-login__main::before,
+.pf-v5-c-login__main::after {
+  display: none;
+}
+
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body {
+  padding-inline: 2rem;
+}
+
+.pf-v5-c-login__main-header {
+  padding-top: 2rem;
+  text-align: center;
+}
+
+#kc-page-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--worf-heading);
+}
+
+.pf-v5-c-login__main-body {
+  padding-bottom: 2rem;
+}
+
+.pf-v5-c-form__label-text {
+  font-weight: 600;
+  color: var(--worf-heading);
+}
+
+.pf-v5-c-form-control {
+  border-radius: 0.5rem;
+  --pf-v5-c-form-control--BorderColor: var(--worf-line);
+  --pf-v5-c-form-control--BorderTopColor: var(--worf-line);
+  --pf-v5-c-form-control--BorderRightColor: var(--worf-line);
+  --pf-v5-c-form-control--BorderBottomColor: var(--worf-line);
+  --pf-v5-c-form-control--BorderLeftColor: var(--worf-line);
+  border: 1px solid var(--worf-line);
+}
+
+.pf-v5-c-form-control::after {
+  display: none;
+}
+
+.pf-v5-c-form-control:focus-within {
+  outline: 2px solid var(--worf-blue);
+  outline-offset: 1px;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  border-radius: 0.5rem;
+  padding-block: 0.75rem;
+  font-weight: 600;
+  background: var(--worf-blue);
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background: var(--worf-blue-deep);
+}
+
+a {
+  text-underline-offset: 0.25em;
+}
+
+.pf-v5-c-login__main-footer-band {
+  background: transparent;
+}
+
+#kc-header-wrapper {
+  color: var(--worf-heading) !important; /* the stock rule is !important (white on the photo) */
+}
+
+.pf-v5-c-login__main-header {
+  border-top: 0;
+}
+
+/* The field of the password and its button of "show" are one control. */
+.pf-v5-c-input-group .pf-v5-c-form-control {
+  border-end-end-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  border: 1px solid var(--worf-line);
+  border-inline-start: 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: #fff;
+  color: var(--worf-muted);
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::before,
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+  display: none;
+}

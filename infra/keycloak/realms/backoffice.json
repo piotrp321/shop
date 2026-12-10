@@ -8,7 +8,7 @@
   "duplicateEmailsAllowed": false,
   "editUsernameAllowed": false,
   "verifyEmail": false,
-  "resetPasswordAllowed": false,
+  "resetPasswordAllowed": true,
   "rememberMe": false,
   "bruteForceProtected": true,
   "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail and passwordHistory(5)",
@@ -17,13 +17,36 @@
   "internationalizationEnabled": true,
   "supportedLocales": ["pl"],
   "defaultLocale": "pl",
+  "loginTheme": "worf-panel",
   "otpPolicyType": "totp",
   "otpPolicyAlgorithm": "HmacSHA1",
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
   "otpPolicyLookAheadWindow": 1,
   "browserFlow": "browser-totp",
+  "resetCredentialsFlow": "reset credentials",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "panel@example.com",
+    "fromDisplayName": "Worf",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "authenticationFlows": [
+    {
+      "alias": "reset credentials",
+      "description": "Password reset by e-mail without touching the one-time code: the user logs in again afterwards, through the login flow of the panel, which asks for the code",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": true,
+      "authenticationExecutions": [
+        { "authenticator": "reset-credentials-choose-user", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false },
+        { "authenticator": "reset-credential-email", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 20, "authenticatorConfig": "reset-force-login", "userSetupAllowed": false },
+        { "authenticator": "reset-password", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 30, "userSetupAllowed": false }
+      ]
+    },
     {
       "alias": "browser-totp",
       "description": "Browser login: an existing SSO session, or a password followed by a one-time code unless the account is exempt",
@@ -73,7 +96,8 @@
     }
   ],
   "authenticatorConfig": [
-    { "alias": "totp-unless-exempt", "config": { "skipOtpRole": "totp-exempt", "defaultOtpOutcome": "force" } }
+    { "alias": "totp-unless-exempt", "config": { "skipOtpRole": "totp-exempt", "defaultOtpOutcome": "force" } },
+    { "alias": "reset-force-login", "config": { "force-login": "true" } }
   ],
   "requiredActions": [
     { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": false, "priority": 10, "config": {} },
@@ -292,6 +316,16 @@
       "emailVerified": true,
       "firstName": "Teresa",
       "lastName": "Zarządzana",
+      "enabled": true,
+      "realmRoles": ["support"],
+      "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
+    },
+    {
+      "username": "password-reset",
+      "email": "password-reset@test.invalid",
+      "emailVerified": true,
+      "firstName": "Renata",
+      "lastName": "Przypomnienie",
       "enabled": true,
       "realmRoles": ["support"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]

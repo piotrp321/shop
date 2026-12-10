@@ -262,8 +262,9 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   z marginesem 16 px), więc nie zasłaniają przyklejonego do dołu paska zapisu ani topbaru. Błędy nie idą
   do toastu: zostają przy miejscu, którego dotyczą (`role="alert"`).
 - **Ekrany poza layoutem**: problem z logowaniem (`App.vue`) i powrót z logowania (`AuthCallbackView`) dostają wygląd
-  karty na tle aplikacji ze znakiem Worf, komunikatem i przyciskiem „Zaloguj ponownie”. Strona logowania Keycloaka
-  jest poza zakresem.
+  karty na tle aplikacji ze znakiem Worf, komunikatem i przyciskiem „Zaloguj ponownie”. Strony logowania Keycloaka
+  (logowanie, przypomnienie hasła, nowe hasło, kod jednorazowy) mają ten sam wygląd karty z motywu `worf-panel`
+  (`docs/features/admin-totp/spec.md`, T16).
 - Bezczynność i wylogowanie (`useIdleLogout`, 15 min) bez zmian.
 
 ## Standard listy
