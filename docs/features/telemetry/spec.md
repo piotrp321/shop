@@ -135,7 +135,8 @@ Sesję z epikiem wiąże `telemetry.py session`, uruchamiane przez sesję przed 
   transkryptów subagentów): tokeny na model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości oraz
   czas pracy, czyli suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na
   pierwszym planie; dłuższy odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Ten sam plik
-  powstaje dla sesji z ostatnich 45 dni, które go nie mają.
+  powstaje dla sesji z ostatnich 45 dni, które go nie mają; epik dostają tylko sesje tego repozytorium (katalog
+  transkryptu głównego checkoutu albo jego worktree), sesja innego projektu Claude ma plik bez epiku.
 - **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` i `ash_session_transcript_*`. Dashboard „ASH: sesje”
   łączy je po `session_id` z licznikami `claude_code_*`: wartość USD i tokeny z Prometheusa, czas pracy z transkryptu.
 - **Sprawdzenie:** komenda porównuje w Grafanie epik, tokeny sesji głównej i subagentów z transkryptem (±10%),

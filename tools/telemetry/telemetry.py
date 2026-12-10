@@ -194,6 +194,13 @@ def projects_dir():
     return os.path.expanduser('~/.claude/projects')
 
 
+def repo_project():
+    """The transcript directory of this repository in ~/.claude/projects: the path of its main checkout with every
+    character but letters and digits as `-`. The directories of its worktrees start with it and WORKTREE_DIR."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    return re.sub(r'[^A-Za-z0-9]', '-', root.split('/.claude/worktrees/', 1)[0])
+
+
 def worktree_epic(name):
     """The epic of a worktree: its name without the trailing hash (`invoicing-admin-panel-b8c8a1` -> `invoicing-admin-panel`)."""
     return re.sub(r'-[0-9a-f]{6}$', '', name)
@@ -284,28 +291,33 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file has no active time yet (epic from the working branch of the transcript, else from the worktree name, None when
-    neither gives one; an epic already written is kept); number of files written. Time = last message, not the modification time of the file (an
+    file has no active time yet. Only a session of this repository gets an epic (from the working branch of the
+    transcript, else from the worktree name, None when neither gives one; an epic already written is kept): a branch
+    or a worktree of another project is no epic of the shop, and an epic written for one is removed. Number of files
+    written. Time = last message, not the modification time of the file (an
     update of the app may touch old transcripts)."""
-    count, since = 0, time.time() - days * 86400
+    count, since, repo = 0, time.time() - days * 86400, repo_project()
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
         session_id = os.path.basename(path)[:-len('.jsonl')]
         if not SESSION_ID.match(session_id) or os.path.getmtime(path) < since:
             continue
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
-        previous = None
+        project = os.path.basename(os.path.dirname(path))
+        ours, previous = project == repo or project.startswith(repo + WORKTREE_DIR), None
         try:
             with open(target, encoding='utf-8') as handle:
                 written = json.load(handle)
             previous = written.get('epic')
-            if 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+            current = 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path)
+            if current and (ours or previous is None):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
-        project, summary = os.path.basename(os.path.dirname(path)), summarize(path)
-        epic = branch_epic(summary['branch']) or (
-            worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
-        write_session(session_id, previous or (epic if epic and EPIC_NAME.match(epic) else None), summary)
+        summary, epic = summarize(path), None
+        if ours:
+            epic = previous or branch_epic(summary['branch']) or (
+                worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
+        write_session(session_id, epic if epic and EPIC_NAME.match(epic) else None, summary)
         count += 1
     return count
 
