@@ -48,7 +48,7 @@ const TREND_TONES: Record<KpiTrend["tone"], string> = {
 <template>
   <Card
     data-testid="kpi-tile"
-    :class="['relative gap-4 p-5', to ? 'transition-shadow hover:shadow-md' : '']"
+    :class="['relative gap-4 p-5', to ? 'transition-colors hover:bg-accent' : '']"
   >
     <div class="flex items-start justify-between gap-3">
       <h2 class="text-base font-semibold text-heading">
@@ -114,7 +114,7 @@ const TREND_TONES: Record<KpiTrend["tone"], string> = {
     <p
       v-if="footer"
       :data-testid="footer.testId ?? 'kpi-footer'"
-      class="flex items-center gap-2 border-t border-separator pt-3 text-sm text-muted-foreground"
+      class="mt-auto flex items-center gap-2 border-t border-dashed border-separator pt-3 text-sm text-muted-foreground"
     >
       <span
         data-testid="kpi-dot"

@@ -374,6 +374,30 @@ final class StartPaymentHandlerTest extends TestCase
         self::assertSame([], $this->card->created);
     }
 
+    /**
+     * A start of another order with the same key is in flight (#805): it holds the lock of the key, so this start ends
+     * at once with the 409 of a concurrent start and never cancels the session of its own pending payment, which the
+     * unique index of the key would then leave without a payment.
+     */
+    public function testWhileAStartOfAnotherOrderHoldsTheLockOfTheKeyTheStartIsInProgressWithoutCancellingItsSession(): void
+    {
+        $first = $this->start(key: 'first');
+        $journal = $this->payments->journal;
+        $this->locks->keysHeldElsewhere = ['shared-key'];
+
+        try {
+            $this->start(provider: 'demo-card', key: 'shared-key');
+            self::fail('A start went on while a start of another order held the lock of its key.');
+        } catch (PaymentInProgress $inProgress) {
+            $this->assertConflict('payment-in-progress', 'Płatność za to zamówienie jest w toku. Spróbuj za chwilę.', $inProgress);
+        }
+
+        self::assertSame($journal, $this->payments->journal, 'the pending payment is neither locked nor changed');
+        self::assertSame(PaymentStatus::Pending, $this->payments->get($first->payment->paymentId)->status());
+        self::assertSame([], $this->transfer->cancelled, 'the session of the pending payment is not cancelled');
+        self::assertSame([], $this->card->created);
+    }
+
     public function testTheLockOfAnotherOrderDoesNotStopTheStart(): void
     {
         $this->locks->heldElsewhere = ['0192f0c4-7c1a-7c4e-9a6e-0000000000d2'];

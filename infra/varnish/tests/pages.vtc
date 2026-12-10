@@ -74,6 +74,10 @@ server s1 -listen 127.0.0.1:3000 {
 	rxreq
 	expect req.url == "/api/cart"
 	txresp -hdr "Content-Type: application/json" -body "{}"
+	# An information page is not a listing: its query is passed as it is.
+	rxreq
+	expect req.url == "/regulamin?utm_source=x"
+	txresp -hdr "Content-Type: text/html" -body "terms"
 
 	# Never stored: an error, a response with a cookie, a response other than HTML.
 	loop 2 {
@@ -205,6 +209,9 @@ client c1 {
 	txreq -url "/api/cart"
 	rxresp
 	expect resp.body == "{}"
+	txreq -url "/regulamin?utm_source=x"
+	rxresp
+	expect resp.body == "terms"
 
 	loop 2 {
 		txreq -url "/p9"
@@ -259,4 +266,4 @@ client c5 {
 } -run
 
 varnish v1 -expect cache_hit == 6
-varnish v1 -expect backend_req == 29
+varnish v1 -expect backend_req == 30

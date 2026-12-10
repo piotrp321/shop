@@ -158,7 +158,7 @@ sub page_recv {
         # An escape of a character encodeURIComponent leaves as it is (`%62` for `b`) is another spelling: passed.
         set req.http.X-Shop-Page = "search";
     } elsif (req.url ~ "^(/[a-z0-9]+(-[a-z0-9]+)*){1,4}(/[1-9][0-9]{0,8})?(\?|$)" &&
-            req.url !~ "^/(api|auth|cart|checkout|konto|o-demo|polityka-prywatnosci|sitemaps|szukaj|zamowienie)(/|\?|$)") {
+            req.url !~ "^/(api|auth|cart|checkout|dostawa-i-platnosci|konto|kontakt|o-demo|polityka-prywatnosci|regulamin|sitemaps|szukaj|zamowienie|zwroty-i-reklamacje)(/|\?|$)") {
         set req.http.X-Shop-Page = "listing";
     } else {
         return;

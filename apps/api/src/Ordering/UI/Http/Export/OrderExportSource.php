@@ -62,7 +62,7 @@ final class OrderExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'zwrot_wykonany', 'id_zamowienia'];
+        return ['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'id_zamowienia'];
     }
 
     public function filtersClass(): string
@@ -131,8 +131,8 @@ final class OrderExportSource implements ExportSource
      */
     private static function row(BackofficeOrderListItem $order): array
     {
+        // The refunds still to make: their sum and the nearest due date.
         $refund = $order->refund;
-        $completedAt = $refund?->completedAt;
 
         return [
             $order->number,
@@ -145,7 +145,6 @@ final class OrderExportSource implements ExportSource
             $order->itemCount,
             null === $refund ? null : CsvFormat::amount($refund->amount),
             null === $refund ? null : CsvFormat::polishTime($refund->dueAt),
-            null === $completedAt ? null : CsvFormat::polishTime($completedAt),
             $order->orderId,
         ];
     }

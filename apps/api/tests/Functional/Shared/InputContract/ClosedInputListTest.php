@@ -21,8 +21,8 @@ final class ClosedInputListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedInputList::describedInputs($documents);
-        self::assertCount(83, array_filter($described, static fn (string $input): bool => str_contains($input, ', query ')));
-        self::assertCount(5, array_filter($described, static fn (string $input): bool => str_contains($input, ', header Idempotency-Key')));
+        self::assertCount(87, array_filter($described, static fn (string $input): bool => str_contains($input, ', query ')));
+        self::assertCount(7, array_filter($described, static fn (string $input): bool => str_contains($input, ', header Idempotency-Key')));
         self::assertSame([], ClosedInputList::inputsWithoutARow($documents, InputRows::all()));
     }
 

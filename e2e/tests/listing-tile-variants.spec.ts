@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { gridTiles } from "../support/listing";
 
+
 // The variant choice on the tile and the listing pages in the direction „Granit” (VISUAL-DESIGN-7).
 
 // Demo data (apps/api/fixtures/catalog.yaml): Kajaki have one axis (Kolor); the road shoes Tarvik Asfalt 200 have two

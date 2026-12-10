@@ -10,8 +10,8 @@ use App\Inventory\Application\Query\GetWarehouse;
 use App\Ordering\Application\Port\ReturnedStock;
 use App\Ordering\Application\Port\ReturnedVariantMissing;
 use App\Ordering\Application\Port\ReturnedWarehouseMissing;
-use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNumber;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\StaffActor;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -24,7 +24,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * Catalog (GetVariant) whether every variant still exists: Inventory refuses a deleted one
  * with its own VariantNotFound (404, in its domain, which Ordering cannot catch), so the restock is refused before any
  * receipt, naming every missing variant; an unknown warehouse is refused the same way. The receipts go in the
- * ascending order of the variants (the order Inventory locks stock in), each keyed return:<order>:<variant> with the note "Zwrot zamówienia <number>"; any failure of
+ * ascending order of the variants (the order Inventory locks stock in), each keyed return:<return>:<variant> with the note "Zwrot <sequence> zamówienia <number>"; any failure of
  * Inventory is thrown as it is.
  */
 final readonly class CommandBusReturnedStock implements ReturnedStock
@@ -35,7 +35,7 @@ final readonly class CommandBusReturnedStock implements ReturnedStock
     ) {
     }
 
-    public function receive(OrderId $orderId, OrderNumber $number, string $warehouseId, array $lines, StaffActor $staff): void
+    public function receive(OrderReturnId $returnId, int $sequence, OrderNumber $number, string $warehouseId, array $lines, StaffActor $staff): void
     {
         if (null === $this->queryBus->dispatch(new GetWarehouse($warehouseId))->last(HandledStamp::class)?->getResult()) {
             throw new ReturnedWarehouseMissing();
@@ -56,8 +56,8 @@ final readonly class CommandBusReturnedStock implements ReturnedStock
                 $line->variantId->toString(),
                 $warehouseId,
                 $line->quantity,
-                \sprintf('return:%s:%s', $orderId->toString(), $line->variantId->toString()),
-                \sprintf('Zwrot zamówienia %s', $number->toString()),
+                \sprintf('return:%s:%s', $returnId->toString(), $line->variantId->toString()),
+                \sprintf('Zwrot %d zamówienia %s', $sequence, $number->toString()),
                 $staff->staffId(),
                 $staff->username(),
             ));

@@ -206,7 +206,7 @@ describe("ExportsView", () => {
       serve([job("e-1")]);
       wrapper = await mountView(["admin"]);
 
-      expect(wrapper.get("[data-testid=export-author-filter]").text()).toBe("Wszyscy");
+      expect(wrapper.get("[data-testid=export-author-filter]").text()).toBe("Autor: Wszyscy");
       wrapper.getComponent({ name: "Select" }).vm.$emit("update:modelValue", "mine");
       await flushPromises();
 

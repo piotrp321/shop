@@ -64,7 +64,9 @@ final class InvoiceStepTest extends KernelTestCase
         self::assertSame($returned, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'KOR' AND correction_kind = 'return'")));
         // One invoice per shipped order with its total, one correction per return with the refund taken back.
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice i WHERE i.order_id = o.id AND i.kind = 'VAT' AND i.total_gross = o.total_gross AND i.version = CASE WHEN o.returned_at IS NULL THEN 1 ELSE 2 END) <> 1")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.returned_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id AND i.order_id = o.id WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.total_gross = -o.refund_amount AND c.issued_at = o.returned_at) <> 1")));
+        // The generator returns an order once and in full: its return is the one of its returned_at.
+        self::assertSame($returned, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_return r JOIN ordering_order o ON o.id = r.order_id AND r.registered_at = o.returned_at')));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order_return r WHERE (SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id AND i.order_id = r.order_id WHERE c.order_id = r.order_id AND c.kind = 'KOR' AND c.total_gross = -r.refund_amount AND c.issued_at = r.registered_at) <> 1")));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE NOT demo OR ksef_status <> 'off' OR personal_data_removed OR total_net + total_vat <> total_gross")));
         $this->assertNumbersWithoutAGap($connection);
         // No event, no scheduled message, no e-mail.

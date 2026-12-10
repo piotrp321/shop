@@ -12,6 +12,8 @@ use App\Ordering\Application\EventHandler\SendOrderConfirmation;
 use App\Ordering\Application\EventHandler\SendOrderShipped;
 use App\Ordering\Application\EventHandler\SendPaymentReceived;
 use App\Ordering\Application\EventHandler\SendReturnReceived;
+use App\Ordering\Application\EventHandler\SendReturnRequestReceived;
+use App\Ordering\Application\EventHandler\SendReturnRequestRejected;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Yaml\Yaml;
@@ -35,6 +37,8 @@ final class EventSubscriberTransportTest extends TestCase
         SendOrderShipped::class,
         SendPaymentReceived::class,
         SendReturnReceived::class,
+        SendReturnRequestReceived::class,
+        SendReturnRequestRejected::class,
     ];
 
     public function testTheEmailSubscribersTakeOnlyNotificationsAndTheOthersOnlyEvents(): void

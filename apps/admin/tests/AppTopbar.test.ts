@@ -163,7 +163,8 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(link.attributes("href")).toBe("http://store.test");
     expect(link.attributes("rel")).toContain("noopener");
     expect(link.attributes("aria-label")).toBe("Sklep (otwiera się w nowej karcie)");
-    expect(link.text()).toContain("Sklep");
+    // An icon of the topbar: the name is the label, and the tooltip shows it.
+    expect(link.find("svg[aria-hidden=true]").exists()).toBe(true);
   });
 
   it("has the button „Menu” only below 1024 px, which asks the layout to open the drawer", async () => {

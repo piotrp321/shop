@@ -343,6 +343,8 @@ final class PromotionsEndpointTest extends WebTestCase
         yield 'a period of 91 days' => [['startsAt' => '+1 day', 'endsAt' => '+92 days'], 'endsAt'];
         yield 'no variants' => [['variantIds' => []], 'variantIds'];
         yield 'variants as an object' => [['variantIds' => ['a' => '$a']], 'variantIds'];
+        // An object with the keys "0" … "n" decodes to the same array as a list (#903).
+        yield 'variants as an object with the keys of a list' => ['{"name": "Jesień", "percentOff": 20, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": {"0": "'.self::UNKNOWN.'"}}', 'variantIds'];
         yield 'a variant twice' => [['variantIds' => ['$a', '$a']], 'variantIds'];
         yield 'a variant id that is no UUID' => [['variantIds' => ['$a', 'shoes']], 'variantIds[1]'];
         foreach (InputValues::uuidsOutsideTheVersions() as $name => [$uuid]) {

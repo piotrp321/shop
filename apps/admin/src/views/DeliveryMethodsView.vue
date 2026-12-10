@@ -42,7 +42,7 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       title="Dostawa"
       :crumbs="[{ label: 'Sklep' }, { label: 'Dostawa' }]"

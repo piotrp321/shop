@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight } from "lucide-vue-next";
 import { RouterLink } from "vue-router";
+import CardHeader from "@/components/CardHeader.vue";
 import { Card } from "@/components/ui/card";
 import type { TodoRow } from "./todo";
 
@@ -18,12 +19,10 @@ const CIRCLES = {
 <template>
   <Card
     data-testid="todo"
-    class="gap-4 p-5"
+    class="gap-0 py-0"
   >
-    <h2 class="text-base font-semibold text-heading">
-      Do obsługi
-    </h2>
-    <ul class="flex flex-col">
+    <CardHeader title="Do obsługi" />
+    <ul class="flex flex-col px-5 py-2">
       <li
         v-for="item in items"
         :key="item.id"

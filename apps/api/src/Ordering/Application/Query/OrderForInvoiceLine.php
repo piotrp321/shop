@@ -18,8 +18,6 @@ final readonly class OrderForInvoiceLine
         public int $vatRateBp,
         public int $discount,
         public int $gross,
-        public int $returnedQuantity,
-        public int $returnedGross,
     ) {
     }
 }

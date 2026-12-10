@@ -26,7 +26,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
- * The actions of a row (docs/features/admin-design/spec.md, „Standard listy”): square 34 px buttons with an icon, each
+ * The actions of a row (docs/features/admin-design/spec.md, „Standard listy”): square 30 px buttons with an icon, each
  * with an accessible name that has the name of the object („Edytuj: Buty trailowe Norvane Grań 300”) and a tooltip with
  * it on hover and focus. An action that the role can never do is not passed in at all. The buttons stay in one line
  * (a column of a table keeps its width); `wrap` lets them go to the next line where the row has room for nothing else

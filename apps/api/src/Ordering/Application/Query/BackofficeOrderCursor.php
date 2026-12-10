@@ -9,7 +9,7 @@ use App\Shared\Domain\CursorText;
 
 /**
  * The position after an order in a sort of the order list of the panel: (placed_at, id) in either direction,
- * (total_gross, id) in either direction, or (refund_due_at, id) nearest first for the pending refunds. Handed out as
+ * (total_gross, id) in either direction, or (pending_refund_due_at, id) nearest first for the pending refunds. Handed out as
  * opaque text (CursorText) of a JSON object `{"s": the key of the sort, "v": moment in microseconds or amount, "i": id}`;
  * a cursor of one sort is no cursor of another. The history of a customer pages by placement, newest first, with the
  * same cursor.
@@ -32,7 +32,7 @@ final readonly class BackofficeOrderCursor
     public static function after(ListedOrder $order, BackofficeOrderSort $sort): self
     {
         $value = match ($sort) {
-            BackofficeOrderSort::RefundDueDate => $order->refundDueAt ?? throw new \LogicException('A pending refund has a due date.'),
+            BackofficeOrderSort::RefundDueDate => $order->pendingRefundDueAt ?? throw new \LogicException('A pending refund has a due date.'),
             BackofficeOrderSort::TotalDescending, BackofficeOrderSort::TotalAscending => $order->totalGross,
             BackofficeOrderSort::PlacedDescending, BackofficeOrderSort::PlacedAscending => $order->placedAt,
         };

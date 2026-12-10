@@ -132,19 +132,8 @@ export function useProductPriceStock(productId: () => string) {
     return requestReceipt(variantId, input, { save: saveStock, refresh: load });
   }
 
-  function correctStock(
-    variantId: string,
-    input: CorrectionInput,
-  ): Promise<StockChange> {
-    return requestCorrection(variantId, input, {
-      save: saveStock,
-      // A failed reload keeps the old rows, which would look unchanged: the error says it failed.
-      reread: async () => {
-        await load();
-        const row = rows.value.find((candidate) => candidate.variantId === variantId);
-        return error.value !== null || !row ? null : { version: row.stock?.version ?? null };
-      },
-    });
+  function correctStock(variantId: string, input: CorrectionInput): Promise<StockChange> {
+    return requestCorrection(variantId, input, { save: saveStock, refresh: load });
   }
 
   return { rows, loading, loaded, error, forbidden, load, changePrice, receiveStock, correctStock };

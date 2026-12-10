@@ -1160,6 +1160,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/return-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return and complaint requests
+         * @description A page of the requests: those waiting for a decision (`status=submitted`) oldest first, any other filter newest first, then by id. The total is only on the first page. Administrators, support and the warehouse.
+         */
+        get: operations["listReturnRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/return-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return or complaint request
+         * @description The request with its lines (the line of the order, the pieces ordered and returned so far, the pieces requested), the refund of all the pieces requested while it waits for a decision (`quoteAmount`, null when they no longer fit the order) and what the staff member may do (`canDecide`: administrators and support, while the request waits). Administrators, support and the warehouse.
+         */
+        get: operations["getReturnRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{orderId}/status-changes": {
         parameters: {
             query?: never;
@@ -1211,7 +1251,7 @@ export interface paths {
         put?: never;
         /**
          * Mark the refund of an order made
-         * @description Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
+         * @description Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
         delete?: never;
@@ -1230,8 +1270,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Put the goods of a returned order back on the stock
-         * @description Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot zamówienia <number>" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
+         * Put the goods of a return of an order back on the stock
+         * @description Records how many pieces of each line of a return of an order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot <sequence> zamówienia <number>" in the stock history of each variant). Once per return; the status, the history of statuses and the refunds stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
          */
         post: operations["restockOrderReturn"];
         delete?: never;
@@ -1254,6 +1294,46 @@ export interface paths {
          * @description The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register returns (administrators and support).
          */
         post: operations["quoteOrderReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/return-requests/{requestId}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a return or complaint request
+         * @description Registers a return of the order with the pieces accepted (all the pieces requested, or fewer) and the note, as the registration of a return from the panel does: its refund to do, the correction of the invoice and the restock later. The request is accepted with the return. Administrators and support. Send the `version` of the request you saw.
+         */
+        post: operations["acceptReturnRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/return-requests/{requestId}/rejection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a return or complaint request
+         * @description Rejects the request with the reason, which the customer gets by email. The order does not change. Administrators and support. Send the `version` of the request you saw.
+         */
+        post: operations["rejectReturnRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1574,27 +1654,22 @@ export interface components {
              * @example 3
              */
             itemCount: number;
-            /** @description The refund of an order cancelled by staff or returned; null for any other order. */
+            /** @description The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do. */
             refund: components["schemas"]["BackofficeOrderListRefund"] | null;
         };
         BackofficeOrderListRefund: {
             /**
-             * @description The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
+             * @description The sum of the refunds still to make in grosze, in the currency of the order.
              * @example 39998
              */
             amount: number;
             /**
              * Format: date-time
-             * @description The refund is to be made by this moment, 14 days after the cancellation or the return (RFC 3339, UTC).
+             * @description The nearest due date of them, 14 days after the cancellation or the return (RFC 3339, UTC).
              * @example 2026-11-19T12:30:00+00:00
              */
             dueAt: string;
-            /**
-             * Format: date-time
-             * @description When a staff member marked it made (RFC 3339, UTC); null while it is to do.
-             */
-            completedAt: string | null;
-            /** @description Still to do past `dueAt`, computed by the API. */
+            /** @description Past `dueAt`, computed by the API. */
             overdue: boolean;
         };
         /**
@@ -1683,20 +1758,124 @@ export interface components {
             returnedAt: string | null;
             /** @description Every change of the status, oldest first. */
             history: components["schemas"]["BackofficeOrderStatusChange"][];
-            /** @description The refund of an order cancelled by staff or returned; null for any other order. */
+            /** @description The refund of an order cancelled by staff after its payment; null for any other order (a return has its own, in `returns`). */
             refund: components["schemas"]["BackofficeOrderRefund"] | null;
+            /** @description The returns of the order, oldest first; an order may have many (pieces of it come back at different times). */
+            returns: components["schemas"]["BackofficeOrderReturn"][];
             /** @description The changes of the status the staff member of the token may make now (the status allows them and so do their roles). */
             allowedTransitions: components["schemas"]["BackofficeOrderTransition"][];
-            /** @description The refund is to do and the staff member of the token may mark it made. */
+            /** @description A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made. */
             canCompleteRefund: boolean;
             /** @description The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number. */
             canChangeTrackingNumber: boolean;
-            /** @description The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then. */
-            restock: components["schemas"]["BackofficeOrderRestock"] | null;
-            /** @description The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them. */
+            /** @description A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it. */
             canRestockReturn: boolean;
-            /** @description The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in. */
-            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
+            /** @description The changes of the status (`history`), the returns and their restocks (`returns`) and the internal notes of staff, oldest first; at the same moment a return or a restock comes before the change of the status, both before the note, and the notes keep the order they were added in. */
+            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineReturn"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
+            /** @description The return and complaint requests of the customer for the order, by their number. */
+            returnRequests: components["schemas"]["BackofficeOrderReturnRequest"][];
+        };
+        BackofficeOrderReturnRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @example R-100001/1 */
+            number: string;
+            kind: components["schemas"]["BackofficeReturnRequestKind"];
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            status: components["schemas"]["BackofficeReturnRequestStatus"];
+            /** Format: date-time */
+            submittedAt: string;
+            lines: components["schemas"]["BackofficeReturnRequestPieces"][];
+        };
+        BackofficeReturnRequestPieces: {
+            /** Format: uuid */
+            variantId: string;
+            quantity: number;
+        };
+        /** @enum {string} */
+        BackofficeReturnRequestKind: "withdrawal" | "complaint";
+        /** @enum {string} */
+        BackofficeReturnRequestReason: "changed_mind" | "wrong_size" | "not_as_expected" | "damaged" | "defective" | "not_as_described" | "wrong_item" | "other";
+        /** @enum {string} */
+        BackofficeReturnRequestStatus: "submitted" | "accepted" | "rejected";
+        BackofficeReturnRequestList: {
+            items: components["schemas"]["BackofficeReturnRequestListItem"][];
+            /** @description The `after` of the next page; null on the last one. */
+            nextCursor: string | null;
+            /** @description How many requests match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
+            total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        BackofficeReturnRequestListItem: {
+            /** Format: uuid */
+            id: string;
+            /** @example R-100001/1 */
+            number: string;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            kind: components["schemas"]["BackofficeReturnRequestKind"];
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            /** @description The pieces requested in all. */
+            pieces: number;
+            /** Format: date-time */
+            submittedAt: string;
+            status: components["schemas"]["BackofficeReturnRequestStatus"];
+        };
+        /** @description A return or complaint request with what the panel shows of it and what the staff member may do. */
+        BackofficeReturnRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @example R-100001/1 */
+            number: string;
+            sequence: number;
+            /** @description The version to send with the decision. */
+            version: number;
+            /** Format: uuid */
+            orderId: string;
+            /** @example R-100001 */
+            orderNumber: string;
+            orderStatus: components["schemas"]["BackofficeOrderStatus"];
+            kind: components["schemas"]["BackofficeReturnRequestKind"];
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            description: string | null;
+            lines: components["schemas"]["BackofficeReturnRequestLine"][];
+            status: components["schemas"]["BackofficeReturnRequestStatus"];
+            /** Format: date-time */
+            submittedAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description The staff member who decided; null while the request waits. */
+            decidedBy: {
+                staffId: string;
+                /** @example anna */
+                username: string;
+            } | null;
+            rejectionReason: string | null;
+            /**
+             * Format: uuid
+             * @description The return of the order registered by the acceptance (`returns[].returnId` of the order); null unless accepted.
+             */
+            returnId: string | null;
+            /**
+             * @description The refund in grosze of all the pieces requested, while the request waits; null once decided or when the pieces no longer fit the order.
+             * @example 12999
+             */
+            quoteAmount: number | null;
+            /** @example PLN */
+            currency: string;
+            /** @description The request waits and the staff member of the token (an administrator or support) may accept or reject it. */
+            canDecide: boolean;
+        };
+        BackofficeReturnRequestLine: {
+            /** Format: uuid */
+            variantId: string;
+            productName: string;
+            variantLabel: string;
+            orderedQuantity: number;
+            /** @description The pieces of the line returned so far by all the returns of the order. */
+            returnedQuantity: number;
+            requestedQuantity: number;
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -1764,10 +1943,12 @@ export interface components {
             lineGross: number;
             /** @description The promotion that gave the unit price when the order was placed; null without one. */
             promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
-            /** @description The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock. */
+            /** @description The pieces of the line put back on the stock by all the restocks of the returns (0 for none fit for sale); null until a return is restocked. */
             restockedQuantity: number | null;
-            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            /** @description The pieces of the line that came back with all the returns (0 for none); null for an order without a return. */
             returnedQuantity: number | null;
+            /** @description The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance). */
+            returnableQuantity: number;
         };
         /** @description The copy of a promotion in a line of an order. */
         BackofficeOrderLinePromotion: {
@@ -1869,10 +2050,36 @@ export interface components {
              */
             type: "status";
         };
-        /** @description The restock of a returned order in the timeline, the `restock` of the order it is. */
+        /** @description A return registered by a staff member, the entry of `returns` it is. */
+        BackofficeOrderTimelineReturn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "return";
+            /** Format: uuid */
+            returnId: string;
+            /** @description The number of the return among the returns of the order, from 1. */
+            sequence: number;
+            /**
+             * Format: date-time
+             * @example 2026-11-12T10:00:00+00:00
+             */
+            occurredAt: string;
+            staffId: string;
+            /** @example anna */
+            staffUsername: string;
+            /** @example Telefon wrócił kurierem */
+            note: string;
+        };
+        /** @description The restock of a return in the timeline, the `restock` of the entry of `returns` it is. */
         BackofficeOrderTimelineRestock: components["schemas"]["BackofficeOrderRestock"] & {
             /** @enum {string} */
             type: "restock";
+            /** Format: uuid */
+            returnId: string;
+            /** @description The number of the return among the returns of the order. */
+            sequence: number;
         } & {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1917,7 +2124,7 @@ export interface components {
         /** @description The money the order owes the customer back; made by hand outside the system, then marked made. */
         BackofficeOrderRefund: {
             /**
-             * @description The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
+             * @description The refund in grosze; the gross total for a cancellation, the value of the returned pieces for a return, with the delivery for the return that brings back the last piece.
              * @example 39998
              */
             amount: number;
@@ -1942,7 +2149,42 @@ export interface components {
             /** @example Przelew wysłany */
             note: string | null;
         };
-        /** @description The goods of a returned order fit for sale, received on the stock by a staff member, once per order. */
+        /** @description A return of pieces of the order, registered by a staff member: its refund (made by hand, then marked made) and the restock of its goods fit for sale (once per return). */
+        BackofficeOrderReturn: {
+            /** Format: uuid */
+            returnId: string;
+            /** @description The number of the return among the returns of the order, from 1. */
+            sequence: number;
+            /**
+             * Format: date-time
+             * @example 2026-11-12T10:00:00+00:00
+             */
+            registeredAt: string;
+            staffId: string;
+            /** @example anna */
+            staffUsername: string;
+            /** @example Telefon wrócił kurierem */
+            note: string;
+            /** @description The returned pieces by variant, only the lines with a piece. */
+            lines: components["schemas"]["BackofficeOrderReturnLine"][];
+            refund: components["schemas"]["BackofficeOrderRefund"];
+            /** @description The goods of the return put back on the stock; null until then. */
+            restock: components["schemas"]["BackofficeOrderRestock"] | null;
+            /**
+             * Format: uuid
+             * @description The request of the customer this return accepted; null for a return staff registered directly.
+             */
+            requestId: string | null;
+        };
+        BackofficeOrderReturnLine: {
+            /** Format: uuid */
+            variantId: string;
+            /** @example 1 */
+            quantity: number;
+            /** @description The pieces put back on the stock (0 for none fit for sale); null until the restock. */
+            restockedQuantity: number | null;
+        };
+        /** @description The goods of a return fit for sale, received on the stock by a staff member, once per return. */
         BackofficeOrderRestock: {
             /**
              * Format: date-time
@@ -1955,10 +2197,10 @@ export interface components {
             /** @example Jedna para zniszczona */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the refund named is not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed" | "tag:piotrp321.github.io,2026:shop/problems/return-request-decided" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -2082,6 +2324,17 @@ export interface components {
             detail: string;
             /** @description Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id. */
             conflictingVariantIds?: string[];
+        };
+        /** @description A 409 of a correction of the stock of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the stock changed since the `version` sent, or was created since the null version (`stock-modified`); or less was counted than active reservations hold, `detail` names the reserved units (`correction-below-reserved`). Nothing is changed. */
+        StockCorrectionConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/stock-modified" | "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
         };
         /** @description A 409 of the delivery methods of the panel. `type` names the cause (the `detail` is Polish text for people and may change): another method has the name without regard to case (also an inactive one), the method would be one active method more than 20, or (`about:blank`) the method changed since the `version` sent. Nothing is changed. */
         DeliveryConflictProblem: {
@@ -2340,7 +2593,7 @@ export interface components {
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
-             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.
              * @example products
              */
             type: string;
@@ -3080,6 +3333,22 @@ export interface components {
             /** @default null */
             customerId: string | null;
         };
+        BackofficeReturnRequestListQuery: {
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "submitted" | "accepted" | "rejected" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            kind: "withdrawal" | "complaint" | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
         /** @description A change of the status of an order, based on the version of the order the staff member saw. */
         ChangeOrderStatusRequest: {
             /**
@@ -3142,8 +3411,14 @@ export interface components {
              */
             version: number;
         };
-        /** @description The refund of an order marked made, based on the version of the order the staff member saw. */
+        /** @description A refund of an order marked made, based on the version of the order the staff member saw. */
         CompleteRefundRequest: {
+            /**
+             * Format: uuid
+             * @description The return whose refund was made (`returns[].returnId` of the order, UUID); null for the refund of the cancellation (`refund` of the order).
+             * @example 0193a000-0000-7000-8000-000000000002
+             */
+            returnId: string | null;
             /**
              * @description The `version` of the order the completion is based on.
              * @example 3
@@ -3155,8 +3430,14 @@ export interface components {
              */
             note: string | null;
         };
-        /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
+        /** @description The pieces of a return of an order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
         RestockReturnRequest: {
+            /**
+             * Format: uuid
+             * @description The return of the order whose goods come back (`returns[].returnId` of the order, UUID).
+             * @example 0193a000-0000-7000-8000-000000000002
+             */
+            returnId: string;
             /**
              * @description The `version` of the order the restock is based on.
              * @example 4
@@ -3173,14 +3454,14 @@ export interface components {
              * @example Jedna para zniszczona
              */
             note: string | null;
-            /** @description The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements. */
+            /** @description The pieces fit for sale of the lines of the return: each variant of the order at most once, 0 up to the pieces of its line returned with the return; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements. */
             lines: {
                 /**
                  * Format: uuid
                  * @description A variant of a line of the order (any letter case).
                  */
                 variantId: string;
-                /** @description Pieces fit for sale, at most the quantity of the line. */
+                /** @description Pieces fit for sale, at most the pieces of the line returned with the return. */
                 quantity: number;
             }[];
         };
@@ -3196,6 +3477,42 @@ export interface components {
                 /** @description Returned pieces, at most the quantity of the line. */
                 quantity: number;
             }[] | null;
+        };
+        /** @description The acceptance of a request based on the version of the request the staff member saw: a return of the order with the pieces accepted. */
+        AcceptReturnRequestRequest: {
+            /**
+             * @description The `version` of the request the decision is based on.
+             * @example 1
+             */
+            version: number;
+            /**
+             * @description The note of the return, required like the note of a return registered from the panel: one line with a visible character, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.
+             * @example Przyjęte po oględzinach
+             */
+            note: string;
+            /** @description The pieces accepted: null for all the pieces requested; otherwise each variant of the request at most once, 0 up to its pieces requested, a variant left out is 0, and at least one piece in all. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the request (any letter case).
+                 */
+                variantId: string;
+                /** @description Pieces accepted, at most the pieces requested. */
+                quantity: number;
+            }[] | null;
+        };
+        /** @description The rejection of a request with its reason for the customer, based on the version of the request the staff member saw. */
+        RejectReturnRequestRequest: {
+            /**
+             * @description The `version` of the request the decision is based on.
+             * @example 1
+             */
+            version: number;
+            /**
+             * @description The reason sent to the customer: one line, 1 to 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.
+             * @example Uszkodzenie mechaniczne powstało z winy użytkownika.
+             */
+            reason: string;
         };
         PaymentRefundListQuery: {
             /**
@@ -8178,13 +8495,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details). */
+            /** @description The stock was changed since the given version, or created since the null version (`stock-modified`); or less was counted than is reserved, `detail` names the reserved units (`correction-below-reserved`); see `StockCorrectionConflictProblem`. Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["StockCorrectionConflictProblem"];
                 };
             };
             /** @description The body is not JSON (problem details). */
@@ -8270,7 +8587,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a returned order). */
+                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a return of an order). */
                 "Idempotency-Key": string;
             };
             path: {
@@ -9705,6 +10022,130 @@ export interface operations {
             };
         };
     };
+    listReturnRequests: {
+        parameters: {
+            query?: {
+                /** @description Only the requests in this status. */
+                status?: "submitted" | "accepted" | "rejected";
+                /** @description Only the requests of this kind. */
+                kind?: "withdrawal" | "complaint";
+                /** @description The `nextCursor` of the previous page of the same filters. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeReturnRequestList"];
+                };
+            };
+            /** @description A parameter is invalid, or the cursor was not issued for these filters (problem details with Polish `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see the requests (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getReturnRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id (UUID). */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeReturnRequest"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see the requests (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such request, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     changeOrderStatus: {
         parameters: {
             query?: never;
@@ -9784,7 +10225,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), the returned pieces are not of the order, over its quantities, in a request of the customer waiting for a decision, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9964,7 +10405,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The order changed since the given version, or it has no refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            /** @description The order changed since the given version, or it has no such refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10063,7 +10504,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The order changed since the given version, or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            /** @description The order changed since the given version, or the return is not of the order or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10081,7 +10522,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the pieces of the line returned with the return, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10181,6 +10622,204 @@ export interface operations {
                 };
             };
             /** @description The key is missing, or the pieces are of a wrong shape, not of the order, over its quantities or none at all (problem details with Polish `violations` at `lines`, `lines[i].variantId` or `lines[i].quantity`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acceptReturnRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id (UUID). */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptReturnRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description The request as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeReturnRequest"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such request, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request changed since the given version (also when a decision that succeeded is sent again), it was decided already, or the order no longer allows a return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, the note breaks its rules, or a line names a variant not of the request, twice, more pieces than requested or more than the order still has to return, or no piece at all (problem details with Polish `violations`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rejectReturnRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id (UUID). */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectReturnRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description The request as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeReturnRequest"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such request, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request changed since the given version (also when a decision that succeeded is sent again), it was decided already, or the order no longer allows a return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, or the reason breaks its rules (problem details with Polish `violations`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

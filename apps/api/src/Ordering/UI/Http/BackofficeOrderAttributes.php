@@ -19,4 +19,7 @@ final class BackofficeOrderAttributes
     public const string VIEW_CUSTOMERS = 'VIEW_CUSTOMERS';
     public const string EXPORT_ORDERS = 'EXPORT_ORDERS';
     public const string EXPORT_CUSTOMERS = 'EXPORT_CUSTOMERS';
+    public const string EXPORT_RETURN_REQUESTS = 'EXPORT_RETURN_REQUESTS';
+    public const string VIEW_RETURN_REQUESTS = 'VIEW_RETURN_REQUESTS';
+    public const string DECIDE_RETURN_REQUEST = 'DECIDE_RETURN_REQUEST';
 }

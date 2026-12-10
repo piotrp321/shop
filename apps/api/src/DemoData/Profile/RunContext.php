@@ -6,7 +6,8 @@ namespace App\DemoData\Profile;
 
 /**
  * What every step of one run shares: the profile with the counts, the namespace of the seed, the size of a part and
- * the reference moment.
+ * the reference moment. $localPhotos takes the photos from fixtures/images instead of the photo pool (the tests and CI have no
+ * access to the bucket of the pool).
  */
 final readonly class RunContext
 {
@@ -15,6 +16,7 @@ final readonly class RunContext
         public string $namespace,
         public int $partSize,
         public \DateTimeImmutable $anchor,
+        public bool $localPhotos = false,
     ) {
     }
 

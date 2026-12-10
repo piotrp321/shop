@@ -229,7 +229,7 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 - 404 API → `notFound()` (strona 404 z `noindex`). Inny błąd szczegółów lub oferty (status, sieć, nieoczekiwana
   treść) → wyjątek (P7): Varnish nie zapisuje odpowiedzi 500 i podaje ostatni zapisany obiekt strony (grace do 1 h)
   albo 503 (`docs/features/frontend-cache/spec.md`, F6); następne wejście renderuje stronę od nowa.
-- Treść (tokeny i komponenty shadcn/ui wybranego kierunku wyglądu, `docs/features/visual-design/spec.md`; na desktopie galeria obok danych, na telefonie nad danymi):
+- Treść (tokeny i komponenty shadcn/ui, wygląd: `docs/features/store-design/spec.md`; na desktopie galeria obok danych, na telefonie nad danymi):
   - ścieżka: „Wszystkie produkty” › kategorie z `breadcrumb`, linki `/<ścieżka>` (`path` elementu);
   - marka (`brand`, zwykły tekst) nad nazwą, gdy niepusta; `h1` z nazwą, galeria zdjęć (`ProductGallery`, P4; patrz
     „Galeria”; produkt bez zdjęć: `PhotoPlaceholder` jak na kafelku, bez powiększenia), krótki opis;
@@ -334,8 +334,7 @@ Koszyk i checkout idą do API bezpośrednio (`API_INTERNAL_URL`, A1), nigdy prze
 
 ## Galeria i powiększenie
 
-Wygląd i układ: `docs/features/visual-design/spec.md` („Karta produktu `/p<publicId>-<slug>`”, decyzja D6) i makieta
-`docs/features/visual-design/mockups/kierunek.html`. Komponent `ProductGallery` (`apps/store/src/catalog/`, Client
+Wygląd i układ: `docs/features/store-design/spec.md` („Strona produktu”). Komponent `ProductGallery` (`apps/store/src/catalog/`, Client
 Component renderowany też na serwerze) dostaje `images` (rozmiar `product`) i `zoomImages` (rozmiar `zoom`) z API,
 zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze swoim odpowiednikiem `zoom`.
 

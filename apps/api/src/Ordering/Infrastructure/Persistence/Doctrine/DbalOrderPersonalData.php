@@ -22,6 +22,9 @@ use Doctrine\DBAL\ParameterType;
  * The customer of the panel holds a copy of the contact of its newest order (DbalCustomerSummaries): its copy goes
  * with that order only. The condition on last_order_id is checked again on the newest version of the row, so a newer
  * order placed meanwhile keeps its contact; a copy written later from an anonymized order is anonymized already.
+ *
+ * The description of a return or complaint request (free text of the customer) goes 30 days after its submission, in
+ * batches of its own: a request may come long after the order is anonymized (docs/features/post-sale/spec.md).
  */
 final readonly class DbalOrderPersonalData implements OrderPersonalData
 {
@@ -75,5 +78,40 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
         \assert(\is_int($anonymized));
 
         return $anonymized;
+    }
+
+    public function clearRequestDescriptionsSubmittedBefore(\DateTimeImmutable $submittedBefore, int $limit): int
+    {
+        if ($limit < 1) {
+            throw new \InvalidArgumentException('A batch has at least one request.');
+        }
+        // The condition repeats the predicate of ordering_return_request_retention_idx, as above.
+        $cleared = $this->connection->fetchOne(
+            <<<'SQL'
+                WITH batch AS (
+                    SELECT id FROM ordering_return_request
+                    WHERE NOT demo AND description IS NOT NULL AND submitted_at < CAST(:submittedBefore AS timestamptz)
+                    ORDER BY submitted_at, id
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                ), requests AS (
+                    UPDATE ordering_return_request r
+                    SET description = NULL, request_fingerprint = :fingerprint, version = r.version + 1
+                    FROM batch WHERE r.id = batch.id
+                    RETURNING r.id
+                )
+                SELECT count(*) FROM requests
+                SQL,
+            [
+                'fingerprint' => self::ANONYMIZED_FINGERPRINT,
+                'submittedBefore' => $submittedBefore->format('Y-m-d H:i:s.uP'),
+                'limit' => $limit,
+            ],
+            ['limit' => ParameterType::INTEGER],
+        );
+
+        \assert(\is_int($cleared));
+
+        return $cleared;
     }
 }

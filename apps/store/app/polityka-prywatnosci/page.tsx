@@ -1,3 +1,4 @@
+import { ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { LOGIN_COOKIE, SESSION_COOKIE } from "@/auth/cookies";
 import { CART_COOKIE, NOTICE_COOKIE } from "@/cart/cookies";
@@ -23,7 +24,7 @@ const COOKIES = [
 /** The privacy policy of the public demo (docs/features/legal-content/spec.md, L2); its text lives in the repository. */
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Polityka prywatności">
+    <LegalPage icon={ShieldCheckIcon} label="Informacje" title="Polityka prywatności">
       <p>
         {STORE_NAME} jest serwisem demonstracyjnym bez prawdziwej sprzedaży (<TextLink href="/o-demo">o demo</TextLink>).
         Nie podawaj w nim prawdziwych danych: wystarczą dane zmyślone. Jeśli jednak je podasz, poniżej opisujemy, co się

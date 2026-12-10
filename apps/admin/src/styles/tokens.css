@@ -46,6 +46,7 @@
   --palette-mist: #f1f1f5;
   --palette-cloud: #e9e9ef;
   --palette-frost: #f9fafc;
+  --palette-snow: #f7f8fd;
   --palette-hair: #eceef2;
   --palette-ash: #eef0f4;
 
@@ -60,7 +61,12 @@
   --palette-blue-deep: #34417a;
   --palette-blue-soft: #e8eaf5;
 
-  /* Worf orange: the diamond of the mark and the focus ring on the dark sidebar. */
+  /* The sign of the logo (three rising bars, the first in the shade): blue and navy on light surfaces, white and sky on the sidebar. */
+  --palette-logo-blue: #2453c4;
+  --palette-logo-navy: #142038;
+  --palette-logo-sky: #9db4f0;
+
+  /* Worf orange: the focus ring on the dark sidebar. */
   --palette-orange: #f68c36;
   --palette-red: #c0283d;
 
@@ -91,6 +97,7 @@
   /* Tokens of the spec. */
   --background: var(--palette-mist);
   --card: var(--palette-white);
+  --search: var(--palette-snow);
   --page-title: var(--palette-cloud);
   --table-head: var(--palette-frost);
   --separator: var(--palette-hair);
@@ -106,6 +113,10 @@
   --primary-hover: var(--interface-hover);
   --primary-foreground: var(--interface-foreground);
   --brand: var(--palette-orange);
+  --logo: var(--palette-logo-blue);
+  --logo-shade: var(--palette-logo-navy);
+  --logo-inverse: var(--palette-white);
+  --logo-inverse-shade: var(--palette-logo-sky);
   --destructive: var(--palette-red);
   --destructive-foreground: var(--palette-white);
   --sidebar: var(--palette-midnight);
@@ -163,6 +174,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-card: var(--card);
+  --color-search: var(--search);
   --color-page-title: var(--page-title);
   --color-table-head: var(--table-head);
   --color-separator: var(--separator);
@@ -178,6 +190,10 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-brand: var(--brand);
+  --color-logo: var(--logo);
+  --color-logo-shade: var(--logo-shade);
+  --color-logo-inverse: var(--logo-inverse);
+  --color-logo-inverse-shade: var(--logo-inverse-shade);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar: var(--sidebar);

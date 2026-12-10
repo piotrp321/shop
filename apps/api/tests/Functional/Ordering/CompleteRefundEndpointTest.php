@@ -8,6 +8,7 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -105,6 +106,34 @@ final class CompleteRefundEndpointTest extends WebTestCase
         $this->assertProblem(404, $this->complete($orderId, ['version' => 99, 'note' => null], self::staff(['support'])));
     }
 
+    public function testTheRefundOfAReturnIsCompletedOnItsOwnAndOnlyOnce(): void
+    {
+        [$orderId, $returnId] = $this->returnedOrder();
+
+        $order = $this->complete($orderId, ['returnId' => strtoupper($returnId), 'version' => 5, 'note' => 'Przelew zwrotu'], self::staff(['support'], 'bartek'));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertMatchesSchema('BackofficeOrder', $order);
+        self::assertSame([6, false, null], [$order['version'], $order['canCompleteRefund'], $order['refund']]);
+        self::assertIsArray($order['returns']);
+        $return = $order['returns'][0];
+        self::assertIsArray($return);
+        $refund = $return['refund'];
+        self::assertIsArray($refund);
+        self::assertSame([TestTokenFactory::STAFF_ID, 'bartek', 'Przelew zwrotu'], [$refund['completedByStaffId'], $refund['completedByUsername'], $refund['note']]);
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => $returnId, 'version' => 6, 'note' => null], self::staff(['support'])));
+        self::assertSame([null], $this->connection->fetchFirstColumn('SELECT pending_refund_amount FROM ordering_order WHERE id = ?', [$orderId]), 'a completed refund leaves the summary of the pending ones');
+    }
+
+    public function testTheRefundOfTheCancellationIsNotTheOneOfAReturnAndAnUnknownReturnIsAConflict(): void
+    {
+        [$orderId] = $this->returnedOrder();
+
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => null, 'version' => 5, 'note' => null], self::staff(['support'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => '0192f0c4-7c1a-7c4e-9a6e-0000000000cc', 'version' => 5, 'note' => null], self::staff(['support'])));
+        self::assertSame([5], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
+    }
+
     public function testAnOrderWithoutARefundIsAConflict(): void
     {
         [$orderId] = $this->paidOrder();
@@ -126,6 +155,8 @@ final class CompleteRefundEndpointTest extends WebTestCase
      */
     public static function invalidBodies(): iterable
     {
+        yield 'a return id that is no UUID' => [['returnId' => 'R-1', 'version' => 3, 'note' => null], 'returnId'];
+        yield 'a return id that is no text' => [['returnId' => 1, 'version' => 3, 'note' => null], 'returnId'];
         yield 'a null version' => [['version' => null, 'note' => null], 'version'];
         yield 'version zero' => [['version' => 0, 'note' => null], 'version'];
         yield 'a version as a string' => [['version' => '3', 'note' => null], 'version'];
@@ -137,7 +168,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['version', 'note']);
+        return self::omittedKeys(['returnId', 'version', 'note']);
     }
 
     /**
@@ -148,7 +179,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $problem = $this->complete($orderId, self::bodyWithout(['version' => 3, 'note' => null], $omitted), self::staff(['support']));
+        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/refund-completion', self::bodyWithout(['returnId' => null, 'version' => 3, 'note' => null], $omitted), self::staff(['support']));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -196,12 +227,35 @@ final class CompleteRefundEndpointTest extends WebTestCase
     }
 
     /**
+     * A paid order shipped, delivered and returned by staff: version 5, a pending refund of the return.
+     *
+     * @return array{string, string} the id of the order and of its return
+     */
+    private function returnedOrder(): array
+    {
+        [$orderId] = $this->paidOrder();
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'anna'));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 4, 'Paczka wróciła', 'kc-staff-1', 'anna'));
+        $this->entityManager->clear();
+        $returnId = $this->connection->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($returnId));
+
+        return [$orderId, $returnId];
+    }
+
+    /**
      * @param array<mixed>|string $body
      *
      * @return array<mixed>
      */
     private function complete(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json'): array
     {
+        // The refund of the cancellation (no return), unless the body names a return.
+        if (\is_array($body) && !\array_key_exists('returnId', $body)) {
+            $body = ['returnId' => null] + $body;
+        }
+
         return $this->postJson('/api/v1/admin/orders/'.$orderId.'/refund-completion', $body, $token, $contentType);
     }
 }

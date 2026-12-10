@@ -263,6 +263,10 @@ final class OrderingFixture
             return;
         }
         $customers = $connection->fetchFirstColumn("SELECT DISTINCT customer_id FROM ordering_order WHERE id IN (?) AND owner_type = 'customer'", [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM ordering_return_request_notification WHERE request_id IN (SELECT id FROM ordering_return_request WHERE order_id IN (?))', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM ordering_return_request WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM ordering_order_return_notification WHERE return_id IN (SELECT id FROM ordering_order_return WHERE order_id IN (?))', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM ordering_order_return WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_notification WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_note WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_status_change WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);

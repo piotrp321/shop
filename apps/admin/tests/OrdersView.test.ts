@@ -183,8 +183,8 @@ describe("OrdersView", () => {
   it("shows the amount and the due date of the refunds to do, with „Po terminie” for an overdue one", async () => {
     serve({
       items: [
-        order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } }),
-        order("R-2", { status: "returned", refund: { amount: 1000, dueAt: "2026-11-19T12:30:00+00:00", completedAt: null, overdue: false } }),
+        order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } }),
+        order("R-2", { status: "returned", refund: { amount: 1000, dueAt: "2026-11-19T12:30:00+00:00", overdue: false } }),
       ],
       nextCursor: null,
     });
@@ -207,7 +207,7 @@ describe("OrdersView", () => {
       wrapper = await mountView();
 
       expect(sortTrigger().element.labels?.[0]?.textContent?.trim()).toBe("Sortuj");
-      expect(sortTrigger().text()).toBe("Najnowsze");
+      expect(sortTrigger().text()).toBe("Sortuj: Najnowsze");
       sortTrigger().element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await flushPromises();
       expect([...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim()).slice(-4)).toEqual([
@@ -233,7 +233,7 @@ describe("OrdersView", () => {
       expect(queries().filter((query) => query.sort === "-total")).toHaveLength(1);
       expect(pager("page-number").text()).toBe("Strona 1");
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?sort=-total");
-      expect(sortTrigger().text()).toBe("Najwyższa kwota");
+      expect(sortTrigger().text()).toBe("Sortuj: Najwyższa kwota");
       expect(head("Kwota").attributes("aria-sort")).toBe("descending");
       expect(head("Data").attributes("aria-sort")).toBeUndefined();
 
@@ -252,7 +252,7 @@ describe("OrdersView", () => {
       await flushPromises();
 
       expect(queries()).toEqual([{ sort: "total" }]);
-      expect(sortTrigger().text()).toBe("Najniższa kwota");
+      expect(sortTrigger().text()).toBe("Sortuj: Najniższa kwota");
       expect(head("Kwota").attributes("aria-sort")).toBe("ascending");
     });
 
@@ -260,7 +260,7 @@ describe("OrdersView", () => {
       serve({ items: [order("R-100001")], nextCursor: null });
       wrapper = await mountView("/orders?refund=pending");
 
-      expect(sortTrigger().text()).toBe("Termin zwrotu");
+      expect(sortTrigger().text()).toBe("Sortuj: Termin zwrotu");
       expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Zwroty do wykonania są w kolejności terminu zwrotu.");
       sortTrigger().element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await flushPromises();
@@ -292,7 +292,7 @@ describe("OrdersView", () => {
 
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
       expect(queries().at(-1)).toEqual({});
-      expect(sortTrigger().text()).toBe("Najnowsze");
+      expect(sortTrigger().text()).toBe("Sortuj: Najnowsze");
     });
   });
 
@@ -305,7 +305,7 @@ describe("OrdersView", () => {
 
       const trigger = wrapper.get<HTMLButtonElement>("[data-testid=sort]");
       expect(trigger.element.labels?.[0]?.textContent?.trim()).toBe("Sortuj");
-      expect(trigger.text()).toBe("Najnowsze");
+      expect(trigger.text()).toBe("Sortuj: Najnowsze");
       expect(wrapper.find("table").exists()).toBe(false);
 
       wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "total");
@@ -314,7 +314,7 @@ describe("OrdersView", () => {
       expect(queries().at(-1)).toEqual({ sort: "total" });
       expect(queries().filter((query) => query.sort === "total")).toHaveLength(1);
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?sort=total");
-      expect(wrapper.get("[data-testid=sort]").text()).toBe("Najniższa kwota");
+      expect(wrapper.get("[data-testid=sort]").text()).toBe("Sortuj: Najniższa kwota");
       expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(2);
     });
 
@@ -327,7 +327,7 @@ describe("OrdersView", () => {
       await flushPromises();
 
       expect(queries()).toEqual([{ sort: "-total" }]);
-      expect(wrapper.get("[data-testid=sort]").text()).toBe("Najwyższa kwota");
+      expect(wrapper.get("[data-testid=sort]").text()).toBe("Sortuj: Najwyższa kwota");
     });
 
     it("lists the orders as cards of a list named „Zamówienia”, with no table, and one row per order", async () => {
@@ -350,7 +350,7 @@ describe("OrdersView", () => {
     });
 
     it("shows the amount and the due date of the refund on the card of a refund", async () => {
-      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } })], nextCursor: null });
+      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } })], nextCursor: null });
       wrapper = await mountView("/orders?refund=pending");
 
       const card = wrapper.get("[data-testid=order-row]");
@@ -369,7 +369,7 @@ describe("OrdersView", () => {
     });
 
     it("shows no refund on the card outside the refunds to do, as the table has no refund columns there", async () => {
-      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } })], nextCursor: null });
+      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } })], nextCursor: null });
       wrapper = await mountView();
 
       const card = wrapper.get("[data-testid=order-row]");
@@ -427,7 +427,14 @@ describe("OrdersView", () => {
 
     expect(queries()).toEqual([{}, { q: "R-100001" }]);
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?q=R-100001");
-    expect(wrapper.get("[data-testid=search-hint]").text()).toBe("Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.");
+    // The rule of the search is in the accessible description of the field, not shown under it (no permanent hints).
+    expect(wrapper.get("[data-testid=search-hint]").text()).toBe("");
+    const description = search
+      .attributes("aria-describedby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+      .join(" ");
+    expect(description).toContain("Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.");
   });
 
   it("puts the search of the address in the field and asks with it (the link „Inne zamówienia klienta”)", async () => {
@@ -542,8 +549,8 @@ describe("OrdersView", () => {
     wrapper = await mountView("/orders?status=paid&perPage=10");
 
     expect(queries()).toEqual([{ status: "paid", perPage: 10 }]);
-    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Opłacone");
-    expect(wrapper.get("[data-testid=per-page]").text()).toBe("10");
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Opłacone");
+    expect(wrapper.get("[data-testid=per-page]").text()).toBe("Na stronie: 10");
   });
 
   it("says there are no orders yet, and no results for the filters with a way to clear them, the focus going to the search", async () => {

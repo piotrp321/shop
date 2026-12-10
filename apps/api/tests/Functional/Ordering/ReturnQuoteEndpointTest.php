@@ -33,7 +33,7 @@ final class ReturnQuoteEndpointTest extends WebTestCase
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('ReturnQuote', $quote);
         self::assertSame(['amount' => 12_300, 'currency' => 'PLN'], $quote);
-        self::assertSame(['shipped', 3], $this->connection->fetchNumeric('SELECT status, version FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame(['delivered', 4], $this->connection->fetchNumeric('SELECT status, version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
     public function testTheQuoteOfEveryPieceOrOfNoLinesHasTheDelivery(): void
@@ -82,7 +82,7 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     {
         [$orderId] = $returned ? $this->shippedOrder() : $this->paidOrder();
         if ($returned) {
-            $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Zwrot', 'kc-staff-1', 'anna'));
+            $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 4, 'Zwrot', 'kc-staff-1', 'anna'));
             $this->entityManager->clear();
         }
 
@@ -90,7 +90,7 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     }
 
     /**
-     * A shipped order of a guest (version 3): one line of 2 pieces of 12 300 and a delivery of the given cost.
+     * A delivered order of a guest (version 4): one line of 2 pieces of 12 300 and a delivery of the given cost.
      *
      * @return array{string, string} the order and its variant
      */
@@ -98,6 +98,7 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder(deliveryGross: $deliveryGross);
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'marek'));
         $this->entityManager->clear();
 
         return [$orderId, $variant];

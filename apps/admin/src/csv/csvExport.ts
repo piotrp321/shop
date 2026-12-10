@@ -10,6 +10,7 @@ import {
   canExportPrices,
   canExportProducts,
   canExportPromotions,
+  canExportReturnRequests,
   canExportStock,
   canExportWarehouses,
 } from "@/auth/permissions";
@@ -26,6 +27,7 @@ export type ExportType =
   | "orders"
   | "customers"
   | "payment_refunds"
+  | "return_requests"
   | "promotions"
   | "discount_codes"
   | "delivery_methods"
@@ -41,6 +43,7 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   orders: { label: "Zamówienia", allowed: canExportOrders },
   customers: { label: "Klienci", allowed: canExportCustomers },
   payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
+  return_requests: { label: "Zgłoszenia", allowed: canExportReturnRequests },
   promotions: { label: "Promocje", allowed: canExportPromotions },
   discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
   delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },

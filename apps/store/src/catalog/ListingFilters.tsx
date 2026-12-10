@@ -1,31 +1,114 @@
 "use client";
 
 import Link from "next/link";
-import { type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { type ComponentProps, type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal, XIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
-import { categoryFacetHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { formatProductCount } from "./product-count";
 import { FILTER_FORM_ID } from "./SortSelect";
 
 // Prices are in PLN: the facet has the amounts in grosze and no currency.
 const CURRENCY = "PLN";
 
-// The native checkbox keeps the filter working without JavaScript; its mark takes the graphite of the direction.
-const checkboxClass = "size-5.5 shrink-0 accent-foreground";
-const optionClass = "flex min-h-8.5 cursor-pointer items-center gap-3 text-ui";
-const headingClass = "mb-1.5 text-ui font-semibold";
-// The groups of the panel are told apart by hairlines, not by frames.
-const groupClass = "flex flex-col py-4 first:pt-0 last:pb-0";
+// The native checkbox keeps the filter working without JavaScript; its mark takes the primary of the template.
+const optionClass = "group/option flex min-h-9 cursor-pointer items-center gap-2.5 text-ui text-soft-foreground has-checked:font-medium has-checked:text-foreground";
+// The groups of the template: a disclosure open from the start, its head 12 px capitals with a minus (open) or a plus.
+const groupClass = "group/filter border-b border-border py-5.5 first:pt-0 last:border-b-0 last:pb-0";
+const summaryClass =
+  "flex min-h-6 cursor-pointer list-none items-center justify-between gap-3 text-label font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden";
 
-/** The filter panel built from the facets of the API: categories, the values of every axis, the price and availability. */
-export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: ProductFacets }) {
+/**
+ * The check box of the template: 16 px, a 5 px radius, white with the frame of fields, filled with the primary blue and
+ * a white tick when it is checked.
+ */
+function Checkbox(props: ComponentProps<"input">) {
+  return (
+    <span className="relative grid size-4 shrink-0 place-items-center">
+      <input {...props} className="peer size-4 cursor-pointer appearance-none rounded-inset border border-input bg-card checked:border-primary checked:bg-primary" />
+      <CheckIcon aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100" />
+    </span>
+  );
+}
+
+/** The head of a group: the name and the sign of its state, which a screen reader gets from the `<details>` itself. */
+function GroupSummary({ children }: { children: string }) {
+  return (
+    <summary className={summaryClass}>
+      {children}
+      <MinusIcon aria-hidden className="hidden size-3 group-open/filter:block" />
+      <PlusIcon aria-hidden className="size-3 group-open/filter:hidden" />
+    </summary>
+  );
+}
+
+/**
+ * The number of products, in a pill as the template: on the soft grey beside a category, in a frame beside an option
+ * (ink with white figures when it is chosen). A screen reader hears it as „czarne (4)”, and the text of the label ends
+ * with „(4)” too.
+ */
+function Count({ value, kind = "option" }: { value: number; kind?: "category" | "option" }) {
+  return (
+    <>
+      {" "}
+      <span
+        aria-hidden
+        className={
+          kind === "category"
+            ? "ml-auto inline-grid min-w-7 place-items-center rounded-full bg-soft px-1.5 py-0.5 text-label leading-[1.2] font-medium text-muted-foreground"
+            : "ml-auto inline-grid min-w-7.5 place-items-center rounded-full border border-border px-1.75 text-2xs leading-[1.5] font-medium text-muted-foreground group-has-checked/option:border-foreground group-has-checked/option:bg-foreground group-has-checked/option:text-card"
+        }
+      >
+        {value}
+      </span>
+      <span className="sr-only">{`(${value})`}</span>
+    </>
+  );
+}
+
+const DIALOG_ID = `${FILTER_FORM_ID}-dialog`;
+
+/**
+ * „Filtry” of the toolbar below `lg`, as the template: an outline button with the number of filters in force, which
+ * opens the drawer of the filters.
+ */
+export function FiltersButton({ count }: { count: number }) {
+  return (
+    <Button
+      type="button"
+      id={`${FILTER_FORM_ID}-toggle`}
+      variant="outline-primary"
+      size="sm"
+      className="lg:hidden"
+      aria-haspopup="dialog"
+      aria-controls={DIALOG_ID}
+      onClick={() => (document.getElementById(DIALOG_ID) as HTMLDialogElement | null)?.showModal()}
+    >
+      <SlidersHorizontal aria-hidden="true" />
+      Filtry{" "}
+      {count > 0 && (
+        <span className="grid size-5 place-items-center rounded-full bg-primary text-2xs text-primary-foreground">
+          {count}
+          <span className="sr-only"> aktywne</span>
+        </span>
+      )}
+    </Button>
+  );
+}
+
+/**
+ * The filter panel built from the facets of the API: categories, the values of every axis, the price and availability.
+ * From `lg` a card beside the products that stays in view while they scroll; below it a modal drawer from the left
+ * (`<dialog>`: the focus stays inside, Escape and a click beside it close it, and the focus returns to „Filtry”), with
+ * „Wyczyść wszystko” and „Pokaż …” under the filters, as the template.
+ */
+export function ListingFilters({ mode, facets, total }: { mode: ListingMode; facets: ProductFacets; total: number }) {
   // `current` is what the panel shows until the new page arrives: the change just made, here or in the sort.
   const { basePath, state: current, go } = useListing();
-  const [open, setOpen] = useState(false);
   const priceGroup = useRef<HTMLFieldSetElement>(null);
 
   // The price fields keep what is typed; a new price in the address (a link, a removed filter) replaces it.
@@ -68,77 +151,102 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
     applyPrice();
   };
 
+  const close = () => (document.getElementById(DIALOG_ID) as HTMLDialogElement | null)?.close();
+
   return (
-    <div className="mb-4 flex flex-col gap-3 lg:mb-0">
-      <Button
-        type="button"
-        id={`${FILTER_FORM_ID}-toggle`}
-        variant="outline"
-        className="self-start lg:hidden"
-        aria-expanded={open}
-        aria-controls={FILTER_FORM_ID}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <SlidersHorizontal aria-hidden="true" />
-        Filtry
-      </Button>
+    <dialog
+      id={DIALOG_ID}
+      data-lock-scroll
+      aria-labelledby={`${DIALOG_ID}-title`}
+      onClick={(event) => event.target === event.currentTarget && close()}
+      className={cn(
+        // A drawer from the left below `lg`: 23rem (90% of a phone), sliding in 450 ms over a fading scrim.
+        "border-0 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:m-0 max-lg:h-dvh max-lg:max-h-none max-lg:w-[min(23rem,90vw)] max-lg:max-w-none max-lg:flex-col max-lg:bg-background max-lg:p-0 max-lg:text-foreground max-lg:shadow-drawer max-lg:open:flex",
+        "max-lg:-translate-x-full max-lg:transition-[translate,overlay,display] max-lg:transition-discrete max-lg:duration-450 max-lg:open:translate-x-0 max-lg:starting:open:-translate-x-full",
+        "max-lg:backdrop:bg-inverse/45 max-lg:backdrop:opacity-0 max-lg:backdrop:transition-[opacity,overlay,display] max-lg:backdrop:transition-discrete max-lg:backdrop:duration-400 max-lg:open:backdrop:opacity-100 max-lg:starting:open:backdrop:opacity-0",
+        "lg:sticky lg:top-[calc(3.5rem+1.25rem)] lg:m-0 lg:block lg:max-h-none lg:border-0 lg:w-auto lg:max-w-none lg:bg-transparent lg:p-0 lg:text-foreground",
+      )}
+    >
+      <div className="flex items-center justify-between border-b border-border px-6 py-5 lg:hidden">
+        <h2 id={`${DIALOG_ID}-title`} className="text-xl leading-[1.4] font-semibold tracking-[-0.025em]">
+          Filtry
+        </h2>
+        <button
+          type="button"
+          onClick={close}
+          className="group/close grid size-10 place-items-center rounded-full border border-border-soft bg-soft text-soft-foreground transition-[background-color,border-color,color,box-shadow] hover:border-border hover:bg-background hover:text-foreground hover:shadow-close"
+        >
+          <XIcon aria-hidden className="size-4.5 transition-[rotate] duration-500 group-hover/close:rotate-90" />
+          <span className="sr-only">Zamknij filtry</span>
+        </button>
+      </div>
       <form
         id={FILTER_FORM_ID}
         method="get"
         action={basePath}
         onSubmit={submit}
-        className={cn(open ? "flex" : "hidden lg:flex", "flex-col rounded-md border border-input bg-card p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0")}
+        className="flex flex-col overscroll-contain max-lg:flex-1 max-lg:overflow-y-auto max-lg:p-6 lg:rounded-xl lg:bg-card lg:p-6 lg:shadow-card"
       >
         {current.category !== undefined && <input type="hidden" name="kategoria" value={current.category} />}
 
-        <div className="flex flex-col divide-y divide-border">
+        <div className="flex flex-col">
           {facets.categories.length > 0 && (
-            <nav aria-label="Kategorie" className={groupClass}>
-              <h2 className={headingClass}>Kategorie</h2>
-              <ul className="flex flex-col">
-                {facets.categories.map((category) => (
-                  <li key={category.id}>
-                    <Link href={categoryFacetHref(mode, category.path, current)} prefetch={false} className="inline-block py-1.25 text-ui underline-offset-4 hover:underline">
-                      {`${category.name} (${category.count})`}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <details open className={groupClass}>
+              <GroupSummary>Kategorie</GroupSummary>
+              <nav aria-label="Kategorie">
+                <ul className="mt-4 flex flex-col gap-0.5">
+                  {facets.categories.map((category) => (
+                    <li key={category.id}>
+                      <Link
+                        href={categoryFacetHref(mode, category.path, current)}
+                        prefetch={false}
+                        className="flex items-center gap-3 py-1.75 text-sm leading-[1.6] text-soft-foreground wrap-anywhere hover:text-primary"
+                      >
+                        {category.name}
+                        <Count value={category.count} kind="category" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </details>
           )}
 
           {facets.options.map((facet) => (
-            <fieldset key={facet.axis} className={groupClass}>
-              <legend className={cn(headingClass, "float-left w-full")}>{facet.axis}</legend>
-              <div className="clear-both flex flex-col">
+            <details key={facet.axis} open className={groupClass}>
+              <GroupSummary>{facet.axis}</GroupSummary>
+              <fieldset className="mt-4 flex min-w-0 flex-col">
+                <legend className="sr-only">{facet.axis}</legend>
                 {facet.values.map((value) => {
                   const option = `${facet.axis}:${value.value}`;
                   return (
                     <label key={value.value} className={optionClass}>
-                      <input
+                      <Checkbox
                         type="checkbox"
                         name="o"
                         value={option}
                         checked={current.options.includes(option)}
                         onChange={() => go(toggleOption(current, option))}
-                        className={checkboxClass}
                       />
-                      {`${value.value} (${value.count})`}
+                      <span className="min-w-0 wrap-anywhere">{value.value}</span>
+                      <Count value={value.count} />
                     </label>
                   );
                 })}
-              </div>
-            </fieldset>
+              </fieldset>
+            </details>
           ))}
 
-          <fieldset ref={priceGroup} className={groupClass}>
-            <legend className={cn(headingClass, "float-left w-full")}>Cena (zł)</legend>
-            <div className="clear-both grid grid-cols-2 gap-2.5">
-              <label className="flex flex-col gap-1 text-sm">
+          <details open className={groupClass}>
+            <GroupSummary>Cena (zł)</GroupSummary>
+          <fieldset ref={priceGroup} className="mt-4 min-w-0">
+            <legend className="sr-only">Cena (zł)</legend>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 text-sm text-soft-foreground">
                 Cena od
                 <Input name="cena-od" type="text" inputMode="numeric" value={priceFrom} onChange={(event) => setPriceFrom(event.target.value)} onKeyDown={priceKey} onBlur={leavePriceField} />
               </label>
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="flex flex-col gap-1 text-sm text-soft-foreground">
                 Cena do
                 <Input name="cena-do" type="text" inputMode="numeric" value={priceTo} onChange={(event) => setPriceTo(event.target.value)} onKeyDown={priceKey} onBlur={leavePriceField} />
               </label>
@@ -147,31 +255,39 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
               <p className="mt-2 text-xs text-muted-foreground">{`Ceny od ${formatPrice(facets.price.min, CURRENCY)} do ${formatPrice(facets.price.max, CURRENCY)}`}</p>
             )}
           </fieldset>
+          </details>
 
           <div className={groupClass}>
             <label className={optionClass}>
-              <input
+              <Checkbox
                 type="checkbox"
                 name="dostepne"
                 value="1"
                 checked={current.available === "1"}
                 onChange={() => go({ ...current, available: current.available === "1" ? undefined : "1", page: undefined })}
-                className={checkboxClass}
               />
-              {`Tylko dostępne (${facets.availableCount})`}
+              Tylko dostępne
+              <Count value={facets.availableCount} />
             </label>
           </div>
         </div>
 
-        {/* Without JavaScript the form is sent with this button; the panel and the filter button of narrow screens are then
-            shown as they are. */}
+        {/* Without JavaScript the drawer cannot open: the panel is then shown in the page and sent with this button. */}
         <noscript>
-          <style>{`#${FILTER_FORM_ID} { display: flex !important; } #${FILTER_FORM_ID}-toggle { display: none !important; }`}</style>
+          <style>{`#${DIALOG_ID} { display: block !important; position: static !important; translate: none !important; width: auto !important; height: auto !important; box-shadow: none !important; } #${DIALOG_ID} > div, #${FILTER_FORM_ID}-toggle { display: none !important; }`}</style>
           <Button type="submit" className="mt-4">
             Pokaż wyniki
           </Button>
         </noscript>
       </form>
-    </div>
+      <div className="flex gap-3 border-t border-border px-6 py-4 lg:hidden">
+        <Link href={listingHref(basePath, clearedFilters(current))} prefetch={false} onClick={close} className={cn(buttonVariants({ variant: "outline-primary" }), "h-13 shrink-0 px-4")}>
+          Wyczyść{" "}<span className="sr-only">wszystko</span>
+        </Link>
+        <Button type="button" variant="dark" className="h-auto min-h-13 min-w-0 flex-1 px-4 whitespace-normal text-balance" onClick={close}>
+          Pokaż {formatProductCount(total)}
+        </Button>
+      </div>
+    </dialog>
   );
 }

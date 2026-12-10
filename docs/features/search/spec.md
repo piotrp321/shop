@@ -25,7 +25,7 @@ i `StockLevelChanged`, Varnishu przed odczytami katalogu (`API_CATALOG_URL`), ta
   i `noindex` dla kombinacji filtrów.
 
 Poza zakresem:
-- docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/visual-design/spec.md`);
+- docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/store-design/spec.md`);
 - podpowiedzi przy wpisywaniu (autocomplete), „czy chodziło ci o”, historia wyszukiwań, wyszukiwanie po kodach;
 - fasety i filtry marki oraz parametrów produktu: odłożone, bo każdy wariant zmierzony na 10 mln produktów podnosił
   koszt każdego listingu w Elasticsearchu („Marka i parametry: odłożone”); marka jest w nazwie produktu i działa
@@ -33,7 +33,7 @@ Poza zakresem:
 - sortowanie po popularności (brak danych);
 - `sitemap.xml`, `robots.txt`, JSON-LD `ItemList` listingu;
 - edycja kategorii i przekierowania po zmianie sluga kategorii (kategorie powstają tylko w danych demo; CATALOG-ADMIN #95);
-- treść marketingowa strony głównej poza hero i kafelkami działów (hero i kafelki działów w stanie domyślnym `/`: `docs/features/visual-design/spec.md`, „Strona główna”).
+- treść marketingowa strony głównej poza hero i kafelkami działów (hero i kafelki działów w stanie domyślnym `/`: `docs/features/store-design/spec.md`, „Strona główna”).
 
 ## Decyzje
 
@@ -525,7 +525,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 - Render, któremu nie powiodły się odczyty (lista, oferty, drzewo kategorii), kończy się wyjątkiem, a Varnish podaje
   stary obiekt albo 503 (F6; `docs/features/overload-protection/spec.md`, R3).
 
-### Widok listingu (komponenty shadcn/ui; wygląd: `docs/features/visual-design/spec.md`)
+### Widok listingu (komponenty shadcn/ui; wygląd: `docs/features/store-design/spec.md`)
 
 - Breadcrumby: „Wszystkie produkty” › kategorie ścieżki (linki `/<ścieżka>`; ostatni element bez linku); w
   wyszukiwarce: „Wszystkie produkty” › „Wyniki wyszukiwania” (z `kategoria` ten element jest linkiem, po nim ścieżka
@@ -533,7 +533,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 - `h1`: nazwa kategorii, „Wszystkie produkty” albo `Wyniki dla „<fraza>”`; obok liczba produktów z odmianą
   („1 produkt”, „2–4 produkty” i 22–24 itd., pozostałe „produktów”). Wyjątek: `/` w stanie domyślnym (bez filtrów,
   z domyślnym sortowaniem, `sort` brak albo `nazwa`, i bez numeru strony) ma nad listą hero z `h1` i kafelki działów; „Wszystkie produkty” jest wtedy `h2`,
-  a nazwy produktów `h3` (`docs/features/visual-design/spec.md`, „Strona główna”).
+  a nazwy produktów `h3` (`docs/features/store-design/spec.md`, „Strona główna”).
 - Panel filtrów (po lewej na szerokim ekranie, rozwijany przyciskiem „Filtry” na wąskim): „Kategorie” (faseta
   `categories` jako linki z liczbą, zachowujące filtry: na `/` i w kategorii do `/<ścieżka>`, w wyszukiwarce z `kategoria`),
   każda oś z `options` (pola wyboru z liczbą), „Cena (zł)” (pola „Cena od” i „Cena do” z klawiaturą numeryczną,

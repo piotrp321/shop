@@ -4,10 +4,15 @@ import { STORE_NAME } from "@/site";
 import { TREE } from "./fixtures";
 import { SiteFooter } from "./SiteFooter";
 
-// The pages of app/o-demo and app/polityka-prywatnosci.
-const INFO_LINKS = ["/o-demo", "/polityka-prywatnosci"];
+const SERVICE = ["/kontakt", "/dostawa-i-platnosci", "/zwroty-i-reklamacje", "/konto/zamowienia"];
+const ABOUT = ["/o-demo", "/regulamin", "/polityka-prywatnosci"];
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
-const text = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+const text = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const nav = (html: string, label: string) => new RegExp(`<nav aria-label="${label}"[^>]*>(.*?)</nav>`).exec(html)?.[1];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -16,45 +21,45 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("SiteFooter", () => {
-  it("is a footer with the wordmark linking to the home page", () => {
+  it("is a footer with the brand linking to the home page, named by the store name", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
     expect(html).toMatch(/^<footer/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*>${STORE_NAME}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*><span aria-hidden="true"[\\s\\S]*?</span>${STORE_NAME}</a>`));
   });
 
-  it("links the top-level departments of the tree, in the order of the tree, and nothing deeper", () => {
+  it("links the departments of the tree in its order, each with its categories of the second level only", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
-    expect(html).toContain('aria-label="Linki w stopce"');
-    expect(hrefs(html)).toEqual(["/", "/bieganie", "/rower", ...INFO_LINKS]);
+    expect(html).toContain('<h2 id="footer-departments"');
+    // The department link from `md`, then „Wszystko z działu” (on a phone the name opens the section) and its categories.
+    expect(hrefs(nav(html, "Bieganie") ?? "")).toEqual(["/bieganie", "/bieganie", "/bieganie/buty", "/bieganie/odziez"]);
+    expect(hrefs(nav(html, "Rower") ?? "")).toEqual(["/rower", "/rower", "/rower/kaski"]);
+    expect(html.indexOf('aria-label="Bieganie"')).toBeLessThan(html.indexOf('aria-label="Rower"'));
     expect(html).not.toContain("Trailowe");
   });
 
-  it("links the pages about the demo and the privacy policy in a navigation of their own", () => {
+  it("links the customer service pages and the information pages in navigations of their own, each with an h2", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
-    const info = /<nav aria-label="Informacje">(.*?)<\/nav>/.exec(html)?.[1] ?? "";
-    expect(hrefs(info)).toEqual(INFO_LINKS);
-    expect([...info.matchAll(/<a[^>]*>([^<]*)<\/a>/g)].map((match) => match[1])).toEqual(["O demo", "Polityka prywatności"]);
+    expect(hrefs(nav(html, "Obsługa klienta") ?? "")).toEqual(SERVICE);
+    expect(hrefs(nav(html, "Informacje") ?? "")).toEqual(ABOUT);
+    expect([...(nav(html, "Informacje") ?? "").matchAll(/<(h2|a)[^>]*>([^<]*)</g)].map((match) => match[2])).toEqual([
+      "Informacje",
+      "O demo",
+      "Regulamin",
+      "Polityka prywatności",
+    ]);
   });
 
-  it("has only the wordmark and the information links, without the departments, when the tree could not be read", () => {
-    const html = renderToStaticMarkup(<SiteFooter categories={null} />);
-    expect(hrefs(html)).toEqual(["/", ...INFO_LINKS]);
-    expect(html).not.toContain('aria-label="Linki w stopce"');
-  });
-
-  it("has no navigation of the departments for an empty tree", () => {
-    const html = renderToStaticMarkup(<SiteFooter categories={[]} />);
-    expect(html).not.toContain('aria-label="Linki w stopce"');
-    expect(hrefs(html)).toEqual(["/", ...INFO_LINKS]);
+  it.each([
+    ["could not be read", null],
+    ["is empty", []],
+  ])("has the brand and the page links, without the departments, when the tree %s", (_, categories) => {
+    const html = renderToStaticMarkup(<SiteFooter categories={categories} />);
+    expect(html).not.toContain("footer-departments");
+    expect(hrefs(html)).toEqual(["/", ...SERVICE, ...ABOUT]);
   });
 
   it("shows one line with the current year, the store name and the photo credit", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
     expect(text(html)).toContain(`© 2031 ${STORE_NAME} · Zdjęcia: Unsplash`);
-  });
-
-  it("links only to pages that exist: the home page, the departments and the information pages", () => {
-    const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
-    expect(hrefs(html).every((href) => href === "/" || ["/bieganie", "/rower"].includes(href) || INFO_LINKS.includes(href))).toBe(true);
   });
 });

@@ -49,7 +49,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
-    restock: null,
+    returns: [],
+    returnRequests: [],
     canRestockReturn: false,
     ...overrides,
   };
@@ -613,24 +614,33 @@ describe("useOrderDetail", () => {
       const detail = await start(refundOrder());
       mocks.post.mockResolvedValue({ data: order({ status: "cancelled", version: 4, canCompleteRefund: false }), response: { status: 200 } });
 
-      const result = await detail.completeRefund("Przelew wysłany");
+      const result = await detail.completeRefund(null, "Przelew wysłany");
 
       expect(result).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: REFUND_COMPLETION,
-        options: { params: { path: { orderId: "o-1" } }, body: { version: 3, note: "Przelew wysłany" } },
+        options: { params: { path: { orderId: "o-1" } }, body: { returnId: null, version: 3, note: "Przelew wysłany" } },
       });
       expect(detail.canCompleteRefund.value).toBe(false);
       expect(detail.order.value?.version).toBe(4);
+    });
+
+    it("names the return whose refund is made, and none for the refund of the cancellation", async () => {
+      const detail = await start(refundOrder());
+      mocks.post.mockResolvedValue({ data: order({ version: 4 }), response: { status: 200 } });
+
+      await detail.completeRefund("r-2", null);
+
+      expect(posted().options.body).toEqual({ returnId: "r-2", version: 3, note: null });
     });
 
     it("sends no note for a blank one", async () => {
       const detail = await start(refundOrder());
       mocks.post.mockResolvedValue({ data: order({ version: 4 }), response: { status: 200 } });
 
-      await detail.completeRefund("  ");
+      await detail.completeRefund(null, "  ");
 
-      expect(posted().options.body).toEqual({ version: 3, note: null });
+      expect(posted().options.body).toEqual({ returnId: null, version: 3, note: null });
     });
 
     it("reloads the order and reports the conflict on a 409 (a stale version, or no refund to do)", async () => {
@@ -638,7 +648,7 @@ describe("useOrderDetail", () => {
       mocks.post.mockResolvedValue({ data: undefined, error: { status: 409 }, response: { status: 409 } });
       mocks.get.mockResolvedValue({ data: order({ status: "cancelled", version: 4, canCompleteRefund: false }), response: { status: 200 } });
 
-      const result = await detail.completeRefund(null);
+      const result = await detail.completeRefund(null, null);
 
       expect(result).toEqual({ status: "conflict", message: CONFLICT_MESSAGE });
       expect(detail.canCompleteRefund.value).toBe(false);
@@ -652,25 +662,25 @@ describe("useOrderDetail", () => {
         error: { violations: [{ propertyPath: "note", title: "Notatka musi być jedną linią." }] },
         response: { status: 422 },
       });
-      expect(await detail.completeRefund("a\nb")).toEqual({ status: "invalid", fields: { note: "Notatka musi być jedną linią." }, message: null });
+      expect(await detail.completeRefund(null, "a\nb")).toEqual({ status: "invalid", fields: { note: "Notatka musi być jedną linią." }, message: null });
 
       mocks.post.mockResolvedValueOnce({ data: undefined, response: { status: 403 } });
-      expect(await detail.completeRefund(null)).toEqual({ status: "failed", message: "Nie masz uprawnień do tej zmiany." });
+      expect(await detail.completeRefund(null, null)).toEqual({ status: "failed", message: "Nie masz uprawnień do tej zmiany." });
     });
   });
 
   describe("restocking the return", () => {
     const LINES = [{ variantId: "v-1", quantity: 1 }];
 
-    it("sends the version of the view, the lines and the note, and shows the order the API answers with", async () => {
+    it("sends the return, the version of the view, the lines and the note, and shows the order the API answers with", async () => {
       const detail = await start(order({ status: "returned", version: 4, allowedTransitions: [], canRestockReturn: true }));
       mocks.post.mockResolvedValue({ data: order({ status: "returned", version: 5, canRestockReturn: false }), response: { status: 200 } });
 
       expect(detail.canRestockReturn.value).toBe(true);
-      expect(await detail.restockReturn(LINES, "  ", "w-2")).toEqual({ status: "saved" });
+      expect(await detail.restockReturn("r-2", LINES, "  ", "w-2")).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: "/api/v1/admin/orders/{orderId}/return-restock",
-        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, warehouseId: "w-2", note: null, lines: LINES } },
+        options: { params: { path: { orderId: "o-1" } }, body: { returnId: "r-2", version: 4, warehouseId: "w-2", note: null, lines: LINES } },
       });
       expect(detail.canRestockReturn.value).toBe(false);
     });

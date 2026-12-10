@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { loadMenuCategories } from "@/catalog/category-tree";
 import { SearchBox } from "@/catalog/SearchBox";
+import { BackToTop } from "@/catalog/BackToTop";
 import { SiteFooter } from "@/catalog/SiteFooter";
 import { SiteHeader } from "@/catalog/SiteHeader";
 import { STORE_NAME } from "@/site";
@@ -38,6 +39,7 @@ export default async function RootLayout({ children, search }: LayoutProps<"/">)
             <SiteHeader categories={categories} search={search ?? <SearchBox />} />
             <div className="flex-1">{children}</div>
             <SiteFooter categories={categories} />
+            <BackToTop />
           </div>
         </SiteSwitchesProvider>
       </body>

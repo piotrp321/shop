@@ -26,7 +26,7 @@ const withoutImagesText = computed(() => (withoutImages.value === null ? "" : fo
 <template>
   <section
     aria-label="Katalog"
-    :class="['grid grid-cols-1 gap-6', withoutImages === null ? 'xl:grid-cols-2' : 'xl:grid-cols-3']"
+    :class="['grid grid-cols-1 gap-3', withoutImages === null ? 'xl:grid-cols-2' : 'xl:grid-cols-3']"
   >
     <KpiTile
       title="Produkty"

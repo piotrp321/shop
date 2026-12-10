@@ -16,8 +16,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Query string of GET /api/v1/admin/orders. The violation messages never contain the submitted value. `sort`, `refund`, `q`,
- * `placedFrom` and `placedTo` are taken as they come (`mixed`) and checked here, so a value of the wrong kind (`q[]=…`)
- * gets the same Polish message as a bad text, not the English one of the serializer.
+ * `placedFrom`, `placedTo` and `customerId` are taken as they come (`mixed`) and checked here, so a value of the wrong kind
+ * (`q[]=…`) gets the same Polish message as a bad text, not the English one of the serializer.
  */
 final readonly class BackofficeOrderListQuery
 {

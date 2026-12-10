@@ -43,7 +43,7 @@ final class OrderDiscountViewsTest extends TestCase
 
     public function testTheViewOfTheCustomerHasTheDiscount(): void
     {
-        $view = CustomerOrderView::of(self::order(), new \DateTimeImmutable(OrderExamples::PLACED_AT));
+        $view = CustomerOrderView::of(self::order(), [], new \DateTimeImmutable(OrderExamples::PLACED_AT));
 
         self::assertEquals(new OrderDiscountView('MINUS50', 'amount', 5_000, 5_000), $view->discount);
         self::assertSame(4_545, $view->lines[0]->discountGross);

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { CircleCheck } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -15,7 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { focusAfterAction } from "@/lib/focus";
 import { utf16MaxLength } from "@/lib/textLimit";
 import { providerLabel, refundReasonLabel } from "@/payment-refunds/format";
@@ -33,7 +34,6 @@ const STATE_OPTIONS: { value: RefundState; label: string }[] = [
   { value: "pending", label: "Do wykonania" },
   { value: "completed", label: "Wykonane" },
 ];
-const stateFilterId = useId();
 const stateLabel = computed(() => STATE_OPTIONS.find((option) => option.value === state.value)?.label);
 const pending = computed(() => state.value === "pending");
 const emptyText = computed(() => (pending.value ? EMPTY_PENDING_MESSAGE : EMPTY_COMPLETED_MESSAGE));
@@ -213,32 +213,22 @@ async function submit(): Promise<void> {
         @update:per-page="list.setPerPage"
       >
         <template #filters>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="stateFilterId">
-              Stan
-            </Label>
-            <Select
-              :model-value="state"
-              @update:model-value="selectState"
+          <ListSelect
+            label="Stan"
+            :model-value="state"
+            :value-text="stateLabel ?? ''"
+            testid="state-filter"
+            class="md:w-52"
+            @update:model-value="selectState"
+          >
+            <SelectItem
+              v-for="option in STATE_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="stateFilterId"
-                data-testid="state-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ stateLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in STATE_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
         </template>
         <template #actions>
           <CsvExportButton

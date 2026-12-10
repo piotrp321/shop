@@ -10,7 +10,8 @@ use App\Ordering\Application\Port\OrderPersonalData;
 /**
  * The retention of personal data (docs/features/privacy/spec.md): the real orders (not of the demo data generator)
  * keep the personal data of the visitor for PERIOD after their placement; ordering:anonymize-expired removes them,
- * with their copies in the customers of the panel.
+ * with their copies in the customers of the panel, and the descriptions of the return and complaint requests PERIOD
+ * after their submission.
  */
 final readonly class PersonalDataRetention
 {
@@ -31,12 +32,31 @@ final readonly class PersonalDataRetention
      */
     public function anonymizeExpired(int $batchSize): int
     {
-        $placedBefore = $this->clock->now()->sub(\DateInterval::createFromDateString(self::PERIOD));
+        return $this->walk($batchSize, $this->orders->anonymizePlacedBefore(...));
+    }
+
+    /**
+     * Clears the description of every return and complaint request of a real order submitted more than PERIOD ago,
+     * in batches like anonymizeExpired().
+     *
+     * @return int the requests cleared
+     */
+    public function clearExpiredRequestDescriptions(int $batchSize): int
+    {
+        return $this->walk($batchSize, $this->orders->clearRequestDescriptionsSubmittedBefore(...));
+    }
+
+    /**
+     * @param \Closure(\DateTimeImmutable, int): int $batch
+     */
+    private function walk(int $batchSize, \Closure $batch): int
+    {
+        $before = $this->clock->now()->sub(\DateInterval::createFromDateString(self::PERIOD));
         $total = 0;
         do {
-            $anonymized = $this->orders->anonymizePlacedBefore($placedBefore, $batchSize);
-            $total += $anonymized;
-        } while ($anonymized === $batchSize);
+            $done = $batch($before, $batchSize);
+            $total += $done;
+        } while ($done === $batchSize);
 
         return $total;
     }

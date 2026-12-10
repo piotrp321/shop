@@ -154,23 +154,9 @@ export function useStockList(categories?: CategoryLookup) {
     return requestReceipt(variantId, input, { save: saveStock, refresh: pager.refresh });
   }
 
-  /**
-   * A correction based on the `version` the row shows (null: no stock record); see `requestCorrection`. On a 409 the page
-   * shown is reloaded and the row is read again from it: a row that is no longer there, or a reload that failed (a
-   * failed reload keeps the old page, so its row would look unchanged: the error of the pager says it failed), cannot be reread.
-   */
-  function correctStock(
-    variantId: string,
-    input: CorrectionInput,
-  ): Promise<StockChange> {
-    return requestCorrection(variantId, input, {
-      save: saveStock,
-      reread: async () => {
-        await pager.refresh();
-        const row = rows.value.find((candidate) => candidate.variantId === variantId);
-        return pager.error.value !== null || !row ? null : { version: row.stock?.version ?? null };
-      },
-    });
+  /** A correction based on the `version` the row shows (null: no stock record); see `requestCorrection`. */
+  function correctStock(variantId: string, input: CorrectionInput): Promise<StockChange> {
+    return requestCorrection(variantId, input, { save: saveStock, refresh: pager.refresh });
   }
 
   return {

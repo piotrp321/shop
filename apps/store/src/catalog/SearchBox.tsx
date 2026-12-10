@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { searchHref } from "./catalog-href";
-import { DEPARTMENT_PANEL_OPENED } from "./header-panels";
+import { announcePanel, onOtherPanel } from "./header-panels";
 import { normalizePhrase } from "./listing-query";
 import { parseSearchPath } from "./search-path";
 
@@ -14,10 +14,10 @@ const FIELD_ID = "header-search";
 const FORM_ID = "header-search-form";
 const TOGGLE_ID = "header-search-toggle";
 
-// 1024 to 1279 px: the row of the header has no room for the field (the departments, the cart and the account of a customer
-// take it), so the form is a panel under the header that a button opens. Without JavaScript the button cannot open it, so
-// the form is then a row of its own under the first one, as on a phone.
-const COMPACT_CSS = `@media (min-width: 1024px) and (max-width: 1279.98px) { #${FORM_ID} { display: flex !important; position: static !important; grid-area: 2 / 1 / 3 / -1 !important; padding: 0 !important; border: 0 !important; background: transparent !important; } #${TOGGLE_ID} { display: none !important; } }`;
+// Below 1024 px the row of the header is the template's phone row (the brand, the search button, the cart, the menu), so
+// the form is a panel under the header that the button opens. Without JavaScript the button cannot open it, so the form is
+// then a row of its own under the first one.
+const COMPACT_CSS = `@media (max-width: 1023.98px) { #${FORM_ID} { display: flex !important; position: static !important; padding: 0 var(--gutter) 0.75rem !important; background: none !important; } #${FORM_ID} [data-panel-only], #${TOGGLE_ID} { display: none !important; } }`;
 
 // A submit from the open panel to a search from another page replaces the page of the `@search` slot, so the box is mounted
 // again and the focus that `submit` gave the button is lost with the old button. The marker outlives the old box: it holds
@@ -42,7 +42,14 @@ function phraseOf(pathname: string): string {
  * only when empty.
  */
 function CurrentPhrase() {
-  const phrase = phraseOf(usePathname());
+  const pathname = usePathname();
+  const phrase = phraseOf(pathname);
+  // A marker of a submit whose navigation went elsewhere (another link won, a redirect) is dropped when the address
+  // changes to anything but its target, so a later mount does not take a focus meant for an old submit. It reads the
+  // address, so it lives here, inside `Suspense`.
+  useEffect(() => {
+    if (submittedTo !== null && submittedTo !== pathname) submittedTo = null;
+  }, [pathname]);
   // `null` until the first run.
   const applied = useRef<string | null>(null);
   useEffect(() => {
@@ -62,12 +69,12 @@ function CurrentPhrase() {
  * is empty. After that the browser keeps the field in step with the address. The form and the field are outside
  * `Suspense`, which only holds the part that reads the address.
  *
- * Renders two children of the header grid, in the order they have on the screen: a button (`aria-expanded`) and the form.
- * The button is only there from 1024 to 1279 px, where the form is the panel it opens (focus goes to the field; Escape, a
- * submit, a click outside or the focus leaving close it, and Escape and a submit give the focus back to the button, also
- * when the submit mounts the box again). Below 1024 px the
- * form is the second row of the header and from 1280 px the last cell of the one row; the button is then `display: none`.
- * The form is in the HTML once, so there is no second copy to skip.
+ * As in the template: from `lg` a field 52 px tall with the blue submit button (52 × 40) inside its right end, in the middle of the main
+ * row. Below `lg` a round search button of the phone row (`aria-expanded`) opens the form as a panel over the top of
+ * the screen, the page dimmed under it: the title, a field drawn as a line with the bare magnifier at its end, and a cross that closes it (focus goes
+ * to the field; the cross, Escape, a submit, the focus leaving and another panel of the header close it, and they give
+ * the focus back to the button, also when the submit mounts the box again). The form is in
+ * the HTML once, so there is no second copy to skip.
  */
 export function SearchBox({ phrase }: { phrase?: string }) {
   const [open, setOpen] = useState(false);
@@ -98,12 +105,11 @@ export function SearchBox({ phrase }: { phrase?: string }) {
     return () => document.removeEventListener("mousedown", closeOutside);
   }, [open]);
 
-  // The panel of a department opens in the same place (by hover too, which moves neither the focus nor the mouse down).
+  // One panel of the header at a time: the menu drawer and this panel close each other.
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
-    document.addEventListener(DEPARTMENT_PANEL_OPENED, close);
-    return () => document.removeEventListener(DEPARTMENT_PANEL_OPENED, close);
+    announcePanel("search");
+    return onOtherPanel("search", () => setOpen(false));
   }, [open]);
 
   // A submit from the open panel hides the form with the focused field, so the focus goes to the button, as on Escape. When
@@ -137,11 +143,11 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         ref={toggle}
         id={TOGGLE_ID}
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-expanded={open}
         aria-controls={FORM_ID}
-        className="hidden [grid-area:search] lg:max-xl:ml-2 lg:max-xl:inline-flex"
+        className="max-lg:-mr-1.5 lg:hidden"
         onClick={() => {
           focusField.current = !open;
           setOpen(!open);
@@ -149,7 +155,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         onKeyDown={closeOnEscape}
         onBlur={closeOnLeave}
       >
-        <SearchIcon aria-hidden />
+        <SearchIcon aria-hidden className="size-5" />
         <span className="sr-only">Wyszukiwarka</span>
       </Button>
       <form
@@ -159,21 +165,51 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         role="search"
         data-state={open ? "open" : "closed"}
         className={
-          "flex min-w-0 items-center gap-2 [grid-area:search] " +
-          "lg:max-xl:absolute lg:max-xl:inset-x-0 lg:max-xl:top-full lg:max-xl:z-20 lg:max-xl:border-b lg:max-xl:border-border lg:max-xl:bg-card lg:max-xl:px-gutter lg:max-xl:py-3 lg:max-xl:data-[state=closed]:hidden"
+          "flex min-w-0 items-center " +
+          "max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-50 max-lg:max-h-dvh max-lg:flex-col max-lg:overflow-y-auto max-lg:bg-background max-lg:px-gutter max-lg:py-[clamp(3.5rem,11vh,7rem)] max-lg:scrim-below max-lg:data-[state=closed]:hidden " +
+          "lg:w-full lg:max-w-147"
         }
         onSubmit={submit}
         onKeyDown={closeOnEscape}
         onBlur={closeOnLeave}
       >
-        <label htmlFor={FIELD_ID} className="sr-only">
-          Szukaj produktów
-        </label>
-        <Input id={FIELD_ID} type="search" name="q" defaultValue={phrase} placeholder="Szukaj produktów" className="flex-1" />
-        <Button type="submit" variant="outline" size="icon">
-          <SearchIcon aria-hidden />
-          <span className="sr-only">Szukaj</span>
+        <Button
+          data-panel-only
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="absolute top-5 right-gutter rounded-full text-muted-foreground lg:hidden"
+          onClick={() => {
+            setOpen(false);
+            toggle.current?.focus();
+          }}
+        >
+          <XIcon aria-hidden className="size-5" />
+          <span className="sr-only">Zamknij wyszukiwarkę</span>
         </Button>
+        <p data-panel-only aria-hidden="true" className="mb-9 text-center text-search-title font-semibold tracking-tight lg:hidden">
+          Szukaj w sklepie
+        </p>
+        <div className="relative flex w-full min-w-0 items-center max-lg:max-w-176">
+          <label htmlFor={FIELD_ID} className="sr-only">
+            Szukaj produktów
+          </label>
+          <Input
+            id={FIELD_ID}
+            type="search"
+            name="q"
+            defaultValue={phrase}
+            placeholder="Czego szukasz?"
+            className="h-13 flex-1 pr-17 pl-4.75 md:text-base max-lg:h-14 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:bg-transparent max-lg:pr-12 max-lg:pl-0 max-lg:text-search"
+          />
+          <Button
+            type="submit"
+            className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:rounded-full max-lg:border-0 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
+          >
+            <SearchIcon aria-hidden className="size-5 max-lg:size-5.5" />
+            <span className="sr-only">Szukaj</span>
+          </Button>
+        </div>
         <noscript>
           <style>{COMPACT_CSS}</style>
         </noscript>

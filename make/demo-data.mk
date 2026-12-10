@@ -20,34 +20,30 @@ DIR ?=
 # generator takes hours, and every generated time is computed from the anchor, so the verification needs the same one). It resets the data of
 # every module first, like `make seed`; run `make seed` afterwards to get back the data the E2E tests work on. It leaves
 # Keycloak untouched (the verification does not check it either): `make seed-accounts` reconciles the accounts.
-# A profile other than `small` takes its photos from the private bucket of the photo pool: the four read variables
+# Every profile takes its photos from the private bucket of the photo pool: the four read variables
 # (DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID, DEMO_PHOTOS_SECRET_ACCESS_KEY) are read from
 # DEMO_PHOTOS_ENV_FILE as data (no value is evaluated) and passed to the container by name (`-e NAME`: the value comes from
 # the environment of the shell, so it is never in a command line, in the output of make or in `make -n`). The token that
 # writes is not passed. A missing file stops the target before anything runs; a variable that is empty is named by the script.
 seed-scale:
 	@set -eu; \
-	if [ "$(PROFILE)" = "small" ]; then \
-		$(RUN) api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
-	else \
-		if [ ! -r "$(DEMO_PHOTOS_ENV_FILE)" ]; then \
-			echo "The profile $(PROFILE) needs the photo pool: $(DEMO_PHOTOS_ENV_FILE) does not exist or cannot be read (set DEMO_PHOTOS_ENV_FILE; the variables are described in docs/features/demo-data/spec.md)." >&2; \
-			exit 1; \
-		fi; \
-		while IFS= read -r line || [ -n "$$line" ]; do \
-			line="$${line%"$$(printf '\r')"}"; \
-			case "$$line" in \
-				DEMO_PHOTOS_ENDPOINT=* | DEMO_PHOTOS_BUCKET=* | DEMO_PHOTOS_ACCESS_KEY_ID=* | DEMO_PHOTOS_SECRET_ACCESS_KEY=*) \
-					value="$${line#*=}"; \
-					case "$$value" in \
-						\"*\") value="$${value#\"}"; value="$${value%\"}" ;; \
-						\'*\') value="$${value#\'}"; value="$${value%\'}" ;; \
-					esac; \
-					export "$${line%%=*}=$$value" ;; \
-			esac; \
-		done < "$(DEMO_PHOTOS_ENV_FILE)"; \
-		$(RUN) -e DEMO_PHOTOS_ENDPOINT -e DEMO_PHOTOS_BUCKET -e DEMO_PHOTOS_ACCESS_KEY_ID -e DEMO_PHOTOS_SECRET_ACCESS_KEY api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
+	if [ ! -r "$(DEMO_PHOTOS_ENV_FILE)" ]; then \
+		echo "The profile $(PROFILE) needs the photo pool: $(DEMO_PHOTOS_ENV_FILE) does not exist or cannot be read (set DEMO_PHOTOS_ENV_FILE; the variables are described in docs/features/demo-data/spec.md)." >&2; \
+		exit 1; \
 	fi; \
+	while IFS= read -r line || [ -n "$$line" ]; do \
+		line="$${line%"$$(printf '\r')"}"; \
+		case "$$line" in \
+			DEMO_PHOTOS_ENDPOINT=* | DEMO_PHOTOS_BUCKET=* | DEMO_PHOTOS_ACCESS_KEY_ID=* | DEMO_PHOTOS_SECRET_ACCESS_KEY=*) \
+				value="$${line#*=}"; \
+				case "$$value" in \
+					\"*\") value="$${value#\"}"; value="$${value%\"}" ;; \
+					\'*\') value="$${value#\'}"; value="$${value%\'}" ;; \
+				esac; \
+				export "$${line%%=*}=$$value" ;; \
+		esac; \
+	done < "$(DEMO_PHOTOS_ENV_FILE)"; \
+	$(RUN) -e DEMO_PHOTOS_ENDPOINT -e DEMO_PHOTOS_BUCKET -e DEMO_PHOTOS_ACCESS_KEY_ID -e DEMO_PHOTOS_SECRET_ACCESS_KEY api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
 	if ! $(RUN) api bin/console demo-data:verify --demo-profile=$(PROFILE) --anchor=$(SEED_ANCHOR); then \
 		echo "The data is generated, but demo-data:verify reported violations or could not run (see above). Nothing was undone." >&2; \
 		exit 1; \

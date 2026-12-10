@@ -41,6 +41,7 @@ final class InvoiceReturnCorrectionTest extends TestCase
             InvoiceId::fromString(self::CORRECTION),
             InvoiceNumber::of('KOR/2026/11', 3),
             $invoice->buyer(),
+            [],
             $returned,
             [new RateSummary(2_300, 14_100, 11_463, 2_637)],
             12_050,
@@ -66,6 +67,40 @@ final class InvoiceReturnCorrectionTest extends TestCase
         self::assertSame(self::CORRECTION, $events[0]->invoiceId);
     }
 
+    public function testASecondReturnIsComputedFromTheGrossThatStaysAfterTheFirst(): void
+    {
+        $invoice = self::invoice();
+        $pair = [InvoiceLine::of('Buty, 42', 1, 12_300, 2_300, 250, 12_050)];
+        $first = $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], $pair, [new RateSummary(2_300, 14_100, 11_463, 2_637)], 12_050, new \DateTimeImmutable('2026-11-20 08:00:00+00:00'), true);
+
+        // 14 100 stay at 23 % (a pair and the delivery); the other pair leaves 2 050 (VAT 383).
+        self::assertSame([2_300 => 2_050], $invoice->grossAfterReturn($pair, [$first]));
+        $second = $invoice->correctReturn(InvoiceId::fromString('0192f0c4-7c1a-7c4e-9a6e-00000000f003'), InvoiceNumber::of('KOR/2026/11', 2), $invoice->buyer(), [$first], $pair, [new RateSummary(2_300, 2_050, 1_667, 383)], 12_050, new \DateTimeImmutable('2026-11-21 08:00:00+00:00'), true);
+
+        self::assertEquals([new RateSummary(2_300, -12_050, -9_796, -2_254)], $second->rates());
+        self::assertSame(-12_050, $second->totalGross());
+        // Together the invoice and both corrections are one computation from the gross that stays.
+        self::assertSame(383 + 100, $invoice->totalVat() + $first->totalVat() + $second->totalVat());
+    }
+
+    public function testAnEarlierCorrectionThatIsNotOfAReturnOfTheInvoiceIsRefused(): void
+    {
+        $invoice = self::invoice();
+        $buyerCorrection = $invoice->correctBuyer(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), Buyer::person('Jan Nowak', 'Krótka 3', '00-950', 'Warszawa', 'PL'), new \DateTimeImmutable(), true);
+
+        $this->expectException(InvalidInvoice::class);
+        $invoice->grossAfterReturn([InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [$buyerCorrection]);
+    }
+
+    public function testAReturnOfMoreThanStaysAfterAnEarlierReturnIsRefused(): void
+    {
+        $invoice = self::invoice();
+        $first = $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_100, new \DateTimeImmutable(), true);
+
+        $this->expectException(InvalidInvoice::class);
+        $invoice->grossAfterReturn([InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [$first]);
+    }
+
     public function testAFullReturnBringsEveryRateToZero(): void
     {
         $invoice = self::invoice();
@@ -80,6 +115,7 @@ final class InvoiceReturnCorrectionTest extends TestCase
             InvoiceId::fromString(self::CORRECTION),
             InvoiceNumber::of('KOR/2026/11', 1),
             $invoice->buyer(),
+            [],
             $returned,
             [new RateSummary(2_300, 0, 0, 0), new RateSummary(500, 0, 0, 0)],
             28_250,
@@ -98,7 +134,7 @@ final class InvoiceReturnCorrectionTest extends TestCase
         $invoice = self::invoice();
 
         $this->expectException(InvalidInvoice::class);
-        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_101, new \DateTimeImmutable(), true);
+        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_101, new \DateTimeImmutable(), true);
     }
 
     public function testAReturnOfARateOrMoreThanTheInvoiceHasIsRefused(): void
@@ -119,7 +155,7 @@ final class InvoiceReturnCorrectionTest extends TestCase
         $invoice = self::invoice();
 
         $this->expectException(InvalidInvoice::class);
-        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 1, 1, 0)], 2_100, new \DateTimeImmutable(), true);
+        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 1, 1, 0)], 2_100, new \DateTimeImmutable(), true);
     }
 
     public function testNothingReturnedIsRefusedAndACorrectionIsNumberedInItsSeries(): void
@@ -127,19 +163,19 @@ final class InvoiceReturnCorrectionTest extends TestCase
         $invoice = self::invoice();
 
         try {
-            $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [], 0, new \DateTimeImmutable(), true);
+            $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [], [], 0, new \DateTimeImmutable(), true);
             self::fail('nothing returned');
         } catch (InvalidInvoice) {
         }
         $this->expectException(InvalidInvoice::class);
-        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('FV/2026/11', 1), $invoice->buyer(), [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_100, new \DateTimeImmutable(), true);
+        $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('FV/2026/11', 1), $invoice->buyer(), [], [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_100, new \DateTimeImmutable(), true);
     }
 
     public function testAnInvoiceWithRemovedDataIsCorrectedToARemovedBuyer(): void
     {
         $invoice = self::invoice(Buyer::removed(), null);
 
-        $correction = $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_100, new \DateTimeImmutable(), true);
+        $correction = $invoice->correctReturn(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), [], [InvoiceLine::of('Książka', 1, 2_100, 500, 0, 2_100)], [new RateSummary(500, 0, 0, 0)], 2_100, new \DateTimeImmutable(), true);
 
         self::assertTrue($correction->personalDataRemoved());
         self::assertNull($correction->buyerEmail());

@@ -11,6 +11,7 @@ use App\Payment\Application\PaymentAccess;
 use App\Payment\Application\PaymentProviders;
 use App\Payment\Application\Port\PaymentStartLock;
 use App\Payment\Domain\Currency;
+use App\Payment\Domain\IdempotencyKey;
 use App\Payment\Domain\OrderId;
 use App\Payment\Domain\OrderState;
 use App\Payment\Domain\OrderToPay;
@@ -104,7 +105,7 @@ final class StartPaymentReplayRaceTest extends TestCase
             {
             }
 
-            public function tryAcquire(OrderId $orderId): bool
+            public function tryAcquire(OrderId $orderId, IdempotencyKey $key): bool
             {
                 if (!$this->committedTheOtherStart) {
                     $this->committedTheOtherStart = true;

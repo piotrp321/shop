@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { Pencil, Plus } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { formatDiscount, formatPeriod, formatUses, STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/discount-codes/format";
 import { canManageDiscountCodes } from "@/auth/permissions";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type DiscountCodeListItem, type DiscountCodeStatus, useDiscountCodeList } from "@/discount-codes/useDiscountCodeList";
@@ -29,7 +29,6 @@ const { search, searchHint, query, filtered, items, loading, loaded, error, forb
 const auth = useAuthStore();
 const canAdd = computed(() => canManageDiscountCodes(auth.staff));
 
-const statusFilterId = useId();
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
 
 function selectStatus(value: unknown): void {
@@ -85,32 +84,22 @@ async function clearFilters() {
         @clear="clearFilters"
       >
         <template #filters>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="statusFilterId">
-              Status
-            </Label>
-            <Select
-              :model-value="query.status ?? 'all'"
-              @update:model-value="selectStatus"
+          <ListSelect
+            label="Status"
+            :model-value="query.status ?? 'all'"
+            :value-text="statusFilterLabel ?? ''"
+            testid="status-filter"
+            class="md:w-52"
+            @update:model-value="selectStatus"
+          >
+            <SelectItem
+              v-for="option in STATUS_FILTER_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="statusFilterId"
-                data-testid="status-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ statusFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in STATUS_FILTER_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
         </template>
         <template #actions>
           <CsvExportButton
@@ -149,7 +138,7 @@ async function clearFilters() {
         <template #cell-code="{ row }">
           <RouterLink
             data-testid="code-link"
-            class="rounded-sm font-bold break-all text-heading hover:underline"
+            class="rounded-sm font-bold break-words text-heading hover:underline"
             :to="{ name: 'discount-code', params: { id: row.id } }"
           >
             {{ row.code }}

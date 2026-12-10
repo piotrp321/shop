@@ -21,6 +21,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class OrderStatusTextsTest extends TestCase
 {
+    private const string VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
+    private const array WHOLE = [self::VARIANT => 1];
+
     public function testThePaymentReceivedEmail(): void
     {
         $text = new PaymentReceivedText();
@@ -112,27 +115,46 @@ final class OrderStatusTextsTest extends TestCase
     {
         $text = new ReturnReceivedText();
 
-        self::assertSame('Zamówienie R-100001 wróciło do nas', $text->subject(self::view()));
+        self::assertSame('Zamówienie R-100001 wróciło do nas', $text->subject(self::view(), self::WHOLE));
         $expected = <<<'TEXT'
             Dzień dobry Jan Kowalski,
 
             Zamówienie R-100001 wróciło do nas. Zwrócimy płatność.
 
             TEXT;
-        self::assertSame($expected, $text->body(self::view()));
+        self::assertSame($expected, $text->body(self::view(), self::WHOLE));
+    }
+
+    public function testTheReturnReceivedEmailOfAPartListsThePiecesThatCameBack(): void
+    {
+        $text = new ReturnReceivedText();
+        $view = self::view(2);
+
+        self::assertSame('Część zamówienia R-100001 wróciła do nas', $text->subject($view, [self::VARIANT => 1]));
+        $expected = <<<'TEXT'
+            Dzień dobry Jan Kowalski,
+
+            Z zamówienia R-100001 wróciły do nas:
+            - Buty Asfalt, 42 × 1
+
+            Zwrócimy za nie płatność.
+
+            TEXT;
+        self::assertSame($expected, $text->body($view, [self::VARIANT => 1]));
+        self::assertSame('Zamówienie R-100001 wróciło do nas', $text->subject($view, [self::VARIANT => 2]), 'the last pieces make the whole');
     }
 
     public function testNoEmailShowsTheAccessToken(): void
     {
         $view = self::view();
 
-        foreach ([new PaymentReceivedText()->body($view), new OrderCancelledText()->body($view), new OrderShippedText()->body($view), new OrderCancelledByStaffText()->body($view, true), new ReturnReceivedText()->body($view)] as $body) {
+        foreach ([new PaymentReceivedText()->body($view), new OrderCancelledText()->body($view), new OrderShippedText()->body($view), new OrderCancelledByStaffText()->body($view, true), new ReturnReceivedText()->body($view, self::WHOLE)] as $body) {
             self::assertIsString($view->accessToken);
             self::assertStringNotContainsString($view->accessToken, $body);
         }
     }
 
-    private static function view(): OrderView
+    private static function view(int $quantity = 1): OrderView
     {
         return new OrderView(
             '0192f0c4-7c1a-7c4e-9a6e-0000000000aa',
@@ -142,7 +164,7 @@ final class OrderStatusTextsTest extends TestCase
             'Jan Kowalski',
             '+48600100200',
             new ShippingAddressView('Długa 1', '00-950', 'Warszawa', 'PL'),
-            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', 1, 125_456, 125_456, 0, 125_456, null)],
+            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', $quantity, 125_456, 125_456, 0, 125_456, null)],
             null,
             null,
             null,

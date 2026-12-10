@@ -192,6 +192,8 @@ framework:
             App\Ordering\Application\Event\OrderShipped: notifications
             App\Ordering\Domain\OrderCancelled: notifications
             App\Ordering\Application\Event\OrderReturned: notifications
+            App\Ordering\Domain\ReturnRequestSubmitted: notifications
+            App\Ordering\Domain\ReturnRequestRejected: notifications
             App\Invoicing\Domain\InvoiceIssued: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
             # The delayed purges of the store cache in Varnish (docs/features/frontend-cache/spec.md, F8, F9).

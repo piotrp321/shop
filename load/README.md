@@ -53,7 +53,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”; numer strony listingu jest częścią adresu, `/<ścieżka>/<n>` i `/szukaj/<fraza>/<n>`, a filtry i sortowanie zostają w query), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
   dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/<ścieżka>`,
   `/p<id>-<slug>`, `/szukaj/<fraza>`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
-  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`CartBadge`). Iteracja to
+  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`HeaderSession`). Iteracja to
   nowa przeglądarka z jedną stroną, więc wysyła też `/api/site`, który przeglądarka trzyma 5 minut dla kolejnych stron.
   Mają tag `kind=page` i `flow=page_site|page_cart_summary`, więc `kind=read` i przepływy stron zostają
   takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go

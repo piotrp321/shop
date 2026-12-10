@@ -3,6 +3,7 @@ import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import CardHeader from "@/components/CardHeader.vue";
 import FormSection from "@/components/FormSection.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -30,9 +31,6 @@ const tableLayout = useMediaQuery("(min-width: 640px)");
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 const ordersHeading = useId();
-
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 
 const title = computed(() => {
   if (customer.value) {
@@ -69,7 +67,7 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       ref="header"
       :title="title"
@@ -80,7 +78,6 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
       v-if="notFound"
       data-testid="not-found"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ notFoundMessage }}</span>
@@ -103,7 +100,6 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
       v-if="error"
       data-testid="customer-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>
@@ -131,11 +127,11 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
          column with the side one above, which is the order of the source (and of Tab), as in the order details. -->
     <div
       v-if="customer"
-      class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
+      class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
     >
       <div
         data-testid="customer-side"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
       >
         <FormSection title="Kontakt">
           <dl
@@ -267,18 +263,16 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
 
       <div
         data-testid="customer-main"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
       >
         <section
           :aria-labelledby="ordersHeading"
           class="flex flex-col rounded-lg bg-card text-card-foreground"
         >
-          <h2
+          <CardHeader
             :id="ordersHeading"
-            class="px-5 pt-5 pb-4 text-base font-semibold text-heading"
-          >
-            Zamówienia
-          </h2>
+            title="Zamówienia"
+          />
           <ListToolbar
             :filtered="false"
             :per-page="orders.perPage.value"
