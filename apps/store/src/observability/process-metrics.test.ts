@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { readMetricsPort, startProcessMetrics, type ProcessMetrics } from "./process-metrics";
+import { startProcessMetrics, type ProcessMetrics } from "./process-metrics";
 
 /**
  * The metrics of the process of Node.js of the store (docs/stack.md, "Sklep"): the text Alloy scrapes on the port of
@@ -38,21 +38,6 @@ async function start(): Promise<number> {
   running = await startProcessMetrics(0);
   return running.port;
 }
-
-describe("readMetricsPort", () => {
-  it.each([
-    ["9464", 9464],
-    [" 9464 ", 9464],
-    ["1", 1],
-    ["65535", 65535],
-  ])("reads %j as the port %d", (written, port) => {
-    expect(readMetricsPort({ STORE_METRICS_PORT: written })).toBe(port);
-  });
-
-  it.each([undefined, "", "   ", "0", "65536", "94a", "-1", "9464.5", "0x10"])("is off for %j", (written) => {
-    expect(readMetricsPort({ STORE_METRICS_PORT: written })).toBeNull();
-  });
-});
 
 describe("the metrics server", () => {
   it("serves the metrics of the process in the text format of Prometheus", async () => {

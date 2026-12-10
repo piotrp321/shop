@@ -1,6 +1,6 @@
 import type { Instrumentation } from "next";
 import { readSentryConfig } from "@/observability/config";
-import { readMetricsPort } from "@/observability/process-metrics";
+import { readMetricsPort } from "@/observability/metrics-port";
 
 /**
  * The metrics of the Node.js process (docs/stack.md, "Sklep"): only in the Node.js runtime and only with
