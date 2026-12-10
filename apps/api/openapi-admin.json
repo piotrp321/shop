@@ -4408,11 +4408,11 @@
                         }
                     },
                     "409": {
-                        "description": "The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details).",
+                        "description": "The stock was changed since the given version, or created since the null version (`stock-modified`); or less was counted than is reserved, `detail` names the reserved units (`correction-below-reserved`); see `StockCorrectionConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Problem"
+                                    "$ref": "#/components/schemas/StockCorrectionConflictProblem"
                                 }
                             }
                         }
@@ -10377,6 +10377,39 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    }
+                },
+                "type": "object"
+            },
+            "StockCorrectionConflictProblem": {
+                "description": "A 409 of a correction of the stock of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the stock changed since the `version` sent, or was created since the null version (`stock-modified`); or less was counted than active reservations hold, `detail` names the reserved units (`correction-below-reserved`). Nothing is changed.",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "tag:piotrp321.github.io,2026:shop/problems/stock-modified",
+                            "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Conflict"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "enum": [
+                            409
+                        ]
+                    },
+                    "detail": {
+                        "description": "Polish text for the staff member.",
+                        "type": "string"
                     }
                 },
                 "type": "object"

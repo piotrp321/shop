@@ -511,6 +511,21 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertCount(2, $locked->history());
     }
 
+    public function testGetReadsTheOrderAsCommittedAlsoWhenItsRecordIsInTheIdentityMap(): void
+    {
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+        $id = $order->id()->toString();
+        $read = $this->orders->get($order->id());
+        // Another transaction pays the order meanwhile (direct SQL, the record stays in the identity map).
+        $this->connection->executeStatement("UPDATE ordering_order SET status = 'paid', paid_at = now(), payment_id = gen_random_uuid(), version = version + 1 WHERE id = ?", [$id]);
+
+        $again = $this->orders->get($order->id());
+
+        self::assertSame([OrderStatus::New, 1], [$read->status(), $read->version()]);
+        self::assertSame([OrderStatus::Paid, 2], [$again->status(), $again->version()]);
+    }
+
     public function testLockOfAnOrderNotInTheIdentityMapReadsIt(): void
     {
         $order = $this->order('key-1');

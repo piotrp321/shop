@@ -337,9 +337,6 @@ Poza gwarancją:
 
 ## Ryzyka i ograniczenia
 
-- `expectedLines` podane jako obiekt JSON o kluczach „0”…„n” w kolejności jest przyjmowane jak lista (po
-  zdekodowaniu treści nie da się go odróżnić); skutek jest taki sam jak dla listy.
-
 - Wdrożenie: API i sklep wymieniają się osobno, więc w trakcie wdrożenia stara kasa może dostać 422 „Kasa została
   zaktualizowana. Odśwież stronę.” (dopuszczalne na etapie demo). Karta kasy otwarta przed wdrożeniem dostaje ten sam
   komunikat z BFF (brak pola `buyer`).

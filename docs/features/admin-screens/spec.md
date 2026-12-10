@@ -127,10 +127,10 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   przyjęcia, wersja wiersza w korekcie, powód korekty jako `Select` (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne),
   notatka wymagana przy powodzie „Inne”, etykiety „Przyjęta ilość (szt.)” i „Stan policzony (szt.)”, fokus w pierwszym
   polu. 422 trafia do pól, które API wskaże (`quantity`, `physical`, `reason`, `note`); reszta 422 oraz 403, 404 i inne
-  błędy do komunikatu okna. 409 przyjęcia (użyty klucz) i 409 korekty odświeżają bieżącą stronę. Po 409 korekty okno
-  pokazuje polski komunikat „Stan został w międzyczasie zmieniony – odśwież” (`correct-conflict`), gdy wiersz po
-  odświeżeniu ma inną wersję, odświeżenie się nie udało albo wiersza już nie ma, a gdy wersja jest ta sama (korekta
-  poniżej zarezerwowanych sztuk), `detail` z API; po błędzie odświeżenia nigdy nie jest to angielski `detail`. Po
+  błędy do komunikatu okna. 409 przyjęcia (użyty klucz) odświeża bieżącą stronę. 409 korekty panel rozróżnia po `type`:
+  `correction-below-reserved` (korekta poniżej zarezerwowanych sztuk) pokazuje `detail` z API bez odświeżania, każdy
+  inny 409 (`stock-modified`) odświeża bieżącą stronę i pokazuje „Stan został w międzyczasie zmieniony – odśwież”
+  (`correct-conflict`), także gdy odświeżenie się nie udało. Po
   zapisie toast „Przyjęto 10 szt.: Namiot turystyczny Hallen Biwak 2 / zielony” albo „Stan skorygowany: Namiot
   turystyczny Hallen Biwak 2 / zielony” i fokus na wyzwalaczu.
 - **Okno „Historia stanu”**: 11 kolumn w przewijanym regionie tabeli (`role="region"`, `tabindex="0"`);

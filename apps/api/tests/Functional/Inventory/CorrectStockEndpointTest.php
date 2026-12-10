@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Inventory\Domain\Stock\CorrectionBelowReserved;
+use App\Inventory\Domain\Stock\StockModifiedConcurrently;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Inventory\StockFixture;
@@ -127,8 +129,21 @@ final class CorrectStockEndpointTest extends WebTestCase
 
         $problem = $this->assertProblem(409);
         self::assertSame('Stan został w międzyczasie zmieniony. Odśwież go i spróbuj ponownie.', $problem['detail']);
-        self::assertSame('about:blank', $problem['type']);
+        self::assertSame(StockModifiedConcurrently::TYPE, $problem['type']);
         self::assertSame(['physical' => 10, 'reserved' => 0, 'version' => 4], $this->storedStock($variantId));
+        self::assertSame([], $this->movements($variantId));
+    }
+
+    public function testACountBelowTheReservedUnitsIsAConflictNamingThemAndOverwritesNothing(): void
+    {
+        $variantId = $this->stockedVariant(10, 3, 4);
+
+        $this->correct($variantId, ['physical' => 2, 'version' => 4, 'reason' => 'loss', 'note' => null]);
+
+        $problem = $this->assertProblem(409);
+        self::assertSame('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (3 szt.).', $problem['detail']);
+        self::assertSame(CorrectionBelowReserved::TYPE, $problem['type']);
+        self::assertSame(['physical' => 10, 'reserved' => 3, 'version' => 4], $this->storedStock($variantId));
         self::assertSame([], $this->movements($variantId));
     }
 

@@ -2083,6 +2083,17 @@ export interface components {
             /** @description Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id. */
             conflictingVariantIds?: string[];
         };
+        /** @description A 409 of a correction of the stock of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the stock changed since the `version` sent, or was created since the null version (`stock-modified`); or less was counted than active reservations hold, `detail` names the reserved units (`correction-below-reserved`). Nothing is changed. */
+        StockCorrectionConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/stock-modified" | "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
+        };
         /** @description A 409 of the delivery methods of the panel. `type` names the cause (the `detail` is Polish text for people and may change): another method has the name without regard to case (also an inactive one), the method would be one active method more than 20, or (`about:blank`) the method changed since the `version` sent. Nothing is changed. */
         DeliveryConflictProblem: {
             /** @enum {string} */
@@ -8178,13 +8189,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details). */
+            /** @description The stock was changed since the given version, or created since the null version (`stock-modified`); or less was counted than is reserved, `detail` names the reserved units (`correction-below-reserved`); see `StockCorrectionConflictProblem`. Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["StockCorrectionConflictProblem"];
                 };
             };
             /** @description The body is not JSON (problem details). */

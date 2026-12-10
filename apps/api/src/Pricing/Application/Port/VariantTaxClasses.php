@@ -13,7 +13,11 @@ use App\Pricing\Domain\Tax\TaxClass;
 interface VariantTaxClasses
 {
     /**
+     * Reads the class Catalog has now: two calls may answer differently.
+     *
      * @return TaxClass|null null when the variant does not exist
+     *
+     * @phpstan-impure
      */
     public function taxClassOf(VariantId $variantId): ?TaxClass;
 }

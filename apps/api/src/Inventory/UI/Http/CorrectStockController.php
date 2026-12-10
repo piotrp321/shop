@@ -64,7 +64,7 @@ final class CorrectStockController
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details).'),
+            new ProblemResponse(409, 'The stock was changed since the given version, or created since the null version (`stock-modified`); or less was counted than is reserved, `detail` names the reserved units (`correction-below-reserved`); see `StockCorrectionConflictProblem`. Nothing is changed.', 'StockCorrectionConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'The count is out of range, the warehouses would hold more than 1 000 000 units together, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),

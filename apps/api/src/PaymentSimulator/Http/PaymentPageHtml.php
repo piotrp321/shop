@@ -39,6 +39,11 @@ final class PaymentPageHtml
         return self::page(Response::HTTP_NOT_FOUND, 'Płatność', '<p>Nie znaleźliśmy tej płatności.</p>');
     }
 
+    public static function unavailable(): Response
+    {
+        return self::page(Response::HTTP_SERVICE_UNAVAILABLE, 'Płatność', '<p>Płatność jest teraz niedostępna. Spróbuj ponownie później.</p>');
+    }
+
     public static function badToken(): Response
     {
         return self::page(Response::HTTP_FORBIDDEN, 'Płatność', '<p>Nieprawidłowy token formularza. Odśwież stronę płatności i spróbuj ponownie.</p>');
