@@ -14,7 +14,7 @@ export function findCategoryPath(categories: CategoryNode[], id: string | undefi
 }
 
 /**
- * The categories from the root down to the one that the slugs lead to (`/c/<slug>/<slug>`), or an empty array when
+ * The categories from the root down to the one that the slugs lead to (`/<slug>/<slug>`), or an empty array when
  * the path is empty or any slug does not exist at its level.
  */
 export function resolveCategoryPath(categories: CategoryNode[], slugs: string[]): CategoryNode[] {

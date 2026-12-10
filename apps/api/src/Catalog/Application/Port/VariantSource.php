@@ -59,7 +59,7 @@ interface VariantSource
     /**
      * @param int $limit at least 1
      *
-     * @return list<array{id: string, productSlug: string, values: list<string>, taxClass: string}> ordered by id, starting after $after
+     * @return list<array{id: string, productName: string, values: list<string>, taxClass: string}> ordered by id, starting after $after
      */
     public function page(?VariantId $after, int $limit): array;
 }

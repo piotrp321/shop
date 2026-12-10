@@ -278,7 +278,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   kube-state-metrics ani DaemonSetu `monitoring-node-exporter` nie zmieni.
 - **Sieć klastra.** Usługi danych przyjmują połączenia tylko od podów ze swojej listy w
   `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis sesji
-  (`REDIS_PASSWORD`) i Redis cache sklepu (`REDIS_CACHE_PASSWORD`) wymagają w klastrze każdy własnego hasła. Elasticsearch
+  (`REDIS_PASSWORD`) wymaga w klastrze własnego hasła. Elasticsearch
   działa bez security: każdy pod z listy jego klientów i Alloy (port 9200) czyta i zmienia indeks. Tymczasowa reguła
   `shop-closed` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
 - **Zależności w ruchu.** Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x,

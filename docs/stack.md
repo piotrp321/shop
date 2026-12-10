@@ -13,11 +13,11 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 |---|---|---|
 | API | PHP 8.5 na FrankenPHP (tryb worker), Symfony 8, Doctrine ORM, Messenger, Monolog, Nelmio (OpenAPI) | `apps/api` |
 | Workery | Symfony Messenger: `worker-relay` (outbox → RabbitMQ), `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing` | `infra/docker-compose.yml`, skill `messaging` |
-| Sklep | Next.js (App Router, ISR) na Node, React, TypeScript, Tailwind CSS, shadcn/ui; dwie usługi: `store` i `store-checkout` | `apps/store` |
+| Sklep | Next.js (App Router, render przy żądaniu) na Node, React, TypeScript, Tailwind CSS, shadcn/ui; dwie usługi: `store` i `store-checkout` | `apps/store` |
 | Panel | Vue 3, Vite, Pinia, Tailwind CSS, shadcn-vue; statyczny build na nginx | `apps/admin` |
 | Baza | PostgreSQL z `pg_stat_statements` i `track_io_timing` | `infra/postgres` |
 | Wyszukiwarka | Elasticsearch z wtyczką analizy polskiej | `infra/elasticsearch`, skill `search` |
-| Cache i sesje | Redis (aplikacja) i `redis-cache` (cache ISR sklepu) | `infra/docker-compose.yml` |
+| Cache i sesje | Redis (sesje i limity), Varnish (cache API i HTML sklepu) | `infra/docker-compose.yml` |
 | Kolejki | RabbitMQ (AMQP) i transport Doctrine Messengera | skill `messaging` |
 | Cache HTTP | Varnish przed odczytami katalogu API | `infra/varnish` |
 | Tożsamość | Keycloak (realmy sklepu i panelu) | `infra/keycloak` |
@@ -65,7 +65,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 
 | Co | Narzędzie | Stan |
 |---|---|---|
-| Pamięć, trafienia, klienci, polecenia | eksporter Redis w Alloy, Grafana Cloud (`redis`; `redis-cache` sklepu tylko z poda) | ⚠️ |
+| Pamięć, trafienia, klienci, polecenia | eksporter Redis w Alloy, Grafana Cloud (`redis`) | ⚠️ |
 | Wolne polecenia | `SLOWLOG GET` i `--latency`: natywne w `redis-cli`, bez celu make ani opisu | ⚠️ |
 
 ### Kolejki (RabbitMQ i Messenger)
@@ -81,7 +81,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Co | Narzędzie | Stan |
 |---|---|---|
 | CPU i sterta procesu Node | `node --cpu-prof` / `--heap-prof` lokalnie, `make -C infra/k8s node-inspect APP=store` i chrome://inspect na serwerze | ✅ |
-| Trafienia cache ISR i Varnisha w pomiarze | nagłówki cache w raporcie `baseline.py` (wiersze `cache=hit|miss`) | ✅ |
+| Trafienia cache Varnisha w pomiarze | nagłówki cache w raporcie `baseline.py` (wiersze `cache=hit|miss`) | ✅ |
 | Wydajność stron w laboratorium (LCP, TBT, CLS) | Lighthouse CI w `e2e/lighthouse` | ✅ |
 | Metryki procesu Node w produkcji (opóźnienie i wykorzystanie pętli zdarzeń, czas GC, sterta, pamięć) | wbudowane API Node (`src/observability/process-metrics.ts`) na porcie 9464 każdej repliki `store` i `store-checkout`, Alloy w Grafana Cloud (`job` `shop/store`) | ✅ |
 | Czasy renderu tras | brak metryki na trasę; tylko trace'y Sentry na żądanie | ❌ |

@@ -30,7 +30,7 @@ Kolejne kroki MVP mają tylko dokładać contexty i ekrany, bez przebudowy infra
 
 Varnish, koszyk, zamówienia, płatności, stany magazynowe, ceny i stawki VAT (Pricing), zarządzanie katalogiem
 w panelu i upload zdjęć, wyszukiwanie pełnotekstowe, strona produktu, SEO poza metadanymi strony katalogu (JSON-LD, sitemap, adresy
-`/c/<slug>`), docelowy projekt wizualny sklepu, correlation ID, rate limiting w API, deployment.
+kategorii `/<ścieżka>`), docelowy projekt wizualny sklepu, correlation ID, rate limiting w API, deployment.
 
 ## Środowisko uruchomieniowe
 
@@ -147,7 +147,7 @@ całego stosu.
 - `e2e-check` sprawdza typy pakietu `e2e` (`tsc --noEmit` w obrazie `e2e`, bez usług stosu) i uruchamia testy `node --test`
   skryptu median Lighthouse (`e2e/lighthouse/summary.test.mjs`). Nie wchodzi w `check`, bo wymaga obrazu Playwright;
   uruchamia go job `e2e` w CI.
-- `lighthouse` mierzy Lighthouse'em trzy strony sklepu (`/`, `/c/turystyka/biwak/namioty`, `/p/namiot-turystyczny-norvane-biwak-2`),
+- `lighthouse` mierzy Lighthouse'em trzy strony sklepu (`/`, `/turystyka/biwak/namioty`, `/p<publicId>-namiot-turystyczny-norvane-biwak-2`),
   po 3 przebiegi w profilu mobilnym, w kontenerze `e2e` (`e2e/lighthouse`). Wymaga stosu ze sklepem w trybie produkcyjnym
   (`STORE_MODE=production make up` i `make seed`): tryb czyta z działającego kontenera `store`, a w innym trybie albo przy
   zatrzymanym sklepie kończy się komunikatem, bez pomiaru. Raporty, `manifest.json` i `medians.md` (mediany SEO, Performance,
@@ -195,7 +195,7 @@ w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tek
 
 | Moduł | Domain | Application | Infrastructure | UI |
 |---|---|---|---|---|
-| `Catalog` | `Category`, `Product`, value objecty, zdarzenie `ProductCreated`, interfejsy repozytoriów | komendy `CreateCategory`, `CreateProduct`; zapytania `ListProducts`, `GetProductBySlug`, `GetCategoryTree`, `GetCatalogStatistics`; handler zdarzenia `IndexProduct`; zapis produktu do indeksu `ProductIndexing`; przebudowa indeksu `ProductSearchIndexRebuilder`; porty `ProductSearch`, `ProductIndexer`, `ProductSearchSource`, `ProductOfferFacts` (adapter w Cart), `Clock`, `SearchIndexMaintenance`, `SearchIndexRebuildLock`, `ProductImageStorage`, `ImageUrlGenerator`, `DemoCatalogSource`, `CatalogReset`; ładowanie danych demo `DemoCatalogLoader` (przez `command.bus`); lista rozmiarów `ImageSize` | Doctrine (rekordy z atrybutami), adapter Elasticsearch, Flysystem → Garage, generator podpisanych adresów imgproxy, źródło danych demo z `catalog.yaml` (parsowanie, rozwijanie szablonów, UUID v5) i `CatalogReset` | `GET /api/v1/products`, `GET /api/v1/products/{slug}`, `GET /api/v1/categories`, komendy konsoli |
+| `Catalog` | `Category`, `Product`, value objecty, zdarzenie `ProductCreated`, interfejsy repozytoriów | komendy `CreateCategory`, `CreateProduct`; zapytania `ListProducts`, `GetProductByPublicId`, `GetCategoryTree`, `GetCatalogStatistics`; handler zdarzenia `IndexProduct`; zapis produktu do indeksu `ProductIndexing`; przebudowa indeksu `ProductSearchIndexRebuilder`; porty `ProductSearch`, `ProductIndexer`, `ProductSearchSource`, `ProductOfferFacts` (adapter w Cart), `Clock`, `SearchIndexMaintenance`, `SearchIndexRebuildLock`, `ProductImageStorage`, `ImageUrlGenerator`, `DemoCatalogSource`, `CatalogReset`; ładowanie danych demo `DemoCatalogLoader` (przez `command.bus`); lista rozmiarów `ImageSize` | Doctrine (rekordy z atrybutami), adapter Elasticsearch, Flysystem → Garage, generator podpisanych adresów imgproxy, źródło danych demo z `catalog.yaml` (parsowanie, rozwijanie szablonów, UUID v5) i `CatalogReset` | `GET /api/v1/products`, `GET /api/v1/products/{publicId}`, `GET /api/v1/categories`, komendy konsoli |
 | `Customer` | — | interfejs `AuthenticatedCustomer` (klient z tokena) | `CustomerUser` (implementuje `AuthenticatedCustomer`) i `CustomerUserProvider` (z tokena realmu `shop`) | `GET /api/v1/me` |
 | `Backoffice` | — | zapytanie `GetDashboard`; porty `CatalogStatistics`, `SystemHealth`, `MessagingStatistics`; interfejs `AuthenticatedStaffMember` (pracownik z tokena) | `StaffUser` (implementuje `AuthenticatedStaffMember`) i `StaffUserProvider` (z tokena realmu `backoffice`), `DashboardVoter`, adaptery portów | `GET /api/v1/admin/me`, `GET /api/v1/admin/dashboard` |
 | `Shared` | interfejs `DomainEvent` (`occurredAt()`), port `DomainEventPublisher`, interfejsy-znaczniki wyjątków `ProblemException`, `NotFound`, `Conflict`, `InvalidInput` | — | konfiguracja szyn Messengera, przekaźnik outboxa, problem details, nagłówki cache, `GET /health`, sondy usług | — |
@@ -221,8 +221,8 @@ Reguły Deptrac:
 **`Category`** (agregat)
 - `CategoryId` (UUID), `CategoryName` (niepusta, do 100 znaków), `CategorySlug`, `parentId` (`?CategoryId`),
   `CategoryPath`.
-- `CategorySlug`: format jak `Slug` produktu (małe litery `a-z`, cyfry, pojedyncze myślniki, bez myślnika na początku
-  i końcu), 1–60 znaków. Slug jest unikalny wśród rodzeństwa (także wśród korzeni), nie globalnie: pilnuje tego
+- `CategorySlug`: format: małe litery `a-z`, cyfry, pojedyncze myślniki, bez myślnika na początku
+  i końcu, 1–60 znaków. Slug jest unikalny wśród rodzeństwa (także wśród korzeni), nie globalnie: pilnuje tego
   `CreateCategory` (`CategorySlugTaken`, 409) przez `CategoryRepository::slugTakenAmongSiblings`, a w bazie unikalne
   indeksy (wyścig zapisu `save()` zamienia na `CategorySlugTaken`).
 - Drzewo jako lista sąsiedztwa (`parent_id`) będąca źródłem prawdy oraz zmaterializowana ścieżka do zapytań
@@ -234,8 +234,7 @@ Reguły Deptrac:
   ścieżka nie kończy się własnym id, rodzic nie jest przedostatnim elementem ścieżki albo korzeń ma rodzica.
 
 **`Product`** (agregat)
-- `ProductId` (UUID), `ProductName` (niepusta, do 200 znaków), `Slug` (`^[a-z0-9]+(-[a-z0-9]+)*$`, do 200 znaków,
-  unikalny), `ShortDescription` (do 500 znaków, może być pusty), `ProductCategories`, `TaxCategory`,
+- `ProductId` (UUID), `ProductName` (niepusta, do 200 znaków), `ShortDescription` (do 500 znaków, może być pusty), `ProductCategories`, `TaxCategory`,
   `ProductImages`, `ProductVariants` (osie `VariantAxes` i warianty `ProductVariant`; opis w `docs/features/variants/spec.md`,
   sekcja „Catalog”).
 - `ProductCategories`: dokładnie jedna kategoria główna i najwyżej 10 dodatkowych, wszystkie jako
@@ -262,7 +261,7 @@ Persystencja:
 - `catalog_category`: `id`, `parent_id` (FK), `name`, `slug` (NOT NULL; unikalne indeksy `(parent_id, slug)`
   i częściowy `(slug) WHERE parent_id IS NULL`, bo `NULL` w pierwszym nie koliduje), `path` (tekst z indeksem
   `text_pattern_ops`).
-- `catalog_product`: `id`, `slug` (ograniczenie unikalności), `name`, `short_description`, `primary_category_id`
+- `catalog_product`: `id`, `public_id` (`BIGINT GENERATED ALWAYS AS IDENTITY`, ograniczenie unikalności), `name`, `short_description`, `primary_category_id`
   (NOT NULL, FK do `catalog_category`, indeks), `tax_category`, `images` (JSONB), `variant_axes` (JSONB), `version`
   (BIGINT NOT NULL).
 - `catalog_product_variant`: warianty produktu (`id`, `product_id` FK `ON DELETE CASCADE`, `position`, `option_values`
@@ -289,9 +288,8 @@ Persystencja:
 - Agregaty w domenie odwołują się do siebie wyłącznie przez identyfikatory. `DoctrineCategoryRepository`
   i `DoctrineProductRepository` mapują agregat na rekord przy zapisie, a przy odczycie odtwarzają agregat przez
   `reconstitute()`.
-- Unikalność sluga gwarantuje baza. `ProductRepository::save()` zapisuje od razu (flush w transakcji szyny
-  komend) i zamienia naruszenie ograniczenia unikalności sluga na `SlugAlreadyTaken` (409). Nie ma osobnego
-  sprawdzania sluga przed zapisem. Zamknięty po tym błędzie EntityManager nie przechodzi do kolejnego żądania
+- `ProductRepository::save()` zapisuje od razu (flush w transakcji szyny komend) i zamienia naruszenie ograniczenia
+  unikalności (SKU wariantu, id wariantu) na błąd domeny (409). Zamknięty po tym błędzie EntityManager nie przechodzi do kolejnego żądania
   ani kolejnej wiadomości.
 - `save()` w obu repozytoriach zapisuje agregat jako nowy albo nadpisuje istniejący o tym samym id (upsert).
   Tworzenia pilnują handlery: `CreateCategory` i `CreateProduct` odrzucają istniejące id wyjątkami
@@ -413,7 +411,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   `asciifolding`: „kurtki” i „kurtka” dają ten sam token) i `folded_text` (tokenizer standardowy, `lowercase`,
   `asciifolding`, bez stemmera: „Śpiwór” daje „spiwor”).
 - Mapping ma `dynamic: strict`. Pola: `id` (keyword), `version` (long), `name` (text z `polish_text`, podpola
-  `name.sort` typu keyword z normalizerem lowercase + asciifolding i `name.folded` z `folded_text`), `slug` (keyword),
+  `name.sort` typu keyword z normalizerem lowercase + asciifolding i `name.folded` z `folded_text`), `public_id` (long, `index: false`),
   `short_description` i `category_names` (text z `polish_text` i podpolem `folded`; `category_names` to nazwy kategorii
   produktu i wszystkich ich przodków), `main_category_id`, `category_ids` (keyword, wszystkie kategorie produktu,
   główna pierwsza), `category_ancestor_ids` (keyword, suma kategorii produktu i wszystkich ich przodków, bez
@@ -584,7 +582,7 @@ Wszystkie pod `/api/v1`, JSON, opisane w OpenAPI (żądanie, odpowiedzi, błędy
 | Metoda i ścieżka | Dostęp | Źródło danych | Cache |
 |---|---|---|---|
 | `GET /api/v1/products` | publiczny | Elasticsearch | `public, max-age=60`, `Vary: Origin`, `xkey: catalog product-<id> …` (każdy produkt strony) |
-| `GET /api/v1/products/{slug}` | publiczny | Postgres | 200: `public, max-age=60, s-maxage=3600`, `xkey: catalog product-<id>`; 404: `public, max-age=60`, `xkey: catalog` |
+| `GET /api/v1/products/{publicId}` | publiczny | Postgres | 200: `public, max-age=60, s-maxage=3600`, `xkey: catalog product-<id>`; 404: `public, max-age=60`, `xkey: catalog product-page-<publicId>` (numer powyżej 2^53 - 1: `catalog`) |
 | `GET /api/v1/categories` | publiczny | Postgres | `public, max-age=60`, `Vary: Origin`, `xkey: catalog` |
 | `GET /api/v1/me` | klient (`ROLE_CUSTOMER`) | token | `private, no-store` |
 | `GET /api/v1/admin/me` | pracownik (dowolna rola) | token | `private, no-store` |
@@ -801,17 +799,17 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
 - Komponenty i układy przenoszone później z vercel/shop podlegają zasadom z `apps/store/CLAUDE.md`
   (informacja o licencji MIT, dane tylko z naszego API, obrazy przez `ProductPhoto`).
 
-### Strony `/` i `/c/<ścieżka>`
+### Strony `/` i `/<ścieżka>`
 
 - Server Components, renderowane przy każdym żądaniu. Odczyty przez Varnish (`API_CATALOG_URL`, `http://varnish`,
-  wygenerowany klient): strona produktów dla `page` (na `/c/` dla kategorii wskazanej ścieżką slugów w drzewie),
+  wygenerowany klient): strona produktów dla numeru strony z adresu (w kategorii dla kategorii wskazanej ścieżką slugów w drzewie),
   oferty strony, a drzewo kategorii raz na żądanie dla nagłówka, metadanych i strony (szczegóły: skill `store-caching`).
 - Nagłówek z menu działów zbudowanym z drzewa kategorii (zamiast lewej kolumny z drzewem).
 - Siatka produktów: kafel (`card`) ze zdjęciem i nazwą. Responsywnie 2, 3 albo 4 kolumny.
-- Paginacja (`pagination`): linki „Poprzednia” i „Następna” w adresach strony (`/c/<ścieżka>?page=n`).
+- Paginacja (`pagination`): linki „Poprzednia” i „Następna” w adresach strony (`/<ścieżka>/<n>`, pierwsza strona bez numeru).
 - Pusty wynik pokazuje komunikat z linkiem do całego katalogu. Produkt bez zdjęcia ma neutralny placeholder.
-- 400 z API pokazuje „Nieprawidłowy filtr” z linkiem do całego katalogu. 404 dla listy produktów (nieznana kategoria)
-  i nieznana ścieżka `/c/` dają stronę 404 (`notFound()`). Niedostępne API kończy się w `error.tsx`.
+- 400 z API pokazuje „Nieprawidłowy filtr” z linkiem do całego katalogu. 404 dla listy produktów (nieznana kategoria),
+  nieznana ścieżka kategorii i strona za ostatnią dają stronę 404 (`notFound()`). Niedostępne API kończy się w `error.tsx`.
 - Nagłówek: nazwa sklepu, menu działów oraz komponent konta (niżej).
 - Tytuł, opis, adres kanoniczny i `noindex` strony zależą od kategorii i numeru strony (szczegóły:
   `docs/features/catalog-page-metadata/spec.md`).
@@ -949,7 +947,7 @@ Vue 3 (Composition API), Vite, TypeScript, Pinia, Vue Router, Tailwind CSS 4, ko
 
 | Aplikacja | Testy jednostkowe (bez usług) | Testy integracyjne i funkcjonalne (na stosie) |
 |---|---|---|
-| api | domena: ścieżka kategorii, niezmienniki produktu, `TaxCategory`, `Slug`; handlery z adapterami in-memory; budowa dokumentu wyszukiwarki; przebieg przebudowy indeksu na fake'ach portów; routing Messengera na transportach `in-memory://` | repozytoria Doctrine (z wersją produktu); odczyt paczkami; adapter ES (filtr po przodkach, sortowanie, paginacja, wersje, bulk, alias); zapis do Garage; podpis imgproxy na żywym imgproxy; droga seed → outbox → RabbitMQ → ES; sondy usług; testy funkcjonalne endpointów |
+| api | domena: ścieżka kategorii, niezmienniki produktu, `TaxCategory`; handlery z adapterami in-memory; budowa dokumentu wyszukiwarki; przebieg przebudowy indeksu na fake'ach portów; routing Messengera na transportach `in-memory://` | repozytoria Doctrine (z wersją produktu); odczyt paczkami; adapter ES (filtr po przodkach, sortowanie, paginacja, wersje, bulk, alias); zapis do Garage; podpis imgproxy na żywym imgproxy; droga seed → outbox → RabbitMQ → ES; sondy usług; testy funkcjonalne endpointów |
 | store | reguły ESLint (kolory, klasy spoza tokenów, `fetch`); walidacja `returnTo`; budowa `srcset` z wariantów; `MegaMenu`; `ProductGrid` | blokada odświeżania na prawdziwym Redisie |
 | admin | dashboard; `useIdleLogout`; 401 → `signinRedirect`; guard routera | — |
 

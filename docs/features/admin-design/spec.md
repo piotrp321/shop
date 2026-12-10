@@ -460,7 +460,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
   odczytu z żądaniem zbudowanym tą samą funkcją z odpowiedzi, bez `version`: ściśle, pole po polu, daty jako momenty,
   listy w kolejności szkicu, wiersz wariantu bez identyfikatora po wartościach i tylko z wierszem utworzonym na
   serwerze. Zgodności nie ma, gdy ze szkicu nie da się zbudować żądania, gdy szkic zawiera wartość nadawaną przez serwer
-  (początek „Od teraz”, pusty slug) albo gdy publikacja lub wycofanie nie ma w odpowiedzi statusu docelowego; przycięte
+  (początek „Od teraz”) albo gdy publikacja lub wycofanie nie ma w odpowiedzi statusu docelowego; przycięte
   spacje to brak zgodności (wyjątek: nowe teksty produktu, `docs/features/catalog-admin/spec.md`, „Panel
   (`apps/admin`)”). Zgodne: formularz przyjmuje obiekt z odpowiedzi, a region statusu mówi „Stan na serwerze odpowiada
   formularzowi.” do pierwszej zmiany szkicu. Niezgodne przy wersji stanu bazowego: „Zapisu nie widać na serwerze. Może
@@ -553,9 +553,9 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
 - **Lista** (`/products`, H1 „Produkty”): wyszukiwanie, filtr kategorii (Combobox z drzewa, niżej), filtr statusu
   (Select „Status”: Wszystkie, Szkice, Opublikowane), przycisk główny „Dodaj produkt” (`admin`, `marketing`). Kolumny:
   Produkt (miniatura 42 px albo szary placeholder tej samej wielkości z ikoną zdjęcia, nazwa jako link do formularza dla
-  każdej roli, pod nią slug), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
+  każdej roli, pod nią slug adresu wyliczony z nazwy), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
   (data, pod nią godzina z sekundami), Akcje („Edytuj” tylko dla `admin` i `marketing`, bo pozostałe role mają formularz
-  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdej roli: `<VITE_STORE_URL>/p/<slug>` w nowej
+  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdej roli: `<VITE_STORE_URL>/p<publicId>-<slug>` w nowej
   karcie). Poniżej 1024 px ukryta Kategoria, poniżej 900 px także Ostatnia zmiana. Po „Wyczyść filtry” fokus trafia
   na pole wyszukiwania.
 - **Combobox kategorii** (`CategoryCombobox`: lista i formularz produktu, ceny i stany): pole z listą wyboru (Reka `Combobox`, rola `combobox` z nazwą z etykiety), opcje to kategorie z drzewa
@@ -568,7 +568,7 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   tej samej albo „Wyczyść filtry”.
 - **Formularz** (`/products/new`, `/products/:id`): H1 „Nowy produkt” albo nazwa produktu (także na ekranie błędu
   wczytania istniejącego produktu: „Nie udało się wczytać produktu”, nie „Nowy produkt”, #251 F9). Kolumna główna:
-  „Dane produktu” (nazwa, slug, krótki opis, klasa podatkowa jako Select z nazwą z etykiety, #250 F13 i P2 przeglądu),
+  „Dane produktu” (nazwa, krótki opis, klasa podatkowa jako Select z nazwą z etykiety, #250 F13 i P2 przeglądu),
   „Zdjęcia”, „Warianty”. Kolumna boczna: „Status” (etykieta, „Opublikuj” albo „Wycofaj z publikacji”, wyłączone przy
   niezapisanych zmianach z widocznym powodem „Najpierw zapisz zmiany.”; karta tylko dla zapisanego produktu),
   „Organizacja” (kategoria główna i dodatkowe).
@@ -638,8 +638,7 @@ Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma te
   i opóźnieniem, zdarzenia outboxu, kolejki (nazwa, wiadomości, konsumenci), porównanie indeksu, „Odśwież”,
   odświeżanie co 30 s z pauzą w ukrytej karcie, „Dane z …”, błąd z czasem danych.
 - **Produkty**: wyszukiwanie od 2 znaków, filtr kategorii (z podkategoriami) i statusu, stronicowanie, miniatury, link
-  do edycji, „Dodaj produkt” według roli; formularz: nazwa, slug (blokada po publikacji, błędy `slug-taken`
-  i `slug-locked`), krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
+  do edycji, „Dodaj produkt” według roli; formularz: nazwa, krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
   ze statusem i ponowieniem, limit 10, alt, usunięcie, błędy 422 zdjęć), warianty (osie 0–2, zmiana nazwy,
   przestawianie, usuwanie, wiersze 1–100, blokada osi po publikacji z wyjaśnieniem, błędy sekcji), zapis, publikacja,
   wycofanie, obsługa 409 i 422, tryb tylko do odczytu, ignorowanie odpowiedzi po opuszczeniu.

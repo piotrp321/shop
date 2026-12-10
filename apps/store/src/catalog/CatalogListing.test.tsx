@@ -14,7 +14,6 @@ const listing = (total: number, items = [makeProduct(1)], page = 1, facets = EMP
   kind: "ok" as const,
   products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets },
   offers: { [makeProduct(1).id]: makeOffer(1) },
-  offersFailed: false,
 });
 
 const NO_FILTERS: ListingState = { options: [] };
@@ -23,15 +22,15 @@ describe("CatalogListing", () => {
   const heading = () => screen.getByRole("heading", { level: 1 });
 
   it("keeps the title alone in the h1 and shows the number of products next to it, with the Polish form", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
     expect(screen.getByRole("heading", { level: 1, name: "Buty" })).toBeTruthy();
     expect(screen.getByText("1 produkt")).toBeTruthy();
     expect(heading().contains(screen.getByText("1 produkt"))).toBe(false);
     cleanup();
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(23)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(23)} />);
     expect(screen.getByText("23 produkty")).toBeTruthy();
     cleanup();
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(12)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(12)} />);
     expect(screen.getByText("12 produktów")).toBeTruthy();
   });
 
@@ -45,24 +44,14 @@ describe("CatalogListing", () => {
     expect(main.firstElementChild!.textContent).toBe("Hero");
   });
 
-  // docs/features/overload-protection/spec.md, R3: a list whose offers could not be read is a degraded answer for the
-  // measurements; the page shows the same products (without prices) as before.
-  it("marks the listing ok, and degraded when the offers could not be read, with the same products shown", () => {
-    const { container } = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
+  it("always marks the listing ok, also without offers, with the same products shown", () => {
+    const { container } = render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(1)} />);
+    expect(container.querySelectorAll("[data-catalog-state]")).toHaveLength(1);
     expect(container.querySelector("[data-catalog-state]")!.getAttribute("data-catalog-state")).toBe("ok");
-    cleanup();
-    const failed = { ...listing(1), offers: {}, offersFailed: true };
-    const degraded = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={failed} />);
-    expect(degraded.container.querySelectorAll("[data-catalog-state]")).toHaveLength(1);
-    expect(degraded.container.querySelector("[data-catalog-state]")!.getAttribute("data-catalog-state")).toBe("degraded");
-    const shown = degraded.container.innerHTML.replace('data-catalog-state="degraded"', 'data-catalog-state="ok"');
-    cleanup();
-    const without = render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={{ ...listing(1), offers: {} }} />);
-    expect(shown).toBe(without.container.innerHTML);
   });
 
   it("shows the breadcrumbs it is given and none otherwise", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" crumbs={[{ name: "Wszystkie produkty", href: "/" }, { name: "Buty" }]} listing={listing(1)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" crumbs={[{ name: "Wszystkie produkty", href: "/" }, { name: "Buty" }]} listing={listing(1)} />);
     const nav = screen.getByRole("navigation", { name: "Ścieżka" });
     expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/"]);
     cleanup();
@@ -71,9 +60,9 @@ describe("CatalogListing", () => {
   });
 
   it("paginates in the addresses of the category path", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(60, [makeProduct(1)], 2)} />);
-    expect(screen.getByRole("link", { name: /następnej/ }).getAttribute("href")).toBe("/c/bieganie/buty?page=3");
-    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/c/bieganie/buty");
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(60, [makeProduct(1)], 2)} />);
+    expect(screen.getByRole("link", { name: /następnej/ }).getAttribute("href")).toBe("/bieganie/buty/3");
+    expect(screen.getByRole("link", { name: /poprzedniej/ }).getAttribute("href")).toBe("/bieganie/buty");
   });
 
   it("paginates by the page count of the API while the heading counts all the products", () => {
@@ -92,7 +81,7 @@ describe("CatalogListing", () => {
   });
 
   it("says there are no products on an empty page and still counts them", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(0, [])} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(0, [])} />);
     expect(screen.getByText("Nie znaleźliśmy produktów.")).toBeTruthy();
     expect(screen.getByText("0 produktów")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Wyczyść filtry" })).toBeNull();
@@ -100,8 +89,8 @@ describe("CatalogListing", () => {
   });
 
   it("offers „Wyczyść filtry” on an empty result with filters", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={{ options: ["Kolor:czarne"], sort: "nazwa" }} mode="list" listing={listing(0, [])} />);
-    expect(screen.getAllByRole("link", { name: "Wyczyść filtry" }).map((link) => link.getAttribute("href"))).toEqual(["/c/bieganie/buty?sort=nazwa", "/c/bieganie/buty?sort=nazwa"]);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"], sort: "nazwa" }} mode="list" listing={listing(0, [])} />);
+    expect(screen.getAllByRole("link", { name: "Wyczyść filtry" }).map((link) => link.getAttribute("href"))).toEqual(["/bieganie/buty?sort=nazwa", "/bieganie/buty?sort=nazwa"]);
   });
 
   it("offers a link to all the products on an empty search", () => {
@@ -111,14 +100,14 @@ describe("CatalogListing", () => {
 
   it("shows the filter panel from the facets of the API and the sort list", () => {
     const facets = { ...EMPTY_FACETS, options: [{ axis: "Kolor", values: [{ value: "czarne", count: 2 }] }] };
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(2, [makeProduct(1)], 1, facets)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={NO_FILTERS} mode="list" listing={listing(2, [makeProduct(1)], 1, facets)} />);
     expect(screen.getByRole("checkbox", { name: "czarne (2)" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Sortuj" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Aktywne filtry" })).toBeNull();
   });
 
   it("shows the active filters above the results", () => {
-    render(<CatalogListing title="Buty" basePath="/c/bieganie/buty" state={{ options: ["Kolor:czarne"] }} mode="list" listing={listing(2)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"] }} mode="list" listing={listing(2)} />);
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Kolor: czarne");
   });
 

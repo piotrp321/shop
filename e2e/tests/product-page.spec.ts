@@ -1,16 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openCategoryFromMenu } from "../support/menu";
+import { productPath } from "../support/product-path";
 import { emptyCart, logInAsJan } from "../support/shop";
+import { urls } from "../support/urls";
 import { cartLineOf } from "../support/variants";
 
 // Demo product with variants and a photo (apps/api/fixtures/catalog.yaml), in Bieganie > Buty biegowe > Buty szosowe.
 const PRODUCT_NAME = "Buty szosowe Tarvik Asfalt 200";
-const PRODUCT_PATH = "/p/buty-szosowe-tarvik-asfalt-200";
 
-test("from the list to the product page: the path, the photo and the structured data", async ({ page }) => {
+test("from the list to the product page: the path, the photo and the structured data", async ({ page, request }) => {
+  const PRODUCT_PATH = await productPath(request, PRODUCT_NAME);
   await page.goto("/");
   await openCategoryFromMenu(page, "Bieganie", "Buty szosowe");
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/szosowe$/);
+  await expect(page).toHaveURL(/\/bieganie\/buty\/szosowe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Buty szosowe" })).toBeVisible();
 
   await page.getByRole("main").getByRole("heading", { name: PRODUCT_NAME, exact: true }).getByRole("link").click();
@@ -41,30 +43,47 @@ test("from the list to the product page: the path, the photo and the structured 
   expect(product.offers.length).toBeGreaterThan(0);
   expect(product.offers[0]).toMatchObject({ "@type": "Offer", priceCurrency: "PLN" });
   expect(breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(["Wszystkie produkty", "Bieganie", "Buty biegowe", "Buty szosowe"]);
-  expect(breadcrumb.itemListElement.map((item: { item: string }) => new URL(item.item).pathname)).toEqual(["/", "/c/bieganie", "/c/bieganie/buty", "/c/bieganie/buty/szosowe"]);
-  expect(await path.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/", "/c/bieganie", "/c/bieganie/buty", "/c/bieganie/buty/szosowe"]);
+  expect(breadcrumb.itemListElement.map((item: { item: string }) => new URL(item.item).pathname)).toEqual(["/", "/bieganie", "/bieganie/buty", "/bieganie/buty/szosowe"]);
+  expect(await path.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/", "/bieganie", "/bieganie/buty", "/bieganie/buty/szosowe"]);
 
   // The last category of the path leads back to the list of that category.
   await path.getByRole("link", { name: "Buty szosowe", exact: true }).click();
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/szosowe$/);
+  await expect(page).toHaveURL(/\/bieganie\/buty\/szosowe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Buty szosowe" })).toBeVisible();
 });
 
 test("an unknown product is a 404 that search engines do not index", async ({ page }) => {
-  const response = await page.goto("/p/nie-ma-takiego-produktu");
+  const response = await page.goto("/p9007199254740991-nie-ma-takiego-produktu");
   expect(response?.status()).toBe(404);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
-test("the second request of a product page comes from the ISR cache", async ({ request }) => {
-  // Only the production build (`next build` + `next start`) has the ISR cache; `next dev` renders on every request.
-  test.skip(process.env.STORE_MODE !== "production", "ISR cache exists only with STORE_MODE=production");
+test("the address of a product with another slug or none redirects to the canonical one, the old /p/<slug> address is a 404", async ({ request }) => {
+  const canonical = await productPath(request, PRODUCT_NAME);
+  const publicId = /^\/p(\d+)-/.exec(canonical)![1];
+  for (const wrong of [`/p${publicId}-zly-slug`, `/p${publicId}`]) {
+    const response = await request.get(wrong, { maxRedirects: 0 });
+    expect(response.status(), wrong).toBe(308);
+    expect(new URL(response.headers().location ?? "", urls.store).pathname, wrong).toBe(canonical);
+  }
+  expect((await request.get("/p/buty-szosowe-tarvik-asfalt-200", { maxRedirects: 0 })).status(), "the old address with the slug only").toBe(404);
+});
 
-  const first = await request.get(PRODUCT_PATH);
-  expect(first.status()).toBe(200);
-  const second = await request.get(PRODUCT_PATH);
+test("Varnish keeps the HTML of a product page, never its RSC payload or the cart", async ({ request }) => {
+  const PRODUCT_PATH = await productPath(request, PRODUCT_NAME);
+  const get = (path: string, headers: Record<string, string> = {}) => request.get(`${urls.storeCache}${path}`, { headers, maxRedirects: 0 });
+
+  expect((await get(PRODUCT_PATH)).status()).toBe(200);
+  const second = await get(PRODUCT_PATH);
   expect(second.status()).toBe(200);
-  expect(second.headers()["x-nextjs-cache"]).toBe("HIT");
+  expect(second.headers()["x-cache"]).toBe("HIT");
+  expect(second.headers()["cache-control"]).toBe("no-cache");
+
+  // The navigation of the client (RSC) and the cart go to the store every time.
+  for (const [path, headers] of [[PRODUCT_PATH, { RSC: "1" }], ["/cart", {}], ["/cart", {}]] as const) {
+    const response = await get(path, headers);
+    expect(response.headers()["x-cache"], `${path} ${JSON.stringify(headers)}`).not.toBe("HIT");
+  }
 });
 
 // Every variant of this product is in stock (apps/api/fixtures/stock.yaml), so no value is disabled here; the
@@ -93,8 +112,8 @@ async function chooseBlack42AndAdd(page: Page): Promise<void> {
   await expect(page.getByTestId("cart-count")).toHaveText("1");
 }
 
-test("a guest chooses the colour and the size on the product page and adds the variant to the cart", async ({ page }) => {
-  await page.goto(PRODUCT_PATH);
+test("a guest chooses the colour and the size on the product page and adds the variant to the cart", async ({ page, request }) => {
+  await page.goto(await productPath(request, PRODUCT_NAME));
   await expect(page.getByTestId("cart-count")).toHaveText("0");
   await chooseBlack42AndAdd(page);
 
@@ -105,12 +124,12 @@ test("a guest chooses the colour and the size on the product page and adds the v
   await expect(line.getByRole("spinbutton")).toHaveValue("1");
 });
 
-test("a signed-in customer chooses the colour and the size on the product page and adds the variant to the cart", async ({ page }) => {
+test("a signed-in customer chooses the colour and the size on the product page and adds the variant to the cart", async ({ page, request }) => {
   await page.goto("/");
   await logInAsJan(page);
   await emptyCart(page);
 
-  await page.goto(PRODUCT_PATH);
+  await page.goto(await productPath(request, PRODUCT_NAME));
   await expect(page.getByTestId("cart-count")).toHaveText("0");
   await chooseBlack42AndAdd(page);
 

@@ -8,7 +8,7 @@ use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\Assert;
 
 /**
- * A real HTTP server (a PHP process on a free local port) standing in for Varnish and the store: it records every
+ * A real HTTP server (a PHP process on a free local port) standing in for Varnish: it records every
  * request and answers with the statuses and the delay it is configured with (see http-double-server.php).
  */
 final class HttpDouble
@@ -23,13 +23,13 @@ final class HttpDouble
     }
 
     /**
-     * @param array{varnish?: array{statuses?: list<int>, delay?: float}, store?: array{statuses?: list<int>, delay?: float}} $config
+     * @param array{statuses?: list<int>, delay?: float} $config
      */
     public static function start(array $config = []): self
     {
         $dir = sys_get_temp_dir().'/http-double-'.bin2hex(random_bytes(6));
         mkdir($dir);
-        file_put_contents($dir.'/config.json', json_encode($config + ['varnish' => [], 'store' => []], \JSON_THROW_ON_ERROR | \JSON_FORCE_OBJECT));
+        file_put_contents($dir.'/config.json', json_encode($config, \JSON_THROW_ON_ERROR | \JSON_FORCE_OBJECT));
         $port = self::freePort();
         $process = proc_open(
             [\PHP_BINARY, __DIR__.'/http-double-server.php', (string) $port, $dir],
@@ -52,7 +52,7 @@ final class HttpDouble
     }
 
     /**
-     * @return list<array{side: string, method: string, path: string, headers: array<string, string>, body: string}>
+     * @return list<array{method: string, path: string, headers: array<string, string>, body: string}>
      */
     public function requests(): array
     {
@@ -62,19 +62,11 @@ final class HttpDouble
         }
 
         return array_map(static function (string $line): array {
-            /** @var array{side: string, method: string, path: string, headers: array<string, string>, body: string} $request */
+            /** @var array{method: string, path: string, headers: array<string, string>, body: string} $request */
             $request = json_decode($line, true, flags: \JSON_THROW_ON_ERROR);
 
             return $request;
         }, file($log, \FILE_IGNORE_NEW_LINES) ?: []);
-    }
-
-    /**
-     * @return list<string> the side of every request, in order
-     */
-    public function sides(): array
-    {
-        return array_column($this->requests(), 'side');
     }
 
     public function stop(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
+use App\Catalog\Domain\Category\CategoryId;
 use App\Shared\Domain\Event\DomainEvent;
 
 /**
@@ -19,7 +20,6 @@ final class Product
         private readonly ProductId $id,
         private readonly ProductCode $code,
         private ProductName $name,
-        private Slug $slug,
         private ShortDescription $shortDescription,
         private ProductBrand $brand,
         private ProductDescription $description,
@@ -41,7 +41,6 @@ final class Product
         ProductId $id,
         ?ProductCode $code,
         ProductName $name,
-        Slug $slug,
         ShortDescription $shortDescription,
         ProductBrand $brand,
         ProductDescription $description,
@@ -55,7 +54,7 @@ final class Product
     ): self {
         // No image rule here: the demo data publishes products without images (K2).
         $firstPublishedAt = ProductStatus::Published === $status ? $now : null;
-        $product = new self($id, $code ?? ProductCode::ofId($id), $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, 0);
+        $product = new self($id, $code ?? ProductCode::ofId($id), $name, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, 0);
         $product->events[] = new ProductCreated($id->toString(), $now);
 
         return $product;
@@ -68,7 +67,6 @@ final class Product
         ProductId $id,
         ProductCode $code,
         ProductName $name,
-        Slug $slug,
         ShortDescription $shortDescription,
         ProductBrand $brand,
         ProductDescription $description,
@@ -81,25 +79,22 @@ final class Product
         ?\DateTimeImmutable $firstPublishedAt,
         int $version,
     ): self {
-        return new self($id, $code, $name, $slug, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, $version);
+        return new self($id, $code, $name, $shortDescription, $brand, $description, $parameters, $categories, $taxClass, $images, $variants, $status, $firstPublishedAt, $version);
     }
 
     /**
      * Replaces the data of the product and records ProductChanged, also when nothing differs (consumers handle it
-     * idempotently). Checks before changing anything: the slug is locked from the first publication (K4); a published
-     * product that has images keeps at least one (K2); after the first publication the variants keep their identity
-     * (K5); a variant in use cannot be removed (K5).
+     * idempotently). Checks before changing anything: a published product that has images keeps at least one (K2);
+     * after the first publication the variants keep their identity (K5); a variant in use cannot be removed (K5).
      *
      * @param list<VariantId> $variantsInUse the variants with physical or reserved stock; removing one is refused
      *
-     * @throws SlugLocked
      * @throws ProductNotPublishable
      * @throws VariantIdentityLocked
      * @throws VariantInUse
      */
     public function edit(
         ProductName $name,
-        Slug $slug,
         ShortDescription $shortDescription,
         ProductBrand $brand,
         ProductDescription $description,
@@ -111,19 +106,16 @@ final class Product
         array $variantsInUse,
         \DateTimeImmutable $now,
     ): void {
-        if ($this->isSlugLocked() && $slug->value() !== $this->slug->value()) {
-            throw new SlugLocked();
-        }
         if (ProductStatus::Published === $this->status && !$this->images->isEmpty() && $images->isEmpty()) {
             throw ProductNotPublishable::lastImageRemoved();
         }
-        if ($this->isSlugLocked()) {
+        if ($this->hasBeenPublished()) {
             $this->refuseChangedIdentity($variants);
         }
         $this->refuseRemovalOfVariantsInUse($variants, $variantsInUse);
 
+        $before = array_map(static fn (CategoryId $id): string => $id->toString(), $this->categories->all());
         $this->name = $name;
-        $this->slug = $slug;
         $this->shortDescription = $shortDescription;
         $this->brand = $brand;
         $this->description = $description;
@@ -132,7 +124,7 @@ final class Product
         $this->taxClass = $taxClass;
         $this->images = $images;
         $this->variants = $variants;
-        $this->recordChange($now);
+        $this->recordChange($now, $before);
     }
 
     /**
@@ -156,7 +148,7 @@ final class Product
     }
 
     /**
-     * A published product becomes a draft again; its first publication stays (the slug stays locked). A draft stays
+     * A published product becomes a draft again; its first publication stays (the variants keep their identity, K5). A draft stays
      * as it is and records nothing.
      */
     public function unpublish(\DateTimeImmutable $now): void
@@ -193,11 +185,6 @@ final class Product
     public function name(): ProductName
     {
         return $this->name;
-    }
-
-    public function slug(): Slug
-    {
-        return $this->slug;
     }
 
     public function shortDescription(): ShortDescription
@@ -256,9 +243,10 @@ final class Product
     }
 
     /**
-     * The slug is fixed from the first publication on, also after an unpublication (decision K4).
+     * Whether the product was published at least once, also when it is a draft again: from then on the variants keep
+     * their identity (decision K5).
      */
-    public function isSlugLocked(): bool
+    public function hasBeenPublished(): bool
     {
         return null !== $this->firstPublishedAt;
     }
@@ -346,11 +334,20 @@ final class Product
 
     /**
      * One change of a unit of work is one event: an edit followed by a publication (an import, CSV-TRANSFER I6) records
-     * one ProductChanged, with the slug after both.
+     * one ProductChanged, with every category left by either.
+     *
+     * @param list<string> $before the categories before the change; those the product is no longer in are left
      */
-    private function recordChange(\DateTimeImmutable $now): void
+    private function recordChange(\DateTimeImmutable $now, array $before = []): void
     {
+        $left = $before;
+        foreach ($this->events as $event) {
+            if ($event instanceof ProductChanged) {
+                $left = [...$event->leftCategoryIds, ...$left];
+            }
+        }
+        $current = array_map(static fn (CategoryId $id): string => $id->toString(), $this->categories->all());
         $this->events = array_values(array_filter($this->events, static fn (DomainEvent $event): bool => !$event instanceof ProductChanged));
-        $this->events[] = new ProductChanged($this->id->toString(), $this->slug->value(), $now);
+        $this->events[] = new ProductChanged($this->id->toString(), $now, array_values(array_diff(array_unique($left), $current)));
     }
 }

@@ -24,9 +24,6 @@ use App\Catalog\Domain\Product\ProductNotPublishable;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugLocked;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Catalog\Domain\Product\VariantIdentityLocked;
@@ -268,7 +265,6 @@ final readonly class ProductImportApplier implements ImportApplier
             }
         }
         $current = [
-            ProductImportRow::SLUG => $record->slug ?? '',
             ProductImportRow::NAME => $record->name ?? '',
             ProductImportRow::BRAND => $record->brand ?? '',
             ProductImportRow::SHORT_DESCRIPTION => $record->shortDescription ?? '',
@@ -379,7 +375,6 @@ final readonly class ProductImportApplier implements ImportApplier
 
         $body = new CreateProductRequest(
             name: $target['fields'][ProductImportRow::NAME],
-            slug: $target['fields'][ProductImportRow::SLUG],
             shortDescription: $target['fields'][ProductImportRow::SHORT_DESCRIPTION],
             brand: $target['fields'][ProductImportRow::BRAND],
             description: $target['fields'][ProductImportRow::DESCRIPTION],
@@ -420,7 +415,6 @@ final readonly class ProductImportApplier implements ImportApplier
                 null !== $productId,
                 $read->code,
                 $target['fields'][ProductImportRow::NAME],
-                $target['fields'][ProductImportRow::SLUG],
                 $target['fields'][ProductImportRow::SHORT_DESCRIPTION],
                 $target['fields'][ProductImportRow::BRAND],
                 $target['fields'][ProductImportRow::DESCRIPTION],
@@ -457,7 +451,7 @@ final readonly class ProductImportApplier implements ImportApplier
     private static function cell(string $path, int $first, array $variantRows, array $parameterNumbers, array $axisNumbers): array
     {
         $simple = [
-            'name' => ProductImportRow::NAME, 'slug' => ProductImportRow::SLUG, 'shortDescription' => ProductImportRow::SHORT_DESCRIPTION,
+            'name' => ProductImportRow::NAME, 'shortDescription' => ProductImportRow::SHORT_DESCRIPTION,
             'brand' => ProductImportRow::BRAND, 'description' => ProductImportRow::DESCRIPTION, 'taxClass' => ProductImportRow::TAX_CLASS,
             'mainCategoryId' => ProductImportRow::MAIN_CATEGORY, 'code' => ProductImportRow::CODE,
         ];
@@ -506,7 +500,6 @@ final readonly class ProductImportApplier implements ImportApplier
         $first = $unit['firstRow'];
         $variantRow = static fn (int $index): int => $unit['variantRows'][$index] ?? $first;
         $error = match (true) {
-            $refused instanceof SlugLocked, $refused instanceof SlugAlreadyTaken, $refused instanceof SlugRequired => new ImportRowError($first, ProductImportRow::SLUG, $refused->getMessage()),
             $refused instanceof ProductCodeAlreadyTaken => new ImportRowError($first, ProductImportRow::CODE, $refused->getMessage()),
             $refused instanceof UnknownCategory => new ImportRowError($first, null === $refused->index ? ProductImportRow::MAIN_CATEGORY : ProductImportRow::ADDITIONAL_CATEGORIES, $refused->getMessage()),
             $refused instanceof SkuRepeated, $refused instanceof SkuUsedByAnotherProduct => new ImportRowError($variantRow($refused->index), ProductImportRow::SKU, $refused->getMessage()),

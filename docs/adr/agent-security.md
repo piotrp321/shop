@@ -36,7 +36,7 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   a w trybie nocnym na potrzebę pracy sesji, poza celami, które usuwają albo zastępują dane demo, zakładają konta albo
   zmieniają serwer (`docs/features/night-mode/spec.md`, N6).
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
-  i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
+  i force-pusha) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
   i `develop-merge` (PR i `quick`) mają jednego, w trybie `pull_request`: rolę Repository admin (użytkownik merguje PR
   z pominięciem checków na stronie PR). Agenci działają tokenem użytkownika, więc GitHub daje im ten sam bypass; zakaz
   jego użycia przez agenta jest zasadą w `CLAUDE.md`.

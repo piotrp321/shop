@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import type { components } from "@/api/schema";
 import { STORE_NAME } from "@/site";
+import { productHref } from "./catalog-href";
 import { largestVariant } from "./image-props";
 
 type ProductDetails = components["schemas"]["ProductDetails"];
 
-/** The canonical address of the product page: `<STORE_URL>/p/<slug>`. */
-export function productUrl(slug: string, storeUrl: string): string {
-  return new URL(`/p/${encodeURIComponent(slug)}`, storeUrl).toString();
+/** The canonical address of the product page: `<STORE_URL>/p<publicId>-<slug>`. */
+export function productUrl(product: { publicId: number; slug: string }, storeUrl: string): string {
+  return new URL(productHref(product), storeUrl).toString();
 }
 
 /**
@@ -15,7 +16,7 @@ export function productUrl(slug: string, storeUrl: string): string {
  * in its largest width; a product without photos has none.
  */
 export function buildProductMetadata(details: ProductDetails, storeUrl: string): Metadata {
-  const url = productUrl(details.slug, storeUrl);
+  const url = productUrl(details, storeUrl);
   const title = `${details.name} | ${STORE_NAME}`;
   const description = details.shortDescription === "" ? undefined : details.shortDescription;
   const first = details.images[0];

@@ -30,15 +30,16 @@ final readonly class DbalSitemapProductSource implements SitemapProductSource
         try {
             $this->connection->executeStatement('SET LOCAL cursor_tuple_fraction = 1');
             $this->connection->executeStatement(
-                'DECLARE sitemap_products NO SCROLL CURSOR FOR SELECT id, slug, status, updated_at FROM catalog_product ORDER BY id',
+                'DECLARE sitemap_products NO SCROLL CURSOR FOR SELECT id, public_id, name, status, updated_at FROM catalog_product ORDER BY id',
             );
             do {
                 $rows = $this->connection->fetchAllAssociative(\sprintf('FETCH FORWARD %d FROM sitemap_products', self::BATCH));
                 foreach ($rows as $row) {
-                    \assert(\is_string($row['id']) && \is_string($row['slug']) && \is_string($row['status']) && \is_string($row['updated_at']));
+                    \assert(\is_string($row['id']) && \is_int($row['public_id']) && \is_string($row['name']) && \is_string($row['status']) && \is_string($row['updated_at']));
                     yield [
                         'id' => strtolower($row['id']),
-                        'slug' => $row['slug'],
+                        'publicId' => $row['public_id'],
+                        'name' => $row['name'],
                         'published' => ProductStatus::Published->value === $row['status'],
                         'updatedAt' => new \DateTimeImmutable($row['updated_at']),
                     ];

@@ -42,7 +42,7 @@ final readonly class GetProductExportRecordsHandler
 
         $products = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, version
+            'SELECT id, code, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, version
              FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))',
             ['ids' => $idList],
         ) as $row) {
@@ -88,7 +88,6 @@ final readonly class GetProductExportRecordsHandler
                 $id,
                 // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
                 $code ?? ProductCode::ofId(ProductId::fromString($id))->value(),
-                self::string($product['slug']),
                 self::string($product['name']),
                 self::string($product['brand']),
                 self::string($product['short_description']),

@@ -207,6 +207,19 @@ describe("CategoriesView: a refusal of the API is said where it belongs", () => 
     expect(successToast).not.toHaveBeenCalled();
   });
 
+  it("puts a slug reserved by a store address at the Slug field, with the focus in it", async () => {
+    await openEdit();
+    mocks.put.mockResolvedValue(conflict("category-slug-reserved", "Adres jest zarezerwowany dla produktów sklepu."));
+
+    await click(document.querySelector("[data-testid=save-category]"));
+
+    expect(document.querySelector("[data-testid=slug-error]")?.textContent).toBe("Adres jest zarezerwowany dla produktów sklepu.");
+    expect(document.getElementById("category-slug-input")?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement?.id).toBe("category-slug-input");
+    expect(dialog()).not.toBeNull();
+    expect(successToast).not.toHaveBeenCalled();
+  });
+
   it("puts the violations of 422 at their fields", async () => {
     await openEdit();
     mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Nazwa może mieć najwyżej 100 znaków." }] }));

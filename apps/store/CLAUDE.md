@@ -9,40 +9,34 @@ domena i kierunek wyglądu: `docs/vision.md`. Opisy stron i przepływów są w `
   `node_modules/next/dist/docs/` (`make -C apps/store shell`) i zwracaj uwagę na ostrzeżenia o wycofywanych funkcjach.
 - Nie usuwaj opcji `agentRules: false` (bez niej `next dev` generuje `AGENTS.md`) ani
   `experimental.turbopackFileSystemCacheForDev: false` (cache Turbopacka z innych źródeł zapętla HMR `restart`).
-- Poprawki zależności są w `patches/` (patch-package, `postinstall`), przypięte do wersji pakietu: podbicie Next.js
-  wymaga nowej łatki albo jej usunięcia. Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Cache stron (decyzja)
 
-Docelowo wariant B: HTML wyłącznie w Varnishu, RSC renderowane przy każdym żądaniu (`docs/adr/storefront-framework.md`,
-`docs/features/frontend-cache/spec.md`). Do wdrożenia B działa obecny ISR w Redisie: utrzymuj go, nie rozbudowuj
-(`cache-handler.mjs` i `next+16.5.0.patch` znikają z wdrożeniem). Bez wyraźnej zgody właściciela nie wprowadzaj ISR
-w Redisie ani innego wspólnego cache stron, Cache Components (`use cache`, `cacheComponents`), drugiej warstwy cache obok
-Varnisha, własnego handlera cache (`cacheHandler`, `cacheHandlers`), biblioteki cache dla Next ani nowej łatki Next.js;
-nie rób też benchmarków ani researchu takich wariantów.
+HTML stron sklepu trzyma wyłącznie Varnish, RSC renderuje się przy każdym żądaniu (`docs/adr/storefront-framework.md`,
+`docs/features/frontend-cache/spec.md`). Sklep nie ma własnego cache stron ani danych: główny layout ma
+`dynamic = "force-dynamic"`, strony nie eksportują `revalidate` ani `generateStaticParams`, odczyty nie mają tagów
+Next. Bez wyraźnej zgody właściciela nie wprowadzaj ISR, Cache Components (`use cache`, `cacheComponents`), drugiej
+warstwy cache obok Varnisha, własnego handlera cache (`cacheHandler`, `cacheHandlers`), biblioteki cache dla Next ani
+łatki Next.js; nie rób też benchmarków ani researchu takich wariantów. `revalidateTag`, `revalidatePath` i `updateTag`
+blokuje ESLint.
 
-Dopóki działa ISR:
-- Tagi cache Next powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, bez rzutowań); rewalidacja
-  wyłącznie przez `revalidateSharedCache` (`cache-handler.mjs`). `revalidateTag`, `revalidatePath` i `updateTag`
-  blokuje ESLint (Next trzyma ich tagi w pamięci do restartu, lista rosłaby bez granicy).
-- Trasa czytająca data cache Next ma `revalidate = 0`, nie `dynamic = "force-dynamic"` (ustawia `force-no-store`).
-- Cache ISR jest w Redisie cache (`REDIS_CACHE_URL`), nigdy w Redisie sesji (`REDIS_URL`, `noeviction`); sklep musi
-  działać, gdy Redis cache nie odpowiada (błąd odczytu to `MISS`). Zmiana handlera albo jego klienta wymaga testu tej
-  ścieżki; `maxmemory` zmieniasz w compose i w chartcie razem.
-- Listing (`/`, `/c/…`, `/szukaj`) idzie przez `proxy.ts` do trasy `app/listing-cache/`; świeżość daje tylko czas
-  (`revalidate`), bez tagów produktów. Nowy parametr listingu dopisz do `LIST_PARAMS` albo `SEARCH_PARAMS`, nową trasę
-  listingu do `listingCachePath`, matchera `proxy.ts` i `app/listing-cache/`. Przekierowań nie cache'uj
-  (vercel/next.js#95913).
-- `POST /api/revalidate` woła tylko worker API; odpowiedź 2xx wyłącznie po potwierdzeniu rewalidacji (inaczej 503,
-  żeby API ponowiło), `private, no-store`, sekret porównywany w stałym czasie i nigdy w logach.
-- Skill `store-caching`: wczytaj przed zmianą odczytów katalogu, tagów, layoutu, tras dynamicznych i mapy strony.
+- Strona katalogu (lista, kategoria, produkt, wyszukiwarka; adresy: `docs/features/storefront-urls/spec.md`)
+  odpowiada 200 wyłącznie po pełnym renderze: nieudany odczyt listy, ofert, produktu albo drzewa kategorii rzuca wyjątek
+  (Varnish nie zapisuje 5xx i podaje starą kopię albo 503). Nie renderuj zastępczej strony 200 ani strony bez menu;
+  drzewo stron katalogu czyta `loadCategoryTreeForRequest()` (ścisły), a łagodny `loadMenuCategories()` tylko layout.
+- HTML strony katalogu nie zależy od sesji, nagłówków ani parametrów spoza listy F2 specyfikacji: klucz Varnisha to
+  znormalizowany adres. Nowy parametr listingu dopisz do listy w VCL (`infra/varnish/default.vcl`) i do jej testu VTC.
+- Adresy katalogu składają wyłącznie funkcje `src/catalog/catalog-href.ts` (rozbiór ścieżki też tam); nowa trasa
+  w korzeniu `app/` to slug zarezerwowany: dopisz ją do `CategorySlug::RESERVED_AT_ROOT` w API i do wyjątków listingu
+  w VCL.
+- Skill `store-caching`: wczytaj przed zmianą odczytów katalogu, layoutu, tras i mapy strony.
 
 ## Nagłówki bezpieczeństwa
 
 `next.config.ts` (`headers()`, `/:path*`) dodaje do każdej odpowiedzi `X-Content-Type-Options`, `Referrer-Policy`,
 `X-Frame-Options: DENY`, `Permissions-Policy` i CSP `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`.
-CSP nie ma `script-src` ani `default-src`: nonce wymusza renderowanie dynamiczne, co wyłączyłoby ISR. Nie dodawaj
-dyrektywy skryptów ani nonce. Nagłówki nie zmieniają `Cache-Control`. HSTS ustawia ingress. Test:
+CSP nie ma `script-src` ani `default-src`: nonce różniłby się w każdej odpowiedzi, więc Varnish nie mógłby współdzielić
+HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniają `Cache-Control`. HSTS ustawia ingress. Test:
 `tests/security-headers.test.ts`.
 
 ## Komendy
@@ -54,9 +48,6 @@ dyrektywy skryptów ani nonce. Nagłówki nie zmieniają `Cache-Control`. HSTS u
 - `check-dynamic-routes` – na buildzie produkcyjnym (`STORE_MODE=production make up`) sprawdza, że `/robots.txt`,
   `/sitemap.xml` i `/sitemaps/…` nie są prerenderowane (kod 1) i że tryb to `production` (kod 2); biegnie w jobie `e2e`.
   Nowa trasa mapy strony albo `robots.txt` musi być dynamiczna.
-- `check-isr-memory-cache` – na buildzie produkcyjnym z danymi (`make seed`) przepełnia `maxmemory` Redisa cache i
-  sprawdza, że sklep nie zapisuje na dysk (kilka minut); nie biegnie w standardowym CI, tylko `make store-checks`
-  (`store-checks.yml`) przed wdrożeniem i na żądanie.
 
 ## Obraz produkcyjny
 
@@ -64,7 +55,8 @@ dyrektywy skryptów ani nonce. Nagłówki nie zmieniają `Cache-Control`. HSTS u
   `docker build --target prod apps/store` działa bez stosu i sekretów.
 - `STORE_STANDALONE=1` (włącza `output: "standalone"`) ustawia wyłącznie Dockerfile, nigdzie indziej.
 - `prod` zawiera tylko serwer standalone, działa jako `node` i czyta konfigurację ze zmiennych środowiska przy starcie;
-  nic nie jest wbudowane w obraz. Build nie woła API.
+  nic nie jest wbudowane w obraz poza `NEXT_DEPLOYMENT_ID` (rewizja, `deploymentId` Next, podaje `deploy.yml`). Build
+  nie woła API.
 - `compress: false`: kompresuje Cloudflare (`docs/adr/k3s-argo-cd.md`).
 - Mapy źródeł Sentry nigdy nie zostają w obrazie (skill `store-sentry`).
 

@@ -37,13 +37,13 @@ afterEach(cleanup);
 
 describe("ProductTile", () => {
   describe("links to the product page", () => {
-    it("has one link to /p/<slug>, named after the product, whose area covers the photo", () => {
+    it("has one link to /p<id>-<slug>, named after the product, whose area covers the photo", () => {
       const { container } = render(<ProductTile product={product} offer={makeOffer(1)} sizes={SIZES} />);
 
       const links = [...container.querySelectorAll("a")];
       expect(links).toHaveLength(1);
       expect(screen.getByRole("link", { name: product.name })).toBe(links[0]);
-      expect(links[0].getAttribute("href")).toBe("/p/produkt-1");
+      expect(links[0].getAttribute("href")).toBe("/p1-produkt-1");
       // The link stretches over the photo (a pseudo-element over the box positioned around the photo and the name).
       const box = links[0].closest(".relative");
       expect(box?.contains(container.querySelector("img"))).toBe(true);

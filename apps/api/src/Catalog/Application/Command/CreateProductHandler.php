@@ -33,8 +33,6 @@ use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
@@ -65,8 +63,6 @@ final readonly class CreateProductHandler
      *
      * @throws ProductAlreadyExists
      * @throws UnknownCategory                when the main or an additional category does not exist
-     * @throws SlugRequired                   when the slug is empty and the name gives none
-     * @throws SlugAlreadyTaken
      * @throws ProductCodeAlreadyTaken
      * @throws InvalidVariantAxes
      * @throws InvalidVariantValues
@@ -94,7 +90,6 @@ final readonly class CreateProductHandler
         } catch (ProductNotFound) {
         }
 
-        $slug = ProductInput::slug($command->slug, $command->name);
         $categories = $this->input->categories($command->mainCategoryId, $command->additionalCategoryIds);
         $variants = ProductVariants::create(
             VariantAxes::fromList($command->variantAxes),
@@ -117,7 +112,6 @@ final readonly class CreateProductHandler
             $id,
             ProductCode::optional($command->code),
             ProductName::of($command->name),
-            $slug,
             ShortDescription::of($command->shortDescription),
             ProductBrand::of($command->brand),
             ProductDescription::of($command->description),

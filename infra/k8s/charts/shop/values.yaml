@@ -300,13 +300,7 @@ postgres:
 redis:
   maxmemory: 512mb
 
-# The cache Redis (templates/redis-cache.yaml): the ISR cache of the store shared by its replicas (docs/features/product-page/spec.md,
-# "Cache ISR"). A product page takes about 160 KB in it and a 404 page about 80 KB, so 256 MB hold about 1600 product pages; the least
-# recently used ones are evicted and rendered again. The same maxmemory as in compose (tests/test_workloads.py).
-redisCache:
-  maxmemory: 256mb
-
-# The replicas of the Deployment store (the catalog); they share the ISR cache in the cache Redis, so a revalidation reaches every one.
+# The replicas of the Deployment store (the catalog), behind Varnish.
 store:
   replicas: 1
 
@@ -322,11 +316,12 @@ imgproxy:
 
 # The malloc storage of Varnish (the image defaults to 100M); the pod has to hold it with the threads and the transient storage.
 varnish:
-  # The cache of the catalog reads of the API and of the files of the sitemap served from Garage. At 10 million products the sitemap is
-  # about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every one of them is cached; they live 1 hour, and the
-  # whole is purged by the tag `sitemap` after each run of sitemap-generate. The limit of the container (resources.varnish) holds this size
-  # plus 64 MiB of overhead (tests/budget.py).
-  size: 256M
+  # The cache of the store pages (gzip, tens of KB each), of the catalog reads of the API and of the files of the sitemap served from
+  # Garage. At 10 million products the sitemap is about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every
+  # one of them is cached; they live 1 hour, and the whole is purged by the tag `sitemap` after each run of sitemap-generate. A full cache
+  # evicts the least recently used objects (an evicted page is rendered again). The limit of the container (resources.varnish) holds
+  # this size plus 64 MiB of overhead (tests/budget.py).
+  size: 512M
 
 keycloak:
   javaHeap: -Xms256m -Xmx768m
@@ -352,7 +347,6 @@ load:
 resources:
   postgres: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
   redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 1152Mi } }
-  redisCache: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 384Mi } }
   elasticsearch: { requests: { cpu: 500m, memory: 1536Mi }, limits: { memory: 2Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
@@ -375,7 +369,7 @@ resources:
   storeCheckout: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
   admin: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
   imgproxy: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 768Mi } }
-  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 768Mi } }
   # varnish-otel, the sidecar of the counters of Varnish (about 10 MiB, measured without traffic).
   varnishMetrics: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
   # The Jobs and the CronJobs that change data or run the code of the api on many rows.

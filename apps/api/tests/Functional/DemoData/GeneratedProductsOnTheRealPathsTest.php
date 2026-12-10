@@ -6,7 +6,9 @@ namespace App\Tests\Functional\DemoData;
 
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\DemoData\Copy\Sql;
+use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
+use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -21,7 +23,7 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
     use RunsDemoDataSteps;
 
     private KernelBrowser $client;
-    /** @var array{id: string, slug: string, name: string, category: string, variants: int, images: int} */
+    /** @var array{id: string, publicId: int, name: string, category: string, variants: int, images: int} */
     private array $product;
 
     protected function setUp(): void
@@ -29,6 +31,8 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
         $this->client = static::createClient();
         // The container must survive between the steps and the requests: they share one connection and its transaction.
         $this->client->disableReboot();
+        // catalog:reindex drops the catalog in Varnish, which the tests do not run.
+        self::getContainer()->set(HttpStorefrontCache::class, new SpyStorefrontCache());
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_product')), 'shop_test has catalog rows that are not the ones of this test.');
 
         $this->catalogSteps();
@@ -36,14 +40,14 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
 
         // A published product with photos and several variants, from the middle of the tail.
         $row = $this->connection()->fetchAssociative(
-            "SELECT p.id, p.slug, p.name, p.primary_category_id AS category, jsonb_array_length(p.images) AS images, (SELECT count(*) FROM catalog_product_variant v WHERE v.product_id = p.id) AS variants
-             FROM catalog_product p WHERE p.status = 'published' AND jsonb_array_length(p.images) > 1 AND substring(p.slug from '-([0-9]+)\$')::int > 1000
-               AND (SELECT count(*) FROM catalog_product_variant v WHERE v.product_id = p.id) > 2 ORDER BY p.slug LIMIT 1",
+            "SELECT p.id, p.public_id, p.name, p.primary_category_id AS category, jsonb_array_length(p.images) AS images, (SELECT count(*) FROM catalog_product_variant v WHERE v.product_id = p.id) AS variants
+             FROM catalog_product p WHERE p.status = 'published' AND jsonb_array_length(p.images) > 1 AND substring(p.code from 2)::int > 1000
+               AND (SELECT count(*) FROM catalog_product_variant v WHERE v.product_id = p.id) > 2 ORDER BY p.code LIMIT 1",
         );
         self::assertIsArray($row);
         $this->product = [
             'id' => Sql::string($row['id']),
-            'slug' => Sql::string($row['slug']),
+            'publicId' => Sql::int($row['public_id']),
             'name' => Sql::string($row['name']),
             'category' => Sql::string($row['category']),
             'variants' => Sql::int($row['variants']),
@@ -61,11 +65,12 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
 
     public function testTheProductPageOfAProductOfTheTail(): void
     {
-        $body = $this->get('/api/v1/products/'.$this->product['slug']);
+        $body = $this->get('/api/v1/products/'.$this->product['publicId']);
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame($this->product['id'], $body['id']);
         self::assertSame($this->product['name'], $body['name']);
+        self::assertSame($this->product['publicId'], $body['publicId']);
         self::assertIsArray($body['variants']);
         self::assertCount($this->product['variants'], $body['variants']);
         self::assertIsArray($body['images']);
@@ -84,34 +89,35 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
             [$this->product['category'], $this->product['category']],
         ));
 
-        [$total, $slugs] = $this->storeListing('category='.$this->product['category']);
+        [$total, $ids] = $this->storeListing('category='.$this->product['category']);
 
         self::assertSame($inCategory, $total);
-        self::assertCount($inCategory, $slugs);
-        self::assertContains($this->product['slug'], $slugs);
+        self::assertCount($inCategory, $ids);
+        self::assertContains($this->product['publicId'], $ids);
     }
 
     public function testTheListingOfTheDepartmentHoldsPublishedProductsOnly(): void
     {
         $department = Sql::string($this->connection()->fetchOne("SELECT id FROM catalog_category WHERE parent_id IS NULL AND slug = 'bieganie'"));
 
-        [$total, $slugs] = $this->storeListing('category='.$department);
+        [$total, $ids] = $this->storeListing('category='.$department);
 
         $published = $this->int($this->connection()->fetchOne(
             "SELECT count(*) FROM catalog_product p JOIN catalog_category c ON c.id = p.primary_category_id WHERE p.status = 'published' AND c.path LIKE ?",
             ['/'.$department.'/%'],
         ));
         self::assertSame($published, $total);
-        self::assertCount($published, $slugs);
-        $draftSlugs = array_map(Sql::string(...), $this->connection()->fetchFirstColumn("SELECT slug FROM catalog_product WHERE status = 'draft'"));
-        self::assertSame([], array_values(array_intersect($draftSlugs, $slugs)));
+        self::assertCount($published, $ids);
+        $draftIds = array_map(Sql::int(...), $this->connection()->fetchFirstColumn("SELECT public_id FROM catalog_product WHERE status = 'draft'"));
+        self::assertNotSame([], $draftIds);
+        self::assertSame([], array_values(array_intersect($draftIds, $ids)));
     }
 
     public function testTheSearchFindsTheProductByItsName(): void
     {
-        [, $slugs] = $this->storeListing('q='.rawurlencode($this->product['name']));
+        [, $ids] = $this->storeListing('q='.rawurlencode($this->product['name']));
 
-        self::assertContains($this->product['slug'], $slugs);
+        self::assertContains($this->product['publicId'], $ids);
     }
 
     public function testTheProductListOfThePanelHoldsTheProductWithItsDraftsAndWithoutPhotos(): void
@@ -119,7 +125,7 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
         $body = $this->get('/api/v1/admin/products?q='.rawurlencode($this->product['name']).'', admin: true);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertContains($this->product['slug'], array_column($this->items($body), 'slug'));
+        self::assertContains($this->product['id'], array_column($this->items($body), 'id'));
 
         $drafts = $this->get('/api/v1/admin/products?status=draft', admin: true);
         self::assertResponseStatusCodeSame(200);
@@ -143,11 +149,11 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
     /**
      * Every page of the listing of the store with the query string (48 products per page).
      *
-     * @return array{int, list<string>} the total the first page reports and the slugs of all pages
+     * @return array{int, list<int>} the total the first page reports and the public ids of all pages
      */
     private function storeListing(string $query): array
     {
-        $slugs = [];
+        $ids = [];
         $total = 0;
         for ($page = 1; $page <= 40; ++$page) {
             $body = $this->get('/api/v1/products?'.$query.'&perPage=48&page='.$page);
@@ -155,14 +161,14 @@ final class GeneratedProductsOnTheRealPathsTest extends WebTestCase
             $total = Sql::int($body['total']);
             $items = $this->items($body);
             foreach ($items as $item) {
-                $slugs[] = Sql::string($item['slug']);
+                $ids[] = Sql::int($item['publicId']);
             }
-            if ([] === $items || \count($slugs) >= $total) {
+            if ([] === $items || \count($ids) >= $total) {
                 break;
             }
         }
 
-        return [$total, $slugs];
+        return [$total, $ids];
     }
 
     /**

@@ -7,17 +7,19 @@ import {
   isRefined,
   isShortPhrase,
   listingHref,
+  normalizePhrase,
   readListingState,
   toApiQuery,
   toggleOption,
 } from "./listing-query";
 
 describe("readListingState", () => {
-  it("reads every parameter of the search page, the first value of a repeated one and all values of `o`", () => {
+  it("reads the filters from the query (the first value of a repeated one, all values of `o`), the phrase and the page from the path", () => {
     expect(
       readListingState(
-        { q: ["kurtki", "x"], sort: "cena-rosnaco", "cena-od": "100", "cena-do": "200", dostepne: "1", o: ["Kolor:czarne", "Rozmiar:42"], kategoria: "turystyka/biwak", page: ["2", "3"] },
+        { sort: ["cena-rosnaco", "nazwa"], "cena-od": "100", "cena-do": "200", dostepne: "1", o: ["Kolor:czarne", "Rozmiar:42"], kategoria: ["turystyka/biwak", "x"] },
         "search",
+        { phrase: "kurtki", page: 2 },
       ),
     ).toEqual({
       q: "kurtki",
@@ -32,24 +34,41 @@ describe("readListingState", () => {
   });
 
   it("leaves out empty values (a form without JavaScript sends every field) and unknown parameters", () => {
-    expect(readListingState({ q: "", sort: "", "cena-od": "", "cena-do": "", o: ["", "Kolor:czarne"], page: "", utm_source: "x" }, "search")).toEqual({
+    expect(readListingState({ sort: "", "cena-od": "", "cena-do": "", o: ["", "Kolor:czarne"], kategoria: "", utm_source: "x" }, "search")).toEqual({
       options: ["Kolor:czarne"],
     });
   });
 
+  it("does not read `q` and `page` of the query: the phrase and the page come from the path", () => {
+    expect(readListingState({ q: "kurtka", page: "3" }, "search")).toEqual({ options: [] });
+    expect(readListingState({ q: "kurtka", page: "3" }, "list", { page: 3 })).toEqual({ options: [], page: "3" });
+  });
+
+  it("has no page on the first page, and takes the phrase on a search only", () => {
+    expect(readListingState({}, "search", { phrase: "kurtka", page: 1 })).toEqual({ options: [], q: "kurtka" });
+    expect(readListingState({}, "list", { phrase: "kurtka" })).toEqual({ options: [] });
+  });
+
+  it("ignores the phrase and the category on a listing page, so they reach neither the API nor the addresses", () => {
+    const state = readListingState({ kategoria: "bieganie", sort: "nazwa" }, "list", { phrase: "kurtka" });
+    expect(state).toEqual({ sort: "nazwa", options: [] });
+    expect(listingHref("/bieganie", state)).toBe("/bieganie?sort=nazwa");
+  });
+});
+
+describe("normalizePhrase", () => {
   it("trims the phrase and cuts it to 100 characters", () => {
-    expect(readListingState({ q: "  kurtka  " }, "search").q).toBe("kurtka");
-    expect(readListingState({ q: "   " }, "search").q).toBeUndefined();
-    expect(readListingState({ q: "a".repeat(150) }, "search").q).toBe("a".repeat(100));
-    expect(readListingState({ q: "ą".repeat(150) }, "search").q).toBe("ą".repeat(100));
+    expect(normalizePhrase("  kurtka  ")).toBe("kurtka");
+    expect(normalizePhrase("   ")).toBe("");
+    expect(normalizePhrase("a".repeat(150))).toBe("a".repeat(100));
+    expect(normalizePhrase("ą".repeat(150))).toBe("ą".repeat(100));
   });
 
   it("trims NUL like the API does (PHP trim), so a phrase of one letter and NUL is short, not an invalid filter", () => {
-    expect(readListingState({ q: "\0kurtka\0 " }, "search").q).toBe("kurtka");
-    expect(readListingState({ q: "\0" }, "search").q).toBeUndefined();
-    const phrase = readListingState({ q: "a\0" }, "search").q;
-    expect(phrase).toBe(readListingState({ q: "a " }, "search").q);
-    expect(isShortPhrase(phrase)).toBe(true);
+    expect(normalizePhrase("\0kurtka\0 ")).toBe("kurtka");
+    expect(normalizePhrase("\0")).toBe("");
+    expect(normalizePhrase("a\0")).toBe(normalizePhrase("a "));
+    expect(isShortPhrase(normalizePhrase("a\0"))).toBe(true);
   });
 
   it("trims in linear time, so a long run of spaces or NUL inside the phrase cannot block the server", () => {
@@ -60,17 +79,11 @@ describe("readListingState", () => {
       let fastest = Infinity;
       for (let attempt = 0; attempt < 3 && fastest >= 250; attempt++) {
         const started = performance.now();
-        expect(readListingState({ q: `${run}a${run}b${run}` }, "search").q).toBe(`a${run}b`.slice(0, 100));
+        expect(normalizePhrase(`${run}a${run}b${run}`)).toBe(`a${run}b`.slice(0, 100));
         fastest = Math.min(fastest, performance.now() - started);
       }
       expect(fastest).toBeLessThan(250);
     }
-  });
-
-  it("ignores the phrase and the category on a listing page, so they reach neither the API nor the addresses", () => {
-    const state = readListingState({ q: "kurtka", kategoria: "bieganie", sort: "nazwa" }, "list");
-    expect(state).toEqual({ sort: "nazwa", options: [] });
-    expect(listingHref("/c/bieganie", state)).toBe("/c/bieganie?sort=nazwa");
   });
 });
 
@@ -127,9 +140,9 @@ describe("toApiQuery", () => {
 });
 
 describe("listingHref", () => {
-  it("writes the parameters in a fixed order with the URL names", () => {
+  it("writes the filters in a fixed order with the URL names, and leaves the phrase to the path", () => {
     expect(
-      listingHref("/szukaj", {
+      listingHref("/szukaj/kurtka%20zimowa", {
         q: "kurtka zimowa",
         sort: "cena-rosnaco",
         priceFrom: "100",
@@ -137,24 +150,30 @@ describe("listingHref", () => {
         available: "1",
         options: ["Kolor:czarne", "Rozmiar:42"],
         category: "turystyka/biwak",
-      }, { page: "2" }),
-    ).toBe("/szukaj?q=kurtka+zimowa&sort=cena-rosnaco&cena-od=100&cena-do=200&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42&kategoria=turystyka%2Fbiwak&page=2");
+      }),
+    ).toBe("/szukaj/kurtka%20zimowa?sort=cena-rosnaco&cena-od=100&cena-do=200&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42&kategoria=turystyka%2Fbiwak");
   });
 
   it("is the bare path without parameters", () => {
     expect(listingHref("/", { options: [] })).toBe("/");
-    expect(listingHref("/c/bieganie/buty", { options: [] })).toBe("/c/bieganie/buty");
+    expect(listingHref("/bieganie/buty", { options: [] })).toBe("/bieganie/buty");
   });
 
-  it("removes page on every change, unless the change sets it", () => {
+  it("puts the page in the path, not in the query", () => {
+    expect(listingHref("/", { options: ["Kolor:czarne"] }, { page: "5" })).toBe("/5?o=Kolor%3Aczarne");
+    expect(listingHref("/bieganie", { options: [] }, { page: "2" })).toBe("/bieganie/2");
+    expect(listingHref("/szukaj/kurtka", { options: [] }, { page: "2" })).toBe("/szukaj/kurtka/2");
+  });
+
+  it("removes the page on every change, unless the change sets it", () => {
     const state = { options: ["Kolor:czarne"], page: "4" };
     expect(listingHref("/", state, { sort: "nazwa" })).toBe("/?sort=nazwa&o=Kolor%3Aczarne");
     expect(listingHref("/", state, { options: [] })).toBe("/");
-    expect(listingHref("/", state, { page: "5" })).toBe("/?o=Kolor%3Aczarne&page=5");
+    expect(listingHref("/", state, { page: "5" })).toBe("/5?o=Kolor%3Aczarne");
   });
 
   it("encodes values that could break the address", () => {
-    expect(listingHref("/szukaj", { q: "a&b=c#d", options: ["Kolor:x&y"] })).toBe("/szukaj?q=a%26b%3Dc%23d&o=Kolor%3Ax%26y");
+    expect(listingHref("/szukaj/a%26b", { options: ["Kolor:x&y"], category: "a&b#c" })).toBe("/szukaj/a%26b?o=Kolor%3Ax%26y&kategoria=a%26b%23c");
   });
 });
 
@@ -200,22 +219,22 @@ describe("invalidFilterExit", () => {
   const NO_FILTERS = "Pokaż wyniki bez filtrów";
 
   it("drops only a price that is not whole zloty and keeps the other filters, the sort and the phrase", () => {
-    expect(invalidFilterExit("/c/buty", { priceFrom: "99,50", priceTo: "200", sort: "nazwa", options: ["Kolor:czarne"], page: "2" })).toEqual({
-      href: "/c/buty?sort=nazwa&cena-do=200&o=Kolor%3Aczarne",
+    expect(invalidFilterExit("/buty", { priceFrom: "99,50", priceTo: "200", sort: "nazwa", options: ["Kolor:czarne"], page: "2" })).toEqual({
+      href: "/buty?sort=nazwa&cena-do=200&o=Kolor%3Aczarne",
       label: BAD_PRICE,
     });
-    expect(invalidFilterExit("/szukaj", { q: "kurtka", priceFrom: "1", priceTo: "abc", options: [], category: "bieganie" })).toEqual({
-      href: "/szukaj?q=kurtka&cena-od=1&kategoria=bieganie",
+    expect(invalidFilterExit("/szukaj/kurtka", { q: "kurtka", priceFrom: "1", priceTo: "abc", options: [], category: "bieganie" })).toEqual({
+      href: "/szukaj/kurtka?cena-od=1&kategoria=bieganie",
       label: BAD_PRICE,
     });
     expect(invalidFilterExit("/", { priceFrom: "12.5", priceTo: "-3", options: ["Kolor:czarne"] })).toEqual({ href: "/?o=Kolor%3Aczarne", label: BAD_PRICE });
   });
 
   it("drops all filters and the sort when the cause is not a malformed price, or not only one the store can tell", () => {
-    expect(invalidFilterExit("/c/buty", { priceFrom: "300", priceTo: "100", options: ["Kolor:czarne"] })).toEqual({ href: "/c/buty", label: NO_FILTERS });
-    expect(invalidFilterExit("/c/buty", { priceFrom: "99,50", sort: "popularne", options: [] })).toEqual({ href: "/c/buty", label: NO_FILTERS });
-    expect(invalidFilterExit("/szukaj", { q: "kurtka zimowa", available: "tak", category: "nie-ma", options: [] })).toEqual({
-      href: "/szukaj?q=kurtka+zimowa",
+    expect(invalidFilterExit("/buty", { priceFrom: "300", priceTo: "100", options: ["Kolor:czarne"] })).toEqual({ href: "/buty", label: NO_FILTERS });
+    expect(invalidFilterExit("/buty", { priceFrom: "99,50", sort: "popularne", options: [] })).toEqual({ href: "/buty", label: NO_FILTERS });
+    expect(invalidFilterExit("/szukaj/kurtka%20zimowa", { q: "kurtka zimowa", available: "tak", category: "nie-ma", options: [] })).toEqual({
+      href: "/szukaj/kurtka%20zimowa",
       label: NO_FILTERS,
     });
   });

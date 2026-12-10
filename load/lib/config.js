@@ -17,6 +17,11 @@ export const apiHost = text('API_HOST', '');
 // ingress of the cluster sends them (infra/k8s/charts/shop/templates/ingress.yaml). Without CHECKOUT_URL everything goes to
 // STORE_URL: the stack compose without the profile `checkout`, or the Traefik of the cluster, which routes by itself.
 export const checkoutUrl = trimmed(text('CHECKOUT_URL', storeUrl));
+// The share of the page views of the catalog that are a navigation of the client router (one RSC request of the page, as after
+// a click on a link of a page already open) instead of a load of the page (its HTML and what the browser asks for after it):
+// 0 by default; the benchmark of docs/features/frontend-cache/spec.md sets it. Drawn from a stream of its own, so the pages
+// visited stay the same for any share.
+export const RSC_NAVIGATION_SHARE = Math.min(1, Math.max(0, Number(text('RSC_NAVIGATION_SHARE', '0')) || 0));
 export const CHECKOUT_PATHS = ['/cart', '/checkout', '/auth', '/_next/static', '/api/cart', '/api/checkout', '/api/site'];
 // The public address of the store (its STORE_URL): the BFF of the store refuses a write whose Origin is another one.
 export const storeOrigin = trimmed(text('STORE_ORIGIN', storeUrl));

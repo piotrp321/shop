@@ -43,7 +43,6 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
             '',
             '',
             '',
-            '',
             [],
             self::CATEGORY_ID,
             [],
@@ -62,26 +61,25 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
 
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductCreated::class, $events[0]);
-        self::assertSame(['draft', 1, self::ACTOR, 'buty-biegowe'], $this->row());
+        self::assertSame(['draft', 1, self::ACTOR, 'Buty biegowe'], $this->row());
     }
 
     public function testEditPublishAndUnpublishEachRaiseTheVersionAndLeaveTheIntegrationProductChanged(): void
     {
         $this->outboxEvents();
 
-        // The slug is empty: a draft never published gets the slug of its new name.
         $this->commandBus()->dispatch($this->edit(1, 'Buty trailowe'));
-        self::assertSame(['draft', 2, 'staff-sub-2', 'buty-trailowe'], $this->row());
+        self::assertSame(['draft', 2, 'staff-sub-2', 'Buty trailowe'], $this->row());
         $this->commandBus()->dispatch(new PublishProduct(self::PRODUCT_ID, 2, 'staff-sub-3'));
-        self::assertSame(['published', 3, 'staff-sub-3', 'buty-trailowe'], $this->row());
+        self::assertSame(['published', 3, 'staff-sub-3', 'Buty trailowe'], $this->row());
         $this->commandBus()->dispatch(new UnpublishProduct(self::PRODUCT_ID, 3, 'staff-sub-4'));
-        self::assertSame(['draft', 4, 'staff-sub-4', 'buty-trailowe'], $this->row());
+        self::assertSame(['draft', 4, 'staff-sub-4', 'Buty trailowe'], $this->row());
 
         $events = $this->outboxEvents();
         self::assertCount(3, $events);
         foreach ($events as $event) {
             self::assertInstanceOf(ProductChanged::class, $event);
-            self::assertSame([self::PRODUCT_ID, 'buty-trailowe'], [$event->productId, $event->slug]);
+            self::assertSame(self::PRODUCT_ID, $event->productId);
         }
     }
 
@@ -93,7 +91,7 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
 
         $this->commandBus()->dispatch(new PublishProduct(self::PRODUCT_ID, 2, 'staff-sub-9'));
 
-        self::assertSame(['published', 2, self::ACTOR, 'buty-biegowe'], $this->row());
+        self::assertSame(['published', 2, self::ACTOR, 'Buty biegowe'], $this->row());
         self::assertSame([], $this->outboxEvents());
     }
 
@@ -109,7 +107,7 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
             self::assertSame('Wariant „białe” ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.', $e->getMessage());
         }
 
-        self::assertSame(['draft', 1, self::ACTOR, 'buty-biegowe'], $this->row());
+        self::assertSame(['draft', 1, self::ACTOR, 'Buty biegowe'], $this->row());
         self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM catalog_product_variant WHERE product_id = ?', [self::PRODUCT_ID]));
         self::assertSame([], $this->outboxEvents());
     }
@@ -127,7 +125,7 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
         self::assertInstanceOf(ProductCreated::class, $messages[0]);
         $changed = $messages[1];
         self::assertInstanceOf(ProductChanged::class, $changed);
-        self::assertSame([self::PRODUCT_ID, 'buty-biegowe'], [$changed->productId, $changed->slug]);
+        self::assertSame(self::PRODUCT_ID, $changed->productId);
         self::assertGreaterThanOrEqual($before, $changed->occurredAt->getTimestamp());
     }
 
@@ -144,7 +142,6 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
             '',
             '',
             '',
-            '',
             [],
             self::CATEGORY_ID,
             [],
@@ -156,11 +153,11 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
     }
 
     /**
-     * @return list<mixed> status, version, updated_by and slug of the stored product
+     * @return list<mixed> status, version, updated_by and name of the stored product
      */
     private function row(): array
     {
-        $row = $this->connection()->fetchNumeric('SELECT status, version, updated_by, slug FROM catalog_product WHERE id = ?', [self::PRODUCT_ID]);
+        $row = $this->connection()->fetchNumeric('SELECT status, version, updated_by, name FROM catalog_product WHERE id = ?', [self::PRODUCT_ID]);
         self::assertIsArray($row);
 
         return $row;

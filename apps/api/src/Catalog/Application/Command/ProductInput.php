@@ -21,8 +21,6 @@ use App\Catalog\Domain\Product\ProductRepository;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\UnknownCategory;
 
 /**
@@ -129,22 +127,5 @@ final readonly class ProductInput
         }
 
         return $images;
-    }
-
-    /**
-     * The given slug, or for an empty one the slug of the name (decision K4).
-     *
-     * @throws SlugRequired when the slug is empty and the name has no letter or digit
-     */
-    public static function slug(string $slug, string $name): Slug
-    {
-        if ('' === $slug) {
-            $slug = Slug::slugify($name);
-            if ('' === $slug) {
-                throw new SlugRequired();
-            }
-        }
-
-        return new Slug($slug);
     }
 }

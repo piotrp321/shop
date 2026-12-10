@@ -4,7 +4,7 @@ export const MODIFIED_MESSAGE = "Kategoria została w międzyczasie zmieniona �
 
 /** Why a change of the tree was refused, in words for the staff member and with the place the message belongs to. */
 export type CategoryProblem =
-  /** A sibling has the slug: said at the field. */
+  /** A sibling has the slug, or a root slug is taken by a store address (a product `p<digits>`, a system route): said at the field. */
   | { kind: "slug-taken"; message: string }
   /** The category changed since the version the screen showed: the tree is reloaded. */
   | { kind: "modified"; message: string }
@@ -22,6 +22,7 @@ const BLOCKED_FALLBACK: Record<string, string> = {
   "category-not-empty": "Przenieś produkty do innej kategorii, zanim usuniesz tę.",
 };
 const SLUG_TAKEN_FALLBACK = "Ten adres jest już zajęty przez inną kategorię na tym poziomie.";
+const SLUG_RESERVED_FALLBACK = "Ten adres jest zarezerwowany w sklepie. Podaj inny slug.";
 
 function conflict(body: unknown, status: number): CategoryProblem {
   const name = problemType(body) ?? "";
@@ -30,6 +31,9 @@ function conflict(body: unknown, status: number): CategoryProblem {
   }
   if (name === "category-slug-taken") {
     return { kind: "slug-taken", message: problemDetail(body) ?? SLUG_TAKEN_FALLBACK };
+  }
+  if (name === "category-slug-reserved") {
+    return { kind: "slug-taken", message: problemDetail(body) ?? SLUG_RESERVED_FALLBACK };
   }
   if (name in BLOCKED_FALLBACK) {
     return { kind: "blocked", message: problemDetail(body) ?? BLOCKED_FALLBACK[name]! };

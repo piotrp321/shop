@@ -7,21 +7,20 @@ import { openMenuItem } from "../support/panel-menu";
 import { closePanelContexts, go, newPanelPage, signInPanelRoles } from "../support/panel-states";
 import { toasts } from "../support/promotions";
 import { changePriceInPanel, formatPln, normalize } from "../support/price-change";
+import { productHref } from "../support/product-path";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
-// A change of the product is handled (outbox, RabbitMQ, purge of Varnish and revalidation of the store) within this
-// time; the store page and the panel are compared after it at the latest.
+// A change of the product is handled (outbox, RabbitMQ, index, purge of Varnish) within this time; the store page and
+// the panel are compared after it at the latest.
 const EVENT_WAIT_MS = 20_000;
 const RECEIVED_QUANTITY = 10;
 
 type StorePage = { status: number; heading: string | null; price: string | null; level: string | null; photoLoaded: boolean };
 
-const productPath = (slug: string) => `/p/${slug}`;
-
-/** What a visitor sees at the address of the product: the status, and on a 200 the name, the price, the level and the photo. */
-async function visit(page: Page, slug: string): Promise<StorePage> {
-  const response = await page.goto(productPath(slug));
+/** What a visitor sees at the address of the product (a redirect to its current address is followed): the status, and on a 200 the name, the price, the level and the photo. */
+async function visit(page: Page, path: string): Promise<StorePage> {
+  const response = await page.goto(path);
   const status = response?.status() ?? 0;
   if (status !== 200) return { status, heading: null, price: null, level: null, photoLoaded: false };
   const text = async (testId: string) => ((await page.getByTestId(testId).count()) === 0 ? null : normalize(await page.getByTestId(testId).first().innerText()));
@@ -36,13 +35,13 @@ async function visit(page: Page, slug: string): Promise<StorePage> {
 }
 
 /** Visits the address until the page satisfies the condition; the message names what was missing. */
-async function expectStorePage(page: Page, slug: string, message: string, accepted: (seen: StorePage) => boolean): Promise<StorePage> {
+async function expectStorePage(page: Page, path: string, message: string, accepted: (seen: StorePage) => boolean): Promise<StorePage> {
   let last: StorePage | undefined;
   try {
     await expect
       .poll(
         async () => {
-          last = await visit(page, slug);
+          last = await visit(page, path);
           return accepted(last);
         },
         { message, timeout: EVENT_WAIT_MS, intervals: [1_000] },
@@ -54,7 +53,8 @@ async function expectStorePage(page: Page, slug: string, message: string, accept
   return last as StorePage;
 }
 
-const getStatus = async (request: APIRequestContext, slug: string) => (await request.get(productPath(slug))).status();
+// Through the HTML cache of the store (Varnish), like a visitor in the cluster.
+const getStatus = async (request: APIRequestContext, path: string) => (await request.get(`${urls.storeCache}${path}`)).status();
 
 test("marketing creates and publishes a product, admin prices it and receives stock; it is edited and withdrawn", async ({ page, browser }) => {
   test.setTimeout(6 * EVENT_WAIT_MS + 180_000);
@@ -62,9 +62,10 @@ test("marketing creates and publishes a product, admin prices it and receives st
 
   // marketing: a draft with a photo and a variant, then its publication.
   await loginStaff(page, staff.marketing);
-  await createDraftInPanel(page, product);
+  const saved = await createDraftInPanel(page, product);
+  const path = productHref(saved);
   await expect(page.getByTestId("image-alt"), "the alt text of the photo starts as the name of the product").toHaveValue(product.name);
-  expect((await page.context().request.get(productPath(product.slug))).status(), "a draft is not on sale").toBe(404);
+  expect((await page.context().request.get(path)).status(), "a draft is not on sale").toBe(404);
   await publishInPanel(page);
 
   // admin: the price of the only variant, then a stock receipt.
@@ -81,11 +82,12 @@ test("marketing creates and publishes a product, admin prices it and receives st
 
   // the product page: name, photo, price and level of the product.
   const store = await page.context().newPage();
-  const seen = await expectStorePage(store, product.slug, `the product page did not show the name, the photo, ${priceText} and "Dostępny"`, (page) => page.status === 200 && page.heading === product.name && page.photoLoaded && page.price === priceText && page.level === "Dostępny");
+  const seen = await expectStorePage(store, path, `the product page did not show the name, the photo, ${priceText} and "Dostępny"`, (page) => page.status === 200 && page.heading === product.name && page.photoLoaded && page.price === priceText && page.level === "Dostępny");
   expect(seen.heading).toBe(product.name);
   await expect(store.getByRole("img", { name: product.name }).first()).toBeVisible();
 
-  // marketing renames it: the new name shows on the page, the address stays.
+  // marketing renames it: the new name shows on the page; the address follows the name (the slug is worked out of it), the
+  // number stays, and the old address redirects to the new one.
   const renamed = `${product.name} nowa nazwa`;
   await page.getByTestId("name").fill(renamed);
   await page.getByTestId("save").click();
@@ -93,43 +95,42 @@ test("marketing creates and publishes a product, admin prices it and receives st
   await expect(page.getByRole("region", { name: "Zapis formularza" }), "the save bar goes away after the save").toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 }), "the focus is on the heading after the save").toBeFocused();
   await expect(page.getByTestId("form-error")).toHaveCount(0);
-  await expect(page.getByTestId("slug")).toHaveValue(product.slug);
-  await expect(page.getByTestId("slug"), "the slug of a published product is read-only, not disabled").not.toBeEditable();
-  await expect(page.getByTestId("slug")).toBeEnabled();
-  await expectStorePage(store, product.slug, `the product page did not show the new name "${renamed}"`, (page) => page.status === 200 && page.heading === renamed);
+  await expect(page.getByTestId("slug"), "the product has no slug field: the address is worked out of the name").toHaveCount(0);
+  await expectStorePage(store, path, `the product page did not show the new name "${renamed}"`, (page) => page.status === 200 && page.heading === renamed);
+  expect(store.url(), "the old address redirected to the address of the new name").toBe(`${urls.store}/p${saved.publicId}-${saved.slug}-nowa-nazwa`);
 
   // marketing withdraws it: the page is a 404.
   await unpublishInPanel(page);
-  await expectStorePage(store, product.slug, "the withdrawn product page was not a 404", (page) => page.status === 404);
+  await expectStorePage(store, path, "the withdrawn product page was not a 404", (page) => page.status === 404);
 });
 
-test("production build: a slug visited before the publication is a 404 and shows the product page after it", async ({ page, request }) => {
-  test.skip(process.env.STORE_MODE !== "production", "the ISR cache and its invalidation exist only with STORE_MODE=production");
+test("an address visited before the publication is a 404 and shows the product page after it", async ({ page, request }) => {
   test.setTimeout(3 * EVENT_WAIT_MS + 120_000);
   const product = newProduct("Cache");
 
   await loginStaff(page, staff.marketing);
-  await createDraftInPanel(page, product);
+  const path = productHref(await createDraftInPanel(page, product));
 
-  // The 404 is visited twice, so the second answer may come from the caches (ISR and Varnish).
-  expect(await getStatus(request, product.slug)).toBe(404);
-  expect(await getStatus(request, product.slug)).toBe(404);
+  // The 404 is visited twice, so the second answer may come from the cache of the API in Varnish (the 404 page itself
+  // is never cached).
+  expect(await getStatus(request, path)).toBe(404);
+  expect(await getStatus(request, path)).toBe(404);
 
   await publishInPanel(page);
   await expect
-    .poll(() => getStatus(request, product.slug), {
+    .poll(() => getStatus(request, path), {
       message: "the product page stayed a 404 for 20 s after the publication (the cached 404 was not invalidated)",
       timeout: EVENT_WAIT_MS,
       intervals: [250],
     })
     .toBe(200);
-  const html = await (await request.get(productPath(product.slug))).text();
+  const html = await (await request.get(`${urls.storeCache}${path}`)).text();
   expect(html).toContain(product.name);
 
   // Take the product off the shop again: products cannot be deleted, a published one would stay in the catalog.
   await unpublishInPanel(page);
   await expect
-    .poll(() => getStatus(request, product.slug), { message: "the withdrawn product page was not a 404 within 20 s", timeout: EVENT_WAIT_MS, intervals: [250] })
+    .poll(() => getStatus(request, path), { message: "the withdrawn product page was not a 404 within 20 s", timeout: EVENT_WAIT_MS, intervals: [250] })
     .toBe(404);
 });
 
@@ -161,7 +162,7 @@ test("an old category address follows the renamed category: 308 to the new addre
   const newSlug = `e2e-nowa-${suffix}`;
   const oldPath = `${parent.path}/${oldSlug}`;
   const newPath = `${parent.path}/${newSlug}`;
-  const query = "?sort=cena-malejaco&o=Kolor%3Aczarny&o=Rozmiar%3A42&page=2";
+  const query = "?sort=cena-malejaco&o=Kolor%3Aczarny&o=Rozmiar%3A42";
 
   const created = await request.post(`${urls.api}/api/v1/admin/categories`, { headers, data: { name: `E2E kategoria ${suffix}`, slug: oldSlug, parentId: parent.id } });
   expect(created.status(), await created.text()).toBe(201);
@@ -175,13 +176,13 @@ test("an old category address follows the renamed category: 308 to the new addre
   };
 
   try {
-    expect(await locationOf(`/c/${parent.path}/${oldSlug}-nigdy`), "an address that was never a category is a 404, not a redirect").toMatchObject({ status: 404 });
+    expect(await locationOf(`/${parent.path}/${oldSlug}-nigdy`), "an address that was never a category is a 404, not a redirect").toMatchObject({ status: 404 });
 
     // Wait until the store has the new category in its tree. A 308 after the change of the slug proves a fresh tree only
     // if the tree before it had the old slug: on a tree from before the creation the old address is outside it, the
     // redirect (read after the change) leads to the new one, and the new one is outside that stale tree as well.
     await expect
-      .poll(async () => (await locationOf(`/c/${oldPath}`)).status, { message: `the new category /c/${oldPath} was not in the tree of the store within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
+      .poll(async () => (await locationOf(`/${oldPath}`)).status, { message: `the new category /${oldPath} was not in the tree of the store within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
       .toBe(200);
 
     const revised = await request.put(`${urls.api}/api/v1/admin/categories/${category.id}`, {
@@ -191,15 +192,15 @@ test("an old category address follows the renamed category: 308 to the new addre
     expect(revised.status(), await revised.text()).toBe(200);
     category = (await revised.json()) as { id: string; version: number };
 
-    // The change reaches the store through the outbox, the purge of Varnish and the revalidation of the tag `catalog`.
+    // The change reaches the store through the outbox and the purge of the tag `catalog` in Varnish.
     // Until then the tree still has the old slug (200); the 308 means that the store reads the tree after the change.
     await expect
-      .poll(() => locationOf(`/c/${oldPath}${query}`), { message: `the old address did not redirect to /c/${newPath} with the query within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
-      .toEqual({ status: 308, location: `/c/${newPath}${query}` });
+      .poll(() => locationOf(`/${oldPath}/2${query}`), { message: `the old address did not redirect to /${newPath} with the query within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
+      .toEqual({ status: 308, location: `/${newPath}/2${query}` });
 
     // The new address is the page of the category; the name and the breadcrumbs show it.
-    const target = await page.goto(`/c/${oldPath}?page=1`);
-    expect(page.url(), "the browser follows the redirect to the new address").toBe(`${urls.store}/c/${newPath}?page=1`);
+    const target = await page.goto(`/${oldPath}?sort=nazwa`);
+    expect(page.url(), "the browser follows the redirect to the new address").toBe(`${urls.store}/${newPath}?sort=nazwa`);
     expect(target?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: `E2E kategoria ${suffix}` })).toBeVisible();
 
@@ -208,11 +209,11 @@ test("an old category address follows the renamed category: 308 to the new addre
     expect(removed.status(), await removed.text()).toBe(204);
     deleted = true;
     await expect
-      .poll(() => locationOf(`/c/${oldPath}${query}`), { message: "the old address of the deleted category was not a 404 within 20 s", timeout: EVENT_WAIT_MS, intervals: [500] })
+      .poll(() => locationOf(`/${oldPath}${query}`), { message: "the old address of the deleted category was not a 404 within 20 s", timeout: EVENT_WAIT_MS, intervals: [500] })
       .toMatchObject({ status: 404 });
     // The new address is a 404 once the store has the tree without the category (until then the tree still lists it).
     await expect
-      .poll(async () => (await locationOf(`/c/${newPath}`)).status, { message: `the address /c/${newPath} of the deleted category was not a 404 within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
+      .poll(async () => (await locationOf(`/${newPath}`)).status, { message: `the address /${newPath} of the deleted category was not a 404 within 20 s`, timeout: EVENT_WAIT_MS, intervals: [500] })
       .toBe(404);
   } finally {
     if (!deleted) {
@@ -276,7 +277,12 @@ test.describe("categories screen", () => {
 
       // A root, then two subcategories of it.
       await page.getByTestId("add-category").click();
-      await submitCategory(page, "Dodaj kategorię", rootName, rootSlug, "Dodaj");
+      // A slug of a route of the store is refused at the field of the slug; the window stays open and takes the right one.
+      await submitCategory(page, "Dodaj kategorię", rootName, "szukaj", "Dodaj");
+      const rootWindow = page.getByRole("dialog", { name: "Dodaj kategorię" });
+      await expect(rootWindow.getByTestId("slug-error")).toBeVisible();
+      await expect(rootWindow.getByLabel("Slug")).toBeFocused();
+      await submitCategory(page, "Dodaj kategorię", null, rootSlug, "Dodaj");
       await expect(toast(page)).toContainText(`Dodano kategorię: ${rootName}`);
       await expect(treeItem(page, rootName)).toBeVisible();
 
@@ -445,7 +451,7 @@ test.describe("the brand, the description, the parameters of a product and the c
   test("a save the server did, whose answer is lost, is recognized by „Sprawdź stan” for every character the API trims, in the brand, the description and the parameters", async ({ page }) => {
     test.setTimeout(10 * 60_000);
     await loginStaff(page, staff.marketing);
-    const id = await createDraftInPanel(page, newProduct("Sprawdz stan"));
+    const { id } = await createDraftInPanel(page, newProduct("Sprawdz stan"));
     await page.getByTestId("add-parameter").click();
     await expect(page.getByTestId("parameter-row")).toHaveCount(1);
     const statuses = await loseAnswersOfSaves(page, id);
@@ -499,7 +505,7 @@ test.describe("the brand, the description, the parameters of a product and the c
   test("a new row of the variants with codes and no identifier, whose save is lost, is recognized by „Sprawdź stan” too", async ({ page }) => {
     test.setTimeout(3 * 60_000);
     await loginStaff(page, staff.marketing);
-    const id = await createDraftInPanel(page, newProduct("Nowy wiersz"));
+    const { id } = await createDraftInPanel(page, newProduct("Nowy wiersz"));
     const statuses = await loseAnswersOfSaves(page, id);
 
     await page.getByTestId("add-variant").click();

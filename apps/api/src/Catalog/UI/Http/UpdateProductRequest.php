@@ -11,7 +11,7 @@ use OpenApi\Attributes as OA;
  * Body of PUT /api/v1/admin/products/{id}: the `version` the edit is based on and the whole data of the product. The values are taken as JSON gives them and validated by {@see ValidProductWrite}, never cast; a missing key is
  * a violation at its field. Unknown keys are ignored.
  */
-#[OA\Schema(description: 'The whole data of the product and the version it is based on.', required: ['version', 'name', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants'])]
+#[OA\Schema(description: 'The whole data of the product and the version it is based on.', required: ['version', 'name', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants'])]
 #[ValidProductWrite]
 final readonly class UpdateProductRequest
 {
@@ -20,8 +20,6 @@ final readonly class UpdateProductRequest
         public mixed $version = null,
         #[OA\Property(type: 'string', minLength: 1, maxLength: 200, description: 'Product name, 1 to 200 characters.', example: 'Buty biegowe Trail')]
         public mixed $name = null,
-        #[OA\Property(type: 'string', maxLength: 200, description: 'Slug: lower-case letters without Polish diacritics, digits and single dashes. Empty: the API derives it from the name (or keeps it once the product was published). Changeable only until the first publication.', example: 'buty-biegowe-trail')]
-        public mixed $slug = null,
         #[OA\Property(type: 'string', maxLength: 500, description: 'Short description, up to 500 characters; may be empty.')]
         public mixed $shortDescription = null,
         #[OA\Property(type: 'string', maxLength: 60, description: 'Brand, up to 60 characters; may be empty.', example: 'Hallen')]
@@ -61,6 +59,6 @@ final readonly class UpdateProductRequest
      */
     public function data(): ProductWriteData
     {
-        return ProductWriteData::of($this->name, $this->slug, $this->shortDescription, $this->brand, $this->description, $this->parameters, $this->mainCategoryId, $this->additionalCategoryIds, $this->taxClass, $this->images, $this->variantAxes, $this->variants);
+        return ProductWriteData::of($this->name, $this->shortDescription, $this->brand, $this->description, $this->parameters, $this->mainCategoryId, $this->additionalCategoryIds, $this->taxClass, $this->images, $this->variantAxes, $this->variants);
     }
 }

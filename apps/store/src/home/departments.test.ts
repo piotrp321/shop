@@ -7,8 +7,8 @@ describe("departmentTiles", () => {
   it("gives one tile per root category of the tree, in the order of the tree, with the name and the address of the category page", () => {
     const tree = [node("bieganie", "Bieganie", [node("buty", "Buty")]), node("rower", "Rower")];
     expect(departmentTiles(tree)).toEqual([
-      { id: "bieganie", name: "Bieganie", href: "/c/bieganie", imageId: "dept-bieganie" },
-      { id: "rower", name: "Rower", href: "/c/rower", imageId: "dept-rower" },
+      { id: "bieganie", name: "Bieganie", href: "/bieganie", imageId: "dept-bieganie" },
+      { id: "rower", name: "Rower", href: "/rower", imageId: "dept-rower" },
     ]);
   });
 

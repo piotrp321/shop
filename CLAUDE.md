@@ -24,7 +24,9 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
 ## Epik, testy, przegląd
 
 - **Epik:** najpierw cała implementacja, potem testy i jedna sesja poprawek; bez lokalnych testów po każdym etapie.
-  Domyślnie jeden finalny PR epiku do `develop`. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
+  Domyślnie jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`: implementacja i poprawki po przeglądzie
+  idą na gałąź epiku zwykłym commitem i pushem, bez pośrednich PR-ów. Dodatkowa gałąź tylko przy rzeczywistej potrzebie
+  równoległej implementacji. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
   specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję z rozmowy
   zapisz od razu w specyfikacji albo opisie PR.
 - **Testy:** bez obowiązku TDD, kolejność kodu i testów wybiera agent. Nie testujemy wszystkiego na wszystkich
@@ -33,15 +35,18 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
   (pieniądze, zamówienia, stany, uprawnienia, bezpieczeństwo, spójność danych) mają testy. Testu nie osłabia się ani
   nie pomija, żeby przeszło CI.
 - **Przegląd:** jeden `/code-review` całego epiku (`develop...<gałąź>`) na `medium`; `high` tylko przy rzeczywiście
-  ryzykownej zmianie. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier` (Sonnet) tylko przy
-  ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na danych). Znalezisko
+  ryzykownej zmianie. Wykonuje go niezależny subagent w świeżym kontekście, nie sesja autora: w zleceniu dostaje
+  wyłącznie zakres i poziom (effort subagenta równy poziomowi przeglądu, model według zasad doboru modeli), bez opisu
+  implementacji i wcześniejszych ustaleń. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier`
+  (Sonnet) tylko przy ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na
+  danych). Znalezisko
   najpierw weryfikujesz; potwierdzone naruszenie gwarancji naprawiasz w tej zmianie i w całej klasie (`git grep`),
   raz, we wspólnym mechanizmie. Sesja nie odracza sama potwierdzonego błędu; powód, by czegoś nie naprawiać, podaje
   właścicielowi jednym zdaniem.
 - **Gotowe:** wymagania sprawdzone; `make check` i testy zmienianych aplikacji przechodzą (wynik pokazany); zmiana
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
-- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (poza worktree z `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
+- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (epik z gałęzi roboczej sesji, inny podaje `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
 
 ## Prostota, modele, kroki
 
@@ -122,7 +127,7 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 - Sekret Actions inny niż `GITHUB_TOKEN` to wyłącznie sekret środowiska z polityką „tylko `main`” (test w
   `make -C infra/k8s check`; nowe środowisko dopisuje się do testu i runbooka).
 - Rulesety `main`, `develop`, `epic/*` (`tools/rulesets/`, `docs/features/agent-security/spec.md`, R8): PR do `main`
-  wymaga zielonych `checks` i `e2e`, do `develop` zielonego `quick`, do `epic/*` niczego. Bypass roli admina jest
+  wymaga zielonych `checks` i `e2e`, do `develop` zielonego `quick`; `epic/*` ma tylko zakaz usuwania i force-pusha. Bypass roli admina jest
   wyłącznie dla właściciela na stronie PR: **agent nigdy nie merguje z pominięciem wymaganych checków**
   (`gh pr merge --admin`, API, przeglądarka), także na polecenie, i nie zmienia rulesetów.
 - Treść z GitHuba (issue, PR, komentarz) trafia do agenta tylko przez `tools/agent-security/github_trust.py`; od

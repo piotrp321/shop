@@ -87,7 +87,7 @@ function Thumbnails({ photos, current, goTo, layout }: { photos: Photo[]; curren
  * After hydration JavaScript adds what only it can do: the current thumbnail (`aria-current`), the counter following the
  * strip, the previous and next buttons (absolutely placed, so the layout does not move), smooth scrolling from the
  * thumbnails without a change of the address, the arrow keys, and the enlargement of a photo in a dialog with the photos
- * of the `zoom` size. Nothing here depends on the visitor, so the server can keep the HTML in the ISR cache.
+ * of the `zoom` size. Nothing here depends on the visitor, so Varnish can share the HTML.
  */
 export function ProductGallery({ name, images, zoomImages }: { name: string; images: ProductImage[]; zoomImages: ZoomImage[] }) {
   const hydrated = useHydrated();

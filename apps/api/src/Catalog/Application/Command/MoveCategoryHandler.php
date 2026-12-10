@@ -12,6 +12,7 @@ use App\Catalog\Domain\Category\CategoryModifiedConcurrently;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategoryRedirectRepository;
 use App\Catalog\Domain\Category\CategoryRepository;
+use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Domain\Category\CategoryTooDeep;
 use App\Catalog\Domain\Category\ParentCategoryNotFound;
@@ -43,6 +44,7 @@ final readonly class MoveCategoryHandler
      * @throws ParentCategoryNotFound
      * @throws CategoryCycle
      * @throws CategoryTooDeep
+     * @throws CategorySlugReserved         when a root would take an address of the store
      * @throws CategorySlugTaken
      */
     public function __invoke(MoveCategory $command): void

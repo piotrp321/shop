@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\DemoData\Catalog;
 
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Random\Prng;
@@ -19,8 +18,7 @@ use App\DemoData\Random\Prng;
  * What is random is drawn in a fixed order from the stream of the product: first the few draws that decide whether and
  * when it is published (the type, the draft, the jitter; `publication()` makes only these), then the brand, the model, the
  * variants, the additional category and the short description, and for a draft the day of its last change. Everything else
- * is a function of the index: the ids (UUID v5 `product:<i>`, `variant:<i>:<k>`), the slug (the Catalog slug of the name and
- * `-<i + 1>`, so it is unique by construction), the SKU and the EAN of a variant (VariantCodes) and whether the product has
+ * is a function of the index: the ids (UUID v5 `product:<i>`, `variant:<i>:<k>`), the product code, the SKU and the EAN of a variant (VariantCodes) and whether the product has
  * photos (every 50th has none). Times are counted from the anchor: the products are published over the 1140 days that end
  * 16 days before it, in the order of their indexes.
  *
@@ -123,7 +121,6 @@ final class ProductGenerator
             $index,
             DemoUuid::v5($this->namespace, 'product:'.$index),
             $name,
-            Slug::slugify($name).'-'.($index + 1),
             $shortDescription,
             $brand,
             null === $content ? '' : $this->description($type, $department, $content),

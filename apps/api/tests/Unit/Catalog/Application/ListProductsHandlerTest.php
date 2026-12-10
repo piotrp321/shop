@@ -82,8 +82,8 @@ final class ListProductsHandlerTest extends TestCase
 
         self::assertEquals(new ProductPage(
             [
-                new ProductListItem('id-Buty', 'Buty', 'slug-Buty', 'Short Buty', null),
-                new ProductListItem('id-Czapka', 'Czapka', 'slug-Czapka', 'Short Czapka', null),
+                new ProductListItem('id-Buty', crc32('id-Buty'), 'Buty', 'buty', 'Short Buty', null),
+                new ProductListItem('id-Czapka', crc32('id-Czapka'), 'Czapka', 'czapka', 'Short Czapka', null),
             ],
             3,
             2,
@@ -224,6 +224,6 @@ final class ListProductsHandlerTest extends TestCase
 
     private static function document(string $name): ProductDocument
     {
-        return new ProductDocument('id-'.$name, 1, $name, 'slug-'.$name, 'Short '.$name, self::CATEGORY, self::CATEGORY, [self::CATEGORY], [self::CATEGORY], null, [], [], null, ProductStatus::Published);
+        return new ProductDocument('id-'.$name, 1, $name, crc32('id-'.$name), 'Short '.$name, self::CATEGORY, self::CATEGORY, [self::CATEGORY], [self::CATEGORY], null, [], [], null, ProductStatus::Published);
     }
 }

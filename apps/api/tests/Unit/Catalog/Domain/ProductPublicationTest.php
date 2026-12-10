@@ -17,7 +17,6 @@ use App\Catalog\Domain\Product\ProductNotPublishable;
 use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ShortDescription;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use PHPUnit\Framework\TestCase;
 
@@ -34,7 +33,7 @@ final class ProductPublicationTest extends TestCase
 
         self::assertSame(ProductStatus::Draft, $product->status());
         self::assertNull($product->firstPublishedAt());
-        self::assertFalse($product->isSlugLocked());
+        self::assertFalse($product->hasBeenPublished());
         self::assertSame(0, $product->version());
     }
 
@@ -45,7 +44,7 @@ final class ProductPublicationTest extends TestCase
 
         self::assertSame(ProductStatus::Published, $product->status());
         self::assertEquals(new \DateTimeImmutable(self::NOW), $product->firstPublishedAt());
-        self::assertTrue($product->isSlugLocked());
+        self::assertTrue($product->hasBeenPublished());
         $events = $product->releaseEvents();
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductCreated::class, $events[0]);
@@ -86,12 +85,11 @@ final class ProductPublicationTest extends TestCase
 
         self::assertSame(ProductStatus::Published, $product->status());
         self::assertEquals(new \DateTimeImmutable(self::NOW), $product->firstPublishedAt());
-        self::assertTrue($product->isSlugLocked());
+        self::assertTrue($product->hasBeenPublished());
         $events = $product->releaseEvents();
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductChanged::class, $events[0]);
         self::assertSame(StoredProducts::PRODUCT_ID, $events[0]->productId);
-        self::assertSame(StoredProducts::SLUG, $events[0]->slug);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $events[0]->occurredAt());
     }
 
@@ -126,11 +124,10 @@ final class ProductPublicationTest extends TestCase
 
         self::assertSame(ProductStatus::Draft, $product->status());
         self::assertEquals(new \DateTimeImmutable(StoredProducts::FIRST_PUBLISHED_AT), $product->firstPublishedAt());
-        self::assertTrue($product->isSlugLocked());
+        self::assertTrue($product->hasBeenPublished());
         $events = $product->releaseEvents();
         self::assertCount(1, $events);
         self::assertInstanceOf(ProductChanged::class, $events[0]);
-        self::assertSame(StoredProducts::SLUG, $events[0]->slug);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $events[0]->occurredAt());
     }
 
@@ -153,7 +150,6 @@ final class ProductPublicationTest extends TestCase
             ProductId::fromString(StoredProducts::PRODUCT_ID),
             null,
             ProductName::of('Buty biegowe'),
-            new Slug(StoredProducts::SLUG),
             ShortDescription::of(''),
             ProductBrand::of(''),
             ProductDescription::of(''),

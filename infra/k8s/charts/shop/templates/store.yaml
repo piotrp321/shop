@@ -16,9 +16,6 @@ env:
     value: {{ include "shop.url" (dict "root" . "sub" "") | quote }}
   - name: REDIS_URL
     value: redis://redis:6379
-  # The ISR cache shared by the replicas (cache-handler.mjs); the store renders without it while it does not answer.
-  - name: REDIS_CACHE_URL
-    value: redis://redis-cache:6379
   - name: KEYCLOAK_PUBLIC_URL
     value: {{ include "shop.url" (dict "root" . "sub" "auth") | quote }}
   - name: KEYCLOAK_INTERNAL_URL
@@ -55,9 +52,8 @@ readinessProbe:
 {{- /*
 Two Deployments of the same image (docs/features/overload-protection/spec.md, R6): `store` renders the catalog, and
 `store-checkout` serves the cart, the checkout, the login and the JS chunks (the routes in ingress.yaml), so a store
-that is overloaded or killed by its memory limit does not stop a purchase. Both keep the ISR cache in the cache Redis
-(redis-cache.yaml), so the revalidation that the API sends to one pod of `store` reaches every replica and `store-checkout`.
-The store does not wait for the cache Redis: without it every page renders as a miss.
+that is overloaded or killed by its memory limit does not stop a purchase. Neither keeps a cache of pages: the pages of
+the catalog are cached by Varnish in front of `store` (docs/features/frontend-cache/spec.md).
 */}}
 {{- range $name := list "store" "store-checkout" }}
 {{ include "shop.service" (dict "root" $ "name" $name "ports" (list (dict "name" "http" "port" 3000))) }}

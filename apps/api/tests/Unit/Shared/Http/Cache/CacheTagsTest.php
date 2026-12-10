@@ -39,38 +39,29 @@ final class CacheTagsTest extends TestCase
         CacheTags::product($id);
     }
 
-    public function testTheProductSlugTagHasTheSlug(): void
+    public function testTheProductPageTagHasThePublicNumber(): void
     {
-        self::assertSame('product-slug-buty-szosowe-2', CacheTags::productSlug('buty-szosowe-2'));
-        self::assertSame('product-slug-'.str_repeat('a', 200), CacheTags::productSlug(str_repeat('a', 200)));
+        self::assertSame('product-page-1', CacheTags::productPage(1));
+        self::assertSame('product-page-9007199254740991', CacheTags::productPage(9_007_199_254_740_991));
     }
 
     /**
-     * Only a slug in the format of Catalog's Slug names a product: anything else is a programming error, and could
-     * otherwise inject a second tag or a header.
+     * A product is numbered from 1 to 2^53 - 1 (the largest integer of JavaScript): anything else is a programming error.
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{int}>
      */
-    public static function notSlugs(): iterable
+    public static function notPublicIds(): iterable
     {
-        yield 'empty' => [''];
-        yield 'upper case' => ['Buty-szosowe'];
-        yield 'Polish letter' => ['buty-różowe'];
-        yield 'leading dash' => ['-buty'];
-        yield 'trailing dash' => ['buty-'];
-        yield 'double dash' => ['buty--szosowe'];
-        yield 'two tags in one' => ['buty catalog'];
-        yield 'trailing newline' => ["buty\n"];
-        yield 'header injection' => ["buty\r\nX-Evil: 1"];
-        yield 'slash' => ['buty/szosowe'];
-        yield 'too long' => [str_repeat('a', 201)];
+        yield 'zero' => [0];
+        yield 'negative' => [-1];
+        yield 'over 2^53 - 1' => [9_007_199_254_740_992];
     }
 
-    #[DataProvider('notSlugs')]
-    public function testTheProductSlugTagRejectsAnythingButASlug(string $slug): void
+    #[DataProvider('notPublicIds')]
+    public function testTheProductPageTagRejectsANumberNoProductHas(int $publicId): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        CacheTags::productSlug($slug);
+        CacheTags::productPage($publicId);
     }
 }

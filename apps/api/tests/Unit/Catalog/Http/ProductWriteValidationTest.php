@@ -34,7 +34,6 @@ final class ProductWriteValidationTest extends TestCase
     {
         return [
             'name' => 'Buty biegowe',
-            'slug' => 'buty-biegowe',
             'shortDescription' => 'Lekkie',
             'brand' => 'Hallen',
             'description' => "Pierwszy akapit.\n\nDrugi akapit.",
@@ -70,9 +69,9 @@ final class ProductWriteValidationTest extends TestCase
         $other = 'originals/'.str_repeat('b', 64).'.png';
 
         yield 'a valid body' => [self::valid(), []];
-        yield 'an empty slug, no categories, images, axes' => [self::with(['slug' => '', 'additionalCategoryIds' => [], 'images' => [], 'variantAxes' => [], 'variants' => [['variantId' => null, 'values' => [], 'sku' => '', 'ean' => '']]]), []];
+        yield 'no additional categories, images, axes' => [self::with(['additionalCategoryIds' => [], 'images' => [], 'variantAxes' => [], 'variants' => [['variantId' => null, 'values' => [], 'sku' => '', 'ean' => '']]]), []];
         yield 'limits at the edge' => [self::with([
-            'name' => str_repeat('ż', 200), 'slug' => str_repeat('a', 200), 'shortDescription' => str_repeat('ż', 500),
+            'name' => str_repeat('ż', 200), 'shortDescription' => str_repeat('ż', 500),
             'additionalCategoryIds' => array_map(static fn (int $n): string => \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $n), range(1, 10)),
             'images' => array_map(static fn (int $n): array => ['key' => 'originals/'.str_pad(dechex($n), 64, '0', \STR_PAD_LEFT).'.jpg', 'alt' => str_repeat('ż', 200)], range(1, 9)),
             'variantAxes' => [str_repeat('ż', 30), 'B'],
@@ -83,10 +82,6 @@ final class ProductWriteValidationTest extends TestCase
         yield 'a blank name' => [self::with(['name' => " \u{00A0} "]), ['name' => 'Podaj nazwę produktu.']];
         yield 'a name that is no text' => [self::with(['name' => 7]), ['name' => 'Podaj nazwę produktu.']];
         yield 'a name over 200 characters' => [self::with(['name' => str_repeat('a', 201)]), ['name' => 'Nazwa może mieć najwyżej 200 znaków.']];
-        yield 'a slug that is no text' => [self::with(['slug' => null]), ['slug' => 'Slug musi być tekstem.']];
-        yield 'a slug over 200 characters' => [self::with(['slug' => str_repeat('a', 201)]), ['slug' => 'Slug może mieć najwyżej 200 znaków.']];
-        yield 'a slug in the wrong format' => [self::with(['slug' => 'Buty Biegowe']), ['slug' => 'Slug może zawierać tylko małe litery bez polskich znaków, cyfry i pojedyncze myślniki.']];
-        yield 'a slug with a double dash' => [self::with(['slug' => 'buty--biegowe']), ['slug' => 'Slug może zawierać tylko małe litery bez polskich znaków, cyfry i pojedyncze myślniki.']];
         yield 'a short description that is no text' => [self::with(['shortDescription' => ['x']]), ['shortDescription' => 'Krótki opis musi być tekstem.']];
         yield 'a short description over 500 characters' => [self::with(['shortDescription' => str_repeat('a', 501)]), ['shortDescription' => 'Krótki opis może mieć najwyżej 500 znaków.']];
 
@@ -312,7 +307,7 @@ final class ProductWriteValidationTest extends TestCase
 
     public function testMessagesNeverEchoTheSubmittedValue(): void
     {
-        $body = self::with(['name' => str_repeat('Ł', 201), 'slug' => 'ZŁY SLUG', 'taxClass' => 'tajna', 'mainCategoryId' => 'sekret']);
+        $body = self::with(['name' => str_repeat('Ł', 201), 'shortDescription' => str_repeat('ZŁY', 200), 'taxClass' => 'tajna', 'mainCategoryId' => 'sekret']);
 
         $messages = implode(' ', $this->report(new CreateProductRequest(...$body)));
 

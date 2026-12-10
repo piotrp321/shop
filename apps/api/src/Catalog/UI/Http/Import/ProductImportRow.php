@@ -20,7 +20,6 @@ use App\Shared\Infrastructure\Import\ImportUnit;
 final readonly class ProductImportRow
 {
     public const string CODE = 'kod_produktu';
-    public const string SLUG = 'slug';
     public const string NAME = 'nazwa';
     public const string BRAND = 'marka';
     public const string SHORT_DESCRIPTION = 'krotki_opis';
@@ -33,7 +32,7 @@ final readonly class ProductImportRow
     public const string EAN = 'ean';
 
     /** The texts of the product: a column the file has replaces the field. */
-    public const array TEXT_FIELDS = [self::SLUG, self::NAME, self::BRAND, self::SHORT_DESCRIPTION, self::DESCRIPTION, self::TAX_CLASS];
+    public const array TEXT_FIELDS = [self::NAME, self::BRAND, self::SHORT_DESCRIPTION, self::DESCRIPTION, self::TAX_CLASS];
 
     private const array STATUSES = ['szkic' => 'draft', 'opublikowany' => 'published'];
 
@@ -89,7 +88,7 @@ final readonly class ProductImportRow
         }
 
         return [
-            self::SLUG, self::NAME, self::BRAND, self::SHORT_DESCRIPTION, self::DESCRIPTION, self::STATUS, self::TAX_CLASS, self::MAIN_CATEGORY, self::ADDITIONAL_CATEGORIES,
+            self::NAME, self::BRAND, self::SHORT_DESCRIPTION, self::DESCRIPTION, self::STATUS, self::TAX_CLASS, self::MAIN_CATEGORY, self::ADDITIONAL_CATEGORIES,
             ...$parameters, ...$axes, self::EAN,
         ];
     }

@@ -12,12 +12,10 @@ use App\Catalog\Domain\Product\ProductRepository;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
-use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 
 /**
- * Like the database, it holds one product per id (save overwrites) and refuses a slug, a variant id or a SKU used by
+ * Like the database, it holds one product per id (save overwrites) and refuses a variant id or a SKU used by
  * another product. get() returns a copy at the stored version; every save of a stored product raises the version (the
  * database skips an unchanged write without a view, which no test of a handler relies on) and a stale expected
  * version is refused. The metadata of the last save is kept per id.
@@ -36,11 +34,6 @@ final class InMemoryProductRepository implements ProductRepository
         $id = $product->id()->toString();
         if (null !== $expectedVersion && isset($this->versions[$id]) && $this->versions[$id] !== $expectedVersion) {
             throw new ProductModifiedConcurrently();
-        }
-        foreach ($this->products as $storedId => $stored) {
-            if ($storedId !== $id && $stored->slug()->value() === $product->slug()->value()) {
-                throw new SlugAlreadyTaken();
-            }
         }
         foreach ($this->products as $storedId => $stored) {
             if ($storedId === $id) {
@@ -88,17 +81,6 @@ final class InMemoryProductRepository implements ProductRepository
         return array_values(array_filter($skus, static fn (Sku $sku): bool => isset($held[$sku->value()])));
     }
 
-    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool
-    {
-        foreach ($this->products as $storedId => $stored) {
-            if ($storedId !== $product->toString() && $stored->slug()->value() === $slug->value()) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public function count(): int
     {
         return \count($this->products);
@@ -115,7 +97,6 @@ final class InMemoryProductRepository implements ProductRepository
             $product->id(),
             $product->code(),
             $product->name(),
-            $product->slug(),
             $product->shortDescription(),
             $product->brand(),
             $product->description(),

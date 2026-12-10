@@ -13,6 +13,8 @@ use App\Catalog\Domain\Product\ProductStatus;
 final readonly class ProductDocument
 {
     /**
+     * @param int                                  $publicId            catalog_product.public_id: the address of the store page and the slug, worked out
+     *                                                                  from the name when the document is read, never stored
      * @param string                               $mainCategoryPath    the ids of the main category's path from the root to the category inclusive,
      *                                                                  joined with "/": the sort key of the index (spec M3)
      * @param list<string>                         $categoryIds         every category of the product, the main one first
@@ -32,7 +34,7 @@ final readonly class ProductDocument
         public string $id,
         public int $version,
         public string $name,
-        public string $slug,
+        public int $publicId,
         public string $shortDescription,
         public string $mainCategoryId,
         public string $mainCategoryPath,

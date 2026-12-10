@@ -321,13 +321,18 @@ final class InputContractTest extends WebTestCase
     }
 
     /**
-     * A URL of the route with a new UUID in every path parameter (the name of a provider in the webhook).
+     * A URL of the route with a new UUID in every path parameter (the name of a provider in the webhook, a number for the
+     * public number of a product).
      */
     private static function url(string $path): string
     {
         return (string) preg_replace_callback(
             '/\{([^}]+)\}/',
-            static fn (array $parameter): string => 'provider' === $parameter[1] ? 'demo-card' : Uuid::v4()->toRfc4122(),
+            static fn (array $parameter): string => match ($parameter[1]) {
+                'provider' => 'demo-card',
+                'publicId' => (string) random_int(1, 9_007_199_254_740_991),
+                default => Uuid::v4()->toRfc4122(),
+            },
             $path,
         );
     }

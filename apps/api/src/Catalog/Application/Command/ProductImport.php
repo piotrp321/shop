@@ -34,9 +34,6 @@ use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugLocked;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantAxes;
@@ -78,9 +75,6 @@ final readonly class ProductImport
      * @throws ProductNotFound                                                                       when the product the caller read is gone
      * @throws ProductCodeAlreadyTaken                                                               when another product took the code of a new one in the meantime
      * @throws UnknownCategory
-     * @throws SlugRequired
-     * @throws SlugLocked
-     * @throws SlugAlreadyTaken
      * @throws InvalidVariantAxes|InvalidVariantValues|InvalidProductVariants|DuplicateVariantValues
      * @throws SkuRepeated
      * @throws SkuUsedByAnotherProduct
@@ -110,7 +104,6 @@ final readonly class ProductImport
                 $id,
                 ProductCode::optional($command->code),
                 ProductName::of($command->name),
-                ProductInput::slug($command->slug, $command->name),
                 ShortDescription::of($command->shortDescription),
                 ProductBrand::of($command->brand),
                 ProductDescription::of($command->description),
@@ -123,7 +116,6 @@ final readonly class ProductImport
                 $now,
             );
             $this->setStatus($product, $command->status, $now);
-            $this->refuseTakenSlug($product, $write);
             if ($write) {
                 $this->products->save($product, null, $command->actorId, $now);
                 $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
@@ -148,7 +140,6 @@ final readonly class ProductImport
         $version = $product->version();
         $product->edit(
             ProductName::of($command->name),
-            '' === $command->slug && $product->isSlugLocked() ? $product->slug() : ProductInput::slug($command->slug, $command->name),
             ShortDescription::of($command->shortDescription),
             ProductBrand::of($command->brand),
             ProductDescription::of($command->description),
@@ -164,25 +155,12 @@ final readonly class ProductImport
         if (self::state($product) === $before) {
             return self::UNCHANGED;
         }
-        $this->refuseTakenSlug($product, $write);
         if ($write) {
             $this->products->save($product, $version, $command->actorId, $now);
             $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
         }
 
         return self::CHANGED;
-    }
-
-    /**
-     * The unique index refuses a taken slug at save; a check that saves nothing asks for it (the same error, I3).
-     *
-     * @throws SlugAlreadyTaken
-     */
-    private function refuseTakenSlug(Product $product, bool $write): void
-    {
-        if (!$write && $this->products->slugTakenByAnotherProduct($product->id(), $product->slug())) {
-            throw new SlugAlreadyTaken();
-        }
     }
 
     /**
@@ -208,7 +186,6 @@ final readonly class ProductImport
     {
         return [
             'name' => $product->name()->value(),
-            'slug' => $product->slug()->value(),
             'shortDescription' => $product->shortDescription()->value(),
             'brand' => $product->brand()->value(),
             'description' => $product->description()->value(),

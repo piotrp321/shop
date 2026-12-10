@@ -1,33 +1,32 @@
 ---
 name: store-caching
-description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, tagi Next, rewalidacja `POST /api/revalidate`, `React.cache` i liczba żądań na wejście, menu z drzewa kategorii na stronach statycznych. Użyj przy zmianie odczytów katalogu, `isr-tags.ts`, `load-product.ts`, layoutu, tras dynamicznych, mapy strony i przy objawach „stara strona”, „strona bez menu”, „za dużo żądań do API”."
+description: "Renderowanie i cache stron sklepu: HTML wyłącznie w Varnishu (TTL, grace, xkey, PURGE z API), strony dynamiczne Next.js, `React.cache` i liczba żądań na wejście, ścisły odczyt drzewa kategorii na stronach katalogu. Użyj przy zmianie odczytów katalogu, `load-*.ts`, layoutu, tras, parametrów listingu, VCL stron, unieważniania w API i przy objawach „stara strona”, „strona bez menu”, „za dużo żądań do API”, „503 sklepu”."
 ---
 
 # Renderowanie i cache sklepu
 
-Zasady: `apps/store/CLAUDE.md` (w tym „Cache stron (decyzja)”: docelowo HTML tylko w Varnishu, wariant B,
-`docs/adr/storefront-framework.md`; poniższy ISR się utrzymuje, nie rozbudowuje). Działanie ISR i rewalidacji:
-`docs/features/product-page/spec.md`.
+Zasady: `apps/store/CLAUDE.md`, „Cache stron (decyzja)”. Działanie: `docs/features/frontend-cache/spec.md` (F1–F14),
+VCL `infra/varnish/default.vcl`, testy `infra/varnish/tests/*.vtc` (`make varnish-test`).
 
 ## Pułapki cache
 
-- ISR istnieje tylko w buildzie produkcyjnym (`STORE_MODE=production`); `next dev` renderuje przy każdym żądaniu,
-  więc w `dev` nie zobaczysz ani starej strony, ani skutku rewalidacji. Wpisy:
-  `docker compose exec redis-cache redis-cli --scan --pattern 'store:*'`.
-- Redis cache niedostępny: odczyt to `MISS`, a rewalidacja w tym czasie przepada (log `did not reach the shared
-  cache`); strona zostaje do końca `revalidate`. Log `did not finish within` to rewalidacja po limicie czasu, której
-  polecenia mogły jeszcze dojść.
-- Klucze mają prefiks buildu (`store:<buildId>:`): w trakcie wdrożenia rewalidacja do poda starego buildu nie czyści
-  wpisów nowego (domyka to `purge-caches`).
-- Klient API (`createApiClient`) przekazuje `tags` przez `requestInitExt` openapi-fetch (fetch dostaje gotowy
-  `Request`, zwykłe opcje `next` by zginęły). Strona dziedziczy sumę tagów odczytów; rewalidacja unieważnia też 404
-  sluga, który właśnie został opublikowany.
-- `isProductSlug` (`src/catalog/load-product.ts`) jest też w `app/api/revalidate/route.ts`: zmiana formatu sluga
-  zmienia oba miejsca.
-- `GET /api/menu` ma `revalidate = 0` w trasie i `next.revalidate` 3600 s w odczycie: `force-dynamic` to
-  `force-no-store` i odczyt szedłby do API przy każdym żądaniu.
-- Błędów strony produktu nie łap w komponencie, żeby pokazać stronę „bez ceny”: trafiłaby do cache.
-- `app/robots.ts` jest domyślnie statyczny, więc potrzebuje `force-dynamic`.
+- Sklep nie trzyma niczego: stara strona to zawsze obiekt Varnisha (nagłówek `X-Cache`: `HIT`, `STALE`, `MISS`).
+  W compose Varnish nie ma portu na hoście: `docker compose exec varnish varnishlog -g request -q 'ReqURL ~ "^/p[0-9]"'`,
+  z sieci compose `curl -sI http://varnish/p<publicId>-<slug>`. `STORE_PORT` to sklep bez cache.
+- Strona katalogu nigdy nie łapie błędu odczytu, żeby pokazać stronę „bez ceny”, „bez listy” albo „bez menu”: 200
+  zostałoby w Varnishu na 24 h. Błąd ma dać 5xx (Varnish poda starą kopię z grace albo 503). Puste wyniki to 200.
+- Drzewo kategorii: strony katalogu czekają na `loadCategoryTreeForRequest()` (ścisły), layout używa łagodnego
+  `loadMenuCategories()` (koszyk i konto działają bez menu i nie są cache'owane).
+- Klucz Varnisha to znormalizowany adres z listy parametrów F2; sklep dostaje adres po normalizacji. Strona nie może
+  czytać ciasteczek, nagłówków ani zmiennych wdrożenia (`/api/site` czyta przeglądarka).
+- „Stara strona” po zmianie produktu: najpierw `failed` i kolejki `scheduled`/`events` (skill `messaging`), potem
+  log `storefront cache` workera; listing odświeża się dopiero w następnym oknie (30 s) po zapisie w indeksie,
+  lista wszystkich produktów i wyszukiwarka tylko po TTL 30 s.
+- Trasy katalogu: `app/page.tsx` (`/`), `app/[...path]` (produkt, strony listy, kategoria i jej strony, stare adresy
+  kategorii), `app/szukaj/[phrase]/[[...page]]`. Statyczne trasy `app/` mają pierwszeństwo przed `[...path]`, więc
+  kategoria główna nie może mieć ich nazwy (`CategorySlug::RESERVED_AT_ROOT`).
+- Po wdrożeniu Job `purge-caches` (`storefront:cache:purge-all --pages`) usuwa cały HTML; strony z grace sprzed
+  wdrożenia odwołują się do starych plików `/_next/static`.
 
 ## Jedno wejście, jedno żądanie na endpoint
 
@@ -38,17 +37,10 @@ Zasady: `apps/store/CLAUDE.md` (w tym „Cache stron (decyzja)”: docelowo HTML
   niezależnej od kolejności parametrów URL, inaczej to samo wejście da dwa żądania.
 - Liczbę żądań wejścia pilnuje `app/page.requests.test.tsx`; nowy odczyt w layoucie albo stronie dopisz tam.
 
-## Menu na stronach statycznych i ISR
+## Unieważnianie (API)
 
-- Build nie woła API: strony prerenderowane (`/cart`, 404) powstają bez menu, a komunikat o drzewie kategorii w logu
-  buildu jest oczekiwany. Menu dostają przy pierwszej rewalidacji `catalog` (`storefront:cache:purge-all`, koniec
-  `make seed`).
-- Po błędzie odczytu drzewa strona produktu w ISR może zostać zapisana bez menu do następnej rewalidacji. „Bez menu”
-  na buildzie produkcyjnym to zwykle brak rewalidacji `catalog` po starcie, nie błąd layoutu.
-
-## Rewalidacja
-
-- `/api/revalidate` woła `revalidateSharedCache` z `cache-handler.mjs`, nie `revalidateTag`: Next rewaliduje po
-  odpowiedzi trasy, a biblioteka handlera połyka błąd, więc rewalidacja utracona przy awarii Redisa wyglądałaby na
-  udaną. Funkcja czeka na potwierdzenie (błąd albo limit: 503, API ponawia).
-- Nowy rodzaj tagu treści dotyka słownika tagów API, `src/catalog/isr-tags.ts` i walidacji w route handlerze.
+- Zmiana widoczna w sklepie idzie wyłącznie przez `StorefrontCatalogCache::invalidateProducts()` po zapisie w indeksie
+  (`apps/api/CLAUDE.md`, „Infrastruktura”); tagi tylko z `CacheTags`, tagi stron liczy VCL z adresu.
+- Nowy rodzaj strony w cache: rodzaj w VCL (`X-Shop-Page`), TTL i grace, tagi xkey, lista parametrów, test VTC i wiersz
+  w specyfikacji.
+- `app/robots.ts` i trasy mapy strony są dynamiczne (`check-dynamic-routes`).

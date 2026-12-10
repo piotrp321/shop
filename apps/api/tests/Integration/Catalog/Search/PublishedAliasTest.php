@@ -183,7 +183,7 @@ final class PublishedAliasTest extends TestCase
             'd'.substr($document->id, 1),
             $document->version,
             $document->name,
-            'szkic-'.$document->slug,
+            $document->publicId + 1_000_000,
             $document->shortDescription,
             $document->mainCategoryId,
             $document->mainCategoryPath,

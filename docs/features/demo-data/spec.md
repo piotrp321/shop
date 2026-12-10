@@ -67,7 +67,7 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 - **P1a. Reguły z warstw Domain zamiast kopii.** Warstwa `DemoData` może dodatkowo zależeć od `Catalog_Domain`,
   `Pricing_Domain` i `Ordering_Domain` (czysty PHP bez infrastruktury; `DemoData` jest ujściem, od którego nic nie
   zależy). Generator woła istniejące reguły i value objecty dla wartości (`PriceBreakdown`, `PromotionalPrice`,
-  `LineAmounts`, `OrderNumber`, `Slug`), nigdy agregatów ani repozytoriów. Testy kontraktu zostają tylko dla reguł
+  `LineAmounts`, `OrderNumber`), nigdy agregatów ani repozytoriów. Testy kontraktu zostają tylko dla reguł
   spoza Domain (klucz zdjęcia, `values_key`, ścieżka kategorii).
 - **P2. Kolejność prac** (decyzja użytkownika z 2026-11-19, DEMO-SCALE U1).
   1. Ten epik (części 1 i 2, P11): generator, pomiar `medium` na k3d i przebudowa indeksu odporna na błędy.
@@ -218,9 +218,10 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - **Katalog.** Obecne ~200 produktów z seeda zostają bez zmian (E2E, `catalog.yaml`). Ogon powstaje ze słowników
   w `apps/api/fixtures/demo-data/`: drzewo kategorii rozszerzone do około 100 kategorii końcowych w tych samych
   działach, około 120 typów produktów (osie wariantów, klasa podatkowa, przedział cen, grupa zdjęć), około 300
-  fikcyjnych marek, nazwy modeli i fragmenty opisów po polsku. Nazwa jak dziś: „<typ> <marka> <model>”, slug ze
-  slugify nazwy z sufiksem z globalnego indeksu produktu, więc unikalny z konstrukcji, niezależnie od części i liczby
-  procesów, i rozłączny ze slugami `catalog.yaml` (sprawdza to `verify`). Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Kolor (oś „Kolor”) ma w słownikach i w `catalog.yaml` jedną formę, zgodną z nazwą osi („czarny”, nie „czarne” ani „czarna”), więc faseta koloru ma jedną wartość na kolor. Około
+  fikcyjnych marek, nazwy modeli i fragmenty opisów po polsku. Nazwa jak dziś: „<typ> <marka> <model>”, produkt
+  nie ma zapisanego sluga (adres liczy API z nazwy), a jego id (`product:<i>`) jest unikalne z konstrukcji, niezależnie
+  od części i liczby procesów, i rozłączne z id produktów `catalog.yaml` (`verify` odróżnia nimi produkty wygenerowane
+  od seedowych); `public_id` nadaje PostgreSQL. Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Kolor (oś „Kolor”) ma w słownikach i w `catalog.yaml` jedną formę, zgodną z nazwą osi („czarny”, nie „czarne” ani „czarna”), więc faseta koloru ma jedną wartość na kolor. Około
   2% produktów to szkice, co 50. produkt bez zdjęcia (jak dziś), pozostałe 1–3 zdjęcia z grupy typu.
 - **Ceny.** Przedział brutto per typ, z drabinki cen detalicznych (końcówki ,99 i ,00), warianty jednego produktu
   w tej samej cenie albo z dopłatą za rozmiar; netto i VAT według reguły Pricing (`PriceBreakdown`), stawka z klasy
@@ -354,7 +355,7 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
   bierze losowo od 3 do 6 parametrów zestawu (w kolejności zestawu) i jedną wartość każdego. Nazwa parametru nie jest nazwą
   osi wariantów typu (bez względu na wielkość liter): sprawdza to ładowanie słownika (błąd z nazwą typu i parametru)
   i `DictionariesTest`.
-- **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1, ten sam, którym kończy się slug) dopełniony zerami do 8
+- **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1) dopełniony zerami do 8
   cyfr, `-` i numer wariantu (pozycja + 1), np. `00001235-3`. Zaczyna się cyfrą (SKU z seeda literą, więc zbiory są
   rozłączne), ma do 40 znaków alfabetu SKU i jest unikalny z konstrukcji, bez odczytów z bazy. Wiersze jednej części
   trafiają do sąsiednich stron indeksu unikalnego `catalog_product_variant_sku_key`, który zostaje na czas ładowania.
@@ -430,7 +431,7 @@ wystawienia z bitami z md5 ziarna, rodzaju i zamówienia.
 
 `demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) sprawdza kompletność danych i spójność między
 tabelami; nie powtarza tego, co dowodzą testy generatora i ograniczenia PostgreSQL (treść produktów i kody wariantów,
-unikalność sluga, drzewo kategorii, rozbicie ceny na netto i VAT, plan promocji i kodów rabatowych, historia zamówienia,
+unikalność identyfikatorów, drzewo kategorii, rozbicie ceny na netto i VAT, plan promocji i kodów rabatowych, historia zamówienia,
 sumy zamówienia z ograniczeń `CHECK`), ani nie pyta Keycloaka (konta uzgadnia i sprawdza `demo-data:accounts`). Kończy się
 kodem 1 i listą naruszeń, gdy:
 - liczba wygenerowanych produktów różni się od profilu (produkty z `catalog.yaml` nie są liczone), opublikowany produkt

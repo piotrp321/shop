@@ -86,9 +86,11 @@ framework:
                     max_delay: 300000
             # Delayed commands (DelayStamp sets available_at): ExpireUnpaidOrder, written in the transaction of the
             # placement on the same connection, and the messages of KSeF of Invoicing (SubmitToKsef, CheckKsefStatus,
-            # written with the change of state of the document) wait in the table through any restart or outage of
-            # the worker. A row taken by a worker that died before the ack is retaken after redeliver_timeout, as in
-            # `outbox`.
+            # written with the change of state of the document) and the delayed purges of Varnish (PurgeStorefrontTags,
+            # FlushListingPurges) wait in the table through any restart or outage of the worker. A row taken by a worker that died before the ack is retaken after redeliver_timeout, as in
+            # `outbox`. The purges share the 5 tries below (about 2 minutes, not the 26 minutes of `events`): after them
+            # the message stays in `failed` and nothing sends the purge again; the categories of a failed flush of the
+            # listings wait for the window of the next changed product (ListingPurges).
             scheduled:
                 dsn: 'doctrine://default?queue_name=scheduled&auto_setup=false&redeliver_timeout=300'
                 options:
@@ -192,6 +194,9 @@ framework:
             App\Ordering\Application\Event\OrderReturned: notifications
             App\Invoicing\Domain\InvoiceIssued: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
+            # The delayed purges of the store cache in Varnish (docs/features/frontend-cache/spec.md, F8, F9).
+            App\Shared\Infrastructure\Http\Cache\PurgeStorefrontTags: scheduled
+            App\Catalog\Infrastructure\Storefront\FlushListingPurges: scheduled
             App\Invoicing\Application\Command\SubmitToKsef: scheduled
             App\Invoicing\Application\Command\CheckKsefStatus: scheduled
             App\PaymentSimulator\DeliverSimulatedWebhook: payment_simulator

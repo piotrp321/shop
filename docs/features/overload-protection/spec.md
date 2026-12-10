@@ -19,7 +19,7 @@ Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 
 - Epik zamyka K4 (zatrzymany Elasticsearch), K5 i K7 (zawieszony), K8 (P4 przeciążeniowe PERF-7) i część W12
   o koszyku i zamówieniach (D16).
-- Odpowiedź zdegradowana (także 200 z komunikatem zamiast listy) albo odrzucona jest w W1–W12 niepowodzeniem
+- Odpowiedź R3 (stary obiekt Varnisha albo 503) albo odrzucona jest w W1–W12 niepowodzeniem
   (zasada 8 programu).
 - Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
 - Niespełnione kryterium K1–K10: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
@@ -150,7 +150,7 @@ płatności demo.
 - **Bez czekania (D18).** Gdy wszystkie miejsca są zajęte, żądanie dostaje odmowę od razu. Przyjęte S = 16 (N = 32).
   Najgorszy budżet wątków (S + A + F) zmierzony w E10 mieści koszyk i kasę w W5 i W6.
 - **Skutek dla W8 (D18).** Na jednym podzie skok 100 jednoczesnych zimnych listingów daje 35–42 pełne odpowiedzi
-  (E8), a reszta dostaje stronę R3.
+  (E8), a reszta dostaje odpowiedź R3.
   - To stan przejściowy, a nie docelowe zachowanie zdrowego sklepu. PERF-3 go dopuszcza, bo izolacja koszyka i kasy ma
     pierwszeństwo, a czekanie w wątkach PHP jej nie zachowuje (E10).
   - W8 bez obniżenia wymagań (100 pełnych odpowiedzi, najwolniejsza do 2 s) jest obowiązkowym kryterium akceptacji
@@ -196,20 +196,15 @@ płatności demo.
 - Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
 - Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów
   z kontraktu OpenAPI w polach, które listing renderuje: liczby strony, produkty ze zdjęciem albo `null`, fasety
-  kategorii, opcji, ceny i dostępności) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
-  `unavailable` zamiast wyjątku. Strona wtedy:
-  - renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest dostępne);
-  - pokazuje w `aria-live` komunikat „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.”;
-  - ma odnośnik ponowienia osiągalny klawiaturą;
-  - nie pokazuje listy, filtrów ani stronicowania;
-  - ma status 200 (eksp. 5), bez `noindex`, z metadanymi z nazwą kategorii;
-  - mieści się na ekranie 375 px;
-  - jest dynamiczna, więc nie trafia do cache.
-- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state`: `ok` (lista z ofertami), `degraded` (`read_failed`:
-  brak ofert albo oferty niezgodnej z kontraktem dla choć jednego produktu strony, bo API odpowiada jedną ofertą na
-  każdy żądany produkt; produkty z poprawną ofertą ją pokazują, reszta jest bez ceny, poziomu i przycisku) albo `unavailable`.
-  Odpowiedź zdegradowana nie jest sukcesem pomiaru (zasada 8 programu PERF).
-- Błąd drzewa kategorii i strony produktu bez zmian.
+  kategorii, opcji, ceny i dostępności) na `/`, w kategorii i w wyszukiwarce, render strony kończy się wyjątkiem (500). Tak
+  samo, gdy brakuje oferty albo oferta jest niezgodna z kontraktem dla choć jednego produktu strony (API odpowiada
+  jedną ofertą na każdy żądany produkt), gdy drzewo kategorii (menu) albo dane produktu nie wczytują się. Varnish nie
+  zapisuje takiej odpowiedzi: serwuje ostatni zapisany obiekt tej strony (grace do 1 h) albo odpowiada 503
+  z komunikatem „Sklep jest chwilowo niedostępny” i `Retry-After` (`docs/features/frontend-cache/spec.md`, F4, F6).
+  Pusty wynik (lista bez produktów, wyszukiwanie bez trafień) jest poprawnym renderem. Tę odpowiedź nazywa „odpowiedzią
+  R3” reszta dokumentu.
+- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state="ok"`, oznacza stronę listingu z pełnym renderem.
+  Odpowiedź R3 (stary obiekt albo 503) nie jest sukcesem pomiaru (zasada 8 programu PERF).
 
 ### R4. Miejsca dla drogich zapytań panelu (D11)
 
@@ -246,7 +241,7 @@ płatności demo.
 
   | Deployment | zużycie zmierzone (E10, E5) | request przed | request z R6 | limit przed | limit z R6 |
   |---|---|---|---|---|---|
-  | `store` (rendery, ISR) | 748 MiB w spoczynku z pamięcią ISR po ruchu, szczyt 1015 MiB i OOM przy przeciążeniu | 512 Mi | 768 Mi | 1 Gi | 1 Gi |
+  | `store` (rendery) | 748 MiB w spoczynku po ruchu, szczyt 1015 MiB i OOM przy przeciążeniu | 512 Mi | 768 Mi | 1 Gi | 1 Gi |
   | `store-checkout` (BFF, paczki JS) | 107–109 MiB w spoczynku, szczyt 201–218 MiB przy około 45 zamówieniach/s | – | 256 Mi | – | 512 Mi |
   | razem | spoczynek około 0,85 GiB, szczyt około 1,2 GiB (przed: jeden proces do 1 GiB) | 512 Mi | 1 Gi | 1 Gi | 1,5 Gi |
 
@@ -267,12 +262,9 @@ płatności demo.
   sklepu na wolniejszych rdzeniach serwera, a dwie repliki podwajają jej wagę; Elasticsearch ma 1300m, poniżej zużycia, żeby fala wdrożenia mieściła się w budżecie węzła. Requesty CPU są wagami
   przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
   mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
-- **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest
-  w Redisie cache (`docs/features/product-page/spec.md`, „Cache ISR”), więc rewalidacja usuwa wpis także dla innych
-  replik i dla `store-checkout`. Jedyna strona ISR na `store-checkout` to `/cart` (menu z drzewa kategorii,
-  `revalidate = 60`): pierwsze wejście ją renderuje, a strona starsza niż minuta jest podawana od razu i renderowana
-  ponownie w tle. HTML z buildu nie ma menu, więc menu pojawia się
-  wkrótce po starcie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne.
+- **Unieważnienie.** API purguje Varnish (osobny port 8090, `docs/features/frontend-cache/spec.md`); sklep nie ma
+  własnego cache stron, więc repliki `store` i `store-checkout` niczego nie rewalidują. Strony `store-checkout` (w tym
+  `/cart` z menu z drzewa kategorii) są renderowane przy żądaniu i nie trafiają do cache.
 - **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
   `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
   z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.
@@ -298,7 +290,7 @@ płatności demo.
   - `search_unavailable` (R2) z przyczyną, także `no_slot`;
   - odmowa miejsca panelu: `panel_query_refused` z listą (`orders`, `customers`) i przyczyną `no_slot`, we własnym
     kanale `panel_availability`, w `prod` zapisywanym zawsze, poza buforem `fingers_crossed`;
-  - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
+  - w sklepie, przed wyjątkiem renderu, `catalog_degraded` z rodzajem `unavailable` (lista nieosiągalna) albo `read_failed` (lista bez ofert),
     przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
 - Alert `CatalogDegraded` (warning, zdarzenia powyżej progu przez 5 min) jest poza tym epikiem (#1034): synchronizacja
@@ -319,8 +311,8 @@ płatności demo.
 - **Kopia zapasowa w Varnishu i miękki purge (dawne R2, R3; D2, D3).**
   - Zatrzymany Elasticsearch daje 503 w 20 ms (E3), więc kopia nie chroni wątków.
   - W W1–W12 kopia liczy się jako niepowodzenie.
-  - Strona R3 obsługuje użytkownika.
-  - Koszt: `abandon` i `restart` w VCL, nagłówek `X-Allow-Stale`, zmiana kontraktu `POST /api/revalidate`, cel awarii.
+  - Odpowiedź R3 obsługuje użytkownika.
+  - Koszt: `abandon` i `restart` w VCL, nagłówek `X-Allow-Stale`, zmiana kontraktu unieważnienia, cel awarii.
 - **Kolejka w Varnishu i `inFlightReq` dla listingów (dawne R1, R6, dawne D1).**
   - Chronią przed przeciążeniem, które po PERF-2B kończy się szybkim odrzuceniem (E1).
   - Przy zawieszonej wyszukiwarce wymagają S ≤ 5 i `first_byte_timeout` dłuższego niż suma czekania
@@ -336,9 +328,9 @@ płatności demo.
 | ID | Decyzja | Stan | Rekomendacja | Alternatywa |
 |---|---|---|---|---|
 | D1 | ochrona wątków przed wyszukiwarką | przyjęta 2026-11-30 po E6–E9 | miejsca wykonań w podzie na `flock` dla listingów i listy produktów panelu (R1): izolacja zmierzona przez całą pauzę, koszt 2 µs, bez zależności. Czekanie na miejsce: D18 | (a) bezpiecznik w Redisie: nie izoluje w fazie wykrycia (E6); (a + R1): bez zysku dla kryteriów, dodaje Redis; miejsca w Redisie: awaria Redisa zatrzymuje sklep (E9); miejsca w PostgreSQL: transakcja na listing w bazie koszyka; (b) kolejka w Varnishu: S ≤ 5, nie liczy pracy po rozłączeniu |
-| D2 | kopia zapasowa listingu | przyjęta 2026-11-30 | bez kopii: strona R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
+| D2 | kopia zapasowa listingu | przyjęta 2026-11-30 | bez kopii: odpowiedź R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
 | D3 | purge | przyjęta 2026-11-30 | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
-| D4 | strona bez listy | przyjęta | 200 z komunikatem, bez `noindex` | 200 z `noindex` |
+| D4 | render katalogu bez listy | przyjęta | wyjątek (500): Varnish podaje stary obiekt albo 503, bez zapisu | 200 z komunikatem |
 | D5 | obserwowalność | przyjęta | zdarzenia w logu, zapytania, alert; 503 wyszukiwarki bez Sentry | każde 503 do Sentry |
 | D6 | weryfikacja | przyjęta | lokalny profil `server` z obrazem produkcyjnym sklepu; pomiar na worf.pl w PERF-9 | – |
 | D7 | limit czasu w sklepie | przyjęta | tylko odczyty katalogu | także zapisy |
@@ -383,9 +375,9 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 |---|---|
 | K1 | przepustowość zimnych listingów i ruchu mieszanego przez sklep produkcyjny, zmierzona przed zmianą (wejście W12) |
 | K2 | tempo 2 × K1 przez 5 min z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js`). Wymagane: koszyk i zamówienia w W5 i W6, 0 restartów i 0 utraty gotowości `store-checkout` i API, powrót do normy w 60 s. Pełne odpowiedzi i restarty `store` raport podaje, a wymaga ich (≥ 80% K1, 0 restartów) PERF-5 (D16) |
-| K3 | W8 przed zmianą i po niej, w raporcie: pełne odpowiedzi, odmowy ze stroną R3 i najwolniejsza odpowiedź. Według D18 bez wymogu pełnych odpowiedzi w PERF-3 (wymaga ich PERF-5). Wymagane: 0 odpowiedzi 5xx innych niż 503 miejsc, koszyk i zamówienia w W5 i W6 w czasie skoku |
-| K4 | zatrzymany Elasticsearch przez 5 min ruchu. Wymagane: 0 odpowiedzi 500 sklepu, listingi ze stroną R3, zamówienia w W6; po starcie Elasticsearcha powrót w 60 s |
-| K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy 15 listingach/s przez sklep (poniżej nasycenia sklepu z E5, żeby mierzyć wyszukiwarkę, a nie rendery), z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js` przez `store-checkout`) i z równoległym `load/panel.sh p4`. Wymagane przez całą pauzę, od pierwszej sekundy, bez wyjątku: koszyk i zamówienia w W5 i W6, 0 odpowiedzi 5xx i 0 niewysłanych iteracji kasy, liczba złożonych zamówień nie mniejsza niż 95% przebiegu bez pauzy; listingi 503 albo strona R3 najpóźniej po 3 s; po wznowieniu listingi pełne w 10 s. Raport podaje rozkład w 5-sekundowych przedziałach i maksimum, nie tylko percentyle przebiegu, oraz najwięcej zajętych wątków. Przed zmianą: koszyk do 20 s (E2), zamówienia do 17,6 s (E7) |
+| K3 | W8 przed zmianą i po niej, w raporcie: pełne odpowiedzi, odmowy z odpowiedzią R3 i najwolniejsza odpowiedź. Według D18 bez wymogu pełnych odpowiedzi w PERF-3 (wymaga ich PERF-5). Wymagane: 0 odpowiedzi 5xx innych niż 503 miejsc, koszyk i zamówienia w W5 i W6 w czasie skoku |
+| K4 | zatrzymany Elasticsearch przez 5 min ruchu. Wymagane: 0 odpowiedzi 500 do klienta (Varnish podaje stary obiekt albo 503), listingi z odpowiedzią R3, zamówienia w W6; po starcie Elasticsearcha powrót w 60 s |
+| K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy 15 listingach/s przez sklep (poniżej nasycenia sklepu z E5, żeby mierzyć wyszukiwarkę, a nie rendery), z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js` przez `store-checkout`) i z równoległym `load/panel.sh p4`. Wymagane przez całą pauzę, od pierwszej sekundy, bez wyjątku: koszyk i zamówienia w W5 i W6, 0 odpowiedzi 5xx i 0 niewysłanych iteracji kasy, liczba złożonych zamówień nie mniejsza niż 95% przebiegu bez pauzy; listingi 503 albo odpowiedź R3 najpóźniej po 3 s; po wznowieniu listingi pełne w 10 s. Raport podaje rozkład w 5-sekundowych przedziałach i maksimum, nie tylko percentyle przebiegu, oraz najwięcej zajętych wątków. Przed zmianą: koszyk do 20 s (E2), zamówienia do 17,6 s (E7) |
 | K6 | raport w `docs/reports/` z wartościami (S, A, limit Redisa limiterów, limit czasu sklepu, zasoby `store-checkout`) i regułą każdej, pomiarem przed i po, komendami do powtórzenia |
 | K7 | wejście bezpośrednie: K5 powtórzone z ruchem listingów bezpośrednio na API przy 15 i 40 listingach/s (40/s to najwyższe tempo bez błędów z E1), w każdym także z klientami, którzy rozłączają się po 1 s. Wymagane te same warunki co w K5 dla koszyka i zamówień |
 | K8 | P4 przeciążeniowe PERF-7 (`load/panel.sh p4`) według D10; wyjście: raport `admin-queries-final-2026-11-29.md`, §6, i E4; raport podaje odczyt PostgreSQL na przebieg według zapytań |
@@ -405,15 +397,15 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - Limitery: DSN z limitem z D15 (test konfiguracji kontenera).
 - Miejsca panelu: odmowa przy zajętych miejscach, zwolnienie po błędzie i po przekroczeniu `statement_timeout`.
 - Sklep:
-  - `unavailable` dla 5xx, 429, limitu czasu i sieci;
-  - render strony i znacznik;
+  - wyjątek renderu dla 5xx, 429, limitu czasu i sieci oraz dla braku oferty produktu strony;
+  - znacznik `ok` na stronie z pełnym renderem;
   - limit czasu tylko dla `API_CATALOG_URL`.
 - Panel: komunikat przeciążenia w `aria-live` i ponowienie.
 - Chart: reguły Traefika `store-checkout` (render i test szablonu).
 
 ## Ryzyka
 
-- **W8 na jednym podzie.** Bez czekania skok 100 jednoczesnych zimnych listingów daje około 60% odmów (strona R3).
+- **W8 na jednym podzie.** Bez czekania skok 100 jednoczesnych zimnych listingów daje około 60% odmów (odpowiedź R3).
   To stan przejściowy do spełnienia W8 w PERF-5 (D18).
 - **`store-checkout` serwuje paczki JS wszystkich stron.** Koszt dla jego pętli zdarzeń mierzy K2.
 - **Miejsca są w podzie.** Z replikami API liczba równoczesnych wywołań wyszukiwarki rośnie z podami; PERF-5 przelicza

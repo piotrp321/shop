@@ -16,8 +16,8 @@ pool="$(mktemp -d)"
 trap 'rm -rf "$pool"' EXIT
 # The file load/pool.js writes, of a catalog of 9620 products read whole with LOAD_SEED=1, with the facets of traffic.js.
 {
-  printf '{"meta":{"seed":1,"catalog":9620,"complete":true,"size":9620},"slugs":['
-  seq 0 9619 | awk '{ printf "%s\"s%s\"", (NR > 1 ? "," : ""), $1 }'
+  printf '{"meta":{"seed":1,"catalog":9620,"complete":true,"size":9620},"products":['
+  seq 0 9619 | awk '{ printf "%s\"/p%s-s%s\"", (NR > 1 ? "," : ""), $1 + 1, $1 }'
   big='"pages":416,"price":[10,2000],"available":true,"options":[["Kolor",["czarny","biały","czerwony"]],["Rozmiar",["40","41","42"]]],"categories":["r0/m0/l0","r0/m0/l1"]'
   small='"pages":2,"price":null,"available":false,"options":[],"categories":[]'
   printf '],"phrases":["buty","kurtka","czapka"],"phraseFacets":[{%s},{%s}],' "$big" "$small"

@@ -3,7 +3,7 @@ import { number, storeHost, storeUrl, text } from './config.js';
 import { readFacets } from './facets.js';
 import { apiGet, apiGetOrNull } from './http.js';
 import { below, LOAD_SEED, seeded, shuffled } from './random.js';
-import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
+import { productIdOf, productSlugOf, sitemapChunkKeys, sitemapChunkProducts } from './sitemap.js';
 
 const OFFERS_AT_ONCE = 48; // the most product ids of one product-offers call
 
@@ -58,20 +58,20 @@ function chunkKeys() {
   return sample(sitemapChunkKeys(storeUrl, storeHost), Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)), seeded('setup', 'chunks'));
 }
 
-// The pool of the pages of the store: the slugs of /p/<slug> and the phrases of the search made of them. Unlike the products of
+// The pool of the pages of the store: the paths /p<id>-<slug> of the products and the phrases of the search made of them. Unlike the products of
 // the cart and the checkout it needs no details and no stock, only the sitemap, so it can be big and wide. A small pool would be
-// served from the caches (ISR, Varnish, Elasticsearch) after the first visits and make the results better than a visitor of a big
+// served from the caches (Varnish, Elasticsearch) after the first visits and make the results better than a visitor of a big
 // catalog gets, so lib/mix.js refuses the realistic traffic of a measurement on a pool that does not stand for the catalog.
 //
-// readPagePool(wanted, maxChunks, keysOf, slugsOf): up to `wanted` slugs from up to `maxChunks` chunks chosen at random from all the chunks of the
+// readPagePool(wanted, maxChunks, keysOf, productsOf): up to `wanted` product paths from up to `maxChunks` chunks chosen at random from all the chunks of the
 // sitemap, an equal share of each, in a random order (the rank of popularity of lib/mix.js is the place in this order). Every
 // draw is seeded with LOAD_SEED, so the same seed and the same catalog give the same pool to every script and every run: the
 // warm-up warms what the measurement asks for. `catalog` is the number of the published products (exact when every chunk was
-// read, else the chunks times the longest chunk read), `complete` whether the pool is the whole catalog. keysOf and slugsOf read
+// read, else the chunks times the longest chunk read), `complete` whether the pool is the whole catalog. keysOf and productsOf read
 // the index and a chunk of the sitemap (a test gives its own).
-export function readPagePool(wanted, maxChunks, keysOf = () => sitemapChunkKeys(storeUrl, storeHost), slugsOf = (key) => sitemapChunkSlugs(storeUrl, storeHost, key)) {
+export function readPagePool(wanted, maxChunks, keysOf = () => sitemapChunkKeys(storeUrl, storeHost), productsOf = (key) => sitemapChunkProducts(storeUrl, storeHost, key)) {
   if (wanted <= 0) {
-    return { slugs: [], catalog: 0, complete: false };
+    return { products: [], catalog: 0, complete: false };
   }
   const random = seeded('setup', 'pool');
   const all = keysOf();
@@ -80,21 +80,21 @@ export function readPagePool(wanted, maxChunks, keysOf = () => sitemapChunkKeys(
   const perChunk = Math.ceil((wanted * 1.1) / keys.length);
   let read = 0;
   let longest = 0;
-  let slugs = [];
+  let products = [];
   for (const key of keys) {
-    const chunk = slugsOf(key);
+    const chunk = productsOf(key);
     read += chunk.length;
     longest = Math.max(longest, chunk.length);
-    for (const slug of sample(chunk, perChunk, random)) {
-      slugs.push(slug);
+    for (const path of sample(chunk, perChunk, random)) {
+      products.push(path);
     }
   }
-  slugs = shuffled(slugs, random).slice(0, wanted);
+  products = shuffled(products, random).slice(0, wanted);
   const everyChunk = keys.length === all.length;
-  return { slugs, catalog: everyChunk ? read : all.length * longest, complete: everyChunk && slugs.length === read };
+  return { products, catalog: everyChunk ? read : all.length * longest, complete: everyChunk && products.length === read };
 }
 
-// The setup reads a small pool by itself: DISCOVER_PAGE_PRODUCTS slugs (5000; 0: only the products of readProducts) from up to
+// The setup reads a small pool by itself: DISCOVER_PAGE_PRODUCTS product paths (5000; 0: only the products of readProducts) from up to
 // 50 chunks and PAGE_PHRASES phrases; every virtual user keeps a copy of the data of the setup, so they are limited. A pool of a
 // measurement of a big catalog is read once by load/pool.js into the file POOL_FILE, which every script loads into a SharedArray
 // (one copy in the process of k6, whatever the number of virtual users).
@@ -122,7 +122,7 @@ const filePool = POOL_FILE === ''
   ? null
   : {
     meta: new SharedArray('pool-meta', () => [poolFile().meta])[0],
-    slugs: new SharedArray('pool-slugs', () => poolFile().slugs),
+    products: new SharedArray('pool-products', () => poolFile().products),
     phrases: new SharedArray('pool-phrases', () => poolFile().phrases),
     phraseFacets: new SharedArray('pool-phrase-facets', () => facetsOfFile('phraseFacets')),
     categoryFacets: new SharedArray('pool-category-facets', () => facetsOfFile('categoryFacets')),
@@ -132,9 +132,9 @@ if (filePool !== null && filePool.meta.seed !== LOAD_SEED) {
   throw new Error(`POOL_FILE ${POOL_FILE} was read with LOAD_SEED=${filePool.meta.seed}, the run has LOAD_SEED=${LOAD_SEED}: read the pool again (load/pool.js) or give the same seed`);
 }
 
-// The slugs and the phrases of the pool: those of POOL_FILE, else those of the data of the setup.
-function pageSlugs(data) {
-  return filePool === null ? data.slugs : filePool.slugs;
+// The product paths and the phrases of the pool: those of POOL_FILE, else those of the data of the setup.
+function pageProducts(data) {
+  return filePool === null ? data.products : filePool.products;
 }
 
 function pagePhrases(data) {
@@ -142,11 +142,11 @@ function pagePhrases(data) {
 }
 
 export function poolSize(data) {
-  return pageSlugs(data).length;
+  return pageProducts(data).length;
 }
 
-export function slugAt(data, i) {
-  return pageSlugs(data)[i];
+export function productAt(data, i) {
+  return pageProducts(data)[i];
 }
 
 export function phraseCount(data) {
@@ -175,25 +175,25 @@ export function categoryFacets(data, category) {
 }
 
 // The products of the chunks: DISCOVER_PRODUCTS of them in all (the share of every chunk is equal), chosen at random from
-// the slugs of the chunks, and for each its id, name and variants from the API (the sitemap gives only the slug).
+// the product paths of the chunks, and for each its id, name and variants from the API (the sitemap gives only the path).
 function readProducts(keys) {
   const random = seeded('setup', 'products');
   const wanted = Math.max(1, number('DISCOVER_PRODUCTS', 60));
   const perChunk = Math.ceil(wanted / keys.length);
-  const slugs = [];
+  const paths = [];
   for (const key of keys) {
     let chunk;
     try {
-      chunk = sitemapChunkSlugs(storeUrl, storeHost, key);
+      chunk = sitemapChunkProducts(storeUrl, storeHost, key);
     } catch (error) {
       throw new Error(`setup: the chunk '${key}' cannot be read (${error.message}); is it a key of a chunk file /sitemaps/products/<key>.xml of the sitemap?`);
     }
-    slugs.push(...sample(chunk, perChunk, random));
+    paths.push(...sample(chunk, perChunk, random));
   }
   const products = [];
-  for (const slug of slugs.slice(0, wanted)) {
+  for (const path of paths.slice(0, wanted)) {
     // A product that vanished since the sitemap was read is skipped.
-    const details = apiGetOrNull(`/api/v1/products/${encodeURIComponent(slug)}`);
+    const details = apiGetOrNull(`/api/v1/products/${productIdOf(path)}`);
     if (details !== null) {
       // The main category (the last crumb) and the values of the axes of every variant: what the variant query of shop.js needs.
       const crumbs = details.breadcrumb || [];
@@ -205,7 +205,7 @@ function readProducts(keys) {
   return products;
 }
 
-// The input of a run, read from the public API: the paths of the categories, the slugs of the products, the phrases and
+// The input of a run, read from the public API: the paths of the categories, the paths of the products, the phrases and
 // the facets of the listings and the variants that can be bought now. The products come from a few chunks of the sitemap chosen
 // at random (the whole catalog is never listed), the pool of the pages from POOL_FILE or from readPagePool, the phrases from the
 // pool, the facets of the listings from POOL_FILE or read here (lib/facets.js: the first SETUP_FACET_PHRASES phrases and every
@@ -250,8 +250,8 @@ export function discover() {
   }
 
   const setupPool = filePool === null ? readPagePool(Math.max(0, Math.floor(number('DISCOVER_PAGE_PRODUCTS', 5000))), PAGE_CHUNKS) : null;
-  const slugs = setupPool === null ? [] : setupPool.slugs.length > 0 ? setupPool.slugs : products.map((product) => product.slug);
-  const phrases = filePool === null ? rankedPhrases(slugs.map((slug) => slug.replace(/-/g, ' ')), PAGE_PHRASES) : [];
+  const pagePaths = setupPool === null ? [] : setupPool.products.length > 0 ? setupPool.products : products.map((product) => `/p${product.id}-${product.slug}`);
+  const phrases = filePool === null ? rankedPhrases(pagePaths.map((path) => productSlugOf(path).replace(/-/g, ' ')), PAGE_PHRASES) : [];
   const facets = filePool === null ? readFacets(phrases.slice(0, SETUP_FACET_PHRASES), nodes.map((node) => node.id)) : null;
   // The place of the facets of every category: in the file by its path, else in the order of the tree.
   const facetsOf = new Map();
@@ -264,14 +264,14 @@ export function discover() {
   }
   const withFacets = (category) => (facetsOf.has(category.path) ? { ...category, facets: facetsOf.get(category.path) } : category);
   const pool = filePool !== null
-    ? { source: POOL_FILE, size: filePool.slugs.length, catalog: filePool.meta.catalog, complete: filePool.meta.complete, phrases: filePool.phrases.length }
-    : { source: 'setup', size: slugs.length, catalog: setupPool.catalog, complete: setupPool.complete, phrases: phrases.length };
+    ? { source: POOL_FILE, size: filePool.products.length, catalog: filePool.meta.catalog, complete: filePool.meta.complete, phrases: filePool.phrases.length }
+    : { source: 'setup', size: pagePaths.length, catalog: setupPool.catalog, complete: setupPool.complete, phrases: phrases.length };
   // The order of the categories in a level is the rank of their popularity in lib/mix.js.
   const order = seeded('setup', 'order');
   const data = {
     categories,
     categoryLevels: categoryLevels(nodes).map((level) => shuffled(level, order).map(withFacets)),
-    slugs,
+    products: pagePaths,
     phrases,
     pool,
     phraseFacets: facets === null ? [] : facets.phrases,

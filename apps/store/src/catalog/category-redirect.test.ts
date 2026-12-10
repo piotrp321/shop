@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { categoryRedirectHref, loadCategoryRedirect } from "./category-redirect";
+import { loadCategoryRedirect } from "./category-redirect";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": status === 200 ? "application/json" : "application/problem+json" } });
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("loadCategoryRedirect", () => {
-  it("reads the current path of an old one from API_CATALOG_URL with the catalog cache tag", async () => {
+  it("reads the current path of an old one from API_CATALOG_URL", async () => {
     const fetchMock = stubFetch(() => json({ path: "turystyka/namioty-nowe" }));
     expect(await loadCategoryRedirect("turystyka/namioty")).toBe("turystyka/namioty-nowe");
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -29,14 +29,14 @@ describe("loadCategoryRedirect", () => {
     expect(new URL(input instanceof Request ? input.url : String(input)).href).toBe(
       "http://catalog.test/api/v1/categories/redirect?path=turystyka%2Fnamioty",
     );
-    expect(init).toMatchObject({ next: { tags: ["catalog"] } });
+    expect(init).toBeUndefined();
   });
 
   it("sets no cache mode, like the category tree", async () => {
     const fetchMock = stubFetch(() => json({ path: "a" }));
     await loadCategoryRedirect("b");
     const [input, init] = fetchMock.mock.calls[0];
-    expect(init).not.toHaveProperty("cache");
+    expect(init).toBeUndefined();
     expect((input as Request).cache).toBe("default");
   });
 
@@ -62,20 +62,4 @@ describe("loadCategoryRedirect", () => {
     await expect(loadCategoryRedirect("a")).rejects.toThrow(/unexpected body/);
   });
 
-});
-
-describe("categoryRedirectHref", () => {
-  it("is the category address without a query when there are no parameters", () => {
-    expect(categoryRedirectHref("a/b", {})).toBe("/c/a/b");
-  });
-
-  it("keeps every parameter, also a repeated one, in the order and with the values of the old address", () => {
-    expect(categoryRedirectHref("a/b", { sort: "cena-rosnaco", o: ["Kolor:czarne", "Kolor:biały"], page: "2" })).toBe(
-      "/c/a/b?sort=cena-rosnaco&o=Kolor%3Aczarne&o=Kolor%3Abia%C5%82y&page=2",
-    );
-  });
-
-  it("leaves out the listed parameters and the undefined ones", () => {
-    expect(categoryRedirectHref("a", { category: "x", page: undefined, sort: "nazwa" }, ["category"])).toBe("/c/a?sort=nazwa");
-  });
 });

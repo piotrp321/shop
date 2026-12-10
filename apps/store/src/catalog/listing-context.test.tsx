@@ -32,7 +32,7 @@ const FACETS: ProductFacets = {
 function setup(state: Partial<ListingState> = {}) {
   const full: ListingState = { options: [], ...state };
   render(
-    <ListingProvider basePath="/c/bieganie" state={full}>
+    <ListingProvider basePath="/bieganie" state={full}>
       <ListingFilters mode="list" facets={FACETS} />
       <SortSelect />
     </ListingProvider>,
@@ -48,7 +48,7 @@ describe("the filter panel and the sort share what was changed before the page a
     fireEvent.change(select(), { target: { value: "cena-rosnaco" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "czarne (4)" }));
     expect(push).toHaveBeenCalledTimes(2);
-    expect(push).toHaveBeenLastCalledWith("/c/bieganie?sort=cena-rosnaco&o=Kolor%3Aczarne");
+    expect(push).toHaveBeenLastCalledWith("/bieganie?sort=cena-rosnaco&o=Kolor%3Aczarne");
   });
 
   it("keeps the filter when the sort is changed right after it", () => {
@@ -56,7 +56,7 @@ describe("the filter panel and the sort share what was changed before the page a
     fireEvent.click(screen.getByRole("checkbox", { name: "Tylko dostępne (6)" }));
     fireEvent.change(select(), { target: { value: "cena-malejaco" } });
     expect(push).toHaveBeenCalledTimes(2);
-    expect(push).toHaveBeenLastCalledWith("/c/bieganie?sort=cena-malejaco&dostepne=1");
+    expect(push).toHaveBeenLastCalledWith("/bieganie?sort=cena-malejaco&dostepne=1");
   });
 
   it("keeps the price when the sort is changed right after it", () => {
@@ -65,6 +65,6 @@ describe("the filter panel and the sort share what was changed before the page a
     fireEvent.blur(priceFrom());
     fireEvent.change(select(), { target: { value: "cena-rosnaco" } });
     expect(push).toHaveBeenCalledTimes(2);
-    expect(push).toHaveBeenLastCalledWith("/c/bieganie?sort=cena-rosnaco&cena-od=100");
+    expect(push).toHaveBeenLastCalledWith("/bieganie?sort=cena-rosnaco&cena-od=100");
   });
 });

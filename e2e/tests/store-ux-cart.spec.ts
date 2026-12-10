@@ -7,7 +7,7 @@ import { cartLineOf } from "../support/variants";
 // Actions given in the cart while a change is saved (docs/features/cart/spec.md, „UI”, actions while a change is
 // saved). Three demo mats of the category "Fitness" > "Trening" (apps/api/fixtures/catalog.yaml), 1 unit each, in the
 // cart of a new guest; the tests never order them.
-const CATEGORY = "/c/fitness/trening";
+const CATEGORY = "/fitness/trening";
 const PRODUCTS = ["Mata do ćwiczeń Lumora Podłoże 6", "Mata do ćwiczeń Lumora Podłoże 10", "Mata do ćwiczeń Dravik Podłoże 6"];
 
 // "Held" in the specification: the request stops in the browser for 3 s before it reaches the server.

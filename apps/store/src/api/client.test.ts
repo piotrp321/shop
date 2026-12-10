@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CATALOG_TAG, nextCacheTagOf } from "@/catalog/isr-tags";
 import {
   addCartItem,
   changeCartItemQuantity,
@@ -601,48 +600,17 @@ describe("getPaymentStatus", () => {
 
 });
 
-describe("createApiClient cache tags", () => {
-  it("passes the tags to fetch as next.tags, so the page that reads the data is tagged", async () => {
-    const fetch = vi.fn(async () => Response.json([]));
-    const client = createApiClient({ baseUrl: "http://api.test", fetch, tags: [CATALOG_TAG, nextCacheTagOf("product-slug-x")] });
-
-    await client.GET("/api/v1/categories");
-
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const calls = fetch.mock.calls as unknown as [Request, { next?: { tags?: string[] } }][];
-    expect(calls[0][0].url).toBe("http://api.test/api/v1/categories");
-    expect(calls[0][1]).toEqual({ next: { tags: ["catalog", "product-slug-x"] } });
-  });
-
-  it("adds the time limit of the data cache to next when it is given", async () => {
-    const fetch = vi.fn(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
-    await createApiClient({ baseUrl: "http://api.test", fetch, tags: [CATALOG_TAG], revalidate: 60 }).GET("/api/v1/categories");
-    const calls = fetch.mock.calls as unknown as [Request, { next?: { tags?: string[]; revalidate?: number } }][];
-    expect(calls[0][1]).toEqual({ next: { tags: ["catalog"], revalidate: 60 } });
-  });
-
-  // A test of the types, checked by `tsc --noEmit` in `make check`: `tags` takes only the tags of `isr-tags.ts`, so a
-  // read cannot carry a name the API never revalidates. A cast (`as`) is the one way around it that a type cannot stop.
-  it("takes only the tags of isr-tags.ts", () => {
-    const id = "0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60";
-    const names: string[] = ["catalog"];
-    // @ts-expect-error a literal is not a tag of the Next.js cache, not even catalog
-    createApiClient({ baseUrl: "http://api.test", tags: ["catalog"] });
-    // @ts-expect-error a product tag written by hand
-    createApiClient({ baseUrl: "http://api.test", tags: ["product-1"] });
-    // @ts-expect-error a product tag built from the id
-    createApiClient({ baseUrl: "http://api.test", tags: [`product-${id}`] });
-    // @ts-expect-error a list of plain strings
-    createApiClient({ baseUrl: "http://api.test", tags: names });
-  });
-
-  it("leaves fetch alone without tags", async () => {
+describe("createApiClient", () => {
+  it("calls fetch without a Next.js request init, so the response is not tagged or cached by Next", async () => {
     const fetch = vi.fn(async () => Response.json([]));
     const client = createApiClient({ baseUrl: "http://api.test", fetch });
 
     await client.GET("/api/v1/categories");
 
-    expect((fetch.mock.calls as unknown as unknown[][])[0][1]).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const calls = fetch.mock.calls as unknown as unknown[][];
+    expect((calls[0][0] as Request).url).toBe("http://api.test/api/v1/categories");
+    expect(calls[0][1]).toBeUndefined();
   });
 });
 
