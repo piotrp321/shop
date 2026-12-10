@@ -27,7 +27,7 @@ const think = number('CHECKOUT_THINK_SECONDS', 0);
 
 const FLOWS = ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout', ...PAGE_FLOWS];
 const thresholds = {};
-reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', 'kind:page', ...FLOWS.map((flow) => `flow:${flow}`)]);
+reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', 'kind:page', 'kind:rsc', ...FLOWS.map((flow) => `flow:${flow}`)]);
 thresholds['dropped_iterations{scenario:read_steady}'] = ['count==0'];
 thresholds['orders_placed{scenario:checkout}'] = [];
 thresholds['payments_started{scenario:checkout}'] = [];
@@ -84,7 +84,7 @@ export function handleSummary(summary) {
     read_and_cart: {
       scenario: figures(summary, 'scenario:read_steady', seconds),
       dropped_iterations: counter(summary, 'dropped_iterations', 'scenario:read_steady'),
-      kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds) },
+      kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds), rsc: figures(summary, 'kind:rsc', seconds) },
     },
     checkout: {
       scenario: figures(summary, 'scenario:checkout', seconds),
@@ -98,7 +98,7 @@ export function handleSummary(summary) {
   // The same rule as the threshold on dropped_iterations: the verdict says why a run that fails is no measurement.
   result.measurement_at_rate = !(result.read_and_cart.dropped_iterations > 0);
   const text =
-    table('Steady run: read and cart (maximum-throughput side)', [['scenario read_steady', result.read_and_cart.scenario], ['read', result.read_and_cart.kinds.read], ['cart', result.read_and_cart.kinds.cart], ...Object.entries(result.flows)]) +
+    table('Steady run: read and cart (maximum-throughput side)', [['scenario read_steady', result.read_and_cart.scenario], ['read', result.read_and_cart.kinds.read], ['rsc', result.read_and_cart.kinds.rsc], ['cart', result.read_and_cart.kinds.cart], ...Object.entries(result.flows)]) +
     table(`Checkout at a limited concurrency of ${checkoutVus} (not a benchmark)`, [['scenario checkout', result.checkout.scenario], ['checkout_cart', result.checkout.flows.checkout_cart], ['checkout', result.checkout.flows.checkout]]) +
     `\norders placed ${result.checkout.orders_placed}, payments started ${result.checkout.payments_started}, dropped iterations of the read scenario ${result.read_and_cart.dropped_iterations}\n` +
     (result.measurement_at_rate ? 'verdict: a measurement at the rate\n' : `verdict: NOT a measurement at the rate: the generator dropped ${result.read_and_cart.dropped_iterations} iterations of the read scenario\n`);
