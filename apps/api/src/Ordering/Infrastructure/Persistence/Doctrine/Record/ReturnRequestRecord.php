@@ -65,6 +65,9 @@ class ReturnRequestRecord
     public int $version = 1;
 
     /**
+     * Only the id is readonly: a refresh under the lock writes every other field again (a JSONB value comes back with
+     * its keys in the order of PostgreSQL), which a readonly property refuses.
+     *
      * @param list<array{variantId: string, quantity: int}> $lines the requested pieces, in the order of the lines of the order
      */
     public function __construct(
@@ -73,21 +76,21 @@ class ReturnRequestRecord
         public readonly string $id,
         #[ORM\ManyToOne(targetEntity: OrderRecord::class)]
         #[ORM\JoinColumn(name: 'order_id', referencedColumnName: 'id', nullable: false)]
-        public readonly OrderRecord $order,
+        public OrderRecord $order,
         #[ORM\Column(type: Types::INTEGER)]
-        public readonly int $sequence,
+        public int $sequence,
         #[ORM\Column(length: 20)]
-        public readonly string $kind,
+        public string $kind,
         #[ORM\Column(length: 30, nullable: true)]
-        public readonly ?string $reason,
+        public ?string $reason,
         #[ORM\Column(type: Types::JSONB)]
-        public readonly array $lines,
+        public array $lines,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
-        public readonly \DateTimeImmutable $submittedAt,
+        public \DateTimeImmutable $submittedAt,
         #[ORM\Column(length: 100)]
-        public readonly string $idempotencyKey,
+        public string $idempotencyKey,
         #[ORM\Column(length: 64)]
-        public readonly string $requestFingerprint,
+        public string $requestFingerprint,
     ) {
     }
 }

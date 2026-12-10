@@ -57,6 +57,9 @@ class OrderReturnRecord
     public ?array $restockLines = null;
 
     /**
+     * Only the id is readonly: a refresh under the lock writes every other field again (a JSONB value comes back with
+     * its keys in the order of PostgreSQL), which a readonly property refuses.
+     *
      * @param list<array{variantId: string, quantity: int}> $lines the returned pieces of the lines that returned any,
      *                                                             in the order of the lines
      */
@@ -66,27 +69,27 @@ class OrderReturnRecord
         public readonly string $id,
         #[ORM\ManyToOne(targetEntity: OrderRecord::class, inversedBy: 'returns')]
         #[ORM\JoinColumn(name: 'order_id', referencedColumnName: 'id', nullable: false)]
-        public readonly OrderRecord $order,
+        public OrderRecord $order,
         #[ORM\Column(type: Types::INTEGER)]
-        public readonly int $sequence,
+        public int $sequence,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
-        public readonly \DateTimeImmutable $registeredAt,
+        public \DateTimeImmutable $registeredAt,
         #[ORM\Column(length: 255)]
-        public readonly string $staffId,
+        public string $staffId,
         #[ORM\Column(length: 255)]
-        public readonly string $staffUsername,
+        public string $staffUsername,
         #[ORM\Column(length: 500)]
-        public readonly string $note,
+        public string $note,
         #[ORM\Column(type: Types::JSONB)]
-        public readonly array $lines,
+        public array $lines,
         /** In grosze, in the currency of the order. */
         #[ORM\Column(type: Types::BIGINT)]
-        public readonly int $refundAmount,
+        public int $refundAmount,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
-        public readonly \DateTimeImmutable $refundDueAt,
+        public \DateTimeImmutable $refundDueAt,
         /** The request of the customer the return accepted (docs/features/post-sale/spec.md); none for staff alone. */
         #[ORM\Column(type: 'guid', nullable: true)]
-        public readonly ?string $requestId,
+        public ?string $requestId,
     ) {
     }
 }
