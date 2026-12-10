@@ -116,7 +116,10 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
 
 ## Wygląd
 
-- Kierunek „Granit”: `docs/features/visual-design/spec.md`. Kontrast WCAG 2.2 AA i widoczny fokus.
+- Wzorzec: szablon Framo, Megastore 1 (`docs/adr/ui-reference-templates.md`, kopia lokalna
+  `~/.local/state/store-design/framo-1.0.0/framo-html/demo-megastore-1*.html`). Obecny kierunek „Granit”
+  (`docs/features/visual-design/spec.md`) zastępuje epik STORE-DESIGN (#777); nowe ekrany powstają już według wzorca.
+  Kontrast WCAG 2.2 AA i widoczny fokus.
 - Nowy komponent shadcn dodaj CLI w kontenerze (`npx shadcn@latest add <komponent>`) i dopasuj do tokenów: popraw
   import `cn` na `@/lib/utils`, cofnij zmianę w `package.json` i `package-lock.json`; klasy `data-open:` i `dark:`
   z szablonów nie działają (Radix ustawia `data-state`, ciemnego motywu nie ma).

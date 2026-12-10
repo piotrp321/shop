@@ -42,7 +42,9 @@ nie jest.
 
 ## Interfejs
 
-- Kierunek sklepu: `docs/features/visual-design/spec.md`; tokeny w `src/styles/tokens.css` aplikacji; zasady
+- Wzorzec wyglądu sklepu i panelu: `docs/adr/ui-reference-templates.md` (ścieżki lokalnych kopii). Zrzut ekranu
+  porównujesz z odpowiadającym ekranem wzorca; niezapisane odstępstwo to błąd. Specyfikacje: sklep
+  `docs/features/visual-design/spec.md` (do zastąpienia w STORE-DESIGN), panel `docs/features/admin-design/spec.md`; tokeny w `src/styles/tokens.css` aplikacji; zasady
   w „Wygląd” `CLAUDE.md` aplikacji; wzorce panelu: skill `admin-patterns`. Najpierw istniejące komponenty i tokeny.
 - Zrzuty oglądasz (Read PNG); ekran bez obejrzanego zrzutu jest niesprawdzony. Sklep 375, 768, 1440 px; panel 1280,
   768, 375 px i reflow 320 × 640, także otwarte okna i menu.

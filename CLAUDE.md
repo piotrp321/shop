@@ -181,6 +181,14 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   sekretów (`infra/scripts/init-env.sh`) i realmów Keycloaka zmienia chart w tym samym PR (`infra/k8s/CLAUDE.md`,
   „Chart a compose”).
 
+## Wygląd
+
+Wzorce wyglądu (`docs/adr/ui-reference-templates.md`): sklep to szablon **Framo, Megastore 1**, panel to szablon
+**Paces, Minimal**. Lokalne kopie są poza repo, ścieżki w ADR. Ekran nowy albo zmieniany odtwarza odpowiadający ekran
+wzorca na istniejących komponentach i tokenach. Własnej stylistyki nie wymyślamy. Odstępstwo tylko dla WCAG albo
+funkcji, zapisane z powodem w specyfikacji wyglądu. Każda nowa funkcja powstaje od razu w docelowym wyglądzie. Plików
+szablonów (archiwów, HTML, CSS, JS, grafik) nie ma w repo.
+
 ## Skille
 
 Przekrojowe: `design` (zmiana złożona, ryzykowna albo zależna od skali), `qa` (weryfikacja na stosie i interfejs),
@@ -199,6 +207,8 @@ Obowiązuje autora i przegląd w części, której dotyczy zmiana:
 - **Zmiana reguły porównania albo normalizacji:** przypadki z różnicy starej i nowej reguły w każdym miejscu, gdzie
   się spotykają (wartość zapisana starą regułą wobec nowej, kolizja dwóch zapisanych wartości, znak usuwany w jednej
   warstwie, a zostawiany w innej); miejsca znajdź `git grep`.
+- **Wygląd:** ekran zgodny z ekranem wzorca aplikacji (sekcja „Wygląd”), sprawdzony na zrzutach obok wzorca;
+  odstępstwo tylko zapisane z powodem.
 - **Klawiatura, focus, etykiety:** każda kontrolka działa z klawiatury i ma etykietę; po akcji focus według jednego
   wzorca, nigdy na `body`; statusy asynchroniczne w `aria-live`.
 - **Stany:** loading, empty i error dla każdego zapytania; ekran 375 px.
