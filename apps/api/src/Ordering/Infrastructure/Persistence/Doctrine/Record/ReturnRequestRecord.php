@@ -61,7 +61,7 @@ class ReturnRequestRecord
     public bool $demo = false;
 
     #[ORM\Version]
-    #[ORM\Column(type: Types::INTEGER)]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     public int $version = 1;
 
     /**

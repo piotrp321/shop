@@ -79,7 +79,7 @@ final class Version20261211090000AddOrderReturns extends AbstractMigration
                 decided_by_username VARCHAR(255) DEFAULT NULL,
                 rejection_reason VARCHAR(500) DEFAULT NULL,
                 return_id UUID DEFAULT NULL,
-                version INT NOT NULL,
+                version INT DEFAULT 1 NOT NULL,
                 PRIMARY KEY (id),
                 CONSTRAINT ordering_return_request_order_id_fk FOREIGN KEY (order_id) REFERENCES ordering_order (id),
                 CONSTRAINT ordering_return_request_return_id_fk FOREIGN KEY (return_id) REFERENCES ordering_order_return (id),
