@@ -50,7 +50,10 @@ Sklep nie ma własnego cache stron ani danych: każda odpowiedź, która nie prz
 - **Listing kategorii:** zmiana widoczna ok. 30 s po zapisie do indeksu (okno), w razie wyścigu ok. 60 s (drugi PURGE).
   Zmiana przypisania kategorii unieważnia stare i nowe kategorie.
 - **`/` i `/szukaj`:** do 30 s HTML (+2 s grace) plus wiek listy w cache API (do 60 s).
-- **Wyczerpane ponowienia** unieważnienia (ok. 26 min) zostawiają stary HTML do końca TTL (24 h); ryzyko przyjęte.
+- **Wyczerpane ponowienia** unieważnienia zostawiają stary HTML do końca TTL (24 h); ryzyko przyjęte. PURGE wysyłany
+  przez konsumenta zdarzeń (transport `events`) jest ponawiany ok. 26 min. Opóźnione PURGE na transporcie `scheduled`
+  (drugi PURGE i opróżnienie okna listingów) są ponawiane 5 razy przez ok. 2 min, potem wiadomość trafia do `failed`;
+  kategorie z nieudanego opróżnienia zostają w zbiorze i przejmuje je następne okno (pierwsza kolejna zmiana produktu).
 
 ## Obserwowalność
 
