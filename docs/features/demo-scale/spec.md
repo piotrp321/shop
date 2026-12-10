@@ -514,8 +514,8 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   nie wymaga zakończenia ASH-V1 ani ABUSE-LIMITS, a zgoda na `generate` go nie zastępuje. Weryfikacja po wdrożeniu,
   wynik w komentarzu w #181:
   - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z cache i pod sklepu bez restartów;
-  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p/<slug>`
-    z unikalnymi, nieistniejącymi slugami w formacie sluga produktu, najwyżej 10 na sekundę;
+  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p<numer>-<slug>`
+    z unikalnymi, nieistniejącymi numerami produktów (w zakresie ID), najwyżej 10 na sekundę;
   - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: wolne miejsce węzła
     (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB; pamięć kontenera `store`
     (`container_memory_working_set_bytes`) przestaje rosnąć; liczba restartów podów sklepu i Varnisha
