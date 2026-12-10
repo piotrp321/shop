@@ -143,7 +143,7 @@ const crumbs = computed(() => [
 <template>
   <div
     ref="root"
-    class="flex flex-col gap-6"
+    class="flex flex-col gap-3"
   >
     <PageHeader
       ref="header"
@@ -208,11 +208,11 @@ const crumbs = computed(() => [
       <!-- From 1280 px two columns: the data on the left, the side column of 320 px on the right. Below that one column
            with the side card above the data, which is the order of the source. While a save runs and while a read replaces
            the form, nothing can be typed or chosen: the answer rebuilds the form from the API and would overwrite it. -->
-      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+      <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
         <fieldset
           data-testid="code-status-fields"
           :disabled="locked"
-          class="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1"
+          class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
         >
           <FormSection title="Status">
             <div
@@ -249,7 +249,7 @@ const crumbs = computed(() => [
         <fieldset
           data-testid="code-fields"
           :disabled="locked"
-          class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1"
+          class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
         >
           <FormSection title="Kod i rabat">
             <FormField
@@ -309,121 +309,127 @@ const crumbs = computed(() => [
               </RadioGroup>
             </div>
 
-            <FormField
-              :control-id="ids.value"
-              :label="valueLabel"
-              :errors="errorsAt('value')"
-              error-testid="value-error"
-            >
-              <template #default="{ describedBy, invalid }">
-                <Input
-                  :id="ids.value"
-                  v-model="data.value"
-                  data-testid="value-input"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  :disabled="termsDisabled"
-                  :aria-invalid="invalid ? 'true' : undefined"
-                  :aria-describedby="describedBy"
-                />
-              </template>
-            </FormField>
+            <div class="grid gap-4 md:grid-cols-2">
+              <FormField
+                :control-id="ids.value"
+                :label="valueLabel"
+                :errors="errorsAt('value')"
+                error-testid="value-error"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    :id="ids.value"
+                    v-model="data.value"
+                    data-testid="value-input"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    :disabled="termsDisabled"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+              </FormField>
 
-            <FormField
-              :control-id="ids.minimum"
-              label="Minimalna wartość zamówienia (zł)"
-              :errors="errorsAt('minimumOrderGross')"
-              error-testid="minimum-error"
-            >
-              <template #default="{ describedBy, invalid }">
-                <Input
-                  :id="ids.minimum"
-                  v-model="data.minimum"
-                  data-testid="minimum-input"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  :disabled="termsDisabled"
-                  :aria-invalid="invalid ? 'true' : undefined"
-                  :aria-describedby="describedBy"
-                />
-              </template>
-              <template #hint>
-                Puste: bez minimum. Kod kwotowy wymaga minimum większego od kwoty rabatu.
-              </template>
-            </FormField>
+              <FormField
+                :control-id="ids.minimum"
+                label="Minimalna wartość zamówienia (zł)"
+                :errors="errorsAt('minimumOrderGross')"
+                error-testid="minimum-error"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    :id="ids.minimum"
+                    v-model="data.minimum"
+                    data-testid="minimum-input"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    :disabled="termsDisabled"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+                <template #hint>
+                  Puste: bez minimum. Kod kwotowy wymaga minimum większego od kwoty rabatu.
+                </template>
+              </FormField>
+            </div>
           </FormSection>
 
           <FormSection title="Okres i limit">
-            <FormField
-              :control-id="ids.starts"
-              label="Początek"
-              :errors="errorsAt('startsAt')"
-              error-testid="starts-error"
-            >
-              <template #default="{ describedBy, invalid }">
-                <Input
-                  :id="ids.starts"
-                  v-model="data.startsAt"
-                  data-testid="starts-input"
-                  type="datetime-local"
-                  :disabled="termsDisabled"
-                  :aria-invalid="invalid ? 'true' : undefined"
-                  :aria-describedby="describedBy"
-                />
-              </template>
-            </FormField>
+            <div class="grid gap-4 md:grid-cols-2">
+              <FormField
+                :control-id="ids.starts"
+                label="Początek"
+                :errors="errorsAt('startsAt')"
+                error-testid="starts-error"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    :id="ids.starts"
+                    v-model="data.startsAt"
+                    data-testid="starts-input"
+                    type="datetime-local"
+                    :disabled="termsDisabled"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+              </FormField>
 
-            <FormField
-              :control-id="ids.ends"
-              label="Koniec"
-              :errors="errorsAt('endsAt')"
-              error-testid="ends-error"
-            >
-              <template #default="{ describedBy, invalid }">
-                <Input
-                  :id="ids.ends"
-                  v-model="data.endsAt"
-                  data-testid="ends-input"
-                  type="datetime-local"
-                  :disabled="readOnly"
-                  :aria-invalid="invalid ? 'true' : undefined"
-                  :aria-describedby="describedBy"
-                />
-              </template>
-              <template #hint>
-                Puste: bez końca.
-              </template>
-            </FormField>
+              <FormField
+                :control-id="ids.ends"
+                label="Koniec"
+                :errors="errorsAt('endsAt')"
+                error-testid="ends-error"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    :id="ids.ends"
+                    v-model="data.endsAt"
+                    data-testid="ends-input"
+                    type="datetime-local"
+                    :disabled="readOnly"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+                <template #hint>
+                  Puste: bez końca.
+                </template>
+              </FormField>
+            </div>
             <p class="text-sm text-muted-foreground">
               Czas w strefie Europe/Warsaw (czas polski).
             </p>
 
-            <FormField
-              :control-id="ids.limit"
-              label="Limit użyć"
-              :errors="errorsAt('usageLimit')"
-              error-testid="limit-error"
-            >
-              <template #default="{ describedBy, invalid }">
-                <Input
-                  :id="ids.limit"
-                  v-model="data.usageLimit"
-                  data-testid="limit-input"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  :disabled="limitDisabled"
-                  :aria-invalid="invalid ? 'true' : undefined"
-                  :aria-describedby="describedBy"
-                />
-              </template>
-              <template #hint>
-                Puste: bez limitu.
-                <span
-                  v-if="limitLocked"
-                  data-testid="limit-locked-note"
-                >Limitu nie można dodać kodowi, który już obowiązuje.</span>
-              </template>
-            </FormField>
+            <div class="grid gap-4 md:grid-cols-2">
+              <FormField
+                :control-id="ids.limit"
+                label="Limit użyć"
+                :errors="errorsAt('usageLimit')"
+                error-testid="limit-error"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    :id="ids.limit"
+                    v-model="data.usageLimit"
+                    data-testid="limit-input"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    :disabled="limitDisabled"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+                <template #hint>
+                  Puste: bez limitu.
+                  <span
+                    v-if="limitLocked"
+                    data-testid="limit-locked-note"
+                  >Limitu nie można dodać kodowi, który już obowiązuje.</span>
+                </template>
+              </FormField>
+            </div>
           </FormSection>
         </fieldset>
       </div>

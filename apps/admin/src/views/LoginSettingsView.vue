@@ -20,9 +20,6 @@ const retryButton = ref<InstanceType<typeof Button> | null>(null);
 const switchId = useId();
 const hintId = useId();
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
-
 /** What the dialog says for each target state (docs/features/admin-totp/spec.md, „Panel”). */
 const CHANGES = {
   on: {
@@ -87,7 +84,7 @@ async function retryLoad(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       title="Ustawienia logowania"
       :crumbs="[{ label: 'Ustawienia logowania' }]"
@@ -108,7 +105,6 @@ async function retryLoad(): Promise<void> {
         v-if="error"
         data-testid="settings-error"
         variant="destructive"
-        :class="ERROR_ALERT"
       >
         <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span>{{ error }}</span>

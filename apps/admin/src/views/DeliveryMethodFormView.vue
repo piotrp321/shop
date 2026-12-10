@@ -112,14 +112,12 @@ const crumbs = computed(() => [
   { label: loadError.value ? "Metoda dostawy" : title.value },
 ]);
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 </script>
 
 <template>
   <div
     ref="root"
-    class="flex flex-col gap-6"
+    class="flex flex-col gap-3"
   >
     <PageHeader
       ref="header"
@@ -131,7 +129,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       v-if="loadError"
       data-testid="load-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ loadError }}</span>
@@ -160,7 +157,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         data-testid="form-error"
         data-form-error
         variant="destructive"
-        :class="ERROR_ALERT"
       >
         <AlertDescription>{{ error }}</AlertDescription>
       </Alert>
@@ -174,7 +170,7 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       <!-- While a save runs and while a read replaces the form nothing can be typed: the answer rebuilds the form from the API and would overwrite it. -->
       <fieldset
         :disabled="locked"
-        class="flex max-w-3xl min-w-0 flex-col gap-6"
+        class="flex max-w-3xl min-w-0 flex-col gap-3"
       >
         <FormSection title="Metoda dostawy">
           <FormField
@@ -218,94 +214,98 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         </FormSection>
 
         <FormSection title="Cena">
-          <FormField
-            :control-id="ids.price"
-            label="Cena brutto (zł)"
-            :errors="errorsAt('priceGross')"
-            error-testid="price-error"
-          >
-            <template #default="{ describedBy, invalid }">
-              <Input
-                :id="ids.price"
-                v-model="data.price"
-                data-testid="price-input"
-                inputmode="decimal"
-                autocomplete="off"
-                :aria-invalid="invalid ? 'true' : undefined"
-                :aria-describedby="describedBy"
-              />
-            </template>
-          </FormField>
-
-          <FormField
-            :control-id="ids.freeFrom"
-            label="Darmowa od (zł, opcjonalnie)"
-            :errors="errorsAt('freeFromGross')"
-            error-testid="free-from-error"
-          >
-            <template #default="{ describedBy, invalid }">
-              <Input
-                :id="ids.freeFrom"
-                v-model="data.freeFrom"
-                data-testid="free-from-input"
-                inputmode="decimal"
-                autocomplete="off"
-                :aria-invalid="invalid ? 'true' : undefined"
-                :aria-describedby="describedBy"
-              />
-            </template>
-            <template #hint>
-              Puste: dostawa nigdy nie jest darmowa. Próg dotyczy wartości towarów po rabatach.
-            </template>
-          </FormField>
-        </FormSection>
-
-        <FormSection title="Dostępność">
-          <FormField
-            :control-id="ids.active"
-            :errors="errorsAt('active')"
-            error-testid="active-error"
-          >
-            <template #default="{ describedBy, invalid }">
-              <div class="flex items-center gap-3">
-                <Switch
-                  :id="ids.active"
-                  v-model="data.active"
-                  data-testid="active"
+          <div class="grid gap-4 md:grid-cols-2">
+            <FormField
+              :control-id="ids.price"
+              label="Cena brutto (zł)"
+              :errors="errorsAt('priceGross')"
+              error-testid="price-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <Input
+                  :id="ids.price"
+                  v-model="data.price"
+                  data-testid="price-input"
+                  inputmode="decimal"
+                  autocomplete="off"
                   :aria-invalid="invalid ? 'true' : undefined"
                   :aria-describedby="describedBy"
                 />
-                <Label :for="ids.active">
-                  Aktywna
-                </Label>
-              </div>
-            </template>
-            <template #hint>
-              Aktywnych metod może być najwyżej 20. Wyłączona metoda znika z koszyka i kasy.
-            </template>
-          </FormField>
+              </template>
+            </FormField>
 
-          <FormField
-            :control-id="ids.position"
-            label="Kolejność"
-            :errors="errorsAt('position')"
-            error-testid="position-error"
-          >
-            <template #default="{ describedBy, invalid }">
-              <Input
-                :id="ids.position"
-                v-model="data.position"
-                data-testid="position-input"
-                inputmode="numeric"
-                autocomplete="off"
-                :aria-invalid="invalid ? 'true' : undefined"
-                :aria-describedby="describedBy"
-              />
-            </template>
-            <template #hint>
-              Liczba od 0 do 999: metody aktywne są pokazywane od najmniejszej, a przy tej samej liczbie według nazwy.
-            </template>
-          </FormField>
+            <FormField
+              :control-id="ids.freeFrom"
+              label="Darmowa od (zł, opcjonalnie)"
+              :errors="errorsAt('freeFromGross')"
+              error-testid="free-from-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <Input
+                  :id="ids.freeFrom"
+                  v-model="data.freeFrom"
+                  data-testid="free-from-input"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  :aria-invalid="invalid ? 'true' : undefined"
+                  :aria-describedby="describedBy"
+                />
+              </template>
+              <template #hint>
+                Puste: dostawa nigdy nie jest darmowa. Próg dotyczy wartości towarów po rabatach.
+              </template>
+            </FormField>
+          </div>
+        </FormSection>
+
+        <FormSection title="Dostępność">
+          <div class="grid gap-4 md:grid-cols-2">
+            <FormField
+              :control-id="ids.active"
+              :errors="errorsAt('active')"
+              error-testid="active-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <div class="flex items-center gap-3">
+                  <Switch
+                    :id="ids.active"
+                    v-model="data.active"
+                    data-testid="active"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                  <Label :for="ids.active">
+                    Aktywna
+                  </Label>
+                </div>
+              </template>
+              <template #hint>
+                Aktywnych metod może być najwyżej 20. Wyłączona metoda znika z koszyka i kasy.
+              </template>
+            </FormField>
+
+            <FormField
+              :control-id="ids.position"
+              label="Kolejność"
+              :errors="errorsAt('position')"
+              error-testid="position-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <Input
+                  :id="ids.position"
+                  v-model="data.position"
+                  data-testid="position-input"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  :aria-invalid="invalid ? 'true' : undefined"
+                  :aria-describedby="describedBy"
+                />
+              </template>
+              <template #hint>
+                Liczba od 0 do 999: metody aktywne są pokazywane od najmniejszej, a przy tej samej liczbie według nazwy.
+              </template>
+            </FormField>
+          </div>
         </FormSection>
 
         <FormSection title="Śledzenie przesyłki">

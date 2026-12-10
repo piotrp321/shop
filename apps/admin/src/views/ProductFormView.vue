@@ -194,7 +194,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
 <template>
   <div
     ref="root"
-    class="flex flex-col gap-6"
+    class="flex flex-col gap-3"
   >
     <PageHeader
       ref="header"
@@ -252,8 +252,8 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
            with the side cards above the data, which is the order of the source. While a request runs and while a read
            replaces the form, nothing of the draft can be typed or chosen (the fieldsets): the answer rebuilds the form from
            the API and would overwrite it. The card „Ceny i stany” has its own requests and is not part of the draft. -->
-      <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-        <div class="flex flex-col gap-6 xl:col-start-2 xl:row-start-1">
+      <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+        <div class="flex flex-col gap-3 xl:col-start-2 xl:row-start-1">
           <FormSection
             v-if="view"
             ref="status"
@@ -348,11 +348,11 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
           </FormSection>
         </div>
 
-        <div class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1">
+        <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
           <fieldset
             data-testid="product-fields"
             :disabled="locked"
-            class="flex min-w-0 flex-col gap-6"
+            class="flex min-w-0 flex-col gap-3"
           >
             <FormSection title="Dane produktu">
               <FormField
@@ -374,55 +374,57 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                 </template>
               </FormField>
 
-              <FormField
-                control-id="product-brand"
-                label="Marka"
-                :errors="errorsAt('brand')"
-                error-testid="error-brand"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Input
-                    id="product-brand"
-                    v-model="data.brand"
-                    data-testid="brand"
-                    :maxlength="utf16MaxLength(60)"
-                    :readonly="readOnly"
-                    :aria-invalid="invalid ? 'true' : undefined"
-                    :aria-describedby="describedBy"
-                  />
-                </template>
-              </FormField>
+              <div class="grid gap-4 md:grid-cols-2">
+                <FormField
+                  control-id="product-brand"
+                  label="Marka"
+                  :errors="errorsAt('brand')"
+                  error-testid="error-brand"
+                >
+                  <template #default="{ describedBy, invalid }">
+                    <Input
+                      id="product-brand"
+                      v-model="data.brand"
+                      data-testid="brand"
+                      :maxlength="utf16MaxLength(60)"
+                      :readonly="readOnly"
+                      :aria-invalid="invalid ? 'true' : undefined"
+                      :aria-describedby="describedBy"
+                    />
+                  </template>
+                </FormField>
 
-              <FormField
-                control-id="product-code"
-                label="Kod produktu"
-                :errors="errorsAt('code')"
-                error-testid="error-code"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Input
-                    id="product-code"
-                    v-model="data.code"
-                    data-testid="code"
-                    maxlength="40"
-                    :readonly="codeReadOnly"
-                    :aria-invalid="invalid ? 'true' : undefined"
-                    :aria-describedby="describedBy"
-                  />
-                </template>
-                <template
-                  v-if="view !== null"
-                  #hint
+                <FormField
+                  control-id="product-code"
+                  label="Kod produktu"
+                  :errors="errorsAt('code')"
+                  error-testid="error-code"
                 >
-                  <span data-testid="code-fixed-note">Kod produktu nie zmienia się po utworzeniu.</span>
-                </template>
-                <template
-                  v-else-if="!readOnly"
-                  #hint
-                >
-                  <span data-testid="code-hint">pusty: nadany automatycznie; litery A–Z, cyfry i znaki - _ . /</span>
-                </template>
-              </FormField>
+                  <template #default="{ describedBy, invalid }">
+                    <Input
+                      id="product-code"
+                      v-model="data.code"
+                      data-testid="code"
+                      maxlength="40"
+                      :readonly="codeReadOnly"
+                      :aria-invalid="invalid ? 'true' : undefined"
+                      :aria-describedby="describedBy"
+                    />
+                  </template>
+                  <template
+                    v-if="view !== null"
+                    #hint
+                  >
+                    <span data-testid="code-fixed-note">Kod produktu nie zmienia się po utworzeniu.</span>
+                  </template>
+                  <template
+                    v-else-if="!readOnly"
+                    #hint
+                  >
+                    <span data-testid="code-hint">pusty: nadany automatycznie; litery A–Z, cyfry i znaki - _ . /</span>
+                  </template>
+                </FormField>
+              </div>
 
               <FormField
                 control-id="product-slug"
@@ -501,41 +503,43 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                 </template>
               </FormField>
 
-              <FormField
-                control-id="product-tax-class"
-                label="Klasa podatkowa"
-                :errors="errorsAt('taxClass')"
-                error-testid="error-taxClass"
-              >
-                <template #default="{ describedBy, invalid }">
-                  <Select
-                    :model-value="data.taxClass ?? undefined"
-                    :disabled="readOnly || locked"
-                    @update:model-value="data.taxClass = String($event)"
-                  >
-                    <SelectTrigger
-                      id="product-tax-class"
-                      data-testid="tax-class"
-                      class="w-full"
-                      :aria-invalid="invalid ? 'true' : undefined"
-                      :aria-describedby="describedBy"
+              <div class="grid gap-4 md:grid-cols-2">
+                <FormField
+                  control-id="product-tax-class"
+                  label="Klasa podatkowa"
+                  :errors="errorsAt('taxClass')"
+                  error-testid="error-taxClass"
+                >
+                  <template #default="{ describedBy, invalid }">
+                    <Select
+                      :model-value="data.taxClass ?? undefined"
+                      :disabled="readOnly || locked"
+                      @update:model-value="data.taxClass = String($event)"
                     >
-                      <SelectValue placeholder="Wybierz klasę">
-                        {{ taxClassName ?? "Wybierz klasę" }}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem
-                        v-for="taxClass in taxClasses"
-                        :key="taxClass.code"
-                        :value="taxClass.code"
+                      <SelectTrigger
+                        id="product-tax-class"
+                        data-testid="tax-class"
+                        class="w-full"
+                        :aria-invalid="invalid ? 'true' : undefined"
+                        :aria-describedby="describedBy"
                       >
-                        {{ taxClass.name }}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </template>
-              </FormField>
+                        <SelectValue placeholder="Wybierz klasę">
+                          {{ taxClassName ?? "Wybierz klasę" }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem
+                          v-for="taxClass in taxClasses"
+                          :key="taxClass.code"
+                          :value="taxClass.code"
+                        >
+                          {{ taxClass.name }}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </template>
+                </FormField>
+              </div>
             </FormSection>
 
             <ProductParameters

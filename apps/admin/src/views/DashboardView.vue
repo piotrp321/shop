@@ -26,7 +26,7 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <Alert
       v-if="accessDenied"
       data-testid="access-denied"
@@ -39,6 +39,7 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
       Pulpit
     </h1>
     <FreshnessBar
+      title="Dane pulpitu"
       :updated-at="updatedAt"
       :loading="loading"
       :error="error"
@@ -53,7 +54,7 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
     <div
       v-else-if="loading"
       data-testid="dashboard-loading"
-      class="grid grid-cols-1 gap-6 xl:grid-cols-3"
+      class="grid grid-cols-1 gap-3 xl:grid-cols-3"
     >
       <Skeleton class="h-40" />
       <Skeleton class="h-40" />
@@ -65,7 +66,7 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
       :sales="data.sales"
     />
 
-    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
       <TodoCard
         v-if="rows.length > 0"
         :items="rows"

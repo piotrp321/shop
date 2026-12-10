@@ -61,10 +61,13 @@ describe("OrdersView: the search by fragment and the range of days", () => {
 
       const search = wrapper.get("[data-testid=search]");
       expect(search.attributes("aria-label")).toBe("Szukaj po numerze zamówienia lub e-mailu");
+      // The rule is the accessible description of the field, not a permanent hint under it; the status region stays.
       const hint = wrapper.get("[data-testid=search-hint]");
-      expect(hint.text()).toBe("Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.");
+      expect(hint.text()).toBe("");
       expect(hint.attributes("role")).toBe("status");
-      expect(search.attributes("aria-describedby")).toBe(hint.attributes("id"));
+      const [rule, status] = search.attributes("aria-describedby")!.split(" ");
+      expect(document.getElementById(rule!)?.textContent).toBe("Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.");
+      expect(status).toBe(hint.attributes("id"));
     });
 
     it("says a text of 1 or 2 characters is too short, asks nothing on Enter, and goes back to the hint with a longer one", async () => {
@@ -79,7 +82,7 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
 
       await search.setValue("abc");
-      expect(wrapper.get("[data-testid=search-hint]").text()).toContain("Enter wyszukuje.");
+      expect(wrapper.get("[data-testid=search-hint]").text()).toBe("");
       await search.trigger("keydown.enter");
       await flushPromises();
       expect(queries()).toEqual([{}, { q: "abc" }]);

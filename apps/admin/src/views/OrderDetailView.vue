@@ -115,9 +115,6 @@ const historyCard = ref<InstanceType<typeof FormSection> | null>(null);
 const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
-
 const title = computed(() => {
   if (order.value) {
     return `Zamówienie ${order.value.number}`;
@@ -700,7 +697,7 @@ function statusName(status: string | undefined): string {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       ref="header"
       :title="title"
@@ -723,7 +720,6 @@ function statusName(status: string | undefined): string {
       v-if="notFound"
       data-testid="not-found"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ notFoundMessage }}</span>
@@ -746,7 +742,6 @@ function statusName(status: string | undefined): string {
       v-if="error"
       data-testid="order-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>
@@ -783,11 +778,11 @@ function statusName(status: string | undefined): string {
          column with the side one above, which is the order of the source (and of Tab). -->
     <div
       v-if="order"
-      class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
+      class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
     >
       <div
         data-testid="order-side"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
       >
         <FormSection
           v-if="actions.length > 0 || canCompleteRefund || canChangeTrackingNumber || canRestockReturn"
@@ -1080,7 +1075,7 @@ function statusName(status: string | undefined): string {
 
       <div
         data-testid="order-main"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
       >
         <FormSection title="Pozycje">
           <div
@@ -1250,7 +1245,7 @@ function statusName(status: string | undefined): string {
           <Alert
             v-else-if="planError"
             data-testid="picking-plan-error"
-            :class="ERROR_ALERT"
+            variant="destructive"
           >
             <AlertDescription class="flex flex-wrap items-center gap-2">
               {{ planError }}
@@ -1405,7 +1400,6 @@ function statusName(status: string | undefined): string {
             v-else-if="paymentsError"
             data-testid="payments-error"
             variant="destructive"
-            :class="ERROR_ALERT"
           >
             <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
               <span>{{ paymentsError }}</span>
