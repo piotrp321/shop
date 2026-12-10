@@ -142,8 +142,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 - `StorefrontCache` w `Shared_Infrastructure` (interfejs; implementacja `HttpStorefrontCache`): `invalidateTags(tags)`
   (co najmniej jeden tag z alfabetu `CacheTags`, inaczej wyjątek bez żadnego żądania) wysyła `PURGE` z nagłówkami
   `xkey-purge: <tagi>` i `X-Purge-Token: <VARNISH_PURGE_SECRET>` na port 8090 Varnisha (twarde usunięcie, `xkey.purge`,
-  nie `softpurge`, żeby regenerowana strona nie dostała starej odpowiedzi), dla więcej niż 100 tagów częściami po 100
-  (tag powtórzony wysyła raz), a po 30 s powtarza purge (`PurgeStorefrontTags` na transporcie `scheduled`, F8).
+  nie `softpurge`, żeby regenerowana strona nie dostała starej odpowiedzi), częściami, w których nagłówek mieści się
+  w 4 KB (tag powtórzony wysyła raz), a po 30 s powtarza purge (`PurgeStorefrontTags` na transporcie `scheduled`, F8).
   Błąd (status inny niż 200, sieć, timeout) to wyjątek; limit czasu żądania Varnisha 5 s.
 - Konsumenci (transport `events`, idempotentni, A4); każdy unieważnia po zapisie dokumentu do indeksu przez
   `StorefrontCatalogCache::invalidateProducts` (purge `product-<id>` od razu i po 30 s, listingi kategorii w oknie 30 s):

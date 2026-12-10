@@ -76,8 +76,8 @@ final class CacheTags
     }
 
     /**
-     * The product page (its HTML, also a 404) and the read of the product by its slug: the page of a slug that
-     * named no published product is dropped by the publication of a product with the slug (decision A4).
+     * The product page (its HTML) and the read of the product by its slug. Varnish never stores a 404 of the page
+     * (spec frontend-cache, F4), so the tag drops only a page and a read of a published product.
      *
      * @throws \InvalidArgumentException when the slug is not in the format of a product slug
      */

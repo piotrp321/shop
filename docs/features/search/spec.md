@@ -270,7 +270,8 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   wsadowy (do 100 zdarzeń, najstarsze czeka najwyżej ok. 1 s od pierwszej wiadomości wsadu, `BoundedWaitBatch`):
   `productId` z Catalog `GetVariants` (jedno zapytanie na wsad), `ProductIndexing::reindexEach` (jeden `_bulk`
   produktów bez powtórzeń; przy błędzie trwałym zapis po jednym, żeby wskazać zawodzące produkty), potem jedno
-  unieważnienie produktów wsadu w cache sklepu (PRODUCT-PAGE, `invalidateTags` częściami po 100 tagów). Unieważnienie
+  unieważnienie produktów wsadu w cache sklepu (`StorefrontCatalogCache::invalidateProducts`: strony produktów po id
+  i slugu, kategorie do okna listingów; PURGE częściami do 4 KB nagłówka, frontend-cache F12). Unieważnienie
   idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po nim. Wariant nieznany
   Catalogowi albo „brak produktu”: zdarzenie obsłużone. Błąd przejściowy (ES, oferta) → ponowienie całego wsadu,
   trwały → do `failed` tylko zdarzenia zawodzącego produktu. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak

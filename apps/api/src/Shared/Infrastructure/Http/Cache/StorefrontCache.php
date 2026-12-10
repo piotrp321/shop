@@ -12,10 +12,10 @@ namespace App\Shared\Infrastructure\Http\Cache;
 interface StorefrontCache
 {
     /**
-     * Purges the tags now, with one request per part of at most 100 tags (a repeated tag is sent once), and once more
-     * after the delay of the second purge (PurgeStorefrontTags on the transport `scheduled`): a page rendered from data
-     * read before the change and stored after the first purge is dropped by the second one (F8). A purge of `catalog`
-     * or `pages` empties the cache anyway and has no second purge.
+     * Purges the tags now, with one request per part whose header stays within 4 KB (a repeated tag is sent once),
+     * and once more after the delay of the second purge (PurgeStorefrontTags on the transport `scheduled`): a page
+     * rendered from data read before the change and stored after the first purge is dropped by the second one (F8).
+     * A purge of `catalog` or `pages` empties the cache anyway and has no second purge.
      *
      * @param list<string> $tags built by CacheTags, at least one
      *
