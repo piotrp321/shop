@@ -7,6 +7,9 @@ import type { CategoryTreeNode } from "@/composables/useCategoryTree";
 import { SEARCH_DEBOUNCE_MS, useStockList } from "@/inventory/useStockList";
 import { type WithOptionalTotal } from "./listPage";
 
+const MODIFIED = "tag:piotrp321.github.io,2026:shop/problems/stock-modified";
+const BELOW_RESERVED = "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved";
+
 type StockList = WithOptionalTotal<components["schemas"]["StockListResponse"]>;
 type StockListItem = components["schemas"]["StockListItemResponse"];
 type ListedStock = components["schemas"]["ListedStockResponse"];
@@ -716,10 +719,10 @@ describe("useStockList: receipts and corrections", () => {
       expect(list.rows.value[0]!.stock).toBeNull();
     });
 
-    it("on a 409 reloads the page and, when the row's version changed, reports a version conflict", async () => {
+    it("on a 409 of a stock changed meanwhile reloads the page and reports a version conflict", async () => {
       const list = await start({ "": { items: [item("A")], next: "c1" }, c1: { items: [item("A")], next: null } });
       await list.goNext();
-      respond(409, { type: "about:blank", status: 409, detail: "The stock was changed." });
+      respond(409, { type: MODIFIED, status: 409, detail: "Stan został w międzyczasie zmieniony. Odśwież go i spróbuj ponownie." });
       serve({ c1: { items: [item("A", { stock: { physical: 12, reserved: 4, available: 8, level: "in_stock", version: 4, updatedAt: "2026-11-02T13:00:00+00:00" } })], next: null } });
 
       const result = await list.correctStock("var-A", correction);
@@ -729,45 +732,29 @@ describe("useStockList: receipts and corrections", () => {
       expect(list.rows.value[0]!.stock).toMatchObject({ physical: 12, version: 4 });
     });
 
-    it("on a 409 reports a version conflict when a row without a record got one meanwhile", async () => {
-      const list = await start({ "": { items: [item("A", { stock: null })], next: null } });
-      respond(409, { status: 409, detail: "x" });
-      serve({ "": { items: [item("A")], next: null } });
-
-      expect(await list.correctStock("var-A", { ...correction, version: null })).toMatchObject({ status: "conflict" });
-    });
-
-    it("on a 409 with the version unchanged shows the detail of the API (below the reserved units)", async () => {
+    it("on a 409 below the reserved units shows the detail of the API and keeps the page", async () => {
       const list = await start({ "": { items: [item("A")], next: null } });
-      respond(409, { status: 409, detail: "Nie można ustawić stanu poniżej zarezerwowanych: 4 szt." });
+      respond(409, { type: BELOW_RESERVED, status: 409, detail: "Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (4 szt.)." });
 
       const result = await list.correctStock("var-A", { ...correction, physical: 2 });
 
-      expect(result).toEqual({ status: "failed", message: "Nie można ustawić stanu poniżej zarezerwowanych: 4 szt." });
-      expect(mocks.get).toHaveBeenCalledTimes(2);
+      expect(result).toEqual({ status: "failed", message: "Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (4 szt.)." });
+      expect(mocks.get).toHaveBeenCalledTimes(1);
     });
 
-    it("on a 409 says to reload, in Polish, when the row cannot be reread (the API detail may be English)", async () => {
+    it("on a 409 below the reserved units without a detail still says the correction was rejected", async () => {
       const list = await start({ "": { items: [item("A")], next: null } });
-      respond(409, { type: "about:blank", status: 409, detail: "The stock was modified concurrently. Reload it and try again." });
+      respond(409, { type: BELOW_RESERVED, status: 409 });
+
+      expect(await list.correctStock("var-A", correction)).toEqual({ status: "failed", message: "API odrzuciło korektę (HTTP 409)." });
+    });
+
+    it("on a 409 of another type says to reload, in Polish, also when the reload fails", async () => {
+      const list = await start({ "": { items: [item("A")], next: null } });
+      respond(409, { type: "about:blank", status: 409, detail: "Conflict" });
       serve({}, 500);
 
       expect(await list.correctStock("var-A", correction)).toEqual({ status: "conflict", message: "Stan został w międzyczasie zmieniony – odśwież" });
-    });
-
-    it("on a 409 says to reload, in Polish, when the row is no longer on the reread page", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } });
-      respond(409, { type: "about:blank", status: 409, detail: "The stock was modified concurrently. Reload it and try again." });
-      serve({ "": { items: [item("B")], next: null } });
-
-      expect(await list.correctStock("var-A", correction)).toEqual({ status: "conflict", message: "Stan został w międzyczasie zmieniony – odśwież" });
-    });
-
-    it("on a 409 without a detail still says the correction was rejected", async () => {
-      const list = await start({ "": { items: [item("A")], next: null } });
-      respond(409, undefined);
-
-      expect(await list.correctStock("var-A", correction)).toEqual({ status: "failed", message: "API odrzuciło korektę (HTTP 409)." });
     });
 
     it("shows the violations of a 422 at their fields", async () => {

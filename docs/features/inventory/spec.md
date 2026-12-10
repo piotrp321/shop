@@ -313,7 +313,7 @@ z tokenem realmu `shop`: 401):
 |---|---|---|
 | `GET /api/v1/admin/stock?q&category&sort&level&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, variants: [{variantId, label, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
 | `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{warehouseId, quantity: int, note: string \| null}` | `admin`, `warehouse` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt, warehouse}`, S2 w `docs/features/warehouses/spec.md`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
-| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo poniżej zarezerwowanego (różne `detail`); 422 zakres, powód, brak notatki przy `other` |
+| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji (`stock-modified`) albo poniżej zarezerwowanego (`correction-below-reserved`), schemat `StockCorrectionConflictProblem`; 422 zakres, powód, brak notatki przy `other` |
 | `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName, warehouse}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
 
 - Filtr poziomu `level=out_of_stock|low_stock` (kolejki pulpitu, `docs/features/admin-features/spec.md`): odpowiada
@@ -386,9 +386,8 @@ z tokenem realmu `shop`: 401):
     nowy klucz.
   - Korekta: magazyn z jego bieżącym stanem, stan policzony w nim (liczba całkowita), powód z listy (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne), notatka
     (wymagana przy „Inne”), wersja z wiersza; przycisk „Zapisz korektę”; toast „Stan skorygowany: <produkt> / <wariant>”.
-  - 409 korekty: panel odświeża bieżącą stronę; inna wersja wiersza (409 wersji) albo wiersza nie da się odczytać (odświeżenie
-    nieudane, wiersza nie ma na stronie): „Stan został w międzyczasie zmieniony – odśwież”; ta sama wersja (409 poniżej
-    zarezerwowanego): `detail` z API. 409 klucza przyjęcia: `detail` z API (409 klucza też odświeża bieżącą stronę); 422: komunikat naruszenia przy polu.
+  - 409 korekty po `type`: `correction-below-reserved`: `detail` z API; każdy inny (`stock-modified`): panel odświeża
+    bieżącą stronę i pokazuje „Stan został w międzyczasie zmieniony – odśwież”. 409 klucza przyjęcia: `detail` z API (409 klucza też odświeża bieżącą stronę); 422: komunikat naruszenia przy polu.
 - „Historia” (okno `Dialog`, dla każdego pracownika): wpisy od najnowszych, „Pokaż więcej”, etykiety typów (Przyjęcie,
   Korekta, Rezerwacja, Zwolnienie, Zatwierdzenie), powodów i źródeł (Pracownik, Dane demo, System). Tabela ma 11 kolumn
   w przewijanym regionie dostępnym z klawiatury; poniżej 1024 px zostają Data, Rodzaj, Zmiana fizycznego i Stan fizyczny
