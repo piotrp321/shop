@@ -19,7 +19,7 @@ describe("SiteFooter", () => {
   it("is a footer with the wordmark linking to the home page", () => {
     const html = renderToStaticMarkup(<SiteFooter categories={TREE} />);
     expect(html).toMatch(/^<footer/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*>${STORE_NAME}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/"[^>]*><svg[^>]*aria-hidden="true"[\\s\\S]*?</svg>${STORE_NAME}</a>`));
   });
 
   it("links the top-level departments of the tree, in the order of the tree, and nothing deeper", () => {

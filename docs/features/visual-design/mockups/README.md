@@ -45,6 +45,9 @@ Wartości są w pliku HTML jako zmienne CSS `:root` (te same ciągi `oklch(...)`
 | `--ok` | `oklch(0.44 0.09 155)` | `#1f613c` | etykieta „Dostępny” |
 | `--low` | `oklch(0.5 0.16 38)` | `#aa3606` | etykieta „Ostatnie sztuki” |
 | `--overlay` | `oklch(0.15 0.01 260)` | `#090b0f` | nakładka na zdjęciu hero (w obszarze tekstu kryje w 72%) |
+| `--logo-blue` | `#2453c4` | `#2453c4` | znak logo (dwa wyższe słupki) na jasnym tle |
+| `--logo-navy` | `#142038` | `#142038` | znak logo (najniższy słupek) na jasnym tle |
+| `--logo-sky` | `#9db4f0` | `#9db4f0` | znak logo (najniższy słupek) w stopce; wyższe są białe |
 
 ## Kontrasty (WCAG 2.2 AA)
 
@@ -69,6 +72,10 @@ Stosunki policzone skryptem (OKLCH → sRGB → luminancja względna WCAG 2.x, z
 | `line` | `bg` | Obramowanie pól, selectów, przycisków i miniatur; obramowanie przycisków wartości osi na kafelku (także przerywane, wartość niedostępna) | element interfejsu | 3,97:1 | 3,00:1 | spełnia |
 | `line` | `surface` | Obramowanie pól na białym; obramowanie przycisku „Menu” na telefonie | element interfejsu | 4,26:1 | 3,00:1 | spełnia |
 | `accent-deep` | `bg` | Pierścień fokusu na tle strony | element interfejsu | 5,87:1 | 3,00:1 | spełnia |
+| `logo-blue` | `bg` | Znak logo w nagłówku | element interfejsu | 6,29:1 | 3,00:1 | spełnia |
+| `logo-navy` | `bg` | Znak logo w nagłówku | element interfejsu | 15,13:1 | 3,00:1 | spełnia |
+| `surface` | `dark` | Znak logo w stopce (wyższe słupki, biel) | element interfejsu | 18,76:1 | 3,00:1 | spełnia |
+| `logo-sky` | `dark` | Znak logo w stopce | element interfejsu | 9,13:1 | 3,00:1 | spełnia |
 | `accent-deep` | `surface` | Pierścień fokusu na białym | element interfejsu | 6,30:1 | 3,00:1 | spełnia |
 | `accent` | `dark` | Pierścień fokusu na ciemnym tle (stopka, powiększenie zdjęcia) | element interfejsu | 7,79:1 | 3,00:1 | spełnia |
 | `ink` | `accent` | Ramka fokusu na przycisku głównym | element interfejsu | 7,38:1 | 3,00:1 | spełnia |

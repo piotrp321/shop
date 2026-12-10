@@ -37,7 +37,8 @@ z tabeli tokenów.
 Układ ekranu przy szerokości od 1024 px:
 
 - **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px) znak Worf: słowo „Worf” (jasne,
-  700, ok. 27 px, ciasne odstępy liter) poprzedzone pomarańczowym rombem (kwadrat 10 px obrócony o 45°). Pod znakiem
+  700, ok. 27 px, ciasne odstępy liter) poprzedzone znakiem logo (trzy rosnące słupki ze skośnymi szczytami, 28 px wysokości;
+  na sidebarze biało-błękitny, na jasnym tle niebiesko-granatowy, jak favicon `public/favicon.svg`). Pod znakiem
   menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, etykieta
   14 px 500; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze granatowe tło i jasny tekst.
   Podpozycje są wcięte (drugi i trzeci poziom), bez tła; bieżąca ma jasny tekst 500.

@@ -3,6 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { AccountMenu } from "@/account/AccountMenu";
 import type { components } from "@/api/schema";
 import { CartBadge } from "@/cart/CartBadge";
+import { LogoMark } from "@/components/LogoMark";
 import { STORE_NAME } from "@/site";
 import { MegaMenu } from "./MegaMenu";
 import { menuDepartments } from "./menu";
@@ -35,7 +36,8 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
           "xl:grid-cols-[auto_minmax(0,1fr)_auto_auto_14rem]"
         }
       >
-        <Link href="/" prefetch={false} className="mr-3 [grid-area:brand] text-2xl leading-none font-bold tracking-brand lg:mr-4 xl:mr-6">
+        <Link href="/" prefetch={false} className="mr-3 flex items-center gap-2 [grid-area:brand] text-2xl leading-none font-bold tracking-brand lg:mr-4 xl:mr-6">
+          <LogoMark className="h-6 w-auto shrink-0" />
           {STORE_NAME}
         </Link>
         {categories !== null && categories.length > 0 && <MegaMenu departments={menuDepartments(categories)} />}
