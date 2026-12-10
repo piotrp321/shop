@@ -18,6 +18,9 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
@@ -113,6 +116,35 @@ final class StorefrontListingInvalidationTest extends KernelTestCase
 
         self::assertSame('tags:category-'.$this->winter->id()->toString().' listing-zima', $this->cache->calls[1]);
         self::assertSame(0, $this->redis()->sCard(ListingPurges::TAKEN));
+    }
+
+    public function testAWindowWhoseFlushWasNotScheduledIsOpenedAgainByTheRetry(): void
+    {
+        $bus = new class implements MessageBusInterface {
+            public bool $fail = true;
+            public int $sent = 0;
+
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                if ($this->fail) {
+                    throw new TransportException('The database is gone.');
+                }
+                ++$this->sent;
+
+                return new Envelope($message, $stamps);
+            }
+        };
+        $listings = new ListingPurges($this->redis(), $bus, 30_000);
+        try {
+            $listings->add([$this->winter->id()->toString()]);
+            self::fail('The failure must reach the retry strategy.');
+        } catch (TransportException) {
+        }
+
+        $bus->fail = false;
+        $listings->add([$this->winter->id()->toString()]);
+
+        self::assertSame(1, $bus->sent);
     }
 
     private function storefront(): StorefrontCatalogCache

@@ -40,7 +40,13 @@ final readonly class ListingPurges
         }
         $this->redis->sAdd(self::PENDING, ...$categoryIds);
         if (true === $this->redis->set(self::WINDOW, '1', ['nx', 'px' => $this->windowMs])) {
-            $this->bus->dispatch(new FlushListingPurges(), [new DelayStamp($this->windowMs)]);
+            try {
+                $this->bus->dispatch(new FlushListingPurges(), [new DelayStamp($this->windowMs)]);
+            } catch (\Throwable $e) {
+                // A window without its flush would hold the set until another change; the retry opens it again.
+                $this->redis->del(self::WINDOW);
+                throw $e;
+            }
         }
     }
 

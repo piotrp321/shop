@@ -11,7 +11,7 @@ final class SpyStorefrontCatalogCache implements StorefrontCatalogCache
     public int $invalidations = 0;
     /** @var list<array{list<string>, list<string>}> the products and the categories they left, per call */
     public array $products = [];
-    public ?\RuntimeException $failure = null;
+    public \RuntimeException|\InvalidArgumentException|null $failure = null;
 
     public function invalidateCatalog(): void
     {

@@ -291,7 +291,8 @@ sub vcl_deliver {
         # The browser asks again every time, so a purge or a deployment reaches it at once.
         set resp.http.Cache-Control = "no-cache";
     }
-    if (req.restarts > 0 && req.http.X-Shop-Page) {
+    # STALE: the copy of a page past its TTL that the restart after a failed render served (F6).
+    if (req.restarts > 0 && req.http.X-Shop-Page && obj.ttl <= 0s) {
         set resp.http.X-Cache = "STALE";
     } elsif (obj.hits > 0) {
         set resp.http.X-Cache = "HIT";

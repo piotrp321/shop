@@ -22,8 +22,9 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  *
  * Once the document is in the index, a changed product drops its pages in the cache of the store, and the listings of
  * its categories and of those it left go to the next window of the grouped purges (docs/features/frontend-cache/spec.md,
- * F8, F9); also when the write was stale, since the categories it left are not in the newer event. A created product
- * is a draft: no page shows it.
+ * F8, F9); also when the write was stale, since the categories it left are not in the newer event, and when the write
+ * failed, since the pages do not come from the index (the retry purges again after the write). A created product is a
+ * draft: no page shows it.
  */
 #[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final readonly class IndexProduct
@@ -42,8 +43,13 @@ final readonly class IndexProduct
         try {
             // Stale is a handled message too: the index already holds the document of a newer read.
             $outcome = $this->indexing->reindex($event->productId);
-        } catch (SearchIndexError $e) {
-            throw new UnrecoverableMessageHandlingException($e->getMessage(), previous: $e);
+        } catch (SearchIndexError|SearchUnavailable|OfferFactsUnavailable $e) {
+            // The product page does not come from the index: a failed write must not keep it stale while it is retried.
+            $this->invalidate($event);
+            if ($e instanceof SearchIndexError) {
+                throw new UnrecoverableMessageHandlingException($e->getMessage(), previous: $e);
+            }
+            throw $e;
         }
 
         if (ReindexOutcome::ProductNotFound === $outcome) {
@@ -51,8 +57,23 @@ final readonly class IndexProduct
             // look at, not something a retry fixes.
             throw new UnrecoverableMessageHandlingException(\sprintf('Product "%s" from %s does not exist.', $event->productId, $event::class));
         }
-        if ($event instanceof ProductChanged) {
+        $this->invalidate($event);
+    }
+
+    /**
+     * @throws UnrecoverableMessageHandlingException the event does not name the product and its categories by UUIDs
+     * @throws \RuntimeException                     the cache of the store did not take the invalidation
+     */
+    private function invalidate(ProductCreated|ProductChanged $event): void
+    {
+        if (!$event instanceof ProductChanged) {
+            return;
+        }
+        try {
             $this->storefront->invalidateProducts([$event->productId], $event->leftCategoryIds);
+        } catch (\InvalidArgumentException $e) {
+            // Catalog publishes only what it accepted, so a retry cannot fix this.
+            throw new UnrecoverableMessageHandlingException('ProductChanged does not name its product and categories by UUIDs.', previous: $e);
         }
     }
 }

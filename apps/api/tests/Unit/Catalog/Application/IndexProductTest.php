@@ -23,6 +23,7 @@ use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
@@ -170,17 +171,46 @@ final class IndexProductTest extends TestCase
         self::assertSame([[[self::PRODUCT_ID], [$left]]], $this->storefront->products);
     }
 
-    public function testACreatedDraftAndAFailedWriteDropNothing(): void
+    public function testACreatedDraftDropsNothing(): void
     {
         ($this->handler)($this->event());
-        $this->indexer->willReturn(new SearchUnavailable('down'));
-        try {
-            ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
-            self::fail('The transient failure must reach the retry strategy.');
-        } catch (SearchUnavailable) {
-        }
 
         self::assertSame([], $this->storefront->products);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, class-string<\Throwable>}>
+     */
+    public static function failedWrites(): iterable
+    {
+        yield 'transient' => [new SearchUnavailable('down'), SearchUnavailable::class];
+        yield 'permanent' => [new SearchIndexError('Mapping rejected.'), UnrecoverableMessageHandlingException::class];
+    }
+
+    /**
+     * @param class-string<\Throwable> $thrown
+     */
+    #[DataProvider('failedWrites')]
+    public function testAFailedWriteStillDropsThePagesOfTheChangedProduct(\Throwable $failure, string $thrown): void
+    {
+        $this->indexer->willReturn($failure);
+        try {
+            ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00')));
+            self::fail('The failure of the write was swallowed.');
+        } catch (\Throwable $e) {
+            self::assertInstanceOf($thrown, $e);
+        }
+
+        self::assertSame([[[self::PRODUCT_ID], []]], $this->storefront->products);
+    }
+
+    public function testAnEventWithoutUuidsIsNotRetried(): void
+    {
+        $this->storefront->failure = new \InvalidArgumentException('A product or a category must be named by its UUID.');
+
+        $this->expectException(UnrecoverableMessageHandlingException::class);
+
+        ($this->handler)(new ProductChanged(self::PRODUCT_ID, 'buty-biegowe', new \DateTimeImmutable('2026-10-29T12:00:00+00:00'), ['zima']));
     }
 
     /**
