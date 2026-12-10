@@ -183,8 +183,8 @@ describe("OrdersView", () => {
   it("shows the amount and the due date of the refunds to do, with „Po terminie” for an overdue one", async () => {
     serve({
       items: [
-        order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } }),
-        order("R-2", { status: "returned", refund: { amount: 1000, dueAt: "2026-11-19T12:30:00+00:00", completedAt: null, overdue: false } }),
+        order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } }),
+        order("R-2", { status: "returned", refund: { amount: 1000, dueAt: "2026-11-19T12:30:00+00:00", overdue: false } }),
       ],
       nextCursor: null,
     });
@@ -350,7 +350,7 @@ describe("OrdersView", () => {
     });
 
     it("shows the amount and the due date of the refund on the card of a refund", async () => {
-      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } })], nextCursor: null });
+      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } })], nextCursor: null });
       wrapper = await mountView("/orders?refund=pending");
 
       const card = wrapper.get("[data-testid=order-row]");
@@ -369,7 +369,7 @@ describe("OrdersView", () => {
     });
 
     it("shows no refund on the card outside the refunds to do, as the table has no refund columns there", async () => {
-      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", completedAt: null, overdue: true } })], nextCursor: null });
+      serve({ items: [order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } })], nextCursor: null });
       wrapper = await mountView();
 
       const card = wrapper.get("[data-testid=order-row]");
