@@ -296,7 +296,8 @@ deptrac:
       - Catalog_Application
       - Customer_Application
       # The dashboard composes the queues of the owners through the query bus (decision A1 of
-      # docs/features/admin-features/spec.md): the queries and the views of Ordering and Inventory, nothing else.
+      # docs/features/admin-features/spec.md). The rule allows the whole Application layer of Ordering and Inventory;
+      # the dashboard uses only their queries and views.
       - Ordering_Application
       - Inventory_Application
     Backoffice_UI:
