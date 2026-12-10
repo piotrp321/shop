@@ -504,7 +504,7 @@ class KeycloakConfigTest(unittest.TestCase):
         self.assertEqual("DISABLED", next(e for e in flow["executions"] if e["id"] == "r-sub")["requirement"])
         email = next(e for e in flow["executions"] if e["id"] == "r-email")
         self.assertEqual({"force-login": "true"}, self.after["configs"][email["authenticationConfig"]]["config"])
-        self.assertEqual([], [c for c in calls if "reset" in c and c.startswith(("update authentication", "create authentication"))],
+        self.assertEqual([], [c for c in calls if c.startswith(("update authentication/flows", "update authentication/config", "create authentication/executions"))],
                          "the second run changes nothing")
 
     def test_the_pinned_flow_of_the_current_shape_is_left_as_it_is_with_the_switch_of_the_panel(self):
