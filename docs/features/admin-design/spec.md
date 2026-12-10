@@ -46,20 +46,34 @@ Układ ekranu przy szerokości od 1024 px:
   polska rola pod spodem, rozwijane menu z „Wyloguj”).
 - **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
   prawej (`Pulpit › Katalog › Produkty`, bieżąca pozycja bez linku).
-- **Treść** na jasnoszarym tle, marginesy 16 px, odstępy między blokami 16–24 px; elementy w białych kartach
-  z promieniem 10 px, bez cienia i bez obramowania. Karta listy: pasek narzędzi u góry (oddzielony przerywaną linią),
-  tabela, stopka z zakresem i pagerem.
+- **Treść** na jasnoszarym tle, marginesy 16 px, odstęp 12 px między kartami i kolumnami (jedna wartość na całym
+  panelu); elementy w białych kartach z promieniem 10 px, bez cienia i bez obramowania. Nagłówek karty: tytuł 16 px
+  600, opcjonalny opis 13 px wyciszony pod nim i akcje karty po prawej, odstęp 20 px w poziomie i 15 px w pionie,
+  przerywana jasna linia pod nagłówkiem; treść karty z odstępem 20 px. Karta listy: pasek narzędzi u góry (oddzielony
+  przerywaną linią), tabela, stopka z zakresem i pagerem.
+- **Pasek narzędzi listy** w jednym rzędzie (zawija się na wąskim ekranie): wyszukiwarka z ikoną lupy, filtry jako
+  listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
+  „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
+  wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
+- **Pager**: kwadratowe przyciski 30 px z jasną ramką (poprzednia, następna) i bieżący numer strony w kwadracie
+  wypełnionym granatem.
 - **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
   kółku 46 px, liczba (26 px, 700, cyfry tabelaryczne), opcjonalna etykieta zmiany (pastelowa: zielona wzrost,
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
 - **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
   z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
-  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa pogrubiona z drugą linią 13 px pod spodem, status jako
-  pastelowa etykieta, akcje jako kwadratowe przyciski 34 px z ikoną i ramką.
+  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod spodem,
+  status jako pastelowa etykieta (12 px 500), akcje jako kwadratowe przyciski 30 px z ikoną i jasną ramką; pusta
+  wartość komórki to „—”.
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
-- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 40 px, promień 8 px, etykieta
+- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 8 px, etykieta
   500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
-  (drugorzędny), czerwony (niszczący).
+  jasną ramką (drugorzędny; identyfikuje go etykieta), czerwony (niszczący). Pola tekstowe i listy wyboru mają tę samą
+  wysokość 37 px.
+- **Formularz**: krótkie pola (np. kod, ilość, daty, e-mail i telefon) po dwa w rzędzie od 768 px, długie (nazwa,
+  opis) na całą szerokość; etykieta 14 px 500 z odstępem 8 px nad polem.
+- **Pusty stan**: wyśrodkowany w karcie, ikona w pastelowym kółku, tekst i przycisk główny listy, gdy rola może
+  tworzyć.
 
 ## Biblioteka komponentów i zależności
 
@@ -168,7 +182,9 @@ o przezroczystości 50% dla tła okien, zamiast `bg-black/50`, którego po `--co
 komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie są zastąpione tokenami.
 
 Kształt i odstępy: promień 8 px kontrolek, 10 px kart, okien i paska tytułu, 4 px etykiet statusu; karty i topbar
-bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
+bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px; odstęp między kartami 12 px;
+kontrolki 37 px (małe 30 px). Jasna ramka (`separator`) zostaje dekoracją przycisków obrysowanych i akcji wierszy;
+pola tekstowe i listy wyboru mają `input-border` (3:1), bo bez ramki pola nie widać. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
 Wyjątek: H1 z `tabindex="-1"` w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje
 pierścienia (to cel skryptu, nie element kolejności Tab).
 
@@ -178,7 +194,9 @@ warstwa `base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem)
 (`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700`, pliki `fonts.gstatic.com` dla podzbiorów
 `latin` i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v12`), licencję i sumy
 SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 14 px, drugie linie i podpowiedzi
-13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Liczby w tabelach i kaflach mają
+13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
+nazwy w wierszach, przyciski, pozycje menu i etykiety statusu, 600 tytuły kart, 700 H1, liczby KPI i nagłówki tabel.
+Liczby w tabelach i kaflach mają
 `tabular-nums`, a w kolumnach tabel są wyrównane do prawej. Hanken Grotesk z Google Fonts nie ma cechy `tnum`, ale
 każda cyfra 0–9 ma tę samą szerokość (560 jednostek, więc „111” i „888” są równej szerokości), dlatego kolumny
 liczbowe używają tego kroju z `tabular-nums`, bez stosu systemowego. Polskie znaki (ą, ę, ł, ś, ź, ż, ć, ń) są
@@ -662,6 +680,31 @@ Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma te
 
 Testy composables sprawdzają te funkcje; stronicowanie listy produktów sprawdzają testy `useCursorPager`.
 
+## Dopasowanie wyglądu do wzorca
+
+Audyt 2026-12-10 (każdy ekran przy 1440 i 375 px obok wzorca) pokazał różnice, które usuwa się we wspólnych
+elementach, więc jedna zmiana poprawia wszystkie widoki:
+
+| Priorytet | Element | Zmiana |
+|---|---|---|
+| 1 | odstępy (`AppLayout`, siatki widoków) | 12 px między kartami i kolumnami |
+| 1 | `Card`, `FormSection` | nagłówek z przerywaną linią, opis i akcje karty, treść 20 px |
+| 1 | wagi kroju (`tokens.css`) | według „Tokeny i typografia”: nazwy, etykiety i przyciski 500 |
+| 1 | `Button`, `Input`, `SelectTrigger` | 37 px; przyciski obrysowane z jasną ramką |
+| 1 | `RowActions` | 30 px, jasna ramka |
+| 1 | `ListToolbar` i paski list | jeden rząd, nazwa filtra w liście wyboru |
+| 2 | `ListPager` | kwadraty 30 px, bieżąca strona wypełniona |
+| 2 | `Badge` | 12 px 500, mniejszy odstęp |
+| 2 | pulpit | gęstsza siatka, „Odśwież” i świeżość danych w nagłówku karty, wyrównane wysokości |
+| 2 | formularze | krótkie pola po dwa w rzędzie |
+| 2 | szczegóły zamówienia, faktury, klienta, pracownika | akcje w nagłówku karty |
+| 3 | `ListEmpty`, komórki tabel | pusty stan z ikoną; „—” zamiast pustej komórki |
+
+W tym samym epiku: zawijanie długich nazw i tytułów okien (#573, #574, #628, `DialogTitle` bez `leading-none`,
+#581 F8), szerokość podpowiedzi (#576), tabela cen i stanów w formularzu produktu (#629), tabela „Stanu systemu”
+(#827), układ kwot zamówienia (#581 F3), jeden wygląd komunikatu błędu (#581 F11) i punkty #867 o długim tekście
+i pagerze w niskich oknach. Ekrany logowania i odzyskiwania hasła są poza tym dopasowaniem.
+
 ## Zgłoszenia zamykane przez epik
 
 Zgłoszenie trafia do `Closes` końcowego PR tylko wtedy, gdy jego weryfikacja (kolumna „Weryfikacja”: kryterium
@@ -842,6 +885,9 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
   „Sortuj” z kluczami API, bez modelu tabeli.
 - D14. Podział na dwie części (2026-11-12): ten dokument (fundament, powłoka, pulpit, „Stan systemu”, produkty,
   standardy) i ekrany cen, stanów, promocji, kodów i zamówień (`docs/features/admin-screens/spec.md`).
+- D15. Dopasowanie wyglądu do wzorca (2026-12-10, sekcja „Dopasowanie wyglądu do wzorca”); do akceptacji
+  właściciela: kolor topbaru (szary jak tło według wzorca albo biały), obramowanie pól (zostaje 3:1), nazwa filtra
+  w liście wyboru zamiast etykiety nad polem, zakres zgłoszeń.
 
 ## Poza zakresem
 
