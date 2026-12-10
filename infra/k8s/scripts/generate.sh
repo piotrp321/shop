@@ -64,7 +64,7 @@ fail() {
 }
 
 profile="${PROFILE:-}"
-printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || usage "PROFILE '$profile' is neither seed nor the name of a profile"
+printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9_-]{0,30}' || usage "PROFILE '$profile' is neither seed nor the name of a profile"
 read_environment
 profiles_file="${GENERATE_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"
 DEMO_PHOTOS_ENV_FILE="${DEMO_PHOTOS_ENV_FILE:-$HOME/.config/shop/demo-photos.env}"

@@ -43,7 +43,7 @@ refuse() {
 }
 
 profile="${PROFILE:-}"
-printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || usage "PROFILE '$profile' is not the name of a profile"
+printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9_-]{0,30}' || usage "PROFILE '$profile' is not the name of a profile"
 [ "$profile" != seed ] || usage "PROFILE=seed has no accounts: name a profile of the profiles file"
 read_environment
 profiles_file="${GENERATE_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"

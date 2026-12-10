@@ -133,9 +133,9 @@ stop_group() {
   say "processes of the group $gen_pid still run after KILL; they end with the container" >&2
 }
 
-# The guard (only with DEMO_DATA_MIN_FREE_GB): it is armed by the first reading at or above the floor, because the run starts with the
-# reset, which frees the tables of the data it replaces, and make generate has already checked that the space with what the reset frees
-# is enough for the profile; a reading below the floor before that is no fall. After that, a reading below the floor stops the generator.
+# The guard (only with DEMO_DATA_MIN_FREE_GB): it is armed by the first reading at or above the floor, or by the 10th reading at the
+# latest, because the run starts with the reset, which frees the tables of the data it replaces, and make generate has already checked
+# that the space with what the reset frees is enough for the profile; a reading below the floor before that is no fall. After that, a reading below the floor stops the generator.
 # A reading every DEMO_DATA_SPACE_POLL seconds until the script stops it (TERM, and the file stop-guard: a TERM that comes
 # before the guard set its trap is lost) or it stops the generator. A TERM that comes while it stops the group does not cut the stop
 # short.
@@ -157,7 +157,7 @@ guard() {
       ok)
         guard_failures=0
         if below_floor "$space_kib"; then
-          if [ -n "$guard_armed" ]; then
+          if [ -n "$guard_armed" ] || [ "$guard_n" -ge 10 ]; then
             print_reading "$space_kib" "$guard_n"
             stop_reason "the free space of / fell to $(gb "$space_kib") GB ($space_kib KiB), below the floor of $min_free_gb GB (DEMO_DATA_MIN_FREE_GB); the generator was stopped"
             stop_group
