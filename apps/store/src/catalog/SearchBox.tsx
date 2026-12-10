@@ -70,8 +70,8 @@ function CurrentPhrase() {
  * `Suspense`, which only holds the part that reads the address.
  *
  * As in the template: from `lg` a field 52 px tall with the blue submit button (52 × 40) inside its right end, in the middle of the main
- * row. Below `lg` a round search button of the phone row (`aria-expanded`) opens the form as a panel over the whole
- * screen: the title, a field drawn as a line with the bare magnifier at its end, and a cross that closes it (focus goes
+ * row. Below `lg` a round search button of the phone row (`aria-expanded`) opens the form as a panel over the top of
+ * the screen, the page dimmed under it: the title, a field drawn as a line with the bare magnifier at its end, and a cross that closes it (focus goes
  * to the field; the cross, Escape, a submit, the focus leaving and another panel of the header close it, and they give
  * the focus back to the button, also when the submit mounts the box again). The form is in
  * the HTML once, so there is no second copy to skip.
@@ -166,7 +166,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         data-state={open ? "open" : "closed"}
         className={
           "flex min-w-0 items-center " +
-          "max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex-col max-lg:overflow-y-auto max-lg:bg-background max-lg:px-gutter max-lg:pt-[clamp(3.5rem,11vh,7rem)] max-lg:pb-14 max-lg:data-[state=closed]:hidden " +
+          "max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-50 max-lg:max-h-dvh max-lg:flex-col max-lg:overflow-y-auto max-lg:bg-background max-lg:px-gutter max-lg:py-[clamp(3.5rem,11vh,7rem)] max-lg:scrim-below max-lg:data-[state=closed]:hidden " +
           "lg:w-full lg:max-w-147"
         }
         onSubmit={submit}
@@ -204,7 +204,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
           />
           <Button
             type="submit"
-            className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
+            className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:rounded-full max-lg:border-0 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
           >
             <SearchIcon aria-hidden className="size-5 max-lg:size-5.5" />
             <span className="sr-only">Szukaj</span>

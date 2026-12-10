@@ -85,7 +85,7 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
   primary; przy 1024 px zawijały się w drugi rząd), po prawej link „O demo”. Długie nazwy zawijają się w swoim miejscu i nie nachodzą na sąsiadów (#851).
 - **Telefon i tablet** (< 1024 px, 68 px): znak (słowo 21 px), przycisk wyszukiwarki, koszyk (primary 50×44
   z licznikiem), przycisk menu (44 px, okrągły), odstęp 12 px, ikony 20 px. Wyszukiwarka otwiera się jak `.site-search`
-  wzorca na cały ekran: tytuł „Szukaj w sklepie”, pole jako linia (56 px) z samą lupą na końcu, krzyżyk w prawym
+  wzorca u góry ekranu nad przyciemnioną stroną: tytuł „Szukaj w sklepie”, pole jako linia (56 px) z samą lupą na końcu, krzyżyk w prawym
   górnym rogu; fokus w polu. Menu jak wzorzec: przycisk zmienia się w krzyżyk i rozwija panel pod rzędem nagłówka na
   całą szerokość (tło strony, linia u góry, przewijany): działy w wierszach 18/600 z przyciskiem rozwijającym
   kategorie 2. i 3. poziomu, konto, „Informacje” w dwóch kolumnach. Nic nie nachodzi na siebie od
