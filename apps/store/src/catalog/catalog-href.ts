@@ -31,9 +31,12 @@ export function categoryHref(path: string, page?: number): string {
   return withPage(`/${path}`, page);
 }
 
-/** The search for the phrase (already trimmed by the caller): one segment, `encodeURIComponent`, with the page. */
+/**
+ * The search for the phrase (already trimmed by the caller): one segment, `encodeURIComponent`, with the page. `.` and
+ * `..` (also as `%2E`) are dot segments a browser resolves to another page, so they go to the search without a phrase (and a page).
+ */
 export function searchHref(phrase: string, page?: number): string {
-  return withPage(phrase === "" ? "/szukaj" : `/szukaj/${encodeURIComponent(phrase)}`, page);
+  return phrase === "" || phrase === "." || phrase === ".." ? "/szukaj" : withPage(`/szukaj/${encodeURIComponent(phrase)}`, page);
 }
 
 /** The canonical address of a product page from the `publicId` and the `slug` the API gives. */

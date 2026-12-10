@@ -13,6 +13,9 @@ describe("addresses", () => {
 
   it("encode the phrase of a search as one segment", () => {
     expect(searchHref("buty do biegania")).toBe("/szukaj/buty%20do%20biegania");
+    expect(searchHref(".")).toBe("/szukaj");
+    expect(searchHref("..", 2)).toBe("/szukaj");
+    expect(searchHref("...")).toBe("/szukaj/...");
     expect(searchHref("żółć/50% + ?#", 2)).toBe("/szukaj/%C5%BC%C3%B3%C5%82%C4%87%2F50%25%20%2B%20%3F%23/2");
     expect(searchHref("")).toBe("/szukaj");
   });

@@ -147,12 +147,15 @@ sub page_recv {
     # `/szukaj/<phrase>` and its pages. A category path never starts with a route of the store (`CategorySlug::RESERVED_AT_ROOT`
     # in the API, the same list here): those pages depend on the session and must keep the cookies. A phrase is cached
     # only in the spelling of encodeURIComponent with upper-case escapes, the one the store links to: any other spelling
-    # of the same phrase is passed, so it cannot make a second object.
+    # of the same phrase (lower-case escapes, an escape of a letter, a digit or `-_.!~*'()`) is passed, so it cannot make a
+    # second object.
     if (req.url ~ "^/p[1-9][0-9]{0,15}(-[a-z0-9]+)*(\?|$)") {
         set req.http.X-Shop-Page = "product";
     } elsif (req.url ~ "^/([1-9][0-9]{0,8})?(\?|$)") {
         set req.http.X-Shop-Page = "home";
-    } elsif (req.url ~ "^/szukaj/([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})+(/[1-9][0-9]{0,8})?(\?|$)") {
+    } elsif (req.url ~ "^/szukaj/([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})+(/[1-9][0-9]{0,8})?(\?|$)" &&
+            req.url !~ "^/szukaj/[^/?]*%(2[17-9ADE]|3[0-9]|4[1-9A-F]|5[0-9AF]|6[1-9A-F]|7[0-9AE])") {
+        # An escape of a character encodeURIComponent leaves as it is (`%62` for `b`) is another spelling: passed.
         set req.http.X-Shop-Page = "search";
     } elsif (req.url ~ "^(/[a-z0-9]+(-[a-z0-9]+)*){1,4}(/[1-9][0-9]{0,8})?(\?|$)" &&
             req.url !~ "^/(api|auth|cart|checkout|konto|o-demo|polityka-prywatnosci|sitemaps|szukaj|zamowienie)(/|\?|$)") {
