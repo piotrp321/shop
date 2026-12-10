@@ -22,7 +22,7 @@ final readonly class RunContextFactory
     /**
      * @throws \InvalidArgumentException for an unknown profile, a seed that is not a UUID, a count below 1 or an anchor that is not a date
      */
-    public function create(string $profile, ?string $seed, ?int $products, ?string $anchor, ?int $orders = null): RunContext
+    public function create(string $profile, ?string $seed, ?int $products, ?string $anchor, ?int $orders = null, bool $localPhotos = false): RunContext
     {
         $profiles = Profiles::fromFile($this->profilesFile);
         if (null !== $seed) {
@@ -42,6 +42,6 @@ final readonly class RunContextFactory
             $selected = $selected->withOrders($orders);
         }
 
-        return new RunContext($selected, $profiles->namespace, $profiles->partSize, Anchor::resolve($anchor, new \DateTimeImmutable()));
+        return new RunContext($selected, $profiles->namespace, $profiles->partSize, Anchor::resolve($anchor, new \DateTimeImmutable()), $localPhotos);
     }
 }

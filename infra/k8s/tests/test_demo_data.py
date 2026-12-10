@@ -1,14 +1,13 @@
 """The CronJob `demo-data` in the render (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"; docs/features/demo-data/
 spec.md, "k3d"): a suspended CronJob in the profiles prod, ci and load, whose Jobs (created by make generate, make load and the smoke
-test with DEMO_DATA_CONFIRM) run files/scripts/demo-data.sh, which runs bin/generate-demo (it deletes the data of every module) or
-bin/seed-demo under a guard of the free space. It exists only where demoData.enabled is true, runs the api image with the secret of the
-stack and the login of the Keycloak administrator, has its own resources and a time limit per profile of the generator, is never
+test with DEMO_DATA_CONFIRM and DEMO_DATA_PROFILE) run files/scripts/demo-data.sh, which runs bin/generate-demo (it deletes the data of every module) or
+bin/seed-demo. It exists only where demoData.enabled is true, runs the api image with the secret of the
+stack and the login of the Keycloak administrator, has its own resources and one time limit for every profile, is never
 repeated, gets the time to stop the generator on TERM, makes Postgres end the sessions of a generator that is gone, and the secret of
 the read access to the photo pool reaches no other container.
 
-The cases: prod (server with the anchor and the photo pool of the server), prod-demo-data-medium (the way back to the first step), ci and
-load (the profile small), ci-no-demo-data (ci with the switch off), ci-demo-data-medium (the profile medium with an anchor, the secret of
-the photo pool and other resources), ci-demo-data-server and ci-demo-data-full (the profiles with the longer limits)."""
+The cases: prod (the anchor and the photo pool of the server), ci and load, ci-no-demo-data (ci with the switch off), ci-demo-data (an
+anchor, the secret of the photo pool and other resources). The chart names no profile: the Job gets it from the one who creates it."""
 
 import unittest
 
@@ -19,7 +18,7 @@ PHOTOS_KEYS = ("DEMO_PHOTOS_ENDPOINT", "DEMO_PHOTOS_BUCKET", "DEMO_PHOTOS_ACCESS
 STACK_SECRET = "shop-secrets"
 SCRIPT = "infra/k8s/charts/shop/files/scripts/demo-data.sh"
 PROD_ANCHOR = "2026-11-19T00:00:00Z"
-ALL_CASES = ("prod", "prod-demo-data-medium", "ci", "load", "ci-demo-data-medium", "ci-demo-data-server", "ci-demo-data-full")
+ALL_CASES = ("prod", "ci", "load", "ci-demo-data")
 
 
 def demo_data(case):
@@ -97,6 +96,16 @@ class CronJobTest(unittest.TestCase):
         for case in ALL_CASES:
             self.assertNotIn("DEMO_DATA_CONFIRM", str(demo_data(case)), case)
 
+    def test_the_chart_names_no_profile(self):
+        """The profile comes from the one who creates the Job (DEMO_DATA_PROFILE), so the command of the CronJob has the anchor at most,
+        and one time limit serves every profile."""
+        for case in ALL_CASES:
+            command = container(case)["command"]
+            self.assertEqual(["sh", "/scripts/demo-data.sh"], command[:2], case)
+            self.assertFalse([word for word in command[2:] if not word.startswith("--anchor=")], case)
+            self.assertNotIn("DEMO_DATA_PROFILE", str(demo_data(case)), case)
+            self.assertEqual(86400, demo_data(case)["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
+
     def test_postgres_ends_the_sessions_of_a_generator_that_is_gone(self):
         for case in ALL_CASES:
             self.assertEqual("-c client_connection_check_interval=10s", env_of(container(case))["PGOPTIONS"], case)
@@ -117,19 +126,19 @@ class PhotoPoolSecretTest(unittest.TestCase):
             self.assertNotIn(PHOTOS_SECRET, str(docs(case)), case)
 
     def test_the_secret_gives_the_four_read_variables_to_the_container_of_the_cronjob(self):
-        for case in ("ci-demo-data-medium", "prod"):
+        for case in ("ci-demo-data", "prod"):
             refs = [ref for ref in secret_refs(container(case)) if ref[1] == PHOTOS_SECRET]
             self.assertEqual(sorted((key, PHOTOS_SECRET, key) for key in PHOTOS_KEYS), sorted(refs), case)
 
     def test_the_references_are_optional_so_that_a_job_of_the_seed_starts_without_the_secret(self):
-        for case in ("ci-demo-data-medium", "prod"):
+        for case in ("ci-demo-data", "prod"):
             for variable in container(case)["env"]:
                 ref = variable.get("valueFrom", {}).get("secretKeyRef")
                 if ref and ref["name"] == PHOTOS_SECRET:
                     self.assertIs(True, ref.get("optional"), f"{case} {variable['name']}")
 
     def test_no_other_container_has_the_secret_and_nothing_mounts_it(self):
-        for case in ("ci-demo-data-medium", "prod"):
+        for case in ("ci-demo-data", "prod"):
             for doc in of_kind(case, *WORKLOADS):
                 spec = pod_spec(doc)
                 for each in spec["containers"] + spec.get("initContainers", []):
@@ -141,7 +150,7 @@ class PhotoPoolSecretTest(unittest.TestCase):
             self.assertFalse([doc for doc in docs(case) if doc["kind"] == "Secret" and PHOTOS_SECRET in doc["metadata"]["name"]], case)
 
     def test_the_write_token_of_the_pool_is_nowhere(self):
-        for case in ("ci-demo-data-medium", "ci", "load", "prod"):
+        for case in ("ci-demo-data", "ci", "load", "prod"):
             self.assertNotIn("DEMO_PHOTOS_WRITE", str(docs(case)), case)
 
 

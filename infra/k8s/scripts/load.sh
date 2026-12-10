@@ -10,9 +10,9 @@
 #                                  Sharing); a short container tries the mount before any image is built
 #
 # The data (LOAD_DATA, docs/features/demo-data/spec.md, "k3d"): seed (the default) measures on the demo data that the Job
-# initialize loads and raises the stock of every variant. medium, server and full run, once the cluster is ready, one Job of
-# the suspended CronJob demo-data (files/scripts/demo-data.sh, confirmed with DEMO_DATA_CONFIRM=<LOAD_DATA>, runs bin/generate-demo
-# --profile=<LOAD_DATA>: it deletes the seed and generates the profile; hours for server and full) and wait for it; then the stock is raised only for the variants of the products of a few chunks of the
+# initialize loads and raises the stock of every variant. Any other profile of the profiles file runs, once the cluster is ready, one Job of
+# the suspended CronJob demo-data (files/scripts/demo-data.sh, confirmed with DEMO_DATA_CONFIRM=generate and DEMO_DATA_PROFILE=<LOAD_DATA>,
+# runs bin/generate-demo --profile=<LOAD_DATA>: it deletes the seed and generates the profile; hours for server and full) and wait for it; then the stock is raised only for the variants of the products of a few chunks of the
 # sitemap (DISCOVER_CHUNKS, or DISCOVER_CHUNK_COUNT of them chosen at random from the index GET /sitemap.xml of the store), and k6
 # reads its products from those chunks (DISCOVER_CHUNKS is passed to it). Those profiles take their photos from the private
 # bucket of the photo pool: the four read variables (DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID,
@@ -22,14 +22,13 @@
 # the generator is masked in case it held one). The lines of the token that writes (DEMO_PHOTOS_WRITE_*) are skipped: it
 # never reaches the cluster.
 #
-# The room on the disks (docs/features/demo-data/spec.md, W2; medium, server and full only, seed checks nothing): diskPeakGb of the
+# The room on the disks (docs/features/demo-data/spec.md, W2; every profile but seed, which checks nothing): diskPeakGb of the
 # profile (apps/api/fixtures/demo-data/profiles.yaml, the estimate of the peak disk use of the whole stack) is read before anything
 # is made. The free space is read in two places: in the Docker VM (`df -Pk /` in a container, whose root is on the disk where Docker
 # keeps its data) and on the disk of the host that holds the disk image of the VM (`df -Pk` of LOAD_DISK_PATH; the image of Docker
 # Desktop grows as it is written, so the host is the real limit). Both must have at least 1.25 x diskPeakGb (GB of 10^9 bytes),
-# else exit 2 before any image is built or cluster made, with the needed and the free space of both in the message. From the start
-# on, every LOAD_SPACE_POLL seconds the two are read again, and a fall of either below 10% of diskPeakGb stops the Job of the
-# generator and k6, deletes the cluster and ends with 2. A reading that fails or is not a number is exit 2 too, never enough room.
+# else exit 2 before any image is built or cluster made, with the needed and the free space of both in the message. A reading
+# that fails or is not a number is exit 2 too, never enough room. Nothing reads the space again during the run.
 #
 # Results in LOAD_OUT: environment.txt (host, Docker, versions, resources, LOAD_DATA and the data, the chunks), sizes.txt (the
 # databases, the tables and the indexes of Postgres and the indices of Elasticsearch before the measurement), ramp.json,
@@ -37,27 +36,23 @@
 # before the warm-up and after the ramp and the steady run), top.log (kubectl top pods every 10 s), node-stats.log (the node container,
 # every 10 s; both from the moment the cluster is ready, so they cover the Job of the generator, the data phase and k6: the
 # peak memory of Postgres and of the Job is read from top.log); with a generated profile also demo-data.log (the log of the Job,
-# with the time of every line), demo-data-steps.txt (the seconds of each step of the generator, from its [OK] lines) and
-# space.log (the free KiB of the Docker VM and of the disk of the host: the reading before the start, every reading of the
-# guard, and at the end of the run, also a failed one, the least free space and the use against the first reading in GB: the
-# peak use of the disk, diskPeakGb; a file that cannot be written is a warning). sizes.txt is written with every LOAD_DATA;
-# the times of the steps and space.log only with a generator.
+# with the time of every line), demo-data-steps.txt (the seconds of each step of the generator, from its [OK] lines).
+# sizes.txt is written with every LOAD_DATA; the times of the steps only with a generator.
 #
 # A host that sleeps (a laptop: the Docker VM stops with it) makes the times of the run worthless, and nothing else in the results
 # shows it. So on macOS the script holds off the idle sleep and, on the mains only, the system sleep for the whole run
 # (`caffeinate -ims -w <pid of this shell>`; it does not hold a closed lid or a sleep by hand, so keep the lid open and the mains
 # plugged in; other systems have no such command and go without it, silently: environment.txt has the line `sleep lock:` with
 # what was done), and at the end
-# it looks for pauses in the readings it took on its own: the free space (space.log) and the node (node-stats.log), every 10 to
-# LOAD_SPACE_POLL seconds. A gap between two readings of more than three times LOAD_SPACE_POLL, and at least 120 s, is a pause of
-# the host. Any pause is written as a `#` line of space.log (the number, the total and the longest), as the line `host sleep:` of
+# it looks for pauses in the readings of the node (node-stats.log, every 10 s). A gap between two readings of more than 120 s is a pause of
+# the host. Any pause is written as the line `host sleep:` of
 # environment.txt (its absence too, once environment.txt is there) and as a warning on the standard error; a run that was otherwise
 # done then ends with 1. The readings of node-stats.log count once the samplers have started (a run that ended before is not looked at).
 #
 # Exit code: 0 the measurement was done (it has no thresholds of speed; a ramp that ended on saturation is the normal
 # end; a pause of the host is not, see above), 2 the environment is not fit (LOAD_OUT missing, wrong or not mountable by Docker, an unknown LOAD_DATA, the file of the photo pool missing or
 # without a read variable, no Docker, too few CPUs or too little memory in the Docker VM, too little room on the disks before the
-# start or a fall below 10% of diskPeakGb during the run, a free space or diskPeakGb that cannot be read, pods not ready, the
+# start, a free space or diskPeakGb that cannot be read, pods not ready, the
 # generator failed or did not finish in time, no chunks of the sitemap, the data of the demo or the stocks not prepared, the
 # warm-up failed) with a message, 1 anything else that went wrong (a failed run of k6 in the ramp or the steady run, a steady run with
 # dropped iterations, which is no measurement at the rate, a failed build,
@@ -65,15 +60,13 @@
 # failed with 2 keeps 2 and only names the pause), 130 after INT (Ctrl-C) and 143 after TERM (the cluster is deleted on both).
 # Exit 125 of `docker run` of k6 is Docker failing to start it (named so in the message), not a shop that does not answer.
 #
-#   LOAD_DATA=seed        seed, medium, server or full (above)
+#   LOAD_DATA=seed        seed or any profile of the profiles file (above)
 #   DEMO_PHOTOS_ENV_FILE  the file of the user with the access of the photo pool (~/.config/shop/demo-photos.env)
 #   LOAD_DATA_TIMEOUT     seconds to wait for the Job of the generator; by default its activeDeadlineSeconds (the time
-#                         limit of the profile in the chart, demoData.activeDeadlineSeconds) and 600 more
+#                         limit of the Job in the chart, demoData.activeDeadlineSeconds) and 600 more
 #   LOAD_DATA_POLL=30     seconds between two readings of the Job of the generator
 #   LOAD_DISK_PATH        a directory on the disk of the host that holds the disk image of the Docker VM (default: the home
 #                         directory); its free space is the one that is checked on the host
-#   LOAD_SPACE_POLL=30    seconds between two readings of the free space during the run (also the unit of a pause of the host:
-#                         three of them, at least 120 s, between two readings count as a sleep)
 #   LOAD_PROFILES_FILE    the profiles of the generator (default apps/api/fixtures/demo-data/profiles.yaml)
 #   LOAD_DATA_ANCHOR      the reference moment of the generated data (--anchor of bin/generate-demo, e.g. 2026-11-01), so
 #                         that two measurements have the same data; by default the start of the current UTC day
@@ -121,7 +114,6 @@ LOAD_MIN_MEM_GIB="${LOAD_MIN_MEM_GIB:-20}"
 LOAD_COOLDOWN="${LOAD_COOLDOWN:-60}"
 LOAD_DATA="${LOAD_DATA:-seed}"
 LOAD_DATA_POLL="${LOAD_DATA_POLL:-30}"
-LOAD_SPACE_POLL="${LOAD_SPACE_POLL:-30}"
 LOAD_DISK_PATH="${LOAD_DISK_PATH:-$HOME}"
 LOAD_PROFILES_FILE="${LOAD_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"
 DEMO_PHOTOS_ENV_FILE="${DEMO_PHOTOS_ENV_FILE:-$HOME/.config/shop/demo-photos.env}"
@@ -165,54 +157,13 @@ free_kib() {
 
 gb() { awk -v kib="$1" 'BEGIN { printf "%.2f", kib * 1024 / 1000000000 }'; }
 
-# space.log of LOAD_OUT (LOAD_DATA other than seed): one row per reading, `<epoch seconds> <free KiB of the Docker VM> <free KiB of
-# the disk of the host>`, the first one the reading before the start (the peak use is that one minus the least), and at the end
-# of the run the comment lines of the summary. A file that cannot be written is a warning (once; the guard has its own shell, so
-# it also leaves a mark in a file), never the end of the run.
-space_warned=""
-space_warned_file=""
-space_log_warn() {
-  if [ -z "$space_warned" ] && { [ -z "$space_warned_file" ] || [ ! -e "$space_warned_file" ]; }; then
-    echo "load: $out/space.log cannot be written (the free space is not recorded there; the run goes on)" >&2
-  fi
-  space_warned=1
-  [ -z "$space_warned_file" ] || : > "$space_warned_file" 2>/dev/null || true
-}
-space_log_start() {
-  { printf '# epoch seconds, free KiB in the Docker VM, free KiB on the disk of the host (the first row is the reading before the start)\n' > "$out/space.log"; } 2>/dev/null \
-    || space_log_warn
-}
-space_log_row() {
-  { printf '%s %s %s\n' "$(date +%s)" "$1" "$2" >> "$out/space.log"; } 2>/dev/null || space_log_warn
-}
-# The summary at the end of the run: the least free space of both disks and the use against the first reading (GB of 10^9 bytes).
-space_log_summary() {
-  [ -f "$out/space.log" ] || return 0
-  space_summary="$(awk '
-    /^#/ || NF != 3 { next }
-    !seen { seen = 1; vm_first = $2; host_first = $3; vm_min = $2; host_min = $3; next }
-    { if ($2 + 0 < vm_min + 0) vm_min = $2; if ($3 + 0 < host_min + 0) host_min = $3 }
-    END {
-      if (!seen) exit 1
-      printf "# the least free space: %.2f GB in the Docker VM (%d KiB), %.2f GB on the disk of the host (%d KiB)\n", vm_min * 1024 / 1e9, vm_min, host_min * 1024 / 1e9, host_min
-      printf "# the peak use against the first reading: %.2f GB in the Docker VM, %.2f GB on the disk of the host\n", (vm_first - vm_min) * 1024 / 1e9, (host_first - host_min) * 1024 / 1e9
-    }' "$out/space.log" 2>/dev/null)" || return 0
-  if [ "$sleep_gaps" -gt 0 ]; then
-    space_summary="# $(sleep_sentence)
-$space_summary"
-  fi
-  { printf '%s\n' "$space_summary" >> "$out/space.log"; } 2>/dev/null || space_log_warn
-}
-
-# The pauses of the host (see the header): from the readings of space.log (a generator) and of node-stats.log (once the samplers
-# have started) and from the end of the run, which is a reading too. A gap longer than the limit is a pause; sets sleep_limit,
+# The pauses of the host (see the header): from the readings of node-stats.log (once the samplers have started) and from the end
+# of the run, which is a reading too. A gap longer than the limit is a pause; sets sleep_limit,
 # sleep_gaps, sleep_total and sleep_longest (seconds). What cannot be read is no pause.
 host_sleep_check() {
-  sleep_limit=$(( 3 * LOAD_SPACE_POLL ))
-  if [ "$LOAD_DATA" = seed ] || [ "$sleep_limit" -lt 120 ]; then sleep_limit=120; fi
+  sleep_limit=120
   sleep_gaps=0 sleep_total=0 sleep_longest=0
   sleep_answer="$({
-    [ "$LOAD_DATA" = seed ] || cat "$out/space.log" 2>/dev/null || true
     [ "$samplers_started" = 0 ] || cat "$out/node-stats.log" 2>/dev/null || true
   } | awk '$1 ~ /^[0-9]+$/ { print $1 }' | sort -n | awk -v limit="$sleep_limit" -v end="$(date +%s)" '
     function pause(seconds) { n++; total += seconds; if (seconds > longest) longest = seconds }
@@ -268,25 +219,8 @@ host_unreadable() { echo "cannot read the free space of the disk of the host ($L
 check_space_before_start() {
   vm_kib="$(free_kib vm)" || fail "$vm_unreadable; LOAD_DATA=$LOAD_DATA needs to know it"
   host_kib="$(free_kib host)" || fail "$(host_unreadable); LOAD_DATA=$LOAD_DATA needs to know it"
-  space_log_start
-  space_log_row "$vm_kib" "$host_kib"
   if [ "$vm_kib" -lt "$required_kib" ] || [ "$host_kib" -lt "$required_kib" ]; then
     fail "LOAD_DATA=$LOAD_DATA needs at least $required_gb GB free in the Docker VM and on the disk of the host (1.25 x diskPeakGb $disk_peak GB of $LOAD_PROFILES_FILE); free: $(gb "$vm_kib") GB in the Docker VM, $(gb "$host_kib") GB on the disk of the host ($LOAD_DISK_PATH); make room, or point LOAD_DISK_PATH at the disk that holds the image of the Docker VM"
-  fi
-}
-
-# During the run: prints the reason and fails when a disk fell below floor_kib or cannot be read.
-check_space_once() {
-  watch_vm="$(free_kib vm)" || { echo "$vm_unreadable during the run"; return 1; }
-  watch_host="$(free_kib host)" || { echo "$(host_unreadable) during the run"; return 1; }
-  space_log_row "$watch_vm" "$watch_host"
-  if [ "$watch_vm" -lt "$floor_kib" ]; then
-    echo "the free space of the Docker VM fell to $(gb "$watch_vm") GB, below 10% of diskPeakGb ($floor_gb GB)"
-    return 1
-  fi
-  if [ "$watch_host" -lt "$floor_kib" ]; then
-    echo "the free space of the disk of the host ($LOAD_DISK_PATH) fell to $(gb "$watch_host") GB, below 10% of diskPeakGb ($floor_gb GB)"
-    return 1
   fi
 }
 
@@ -312,13 +246,12 @@ for name in RAMP_START_RATE RAMP_RATE_STEP WARMUP_RATE CHECKOUT_THINK_SECONDS ZI
 done
 for name in RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS WARMUP_SECONDS WARMUP_CHECKOUTS \
   LOAD_CHECKOUT_VUS LOAD_STEADY_RATE LOAD_TIMEOUT LOAD_POLL LOAD_COOLDOWN LOAD_MIN_CPUS LOAD_MIN_MEM_GIB \
-  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS LOAD_SEED POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES LOAD_DATA_TIMEOUT LOAD_DATA_POLL LOAD_SPACE_POLL; do
+  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS LOAD_SEED POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES LOAD_DATA_TIMEOUT LOAD_DATA_POLL; do
   value="$(printenv "$name" || true)"
   case "$value" in
     *[!0-9]*) fail "$name must be a whole number, got '$value'" ;;
   esac
 done
-[ "$LOAD_SPACE_POLL" -ge 1 ] || fail "LOAD_SPACE_POLL must be at least 1 second, got '$LOAD_SPACE_POLL'"
 case "${TRAFFIC:-realistic}" in realistic | uniform) ;; *) fail "TRAFFIC must be realistic or uniform, got '$TRAFFIC'" ;; esac
 [ -z "${ZIPF_S:-}" ] || awk -v v="$ZIPF_S" 'BEGIN { exit !(v + 0 > 0) }' || fail "ZIPF_S must be above 0, got '$ZIPF_S'"
 [ -z "${BOT_SHARE:-}" ] || awk -v v="$BOT_SHARE" 'BEGIN { exit !(v + 0 <= 1) }' || fail "BOT_SHARE must be between 0 and 1, got '$BOT_SHARE'"
@@ -334,12 +267,12 @@ fi
 # The data: a generated profile needs the read access of the photo pool, checked before anything is made.
 case "$LOAD_DATA" in
   seed) ;;
-  medium | server | full)
+  *)
+    read_disk_peak "$LOAD_DATA" "$LOAD_PROFILES_FILE" || fail "LOAD_DATA: $demo_data_error (or seed)"
     read_photo_access "$DEMO_PHOTOS_ENV_FILE" \
       || fail "LOAD_DATA=$LOAD_DATA takes the photos from the private bucket of the photo pool, and $demo_data_error"
     [ -d "$LOAD_DISK_PATH" ] || fail "LOAD_DISK_PATH '$LOAD_DISK_PATH' is not an existing directory (a directory on the disk of the host that holds the image of the Docker VM)"
-    read_disk_peak "$LOAD_DATA" "$LOAD_PROFILES_FILE" || fail "$demo_data_error" ;;
-  *) fail "LOAD_DATA must be seed, medium, server or full, got '$LOAD_DATA'" ;;
+    ;;
 esac
 
 docker_info="$(docker info --format '{{.NCPU}} {{.MemTotal}}' 2>/dev/null)" || fail "Docker is not available (docker info failed)"
@@ -383,10 +316,8 @@ KUBECONFIG="$load_dir/config"
 apps="api store admin elasticsearch"
 sampler_pids=""
 built=0
-guard_pid=""
 k6_pid=""
 nap_pid=""
-data_job_created=0
 caffeinate_pid=""
 sleep_lock="none (not started)"
 samplers_started=0
@@ -397,8 +328,6 @@ sleep_limit=120
 sleep_failed=0
 k6_name="k6-$cluster"
 main_pid=$$
-space_reason_file="$load_dir/space-reason"
-space_warned_file="$load_dir/space-log-warned"
 
 # k6 (the client of docker run and its container) stops. The client is killed and waited for first, and only then the container
 # is removed by its name: a stop that comes while Docker is still making the container finds no container to remove, and a
@@ -413,19 +342,8 @@ stop_k6() {
 
 cleanup() {
   status=$?
-  # The guard is stopped and waited for: a reading it has begun goes to its end (its shell runs the trap of TERM only after the
-  # command it is in) and writes its row of space.log, which must come before the summary. TERM is ignored meanwhile, so that
-  # a fall that this last reading finds does not cut the cleanup short.
-  trap '' TERM
-  if [ -n "$guard_pid" ]; then
-    kill "$guard_pid" 2>/dev/null || true
-    wait "$guard_pid" 2>/dev/null || true
-  fi
   trap - EXIT INT TERM
-  # The guard is gone: its last reading is in space.log, and the summary closes it (also when the run did not succeed). The
-  # pauses of the host are looked for first, so that the summary names them.
   host_sleep_check || true
-  [ "$LOAD_DATA" = seed ] || space_log_summary || true
   host_sleep_report || true
   # A run that went to its end on a host that slept is not a measurement (a run that failed keeps its own code).
   if [ "$status" -eq 0 ] && [ "$sleep_gaps" -gt 0 ]; then
@@ -456,40 +374,11 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT
-# TERM is also what the guard of the free space sends: it leaves its reason in a file, and then the Job of the generator is
-# stopped and the end is 2 (the cleanup stops k6 and deletes the cluster).
+# TERM (the time limit of the caller, a kill) ends the run with 143; the cleanup stops k6 and deletes the cluster.
 on_term() {
-  if [ -s "$space_reason_file" ]; then
-    echo "load: $(cat "$space_reason_file"); the Job of the generator and k6 are stopped and the cluster is deleted" >&2
-    if [ "$data_job_created" = 1 ]; then
-      kc delete job "$data_job" --wait=false --request-timeout=30s >/dev/null 2>&1 || echo "load: the Job $data_job could not be deleted" >&2
-    fi
-    exit 2
-  fi
   exit 143
 }
 trap on_term TERM
-
-# The guard of the free space: every LOAD_SPACE_POLL seconds it reads both disks; when one fell or cannot be read, it leaves the
-# reason in a file and sends TERM to this shell, which waits only in `wait` and in nap, so that it hears it at once.
-start_space_guard() {
-  (
-    trap - EXIT INT TERM
-    guard_sleep=""
-    trap 'kill "$guard_sleep" 2>/dev/null; exit 0' TERM
-    while :; do
-      sleep "$LOAD_SPACE_POLL" &
-      guard_sleep=$!
-      wait "$guard_sleep" || true
-      if ! guard_reason="$(check_space_once)"; then
-        printf '%s' "$guard_reason" > "$space_reason_file"
-        kill -TERM "$main_pid"
-        exit 0
-      fi
-    done
-  ) &
-  guard_pid=$!
-}
 
 kc() { kubectl -n "$namespace" "$@"; }
 
@@ -594,7 +483,7 @@ run_k6() {
   shift 2
   k6_status=0
   # shellcheck disable=SC2046 # script_settings prints options
-  # In the background and waited for with `wait`, so that the guard of the free space can end the wait; the container has a name,
+  # In the background and waited for with `wait`, so that a TERM ends the wait; the container has a name,
   # so that it can be removed (stop_k6). The background process is the client of docker run itself (docker is exec'd in place of
   # the shell of the subshell), so that stop_k6 can kill it: killing a shell around it would leave the client running.
   (
@@ -655,13 +544,12 @@ sampler_loop() {
 # ---------------------------------------------------------------------------------------------------------------
 # The data (LOAD_DATA)
 # ---------------------------------------------------------------------------------------------------------------
-# One Job of the CronJob demo-data (its profile and anchor are values of the chart), waited for: Complete goes on, Failed or
+# One Job of the CronJob demo-data (its profile is passed to it here, its anchor is a value of the chart), waited for: Complete goes on, Failed or
 # no end in LOAD_DATA_TIMEOUT ends with 2, with the end of its log. Its whole log is in LOAD_OUT either way.
 run_generator() {
   create_photo_secret "$photos_secret" || fail "$demo_data_error"
-  cronjob_job demo-data "$data_job" "DEMO_DATA_CONFIRM=$LOAD_DATA" \
+  cronjob_job demo-data "$data_job" "DEMO_DATA_CONFIRM=generate" "DEMO_DATA_PROFILE=$LOAD_DATA" \
     || fail "the Job $data_job of the generator could not be created from the CronJob demo-data"
-  data_job_created=1
   data_started="$(date +%s)"
   data_limit="${LOAD_DATA_TIMEOUT:-}"
   if [ -z "$data_limit" ]; then
@@ -763,9 +651,6 @@ WHERE w.variant_id = f.variant_id AND w.warehouse_id = f.warehouse_id"
 # The measurement
 # ---------------------------------------------------------------------------------------------------------------
 start_sleep_lock
-if [ "$LOAD_DATA" != seed ]; then
-  start_space_guard
-fi
 
 log "images"
 if [ "$LOAD_BUILD" = 1 ]; then
@@ -792,10 +677,10 @@ sh "$here/import-images.sh" "$cluster" "$node" $(for app in $apps; do echo "$reg
   || fail "the images could not be imported into the node $node"
 
 log "install (profile load, LOAD_DATA=$LOAD_DATA)"
-# A generated profile: the profile and the anchor of the CronJob demo-data and the Secret it reads the photo pool from.
+# A generated profile: the anchor of the CronJob demo-data and the Secret it reads the photo pool from.
 data_values=""
 if [ "$LOAD_DATA" != seed ]; then
-  data_values="--set demoData.profile=$LOAD_DATA --set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
+  data_values="--set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
 fi
 wait_for_traefik
 # shellcheck disable=SC2086 # data_values is a list of options without spaces in them

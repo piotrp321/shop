@@ -356,7 +356,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | blokady | zabity proces w transakcji zamówienia trzyma `FOR UPDATE` | `idle_in_transaction_session_timeout`; `log_lock_waits` |
 | przeciążenie bazy | wolne zapytanie panelu trzyma wątek API i backend | `statement_timeout` dla API; 503 zamiast 500 |
 | `too many clients` | pula Keycloaka do 100 przy `max_connections` 150 | `KC_DB_POOL_MAX_SIZE`, budżet połączeń |
-| dysk | WAL ponad `max_wal_size` przy ciężkim zapisie, indeks × 2 przy reindeksie | budżet ze zmierzonego szczytu, alert `NodeDiskFull`, strażnik generatora |
+| dysk | WAL ponad `max_wal_size` przy ciężkim zapisie, indeks × 2 przy reindeksie | budżet ze zmierzonego szczytu, alert `NodeDiskFull`, sprawdzenie miejsca przed generatorem |
 | restart Postgresa przy wdrożeniu | `shared_preload_libraries` i `/dev/shm` wymagają restartu | dopuszczalne na etapie demo; wdrożenie za zgodą |
 
 ## Czego nie robimy (uproszczenia)

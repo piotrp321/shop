@@ -182,13 +182,13 @@ final class CatalogStepsTest extends KernelTestCase
         self::assertNotSame(Command::SUCCESS, $tester->getStatusCode());
     }
 
-    public function testAProfileOtherThanSmallNeedsTheVariablesOfThePhotoPoolAndChangesNothingWithoutThem(): void
+    public function testEveryProfileNeedsTheVariablesOfThePhotoPoolAndChangesNothingWithoutThem(): void
     {
         $this->succeeds('demo-data:categories');
         $this->succeeds('demo-data:products');
         $before = $this->checksums($this->connection());
 
-        $tester = $this->step('demo-data:photos', ['--demo-profile' => 'medium']);
+        $tester = $this->step('demo-data:photos', ['--demo-profile' => 'medium', '--local-photos' => false]);
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString('DEMO_PHOTOS_ENDPOINT', $tester->getDisplay());

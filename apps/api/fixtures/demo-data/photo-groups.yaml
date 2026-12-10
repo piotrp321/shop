@@ -1,5 +1,5 @@
 # The photo groups of the product types (product-types.yaml: `photos`). `small` lists the files of fixtures/images
-# that serve a group (the profile `small` has no larger pool); the pool of the other profiles is mapped to the same
+# that serve a group (tests and CI use them with --local-photos); the pool of the photos is mapped to the same
 # group names by its manifest.
 groups:
   run-road: [runner-country-road.jpg, runner-road-fitz-roy.jpg]
