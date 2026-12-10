@@ -23,7 +23,8 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * The payment page the customer is sent to (the URL a provider returns from the session API): the choice to pay or
  * reject, then back to the shop. The form carries a CSRF token, the HMAC-SHA256 of the transaction id with the webhook
- * secret of the provider, so only a page the simulator rendered can decide a transaction.
+ * secret of the provider, so only a page the simulator rendered can decide a transaction. Without a secret anyone could
+ * compute the token, so no decision is taken then (as the webhooks of the provider, which Payment refuses unsigned).
  */
 #[AsController]
 final readonly class PaymentPageController
@@ -64,7 +65,7 @@ final readonly class PaymentPageController
             return PaymentPageHtml::notFound();
         }
         $token = $request->request->get('_token');
-        if (!\is_string($token) || !hash_equals($this->csrfToken($kind, $transactionId), $token)) {
+        if ('' === $this->credentials->webhookSecret($kind) || !\is_string($token) || !hash_equals($this->csrfToken($kind, $transactionId), $token)) {
             return PaymentPageHtml::badToken();
         }
         $decision = $request->request->get('decision');
