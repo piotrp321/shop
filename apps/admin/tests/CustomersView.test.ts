@@ -146,7 +146,7 @@ describe("CustomersView", () => {
 
     expect(queries().at(-1)).toEqual({ sort: "name" });
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/customers?sort=name");
-    expect(sortTrigger().text()).toBe("Nazwa A–Z");
+    expect(sortTrigger().text()).toBe("Sortuj: Nazwa A–Z");
     expect(head("Klient").attributes("aria-sort")).toBe("ascending");
     expect(head("Ostatnie zamówienie").attributes("aria-sort")).toBeUndefined();
 

@@ -167,7 +167,7 @@ describe("PromotionsView", () => {
 
       expect(queries()).toEqual([{ status: "active", perPage: 10 }]);
       expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Aktywne");
-      expect(wrapper.get("[data-testid=per-page]").text()).toBe("10");
+      expect(wrapper.get("[data-testid=per-page]").text()).toBe("Na stronie: 10");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(true);
     });
 

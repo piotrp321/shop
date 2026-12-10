@@ -184,7 +184,7 @@ async function remove(id: string) {
       <ComboboxAnchor
         :class="
           cn(
-            'flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
+            'flex min-h-9.25 flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
             disabled && 'opacity-50',
           )
         "
