@@ -257,6 +257,15 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
   (`LineAmounts`, `CHECK` w tabeli). Opłacone zamówienie ma płatność (`demo-transfer` albo `demo-card`, `succeeded`,
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
+  Zwrot jest całkowity, wierszem `ordering_order_return` (numer 1, pracownik zwrotu), a płatność do zwrotu po anulowaniu
+  zostaje w zamówieniu; podsumowanie oczekujących płatności (`pending_refund_*`) to kwota i termin nierozliczonej.
+- **Zgłoszenia** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny strumień `Prng` (`return-request`),
+  więc zamówienia są takie same jak bez nich. Każde zwrócone zamówienie ma przyjęte zgłoszenie wszystkich sztuk,
+  zgłoszone 1–5 dni przed zwrotem (nie wcześniej niż godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`;
+  około 4% pozostałych dostarczonych w oknie samoobsługi względem chwili odniesienia ma zgłoszenie jednej sztuki,
+  około 40% z nich odrzucone przez pracownika (jeśli przed chwilą odniesienia), reszta otwarta. Około 30% to reklamacje
+  (z powodem i opisem), poza oknem 14 dni zawsze reklamacja. Zgłoszenie ma `demo = true` (retencja pomija opis),
+  stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora, bo nikt go nie powtórzy.
 - **Historia działań.** Zmiany statusów z aktorem (`customer` przy złożeniu, `system` przy opłaceniu i wygaśnięciu, `staff`
   przy wysyłce, dostarczeniu, anulowaniu i zwrocie), w kolejności i czasie zgodnym z kolumnami zamówienia.
 
@@ -329,10 +338,10 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   generator wypełnia: `catalog_category`, `catalog_product`, `catalog_product_variant`, `catalog_product_category`
   (krok 1), `pricing_variant_price`,
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
-  (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
-  i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
+  (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`,
+  `pricing_discount_code_usage`, `ordering_order_return` i `ordering_return_request` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
   `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
-  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
+  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze tabel znaczników e-maili (`ordering_*_notification`, `invoicing_invoice_notification`), `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
 ### Treść produktów i kody wariantów (krok 1)
