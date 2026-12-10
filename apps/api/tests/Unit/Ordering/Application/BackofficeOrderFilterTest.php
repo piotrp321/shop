@@ -26,6 +26,7 @@ final class BackofficeOrderFilterTest extends TestCase
         yield 'an end with the amount' => [static fn (): BackofficeOrderFilter => new BackofficeOrderFilter(null, false, null, null, BackofficeOrderSort::TotalAscending, null, null, $day)];
         yield 'a range with the pending refunds' => [static fn (): BackofficeOrderFilter => new BackofficeOrderFilter(null, true, null, null, null, null, $day)];
         yield 'a due moment without the pending refunds' => [static fn (): BackofficeOrderFilter => new BackofficeOrderFilter(null, false, null, null, null, null, null, null, $day)];
+        yield 'the pending refunds by placement outside an export' => [static fn (): BackofficeOrderFilter => new BackofficeOrderFilter(null, true, null, null, BackofficeOrderSort::PlacedDescending)];
         yield 'a fragment with the amount' => [static fn (): BackofficeOrderFilter => new BackofficeOrderFilter(null, false, null, null, BackofficeOrderSort::TotalDescending, 'jan')];
     }
 
