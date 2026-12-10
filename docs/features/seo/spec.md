@@ -205,7 +205,7 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 - Pierwsze żądanie każdego pliku po przebiegu dostaje jeszcze poprzednią wersję (miękki purge, odświeżenie w tle).
 - Transakcja kursora trwa cały przebieg (także zapisy do Garage) i przez ten czas trzyma snapshot, który wstrzymuje
   sprzątanie `catalog_product` przez autovacuum.
-- `lastmod` nie odzwierciedla zmian cen i stanów (D7); stronę produktu odświeża i tak ISR.
+- `lastmod` nie odzwierciedla zmian cen i stanów (D7); stronę produktu odświeża i tak purge Varnisha albo koniec TTL.
 - Zmiana katalogu trafia do mapy z opóźnieniem do godziny (następny przebieg), bez unieważniania po publikacji.
 
 ## Pomiar

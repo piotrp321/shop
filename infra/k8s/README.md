@@ -353,7 +353,7 @@ Wszystko **użytkownik**.
   - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`, `timeout`, `connection`, `rejected`, `unavailable`):
     `sum by (cause) (count_over_time({namespace="shop", container="api"} |= "search_unavailable" | json cause="context.cause" [5m]))`;
   - odmowy list zamówień i klientów panelu: `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
-  - strony katalogu sklepu bez produktów (`unavailable`) albo bez ofert (`read_failed`):
+  - odczyty strony katalogu sklepu, które zakończą render wyjątkiem: lista nieosiągalna (`unavailable`) albo bez ofert (`read_failed`):
     `sum by (kind, cause) (count_over_time({namespace="shop", container="store"} |= "catalog_degraded" | json [5m]))`.
   Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej
   wyszukiwarce to ruch ponad przepustowość; `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
@@ -553,9 +553,9 @@ ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne
 `scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
 
 **Warunek wstępny.** `generate` z profilem `medium` albo `server` na worf.pl dopiero po wdrożeniu i weryfikacji na
-serwerze poprawki L9 (cache ISR sklepu w pamięci; `docs/features/product-page/spec.md`, „Cache ISR”) oraz po **zgodzie
+serwerze cache HTML sklepu w Varnishu (`docs/features/frontend-cache/spec.md`; weryfikacja: `docs/features/demo-scale/spec.md`) oraz po **zgodzie
 użytkownika** w rozmowie, która nazywa operację (`generate`), host (worf.pl) i profil. `generate PROFILE=seed` też wymaga
-zgody, ale nie czeka na L9. `open` i `close` agent uruchamia po zwykłym poleceniu użytkownika, które nazywa operację i host.
+zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym poleceniu użytkownika, które nazywa operację i host.
 
 **Przygotowanie.**
 

@@ -23,7 +23,7 @@ sklepu, wyszukiwarki i katalogu na publicznym demo worf.pl (sekcja „Zakres po 
 | Aplikacja | Stos | Rola |
 |---|---|---|
 | `apps/api` | PHP 8.5, Symfony 8, Doctrine ORM, PostgreSQL | REST API, cała logika biznesowa |
-| `apps/store` | Next.js (App Router), React, TypeScript, Tailwind CSS 4, shadcn/ui | Sklep dla klientów, SSR/ISR pod SEO |
+| `apps/store` | Next.js (App Router), React, TypeScript, Tailwind CSS 4, shadcn/ui | Sklep dla klientów, SSR pod SEO |
 | `apps/admin` | Vue 3, Vite, TypeScript, Pinia, Vue Router, Tailwind CSS 4, shadcn-vue (Reka UI), Lucide | Panel dla obsługi sklepu |
 | `infra` | Docker Compose | Postgres, Redis, Elasticsearch, RabbitMQ, Keycloak, Garage, imgproxy, Varnish, Mailpit |
 
@@ -38,10 +38,9 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   i zawiera warianty produktów z cenami i dostępnością. Catalog bierze je przez port do oferty Cart
   (`ProductOfferFacts`), więc „możliwy do kupienia” i cena „od” liczą się tak samo jak na kafelku, a Catalog nie
   zależy od Pricing, Inventory ani Cart. Zmiany cen i stanów aktualizują indeks przez zdarzenia.
-- **Redis** – sesje sklepu i limity rate limitera (`noeviction`); osobny Redis cache (`allkeys-lru`) trzyma cache ISR
-  sklepu, wspólny dla jego replik.
+- **Redis** – sesje sklepu i limity rate limitera (`noeviction`); sklep nie ma własnego cache stron.
 - **RabbitMQ** – komunikaty asynchroniczne przez Symfony Messenger: zdarzenia domenowe między contextami,
-  indeksowanie w ES, e-maile, rewalidacja stron sklepu.
+  indeksowanie w ES, e-maile, unieważnianie cache sklepu.
 - **Keycloak** – tożsamość użytkowników w dwóch osobnych realmach (szczegóły w sekcji „Klienci i pracownicy”).
   API tylko waliduje tokeny JWT i mapuje role, nigdy nie przechowuje haseł.
 - **Garage** – magazyn plików zgodny z S3. Przechowuje oryginały zdjęć produktów w prywatnym buckecie.
@@ -110,24 +109,21 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 
 ## Cache HTTP i unieważnianie
 
-Trzy warstwy cache, każda z jasną rolą. Docelowo (decyzja `docs/adr/storefront-framework.md`, do wdrożenia:
-`docs/features/frontend-cache/spec.md`) HTML stron katalogu przechodzi z ISR do Varnisha, a sklep nie ma własnego
-cache stron.
+Dwie warstwy cache, każda z jasną rolą (decyzja `docs/adr/storefront-framework.md`, opis:
+`docs/features/frontend-cache/spec.md`). Sklep nie ma własnego cache stron ani danych.
 
 | Warstwa | Co trzyma | Unieważnianie |
 |---|---|---|
-| Next.js (ISR) | HTML stron produktów i listingów, wspólny dla replik sklepu w osobnym Redisie cache (LRU, bez zapisu na dysk) | strony produktów: rewalidacja na żądanie po zdarzeniu domenowym; listingi: wygasają po najwyżej 6 s |
-| Varnish | odpowiedzi publicznych endpointów `GET` katalogu i wyszukiwarki | purge po tagach (xkey) po zdarzeniu domenowym |
+| Varnish | HTML stron katalogu (`/`, `/p/…`, `/c/…`, `/szukaj`) oraz odpowiedzi publicznych endpointów `GET` katalogu i wyszukiwarki | purge po tagach (xkey) po zdarzeniu domenowym, gdy zmiana jest w indeksie; `/` i `/szukaj` wygasają po 30 s |
 | Cloudflare | obrazy z imgproxy, statyczne zasoby | adresy obrazów są niezmienne, więc bez unieważniania |
 
 - Każda odpowiedź katalogu dostaje tagi obiektów, które zawiera (`catalog` i np.
   `product-0192f0c4-7c1a-7c4e-9a6e-000000000001`), w nagłówku `xkey` ustawianym przez własny mały serwis tagów
   w API (bez FOSHttpCacheBundle). Varnish usuwa nagłówek przed wysłaniem odpowiedzi.
-- Zmiana ceny lub poziomu dostępności publikuje zdarzenie domenowe (outbox). Jeden konsument robi kolejno: purge
-  w Varnishu odpowiedzi z tagiem produktu, potem rewalidację stron Next.js z tym tagiem (`POST /api/revalidate`
-  sklepu). Kolejność jest stała, więc regenerowana strona czyta już odświeżone dane. Reszta cache zostaje.
-  Zmiany bez zdarzenia odświeża `s-maxage` odpowiedzi i `revalidate` stron (siatka bezpieczeństwa, 1 h), a `make seed`
-  kończy się pełnym unieważnieniem (tag `catalog`).
+- Zmiana produktu, ceny, poziomu dostępności lub promocji publikuje zdarzenie domenowe (outbox). Konsument po zapisie
+  zmiany do indeksu robi purge w Varnishu odpowiedzi API i HTML strony z tagiem produktu (od razu i po 30 s), a listingi
+  jego kategorii w oknie 30 s. Reszta cache zostaje. Zmiany bez zdarzenia odświeża TTL (`s-maxage` odpowiedzi API,
+  TTL strony), a `make seed` kończy się pełnym unieważnieniem (tag `catalog`).
 - Varnish nigdy nie cache'uje: koszyka, checkoutu, konta klienta, panelu admina ani żadnego żądania
   z nagłówkiem `Authorization` lub ciasteczkiem sesji.
 - Odpowiedzi publiczne mają jawne nagłówki `Cache-Control` ustawiane w API, a nie domyślne zachowanie Varnisha.
@@ -150,13 +146,12 @@ cache stron.
 
 Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie Server Components.
 
-- **Strony produktów**: renderowane na serwerze (ISR). Gotowy HTML jest cache'owany,
-  a po zmianie ceny lub stanu API wysyła rewalidację na żądanie (zdarzenie domenowe → purge Varnisha → webhook do
-  Next.js).
+- **Strony produktów**: renderowane na serwerze przy żądaniu. Gotowy HTML trzyma Varnish (24 h),
+  a po zmianie ceny lub stanu API purguje go po zdarzeniu domenowym.
   Wyszukiwarka zawsze dostaje pełną treść, a ruch nie obciąża API przy każdym wejściu.
 - **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze, odczyty przez Varnisha (bez data
-  cache Next.js). HTML listy `/` jest w cache ISR najwyżej 6 s pod kluczem z adresu i parametrów listingu, bez danych
-  klienta i bez rewalidacji na żądanie; strona kategorii renderuje się przy każdym żądaniu. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki
+  cache Next.js). HTML listy `/` jest w Varnishu 30 s pod kluczem ze znormalizowanego adresu i parametrów listingu, bez danych
+  klienta; strona kategorii 24 h z unieważnieniem po zmianie produktu. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki
   działów, a niższe poziomy wczytuje przeglądarka przy pierwszym otwarciu menu.
   Kolejność działów i podkategorii ustawia pracownik w panelu; poziom, którego nikt nie ułożył, jest alfabetyczny.
 - **Wyszukiwarka i filtry**: renderowane na serwerze z takim samym cache HTML jak lista `/`, parametry w URL,
@@ -366,7 +361,7 @@ Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po
 2. Pełne CI: cały stos w GitHub Actions, testy integracyjne i E2E.
 3. Projekt wizualny sklepu (kierunek w sekcji „Wygląd sklepu”): makiety strony głównej, listingu i karty produktu
    ze zdjęciami, potem docelowe tokeny i komponenty.
-4. Zarządzanie katalogiem w panelu (z uploadem zdjęć), wyszukiwarka i strona produktu w sklepie (SSR/ISR, SEO),
+4. Zarządzanie katalogiem w panelu (z uploadem zdjęć), wyszukiwarka i strona produktu w sklepie (SSR, SEO),
    Varnish przed endpointami katalogu z unieważnianiem po tagach.
 5. Ceny: netto/VAT/brutto, historia cen.
 6. Koszyk i checkout (gość i zalogowany klient).

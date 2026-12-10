@@ -600,9 +600,10 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
-    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE i `/api/revalidate`.
-  - Unieważnienie idzie przed widocznością zmiany w ES, więc listing wyrenderowany w tym oknie zostaje w Varnishu ze
-    starą ceną do 60 s. Dotyczy to także wsadu cen i stanów.
+    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
+  - Unieważnienie idzie po zapisie do indeksu, ale bez czekania na jego odświeżenie (1 s): drugi PURGE po 30 s
+    i okno listingów (30 s) usuwają stronę wyrenderowaną w tym oknie ze starą ceną. Dotyczy to także wsadu cen
+    i stanów.
   - E-maile zamówień mają własną kolejkę `notifications` (audyt 2026-12-04, punkt 10; „Kolejki i workery”), a relay
     outboxa, zdarzenia i e-maile mają osobne workery (`worker-relay`, `worker`, `worker-notifications`).
   - Reindeks kategorii to łańcuch na `jobs`; partia 500 produktów to jeden odczyt produktów, jeden odczyt ofert i jeden
@@ -779,8 +780,8 @@ D8, D9, D10, D13 i D15.
      całego wsadu `reindexEach` zapisuje produkty po jednym (`reindex`) i zwraca błędy trwałe produktów, które zawodzą
      same.
   4. Unieważnienie raz na wsad, po próbie zapisu i bez czekania na odświeżenie indeksu: tagi `product-<id>` bez
-     powtórzeń, `StorefrontCache::invalidateTags` wysyła je częściami po 100 (limit `/api/revalidate`): dla części
-     PURGE w Varnishu, potem rewalidacja w sklepie.
+     powtórzeń, `StorefrontCache::invalidateTags` wysyła je częściami po 100: dla części
+     PURGE w Varnishu.
   - Stany: reindeksowane są tylko produkty, których wariant zmienił to, czy można go kupić; unieważniane są wszystkie
     dotknięte produkty.
 - **Wynik zdarzeń:**

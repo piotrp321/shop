@@ -307,7 +307,7 @@ Karta `/p/<slug>` (`ProductDetailsView.tsx`, `VariantChoice.tsx`):
 - Marka nad nazwą (zwykły tekst), gdy niepusta.
 - „Kod produktu: <SKU>” i „EAN: <EAN>” pod wyborem wariantu, każdy tylko gdy niepusty: dla produktu z jednym
   wariantem zawsze (także niedostępnego), dla produktu z wieloma wariantami po wybraniu wariantu. Pierwszy render jest
-  taki sam dla każdego odwiedzającego (ISR).
+  taki sam dla każdego odwiedzającego (HTML trafia do Varnisha).
 - Pod zdjęciami i danymi zakupu, na całą szerokość: sekcja „Opis” (`h2`; akapity rozdzielone pustym wierszem,
   pojedynczy koniec wiersza to złamanie wiersza; tekst dosłownie, bez interpretacji znaczników) i sekcja „Parametry”
   (`h2`; lista opisowa nazwa–wartość w kolejności z API). Każda sekcja tylko wtedy, gdy ma treść; produkt bez opisu
@@ -319,7 +319,7 @@ Karta `/p/<slug>` (`ProductDetailsView.tsx`, `VariantChoice.tsx`):
   `description` zostaje krótkim opisem.
 - Kafelek listy, koszyk, kasa i konto: bez zmian.
 
-Cache ISR ma limit w bajtach (`maxmemory` Redisa cache, 256 MB), więc większa strona zmniejsza liczbę stron w cache,
+Cache HTML w Varnishu ma limit w bajtach (`VARNISH_SIZE`), więc większa strona zmniejsza liczbę stron w cache,
 a nie zwiększa jego zużycia.
 
 ## Dane demo
