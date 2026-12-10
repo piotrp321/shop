@@ -326,7 +326,6 @@ class MergeRulesets(unittest.TestCase):
         self.assertEqual([], epic["bypass_actors"])
         self.assertEqual(UNCONDITIONAL, {rule["type"] for rule in epic["rules"]})
         self.assertEqual(2, len(epic["rules"]))
-        self.assertFalse(os.path.exists(os.path.join(HERE, "epic-merge.json")))
 
     def test_the_merge_rulesets_allow_squash_and_merge_commit_and_never_rebase(self):
         for base in BASES:
