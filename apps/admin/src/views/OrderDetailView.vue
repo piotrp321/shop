@@ -852,6 +852,7 @@ function statusName(status: string | undefined): string {
               type="button"
               variant="interface"
               :data-testid="`complete-return-refund-${toDo.sequence}`"
+              class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
               @click="open({ kind: 'refund', returnId: toDo.returnId, sequence: toDo.sequence }, $event.currentTarget)"
             >
               {{ returnRefundLabel(toDo.sequence) }}
@@ -871,6 +872,7 @@ function statusName(status: string | undefined): string {
               type="button"
               variant="interface"
               :data-testid="`restock-return-${toRestock.sequence}`"
+              class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
               @click="open({ kind: 'restock', returnId: toRestock.returnId, sequence: toRestock.sequence }, $event.currentTarget)"
             >
               {{ restockLabel(toRestock.sequence) }}
