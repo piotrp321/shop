@@ -38,6 +38,11 @@
   --palette-on-dark-muted: oklch(0.78 0.01 260);
   --palette-dark-line: oklch(0.32 0.01 260);
 
+  /* The sign of the logo (three rising bars, the first in the shade): blue and navy on light surfaces, white and sky on dark ones. */
+  --palette-logo-blue: #2453c4;
+  --palette-logo-navy: #142038;
+  --palette-logo-sky: #9db4f0;
+
   /* Availability labels. */
   --palette-ok: oklch(0.44 0.09 155);
   --palette-low: oklch(0.5 0.16 38);
@@ -80,6 +85,10 @@
   --ring-inverse: var(--palette-accent);
   --hero-overlay: var(--palette-overlay);
   --hero-overlay-clear: var(--palette-overlay-clear);
+  --logo: var(--palette-logo-blue);
+  --logo-shade: var(--palette-logo-navy);
+  --logo-inverse: var(--palette-white);
+  --logo-inverse-shade: var(--palette-logo-sky);
 
   --radius: 0.25rem;
   /* One margin at the sides of the page and one maximum width of the content (the mockup: 16 px, 48 px, 1440 px). */
@@ -121,6 +130,10 @@
   --color-ring-inverse: var(--ring-inverse);
   --color-hero-overlay: var(--hero-overlay);
   --color-hero-overlay-clear: var(--hero-overlay-clear);
+  --color-logo: var(--logo);
+  --color-logo-shade: var(--logo-shade);
+  --color-logo-inverse: var(--logo-inverse);
+  --color-logo-inverse-shade: var(--logo-inverse-shade);
 
   /* Sharp, not round: 4 px everywhere, a little less for small marks such as a checkbox. */
   --radius-sm: calc(var(--radius) * 0.6);

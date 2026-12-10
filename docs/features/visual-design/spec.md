@@ -35,8 +35,7 @@ wszystkie ich ekrany sklepu (D9).
 
 Poza zakresem:
 - kopiowanie identyfikacji Arc'teryx i Decathlona (logotypy, nazwy, charakterystyczne elementy), szablony komercyjne;
-- logo graficzne (marka to znak słowny „Worf” złożony fontem kierunku); sprawdzenie nazwy „Worf” w bazach znaków
-  towarowych (UPRP, EUIPO) przed publicznym demo, jak w `docs/vision.md`;
+- sprawdzenie nazwy „Worf” w bazach znaków towarowych (UPRP, EUIPO) przed publicznym demo, jak w `docs/vision.md`;
 - adres worf.pl w środowisku demo (DEPLOY #175); lokalnie adresy zostają `*.localhost`;
 - tryb ciemny; panel administracyjny (`apps/admin`; zmienia się tylko wygenerowany klient, jeśli zmieni się schemat);
 - rozmiar miniatury (`thumbnail`) w API: miniatury galerii używają najmniejszej szerokości rozmiaru `product`;
@@ -208,8 +207,8 @@ z tokenów i wspólnych komponentów.
   `pagination`, `separator`; nowe tylko przez CLI shadcn, według `apps/store/CLAUDE.md`) dopasowane do kierunku.
   Stany: `hover`, `focus-visible`, `disabled`, błąd pola. Ekrany używają tych komponentów zamiast własnych
   odpowiedników (spójność komponentów).
-- Nagłówek (`SiteHeader`, `MegaMenu`, `SearchBox`, `CartBadge`, `AccountMenu`) według makiety: znak słowny „Worf”
-  (link do `/`), wyszukiwarka, koszyk, konto, mega menu działów. Zachowanie (otwieranie, zamykanie, klawiatura,
+- Nagłówek (`SiteHeader`, `MegaMenu`, `SearchBox`, `CartBadge`, `AccountMenu`) według makiety: logo „Worf”
+  (link do `/`; znak `LogoMark`, trzy rosnące słupki ze skośnymi szczytami jak regały magazynu, i słowo z `STORE_NAME`), wyszukiwarka, koszyk, konto, mega menu działów. Zachowanie (otwieranie, zamykanie, klawiatura,
   `aria-expanded`, linki działów w HTML przy zamkniętym menu, poziomy 2 i 3 ładowane przy pierwszym otwarciu) jest opisane
   w `apps/store/CLAUDE.md`. Panel działu i lista „Menu” do czasu odpowiedzi pokazują „Wczytywanie kategorii…”, a po
   błędzie „Nie udało się wczytać kategorii.” z przyciskiem „Spróbuj ponownie” (oba w regionie `aria-live`; ponowienie
