@@ -2,7 +2,7 @@
 
 # Pinned: Node 24.22.3 (npm 11.19.1) on Alpine, by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect node:24.22.3-alpine`, line "Digest"); change the tag and the digest together.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS node
 
 WORKDIR /app
 
@@ -36,7 +36,7 @@ RUN --mount=type=secret,id=sentry_auth_token \
 # VITE_API_URL, VITE_KEYCLOAK_URL, VITE_ADMIN_URL and VITE_STORE_URL; a missing variable stops the start with its name.
 # Pinned: nginx 1.30.6 (unprivileged) on Alpine, by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect nginxinc/nginx-unprivileged:1.30.6-alpine`, line "Digest").
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS prod
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS prod
 
 # The tag is the newest of the 1.30 line, but its Alpine layer is older than the fixes of brotli, libxml2, libxslt, expat,
 # curl, OpenSSL, musl, zlib and busybox. `apk upgrade` brings them to the current Alpine 3.24. nginx itself stays
