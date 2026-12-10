@@ -17,7 +17,7 @@ final readonly class AcceptReturnRequest
     public function __construct(
         public string $requestId,
         public int $expectedVersion,
-        public ?string $note,
+        public string $note,
         public ?array $lines,
         public string $staffId,
         public string $staffUsername,

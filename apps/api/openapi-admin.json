@@ -13779,10 +13779,9 @@
                         "exclusiveMinimum": true
                     },
                     "note": {
-                        "description": "The note of the return: one line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
+                        "description": "The note of the return, required like the note of a return registered from the panel: one line with a visible character, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.",
                         "type": "string",
                         "example": "Przyj\u0119te po ogl\u0119dzinach",
-                        "nullable": true,
                         "maxLength": 500
                     },
                     "lines": {

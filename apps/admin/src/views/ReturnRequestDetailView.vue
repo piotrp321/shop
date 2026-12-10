@@ -255,7 +255,10 @@ async function submit(): Promise<void> {
   let send: () => Promise<DecisionResult>;
   if (decision === "accept") {
     const accepted = acceptedPieces();
-    if (accepted === null) {
+    if (note.value.trim() === "") {
+      fieldErrors.value = { ...fieldErrors.value, note: "Podaj notatkę zwrotu." };
+    }
+    if (accepted === null || fieldErrors.value.note !== undefined) {
       void focusProblem();
       return;
     }
@@ -672,7 +675,7 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
         </template>
         <div class="flex flex-col gap-1.5">
           <Label for="decision-text">
-            {{ shown === "accept" ? "Notatka zwrotu (opcjonalnie)" : "Powód odrzucenia (wymagany)" }}
+            {{ shown === "accept" ? "Notatka zwrotu (wymagana)" : "Powód odrzucenia (wymagany)" }}
           </Label>
           <Input
             id="decision-text"

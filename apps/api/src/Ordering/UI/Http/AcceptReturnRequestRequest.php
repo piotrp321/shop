@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Body of POST /api/v1/admin/return-requests/{requestId}/acceptance. All keys are required. The values are taken as
- * JSON gives them and validated, never cast; the note follows the rules of StaffNote and `lines` (null for all the
+ * JSON gives them and validated, never cast; the note (required) follows the rules of StaffNote and `lines` (null for all the
  * pieces requested) has the shape of ReturnLinesInput. How many pieces of each line may be accepted is the rule of the
  * request (422 at `lines[i]`).
  */
@@ -31,10 +31,12 @@ final readonly class AcceptReturnRequestRequest
             new Assert\Positive(message: 'Wersja zgłoszenia musi być liczbą całkowitą od 1.'),
         ])]
         public mixed $version,
-        #[OA\Property(type: 'string', description: 'The note of the return: one line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.', maxLength: StaffNote::MAX_LENGTH, nullable: true, example: 'Przyjęte po oględzinach')]
+        #[OA\Property(type: 'string', description: 'The note of the return, required like the note of a return registered from the panel: one line with a visible character, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.', maxLength: StaffNote::MAX_LENGTH, example: 'Przyjęte po oględzinach')]
         #[Assert\Sequentially([
+            new Assert\NotNull(message: 'Notatka jest wymagana.'),
             new Assert\Type('string', message: 'Notatka musi być tekstem.'),
             new TextCharacters(message: 'Notatka zawiera niedozwolone znaki.'),
+            new Assert\NotBlank(message: 'Notatka jest wymagana.', normalizer: [Text::class, 'normalize']),
             new Assert\Length(max: StaffNote::MAX_LENGTH, maxMessage: 'Notatka może mieć najwyżej 500 znaków.', charsetMessage: 'Notatka zawiera niedozwolone znaki.', normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $note,

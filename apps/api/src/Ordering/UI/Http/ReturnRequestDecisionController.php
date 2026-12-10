@@ -73,7 +73,7 @@ final class ReturnRequestDecisionController
         AcceptReturnRequestRequest $acceptance,
     ): JsonResponse {
         // Validated by the payload mapping: an integer and a string or null.
-        \assert(\is_int($acceptance->version) && (null === $acceptance->note || \is_string($acceptance->note)));
+        \assert(\is_int($acceptance->version) && \is_string($acceptance->note));
         try {
             $request = $this->handle(new AcceptReturnRequest($requestId, $acceptance->version, $acceptance->note, $acceptance->lines(), $staffMember->id(), $staffMember->username()));
         } catch (InvalidReturnQuantities $refused) {

@@ -153,7 +153,8 @@ Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs
 - menu „Zgłoszenia” w grupie zamówień; lista z filtrem statusu (domyślnie „Zgłoszone”, także „Wszystkie”) i rodzaju, kolumny: numer,
   zamówienie, rodzaj, powód, liczba sztuk, data, status;
 - szczegół: dane zgłoszenia, pozycje, wycena, chwile zgłoszenia i decyzji, link do zamówienia; akcje „Przyjmij” (okno z ilościami,
-  kwotą z wyceny i notatką) i „Odrzuć” (okno z powodem), tylko gdy `canDecide`;
+  kwotą z wyceny i wymaganą notatką zwrotu, jak przy zwrocie z panelu) i „Odrzuć” (okno z wymaganym powodem), tylko gdy
+  `canDecide`;
 - szczegół zamówienia: sekcje „Zwroty” i „Zgłoszenia”.
 
 ## Dane osobowe

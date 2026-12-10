@@ -3475,10 +3475,10 @@ export interface components {
              */
             version: number;
             /**
-             * @description The note of the return: one line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
+             * @description The note of the return, required like the note of a return registered from the panel: one line with a visible character, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators.
              * @example Przyjęte po oględzinach
              */
-            note: string | null;
+            note: string;
             /** @description The pieces accepted: null for all the pieces requested; otherwise each variant of the request at most once, 0 up to its pieces requested, a variant left out is 0, and at least one piece in all. At most 50 elements. */
             lines: {
                 /**

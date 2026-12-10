@@ -146,14 +146,14 @@ export function useReturnRequestDetail(requestId: MaybeRefOrGetter<string>) {
     return result;
   }
 
-  /** Accepts the request at the version shown with the pieces given (all the requested ones when null) and the note. */
+  /** Accepts the request at the version shown with the pieces given (all the requested ones when null) and the note (required by the API, like the note of every return). */
   function accept(lines: AcceptedPieces[] | null, note: string): Promise<DecisionResult> {
     return decide(
       (current) =>
         settleWrite(
           getApiClient().POST("/api/v1/admin/return-requests/{requestId}/acceptance", {
             params: { path: { requestId: current.id } },
-            body: { version: current.version, note: note.trim() === "" ? null : note, lines },
+            body: { version: current.version, note, lines },
           }),
         ),
       "przyjąć zgłoszenia",
