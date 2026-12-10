@@ -99,8 +99,10 @@ export function storeBaseFor(path) {
 // The RSC payload of a page, as the client router asks for it on a navigation: the RSC header, the router state of the root page
 // and the `_rsc` parameter the client router computes from those headers (SHA-256 of `<prefetch>,<segment>,<tree>,<next-url>`,
 // the first 12 bytes in base64url: next/dist/shared/lib/router/utils/cache-busting-search-param.js of Next.js 16.5). Next.js
-// answers another value with a 307 to the right one.
-const RSC_TREE = encodeURIComponent(JSON.stringify(['', { children: ['__PAGE__', {}] }, null, null, true]));
+// answers another value with a 307 to the right one. The tree has the shape the server validates
+// (next/dist/server/app-render/types.js, flightRouterStateSchema: segment, children, url, refresh, a number of flags); another
+// shape is a 500 of the store.
+const RSC_TREE = encodeURIComponent(JSON.stringify(['', { children: ['__PAGE__', {}] }, null, null]));
 const RSC_PARAM = encoding.b64encode(crypto.sha256(`0,0,${RSC_TREE},0`, 'binary').slice(0, 12), 'rawurl');
 
 export function storeGetRsc(ctx, path, flow, kind) {
