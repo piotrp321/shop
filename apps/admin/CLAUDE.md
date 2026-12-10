@@ -58,6 +58,8 @@ Wczytaj przed pracą w zakresie:
 
 ## Wygląd i formularze
 
+- Wzorzec: szablon Paces, skórka Minimal (`docs/adr/ui-reference-templates.md`, kopia lokalna
+  `~/.local/state/admin-panel/paces/Paces_v1.5.0/Tailwind CSS/`); każdy ekran według odpowiadającego ekranu wzorca.
 - Najpierw komponent shadcn-vue z `src/components/ui/`, potem własny w `src/components/`, na tokenach i klasach
   Tailwinda; ikony Lucide (dekoracyjne z `aria-hidden`). Teksty interfejsu po polsku.
 - Tokeny wyglądu tylko w `src/styles/tokens.css` (domyślnej palety Tailwinda nie ma). Nowy kolor to nowy token i para
