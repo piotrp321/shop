@@ -16,6 +16,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductDocumentFactory;
 use App\Tests\Integration\Catalog\Search\RecordingSearchHttpClient;
@@ -446,12 +447,12 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame('max-age=60, public', $this->client->getResponse()->headers->get('Cache-Control'));
     }
 
-    public function testAnEmptyPageIsTaggedWithTheCatalogOnly(): void
+    public function testAnEmptyPageOfACategoryIsTaggedWithTheCatalogAndTheCategoryOnly(): void
     {
         $this->get('/api/v1/products?category='.self::OTHER);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame('catalog', $this->client->getResponse()->headers->get('xkey'));
+        self::assertSame('catalog '.CacheTags::category(self::OTHER), $this->client->getResponse()->headers->get('xkey'));
     }
 
     public function testUnavailableSearchGivesProblemDetailsWithoutTechnicalDetails(): void
