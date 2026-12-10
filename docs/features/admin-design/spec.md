@@ -41,7 +41,8 @@ Układ ekranu przy szerokości od 1024 px:
   menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, etykieta
   14 px 500; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze granatowe tło i jasny tekst.
   Podpozycje są wcięte (drugi i trzeci poziom), bez tła; bieżąca ma jasny tekst 500.
-- **Topbar** biały, 64 px, płaski (bez cienia): wyszukiwarka (zaokrąglone pole), link „Sklep” z ikoną otwarcia
+- **Topbar** w kolorze tła aplikacji (`background`), 64 px, płaski (bez cienia i bez linii): wyszukiwarka (pole
+  37 px, ok. 280 px szerokości, jaśniejsze tło `search`, ramka `input-border` jak każde pole, promień 8 px), link „Sklep” z ikoną otwarcia
   w nowej karcie, po prawej konto pracownika (kółko z inicjałami, granatowe na jasnogranatowym tle, nazwa użytkownika,
   polska rola pod spodem, rozwijane menu z „Wyloguj”).
 - **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
@@ -142,7 +143,8 @@ wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). K
 | Token semantyczny | Wartość | Użycie | Kontrast | Uwagi |
 |---|---|---|---|---|
 | `background` | `#f1f1f5` | tło aplikacji i stopki | — | |
-| `card` | `#ffffff` | karty, topbar, okna | — | |
+| `card` | `#ffffff` | karty, okna | — | |
+| `search` | `#f7f8fd` | tło pola wyszukiwania w topbarze | `muted-foreground` na nim ≥ 4,5:1 | |
 | `page-title` | `#e9e9ef` | pasek tytułu strony (H1 i okruszki) | — | |
 | `table-head` | `#f9fafc` | tło nagłówka tabeli | — | |
 | `separator` | `#eceef2` | linie wierszy i kart (dekoracja) | — | |
@@ -852,7 +854,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 ## Decyzje
 
 Podjęte przez właściciela 2026-11-12: dwa epiki (ten bez API, potem ADMIN-FEATURES); panel używa Tailwind
-CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, biały topbar, okruszki,
+CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, okruszki,
 pastelowe kafle KPI z kropką w stopce, WCAG 2.2 AA. Wzorzec wyglądu wybrany 2026-12-06 (sekcja „Wzorzec wyglądu”):
 płaskie białe karty bez cienia, granatowy sidebar, szary pasek tytułu strony, granatowe linki i przyciski główne
 z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
@@ -885,9 +887,12 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
   „Sortuj” z kluczami API, bez modelu tabeli.
 - D14. Podział na dwie części (2026-11-12): ten dokument (fundament, powłoka, pulpit, „Stan systemu”, produkty,
   standardy) i ekrany cen, stanów, promocji, kodów i zamówień (`docs/features/admin-screens/spec.md`).
-- D15. Dopasowanie wyglądu do wzorca (2026-12-10, sekcja „Dopasowanie wyglądu do wzorca”); do akceptacji
-  właściciela: kolor topbaru (szary jak tło według wzorca albo biały), obramowanie pól (zostaje 3:1), nazwa filtra
-  w liście wyboru zamiast etykiety nad polem, zakres zgłoszeń.
+- D15. Wzorzec wyglądu jest nadrzędny (2026-12-10): panel odtwarza jego wygląd; odstępstwo tylko wtedy, gdy wymaga go
+  dostępność (WCAG 2.2 AA) albo rzeczywista potrzeba funkcjonalna panelu, i każde jest opisane w tej specyfikacji
+  z powodem. Bez własnych wariantów stylistycznych. Wynikające z tego ustalenia z audytu (sekcja „Dopasowanie
+  wyglądu do wzorca”): topbar w kolorze tła; pola tekstowe i listy wyboru z ramką 3:1 (WCAG 1.4.11; ramka wzorca
+  ma ok. 1,3:1); filtr listy pokazuje swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej
+  etykiety po wyborze wartości nie mówi, co filtruje (WCAG 3.3.2).
 
 ## Poza zakresem
 
