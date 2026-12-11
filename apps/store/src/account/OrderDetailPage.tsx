@@ -73,10 +73,13 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
-  /** Reads the order again after a return request, keeping the page as it is when the read fails. */
+  /** Reads the order again after a return request, with the answers of the first read. */
   async function refresh() {
     const result = await loadCustomerOrder(orderId);
-    if (result.status === "ok") setState({ kind: "ready", order: result.data });
+    if (result.status === "unauthorized") {
+      navigateTo(loginHref(here));
+    }
+    setState(stateOf(result));
   }
 
   function signOut() {

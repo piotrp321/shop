@@ -53,12 +53,12 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
-  /** Reads the order again after a return request, keeping the page as it is when the read fails. */
+  /** Reads the order again after a return request, with the answers of the first read. */
   async function refresh() {
     const accessToken = window.location.hash.slice(1);
     const result = await loadGuestOrder(orderId, accessToken);
     // A link with another token opened meanwhile reads its own order: this answer is of the old one.
-    if (result.status === "ok" && window.location.hash.slice(1) === accessToken) setState({ kind: "ready", order: result.data });
+    if (window.location.hash.slice(1) === accessToken) setState(stateOf(result));
   }
 
   function retry() {
