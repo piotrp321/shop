@@ -3107,6 +3107,57 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     expect(input).not.toHaveProperty("street");
   });
 
+  describe("the details for the invoice a pickup point fills", () => {
+    const REMEMBERED = { type: "company", name: "Firma Jana", nip: "5260250274", street: "ul. Firmowa 1", postalCode: "90-002", city: "Łódź", country: "PL" } as const;
+    const onlyPickup = (): CartView => ({ ...cart(), delivery: delivery([option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]) });
+
+    async function sent() {
+      choose("Szybki przelew (demo)");
+      await choosePoint();
+      await submit({ status: "failed" });
+      return vi.mocked(placeOrder).mock.calls[0][0];
+    }
+
+    it("give way to the remembered details that come after the point was chosen", async () => {
+      let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
+      vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await renderCheckout(withPickup(), JAN, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("Telefon", "600 100 200");
+      await act(async () => answer({ status: "ok", data: REMEMBERED }));
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "company", name: "Firma Jana", nip: "5260250274", city: "Łódź" } });
+    });
+
+    it("take the name typed after the point was chosen", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "person", name: "Anna Nowak" } });
+    });
+
+    it("are filled when the pickup point is the only method, chosen for the customer", async () => {
+      await renderCheckout(onlyPickup(), JAN, undefined, false);
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ deliveryMethodId: PICKUP, billingDetails: { type: "person", name: "Jan Kowalski" } });
+    });
+
+    it("keep what the customer changed in them", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-billing-name" }), { target: { value: "Anna Faktura" } });
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ fullName: "Anna Nowak", billingDetails: { name: "Anna Faktura" } });
+    });
+  });
+
   it("stops an order to a pickup point without a chosen point at the search", async () => {
     await renderCheckout(withPickup(), JAN, undefined, false);
     fireEvent.click(deliveryRadio("Odbiór w punkcie"));

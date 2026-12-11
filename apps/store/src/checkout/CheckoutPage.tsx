@@ -280,9 +280,11 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const showFirstRead = useEffectEvent(showPageRead);
 
   // The remembered billing details fill the other details for the invoice, checked, only while the customer has not
-  // touched them and nothing of the form is locked: a new attempt, with a new key.
+  // touched them (those a pickup point filled are not touched) and nothing of the form is locked: a new attempt, with a
+  // new key. They stay when the customer goes back to a courier.
   const offerBilling = useEffectEvent((remembered: BillingForm) => {
-    if (formLocked() || billing !== emptyBilling) return;
+    if (formLocked() || (billing !== emptyBilling && billing !== pointBilling.current)) return;
+    pointBilling.current = null;
     setBilling({ wanted: true, ...remembered });
     renewKey();
   });
@@ -357,9 +359,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       showAttempt(attempt);
       return;
     }
+    const shownForm = form === emptyForm ? prefilled(session) : form;
     setForm((current) => (current === emptyForm ? prefilled(session) : current));
     const chosen = chosenMethod.current;
-    chooseMethod(offers(preview.cart, chosen) ? chosen : onlyMethod(preview.cart));
+    const methodId = offers(preview.cart, chosen) ? chosen : onlyMethod(preview.cart);
+    chooseMethod(methodId);
+    fillPointBilling(chosenOption(preview.cart, methodId), shownForm);
   }
 
   /** Puts the request of the attempt in the form: what the customer sent. */
@@ -421,6 +426,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     const { fullName, phone, street, postalCode, city } = address;
     setForm((current) => ({ ...current, fullName, phone, street, postalCode, city }));
     setFieldErrors((current) => ({ ...current, fullName: undefined, phone: undefined, street: undefined, postalCode: undefined, city: undefined }));
+    followPointBilling({ fullName, street, postalCode, city });
     renewKey();
   }
 
@@ -441,6 +447,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (formLocked()) return;
     setForm((current) => ({ ...current, [name]: value }));
     setFieldErrors((current) => ({ ...current, [name]: undefined }));
+    followPointBilling({ [name]: value });
     renewKey();
   }
 
@@ -555,17 +562,31 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     chooseMethod(methodId);
     setDeliveryError(null);
     renewKey();
-    // A pickup point needs the details for the invoice (D12): the empty ones get what the form already has, so nothing
-    // is typed twice; remembered or typed details stay.
-    const option = loaded.status === "ready" ? chosenOption(loaded.cart, methodId) : null;
+    fillPointBilling(loaded.status === "ready" ? chosenOption(loaded.cart, methodId) : null, form);
+  }
+
+  /**
+   * A pickup point needs the details for the invoice (D12): empty ones get what the form has, so nothing is typed twice;
+   * remembered or typed details stay. Back to a courier, the details the point filled and nobody touched go.
+   */
+  function fillPointBilling(option: DeliveryOption | null, from: Form) {
     if (option?.kind === "pickup_point" && billing === emptyBilling) {
-      const filled: Billing = { ...emptyBilling, wanted: true, type: "person", name: form.fullName, street: form.street, postalCode: form.postalCode, city: form.city };
+      const filled: Billing = { ...emptyBilling, wanted: true, type: "person", name: from.fullName, street: from.street, postalCode: from.postalCode, city: from.city };
       pointBilling.current = filled;
       setBilling(filled);
-    } else if (option?.kind !== "pickup_point" && billing === pointBilling.current) {
-      // Back to a courier: the details the point filled and nobody touched are not wanted any more.
+    } else if (option?.kind !== "pickup_point" && pointBilling.current !== null && billing === pointBilling.current) {
+      pointBilling.current = null;
       setBilling(emptyBilling);
     }
+  }
+
+  /** The details a pickup point filled follow what the customer gives in the form later, until they are touched. */
+  function followPointBilling(patch: Partial<Form>) {
+    if (pointBilling.current === null || billing !== pointBilling.current) return;
+    const { fullName: name = billing.name, street = billing.street, postalCode = billing.postalCode, city = billing.city } = patch;
+    const filled: Billing = { ...billing, name, street, postalCode, city };
+    pointBilling.current = filled;
+    setBilling(filled);
   }
 
   function chooseProvider(code: string) {
