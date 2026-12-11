@@ -183,18 +183,19 @@ export function AddressesPage() {
                     <br />
                     {address.phone}
                   </address>
-                  <div className="flex flex-wrap gap-2">
+                  {/* „Ustaw jako domyślny” last: on a narrow card it wraps alone, under „Zmień” and „Usuń”. */}
+                  <div className="mt-auto flex flex-wrap gap-2">
                     <Button type="button" size="sm" variant="outline" aria-disabled={busy || undefined} onClick={() => startEditing(address)}>
                       Zmień<span className="sr-only"> adres {address.street}</span>
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" aria-disabled={busy || undefined} onClick={() => void run(() => removeAddress(address.id), "Usunęliśmy adres.")}>
+                      Usuń<span className="sr-only"> adres {address.street}</span>
                     </Button>
                     {address.isDefault ? null : (
                       <Button type="button" size="sm" variant="outline" aria-disabled={busy || undefined} onClick={() => void run(() => makeAddressDefault(address.id), "Ustawiliśmy adres domyślny.")}>
                         Ustaw jako domyślny<span className="sr-only"> adres {address.street}</span>
                       </Button>
                     )}
-                    <Button type="button" size="sm" variant="outline" aria-disabled={busy || undefined} onClick={() => void run(() => removeAddress(address.id), "Usunęliśmy adres.")}>
-                      Usuń<span className="sr-only"> adres {address.street}</span>
-                    </Button>
                   </div>
                 </li>
               ))}

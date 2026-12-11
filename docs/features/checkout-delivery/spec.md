@@ -38,10 +38,12 @@ etykiety adresów („Dom”, „Praca”), adres w zamówieniu jako referencja.
   zamiast pól adresu, a zamówienie klienta także `saveAddress`. Zamówienie odpowiada `pickupPoint` (kopia) albo
   `null`; `shippingAddress` jest wtedy `null`.
 - Adresy usuniętego konta usuwa `customer:forget-deleted-accounts` (CronJob `order-expiry`), tak jak dane do faktury.
-- Sklep: strona konta `/konto/adresy` (lista, dodanie, zmiana, usunięcie, domyślny); kasa ma wybór „Zapisany adres”
-  i pole „Zapisz adres na koncie”, a przy metodzie `pickup_point` wyszukiwanie punktu (Enter albo „Szukaj”) zamiast
-  pól adresu i obowiązkowe „Dane do faktury” (osoba z imieniem i nazwiskiem z kontaktu wpisana od razu, gdy klient
-  nie ma zapamiętanych danych). Szczegół zamówienia na koncie i strona statusu pokazują „Punkt odbioru” albo „Adres
+- Sklep: strona konta `/konto/adresy` (lista, dodanie, zmiana, usunięcie, domyślny); kasa zaczyna od wyboru metody
+  dostawy, ma wybór „Zapisany adres” (ulica i miejscowość) i pole „Zapisz adres na koncie” (ukryte, gdy formularz
+  zawiera zapisany adres bez zmian), a przy metodzie `pickup_point` wyszukiwanie punktu (Enter albo „Szukaj”) zamiast
+  pól adresu; wybrany punkt zwija wyniki do podsumowania z „Zmień punkt”. „Dane do faktury” są wtedy obowiązkowe:
+  osoba z imieniem, nazwiskiem i adresem z formularza, które śledzą późniejsze zmiany formularza, dopóki klient ich nie
+  zmieni; zapamiętane dane klienta je zastępują, także gdy przyjdą po wyborze punktu. Szczegół zamówienia na koncie i strona statusu pokazują „Punkt odbioru” albo „Adres
   dostawy”.
 - Panel: rodzaj metody w formularzu i na liście „Dostawa” (`docs/features/delivery/spec.md`, W9); szczegół
   zamówienia pokazuje punkt odbioru zamiast adresu.

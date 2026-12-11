@@ -24,10 +24,12 @@ test("a guest orders to a pickup point found by the city, with the billing detai
 
   await page.getByLabel("Punkt odbioru: kod pocztowy albo miejscowość").fill("Kraków");
   await page.getByRole("button", { name: "Szukaj punktów odbioru" }).click();
-  const found = page.getByRole("group", { name: "Znalezione punkty odbioru" }).getByRole("radio");
+  const found = page.getByRole("list", { name: "Znalezione punkty odbioru" }).getByRole("button");
   await expect(found.first()).toBeVisible();
-  await found.first().check();
+  await found.first().click();
+  // The found points fold into the chosen one.
   await expect(page.getByTestId("checkout-pickup-chosen")).toContainText("Kraków");
+  await expect(page.getByRole("list", { name: "Znalezione punkty odbioru" })).toHaveCount(0);
 
   // The billing details are required at a point: the name is already filled in from the contact.
   const billing = page.getByRole("group", { name: "Dane do faktury" });

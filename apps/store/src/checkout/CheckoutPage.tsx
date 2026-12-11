@@ -645,7 +645,8 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       fullName,
       phone,
       ...(point === null ? { street, postalCode, city } : { pickupPointId: point.id }),
-      ...(point === null && loaded.session !== null && saveToAccount ? { saveAddress: true } : {}),
+      // The box is hidden while the form holds a saved address: nothing to save.
+      ...(point === null && loaded.session !== null && saveToAccount && savedAddressOf(addresses, form) === undefined ? { saveAddress: true } : {}),
       expectedTotalGross: delivery.totalGross,
       deliveryMethodId: delivery.methodId,
       // The lines of the summary shown, only compared by the API with the cart.
@@ -925,6 +926,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             pickupPoint={pickupPoint}
             pointError={pointError}
             onChoosePoint={choosePoint}
+            onMoveFocus={moveFocusTo}
             providers={providers}
             provider={provider}
             providerError={providerError}
@@ -1169,6 +1171,7 @@ function CheckoutContent({
   pickupPoint,
   pointError,
   onChoosePoint,
+  onMoveFocus,
   providers,
   provider,
   providerError,
@@ -1202,6 +1205,7 @@ function CheckoutContent({
   pickupPoint: PickupPoint | null;
   pointError: string | null;
   onChoosePoint: (point: PickupPoint) => void;
+  onMoveFocus: (id: string) => void;
   providers: PaymentProvider[] | null;
   provider: string | null;
   providerError: string | null;
@@ -1278,8 +1282,28 @@ function CheckoutContent({
           </p>
         </Panel>
         <form id={FORM_ID} noValidate onSubmit={onSubmit} className="flex flex-col gap-11 rounded-xl bg-card p-panel shadow-card">
+          {/* The method first: the fields below depend on it (an address or a pickup point, the invoice). */}
+          <div className="min-w-0">
+            <SectionTitle id="checkout-delivery-title" number={1}>
+              Dostawa
+            </SectionTitle>
+            {offersNoMethods(cart) ? (
+              <Alert role="status">
+                <AlertDescription>{NO_METHODS}</AlertDescription>
+              </Alert>
+            ) : cart.delivery ? (
+              <DeliveryChoice
+                options={cart.delivery.options}
+                value={chosenOption(cart, deliveryMethodId)?.methodId ?? null}
+                error={deliveryError}
+                currency={cart.totals.currency}
+                locked={locked}
+                onChange={onDeliveryChange}
+              />
+            ) : null}
+          </div>
           <fieldset aria-labelledby="checkout-contact-title" className="min-w-0">
-            <SectionTitle id="checkout-contact-title" number={1}>
+            <SectionTitle id="checkout-contact-title" number={2}>
               {toPoint ? "Dane kontaktowe i punkt odbioru" : "Dane kontaktowe i adres"}
             </SectionTitle>
             {addresses.length > 0 && !toPoint ? <SavedAddressChoice addresses={addresses} form={form} locked={locked} onChoose={onUseAddress} onOther={onOtherAddress} /> : null}
@@ -1296,8 +1320,8 @@ function CheckoutContent({
                 </div>
               ))}
             </div>
-            {toPoint ? <PickupPointChoice point={pickupPoint} error={pointError} locked={locked} onChoose={onChoosePoint} /> : null}
-            {session !== null && !toPoint ? (
+            {toPoint ? <PickupPointChoice point={pickupPoint} error={pointError} locked={locked} onChoose={onChoosePoint} moveFocusTo={onMoveFocus} /> : null}
+            {session !== null && !toPoint && savedAddressOf(addresses, form) === undefined ? (
               <Label htmlFor={SAVE_ADDRESS_ID} className={cn("mt-4 min-h-11 cursor-pointer gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}>
                 <input
                   id={SAVE_ADDRESS_ID}
@@ -1312,7 +1336,7 @@ function CheckoutContent({
             ) : null}
           </fieldset>
           <div className="min-w-0">
-            <SectionTitle id="checkout-billing-title" number={2}>
+            <SectionTitle id="checkout-billing-title" number={3}>
               Faktura
             </SectionTitle>
             <BillingDetails billing={billing} required={toPoint} errors={billingErrors} locked={locked} onChange={onBillingChange} />
@@ -1329,24 +1353,10 @@ function CheckoutContent({
           </div>
           <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus}>
             <DiscountCode state={code} locked={locked} onInput={onCodeInput} onApply={onApplyCode} onRemove={onRemoveCode} />
-            {offersNoMethods(cart) ? (
-              <Alert role="status" className="mt-5">
-                <AlertDescription>{NO_METHODS}</AlertDescription>
-              </Alert>
-            ) : cart.delivery ? (
-              <DeliveryChoice
-                options={cart.delivery.options}
-                value={chosenOption(cart, deliveryMethodId)?.methodId ?? null}
-                error={deliveryError}
-                currency={cart.totals.currency}
-                locked={locked}
-                onChange={onDeliveryChange}
-              />
-            ) : null}
           </OrderSummary>
         </Panel>
         <Panel>
-          <SectionTitle id="checkout-payment-title" number={3}>
+          <SectionTitle id="checkout-payment-title" number={4}>
             Płatność
           </SectionTitle>
           {noProviders ? (
@@ -1467,14 +1477,14 @@ function DeliveryChoice({
     <fieldset
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? DELIVERY_ERROR_ID : undefined}
-      className="flex min-w-0 flex-col gap-3 border-b border-border py-4"
+      className="flex min-w-0 flex-col gap-3"
     >
-      <legend className="float-left mb-3 w-full text-soft-foreground">Sposób dostawy</legend>
+      <legend className="sr-only">Sposób dostawy</legend>
       {options.map((option) => (
         <Label
           key={option.methodId}
           htmlFor={`${DELIVERY_ID_PREFIX}${option.methodId}`}
-          className={cn("clear-both min-h-11 cursor-pointer items-start gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}
+          className={cn(RADIO_CARD, "items-start", locked && BLOCKED_CHOICE)}
         >
           <input
             id={`${DELIVERY_ID_PREFIX}${option.methodId}`}
@@ -1567,10 +1577,15 @@ function billingInput(billing: Billing, required: boolean): BillingDetailsInput 
 }
 
 /** The saved addresses of the account: choosing one fills the name, the phone and the address. */
-function SavedAddressChoice({ addresses, form, locked, onChoose, onOther }: { addresses: SavedAddress[]; form: Form; locked: boolean; onChoose: (address: SavedAddress) => void; onOther: () => void }) {
-  const current = addresses.find(
+/** The saved address the form holds unchanged, if any. */
+function savedAddressOf(addresses: SavedAddress[], form: Form): SavedAddress | undefined {
+  return addresses.find(
     (address) => address.fullName === form.fullName && address.phone === form.phone && address.street === form.street && address.postalCode === form.postalCode && address.city === form.city,
   );
+}
+
+function SavedAddressChoice({ addresses, form, locked, onChoose, onOther }: { addresses: SavedAddress[]; form: Form; locked: boolean; onChoose: (address: SavedAddress) => void; onOther: () => void }) {
+  const current = savedAddressOf(addresses, form);
   return (
     <div className="mb-5 flex flex-col gap-1.5">
       <Label htmlFor={SAVED_ADDRESS_ID}>Zapisany adres</Label>
@@ -1588,7 +1603,7 @@ function SavedAddressChoice({ addresses, form, locked, onChoose, onOther }: { ad
         <option value="">Inny adres</option>
         {addresses.map((address) => (
           <option key={address.id} value={address.id}>
-            {address.fullName}, {address.street}, {address.postalCode} {address.city}
+            {address.street}, {address.city}
           </option>
         ))}
       </select>
@@ -1597,14 +1612,28 @@ function SavedAddressChoice({ addresses, form, locked, onChoose, onOther }: { ad
 }
 
 /**
- * The pickup point of the order: a search by the postal code or the city (`GET /api/pickup-points`), the found points as
- * a group of radios, and the chosen one. Enter in the search searches instead of placing the order.
+ * The pickup point of the order: a search by the postal code or the city (`GET /api/pickup-points`) and the found points
+ * as buttons. A chosen point folds the search into its summary with „Zmień punkt”, which opens the search again. Enter
+ * in the search searches instead of placing the order.
  */
-function PickupPointChoice({ point, error, locked, onChoose }: { point: PickupPoint | null; error: string | null; locked: boolean; onChoose: (point: PickupPoint) => void }) {
+function PickupPointChoice({
+  point,
+  error,
+  locked,
+  onChoose,
+  moveFocusTo,
+}: {
+  point: PickupPoint | null;
+  error: string | null;
+  locked: boolean;
+  onChoose: (point: PickupPoint) => void;
+  moveFocusTo: (id: string) => void;
+}) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<PickupPoint[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
 
   async function search() {
     if (busy || locked) return;
@@ -1621,76 +1650,95 @@ function PickupPointChoice({ point, error, locked, onChoose }: { point: PickupPo
     }
   }
 
+  function choose(candidate: PickupPoint) {
+    if (locked) return;
+    onChoose(candidate);
+    setChanging(false);
+    moveFocusTo(POINT_CHOSEN_ID);
+  }
+
+  function change() {
+    if (locked) return;
+    setChanging(true);
+    moveFocusTo(POINT_QUERY_ID);
+  }
+
   const shownError = error ?? null;
+  const searching = point === null || changing;
   return (
     <div className="mt-5 flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={POINT_QUERY_ID}>Punkt odbioru: kod pocztowy albo miejscowość</Label>
-        <div className="flex gap-2">
-          <Input
-            id={POINT_QUERY_ID}
-            value={query}
-            readOnly={locked}
-            aria-disabled={locked ? true : undefined}
-            aria-invalid={shownError ? true : undefined}
-            aria-describedby={shownError ? POINT_ERROR_ID : undefined}
-            className={BLOCKED_FIELD}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void search();
-              }
-            }}
-          />
-          <Button type="button" variant="outline" aria-label="Szukaj punktów odbioru" aria-disabled={busy || locked ? true : undefined} onClick={() => void search()}>
-            Szukaj
-          </Button>
-        </div>
-        {shownError ? (
-          <p id={POINT_ERROR_ID} className="text-sm text-destructive">
-            {shownError}
-          </p>
-        ) : null}
-      </div>
-      <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {busy ? "Szukamy punktów…" : (message ?? "")}
-      </p>
       {point !== null ? (
-        <div id={POINT_CHOSEN_ID} className="rounded-lg border border-border p-4 text-ui" data-testid="checkout-pickup-chosen">
-          <p className="font-semibold">Wybrany punkt: {point.name}</p>
-          <p className="text-muted-foreground">
-            {point.street}, {point.postalCode} {point.city}
-          </p>
-          <p className="text-sm text-muted-foreground">{point.openingHours}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4 text-ui">
+          <div id={POINT_CHOSEN_ID} tabIndex={-1} className="min-w-0 wrap-anywhere" data-testid="checkout-pickup-chosen">
+            <p className="font-semibold">Wybrany punkt: {point.name}</p>
+            <p className="text-muted-foreground">
+              {point.street}, {point.postalCode} {point.city}
+            </p>
+            <p className="text-sm text-muted-foreground">{point.openingHours}</p>
+          </div>
+          {searching ? null : (
+            <Button type="button" variant="outline" size="sm" aria-disabled={locked ? true : undefined} onClick={change}>
+              Zmień punkt
+            </Button>
+          )}
         </div>
       ) : null}
-      {found !== null && found.length > 0 ? (
-        <fieldset className="flex min-w-0 flex-col gap-2.5">
-          <legend className="sr-only">Znalezione punkty odbioru</legend>
-          {found.map((candidate) => (
-            <Label key={candidate.id} htmlFor={`checkout-pickup-${candidate.id}`} className={cn(RADIO_CARD, "items-start", locked && BLOCKED_CHOICE)}>
-              <input
-                id={`checkout-pickup-${candidate.id}`}
-                type="radio"
-                name="pickupPoint"
-                value={candidate.id}
-                checked={point?.id === candidate.id}
-                onChange={() => onChoose(candidate)}
-                {...blockedRadio(locked)}
-                className={cn(RADIO, "mt-0.5")}
+      {searching ? (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={POINT_QUERY_ID}>Punkt odbioru: kod pocztowy albo miejscowość</Label>
+            <div className="flex gap-2">
+              <Input
+                id={POINT_QUERY_ID}
+                value={query}
+                readOnly={locked}
+                aria-disabled={locked ? true : undefined}
+                aria-invalid={shownError ? true : undefined}
+                aria-describedby={shownError ? POINT_ERROR_ID : undefined}
+                className={BLOCKED_FIELD}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void search();
+                  }
+                }}
               />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-normal">
-                <span className="font-semibold wrap-anywhere">
-                  {candidate.name} ({candidate.code})
-                </span>
-                <span className="text-sm text-muted-foreground wrap-anywhere">
-                  {candidate.street}, {candidate.postalCode} {candidate.city} · {candidate.openingHours}
-                </span>
-              </span>
-            </Label>
-          ))}
-        </fieldset>
+              <Button type="button" variant="outline" aria-label="Szukaj punktów odbioru" aria-disabled={busy || locked ? true : undefined} onClick={() => void search()}>
+                Szukaj
+              </Button>
+            </div>
+            {shownError ? (
+              <p id={POINT_ERROR_ID} className="text-sm text-destructive">
+                {shownError}
+              </p>
+            ) : null}
+          </div>
+          <p role="status" className="text-sm text-muted-foreground empty:hidden">
+            {busy ? "Szukamy punktów…" : (message ?? "")}
+          </p>
+          {found !== null && found.length > 0 ? (
+            <ul aria-label="Znalezione punkty odbioru" className="flex min-w-0 flex-col gap-2.5">
+              {found.map((candidate) => (
+                <li key={candidate.id}>
+                  <button
+                    type="button"
+                    aria-disabled={locked ? true : undefined}
+                    aria-current={point?.id === candidate.id ? true : undefined}
+                    onClick={() => choose(candidate)}
+                    className={cn(RADIO_CARD, "w-full flex-col items-start gap-0.5 text-left", locked && BLOCKED_CHOICE)}
+                  >
+                    {/* The name of a demo point may carry its code already: the code is not said twice. */}
+                    <span className="font-semibold wrap-anywhere">{candidate.name.includes(candidate.code) ? candidate.name : `${candidate.name} (${candidate.code})`}</span>{" "}
+                    <span className="text-sm font-normal text-muted-foreground wrap-anywhere">
+                      {candidate.street}, {candidate.postalCode} {candidate.city} · {candidate.openingHours}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
       ) : null}
     </div>
   );
