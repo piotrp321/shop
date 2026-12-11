@@ -267,6 +267,7 @@ describe("ReportsSalesView", () => {
     await chart.trigger("focus");
     await chart.trigger("keydown", { key: "End" });
     expect(plain(view.get("[data-testid=chart-tooltip]").text())).toContain("7,00 zł");
+    expect(view.findAll("[data-testid=chart-label]").map((label) => label.text())).toEqual(["00:00"]);
   });
 
   it("exports the days of the range in CSV, for an administrator only", async () => {

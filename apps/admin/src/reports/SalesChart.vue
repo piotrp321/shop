@@ -68,15 +68,18 @@ const previousPath = computed(() => path(series.value.map((point) => point.previ
 
 const labels = computed(() => {
   const count = series.value.length;
-  const shown = Math.min(count, MAX_LABELS);
-  const indexes = shown <= 1 ? [0] : Array.from({ length: shown }, (_, index) => Math.round((index * (count - 1)) / (shown - 1)));
+  // Only the buckets of the current period are labelled; those only the longer period before has come last.
+  const labelled = series.value.filter((point) => point.start !== null).length;
+  const shown = Math.min(labelled, MAX_LABELS);
+  const indexes = shown <= 1 ? [0] : Array.from({ length: shown }, (_, index) => Math.round((index * (labelled - 1)) / (shown - 1)));
   // A narrow screen has room for the first, the middle and the last label only.
   const narrow = new Set([indexes[0], indexes[Math.floor((indexes.length - 1) / 2)], indexes[indexes.length - 1]]);
-  // A bucket that only the period before has (the longer one) gets no label of the current period.
-  return [...new Set(indexes)].flatMap((index) => {
-    const start = series.value[index]?.start;
-    return start ? [{ index, left: count <= 1 ? 50 : (index / (count - 1)) * 100, text: bucketTick(start, props.report.granularity), wide: !narrow.has(index) }] : [];
-  });
+  return [...new Set(indexes)].map((index) => ({
+    index,
+    left: count <= 1 ? 50 : (index / (count - 1)) * 100,
+    text: bucketTick(series.value[index]?.start ?? "", props.report.granularity),
+    wide: !narrow.has(index),
+  }));
 });
 
 const point = computed(() => (active.value === null ? null : (series.value[active.value] ?? null)));
