@@ -805,6 +805,8 @@ function QuantityField({
     const base = Number.isInteger(Number(draft)) && draft.trim() !== "" ? Number(draft) : quantity;
     // A step past the limits does nothing: it must not bring back the quantity over an entry that waits.
     if (base + by < MIN_QUANTITY || base + by > MAX_QUANTITY) return;
+    // A step is a new entry: it drops the quantity that waits, like typing, so a step back to the quantity sends nothing.
+    onEdit();
     commitValue(base + by);
   }
 

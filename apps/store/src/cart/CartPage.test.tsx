@@ -804,6 +804,20 @@ describe("CartPage actions during a save", () => {
     expect(deletes()).toEqual([]);
   });
 
+  it("drops a waiting quantity when a step brings the line back to its quantity", async () => {
+    await renderWith(cart(1, 2));
+    hold();
+
+    setQuantity("Produkt A", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Zwiększ ilość: Produkt B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zmniejsz ilość: Produkt B" }));
+    expect(qty("Produkt B").value).toBe("2");
+    await answer(0, ok(cart(3, 2)));
+
+    expect(patches()).toEqual([[A, 3]]);
+    expect(qty("Produkt B").value).toBe("2");
+  });
+
   it("keeps an uncommitted entry and a waiting quantity when the answer for another line brings a new quantity of them", async () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1), line(PRODUCT, "Produkt C", 1)]));
     hold();
