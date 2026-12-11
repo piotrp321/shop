@@ -67,6 +67,7 @@ export function queues(overrides: Partial<Queues> = {}): Queues {
     outOfStockVariants: null,
     lowStockVariants: null,
     productsWithoutImages: null,
+    pendingReviews: null,
     ...overrides,
   };
 }
@@ -131,6 +132,7 @@ export async function mountScreen(view: Component, roles: StaffMe["roles"] | nul
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       { path: "/invoices", name: "invoices", component: empty },
       { path: "/inventory", name: "inventory", component: empty },
+      { path: "/reviews", name: "reviews", component: empty },
       { path: "/promotions", name: "promotions", component: empty },
       { path: "/discount-codes", name: "discount-codes", component: empty },
     ],

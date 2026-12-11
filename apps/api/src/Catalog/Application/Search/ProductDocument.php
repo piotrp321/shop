@@ -48,6 +48,7 @@ final readonly class ProductDocument
         public int $updatedAt = 0,
         public int $productVersion = 0,
         public ?int $publishedAt = null,
+        public ?ProductRatingFacts $rating = null,
     ) {
     }
 }

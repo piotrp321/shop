@@ -387,10 +387,10 @@ final readonly class InputContractFixtures
 
     /**
      * An order of a guest, or of the customer of the tokens, placed through the checkout (one unit of 12,30 zł), paid,
-     * shipped and delivered now (version 4): the order a return or complaint request is submitted for. The access token
-     * is the one of the guest, empty for the customer.
+     * shipped and delivered now (version 4): the order a return or complaint request is submitted for, and of the
+     * customer the product they may review. The access token is the one of the guest, empty for the customer.
      *
-     * @return array{orderId: string, accessToken: string, variantId: string}
+     * @return array{orderId: string, accessToken: string, variantId: string, productId: string}
      */
     private function deliveredOrder(?string $customerId): array
     {
@@ -406,8 +406,9 @@ final readonly class InputContractFixtures
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
         $accessToken = $this->entityManager->getConnection()->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+        $productId = $this->entityManager->getConnection()->fetchOne('SELECT product_id FROM ordering_order_line WHERE order_id = ?', [$orderId]);
 
-        return ['orderId' => $orderId, 'accessToken' => \is_string($accessToken) ? $accessToken : '', 'variantId' => $variantId];
+        return ['orderId' => $orderId, 'accessToken' => \is_string($accessToken) ? $accessToken : '', 'variantId' => $variantId, 'productId' => \is_string($productId) ? $productId : ''];
     }
 
     /**

@@ -38,11 +38,13 @@
             <exclude>tests/Integration/DemoData/OrderStepsTest.php</exclude>
             <exclude>tests/Integration/DemoData/OrderVerifyTest.php</exclude>
             <exclude>tests/Integration/DemoData/InvoiceStepTest.php</exclude>
+            <exclude>tests/Integration/DemoData/ReviewStepTest.php</exclude>
         </testsuite>
         <testsuite name="demo-data-orders">
             <file>tests/Integration/DemoData/OrderStepsTest.php</file>
             <file>tests/Integration/DemoData/OrderVerifyTest.php</file>
             <file>tests/Integration/DemoData/InvoiceStepTest.php</file>
+            <file>tests/Integration/DemoData/ReviewStepTest.php</file>
         </testsuite>
         <testsuite name="functional">
             <directory>tests/Functional</directory>

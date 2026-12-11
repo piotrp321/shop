@@ -1,7 +1,7 @@
 import { Activity, ChartLine, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -80,6 +80,7 @@ export const MENU: MenuSection[] = [
           { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
           // Every staff member reads the warehouses; adding and editing them is for admin and warehouse (the view hides it).
           { kind: "leaf", id: "warehouses", label: "Magazyny", to: { name: "warehouses" }, matches: named("warehouses") },
+          { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: canModerateReviews },
         ],
       },
       {

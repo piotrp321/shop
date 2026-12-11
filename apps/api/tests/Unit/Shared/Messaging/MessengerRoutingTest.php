@@ -14,8 +14,10 @@ use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Storefront\HttpStorefrontCatalogCache;
 use App\Inventory\Application\StockRecords\StockRecordsSynced;
 use App\Inventory\Application\StockRecords\StockRecordSync;
+use App\Review\Infrastructure\Catalog\ReviewProductRatingSource;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -30,8 +32,8 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * The route of a domain event on the in-memory transports of the test kernel: publish → outbox → events → handlers.
- * The product index, the product source, the offer facts and the storefront cache are replaced by spies and in-memory
- * sources, so the test needs neither Elasticsearch, the database nor Redis.
+ * The product index, the product source, the offer facts, the ratings and the storefront cache are replaced by spies and
+ * in-memory sources, so the test needs neither Elasticsearch, the database nor Redis.
  */
 final class MessengerRoutingTest extends KernelTestCase
 {
@@ -46,6 +48,8 @@ final class MessengerRoutingTest extends KernelTestCase
         $container = self::getContainer();
         $container->set(ElasticsearchProductIndexer::class, $this->indexer);
         $container->set(QueryBusProductOfferFacts::class, new InMemoryProductOfferFacts());
+        // The ratings of the document come from the reviews in the database.
+        $container->set(ReviewProductRatingSource::class, new InMemoryProductRatings());
         // The purge of the storefront after indexing needs Varnish and Redis (ListingPurges).
         $container->set(HttpStorefrontCatalogCache::class, new SpyStorefrontCatalogCache());
         // Inventory subscribes to ProductCreated too; its sync of the stock records answers without the database.

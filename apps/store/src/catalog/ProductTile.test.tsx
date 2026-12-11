@@ -189,6 +189,21 @@ describe("ProductTile", () => {
     });
   });
 
+  describe("rating", () => {
+    it("shows the stars and the count of a rated product, said as the rating to a screen reader", () => {
+      render(<ProductTile product={makeProduct(1, { rating: { average: 4.7, count: 1842 } })} sizes={SIZES} />);
+
+      const rating = screen.getByRole("img", { name: "Ocena 4,7 na 5. Opinie: 1842" });
+      expect(rating.textContent).toBe("(1842)");
+    });
+
+    it("shows no rating of a product without one", () => {
+      render(<ProductTile product={product} sizes={SIZES} />);
+
+      expect(screen.queryByTestId("tile-rating")).toBeNull();
+    });
+  });
+
   describe("when the offers could not be loaded", () => {
     it("says the price is unavailable and shows no level, choice or button", () => {
       render(<ProductTile product={product} sizes={SIZES} />);

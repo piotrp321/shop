@@ -123,6 +123,14 @@ export async function loadSiteSwitches(): Promise<SiteSwitches> {
 }
 
 /**
+ * Reads and drops the body of an answer the caller does not use: a body left unread keeps the request open in the
+ * browser (the page never goes network idle).
+ */
+async function discardBody(response: Response): Promise<void> {
+  await response.arrayBuffer().catch(() => undefined);
+}
+
+/**
  * The panels of the department menu from the store's own `GET /api/menu` (route handler in app/api/menu), or `null`
  * on any failure (status, network, a body that is not a menu tree); the menu then shows an error with a retry. Never
  * rejects. The browser may keep the answer for the minute the route allows.
@@ -130,7 +138,10 @@ export async function loadSiteSwitches(): Promise<SiteSwitches> {
 export async function loadMenu(): Promise<MenuCategory[] | null> {
   try {
     const response = await fetch("/api/menu", { credentials: "same-origin" });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      await discardBody(response);
+      return null;
+    }
     const body: unknown = await response.json();
     return isMenuTree(body) ? body : null;
   } catch {
@@ -253,6 +264,7 @@ export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthoriz
 async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
   try {
     const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
+    if (response.status !== 200) await discardBody(response);
     switch (response.status) {
       case 200:
         return { status: "ok", data: (await response.json()) as T };
@@ -483,7 +495,72 @@ export async function saveBillingDetails(input: BillingDetailsInput): Promise<Sa
 export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthorized" | "failed" }> {
   try {
     const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    await discardBody(response);
     return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** A page of the published reviews of a product with the summary of its ratings, as the API gives it. */
+export type ProductReviews = components["schemas"]["ProductReviews"];
+export type PublishedReview = components["schemas"]["PublishedReview"];
+/** Whether the customer may review a product and their review with its status. */
+export type OwnReviewState = components["schemas"]["OwnReviewState"];
+export type OwnReview = components["schemas"]["OwnReview"];
+
+/** For the browser: a further page of the published reviews of a product from the store's BFF. Never rejects. */
+export async function loadReviewsPage(productId: string, page: number): Promise<{ status: "ok"; data: ProductReviews } | { status: "failed" }> {
+  try {
+    const response = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews?page=${page}`, { method: "GET", cache: "no-store" });
+    if (response.status !== 200) {
+      await discardBody(response);
+      return { status: "failed" };
+    }
+    return { status: "ok", data: (await response.json()) as ProductReviews };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** For the browser: the right of the signed-in customer to review a product and their review. Never rejects. */
+export const loadOwnReview = (productId: string) => callAccount<OwnReviewState>(`/api/reviews/${encodeURIComponent(productId)}`);
+
+/** How a write of a review ended; `detail` and `violations` are the Polish texts of the API. */
+export type SaveReviewResult =
+  | { status: "ok"; data: OwnReview }
+  | { status: "invalid"; detail?: string; violations: OrderViolation[] }
+  | { status: "refused" | "rate_limited"; detail?: string }
+  | { status: "unauthorized" | "failed" };
+
+/** For the browser: writes the review of a product through the store's `/api/reviews/<productId>`. Never rejects. */
+export async function saveOwnReview(productId: string, input: { rating: number | null; body: string }): Promise<SaveReviewResult> {
+  try {
+    const response = await fetch(`/api/reviews/${encodeURIComponent(productId)}`, {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => null)) as { detail?: unknown; violations?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    switch (response.status) {
+      case 200:
+      case 201:
+        return body === null ? { status: "failed" } : { status: "ok", data: body as OwnReview };
+      case 401:
+        return { status: "unauthorized" };
+      case 409:
+        return { status: "refused", detail };
+      case 400:
+      case 422:
+        return { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] };
+      case 429:
+        return { status: "rate_limited", detail };
+      default:
+        return { status: "failed" };
+    }
   } catch {
     return { status: "failed" };
   }

@@ -17,6 +17,7 @@ final readonly class QueueAccess
      * @param bool $manageStock          the variants out of stock and with a low stock (MANAGE_STOCK)
      * @param bool $manageProducts       the products without images (MANAGE_PRODUCTS)
      * @param bool $managePaymentRefunds the refunds of payments to do (MANAGE_PAYMENT_REFUNDS)
+     * @param bool $moderateReviews      the reviews waiting for moderation (MODERATE_REVIEWS)
      */
     public function __construct(
         public bool $viewOrders,
@@ -25,11 +26,12 @@ final readonly class QueueAccess
         public bool $manageStock,
         public bool $manageProducts,
         public bool $managePaymentRefunds,
+        public bool $moderateReviews,
     ) {
     }
 
     public static function none(): self
     {
-        return new self(false, false, false, false, false, false);
+        return new self(false, false, false, false, false, false, false);
     }
 }

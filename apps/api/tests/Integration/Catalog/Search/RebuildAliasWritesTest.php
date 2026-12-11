@@ -20,6 +20,7 @@ use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
@@ -278,6 +279,7 @@ final class RebuildAliasWritesTest extends TestCase
             new ProductDocumentBuilder(),
             new InMemoryProductOfferFacts(),
             new SystemClock(),
+            new InMemoryProductRatings(),
         );
 
         $writer->start();
@@ -349,6 +351,7 @@ final class RebuildAliasWritesTest extends TestCase
             new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias()),
             new ProductDocumentBuilder(),
             $this->clock,
+            new InMemoryProductRatings(),
         );
     }
 
@@ -362,6 +365,7 @@ final class RebuildAliasWritesTest extends TestCase
             new ProductDocumentBuilder(),
             new InMemoryProductOfferFacts(),
             $this->clock,
+            new InMemoryProductRatings(),
         );
     }
 

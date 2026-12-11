@@ -29,6 +29,7 @@ export function makeProduct(n: number, overrides: Partial<ProductListItem> = {})
     slug: `produkt-${n}`,
     shortDescription: `Opis ${n}`,
     image: makeImage({ alt: `Zdjęcie ${n}` }),
+    rating: null,
     ...overrides,
   };
 }
@@ -137,4 +138,48 @@ export function makeDetails(n: number, overrides: Partial<ProductDetails> = {}):
     variants: [{ variantId: variantId(n, 1), label: "", values: [], sku: "", ean: "", gtin: "" }],
     ...overrides,
   };
+}
+
+type ProductReviews = components["schemas"]["ProductReviews"];
+type PublishedReview = components["schemas"]["PublishedReview"];
+
+/** Published review n of 5 stars with a text, published on 12 October 2026 (Warsaw). */
+export function makeReview(n: number, overrides: Partial<PublishedReview> = {}): PublishedReview {
+  return {
+    id: `0199a0b0-0000-7000-8000-${String(n).padStart(12, "0")}`,
+    authorName: `Klient ${n}.`,
+    rating: 5,
+    body: `Opinia ${n}`,
+    publishedAt: "2026-10-12T10:00:00+00:00",
+    verifiedPurchase: true,
+    ...overrides,
+  };
+}
+
+/** A product without published reviews: the empty summary of the API. */
+export function makeReviews(overrides: Partial<ProductReviews> = {}): ProductReviews {
+  return {
+    summary: { average: null, count: 0, stars: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: 0, percent: 0 })) },
+    items: [],
+    nextPage: null,
+    ...overrides,
+  };
+}
+
+/** The summary of two reviews of 5 and 4 stars (4.5) with both on the page. */
+export function makeRatedReviews(): ProductReviews {
+  return makeReviews({
+    summary: {
+      average: 4.5,
+      count: 2,
+      stars: [
+        { rating: 5, count: 1, percent: 50 },
+        { rating: 4, count: 1, percent: 50 },
+        { rating: 3, count: 0, percent: 0 },
+        { rating: 2, count: 0, percent: 0 },
+        { rating: 1, count: 0, percent: 0 },
+      ],
+    },
+    items: [makeReview(1), makeReview(2, { rating: 4, body: null, authorName: "Anna N." })],
+  });
 }

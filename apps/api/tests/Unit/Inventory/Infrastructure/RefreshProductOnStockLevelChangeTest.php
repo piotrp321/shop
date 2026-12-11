@@ -21,6 +21,7 @@ use App\Inventory\Infrastructure\Search\RefreshProductOnStockLevelChange;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -311,7 +312,7 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
 
         return new RefreshProductOnStockLevelChange(
             $this->catalog->queryBus(),
-            new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
+            new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock(), new InMemoryProductRatings()),
             $this->cache,
         );
     }

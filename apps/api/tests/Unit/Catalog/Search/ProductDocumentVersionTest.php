@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Catalog\Search;
 
 use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductFacts;
+use App\Catalog\Application\Search\ProductRatingFacts;
 use App\Catalog\Application\Search\ProductSearchSnapshot;
 use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -36,6 +37,7 @@ final class ProductDocumentVersionTest extends TestCase
         2 => '5e5e0426e4904a8b3a7cb14205c3dfed43c5e6ee1af63c5b2c5e0874b80f204d',
         3 => '735837db71d52f84fec342ca081dd25612224db42a8f328be2f86fb624ad7a41',
         4 => 'ee9e850f7cd158cbacd24abf83a3d7eae8f528ca07d8d996be6d3f12355ebac5',
+        5 => 'b6057473abac58ee55907c4a3b1afb285f96820c3c46e95f58cc0aebc97a8147',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -105,7 +107,7 @@ final class ProductDocumentVersionTest extends TestCase
             '10000000-0000-4000-8000-000000000002' => new VariantFacts(24_900, false),
         ]);
 
-        $source = ProductIndexDefinition::source(new ProductDocumentBuilder()->build($snapshot, $facts, 1_762_400_000_123_456));
+        $source = ProductIndexDefinition::source(new ProductDocumentBuilder()->build($snapshot, $facts, 1_762_400_000_123_456, new ProductRatingFacts(47, 3)));
 
         // Elasticsearch drops the excluded fields from the stored _source: pin what it stores, not what is written.
         $mapping = new ProductIndexDefinition(0)->body()['mappings']['_source'] ?? null;

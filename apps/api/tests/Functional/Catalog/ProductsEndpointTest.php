@@ -84,7 +84,9 @@ final class ProductsEndpointTest extends WebTestCase
 
         $items = $this->items($body);
         self::assertSame(['Buty', 'Czapka'], array_column($items, 'name'));
-        self::assertSame(['id', 'publicId', 'name', 'slug', 'shortDescription', 'image'], array_keys($items[0]));
+        self::assertSame(['id', 'publicId', 'name', 'slug', 'shortDescription', 'image', 'rating'], array_keys($items[0]));
+        // A product without published reviews has no rating.
+        self::assertNull($items[0]['rating']);
         // The slug is worked out from the name, the number comes from the document.
         self::assertSame(['buty', crc32('Buty')], [$items[0]['slug'], $items[0]['publicId']]);
         self::assertNull($items[1]['image']);

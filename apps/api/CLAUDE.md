@@ -77,7 +77,10 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   godzinowa i dzienna produktów; ranking raportu sprzedaży czyta też `catalog_product` i `catalog_category`, bo
   kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`),
   `payment_webhook_event`, znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
-  zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń).
+  zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
+  `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
+  `UPDATE … - 1`; zmiana bez odczytu i wersji,
+  więc równoległe moderacje opinii jednego produktu nie gubią zmian ani nie kończą się konfliktem; `docs/features/reviews/spec.md`).
 
 Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persistence`.
 

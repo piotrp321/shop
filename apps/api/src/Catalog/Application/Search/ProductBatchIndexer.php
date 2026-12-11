@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Search;
 
 use App\Catalog\Application\Port\ProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 
 /**
@@ -18,6 +19,7 @@ final readonly class ProductBatchIndexer
         private SearchIndexMaintenance $maintenance,
         private ProductDocumentBuilder $builder,
         private ProductOfferFacts $offers,
+        private ProductRatingSource $ratings,
     ) {
     }
 
@@ -39,9 +41,11 @@ final readonly class ProductBatchIndexer
         if ([] === $snapshots) {
             return 0;
         }
-        $facts = $this->offers->of(array_map(static fn (ProductSearchSnapshot $snapshot): string => $snapshot->id, $snapshots));
+        $ids = array_map(static fn (ProductSearchSnapshot $snapshot): string => $snapshot->id, $snapshots);
+        $facts = $this->offers->of($ids);
+        $ratings = $this->ratings->of($ids);
         $result = $this->maintenance->write($index, array_map(
-            fn (ProductSearchSnapshot $snapshot): ProductDocument => $this->builder->build($snapshot, $facts[$snapshot->id] ?? null, $version),
+            fn (ProductSearchSnapshot $snapshot): ProductDocument => $this->builder->build($snapshot, $facts[$snapshot->id] ?? null, $version, $ratings[$snapshot->id] ?? null),
             $snapshots,
         ));
         if ([] === $result->permanentFailures && [] !== $result->transientFailures) {

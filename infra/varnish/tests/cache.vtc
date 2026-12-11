@@ -17,6 +17,9 @@ server s1 -listen 127.0.0.1:80 {
 	rxreq
 	expect req.url == "/api/v1/product-offers?productId=a&productId=b"
 	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog product-a product-b" -body "offers"
+	rxreq
+	expect req.url == "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/reviews?page=2"
+	txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog product-a" -body "reviews"
 } -start
 
 setenv VARNISH_PURGE_SECRET "s3cret"
@@ -68,8 +71,17 @@ client c1 {
 	expect resp.body == "offers"
 	expect resp.http.X-Cache == "HIT"
 	expect resp.http.xkey == <undef>
+
+	# The published reviews of a product (docs/features/reviews/spec.md).
+	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/reviews?page=2"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/reviews?page=2"
+	rxresp
+	expect resp.body == "reviews"
+	expect resp.http.X-Cache == "HIT"
 } -run
 
-# Five objects fetched once each; everything else came from the cache.
-varnish v1 -expect cache_hit == 4
-varnish v1 -expect backend_req == 5
+# Six objects fetched once each; everything else came from the cache.
+varnish v1 -expect cache_hit == 5
+varnish v1 -expect backend_req == 6

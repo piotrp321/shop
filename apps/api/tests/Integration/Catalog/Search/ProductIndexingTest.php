@@ -22,6 +22,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use Doctrine\ORM\EntityManagerInterface;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -162,6 +163,7 @@ final class ProductIndexingTest extends KernelTestCase
             new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias()),
             new ProductDocumentBuilder(),
             $this->clock,
+            new InMemoryProductRatings(),
         );
     }
 

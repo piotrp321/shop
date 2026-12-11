@@ -17,6 +17,7 @@ use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -251,7 +252,7 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         return new ReindexCategoryBatchHandler(
             $this->runs,
             $this->subtrees,
-            new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock),
+            new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock, new InMemoryProductRatings()),
             $this->batches,
             $this->cache,
             $this->clock,

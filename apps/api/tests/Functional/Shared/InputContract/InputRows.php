@@ -16,7 +16,7 @@ final class InputRows
     public static function all(): array
     {
         $rows = [];
-        foreach ([BackofficeCases::all(), CartCases::all(), CatalogCases::all(), InventoryCases::all(), InvoicingCases::all(), OrderingCases::all(), PaymentCases::all(), PricingCases::all()] as $module) {
+        foreach ([BackofficeCases::all(), CartCases::all(), CatalogCases::all(), InventoryCases::all(), InvoicingCases::all(), OrderingCases::all(), PaymentCases::all(), PricingCases::all(), ReviewCases::all()] as $module) {
             foreach ($module as $row) {
                 $rows[] = $row;
             }
