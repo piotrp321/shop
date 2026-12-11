@@ -9,6 +9,14 @@ import { CartPage } from "./CartPage";
 import { actionsFinished } from "./cart-actions";
 import { subscribeToCartChanges } from "./events";
 
+// The lines of the cart: the list of the lines, not the path or the checkout steps of the page head.
+const queryCartLines = () => {
+  const list = screen.queryByRole("list", { name: "Pozycje koszyka" });
+  return list === null ? [] : within(list).queryAllByRole("listitem");
+};
+const cartLines = () => within(screen.getByRole("list", { name: "Pozycje koszyka" })).getAllByRole("listitem");
+const cartLine = () => within(screen.getByRole("list", { name: "Pozycje koszyka" })).getByRole("listitem");
+
 vi.mock("@/api/client", () => ({ loadCart: vi.fn(), changeCartItemQuantity: vi.fn(), removeCartItem: vi.fn() }));
 // The navigation to the checkout after the changes are saved; jsdom cannot navigate.
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
@@ -164,7 +172,7 @@ describe("CartPage content", () => {
   it("shows a purchasable line with the values of the API and the totals", async () => {
     await renderWith(view([line(A, "Produkt A", 2, { lineTotal: { gross: 2000, currency: "PLN" } })], { gross: 2000, itemCount: 2 }));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText("Produkt A")).toBeTruthy();
     expect(within(row).getByTestId("unit-price").textContent).toBe(price(1000));
     expect(within(row).getByTestId("line-total").textContent).toBe(price(2000));
@@ -202,7 +210,7 @@ describe("CartPage content", () => {
   ] as const)("labels a %s line and keeps its Usuń button", async (state, label, overrides) => {
     await renderWith(view([line(A, "Produkt A", 2, { state, ...overrides })], { gross: 0 }, true));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText(label)).toBeTruthy();
     expect(within(row).getByText("Produkt A")).toBeTruthy();
     expect(within(row).queryByTestId("line-total")).toBeNull();
@@ -219,7 +227,7 @@ describe("CartPage content", () => {
   it("shows an unavailable product without name and photo, with the label and Usuń", async () => {
     await renderWith(view([line(A, "x", 1, { product: null, state: "unavailable_product", unitPrice: null, lineTotal: null })], {}, true));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText("Produkt nie jest już dostępny")).toBeTruthy();
     expect(within(row).queryByRole("img")).toBeNull();
     expect(within(row).getByRole("button", { name: /Usuń/ })).toBeTruthy();
@@ -230,7 +238,7 @@ describe("CartPage content", () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1, { state: "out_of_stock", lineTotal: null })], { gross: 1000 }, true));
 
     expect(screen.getByText("Część produktów nie jest wliczona")).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(cartLines()).toHaveLength(2);
   });
 });
 
@@ -267,7 +275,7 @@ describe("CartPage delivery", () => {
 
     expect(screen.queryByTestId("cart-delivery-from")).toBeNull();
     expect(screen.queryByTestId("cart-delivery-missing")).toBeNull();
-    expect(screen.queryByText(/dostaw/i)).toBeNull();
+    expect(within(screen.getByTestId("cart-delivery")).queryByText(/dostaw/i)).toBeNull();
   });
 
   it("announces a change of the rows in a polite live region that is there before the change", async () => {
@@ -514,7 +522,7 @@ describe("CartPage changing the quantity", () => {
       expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
       expect(quantityField().value).toBe("1");
       expect(quantityField().disabled).toBe(false);
-      expect(within(screen.getByRole("listitem")).getByRole("button", { name: /Usuń/ })).toBeTruthy();
+      expect(within(cartLine()).getByRole("button", { name: /Usuń/ })).toBeTruthy();
       expect(loadCart).toHaveBeenCalledTimes(2);
     });
 
@@ -566,7 +574,7 @@ describe("CartPage changing the quantity", () => {
       expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcart");
       expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
       // The view of an expired session: the message alone, without the lines and the way to the checkout.
-      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(queryCartLines()).toHaveLength(0);
       expect(screen.queryByRole("spinbutton")).toBeNull();
       expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Przejdź do kasy" })).toBeNull();
@@ -594,7 +602,7 @@ describe("CartPage changing the quantity", () => {
 
     expect(await screen.findByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcart");
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
     expect(screen.getAllByText(/Twoja sesja wygasła/)).toHaveLength(1);
@@ -606,7 +614,7 @@ describe("CartPage removing a line", () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1)], { gross: 2000, itemCount: 2 }));
     vi.mocked(removeCartItem).mockResolvedValue(ok(view([line(B, "Produkt B", 1)], { gross: 1000, itemCount: 1 })));
 
-    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: /Usuń/ }));
+    fireEvent.click(within(cartLines()[0]).getByRole("button", { name: /Usuń/ }));
 
     await vi.waitFor(() => expect(screen.queryByText("Produkt A")).toBeNull());
     expect(removeCartItem).toHaveBeenCalledExactlyOnceWith(A);
@@ -831,7 +839,7 @@ describe("CartPage actions during a save", () => {
   });
 
   describe("the message of a line during the next operation of that line (S1)", () => {
-    const lineAlert = () => within(screen.getAllByRole("listitem")[0]).queryByRole("alert");
+    const lineAlert = () => within(cartLines()[0]).queryByRole("alert");
 
     it("stays while the next operation of the line is on its way and goes after its success", async () => {
       await renderWith(cart(1, 1));
@@ -868,7 +876,7 @@ describe("CartPage actions during a save", () => {
   });
 
   describe("an answer that comes while a pointer is pressed (S1)", () => {
-    const lineAlert = () => within(screen.getAllByRole("listitem")[0]).queryByRole("alert");
+    const lineAlert = () => within(cartLines()[0]).queryByRole("alert");
     const itemCount = () => screen.getByTestId("cart-item-count").textContent;
     const press = () => fireEvent.pointerDown(document.body);
     const release = async () => {
@@ -988,7 +996,7 @@ describe("CartPage actions during a save", () => {
       await answer(1, ok(cart(1, null)));
 
       expect(screen.queryByText("Produkt B")).toBeNull();
-      const rowA = screen.getByRole("listitem");
+      const rowA = cartLine();
       expect(within(rowA).getByRole("alert").textContent).toBe("Nie udało się zapisać zmian. Spróbuj ponownie.");
       expect(qty("Produkt A").value).toBe("1");
       expect(patches()).toEqual([[A, 3]]);
@@ -1022,7 +1030,7 @@ describe("CartPage actions during a save", () => {
       await answer(0, failure);
       await answer(1, ok(cart(1, 2)));
 
-      expect(within(screen.getAllByRole("listitem")[0]).getByRole("alert").textContent).toBe(message);
+      expect(within(cartLines()[0]).getByRole("alert").textContent).toBe(message);
       expect(qty("Produkt A").value).toBe("1");
       expect(qty("Produkt B").value).toBe("2");
       expect(patches()).toEqual([
@@ -1047,7 +1055,7 @@ describe("CartPage actions during a save", () => {
       await act(async () => {});
 
       expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(queryCartLines()).toHaveLength(0);
       expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Przejdź do kasy" })).toBeNull();
       expect(patches()).toEqual([[A, 3]]);
@@ -1066,7 +1074,7 @@ describe("CartPage actions during a save", () => {
     await act(async () => {});
 
     expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(deletes()).toEqual([]);
   });
 
@@ -1811,7 +1819,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
 
     expect(navigations).toBe(0);
     expect(notSavedAlert()).not.toBeNull();
-    expect(within(screen.getAllByRole("listitem")[0]).getByRole("alert").textContent).toBe(message);
+    expect(within(cartLines()[0]).getByRole("alert").textContent).toBe(message);
     expect(qty("Produkt A").value).toBe("1");
     expect(document.activeElement).toBe(checkoutLink());
     expect(checkoutLink().hasAttribute("aria-disabled")).toBe(false);
@@ -1855,7 +1863,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
     await act(async () => {});
 
     expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
     expect(navigations).toBe(0);
     expect(deletes()).toEqual([]);

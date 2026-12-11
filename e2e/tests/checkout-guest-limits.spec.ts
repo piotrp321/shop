@@ -56,6 +56,6 @@ test("a guest with eleven different products in the cart is told at the checkout
   // The cart is untouched: still eleven lines.
   await page.goto("/cart");
   await expect(page.getByTestId("cart-count")).toHaveText("11");
-  await expect(page.getByRole("main").getByRole("listitem").getByRole("button", { name: /^Usuń/ })).toHaveCount(11);
+  await expect(page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem").getByRole("button", { name: /^Usuń/ })).toHaveCount(11);
 });
 

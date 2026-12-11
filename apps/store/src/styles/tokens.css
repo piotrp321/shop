@@ -55,6 +55,8 @@
   --palette-red: #c81e1e;
   --palette-green-text: oklch(0.5 0.13 150);
   --palette-amber-text: oklch(0.52 0.12 62);
+  --palette-red-tint: #fef2f2;
+  --palette-green-tint: #f0fdf4;
 
   /* The hero card of the home page: a cool grey with a radial light, as the template. */
   --palette-hero: oklch(0.945 0.009 258.6);
@@ -98,6 +100,8 @@
   --chip-foreground: var(--palette-blue-700);
   --success: var(--palette-green-text);
   --warning: var(--palette-amber-text);
+  --destructive-tint: var(--palette-red-tint);
+  --success-tint: var(--palette-green-tint);
   /* The ink surfaces: the chosen variant, the counter of the gallery, the enlargement. */
   --inverse: var(--palette-ink);
   --inverse-foreground: var(--palette-white);
@@ -176,6 +180,8 @@
   --color-chip-foreground: var(--chip-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-success-tint: var(--success-tint);
   --color-inverse: var(--inverse);
   --color-inverse-hover: var(--inverse-hover);
   --color-inverse-foreground: var(--inverse-foreground);
