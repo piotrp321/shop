@@ -58,6 +58,14 @@ final class OrderingCases
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'after', 'after='.$customerCursor, 'Kursor strony jest nieprawidłowy.');
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'perPage', 'perPage=100', 'Liczba wyników na stronie to liczba całkowita od 1 do 100.');
 
+        // The sales report: both days are required, so each invalid one comes with a valid other.
+        $report = 'GET /api/v1/admin/reports/sales';
+        $badDay = 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.';
+        yield InputCase::query($report, $staff, $none, 'from', 'from[]=x', 'from=2026-01-01&to=2026-01-31', 'from[]=x&to=2026-01-31', [['from', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'from', 'from=2026-02-30', 'from=2026-01-01&to=2026-01-31', 'from=2026-02-30&to=2026-03-31', [['from', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'to', 'to[]=x', 'from=2026-01-01&to=2026-01-31', 'from=2026-01-01&to[]=x', [['to', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'to', 'to before from', 'from=2026-01-01&to=2026-01-31', 'from=2026-01-31&to=2026-01-01', [['to', 'Data „Do” nie może być wcześniejsza niż data „Od”.']]);
+
         // One unit of 12,30 zł with the free delivery method of the fixture.
         $details = '"fullName":"Anna Nowak","phone":"600100200","street":"ul. Długa 5/3","postalCode":"00-950","city":"Warszawa","expectedTotalGross":1230,"deliveryMethodId":"{deliveryMethodId}","expectedLines":[{"variantId":"{variantId}","quantity":1}]';
         yield from IdempotencyKeyRows::of('POST /api/v1/orders', null, 'guestCheckout', '{"cartId":"{cartId}","email":"anna.nowak@example.com",'.$details.'}');

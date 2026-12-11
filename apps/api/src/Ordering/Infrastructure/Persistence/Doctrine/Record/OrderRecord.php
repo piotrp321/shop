@@ -47,6 +47,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'ordering_order_status_total_gross_id_idx', columns: ['status', 'total_gross', 'id'])]
 // The rebuild of the hourly sales: the paid orders by the moment of their payment, created CONCURRENTLY by the migration.
 #[ORM\Index(name: 'ordering_order_paid_at_idx', columns: ['paid_at'], options: ['where' => '(paid_at IS NOT NULL)'])]
+// The rebuild of the refunds of the hourly sales: the completed refunds of cancellations, created CONCURRENTLY too.
+#[ORM\Index(name: 'ordering_order_refund_completed_at_idx', columns: ['refund_completed_at'], options: ['where' => '(refund_completed_at IS NOT NULL)'])]
 // The candidates of the retention of personal data: the real orders that still have them (docs/features/privacy/spec.md).
 #[ORM\Index(name: 'ordering_order_retention_idx', columns: ['placed_at', 'id'], options: ['where' => "((NOT demo) AND ((email)::text <> ''::text))"])]
 class OrderRecord

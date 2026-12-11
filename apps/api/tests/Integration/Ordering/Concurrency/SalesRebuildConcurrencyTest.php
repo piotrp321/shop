@@ -51,12 +51,14 @@ final class SalesRebuildConcurrencyTest extends KernelTestCase
         $this->control->executeStatement("SET lock_timeout = '10s'");
         self::assertSame(0, OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM ordering_order WHERE paid_at IS NOT NULL'), 'shop_test has no paid orders of its own');
         $this->control->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->control->executeStatement('DELETE FROM ordering_sales_product_day');
     }
 
     protected function tearDown(): void
     {
         OrderingFixture::deleteOrders($this->control, $this->orders);
         $this->control->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->control->executeStatement('DELETE FROM ordering_sales_product_day');
         $this->control->close();
         parent::tearDown();
     }
@@ -148,7 +150,7 @@ final class SalesRebuildConcurrencyTest extends KernelTestCase
         $paid = $this->order(paid: true);
         $paidAt = $this->control->fetchOne('SELECT paid_at FROM ordering_order WHERE id = ?', [$paid]);
         \assert(\is_string($paidAt));
-        new DbalSalesHours($this->control)->add(OrderId::fromString($paid), new \DateTimeImmutable($paidAt), self::GROSS);
+        new DbalSalesHours($this->control)->add(OrderId::fromString($paid));
         $id = Uuid::v7()->toRfc4122();
 
         return [$paid, $this->order(id: substr($id, 0, 35).$paid[35])];

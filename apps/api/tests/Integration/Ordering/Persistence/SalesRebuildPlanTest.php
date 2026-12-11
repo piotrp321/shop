@@ -88,8 +88,10 @@ final class SalesRebuildPlanTest extends KernelTestCase
 
         self::assertCount(2, $plans, 'the next hour and the count of the hour');
         foreach ($plans as $plan) {
-            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(?![_a-z])/', $plan, $plan);
+            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(_return)?(?![_a-z])/', $plan, $plan);
             self::assertStringContainsString('ordering_order_paid_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_refund_completed_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_return_refund_completed_at_idx', $plan, $plan);
         }
     }
 }

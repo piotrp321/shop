@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ordering\Application\Query;
+
+/**
+ * The i-th bucket of the chart in both periods. The periods have as many days but, by hours across a change of the clock
+ * or by calendar months, may have one bucket more or less: the series follows the current period, and `previous` is
+ * null where the period before has no such bucket.
+ */
+final readonly class SalesReportPoint
+{
+    public function __construct(
+        public \DateTimeImmutable $start,
+        public ?\DateTimeImmutable $previousStart,
+        public SalesReportPointValues $current,
+        public ?SalesReportPointValues $previous,
+    ) {
+    }
+}

@@ -7773,6 +7773,104 @@
                 ]
             }
         },
+        "/api/v1/admin/reports/sales": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Sales report",
+                "description": "The sales of the days from `from` to `to` (Europe/Warsaw, both included) compared with as many days right before them: the metrics with their change, the series of the chart by the step of the length of the range and the 10 best products and categories. The sales are the goods of the orders paid in the period (after the discounts, without the delivery), the refunds the goods part of the refunds completed in it; everything stored up to the request counts. Administrators only.",
+                "operationId": "getSalesReport",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "The first day (Europe/Warsaw).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "The last day (Europe/Warsaw), not before `from`, at most 3660 days from it.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SalesReportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A missing or invalid day, an inverted or too long range (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see the sales (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail), or a query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only with a cancelled query).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/orders/{orderId}/payments": {
             "get": {
                 "tags": [
@@ -12081,7 +12179,7 @@
                 ],
                 "properties": {
                     "type": {
-                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.",
+                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).",
                         "type": "string",
                         "example": "products"
                     },
@@ -13866,6 +13964,25 @@
                         "example": "Uszkodzenie mechaniczne powsta\u0142o z winy u\u017cytkownika.",
                         "maxLength": 500,
                         "minLength": 1
+                    }
+                },
+                "type": "object"
+            },
+            "SalesReportQuery": {
+                "properties": {
+                    "from": {
+                        "title": "The first day, once valid.",
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "to": {
+                        "title": "The last day, once valid.",
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -16692,6 +16809,324 @@
                 },
                 "type": "object"
             },
+            "SalesReportTotalsResponse": {
+                "description": "The metrics of one period, amounts in grosze. The sales are the goods after the discounts without the delivery, by the moment of the payment; the refunds are the goods part of the refunds completed in the period.",
+                "required": [
+                    "orderCount",
+                    "quantity",
+                    "net",
+                    "gross",
+                    "averageOrderGross",
+                    "refundNet",
+                    "refundGross",
+                    "netAfterRefunds",
+                    "grossAfterRefunds"
+                ],
+                "properties": {
+                    "orderCount": {
+                        "description": "The orders paid.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "quantity": {
+                        "description": "The pieces of the orders paid.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "net": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "gross": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "averageOrderGross": {
+                        "description": "The gross per order, rounded half away from zero; null without orders.",
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "refundNet": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "refundGross": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "netAfterRefunds": {
+                        "description": "The net minus the net of the refunds (may be negative).",
+                        "type": "integer"
+                    },
+                    "grossAfterRefunds": {
+                        "description": "The gross minus the gross of the refunds (may be negative).",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "SalesReportChangeResponse": {
+                "description": "The change of every metric against the period before, in basis points (+12,5% is 1250), rounded half away from zero; null when the value before is 0 or there is no value.",
+                "required": [
+                    "orderCount",
+                    "quantity",
+                    "net",
+                    "gross",
+                    "averageOrderGross",
+                    "refundNet",
+                    "refundGross",
+                    "netAfterRefunds",
+                    "grossAfterRefunds"
+                ],
+                "properties": {
+                    "orderCount": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "net": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "gross": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "averageOrderGross": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "refundNet": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "refundGross": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "netAfterRefunds": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "grossAfterRefunds": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "SalesReportValuesResponse": {
+                "description": "The values of the chart in one bucket, amounts in grosze.",
+                "required": [
+                    "gross",
+                    "net",
+                    "orderCount",
+                    "quantity"
+                ],
+                "properties": {
+                    "gross": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "net": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "orderCount": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "SalesReportPointResponse": {
+                "description": "The i-th bucket of the chart in both periods; `previous` is null where the period before has no such bucket (an hour across a change of the clock, a calendar month).",
+                "required": [
+                    "start",
+                    "previousStart",
+                    "current",
+                    "previous"
+                ],
+                "properties": {
+                    "start": {
+                        "description": "The start of the bucket of the current period (UTC).",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "previousStart": {
+                        "description": "The start of the bucket of the period before (UTC).",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "current": {
+                        "$ref": "#/components/schemas/SalesReportValuesResponse"
+                    },
+                    "previous": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SalesReportValuesResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "SalesRankingItemResponse": {
+                "description": "A product or a category of a ranking with what it sold in the period, amounts in grosze.",
+                "required": [
+                    "id",
+                    "name",
+                    "quantity",
+                    "net",
+                    "gross"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "description": "The current name; null for one the catalog no longer has.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "net": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "gross": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "SalesRankingResponse": {
+                "description": "The 10 best products and categories of the current period, by the gross and by the pieces, best first. A category is the current primary category of the product.",
+                "required": [
+                    "productsByGross",
+                    "productsByQuantity",
+                    "categoriesByGross",
+                    "categoriesByQuantity"
+                ],
+                "properties": {
+                    "productsByGross": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesRankingItemResponse"
+                        },
+                        "maxItems": 10
+                    },
+                    "productsByQuantity": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesRankingItemResponse"
+                        },
+                        "maxItems": 10
+                    },
+                    "categoriesByGross": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesRankingItemResponse"
+                        },
+                        "maxItems": 10
+                    },
+                    "categoriesByQuantity": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesRankingItemResponse"
+                        },
+                        "maxItems": 10
+                    }
+                },
+                "type": "object"
+            },
+            "SalesReportResponse": {
+                "description": "The sales report of a range of days of Europe/Warsaw compared with as many days right before it.",
+                "required": [
+                    "from",
+                    "to",
+                    "previousFrom",
+                    "previousTo",
+                    "granularity",
+                    "currency",
+                    "current",
+                    "previous",
+                    "change",
+                    "series",
+                    "ranking"
+                ],
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "previousFrom": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "previousTo": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "granularity": {
+                        "description": "The step of the series: up to 2 days `hour`, up to 92 days `day`, up to 731 days `week` (7 days from `from`), then `month` (calendar months, the first from `from`).",
+                        "type": "string",
+                        "enum": [
+                            "hour",
+                            "day",
+                            "week",
+                            "month"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "PLN"
+                    },
+                    "current": {
+                        "$ref": "#/components/schemas/SalesReportTotalsResponse"
+                    },
+                    "previous": {
+                        "$ref": "#/components/schemas/SalesReportTotalsResponse"
+                    },
+                    "change": {
+                        "$ref": "#/components/schemas/SalesReportChangeResponse"
+                    },
+                    "series": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesReportPointResponse"
+                        }
+                    },
+                    "ranking": {
+                        "$ref": "#/components/schemas/SalesRankingResponse"
+                    }
+                },
+                "type": "object"
+            },
             "ListedPriceResponse": {
                 "description": "The stored price of a product variant. Amounts are in grosze, the rate in basis points; all computed by the API.",
                 "required": [
@@ -17461,6 +17896,10 @@
         {
             "name": "Customers",
             "description": "Customers"
+        },
+        {
+            "name": "Reports",
+            "description": "Reports"
         },
         {
             "name": "Payment",

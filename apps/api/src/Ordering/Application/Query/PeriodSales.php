@@ -40,7 +40,7 @@ final readonly class PeriodSales
     /**
      * $dividend / $divisor rounded half away from zero, for a positive divisor.
      */
-    private static function rounded(int $dividend, int $divisor): int
+    public static function rounded(int $dividend, int $divisor): int
     {
         return $dividend >= 0
             ? intdiv(2 * $dividend + $divisor, 2 * $divisor)
