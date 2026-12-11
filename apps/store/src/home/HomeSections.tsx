@@ -11,7 +11,7 @@ export function HomeSections({ sections }: { sections: ProductSection[] }) {
   return sections.map((section) => (
     <section key={section.id} aria-labelledby={`home-section-${section.id}`} className="anim-fade-up">
       <SectionHead id={`home-section-${section.id}`} title={section.title} link={section.href === null ? undefined : { href: section.href, label: "Zobacz wszystkie" }} />
-      <ProductGrid products={section.products} offers={section.offers} home />
+      <ProductGrid products={section.products} offers={section.offers} home testId="home-section-grid" />
     </section>
   ));
 }
