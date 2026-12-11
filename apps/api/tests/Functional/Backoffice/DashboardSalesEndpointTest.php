@@ -33,6 +33,7 @@ final class DashboardSalesEndpointTest extends WebTestCase
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
     }
 
     /**

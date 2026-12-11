@@ -9,12 +9,10 @@ use App\Ordering\Application\Query\GetSalesSummary;
 use App\Ordering\Application\Query\GetSalesSummaryHandler;
 use App\Ordering\Application\Query\PeriodSales;
 use App\Ordering\Application\Query\SalesSummary;
-use App\Ordering\Domain\OrderId;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemorySalesHours;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * The sales of the dashboard from the hourly sales: revenue, number of orders, average and the change of the revenue
@@ -113,7 +111,7 @@ final class GetSalesSummaryHandlerTest extends TestCase
 
     private function paid(string $utc, int $gross): void
     {
-        $this->sales->add(OrderId::fromString(Uuid::v7()->toRfc4122()), new \DateTimeImmutable($utc.'+00:00'), $gross);
+        $this->sales->record(new \DateTimeImmutable($utc.'+00:00'), $gross);
     }
 
     private function summary(string $now): SalesSummary

@@ -59,12 +59,10 @@ final readonly class MarkOrderPaidHandler
             } catch (OrderModifiedConcurrently $conflict) {
                 throw new OrderChangedConcurrently($conflict);
             }
-            $paidAt = $order->paidAt();
-            \assert(null !== $paidAt);
             $this->unpaidClaims->remove($order->id());
-            // The sales count the goods after the discounts without the delivery, the customer the whole total (P14 of
-            // docs/features/delivery/spec.md).
-            $this->sales->add($order->id(), $paidAt, $order->totals()->goodsGross()->amount());
+            // The sales count the goods after the discounts without the delivery (from the saved order), the customer
+            // the whole total (P14 of docs/features/delivery/spec.md).
+            $this->sales->add($order->id());
             $customerId = $order->owner()->customerId();
             if (null !== $customerId) {
                 $this->customers->addPayment($customerId, $order->id(), $order->totals()->gross()->amount());

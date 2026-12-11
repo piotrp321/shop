@@ -35,6 +35,7 @@ use App\Ordering\Domain\TrackingNumberNotChangeable;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
 use App\Tests\Unit\Ordering\InMemoryReturnRequests;
+use App\Tests\Unit\Ordering\InMemorySalesHours;
 use App\Tests\Unit\Ordering\InMemoryStockReservations;
 use App\Tests\Unit\Ordering\InMemoryUnpaidOrderClaims;
 use App\Tests\Unit\Ordering\Journal;
@@ -63,6 +64,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
     private FixedOrderingClock $clock;
     private InMemoryDiscountCodeRedemptions $redemptions;
     private InMemoryUnpaidOrderClaims $claims;
+    private InMemorySalesHours $sales;
     private InMemoryReturnRequests $requests;
 
     protected function setUp(): void
@@ -78,6 +80,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
         $this->requests = new InMemoryReturnRequests();
+        $this->sales = new InMemorySalesHours();
     }
 
     public function testShipLocksTheOrderCommitsTheReservationBeforeTheSaveAndReturnsTheSavedOrder(): void
@@ -356,6 +359,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
             $this->addToAssertionCount(1);
         }
         self::assertSame([OrderExamples::ORDER], $this->orders->saved, 'saved once');
+        self::assertSame([['orderId' => OrderExamples::ORDER, 'returnId' => null]], $this->sales->refunds, 'the refund goes to the sales once');
     }
 
     public function testCompleteRefundOfAReturnCompletesThatReturnOnly(): void
@@ -371,6 +375,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame(self::PAID_VERSION + 4, $view->version);
         self::assertSame('kc-staff-2', $view->returns[0]->refund->completedByStaffId);
         self::assertEquals($this->clock->now, $view->returns[0]->refund->completedAt);
+        self::assertSame([['orderId' => OrderExamples::ORDER, 'returnId' => $returnId]], $this->sales->refunds);
 
         try {
             $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 4, null, 'kc-staff-2', 'bartek', $returnId));
@@ -460,7 +465,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
 
     private function refundHandler(): CompleteRefundHandler
     {
-        return new CompleteRefundHandler($this->orders, $this->clock);
+        return new CompleteRefundHandler($this->orders, $this->clock, $this->sales);
     }
 
     private function order(): Order

@@ -27,6 +27,7 @@ const ALLOWED = {
   exportDiscountCodes: ["admin", "marketing"],
   exportDeliveryMethods: ["admin"],
   exportWarehouses: ["admin", "marketing", "support", "warehouse"],
+  exportSalesReport: ["admin"],
   viewAllExports: ["admin"],
   importPrices: ["admin"],
   importProducts: ["admin", "marketing"],
@@ -35,6 +36,7 @@ const ALLOWED = {
   viewCustomers: ["admin", "support"],
   manageInvoices: ["admin", "support"],
   viewSystem: ["admin"],
+  viewSales: ["admin"],
   manageStaffSecurity: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -88,3 +90,6 @@ export const canManageInvoices = (staff: StaffMe | null): boolean => allows(staf
 export const canViewSystem = (staff: StaffMe | null): boolean => allows(staff, "viewSystem");
 /** „Pracownicy” and „Ustawienia logowania”: the staff accounts, their TOTP and the global requirement of TOTP (docs/features/admin-totp/spec.md, T9). */
 export const canManageStaffSecurity = (staff: StaffMe | null): boolean => allows(staff, "manageStaffSecurity");
+/** „Raporty → Sprzedaż” and its CSV export (docs/features/sales-reports/spec.md). */
+export const canViewSales = (staff: StaffMe | null): boolean => allows(staff, "viewSales");
+export const canExportSalesReport = (staff: StaffMe | null): boolean => allows(staff, "exportSalesReport");

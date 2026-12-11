@@ -29,6 +29,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/discount-codes' => 'discount_codes',
         '/api/v1/admin/delivery-methods' => 'delivery_methods',
         '/api/v1/admin/warehouses' => 'warehouses',
+        '/api/v1/admin/reports/sales' => 'sales_report',
     ];
 
     /** The GET routes of the panel that are not grids. */

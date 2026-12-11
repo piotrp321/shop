@@ -1,7 +1,7 @@
-import { Activity, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
+import { Activity, ChartLine, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -126,6 +126,14 @@ export const MENU: MenuSection[] = [
         icon: Truck,
         matches: named("delivery", "delivery-method-new", "delivery-method"),
         visible: canManageDelivery,
+      },
+      {
+        kind: "group",
+        id: "reports",
+        label: "Raporty",
+        icon: ChartLine,
+        visible: canViewSales,
+        children: [{ kind: "leaf", id: "reports-sales", label: "Sprzedaż", to: { name: "reports-sales" }, matches: named("reports-sales") }],
       },
     ],
   },

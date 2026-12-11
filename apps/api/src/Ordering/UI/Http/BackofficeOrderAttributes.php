@@ -22,4 +22,6 @@ final class BackofficeOrderAttributes
     public const string EXPORT_RETURN_REQUESTS = 'EXPORT_RETURN_REQUESTS';
     public const string VIEW_RETURN_REQUESTS = 'VIEW_RETURN_REQUESTS';
     public const string DECIDE_RETURN_REQUEST = 'DECIDE_RETURN_REQUEST';
+    /** The sales report and its export: administrators only. */
+    public const string VIEW_SALES = 'VIEW_SALES';
 }

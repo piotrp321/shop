@@ -31,6 +31,9 @@ final class SalesRebuildPlanTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
+        // Empty and never vacuumed, like on a fresh database: the rows that other tests rolled back leave a page in the
+        // shared table, on which a scan costs less than its index.
+        $this->connection->executeStatement('CREATE TEMP TABLE ordering_order_return (LIKE public.ordering_order_return INCLUDING ALL)');
         $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO ordering_order (
@@ -88,8 +91,10 @@ final class SalesRebuildPlanTest extends KernelTestCase
 
         self::assertCount(2, $plans, 'the next hour and the count of the hour');
         foreach ($plans as $plan) {
-            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(?![_a-z])/', $plan, $plan);
+            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(_return)?(?![_a-z])/', $plan, $plan);
             self::assertStringContainsString('ordering_order_paid_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_refund_completed_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_return_refund_completed_at_idx', $plan, $plan);
         }
     }
 }

@@ -1340,6 +1340,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reports/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales report
+         * @description The sales of the days from `from` to `to` (Europe/Warsaw, both included) compared with as many days right before them: the metrics with their change, the series of the chart by the step of the length of the range and the 10 best products and categories. The sales are the goods of the orders paid in the period (after the discounts, without the delivery), the refunds the goods part of the refunds completed in it; everything stored up to the request counts. Administrators only.
+         */
+        get: operations["getSalesReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{orderId}/payments": {
         parameters: {
             query?: never;
@@ -2593,7 +2613,7 @@ export interface components {
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
-             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods` or `warehouses`.
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).
              * @example products
              */
             type: string;
@@ -3513,6 +3533,20 @@ export interface components {
              * @example Uszkodzenie mechaniczne powstało z winy użytkownika.
              */
             reason: string;
+        };
+        SalesReportQuery: {
+            /**
+             * The first day, once valid.
+             * Format: date
+             * @default null
+             */
+            from: string | null;
+            /**
+             * The last day, once valid.
+             * Format: date
+             * @default null
+             */
+            to: string | null;
         };
         PaymentRefundListQuery: {
             /**
@@ -4841,6 +4875,97 @@ export interface components {
             nextCursor: string | null;
             /** @description How many customers match the search, up to 10 000; on the first page (no `after`) only, null on the next ones. */
             total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        /** @description The metrics of one period, amounts in grosze. The sales are the goods after the discounts without the delivery, by the moment of the payment; the refunds are the goods part of the refunds completed in the period. */
+        SalesReportTotalsResponse: {
+            /** @description The orders paid. */
+            orderCount: number;
+            /** @description The pieces of the orders paid. */
+            quantity: number;
+            net: number;
+            gross: number;
+            /** @description The gross per order, rounded half away from zero; null without orders. */
+            averageOrderGross: number | null;
+            refundNet: number;
+            refundGross: number;
+            /** @description The net minus the net of the refunds (may be negative). */
+            netAfterRefunds: number;
+            /** @description The gross minus the gross of the refunds (may be negative). */
+            grossAfterRefunds: number;
+        };
+        /** @description The change of every metric against the period before, in basis points (+12,5% is 1250), rounded half away from zero; null when the value before is 0 or there is no value. */
+        SalesReportChangeResponse: {
+            orderCount: number | null;
+            quantity: number | null;
+            net: number | null;
+            gross: number | null;
+            averageOrderGross: number | null;
+            refundNet: number | null;
+            refundGross: number | null;
+            netAfterRefunds: number | null;
+            grossAfterRefunds: number | null;
+        };
+        /** @description The values of the chart in one bucket, amounts in grosze. */
+        SalesReportValuesResponse: {
+            gross: number;
+            net: number;
+            orderCount: number;
+            quantity: number;
+        };
+        /** @description The i-th bucket of the chart in both periods, as many as the longer period has; the start and the values of a period are null where it has no such bucket (an hour across a change of the clock, a calendar month, a week). */
+        SalesReportPointResponse: {
+            /**
+             * Format: date-time
+             * @description The start of the bucket of the current period (UTC).
+             */
+            start: string | null;
+            /**
+             * Format: date-time
+             * @description The start of the bucket of the period before (UTC).
+             */
+            previousStart: string | null;
+            current: components["schemas"]["SalesReportValuesResponse"] | (never | null);
+            previous: components["schemas"]["SalesReportValuesResponse"] | (never | null);
+        };
+        /** @description A product or a category of a ranking with what it sold in the period, amounts in grosze. */
+        SalesRankingItemResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description The current name; null for one the catalog no longer has. */
+            name: string | null;
+            quantity: number;
+            net: number;
+            gross: number;
+        };
+        /** @description The 10 best products and categories of the current period, by the gross and by the pieces, best first. A category is the current primary category of the product. */
+        SalesRankingResponse: {
+            productsByGross: components["schemas"]["SalesRankingItemResponse"][];
+            productsByQuantity: components["schemas"]["SalesRankingItemResponse"][];
+            categoriesByGross: components["schemas"]["SalesRankingItemResponse"][];
+            categoriesByQuantity: components["schemas"]["SalesRankingItemResponse"][];
+        };
+        /** @description The sales report of a range of days of Europe/Warsaw compared with as many days right before it. */
+        SalesReportResponse: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date */
+            previousFrom: string;
+            /** Format: date */
+            previousTo: string;
+            /**
+             * @description The step of the series: up to 2 days `hour`, up to 92 days `day`, up to 731 days `week` (7 days from `from`), then `month` (calendar months, the first from `from`).
+             * @enum {string}
+             */
+            granularity: "hour" | "day" | "week" | "month";
+            /** @example PLN */
+            currency: string;
+            current: components["schemas"]["SalesReportTotalsResponse"];
+            previous: components["schemas"]["SalesReportTotalsResponse"];
+            change: components["schemas"]["SalesReportChangeResponse"];
+            series: components["schemas"]["SalesReportPointResponse"][];
+            ranking: components["schemas"]["SalesRankingResponse"];
         };
         /** @description The stored price of a product variant. Amounts are in grosze, the rate in basis points; all computed by the API. */
         ListedPriceResponse: {
@@ -10831,6 +10956,69 @@ export interface operations {
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSalesReport: {
+        parameters: {
+            query: {
+                /** @description The first day (Europe/Warsaw). */
+                from: string;
+                /** @description The last day (Europe/Warsaw), not before `from`, at most 3660 days from it. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReportResponse"];
+                };
+            };
+            /** @description A missing or invalid day, an inverted or too long range (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see the sales (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail), or a query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

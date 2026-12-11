@@ -40,6 +40,7 @@ function createTestRouter() {
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/warehouses", name: "warehouses", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/reports/sales", name: "reports-sales", component: empty },
       { path: "/settings", name: "shop-settings", component: empty },
       { path: "/exports", name: "exports", component: empty },
       { path: "/imports", name: "imports", component: empty },
@@ -139,6 +140,7 @@ const ADMIN_LINKS = [
   ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
   ["Dostawa", "/delivery"],
+  ["Sprzedaż", "/reports/sales"],
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
   ["Eksporty", "/exports"],
@@ -148,8 +150,8 @@ const ADMIN_LINKS = [
   ["Pracownicy", "/staff"],
   ["Ustawienia logowania", "/settings/login"],
 ];
-// What only the administrators see: the system status, the delivery methods, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
-const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
+// What only the administrators see: the system status, the delivery methods, the sales report, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
+const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Sprzedaż", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
 // What only admin and marketing see: the promotions and the discount codes.
 const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
@@ -162,11 +164,11 @@ describe("AppMenu: structure and roles", () => {
     expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).toEqual(["Główne", "Sklep", "Marketing", "System"]);
   });
 
-  it("links everything for admin, with the groups Katalog, Produkty and Zamówienia", async () => {
+  it("links everything for admin, with the groups Katalog, Produkty, Zamówienia and Raporty", async () => {
     const { wrapper: menu } = await mountMenu("/", ["admin"]);
 
     expect(links(menu)).toEqual(ADMIN_LINKS);
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia"]);
+    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia", "Raporty"]);
   });
 
   it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
@@ -399,6 +401,7 @@ describe("AppMenu: groups", () => {
       ["Katalog", "false"],
       ["Produkty", "false"],
       ["Zamówienia", "false"],
+      ["Raporty", "false"],
     ]);
     expect(menu.get("a[href='/prices']").isVisible()).toBe(false);
     expect(menu.get("a[href='/']").isVisible()).toBe(true);
@@ -406,14 +409,15 @@ describe("AppMenu: groups", () => {
   });
 
   it.each([
-    ["/products/0192f0c4", ["true", "true", "false"]],
-    ["/products/new", ["true", "true", "false"]],
-    ["/prices", ["true", "false", "false"]],
-    ["/inventory", ["true", "false", "false"]],
-    ["/warehouses", ["true", "false", "false"]],
-    ["/orders/0192f0c4", ["false", "false", "true"]],
-    ["/orders?refund=pending", ["false", "false", "true"]],
-    ["/promotions", ["false", "false", "false"]],
+    ["/products/0192f0c4", ["true", "true", "false", "false"]],
+    ["/products/new", ["true", "true", "false", "false"]],
+    ["/prices", ["true", "false", "false", "false"]],
+    ["/inventory", ["true", "false", "false", "false"]],
+    ["/warehouses", ["true", "false", "false", "false"]],
+    ["/orders/0192f0c4", ["false", "false", "true", "false"]],
+    ["/orders?refund=pending", ["false", "false", "true", "false"]],
+    ["/promotions", ["false", "false", "false", "false"]],
+    ["/reports/sales", ["false", "false", "false", "true"]],
   ])("expands the groups of the current route on entering %s", async (path, expected) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
 
@@ -559,12 +563,12 @@ describe("AppMenu: two menus at once (sidebar and drawer)", () => {
     );
 
     const ids = [...document.querySelectorAll("nav ul[id]")].map((list) => list.id);
-    expect(ids).toHaveLength(6);
-    expect(new Set(ids).size, "the ids are unique across both menus").toBe(6);
+    expect(ids).toHaveLength(8);
+    expect(new Set(ids).size, "the ids are unique across both menus").toBe(8);
     for (const testId of ["sidebar", "drawer"]) {
       const menu = wrapper.get(`[data-testid=${testId}]`);
       const buttons = menu.findAll("button[aria-controls]");
-      expect(buttons).toHaveLength(3);
+      expect(buttons).toHaveLength(4);
       for (const button of buttons) {
         const region = document.getElementById(button.attributes("aria-controls") ?? "");
         expect(region, "the region exists").not.toBeNull();

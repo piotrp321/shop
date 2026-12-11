@@ -35,6 +35,7 @@ final class SalesWithDeliveryTest extends KernelTestCase
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
         $this->connection->executeStatement('DELETE FROM ordering_customer');
     }
 
