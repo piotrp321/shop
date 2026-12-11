@@ -5,10 +5,15 @@ import { expect, test, type Page } from "@playwright/test";
 // The home page of the template (docs/features/store-design/spec.md): the board with the hero, the departments in circles
 // and in cards, then the listing.
 
-const DEPARTMENTS = ["Bieganie", "Fitness", "Rower", "Sporty drużynowe", "Sporty wodne", "Sporty zimowe", "Turystyka"];
+// The featured categories of the demo content (apps/api/fixtures/content.yaml), in their order.
+const DEPARTMENTS = ["Bieganie", "Rower", "Turystyka", "Sporty zimowe", "Fitness", "Sporty wodne", "Sporty drużynowe"];
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
-const HERO_TITLE = "Sprzęt na każdy szlak";
+const HERO_TITLE = "Ruszaj w góry z lekkim plecakiem";
+const HERO_LINK = "Zobacz ofertę";
+// The hero is a carousel: the h1 belongs to the first slide, which may be hidden while another one shows.
+const h1 = (page: Page) => page.getByRole("heading", { level: 1, includeHidden: true });
+const hero = (page: Page) => page.getByRole("region", { name: "Oferty sklepu" });
 
 const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const tiles = (page: Page) => page.getByRole("region", { name: "Działy", exact: true });
@@ -17,9 +22,9 @@ test.describe("the default state of /", () => {
   for (const path of ["/", "/?utm_source=x", "/1", "/?sort=nazwa"]) {
     test(`${path} has the hero with one h1 and a card of every department, the listing under them`, async ({ page }) => {
       await page.goto(path);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sprzęt na każdy szlak");
-      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(page.getByRole("link", { name: "Zobacz Turystykę" })).toHaveAttribute("href", "/turystyka");
+      await expect(h1(page)).toHaveText(HERO_TITLE);
+      await expect(h1(page)).toHaveCount(1);
+      await expect(hero(page).getByRole("link", { name: HERO_LINK, includeHidden: true }).first()).toHaveAttribute("href", "/turystyka");
       await expect(tiles(page).getByRole("heading", { level: 3 })).toHaveText(DEPARTMENTS);
       await expect(tiles(page).getByRole("heading", { name: "Rower" }).getByRole("link")).toHaveAttribute("href", "/rower");
       await expect(page.getByRole("heading", { level: 2, name: "Wszystkie produkty", exact: true })).toBeVisible();
@@ -35,7 +40,7 @@ test.describe("the default state of /", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wszystkie produkty");
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(tiles(page)).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Zobacz Turystykę" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: HERO_LINK })).toHaveCount(0);
       await expect(page.getByTestId("product-grid").getByRole("heading", { level: 2 }).first()).toBeVisible();
     });
   }
@@ -59,10 +64,10 @@ test.describe("the default state of /", () => {
       expect(serious.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
       expect(await scrollWidth(page)).toBeLessThanOrEqual(viewport.width);
       // The hero clips what does not fit: its links stay whole inside it.
-      const hero = (await page.getByRole("region", { name: HERO_TITLE }).boundingBox())!;
-      for (const name of ["Zobacz Turystykę", "Wszystkie produkty"]) {
-        const link = (await page.getByRole("region", { name: HERO_TITLE }).getByRole("link", { name }).boundingBox())!;
-        expect(link.x >= hero.x && link.x + link.width <= hero.x + hero.width && link.y + link.height <= hero.y + hero.height, name).toBe(true);
+      const box = (await hero(page).boundingBox())!;
+      for (const name of [HERO_LINK, "Wszystkie produkty"]) {
+        const link = (await hero(page).getByRole("link", { name }).first().boundingBox())!;
+        expect(link.x >= box.x && link.x + link.width <= box.x + box.width && link.y + link.height <= box.y + box.height, name).toBe(true);
       }
     });
   }
