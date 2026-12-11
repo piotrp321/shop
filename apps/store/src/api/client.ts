@@ -123,6 +123,14 @@ export async function loadSiteSwitches(): Promise<SiteSwitches> {
 }
 
 /**
+ * Reads and drops the body of an answer the caller does not use: a body left unread keeps the request open in the
+ * browser (the page never goes network idle).
+ */
+async function discardBody(response: Response): Promise<void> {
+  await response.arrayBuffer().catch(() => undefined);
+}
+
+/**
  * The panels of the department menu from the store's own `GET /api/menu` (route handler in app/api/menu), or `null`
  * on any failure (status, network, a body that is not a menu tree); the menu then shows an error with a retry. Never
  * rejects. The browser may keep the answer for the minute the route allows.
@@ -130,7 +138,10 @@ export async function loadSiteSwitches(): Promise<SiteSwitches> {
 export async function loadMenu(): Promise<MenuCategory[] | null> {
   try {
     const response = await fetch("/api/menu", { credentials: "same-origin" });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      await discardBody(response);
+      return null;
+    }
     const body: unknown = await response.json();
     return isMenuTree(body) ? body : null;
   } catch {
@@ -253,6 +264,7 @@ export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthoriz
 async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
   try {
     const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
+    if (response.status !== 200) await discardBody(response);
     switch (response.status) {
       case 200:
         return { status: "ok", data: (await response.json()) as T };
@@ -414,6 +426,7 @@ export async function saveBillingDetails(input: BillingDetailsInput): Promise<Sa
 export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthorized" | "failed" }> {
   try {
     const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    await discardBody(response);
     return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
   } catch {
     return { status: "failed" };
@@ -431,7 +444,11 @@ export type OwnReview = components["schemas"]["OwnReview"];
 export async function loadReviewsPage(productId: string, page: number): Promise<{ status: "ok"; data: ProductReviews } | { status: "failed" }> {
   try {
     const response = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews?page=${page}`, { method: "GET", cache: "no-store" });
-    return response.status === 200 ? { status: "ok", data: (await response.json()) as ProductReviews } : { status: "failed" };
+    if (response.status !== 200) {
+      await discardBody(response);
+      return { status: "failed" };
+    }
+    return { status: "ok", data: (await response.json()) as ProductReviews };
   } catch {
     return { status: "failed" };
   }
