@@ -24,6 +24,8 @@ const typeLabels: Record<MovementType, string> = {
   reservation: "Rezerwacja",
   release: "Zwolnienie",
   commit: "Zatwierdzenie",
+  transfer_out: "Wydanie przesunięcia",
+  transfer_in: "Przyjęcie przesunięcia",
 };
 
 const reasonLabels: Record<MovementReason, string> = {

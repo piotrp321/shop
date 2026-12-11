@@ -80,6 +80,14 @@ export const MENU: MenuSection[] = [
           { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
           // Every staff member reads the warehouses; adding and editing them is for admin and warehouse (the view hides it).
           { kind: "leaf", id: "warehouses", label: "Magazyny", to: { name: "warehouses" }, matches: named("warehouses") },
+          // Every staff member reads the transfers; creating and changing them is for admin and warehouse (the views hide it).
+          {
+            kind: "leaf",
+            id: "stock-transfers",
+            label: "Przesunięcia",
+            to: { name: "stock-transfers" },
+            matches: named("stock-transfers", "stock-transfer-new", "stock-transfer"),
+          },
         ],
       },
       {
