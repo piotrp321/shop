@@ -89,6 +89,21 @@ final class DbalSalesHoursRebuildTest extends KernelTestCase
         self::assertSame($days, $this->productDays());
     }
 
+    public function testARefundOfTheDeliveryOnlyWritesNoRowAsTheRebuildWouldNot(): void
+    {
+        $orderId = OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:00:00+00:00', deliveryGross: 1_599);
+        $this->sales->add(OrderId::fromString($orderId));
+        // The refund of the cancellation is the delivery alone: no goods are refunded.
+        $this->connection->executeStatement(
+            "UPDATE ordering_order SET status = 'cancelled', cancelled_at = paid_at, cancellation_reason = 'staff', refund_amount = delivery_gross, refund_due_at = paid_at, refund_completed_at = '2026-11-14 16:10:00+00', refund_completed_by_staff_id = 'kc-staff', refund_completed_by_username = 'anna' WHERE id = ?",
+            [$orderId],
+        );
+
+        $this->sales->addRefund(OrderId::fromString($orderId), null);
+
+        self::assertSame(0, OrderingFixture::count($this->connection, "SELECT COUNT(*) FROM ordering_sales_hour WHERE hour_start = '2026-11-14 16:00:00+00'"));
+    }
+
     public function testTheRebuildOfAnHourCountsItsOrdersByTheShardOfTheirIdAndRemovesTheRowsWithout(): void
     {
         $orders = [];

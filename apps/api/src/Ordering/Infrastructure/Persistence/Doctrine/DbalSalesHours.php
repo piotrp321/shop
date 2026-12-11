@@ -96,7 +96,7 @@ final readonly class DbalSalesHours implements SalesHours, SalesHoursRebuild
         $this->connection->executeStatement(
             \sprintf(
                 'INSERT INTO ordering_sales_hour AS s (hour_start, shard, order_count, gross, refund_gross, refund_net)
-                 SELECT %s, %s, 0, 0, f.gross, f.net FROM (%s) AS f
+                 SELECT %s, %s, 0, 0, f.gross, f.net FROM (%s) AS f WHERE f.gross > 0 OR f.net > 0
                  ON CONFLICT (hour_start, shard) DO UPDATE SET refund_gross = s.refund_gross + EXCLUDED.refund_gross, refund_net = s.refund_net + EXCLUDED.refund_net',
                 SalesSql::hourOf('f.completed_at'),
                 SalesSql::shardOf('f.id'),
