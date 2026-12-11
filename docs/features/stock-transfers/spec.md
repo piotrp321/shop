@@ -49,7 +49,7 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 **T5. Uprawnienia.** Tworzą i zmieniają `admin` i `warehouse` (`MANAGE_STOCK`). Odczyt: każdy pracownik.
 
 **T6. Usunięcie wariantu.** Wariant z pozycją przesunięcia `created` albo `in_transit` jest „w użyciu” dla Catalog
-(jak wariant ze stanem), więc nie da się go usunąć, dopóki przesunięcie się nie zakończy.
+(jak wariant ze stanem), więc nie da się go usunąć, dopóki przesunięcie się nie zakończy (`QueryBusVariantStockFactsTest`).
 
 ## API
 
@@ -58,9 +58,9 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 | A1 | `POST /api/v1/admin/stock-transfers` z `Idempotency-Key` i `{sourceWarehouseId, destinationWarehouseId, note, lines: [{variantId, quantity}]}` daje 201 ze szczegółem (T4: ponowienie 200 albo 409). Błędy pól (422 z polem): nieznany magazyn, ten sam magazyn, 0 albo ponad 1000 pozycji, powtórzony wariant, ilość poza 1–1 000 000, nieznany wariant (`lines[i].variantId`). `support`, `marketing`: 403. | `StockTransfersEndpointTest` |
 | A2 | `GET /api/v1/admin/stock-transfers?status=&warehouseId=&after=&perPage=` zwraca przesunięcia od najnowszego (keyset po numerze), z filtrem statusu i magazynu (źródłowy albo docelowy). | `StockTransfersEndpointTest` |
 | A3 | `GET /api/v1/admin/stock-transfers/{id}` zwraca szczegół z pozycjami, autorami i czasami przejść; nieznane: 404. | `StockTransfersEndpointTest` |
-| A4 | `POST /api/v1/admin/stock-transfers/{id}/status-changes {transition: dispatch\|receive\|cancel, version}` wykonuje przejście T2 i zwraca szczegół. Brak stanu przy wydaniu: 409 z listą `shortages [{variantId, sku, requested, available}]`. | testy domeny, endpointu, handlera |
-| A5 | Historia stanu wariantu pokazuje ruchy `transfer_out` i `transfer_in` z magazynem i numerem przesunięcia. | `StockHistoryEndpointTest` |
-| A6 | Wyszukiwanie listy stanów (`q`) znajduje produkt także po dokładnym SKU wariantu (jak po kodzie produktu). | test źródła listy produktów |
+| A4 | `POST /api/v1/admin/stock-transfers/{id}/status-changes {transition: dispatch\|receive\|cancel, version}` wykonuje przejście T2 i zwraca szczegół. Brak stanu przy wydaniu: 409 z listą `shortages [{variantId, sku, requested, available}]`. | `StockTransferTest`, `StockTransfersEndpointTest` |
+| A5 | Historia stanu wariantu pokazuje ruchy `transfer_out` i `transfer_in` z magazynem i numerem przesunięcia. | `StockTransfersEndpointTest` |
+| A6 | Wyszukiwanie listy stanów (`q`) znajduje produkt także po dokładnym SKU wariantu według reguły SKU (jak po kodzie produktu). Lista stanów korzysta z wyszukiwania listy produktów Catalog, więc lista produktów panelu też znajduje produkt po SKU. | `BackofficeProductsEndpointTest` |
 
 ## Spójność i współbieżność
 
@@ -68,7 +68,10 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 |---|---|---|
 | K1 | Wydanie, przyjęcie, anulowanie w każdym statusie. | suma = magazyny, `physical` = suma `physical_delta` historii |
 | K2 | Równoległe wydania przesunięć z tego samego źródła razem z rezerwacjami tych wariantów. | żaden magazyn < 0, `reserved ≤ physical`, wydania ponad stan dostają 409, K1 |
-| K3 | Równoległe wydanie i anulowanie tego samego przesunięcia. | jedno przejście wygrywa, drugie 409; ruchy dokładnie jednego |
+| K3 | Równoległe wydanie i anulowanie tego samego przesunięcia; przyjęcie i anulowanie przesunięcia w drodze. | jedno przejście wygrywa, drugie 409; ruchy dokładnie jednego |
+
+Scenariusze K1–K3 i równoległe ponowienia utworzenia (T4) sprawdza `StockTransferConcurrencyTest` (procesy
+równoległe na PostgreSQL), reguły przejść i wydania `StockTransferTest`.
 
 ## Panel
 
