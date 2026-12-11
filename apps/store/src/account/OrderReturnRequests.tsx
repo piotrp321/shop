@@ -500,7 +500,7 @@ function ReturnRequestDialog({
                     changed("reason");
                   }}
                   className={cn(
-                    "h-11 w-full appearance-none rounded-md border border-input bg-card py-2 pr-10 pl-3.5 text-base text-foreground transition-colors hover:border-foreground aria-invalid:border-2 aria-invalid:border-destructive md:text-ui",
+                    "h-11 w-full appearance-none rounded-md border border-input bg-background py-2 pr-10 pl-3.5 text-base text-foreground transition-colors hover:border-foreground aria-invalid:border-2 aria-invalid:border-destructive md:text-ui",
                     BLOCKED_FIELD,
                   )}
                 >
@@ -571,7 +571,7 @@ function ReturnRequestDialog({
                   changed("description");
                 }}
                 className={cn(
-                  "min-h-28 w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-base text-foreground transition-colors placeholder:text-muted-foreground hover:border-foreground aria-invalid:border-2 aria-invalid:border-destructive md:text-ui",
+                  "min-h-28 w-full rounded-md border border-input bg-background px-3.5 py-2.5 text-base text-foreground transition-colors placeholder:text-muted-foreground hover:border-foreground aria-invalid:border-2 aria-invalid:border-destructive md:text-ui",
                   BLOCKED_FIELD,
                 )}
               />

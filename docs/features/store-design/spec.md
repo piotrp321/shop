@@ -141,7 +141,7 @@ strony logowania realmu `shop`).
   `border-soft`, okrągły przycisk zamknięcia 40 px jak `.modal-close`, w stopce „Anuluj” i przycisk główny, poniżej
   `sm` jeden pod drugim na pełną szerokość). Pola: rodzaj jako `RADIO_CARD` (`form-radio-card`), powód jako
   `.form-select`, ilości licznikiem `.qty--sm` z koszyka (`QuantityBox`, wspólny z koszykiem), opis jako `.form-textarea`
-  z `.form-hint`.
+  z `.form-hint`; tło pól jak we wzorcu (`background`, kolor tła strony).
 
 ## Strony logowania realmu `shop`
 
