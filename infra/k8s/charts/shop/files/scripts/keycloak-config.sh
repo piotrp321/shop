@@ -16,7 +16,9 @@
 #      the checks that only a role given directly exempts an account from TOTP; the flow pinned, with every session of
 #      the realm ended before and after when the pinning makes TOTP stricter; the older flows removed; CONFIGURE_TOTP
 #      not a default action. The requirement of the TOTP form of the pinned flow is the switch of the panel: the job
-#      never changes it. Then the test accounts of the panel (group panel-test-accounts): the missing ones created, the
+#      never changes it. The reset of the password (reset credentials) leaves no session: the user logs in again
+#      (force-login) through that flow, which asks for the one-time code, and the step that resets the code is off.
+#      Then the test accounts of the panel (group panel-test-accounts): the missing ones created, the
 #      existing ones left enabled or disabled as they are, with the same password.
 # Nothing is ever deleted but the older login flows of backoffice: no user, password or other resource. The secrets (the
 # password of the administrator, the secrets of the clients, the password of the test accounts, the SMTP login and key)
@@ -280,6 +282,41 @@ backoffice_totp() {
   echo "keycloak-config: realm backoffice: the TOTP of the panel is $requirement (the switch of the panel)"
 }
 
+# The reset of the password by e-mail must not skip the TOTP of the panel (docs/features/admin-totp/spec.md, T16): the step
+# "Send Reset Email" has force-login (the user is not logged in by the link but goes through the login flow of the panel after the
+# new password), and the subflow of the built-in flow that resets the one-time code is off. The realm file has both for a new
+# realm; an existing one gets them here, on every run.
+backoffice_reset() {
+  reset_flow=$(path "reset credentials")
+  kcb get "authentication/flows/$reset_flow/executions" --fields id,level,providerId,requirement,priority,authenticationConfig \
+    --format csv --noquotes > "$work/reset"
+  email="" email_config=""
+  while IFS=, read -r id level provider requirement priority config; do
+    case "$provider" in
+      reset-credential-email) email="$id" email_config="$config" ;;
+      "")
+        [ "$level" = 0 ] && [ "$requirement" != DISABLED ] || continue
+        printf '{"id":"%s","requirement":"DISABLED","priority":%s}' "$id" "$priority" \
+          | kcb update "authentication/flows/$reset_flow/executions" -f -
+        echo "keycloak-config: realm backoffice: the step of reset credentials that resets the one-time code switched off"
+        ;;
+    esac
+  done < "$work/reset"
+  if [ -z "$email" ]; then
+    echo "keycloak-config: the flow reset credentials of the realm backoffice has no step Send Reset Email; nothing pinned" >&2
+    exit 1
+  fi
+  if [ -z "$email_config" ]; then
+    printf '{"alias":"reset-force-login","config":{"force-login":"true"}}' | kcb create "authentication/executions/$email/config" -f -
+    echo "keycloak-config: realm backoffice: reset credentials forces the login after the reset"
+  elif ! kcb get "authentication/config/$email_config" < /dev/null | grep -q '"force-login" : "true"'; then
+    printf '{"id":"%s","alias":"reset-force-login","config":{"force-login":"true"}}' "$email_config" \
+      | kcb update "authentication/config/$email_config" -f -
+    echo "keycloak-config: realm backoffice: reset credentials forces the login after the reset"
+  fi
+  kcb update realms/backoffice --merge -s resetPasswordAllowed=true
+}
+
 # The test accounts of the panel (T12): the tools log in with them by the password only. They are those of the realm file,
 # one backoffice.test-account.<login>.json each (templates/_keycloak.tpl). The group is their marker: its members must be
 # some of these logins, and an account with one of these logins must be in it, or nothing changes. A missing one is created
@@ -374,6 +411,7 @@ for realm in shop backoffice; do
   fi
   if [ "$realm" = backoffice ]; then
     backoffice_totp
+    backoffice_reset
     backoffice_test_accounts
   fi
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"

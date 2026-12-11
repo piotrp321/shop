@@ -99,7 +99,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
         // One row per product: the main category by its key, the number of variants by the index of the product, the
         // first image of the JSON list.
         $rows = $this->connection->fetchAllAssociative(
-            "SELECT p.id, p.slug, p.status, p.updated_at, c.id AS category_id, c.name AS category_name,
+            "SELECT p.id, p.public_id, p.status, p.updated_at, c.id AS category_id, c.name AS category_name,
                 (SELECT COUNT(*) FROM catalog_product_variant v WHERE v.product_id = p.id) AS variant_count,
                 p.images -> 0 ->> 'key' AS image_key, p.images -> 0 ->> 'alt' AS image_alt
              FROM catalog_product p
@@ -110,12 +110,12 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
 
         $summaries = [];
         foreach ($rows as $row) {
-            \assert(\is_string($row['id']) && \is_string($row['slug']) && \is_string($row['status']) && \is_string($row['updated_at']));
+            \assert(\is_string($row['id']) && \is_int($row['public_id']) && \is_string($row['status']) && \is_string($row['updated_at']));
             \assert(\is_string($row['category_id']) && \is_string($row['category_name']) && \is_int($row['variant_count']));
             \assert(null === $row['image_key'] || \is_string($row['image_key']));
             \assert(null === $row['image_alt'] || \is_string($row['image_alt']));
             $summaries[$row['id']] = [
-                'slug' => $row['slug'],
+                'publicId' => $row['public_id'],
                 'status' => $row['status'],
                 'mainCategoryId' => $row['category_id'],
                 'mainCategoryName' => $row['category_name'],

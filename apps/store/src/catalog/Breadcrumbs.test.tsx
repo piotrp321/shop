@@ -7,11 +7,11 @@ afterEach(cleanup);
 
 describe("Breadcrumbs", () => {
   it("is a navigation named Ścieżka with a link for each item that has an address", () => {
-    render(<Breadcrumbs items={[{ name: "Wszystkie produkty", href: "/" }, { name: "Bieganie", href: "/c/bieganie" }]} />);
+    render(<Breadcrumbs items={[{ name: "Wszystkie produkty", href: "/" }, { name: "Bieganie", href: "/bieganie" }]} />);
     const nav = screen.getByRole("navigation", { name: "Ścieżka" });
     expect(within(nav).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Wszystkie produkty", "/"],
-      ["Bieganie", "/c/bieganie"],
+      ["Bieganie", "/bieganie"],
     ]);
   });
 

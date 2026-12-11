@@ -2,6 +2,7 @@ import { type APIRequestContext, type BrowserContext, expect, type Page, type Ro
 import { customers } from "../support/accounts";
 import { waitForOrderEmail } from "../support/mailpit";
 import { decideAtSimulator, expectSimulatorPage } from "../support/payment";
+import { findProduct } from "../support/product-path";
 import { chooseDelivery, chooseProvider, emptyCart, fillAddress, logInAs } from "../support/shop";
 import { urls } from "../support/urls";
 
@@ -15,7 +16,7 @@ import { urls } from "../support/urls";
 // R4 to R6 change the buyer in the other tab with the demo accounts Jan and Anna, which the whole suite shares:
 // each of them, and R7 with Jan, prepares the carts it needs, and both carts are emptied after it, also after a failure.
 
-const SHOES = { name: "Buty trailowe Norvane Hala 500", slug: "buty-trailowe-norvane-hala-500" };
+const SHOES = { name: "Buty trailowe Norvane Hala 500" };
 
 const ORDER_BUTTON = "Zamawiam z obowiązkiem zapłaty";
 const PLACING = "Składamy zamówienie…";
@@ -27,8 +28,8 @@ const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spr�
 type Variant = { variantId: string; label: string; gross: number; purchasable: boolean };
 
 /** Two variants of the product that can be bought, of the same price when the product has such two. */
-async function twoVariants(request: APIRequestContext, slug: string): Promise<[Variant, Variant]> {
-  const product = (await (await request.get(`${urls.api}/api/v1/products/${slug}`)).json()) as { id: string };
+async function twoVariants(request: APIRequestContext, name: string): Promise<[Variant, Variant]> {
+  const product = await findProduct(request, name);
   const offers = (await (await request.get(`${urls.api}/api/v1/product-offers`, { params: { productId: product.id } })).json()) as {
     items: { variants: Variant[] }[];
   };
@@ -38,7 +39,7 @@ async function twoVariants(request: APIRequestContext, slug: string): Promise<[V
     if (second !== undefined) return [first, second];
   }
   const [first, second] = purchasable;
-  if (first === undefined || second === undefined) throw new Error(`${slug} has no two variants to buy`);
+  if (first === undefined || second === undefined) throw new Error(`${name} has no two variants to buy`);
   return [first, second];
 }
 
@@ -127,7 +128,7 @@ const orderMessage = (page: Page) => page.getByRole("main").getByRole("alert");
 const quantities = (page: Page) => page.getByTestId("checkout-line-quantity");
 
 test("R1: two quantities swapped in another tab at the same total are not ordered; the message names both, and the next click orders the new summary", async ({ context, request }) => {
-  const [a, b] = await twoVariants(request, SHOES.slug);
+  const [a, b] = await twoVariants(request, SHOES.name);
   const email = `e2e-spojnosc-r1+${Date.now()}@example.com`;
   const checkout = await guestCheckout(context, [[a, 2], [b, 1]], email);
   await expect(quantities(checkout)).toHaveText(["2 szt.", "1 szt."]);
@@ -158,7 +159,7 @@ test("R1: two quantities swapped in another tab at the same total are not ordere
 });
 
 test("R2: a quantity changed in another tab is told with the new summary in the same frame, after the cart is read", async ({ context, request }) => {
-  const [a] = await twoVariants(request, SHOES.slug);
+  const [a] = await twoVariants(request, SHOES.name);
   const checkout = await guestCheckout(context, [[a, 1]], `e2e-spojnosc-r2+${Date.now()}@example.com`);
   const shownTotal = (await checkout.getByTestId("checkout-total").innerText()).trim();
   const orders = await watchOrders(checkout);
@@ -190,7 +191,7 @@ test("R2: a quantity changed in another tab is told with the new summary in the 
 });
 
 test("R3 (the boundary): a change of the cart page held on its way when another tab orders does not change the order", async ({ context, request }) => {
-  const [a] = await twoVariants(request, SHOES.slug);
+  const [a] = await twoVariants(request, SHOES.name);
   const email = `e2e-spojnosc-r3+${Date.now()}@example.com`;
   const cartTab = await context.newPage();
   await cartTab.goto("/cart");
@@ -308,7 +309,7 @@ test.describe("the buyer changed in another tab", () => {
   });
 
   test("R4: a guest's checkout is not ordered after Jan logs in in another tab; the message names his account, the form keeps its data without the e-mail, and the next click orders for his account", async ({ context, request }) => {
-    const [a] = await twoVariants(request, SHOES.slug);
+    const [a] = await twoVariants(request, SHOES.name);
     // Jan starts with an empty cart: after his login his cart is the guest's, merged.
     const setupPage = await context.newPage();
     await signInAs(setupPage, customers.jan);
@@ -350,7 +351,7 @@ test.describe("the buyer changed in another tab", () => {
   });
 
   test("R5: Jan's checkout is not ordered after another tab signs out and in as Anna with the same lines and total; neither account orders, Anna's cart stays, and the next click orders for Anna", async ({ context, request }) => {
-    const [a] = await twoVariants(request, SHOES.slug);
+    const [a] = await twoVariants(request, SHOES.name);
     const page = await context.newPage();
     // Anna's cart has the same line as Jan's checkout: the same lines and the same total.
     await signInAs(page, customers.anna);
@@ -393,7 +394,7 @@ test.describe("the buyer changed in another tab", () => {
   });
 
   test("R7: Jan's checkout whose answer was lost keeps the attempt over a reload, and its retry with the same key goes on with the order placed, not a second one", async ({ context, request }) => {
-    const [a] = await twoVariants(request, SHOES.slug);
+    const [a] = await twoVariants(request, SHOES.name);
     const page = await context.newPage();
     await signInAs(page, customers.jan);
     await emptyCart(page);
@@ -439,7 +440,7 @@ test.describe("the buyer changed in another tab", () => {
   });
 
   test("R6: Jan's checkout after a logout in another tab shows the expired session and places no order, not even one of the guest cart the browser has", async ({ context, request }) => {
-    const [a] = await twoVariants(request, SHOES.slug);
+    const [a] = await twoVariants(request, SHOES.name);
     const page = await context.newPage();
     await signInAs(page, customers.jan);
     await emptyCart(page);

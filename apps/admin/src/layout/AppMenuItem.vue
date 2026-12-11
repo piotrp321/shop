@@ -36,7 +36,13 @@ function choose(event: MouseEvent, navigate: (event?: MouseEvent) => Promise<unk
 const INDENT = ["pl-3", "pl-10", "pl-13"];
 const indent = (depth: number) => INDENT[Math.min(depth, INDENT.length - 1)];
 const ITEM =
-  "flex w-full items-center gap-2.5 rounded-sm text-left text-sm text-sidebar-foreground transition-colors hover:text-sidebar-active";
+  "flex w-full items-center gap-2.5 rounded-md text-left text-sm text-sidebar-foreground transition-colors hover:text-sidebar-active";
+// Collapsed to icons: a top-level item is a square bar with a larger icon, its label only for screen readers.
+const COMPACT = "justify-center px-0";
+const itemClass = (depth: number, state: string[]) =>
+  menu.compact.value ? cn(ITEM, level(depth), byLevel(state, depth), COMPACT) : cn(ITEM, indent(depth), level(depth), byLevel(state, depth));
+const iconClass = () => (menu.compact.value ? "size-5 shrink-0" : "size-4.5 shrink-0");
+const labelClass = (grow: boolean) => (menu.compact.value ? "sr-only" : grow ? "flex-1" : "");
 // A top-level item is a bar; an item inside a group is plain text.
 const LEVEL = ["py-2 pr-3 font-medium", "py-1.75 pr-2.5 font-normal"];
 const level = (depth: number) => LEVEL[Math.min(depth, LEVEL.length - 1)];
@@ -45,7 +51,8 @@ const CURRENT = [
   "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-active",
   "aria-[current=page]:font-medium aria-[current=page]:text-sidebar-active",
 ];
-const OPEN = ["aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-active", "aria-expanded:text-sidebar-active"];
+// The open group keeps its look in the collapsed sidebar too, where its items are hidden and it is not „expanded”.
+const OPEN = ["data-open:bg-sidebar-accent data-open:text-sidebar-active", "data-open:text-sidebar-active"];
 const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, classes.length - 1)];
 </script>
 
@@ -54,25 +61,27 @@ const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, cl
     <div>
       <button
         type="button"
-        :class="cn(ITEM, indent(depth), level(depth), byLevel(OPEN, depth))"
-        :aria-expanded="menu.isOpen(entry.id)"
+        :class="itemClass(depth, OPEN)"
+        :aria-expanded="menu.isOpen(entry.id) && !menu.compact.value"
+        :data-open="menu.isOpen(entry.id) || undefined"
         :aria-controls="menu.regionId(entry.id)"
         @click="menu.toggle(entry.id)"
       >
         <component
           :is="entry.icon"
           v-if="entry.icon"
-          class="size-4.5 shrink-0"
+          :class="iconClass()"
           aria-hidden="true"
         />
-        <span class="flex-1">{{ entry.label }}</span>
+        <span :class="labelClass(true)">{{ entry.label }}</span>
         <ChevronDown
+          v-if="!menu.compact.value"
           :class="cn('size-4 shrink-0 transition-transform', menu.isOpen(entry.id) && 'rotate-180')"
           aria-hidden="true"
         />
       </button>
       <ul
-        v-show="menu.isOpen(entry.id)"
+        v-show="menu.isOpen(entry.id) && !menu.compact.value"
         :id="menu.regionId(entry.id)"
         class="mt-1 flex flex-col gap-1"
       >
@@ -94,16 +103,16 @@ const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, cl
       <a
         :href="href"
         :aria-current="menu.currentId.value === entry.id ? 'page' : undefined"
-        :class="cn(ITEM, indent(depth), level(depth), byLevel(CURRENT, depth))"
+        :class="itemClass(depth, CURRENT)"
         @click="choose($event, navigate)"
       >
         <component
           :is="entry.icon"
           v-if="entry.icon"
-          class="size-4.5 shrink-0"
+          :class="iconClass()"
           aria-hidden="true"
         />
-        <span>{{ entry.label }}</span>
+        <span :class="labelClass(false)">{{ entry.label }}</span>
       </a>
     </RouterLink>
   </li>

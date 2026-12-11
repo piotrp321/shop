@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'summary.mjs');
 const home = 'http://localhost:3000/';
-const category = 'http://localhost:3000/c/turystyka/biwak/namioty';
+const category = 'http://localhost:3000/turystyka/biwak/namioty';
 
 const roots = [];
 let dir;

@@ -35,8 +35,8 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     status: "draft",
     firstPublishedAt: null,
     name: "Buty biegowe",
+    publicId: 123456,
     slug: "buty-biegowe",
-    slugLocked: false,
     shortDescription: "Lekkie buty.",
     brand: "",
     description: "",
@@ -335,7 +335,6 @@ describe("the SKU and the EAN of the variants in the product form", () => {
     async function afterUnknownCreation() {
       const form = await start({ id: null });
       form.form.value.name = "Nowy";
-      form.form.value.slug = "nowy";
       form.setSku(0, "moj-kod");
       mocks.post.mockRejectedValueOnce(new TypeError("network down"));
       await form.save();

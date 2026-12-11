@@ -39,6 +39,11 @@ const props = withDefaults(
     /** The accessible name of the field; also its visible label unless `hideLabel` is set. */
     label: string;
     hideLabel?: boolean;
+    /**
+     * A list toolbar: the label is visually hidden (it stays the accessible name) and its text is shown as a muted
+     * prefix inside the field („Kategoria: ”), like the selects of a toolbar (WCAG 2.5.3: the visible text is a part of the name).
+     */
+    inlineLabel?: boolean;
     multiple?: boolean;
     modelValue?: string | string[] | null;
     placeholder?: string;
@@ -60,6 +65,7 @@ const props = withDefaults(
   }>(),
   {
     hideLabel: false,
+    inlineLabel: false,
     multiple: false,
     modelValue: null,
     placeholder: "Szukaj kategorii",
@@ -168,7 +174,7 @@ async function remove(id: string) {
   >
     <Label
       :for="inputId"
-      :class="hideLabel ? 'sr-only' : undefined"
+      :class="hideLabel || inlineLabel ? 'sr-only' : undefined"
     >
       {{ label }}
     </Label>
@@ -184,7 +190,7 @@ async function remove(id: string) {
       <ComboboxAnchor
         :class="
           cn(
-            'flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
+            'flex min-h-9.25 flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
             disabled && 'opacity-50',
           )
         "
@@ -212,6 +218,11 @@ async function remove(id: string) {
             </button>
           </Badge>
         </template>
+        <span
+          v-if="inlineLabel"
+          class="shrink-0 text-sm text-muted-foreground"
+          aria-hidden="true"
+        >{{ label }}:</span>
         <ComboboxInput
           :id="inputId"
           :key="options.length"

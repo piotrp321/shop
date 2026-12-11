@@ -9,6 +9,8 @@ use App\Ordering\Application\Query\OrderForInvoice;
 use App\Ordering\Application\Query\OrderForInvoiceBilling;
 use App\Ordering\Application\Query\OrderForInvoiceDeliveryShare;
 use App\Ordering\Application\Query\OrderForInvoiceLine;
+use App\Ordering\Application\Query\OrderForInvoiceReturn;
+use App\Ordering\Application\Query\OrderForInvoiceReturnLine;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -44,12 +46,50 @@ final class GetOrderForInvoiceHandlerTest extends KernelTestCase
         self::assertFalse($order->personalDataRemoved);
         self::assertSame(['jan@example.com', 'Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'], [$order->email, $order->fullName, $order->street, $order->postalCode, $order->city, $order->country]);
         self::assertEquals(new OrderForInvoiceBilling('company', 'Firma', '5260250274', 'Długa 2', '00-951', 'Kraków', 'PL'), $order->billing);
-        self::assertEquals([new OrderForInvoiceLine('Kubek', 'Standard', 1, 1_230, 2_300, 0, 1_230, 0, 0)], $order->lines);
+        self::assertEquals([new OrderForInvoiceLine('Kubek', 'Standard', 1, 1_230, 2_300, 0, 1_230)], $order->lines);
         self::assertSame('Kurier testowy', $order->deliveryMethodName);
         self::assertEquals([new OrderForInvoiceDeliveryShare(2_300, 1_999)], $order->deliveryShares);
         self::assertSame([3_229, 'PLN'], [$order->totalGross, $order->currency]);
-        self::assertFalse($order->deliveryReturned);
-        self::assertNull($order->refundGross);
+        self::assertSame([], $order->returns);
+    }
+
+    public function testAnOrderCarriesItsReturnsOldestFirstEachWithItsOwnRefund(): void
+    {
+        $connection = $this->connection();
+        $orderId = OrderingFixture::order($connection, placedAt: '2026-11-05 12:00:00+00:00', paid: true, paidAt: '2026-11-05 12:10:00+00:00', deliveryGross: 1_999);
+        $variantId = $connection->fetchOne('SELECT variant_id FROM ordering_order_line WHERE order_id = ?', [$orderId]);
+        self::assertIsString($variantId);
+        $connection->executeStatement(
+            "UPDATE ordering_order SET status = 'returned', shipped_at = '2026-11-06 09:00:00+00', returned_at = '2026-11-09 09:00:00+00',
+                pending_refund_amount = 3229, pending_refund_due_at = '2026-11-23 09:00:00+00' WHERE id = ?",
+            [$orderId],
+        );
+        $connection->executeStatement('UPDATE ordering_order_line SET quantity = 2, line_net = 2000, line_vat = 460, line_gross = 2460 WHERE order_id = ?', [$orderId]);
+        foreach ([[1, 1, 1_230, '2026-11-08 09:00:00+00'], [2, 1, 1_230 + 1_999, '2026-11-09 09:00:00+00']] as [$sequence, $quantity, $refund, $at]) {
+            $connection->insert('ordering_order_return', [
+                'id' => Uuid::v7()->toRfc4122(),
+                'order_id' => $orderId,
+                'sequence' => $sequence,
+                'registered_at' => $at,
+                'staff_id' => 'kc-staff-1',
+                'staff_username' => 'anna',
+                'note' => 'Zwrot',
+                'lines' => json_encode([['variantId' => $variantId, 'quantity' => $quantity]], \JSON_THROW_ON_ERROR),
+                'refund_amount' => $refund,
+                'refund_due_at' => '2026-11-23 09:00:00+00',
+            ]);
+        }
+
+        $order = $this->ask($orderId);
+
+        self::assertInstanceOf(OrderForInvoice::class, $order);
+        self::assertSame('returned', $order->status);
+        self::assertEquals(new \DateTimeImmutable('2026-11-09 09:00:00+00:00'), $order->returnedAt);
+        self::assertSame([1, 2], array_map(static fn (OrderForInvoiceReturn $return): int => $return->sequence, $order->returns));
+        self::assertSame([false, true], array_map(static fn (OrderForInvoiceReturn $return): bool => $return->deliveryReturned, $order->returns));
+        self::assertSame([1_230, 3_229], array_map(static fn (OrderForInvoiceReturn $return): int => $return->refundGross, $order->returns));
+        self::assertEquals([new OrderForInvoiceReturnLine(1, 1_230)], $order->returns[0]->lines);
+        self::assertEquals([new OrderForInvoiceReturnLine(1, 1_230)], $order->returns[1]->lines);
     }
 
     public function testAnOrderAfterTheRetentionHasNoBuyer(): void

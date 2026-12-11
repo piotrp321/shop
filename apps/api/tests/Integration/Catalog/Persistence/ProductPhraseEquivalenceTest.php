@@ -134,10 +134,10 @@ final class ProductPhraseEquivalenceTest extends KernelTestCase
                 $id = \sprintf('00000000-0000-4000-8000-%012d', $number);
                 $main = [self::ROOT, self::CHILD, self::OTHER][$number % 3];
                 $this->connection->executeStatement(
-                    "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-                     VALUES (?, ?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, ?)",
-                    [$id, 'p-'.$number, $name, 0 === $number % 5 ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', $main, 0 === $number % 7 ? 'draft' : 'published', $moments[$number % 3].'+00'],
-                    [ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING],
+                    "INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+                     VALUES (?, ?, '', 'standard', ?::jsonb, ?, 1, '[]'::jsonb, ?, ?)",
+                    [$id, $name, 0 === $number % 5 ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', $main, 0 === $number % 7 ? 'draft' : 'published', $moments[$number % 3].'+00'],
+                    array_fill(0, 6, ParameterType::STRING),
                 );
                 // Every fourth product is also in the child (and so in the root's subtree twice when it is of the root), every sixth in the other category.
                 foreach (array_unique(array_filter([0 === $number % 4 ? self::CHILD : null, 0 === $number % 6 ? self::ROOT : null, 0 === $number % 9 ? self::OTHER : null])) as $additional) {

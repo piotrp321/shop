@@ -92,6 +92,13 @@ export const MENU: MenuSection[] = [
           { kind: "leaf", id: "order-list", label: "Lista zamówień", to: { name: "orders" }, matches: named("orders", "order-detail") },
           {
             kind: "leaf",
+            id: "return-requests",
+            label: "Zgłoszenia",
+            to: { name: "return-requests" },
+            matches: named("return-requests", "return-request"),
+          },
+          {
+            kind: "leaf",
             id: "order-refunds",
             label: "Zwroty do wykonania",
             to: { name: "orders", query: { refund: "pending" } },

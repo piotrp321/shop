@@ -25,7 +25,6 @@ final readonly class ImportProduct
         public bool $exists,
         public string $code,
         public string $name,
-        public string $slug,
         public string $shortDescription,
         public string $brand,
         public string $description,

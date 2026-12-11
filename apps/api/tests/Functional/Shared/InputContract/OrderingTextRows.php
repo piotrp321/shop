@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Shared\InputContract;
 
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Domain\OrderNote;
+use App\Ordering\Domain\ReturnRequest;
 
 /**
  * Rows of the contract of texts of the operations of Ordering (TextRow): the contact and the address of an order of
@@ -270,12 +271,34 @@ final class OrderingTextRows
             empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);
         yield TextRow::required($statusChange, $staff, 'shippedOrder', 'note', 'Towar uszkodzony', ['transition' => 'return', 'version' => 3] + $change,
             empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history, variant: 'return');
-        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'cancelledOrder', 'note', 'Przelew wysłany', ['version' => 3, 'note' => null],
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'cancelledOrder', 'note', 'Przelew wysłany', ['returnId' => null, 'version' => 3, 'note' => null],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT refund_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
-        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []],
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'returnedOrder', 'note', 'Przelew wysłany', ['returnId' => '{returnId}', 'version' => 4, 'note' => null],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
-            stored: TextRow::column('SELECT restock_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
+            stored: TextRow::column('SELECT refund_note FROM ordering_order_return WHERE id = :id', ['id' => '{returnId}']), variant: 'return');
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['returnId' => '{returnId}', 'version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []],
+            noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT restock_note FROM ordering_order_return WHERE id = :id', ['id' => '{returnId}']));
+        // The decision of the staff on a request (docs/features/post-sale/spec.md): the note of the return it registers
+        // and the reason of a rejection, both one line like every note of the staff.
+        $request = 'POST /api/v1/admin/return-requests/{requestId}/';
+        yield TextRow::required($request.'acceptance', $staff, 'returnRequest', 'note', 'Zwrot przyjęty', ['version' => 1, 'note' => null, 'lines' => null],
+            empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT r.note FROM ordering_order_return r JOIN ordering_return_request q ON q.return_id = r.id WHERE q.id = :id', ['id' => '{requestId}']));
+        yield TextRow::required($request.'rejection', $staff, 'returnRequest', 'reason', 'Towar używany', ['version' => 1, 'reason' => null],
+            empty: 'Podaj powód odrzucenia.', forbidden: 'Powód odrzucenia zawiera niedozwolone znaki.', wrongType: 'Powód odrzucenia musi być tekstem.',
+            stored: TextRow::column('SELECT rejection_reason FROM ordering_return_request WHERE id = :id', ['id' => '{requestId}']));
+        // The description of a request of a customer or a guest, several lines allowed; optional for a withdrawal (a
+        // complaint needs ten characters, a rule of the request).
+        $description = TextRow::column('SELECT description FROM ordering_return_request WHERE order_id = :id ORDER BY sequence DESC LIMIT 1', ['id' => '{orderId}']);
+        $lines = ['kind' => 'withdrawal', 'reason' => null, 'description' => null, 'lines' => [['variantId' => '{variantId}', 'quantity' => 1]]];
+        yield TextRow::optional('POST /api/v1/orders/{orderId}/return-requests', null, 'deliveredGuestOrder', 'description', 'Ekran pękł', $lines,
+            noValue: null, forbidden: 'Opis zawiera niedozwolone znaki.', wrongType: 'Opis musi być tekstem.', stored: $description,
+            allowed: ReturnRequest::DESCRIPTION_ALLOWED, headers: ['Order-Access-Token' => '{accessToken}', 'Idempotency-Key' => '{idempotencyKey}']);
+        yield TextRow::optional('POST /api/v1/me/orders/{orderId}/return-requests', InputCase::CUSTOMER, 'deliveredCustomerOrder', 'description', 'Ekran pękł', $lines,
+            noValue: null, forbidden: 'Opis zawiera niedozwolone znaki.', wrongType: 'Opis musi być tekstem.', stored: $description,
+            allowed: ReturnRequest::DESCRIPTION_ALLOWED, headers: ['Idempotency-Key' => '{idempotencyKey}']);
         // An internal note, several lines allowed (docs/features/admin-tools/spec.md, N2); the last one added.
         yield TextRow::required('POST /api/v1/admin/orders/{orderId}/notes', $staff, 'paidOrder', 'text', 'Klient dzwonił', ['text' => null],
             empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE,

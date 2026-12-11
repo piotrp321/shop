@@ -14,18 +14,25 @@ const PENDING_MS = 600;
  *
  * `ref` is a callback ref: when the strip appears (after hydration, or when the enlargement opens in a portal) the hook
  * scrolls it to `initial` (only when it is not 0) and reads the position the strip really has, so a strip the visitor
- * scrolled before the page was hydrated shows the right photo.
+ * scrolled before the page was hydrated shows the right photo. A change of the strip's width keeps the photo shown.
  */
 export function usePhotoStrip(count: number, initial = 0) {
   const element = useRef<HTMLDivElement | null>(null);
   const [index, setIndex] = useState(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<{ target: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const resize = useRef<ResizeObserver | null>(null);
+  // The photo shown, for the resize observer, which outlives the render that created it.
+  const shown = useRef(initial);
+  useEffect(() => {
+    shown.current = index;
+  }, [index]);
 
   useEffect(
     () => () => {
       clearTimeout(timer.current);
       clearTimeout(pending.current?.timer);
+      resize.current?.disconnect();
     },
     [],
   );
@@ -40,8 +47,18 @@ export function usePhotoStrip(count: number, initial = 0) {
   const ref = useCallback(
     (strip: HTMLDivElement | null) => {
       element.current = strip;
+      resize.current?.disconnect();
       if (strip === null) return;
       if (initial > 0) strip.scrollLeft = initial * strip.clientWidth;
+      // A new width of the strip (a resized window, a rotated phone) keeps the photo: the offset in pixels would land on
+      // another one (#372).
+      if (typeof ResizeObserver !== "undefined") {
+        resize.current = new ResizeObserver(() => {
+          const target = pending.current?.target ?? shown.current;
+          if (strip.clientWidth > 0) strip.scrollTo({ left: target * strip.clientWidth, behavior: "auto" });
+        });
+        resize.current.observe(strip);
+      }
       const position = read();
       if (position !== null) setIndex(position);
     },

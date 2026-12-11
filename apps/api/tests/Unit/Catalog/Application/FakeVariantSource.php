@@ -21,7 +21,6 @@ final class FakeVariantSource implements VariantSource
     /**
      * @param list<array{
      *     id: string,
-     *     slug: string,
      *     name: string,
      *     taxClass: string,
      *     axes: list<string>,
@@ -126,7 +125,7 @@ final class FakeVariantSource implements VariantSource
                 if (null === $after || strcmp($variant['id'], $after->toString()) > 0) {
                     $rows[$variant['id']] = [
                         'id' => $variant['id'],
-                        'productSlug' => $product['slug'],
+                        'productName' => $product['name'],
                         'values' => $variant['values'],
                         'taxClass' => $product['taxClass'],
                     ];

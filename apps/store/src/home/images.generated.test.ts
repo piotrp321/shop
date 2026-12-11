@@ -46,16 +46,11 @@ describe("images.generated.ts", () => {
     }
   });
 
-  it("keeps the budgets the spec names: hero 1600 250 KB, hero phone 828 120 KB, tile 768 80 KB", () => {
+  it("keeps the crops and budgets the spec names: the hero one portrait 4:5 in 480, 640, 828 (828 120 KB), a tile 768 80 KB", () => {
     const hero = MARKETING_IMAGES.find((image) => image.id === "hero")!;
-    expect(hero.crops.wide!.budgetKb[1600]).toBe(250);
-    expect(hero.crops.phone!.budgetKb[828]).toBe(120);
+    expect(Object.keys(hero.crops)).toEqual(["portrait"]);
+    expect(hero.crops.portrait).toMatchObject({ aspect: [4, 5], widths: [480, 640, 828] });
+    expect(hero.crops.portrait!.budgetKb[828]).toBe(120);
     for (const image of MARKETING_IMAGES.filter((candidate) => candidate.id !== "hero")) expect(image.crops.tile!.budgetKb[768]).toBe(80);
-  });
-
-  it("has the phone crop of the hero in the widths 480, 640, 828 and 4:5, the wide one in 1280, 1600", () => {
-    const hero = MARKETING_IMAGES.find((image) => image.id === "hero")!;
-    expect(hero.crops.phone).toMatchObject({ aspect: [4, 5], widths: [480, 640, 828] });
-    expect(hero.crops.wide).toMatchObject({ aspect: [16, 9], widths: [1280, 1600] });
   });
 });

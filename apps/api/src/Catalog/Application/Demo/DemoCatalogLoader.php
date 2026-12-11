@@ -44,7 +44,6 @@ final readonly class DemoCatalogLoader
             $this->commandBus->dispatch(new CreateProduct(
                 $product->id,
                 $product->name,
-                $product->slug,
                 $product->shortDescription,
                 $product->brand,
                 $product->description,

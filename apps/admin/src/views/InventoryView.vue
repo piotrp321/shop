@@ -9,14 +9,14 @@ import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { variantName } from "@/lib/variantName";
 import { levelLabel } from "@/inventory/format";
@@ -29,7 +29,6 @@ const list = useStockList({ nodes: categories.nodes, loaded: categories.loaded }
 const { search, searchHint, query, filtered, items, rows, loading, loaded, error, forbidden, degraded, hasPrevious, hasNext, pageNumber, range, total, receiveStock, correctStock } = list;
 
 // The filter „Poziom”: while a level is on, the search and the category are off and the description says why.
-const levelFilterId = useId();
 const levelHintId = useId();
 const ALL_LEVELS = "all";
 const levelFilterLabel = computed(() => (list.level.value === null ? "Wszystkie" : LEVEL_FILTERS.find((filter) => filter.value === list.level.value)?.label));
@@ -119,6 +118,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
             data-testid="category-filter"
             class="w-full sm:w-64"
             label="Kategoria"
+            inline-label
             placeholder="Wszystkie kategorie"
             :nodes="categories.nodes.value"
             :model-value="query.category"
@@ -127,34 +127,25 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
             :described-by="levelHint === null ? undefined : levelHintId"
             @update:model-value="list.selectCategory(($event as string | null) ?? null)"
           />
-          <div class="flex flex-col gap-1.5">
-            <Label :for="levelFilterId">
-              Poziom
-            </Label>
-            <Select
+          <div class="flex flex-col gap-1.5 md:w-52">
+            <ListSelect
+              label="Poziom"
               :model-value="list.level.value ?? ALL_LEVELS"
+              :value-text="levelFilterLabel ?? ''"
+              testid="level-filter"
               @update:model-value="list.selectLevel(LEVEL_FILTERS.find((filter) => filter.value === $event)?.value ?? null)"
             >
-              <SelectTrigger
-                :id="levelFilterId"
-                data-testid="level-filter"
-                class="w-44"
+              <SelectItem :value="ALL_LEVELS">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="filter in LEVEL_FILTERS"
+                :key="filter.value"
+                :value="filter.value"
               >
-                <SelectValue>{{ levelFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="ALL_LEVELS">
-                  Wszystkie
-                </SelectItem>
-                <SelectItem
-                  v-for="filter in LEVEL_FILTERS"
-                  :key="filter.value"
-                  :value="filter.value"
-                >
-                  {{ filter.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+                {{ filter.label }}
+              </SelectItem>
+            </ListSelect>
             <p
               :id="levelHintId"
               role="status"

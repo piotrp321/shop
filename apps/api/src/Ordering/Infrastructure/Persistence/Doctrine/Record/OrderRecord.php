@@ -15,14 +15,14 @@ use Doctrine\ORM\Mapping as ORM;
  * id exactly for an order of a customer, an access token exactly for an order of a guest, total_net + total_vat =
  * total_gross, paid_at together with payment_id exactly for an order paid for (paid, shipped, delivered, returned,
  * cancelled by staff), cancelled_at and cancellation_reason exactly for a cancelled one, shipped_at exactly from
- * shipped on, delivered_at only for delivered and returned, returned_at exactly for returned, the refund (amount and
- * due date) exactly for returned and cancelled by staff, its completion (moment, staff id and name together, the note
- * only with them) only with a refund, the copy of the discount code (code, kind, value, amount) together or not at all,
+ * shipped on, delivered_at only for delivered and returned, returned_at exactly for returned, the refund of the
+ * cancellation (amount and due date) exactly for a paid order cancelled by staff, its completion (moment, staff id and
+ * name together, the note only with them) only with a refund, the summary of the pending refunds (sum and due date)
+ * together and not negative, the copy of the discount code (code, kind, value, amount) together or not at all,
  * and (added NOT VALID, validated by a later migration, apps/api/CLAUDE.md) the delivery: the id and the name of the
  * method together, the tracking template only with a method, delivery_net + delivery_vat = delivery_gross (none
- * negative), a cost only with a method, the tracking number only from the shipping on, the return restock (moment,
- * staff member and lines together, the note only with them) only for returned, and the returned pieces (a JSON list)
- * only for returned.
+ * negative), a cost only with a method, and the tracking number only from the shipping on. The returns are rows of
+ * ordering_order_return (OrderReturnRecord).
  * No foreign key to the tables of other modules: the order keeps copies
  * (payment_id too).
  */
@@ -38,7 +38,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'ordering_order_status_placed_at_id_idx', columns: ['status', 'placed_at', 'id'])]
 // The history of a customer: (customer_id, placed_at DESC, id DESC) of the orders of customers only, written the same way.
 #[ORM\Index(name: 'ordering_order_customer_placed_at_id_idx', columns: ['customer_id', 'placed_at', 'id'], options: ['where' => "((owner_type)::text = 'customer'::text)"])]
-#[ORM\Index(name: 'ordering_order_pending_refund_idx', columns: ['refund_due_at', 'id'], options: ['where' => '((refund_amount IS NOT NULL) AND (refund_completed_at IS NULL))'])]
+#[ORM\Index(name: 'ordering_order_pending_refund_due_idx', columns: ['pending_refund_due_at', 'id'], options: ['where' => '(pending_refund_due_at IS NOT NULL)'])]
+// The export of the refunds to do by a key that does not change (placed_at DESC, id DESC; E4 of csv-transfer).
+#[ORM\Index(name: 'ordering_order_pending_refund_placed_idx', columns: ['placed_at', 'id'], options: ['where' => '(pending_refund_due_at IS NOT NULL)'])]
 // The sort by the amount: (total_gross, id) and (status, total_gross, id), created CONCURRENTLY by the migration, which
 // the mapping cannot express.
 #[ORM\Index(name: 'ordering_order_total_gross_id_idx', columns: ['total_gross', 'id'])]
@@ -202,36 +204,15 @@ class OrderRecord
     public ?string $refundNote = null;
 
     /**
-     * The pieces that came back of the lines that returned any, in the order of the lines (F8 of
-     * docs/features/invoicing/spec.md); for returned only. Null for a return stored before the pieces were kept, which
-     * took the whole order back. In the row of the order, like the restock.
-     *
-     * @var list<array{variantId: string, quantity: int}>|null
+     * The summary of the refunds still to transfer (of the cancellation and of the returns): their sum and the nearest
+     * due date, both null without one. Written with every save of the order, so the list of the refunds to do keeps
+     * one row per order and its index (pending_refund_due_at, id).
      */
-    #[ORM\Column(type: Types::JSONB, nullable: true)]
-    public ?array $returnLines = null;
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    public ?int $pendingRefundAmount = null;
 
-    /** When the goods of the return were put back on the stock; with the staff member and the lines, for returned only. */
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
-    public ?\DateTimeImmutable $restockedAt = null;
-
-    #[ORM\Column(length: 255, nullable: true)]
-    public ?string $restockedByStaffId = null;
-
-    #[ORM\Column(length: 255, nullable: true)]
-    public ?string $restockedByUsername = null;
-
-    #[ORM\Column(length: 500, nullable: true)]
-    public ?string $restockNote = null;
-
-    /**
-     * The pieces put back of the lines that took any, in the order of the lines; empty when none was fit for sale. In
-     * the row of the order, not in the lines, so the lines stay as placed (DoctrineOrderRepository::lock()).
-     *
-     * @var list<array{variantId: string, quantity: int}>|null
-     */
-    #[ORM\Column(type: Types::JSONB, nullable: true)]
-    public ?array $restockLines = null;
+    public ?\DateTimeImmutable $pendingRefundDueAt = null;
 
     /**
      * Other details for the invoice given at the placement (docs/features/invoicing/spec.md, D2), none without them;
@@ -261,6 +242,16 @@ class OrderRecord
     #[ORM\OrderBy(['position' => 'ASC'])]
     public Collection $statusChanges;
 
+    /**
+     * The returns change (the completion of the refund, the restock), so a refresh of the order (under its lock)
+     * refreshes them too.
+     *
+     * @var Collection<int, OrderReturnRecord> by sequence
+     */
+    #[ORM\OneToMany(targetEntity: OrderReturnRecord::class, mappedBy: 'order', cascade: ['persist', 'refresh'])]
+    #[ORM\OrderBy(['sequence' => 'ASC'])]
+    public Collection $returns;
+
     public function __construct(
         #[ORM\Id]
         #[ORM\Column(type: 'guid')]
@@ -269,5 +260,6 @@ class OrderRecord
         $this->lines = new ArrayCollection();
         $this->deliveryShares = new ArrayCollection();
         $this->statusChanges = new ArrayCollection();
+        $this->returns = new ArrayCollection();
     }
 }

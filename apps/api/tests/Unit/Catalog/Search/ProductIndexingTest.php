@@ -222,7 +222,7 @@ final class ProductIndexingTest extends TestCase
         return new ProductSearchSnapshot(
             $id,
             'Buty biegowe',
-            'buty-biegowe',
+            1,
             'Lekkie',
             self::CATEGORY_ID,
             [],

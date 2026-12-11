@@ -66,7 +66,7 @@ final class ProductBatchIndexerTest extends TestCase
     private static function snapshots(): array
     {
         return array_map(
-            static fn (string $id): ProductSearchSnapshot => new ProductSearchSnapshot($id, 'Kurtka', 'kurtka-'.$id, '', '00000000-0000-4000-8000-0000000000c1', [], [['00000000-0000-4000-8000-0000000000c1']], null, ['Kurtki'], [], [['id' => $id, 'values' => []]], ProductStatus::Published, 0, 1),
+            static fn (string $id): ProductSearchSnapshot => new ProductSearchSnapshot($id, 'Kurtka', crc32($id), '', '00000000-0000-4000-8000-0000000000c1', [], [['00000000-0000-4000-8000-0000000000c1']], null, ['Kurtki'], [], [['id' => $id, 'values' => []]], ProductStatus::Published, 0, 1),
             [self::ID_1, self::ID_2],
         );
     }

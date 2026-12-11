@@ -10,8 +10,8 @@ describe("crumbsOf", () => {
   it("starts with All products and links each category of the path to its category page", () => {
     expect(crumbsOf(PATH)).toEqual([
       { name: "Wszystkie produkty", href: "/" },
-      { name: "Bieganie", href: "/c/bieganie" },
-      { name: "Buty", href: "/c/bieganie/buty" },
+      { name: "Bieganie", href: "/bieganie" },
+      { name: "Buty", href: "/bieganie/buty" },
     ]);
   });
 
@@ -27,14 +27,14 @@ describe("buildBreadcrumbListJsonLd", () => {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Wszystkie produkty", item: "http://store.test/" },
-        { "@type": "ListItem", position: 2, name: "Bieganie", item: "http://store.test/c/bieganie" },
-        { "@type": "ListItem", position: 3, name: "Buty", item: "http://store.test/c/bieganie/buty" },
+        { "@type": "ListItem", position: 2, name: "Bieganie", item: "http://store.test/bieganie" },
+        { "@type": "ListItem", position: 3, name: "Buty", item: "http://store.test/bieganie/buty" },
       ],
     });
   });
 
   it("tolerates a trailing slash in the store address", () => {
     const ld = buildBreadcrumbListJsonLd(crumbsOf(PATH), "http://store.test/");
-    expect(ld.itemListElement.map((item) => item.item)).toEqual(["http://store.test/", "http://store.test/c/bieganie", "http://store.test/c/bieganie/buty"]);
+    expect(ld.itemListElement.map((item) => item.item)).toEqual(["http://store.test/", "http://store.test/bieganie", "http://store.test/bieganie/buty"]);
   });
 });

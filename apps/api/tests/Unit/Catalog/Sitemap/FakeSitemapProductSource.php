@@ -11,12 +11,12 @@ use App\Catalog\Application\Port\SitemapProductSource;
  */
 final class FakeSitemapProductSource implements SitemapProductSource
 {
-    /** @var array<string, array{slug: string, published: bool, updatedAt: \DateTimeImmutable}> */
+    /** @var array<string, array{publicId: int, name: string, published: bool, updatedAt: \DateTimeImmutable}> */
     private array $products = [];
 
-    public function add(string $id, string $slug, bool $published = true, string $updatedAt = '2026-11-01T10:00:00+00:00'): void
+    public function add(string $id, int $publicId, string $name, bool $published = true, string $updatedAt = '2026-11-01T10:00:00+00:00'): void
     {
-        $this->products[$id] = ['slug' => $slug, 'published' => $published, 'updatedAt' => new \DateTimeImmutable($updatedAt)];
+        $this->products[$id] = ['publicId' => $publicId, 'name' => $name, 'published' => $published, 'updatedAt' => new \DateTimeImmutable($updatedAt)];
         ksort($this->products, \SORT_STRING);
     }
 

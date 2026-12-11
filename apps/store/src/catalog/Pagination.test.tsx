@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CatalogPagination } from "./Pagination";
+import { CatalogPagination, pageWindow } from "./Pagination";
 
 afterEach(cleanup);
 
@@ -68,5 +68,27 @@ describe("CatalogPagination", () => {
     // The E2E tests find the links by these words (a substring match, any case).
     expect(screen.getByRole("link", { name: /przejdź do następnej strony/i })).toBeTruthy();
     expect(screen.getByRole("link", { name: /przejdź do poprzedniej strony/i })).toBeTruthy();
+  });
+
+  it("links the numbers of the pages around the current one, the current one marked and not a second link elsewhere", () => {
+    render(<CatalogPagination page={5} pageCount={9} hrefFor={hrefFor} />);
+    const numbers = screen.getAllByRole("link", { name: /^Strona \d+$/ });
+    expect(numbers.map((link) => link.textContent)).toEqual(["1", "4", "5", "6", "9"]);
+    expect(screen.getByRole("link", { name: "Strona 5" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Strona 9" }).getAttribute("href")).toBe("/?page=9");
+  });
+});
+
+describe("pageWindow", () => {
+  it.each([
+    [1, 2, [1, 2]],
+    [1, 9, [1, 2, null, 9]],
+    [3, 9, [1, 2, 3, 4, null, 9]],
+    [5, 9, [1, null, 4, 5, 6, null, 9]],
+    [9, 9, [1, null, 8, 9]],
+    [4, 5, [1, 2, 3, 4, 5]],
+    [10, 9, [1, null, 9]],
+  ])("page %i of %i", (page, pageCount, expected) => {
+    expect(pageWindow(page, pageCount)).toEqual(expected);
   });
 });

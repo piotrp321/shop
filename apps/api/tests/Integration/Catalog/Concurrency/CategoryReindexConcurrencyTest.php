@@ -59,8 +59,8 @@ final class CategoryReindexConcurrencyTest extends KernelTestCase
         for ($i = 0; $i < 3; ++$i) {
             $productId = Uuid::v7()->toRfc4122();
             $this->control->executeStatement(
-                "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, variant_axes, primary_category_id, version, status, updated_at) VALUES (?, ?, 'Produkt', '', 'standard', '[]', '[]', ?, 1, 'published', now())",
-                [$productId, 'produkt-'.$productId, $this->category],
+                "INSERT INTO catalog_product (id, name, short_description, tax_class, images, variant_axes, primary_category_id, version, status, updated_at) VALUES (?, 'Produkt', '', 'standard', '[]', '[]', ?, 1, 'published', now())",
+                [$productId, $this->category],
             );
             $this->products[] = $productId;
         }

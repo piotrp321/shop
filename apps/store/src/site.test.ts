@@ -20,8 +20,8 @@ describe("STORE_NAME", () => {
   });
 
   it("is the name in the titles and descriptions of the listing, category, search and product pages", () => {
-    expect(buildCatalogMetadata(ok, {}, STORE)).toMatchObject({ title: "Wszystkie produkty | Sklep Próbny", description: "Wszystkie produkty w sklepie Sklep Próbny." });
-    expect(buildCatalogMetadata({ kind: "invalid-filter" }, {}, STORE).title).toBe("Nieprawidłowy filtr | Sklep Próbny");
+    expect(buildCatalogMetadata(ok, undefined, STORE)).toMatchObject({ title: "Wszystkie produkty | Sklep Próbny", description: "Wszystkie produkty w sklepie Sklep Próbny." });
+    expect(buildCatalogMetadata({ kind: "invalid-filter" }, undefined, STORE).title).toBe("Nieprawidłowy filtr | Sklep Próbny");
     expect(buildCategoryMetadata(ok, { name: "Buty", path: "buty" }, undefined, STORE)).toMatchObject({
       title: "Buty | Sklep Próbny",
       description: "Produkty z kategorii Buty w sklepie Sklep Próbny.",
@@ -33,7 +33,7 @@ describe("STORE_NAME", () => {
 
   it("is the word mark in the header", () => {
     const markup = renderToStaticMarkup(SiteHeader({ categories: null, search: null }));
-    expect(markup).toMatch(/<a[^>]*href="\/"[^>]*>Sklep Próbny<\/a>/);
+    expect(markup).toMatch(/<a[^>]*href="\/"[^>]*><span aria-hidden="true"[\s\S]*?<\/span>Sklep Próbny<\/a>/);
   });
 
   it("is the name in the structured data of the home page", () => {

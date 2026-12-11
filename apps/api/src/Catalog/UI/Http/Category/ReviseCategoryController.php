@@ -42,7 +42,7 @@ final readonly class ReviseCategoryController
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member may not change the category tree (problem details).'),
             new ProblemResponse(404, 'No such category, also an id that is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The category changed since the given version (`category-modified`) or a sibling has the slug (`category-slug-taken`); see `CategoryConflictProblem`. Nothing is changed.', 'CategoryConflictProblem'),
+            new ProblemResponse(409, 'The category changed since the given version (`category-modified`) a sibling has the slug (`category-slug-taken`) or a root would take an address of the store (`category-slug-reserved`); see `CategoryConflictProblem`. Nothing is changed.', 'CategoryConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),

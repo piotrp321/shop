@@ -233,10 +233,11 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 - CronJob `cart:purge-expired` (co godzinę, `concurrencyPolicy: Forbid`, strefa `Europe/Warsaw`).
 - CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
   dane sklepu danymi profilu generatora albo seedem, więc sam się nie uruchamia, a skrypt `files/scripts/demo-data.sh`
-  odmawia bez `DEMO_DATA_CONFIRM` (kod 64). W `prod` (profil `server`) Job powstaje wyłącznie z celu
-  `make -C infra/k8s generate` po zgodzie użytkownika; nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
-  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Strażnik wolnego
-  miejsca zatrzymuje generator tuż przed progiem alertu `NodeDiskFull`. Opis: `docs/features/demo-scale/spec.md`,
+  odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
+  `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);
+  nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
+  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Miejsce profilu
+  sprawdza `generate` przed kasowaniem danych. Opis: `docs/features/demo-scale/spec.md`,
   `docs/features/demo-data/spec.md`.
 - CronJob `load` (każdy profil): zawieszony, obraz k6 z digestem w `images.k6`, Job uruchamia `load/smoke.js` na usługach
   klastra bez sekretów (sprawdzenie ścieżek sklepu po generowaniu danych przez `generate`).
@@ -253,7 +254,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   - `environments/prod/values.yaml` – domena, przełączniki D10, `clientIpHeader: CF-Connecting-IP`, zasoby na serwer
     docelowy (8 vCPU, 22,9 GiB RAM): requesty pamięci i CPU wszystkich podów, które mogą istnieć naraz, z systemem i rezerwą
     w zasobach węzła, limity z overcommitem (reguła i scenariusze: `docs/adr/runtime-resources.md`, test `infra/k8s/tests/budget.py`);
-    `demoData` (profil, chwila odniesienia, sekret puli zdjęć, `minFreeGb`, limity czasu `medium` 6 h i `server` 24 h)
+    `demoData` (chwila odniesienia, sekret puli zdjęć, limit czasu 24 h)
     z zasobami Joba liczonymi w scenariuszu generatora;
   - `environments/ci/values.yaml` – odchudzony profil smoke testu: hosty `*.localhost`, zwykłe sekrety, bez
     `ipAllowList` i bez `clientIpHeader`, minimalne requesty, sterta ES 512 MB, mniejsza sterta Keycloaka, poczta do Mailpita; mieści się na `ubuntu-latest` (16 GB RAM, 4 vCPU, 14 GB SSD).

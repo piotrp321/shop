@@ -46,7 +46,7 @@ final class FacetFixtures
             $id,
             1,
             'Produkt '.$key,
-            'produkt-'.$key,
+            crc32($key),
             'Opis',
             'c',
             'c',

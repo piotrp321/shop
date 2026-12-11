@@ -94,6 +94,29 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertSame(1, $retention->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 2));
     }
 
+    public function testOnlyDescriptionsOfRealRequestsSubmittedBeforeTheBoundaryGoOldestFirst(): void
+    {
+        $order = OrderingFixture::order($this->connection, placedAt: '2026-12-01 10:00:00+00:00');
+        $first = $this->request($order, 1, '2026-10-01 10:00:00+00:00', 'Ekran pękł po tygodniu');
+        $second = $this->request($order, 2, '2026-11-06 13:59:59+00:00', 'Nie ten rozmiar');
+        $atTheBoundary = $this->request($order, 3, self::BOUNDARY, 'Za mały');
+        $withoutDescription = $this->request($order, 4, '2026-10-01 10:00:00+00:00', null);
+        $demo = $this->request($order, 5, '2026-10-01 10:00:00+00:00', 'Opis demo');
+        $this->connection->executeStatement('UPDATE ordering_return_request SET demo = true WHERE id = ?', [$demo]);
+        $retention = new DbalOrderPersonalData($this->connection);
+
+        self::assertSame(1, $retention->clearRequestDescriptionsSubmittedBefore(new \DateTimeImmutable(self::BOUNDARY), 1));
+        self::assertSame([null, str_repeat('0', 64), 2, 'submitted'], $this->requestRow($first), 'the oldest first; the hash of the description goes too');
+        self::assertSame(['Nie ten rozmiar', str_repeat('a', 64), 1, 'submitted'], $this->requestRow($second), 'left for the next batch');
+        self::assertSame(1, $retention->clearRequestDescriptionsSubmittedBefore(new \DateTimeImmutable(self::BOUNDARY), 100));
+        self::assertNull($this->requestRow($second)[0]);
+        self::assertSame(['Za mały', str_repeat('a', 64), 1, 'submitted'], $this->requestRow($atTheBoundary), 'submitted at the boundary: not older');
+        self::assertSame([null, str_repeat('a', 64), 1, 'submitted'], $this->requestRow($withoutDescription), 'nothing to clear: the version stays');
+        self::assertSame(['Opis demo', str_repeat('a', 64), 1, 'submitted'], $this->requestRow($demo), 'a demo request keeps its description');
+        self::assertSame(0, $retention->clearRequestDescriptionsSubmittedBefore(new \DateTimeImmutable(self::BOUNDARY), 100), 'a second run finds nothing');
+        self::assertSame('jan@example.com', $this->personal($order)[0], 'the order, placed after the boundary, keeps its contact');
+    }
+
     /**
      * One test for the plan, so the 100 000 orders are written and analysed once: in a temporary table that takes the
      * place of ordering_order for the connection of the test (DbalOverdueOrderIdsTest), 100 000 old demo orders and
@@ -127,6 +150,32 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertIsString($index);
         self::assertStringContainsString('Index Scan using '.$index.' on ordering_order', $plan, $plan);
         self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(?![_a-z])/', $plan, $plan);
+    }
+
+    /**
+     * An open withdrawal of one piece of the order, submitted at the moment given.
+     */
+    private function request(string $orderId, int $sequence, string $submittedAt, ?string $description): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->connection->executeStatement(
+            "INSERT INTO ordering_return_request (id, order_id, sequence, kind, description, lines, submitted_at, idempotency_key, request_fingerprint, status, version)
+             VALUES (?, ?, ?, 'withdrawal', ?, ?, CAST(? AS timestamptz), ?, ?, 'submitted', 1)",
+            [$id, $orderId, $sequence, $description, '[{"variantId": "'.Uuid::v7()->toRfc4122().'", "quantity": 1}]', $submittedAt, 'key-'.$id, str_repeat('a', 64)],
+        );
+
+        return $id;
+    }
+
+    /**
+     * @return list<mixed> the description, the fingerprint, the version and the status of the request
+     */
+    private function requestRow(string $requestId): array
+    {
+        $row = $this->connection->fetchNumeric('SELECT description, request_fingerprint, version, status FROM ordering_return_request WHERE id = ?', [$requestId]);
+        self::assertIsArray($row);
+
+        return $row;
     }
 
     /**

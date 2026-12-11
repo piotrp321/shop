@@ -27,8 +27,6 @@ const invoiceId = () => String(route.params.invoiceId);
 const detail = useInvoiceDetail(invoiceId);
 const { invoice, loading, error, forbidden, notFound, busy } = detail;
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 const HEAD = "px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
@@ -172,7 +170,7 @@ function correctionClosed(): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       ref="header"
       :title="title"
@@ -195,7 +193,6 @@ function correctionClosed(): void {
       v-if="notFound"
       data-testid="not-found"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ NOT_FOUND_MESSAGE }}</span>
@@ -218,7 +215,6 @@ function correctionClosed(): void {
       v-if="error"
       data-testid="invoice-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>
@@ -246,11 +242,11 @@ function correctionClosed(): void {
          column with the side one above, which is the order of the source (and of Tab), as in the order details. -->
     <div
       v-if="invoice"
-      class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
+      class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
     >
       <div
         data-testid="invoice-side"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
       >
         <FormSection
           ref="actionsCard"
@@ -424,7 +420,7 @@ function correctionClosed(): void {
 
       <div
         data-testid="invoice-main"
-        class="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
       >
         <FormSection title="Dokument">
           <dl
@@ -489,7 +485,7 @@ function correctionClosed(): void {
           </dl>
         </FormSection>
 
-        <div class="grid gap-6 md:grid-cols-2">
+        <div class="grid gap-3 md:grid-cols-2">
           <FormSection title="Sprzedawca">
             <address
               data-testid="seller"

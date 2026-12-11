@@ -17,7 +17,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * GET /api/v1/products/{slug} on PostgreSQL (shop_test, rolled back after each test).
+ * GET /api/v1/products/{publicId} on PostgreSQL (shop_test, rolled back after each test).
  */
 final class ProductDetailsEndpointTest extends WebTestCase
 {
@@ -28,6 +28,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
     private const string WHITE_43 = 'a0000000-0000-4000-8000-000000000002';
 
     private KernelBrowser $client;
+    private int $publicId;
     /** @var list<string> */
     private array $categoryIds = [];
 
@@ -45,7 +46,6 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $product = ProductFactory::createOne([
             'id' => self::PRODUCT_ID,
             'name' => 'Buty szosowe Asfalt',
-            'slug' => 'buty-szosowe-asfalt',
             'shortDescription' => 'Lekkie buty na asfalt.',
             'mainCategory' => $shoes,
             'imageAlts' => ['Pierwsze', 'Drugie'],
@@ -57,17 +57,20 @@ final class ProductDetailsEndpointTest extends WebTestCase
         ]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
         $this->categoryIds = [$sport->id()->toString(), $shoes->id()->toString()];
+        $this->publicId = $this->number(self::PRODUCT_ID);
     }
 
     public function testTheBodyIsTheProductDetails(): void
     {
-        $body = $this->get('/api/v1/products/buty-szosowe-asfalt');
+        $body = $this->get('/api/v1/products/'.$this->publicId);
 
         self::assertResponseStatusCodeSame(200);
         self::assertStringStartsWith('application/json', (string) $this->client->getResponse()->headers->get('Content-Type'));
-        self::assertSame(['id', 'slug', 'name', 'shortDescription', 'brand', 'description', 'parameters', 'breadcrumb', 'images', 'zoomImages', 'variantAxes', 'variants'], array_keys($body));
+        self::assertSame(['id', 'publicId', 'slug', 'name', 'shortDescription', 'brand', 'description', 'parameters', 'breadcrumb', 'images', 'zoomImages', 'variantAxes', 'variants'], array_keys($body));
         self::assertSame(['', '', []], [$body['brand'], $body['description'], $body['parameters']]);
         self::assertSame(self::PRODUCT_ID, $body['id']);
+        self::assertSame($this->publicId, $body['publicId']);
+        // The slug is worked out from the current name.
         self::assertSame('buty-szosowe-asfalt', $body['slug']);
         self::assertSame('Buty szosowe Asfalt', $body['name']);
         self::assertSame('Lekkie buty na asfalt.', $body['shortDescription']);
@@ -120,7 +123,6 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($category);
         $product = ProductFactory::createOne([
-            'slug' => 'namiot',
             'mainCategory' => $category,
             'brand' => 'Hallen',
             'description' => "Pierwszy akapit.\n\nDrugi akapit z <b>znacznikiem</b>.",
@@ -128,7 +130,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
         ]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
 
-        $body = $this->get('/api/v1/products/namiot');
+        $body = $this->get('/api/v1/products/'.$this->number($product->id()->toString()));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame('Hallen', $body['brand']);
@@ -144,10 +146,10 @@ final class ProductDetailsEndpointTest extends WebTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($category);
-        $product = ProductFactory::createOne(['slug' => 'pasek', 'mainCategory' => $category]);
+        $product = ProductFactory::createOne(['mainCategory' => $category]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
 
-        $body = $this->get('/api/v1/products/pasek');
+        $body = $this->get('/api/v1/products/'.$this->number($product->id()->toString()));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame([], $body['images']);
@@ -173,7 +175,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
 
     public function testTheOkResponseIsCachedByTheBrowserAndByVarnishAndTagged(): void
     {
-        $this->get('/api/v1/products/buty-szosowe-asfalt');
+        $this->get('/api/v1/products/'.$this->publicId);
 
         $headers = $this->client->getResponse()->headers;
         self::assertTrue($headers->hasCacheControlDirective('public'));
@@ -184,24 +186,20 @@ final class ProductDetailsEndpointTest extends WebTestCase
     }
 
     /**
-     * The 404 of a slug in the format of a product slug carries its tag, so the publication of a product with the
-     * slug drops it; a malformed slug can never be published and has the catalog tag only.
+     * The 404 of a number a product can have carries the tag of its page, so the publication of the product with the
+     * number drops it; a number over 2^53 - 1 can never be given and has the catalog tag only.
      *
      * @return iterable<string, array{string, string}>
      */
     public static function missingProducts(): iterable
     {
-        yield 'unknown slug' => ['/api/v1/products/nie-ma-takiego', 'catalog product-slug-nie-ma-takiego'];
-        yield 'slug in a wrong case' => ['/api/v1/products/Buty-Szosowe-Asfalt', 'catalog'];
-        yield 'malformed slug with a dash at the end' => ['/api/v1/products/buty-', 'catalog'];
-        yield 'malformed slug with a space' => ['/api/v1/products/buty%20szosowe', 'catalog'];
-        yield 'malformed slug with a dot' => ['/api/v1/products/buty.szosowe', 'catalog'];
-        yield 'malformed slug with a line break' => ['/api/v1/products/buty%0Aszosowe', 'catalog'];
-        yield 'slug too long' => ['/api/v1/products/'.str_repeat('a', 201), 'catalog'];
+        yield 'unknown number' => ['/api/v1/products/9007199254740991', 'catalog product-page-9007199254740991'];
+        yield 'number over 2^53 - 1' => ['/api/v1/products/9007199254740992', 'catalog'];
+        yield 'number of 16 nines' => ['/api/v1/products/9999999999999999', 'catalog'];
     }
 
     #[DataProvider('missingProducts')]
-    public function testAnUnknownOrMalformedSlugIsNotFound(string $path, string $xkey): void
+    public function testAnUnknownNumberIsNotFound(string $path, string $xkey): void
     {
         $problem = $this->get($path);
 
@@ -217,39 +215,63 @@ final class ProductDetailsEndpointTest extends WebTestCase
         self::assertSame($xkey, $headers->get('xkey'));
     }
 
-    public function testADraftIsNotFoundLikeAnUnknownSlugAndTaggedWithItsSlug(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function notNumbers(): iterable
+    {
+        yield 'zero' => ['0'];
+        yield 'leading zero' => ['012'];
+        yield 'negative' => ['-1'];
+        yield 'seventeen digits' => ['12345678901234567'];
+        yield 'a slug' => ['buty-szosowe-asfalt'];
+        yield 'number and slug' => ['1-buty'];
+        yield 'line break' => ['1%0A'];
+    }
+
+    #[DataProvider('notNumbers')]
+    public function testAnAddressThatIsNoNumberIsNoRoute(string $segment): void
+    {
+        $this->client->request('GET', '/api/v1/products/'.$segment);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertFalse($this->client->getResponse()->headers->hasCacheControlDirective('public'));
+    }
+
+    public function testADraftIsNotFoundLikeAnUnknownNumberAndTaggedWithItsPage(): void
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($category);
-        $draft = ProductFactory::createOne(['slug' => 'kurtka-szkic', 'mainCategory' => $category, 'imageAlts' => ['Kurtka'], 'status' => ProductStatus::Draft]);
+        $draft = ProductFactory::createOne(['mainCategory' => $category, 'imageAlts' => ['Kurtka'], 'status' => ProductStatus::Draft]);
         new DoctrineProductRepository($entityManager)->save($draft, null, null, new \DateTimeImmutable());
+        $number = $this->number($draft->id()->toString());
 
-        $draftProblem = $this->get('/api/v1/products/kurtka-szkic');
+        $draftProblem = $this->get('/api/v1/products/'.$number);
         $draftHeaders = [$this->client->getResponse()->headers->get('Cache-Control'), $this->client->getResponse()->headers->get('Content-Type')];
-        $unknownProblem = $this->get('/api/v1/products/nie-ma-takiego');
+        $unknownProblem = $this->get('/api/v1/products/9007199254740991');
 
         self::assertResponseStatusCodeSame(404);
         self::assertSame($unknownProblem, $draftProblem);
         self::assertSame([$this->client->getResponse()->headers->get('Cache-Control'), $this->client->getResponse()->headers->get('Content-Type')], $draftHeaders);
-        $this->get('/api/v1/products/kurtka-szkic');
+        $this->get('/api/v1/products/'.$number);
         self::assertResponseStatusCodeSame(404);
-        self::assertSame('catalog product-slug-kurtka-szkic', $this->client->getResponse()->headers->get('xkey'));
+        self::assertSame('catalog product-page-'.$number, $this->client->getResponse()->headers->get('xkey'));
     }
 
-    public function testOnlyTheReadOfOneSlugIsARoute(): void
+    public function testOnlyTheReadOfOneProductIsARoute(): void
     {
-        $this->client->request('POST', '/api/v1/products/buty-szosowe-asfalt');
+        $this->client->request('POST', '/api/v1/products/'.$this->publicId);
         self::assertResponseStatusCodeSame(405);
 
-        $this->client->request('GET', '/api/v1/products/buty-szosowe-asfalt/images');
+        $this->client->request('GET', '/api/v1/products/'.$this->publicId.'/images');
         self::assertResponseStatusCodeSame(404);
     }
 
     public function testAValidCustomerTokenIsAccepted(): void
     {
-        $this->client->request('GET', '/api/v1/products/buty-szosowe-asfalt', server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::customer()]);
+        $this->client->request('GET', '/api/v1/products/'.$this->publicId, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::customer()]);
 
         self::assertResponseStatusCodeSame(200);
     }
@@ -258,8 +280,8 @@ final class ProductDetailsEndpointTest extends WebTestCase
     {
         $spec = $this->spec();
         self::assertIsArray($spec['paths']);
-        self::assertArrayHasKey('/api/v1/products/{slug}', $spec['paths']);
-        $path = $spec['paths']['/api/v1/products/{slug}'];
+        self::assertArrayHasKey('/api/v1/products/{publicId}', $spec['paths']);
+        $path = $spec['paths']['/api/v1/products/{publicId}'];
         self::assertIsArray($path);
         $operation = $path['get'];
         self::assertIsArray($operation);
@@ -276,7 +298,17 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $spec = json_decode((string) file_get_contents(\dirname(__DIR__, 3).'/openapi-admin.json'), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($spec);
         self::assertIsArray($spec['paths']);
-        self::assertArrayNotHasKey('/api/v1/products/{slug}', $spec['paths']);
+        self::assertArrayNotHasKey('/api/v1/products/{publicId}', $spec['paths']);
+    }
+
+    private function number(string $productId): int
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $number = $entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$productId]);
+        self::assertIsInt($number);
+
+        return $number;
     }
 
     /**

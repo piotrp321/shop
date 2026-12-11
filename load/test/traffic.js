@@ -5,9 +5,10 @@
 // any failed check fails the run (exit 99).
 import { check } from 'k6';
 import exec from 'k6/execution';
-import { categoryFacets, phraseAt, phraseFacetCount, phraseFacetsAt, poolSize, rankedPhrases, readPagePool, slugAt } from '../lib/data.js';
+import { categoryFacets, phraseAt, phraseFacetCount, phraseFacetsAt, poolSize, productAt, rankedPhrases, readPagePool } from '../lib/data.js';
 import { shortFacets } from '../lib/facets.js';
-import { BOT_SHARE, categoryVisit, checkPool, productSlug, REALISTIC_POOL, roundPrice, searchVisit, TRAFFIC, ZIPF_S } from '../lib/mix.js';
+import { productSlugOf } from '../lib/sitemap.js';
+import { BOT_SHARE, categoryVisit, checkPool, productPath, REALISTIC_POOL, roundPrice, searchVisit, TRAFFIC, ZIPF_S } from '../lib/mix.js';
 import { iterationRandom, seeded, shuffled, Zipf } from '../lib/random.js';
 
 export const options = {
@@ -60,16 +61,17 @@ function zipfShare(n, s, k) {
   return 1 / k ** s / sum;
 }
 
-// A sitemap of 20 chunks of 500 products (slug c<chunk>-p<n>), the last one shorter.
+// A sitemap of 20 chunks of 500 products (path /p<id>-c<chunk>-p<n>), the last one shorter.
 const CHUNKS = Array.from({ length: 20 }, (_, c) => `key${c}`);
-const slugsOf = (key) => {
+const productsOf = (key) => {
   const c = Number(key.slice(3));
-  return Array.from({ length: c === 19 ? 120 : 500 }, (_, n) => `c${c}-p${n}`);
+  return Array.from({ length: c === 19 ? 120 : 500 }, (_, n) => `/p${c * 500 + n + 1}-c${c}-p${n}`);
 };
 const keysOf = () => CHUNKS;
+const chunkOf = (path) => productSlugOf(path).split('-')[0];
 
 // The data a script gets from the setup, with the pool of the file when POOL_FILE is given.
-const pool = readPagePool(9620, 50, keysOf, slugsOf);
+const pool = readPagePool(9620, 50, keysOf, productsOf);
 // The facets of two listings (lib/facets.js), the same as in the file of load/test/traffic.sh: a big one and one of two pages
 // with nothing to filter. The categories and the first two phrases have them (r1 has none).
 const BIG = { pages: 416, price: [10, 2000], available: true, options: [['Kolor', ['czarny', 'biały', 'czerwony']], ['Rozmiar', ['40', '41', '42']]], categories: ['r0/m0/l0', 'r0/m0/l1'] };
@@ -80,20 +82,20 @@ const levels = [
   Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, path: `r0/m0/l${i}`, facets: 0 })),
 ];
 const data = {
-  slugs: pool.slugs,
+  products: pool.products,
   phrases: rankedPhrases(['buty zimowe', 'buty letnie', 'kurtka zimowa', 'buty sportowe', 'czapka'], 100),
-  pool: { size: pool.slugs.length, catalog: pool.catalog, complete: pool.complete },
+  pool: { size: pool.products.length, catalog: pool.catalog, complete: pool.complete },
   categoryLevels: levels,
   phraseFacets: [BIG, SMALL],
   categoryFacets: [BIG, SMALL],
 };
 if (__ENV.POOL_FILE) {
-  data.slugs = [];
+  data.products = [];
   data.phrases = [];
   data.pool = { size: poolSize(data), catalog: poolSize(data), complete: true };
 }
-// The file of load/test/traffic.sh: the slugs s0..s9619 and the phrases buty, kurtka, czapka.
-const fromFile = () => poolSize(data) === 9620 && slugAt(data, 0) === 's0' && slugAt(data, 9619) === 's9619' && phraseAt(data, 0) === 'buty';
+// The file of load/test/traffic.sh: the paths /p1-s0../p9620-s9619 and the phrases buty, kurtka, czapka.
+const fromFile = () => poolSize(data) === 9620 && productAt(data, 0) === '/p1-s0' && productAt(data, 9619) === '/p9620-s9619' && phraseAt(data, 0) === 'buty';
 
 const N = 20000;
 // The draws of the iteration i of a scenario: what newContext gives the iteration of that number (lib/random.js).
@@ -132,14 +134,14 @@ export default function () {
 
   verify({
     'the same seed and sitemap give the same pool (the warm-up asks for what the measurement does)': () =>
-      same(readPagePool(9620, 50, keysOf, slugsOf), pool),
-    'a pool of the whole sitemap is complete and counts the catalog exactly': () => pool.complete && pool.catalog === 9620 && new Set(pool.slugs).size === 9620,
+      same(readPagePool(9620, 50, keysOf, productsOf), pool),
+    'a pool of the whole sitemap is complete and counts the catalog exactly': () => pool.complete && pool.catalog === 9620 && new Set(pool.products).size === 9620,
     'a pool of a few chunks takes an equal share of each and estimates the catalog': () => {
-      const part = readPagePool(1000, 5, keysOf, slugsOf);
-      const chunks = new Set(part.slugs.map((slug) => slug.split('-')[0]));
-      return part.slugs.length === 1000 && !part.complete && part.catalog === 20 * 500 && chunks.size === 5;
+      const part = readPagePool(1000, 5, keysOf, productsOf);
+      const chunks = new Set(part.products.map((path) => chunkOf(path)));
+      return part.products.length === 1000 && !part.complete && part.catalog === 20 * 500 && chunks.size === 5;
     },
-    'a smaller pool of the whole sitemap is not complete': () => !readPagePool(5000, 50, keysOf, slugsOf).complete,
+    'a smaller pool of the whole sitemap is not complete': () => !readPagePool(5000, 50, keysOf, productsOf).complete,
     'the phrases most names share come first': () => same(rankedPhrases(['buty zimowe', 'buty letnie', 'kurtka zimowa'], 3), ['buty', 'buty letnie', 'buty zimowe']),
     'a measurement refuses a small pool of a big catalog': () =>
       TRAFFIC === 'uniform'
@@ -156,13 +158,12 @@ export default function () {
   // The worst case of a generator: the products of a chunk are one category (c<chunk>) made one after another (p<n>, the order of
   // generation). The rank of popularity (the place in the pool) must depend on neither, or the popular products would be a
   // hotspot of one category or of the first products made.
-  const chunkOf = (slug) => slug.split('-')[0];
-  const indexOf = (slug) => Number(slug.split('-p')[1]);
-  const head = pool.slugs.slice(0, 962);
+  const indexOf = (path) => Number(productSlugOf(path).split('-p')[1]);
+  const head = pool.products.slice(0, 962);
   const headChunks = shares((i) => chunkOf(head[i]), head.length);
   const catalogShare = (chunk) => (chunk === 'c19' ? 120 : 500) / 9620;
-  const fullChunks = head.filter((slug) => chunkOf(slug) !== 'c19');
-  const meanIndex = fullChunks.reduce((sum, slug) => sum + indexOf(slug), 0) / fullChunks.length;
+  const fullChunks = head.filter((path) => chunkOf(path) !== 'c19');
+  const meanIndex = fullChunks.reduce((sum, path) => sum + indexOf(path), 0) / fullChunks.length;
   verify({
     'the top tenth of the ranks comes from every category in proportion to its size': () =>
       headChunks.size === 20 && [...headChunks.entries()].every(([chunk, share]) => share > catalogShare(chunk) / 2 && share < catalogShare(chunk) * 2),
@@ -170,22 +171,22 @@ export default function () {
   });
   if (TRAFFIC === 'realistic' && !__ENV.POOL_FILE) {
     // The visits of the products by category: the head of Zipf adds the share of a few products to their categories, nothing more.
-    const visits = shares((i) => chunkOf(productSlug(data, iteration(i))), N);
+    const visits = shares((i) => chunkOf(productPath(data, iteration(i))), N);
     verify({
       'no category gets more than three times its share of the product visits': () =>
         visits.size === 20 && [...visits.entries()].every(([chunk, share]) => share > catalogShare(chunk) / 3 && share < catalogShare(chunk) * 3),
     });
   }
 
-  // The products of N iterations of the scenario browse, by the place of the slug in the pool.
+  // The products of N iterations of the scenario browse, by the place of the path in the pool.
   const size = poolSize(data);
-  const place = new Map(Array.from({ length: size }, (_, i) => [slugAt(data, i), i]));
-  const products = shares((i) => place.get(productSlug(data, iteration(i))), N);
+  const place = new Map(Array.from({ length: size }, (_, i) => [productAt(data, i), i]));
+  const products = shares((i) => place.get(productPath(data, iteration(i))), N);
   const top = (fraction) => [...products.entries()].filter(([i]) => i < size * fraction).reduce((sum, [, share]) => sum + share, 0);
   verify({
     'every product drawn is in the pool': () => [...products.keys()].every((i) => i !== undefined && i >= 0 && i < size),
     'the iterations of the same number draw the same products': () =>
-      same(Array.from({ length: 200 }, (_, i) => productSlug(data, iteration(i))), Array.from({ length: 200 }, (_, i) => productSlug(data, iteration(i)))),
+      same(Array.from({ length: 200 }, (_, i) => productPath(data, iteration(i))), Array.from({ length: 200 }, (_, i) => productPath(data, iteration(i)))),
   });
   if (TRAFFIC === 'realistic') {
     // Zipf over the pool of the whole catalog (complete), crawlers evenly: the first product gets its Zipf share and a crawler's.
@@ -205,27 +206,29 @@ export default function () {
   // The listings of the categories and of the search: their filters, sorts and pages.
   const categories = Array.from({ length: N }, (_, i) => ({ ...categoryVisit(data, iteration(i)), facets: null }));
   for (const visit of categories) {
-    const category = levels.flat().find((node) => node.path === visit.path);
+    const category = levels.flat().find((node) => node.path === visit.listing);
     visit.facets = category === undefined ? undefined : categoryFacets(data, category);
   }
   const searches = Array.from({ length: N }, (_, i) => searchVisit(data, iteration(i)));
   for (const visit of searches) {
-    const phrase = paramsOf(visit.query).find(([key]) => key === 'q')[1];
-    const place = Array.from({ length: phraseFacetCount(data) }, (_, k) => phraseAt(data, k)).indexOf(phrase);
+    const place = Array.from({ length: phraseFacetCount(data) }, (_, k) => phraseAt(data, k)).indexOf(visit.listing);
     visit.facets = place < 0 ? null : phraseFacetsAt(data, place);
   }
   const listings = [...categories.map((visit) => ({ ...visit, mode: 'category' })), ...searches.map((visit) => ({ ...visit, mode: 'search' }))];
   const filteredShare = (visits) => visits.filter((visit) => visit.filtered).length / visits.length;
   const facetedCategories = categories.filter((visit) => visit.facets !== null);
-  const pagesOf = (visits) => visits.map((visit) => Number((paramsOf(visit.query).find(([key]) => key === 'page') || [null, 1])[1]));
+  const pagesOf = (visits) => visits.map((visit) => visit.page);
   verify({
     'every category drawn is in the tree': () => categories.every((visit) => visit.facets !== undefined),
-    'every query of the search has a phrase': () => searches.every((visit) => /^q=[^&]+/.test(visit.query)),
+    'every address of the search has a phrase and no q or page parameter': () =>
+      searches.every((visit) => visit.path.startsWith('/szukaj/') && visit.listing !== '' && !/[?&](q|page)=/.test(visit.query)),
+    'the page of a listing is the last part of its path, from the second page on': () =>
+      listings.every((visit) => (visit.page === 1 ? !visit.path.endsWith('/1') : visit.path.endsWith(`/${visit.page}`))),
     'every filter is a value the facets of its listing offer': () => listings.every((visit) => offered(visit)),
     'no listing asks for a page past its last one': () => listings.every((visit) => pagesOf([visit])[0] <= lastOf(visit.facets)),
     // The uniform search takes the page for one of its filters.
     'filtered means a filter or a sort in the query': () =>
-      listings.every((visit) => visit.filtered === paramsOf(visit.query).some(([key]) => key !== 'q' && (key !== 'page' || (TRAFFIC === 'uniform' && visit.mode === 'search')))),
+      listings.every((visit) => visit.filtered === (visit.query !== '' || (TRAFFIC === 'uniform' && visit.mode === 'search' && visit.page > 1))),
     'the iterations of the same number ask for the same listings': () =>
       same(Array.from({ length: 200 }, (_, i) => [categoryVisit(data, iteration(i)), searchVisit(data, iteration(i))]), Array.from({ length: 200 }, (_, i) => [categoryVisit(data, iteration(i)), searchVisit(data, iteration(i))])),
     'the facets read are made short': () =>
@@ -246,12 +249,12 @@ export default function () {
     const deep = pagesOf(categories).filter((page) => page > 20).length / N;
     // The filters of the filtered listings, a price window (one or both ends) one filter.
     const filters = listings.filter((visit) => visit.filtered).map((visit) => {
-      const list = paramsOf(visit.query).filter(([key]) => !['q', 'page', 'sort'].includes(key));
+      const list = paramsOf(visit.query).filter(([key]) => key !== 'sort');
       return list.filter(([key]) => key !== 'cena-od' || !list.some(([other]) => other === 'cena-do'));
     });
     const prices = new Set(listings.flatMap((visit) => paramsOf(visit.query).filter(([key]) => key.startsWith('cena-')).map(([, value]) => value)));
     const sorts = listings.flatMap((visit) => paramsOf(visit.query).filter(([key]) => key === 'sort').map(([, value]) => `${visit.mode}:${value}`));
-    const leaves = shares((i) => categories[i].path, N);
+    const leaves = shares((i) => categories[i].listing, N);
     verify({
       // 42 of the 43 categories have 416 pages, r0/m0 two.
       'the deep pages of the categories are the crawlers': () => Math.abs(deep - BOT_SHARE * (42 / 43) * (396 / 416)) < 0.02,
@@ -271,13 +274,13 @@ export default function () {
       'every sort besides the default of its listing is asked for, the relevance never': () =>
         ['cena-rosnaco', 'cena-malejaco', 'najnowsze'].every((sort) => sorts.includes(`category:${sort}`) && sorts.includes(`search:${sort}`)) &&
         sorts.includes('search:nazwa') && !sorts.includes('category:nazwa') && !sorts.some((sort) => sort.endsWith(':trafnosc')),
-      'the category of the search is a filter too': () => listings.some((visit) => visit.mode === 'search' && visit.query.includes('&kategoria=')),
+      'the category of the search is a filter too': () => listings.some((visit) => visit.mode === 'search' && visit.query.includes('kategoria=')),
       'some searches find nothing, as people type them': () => {
-        const none = searches.filter((visit) => /^q=[bcdfghjklmnpqrstvwxz]{7}$/.test(visit.query)).length / N;
+        const none = searches.filter((visit) => /^[bcdfghjklmnpqrstvwxz]{7}$/.test(visit.listing)).length / N;
         return Math.abs(none - 0.85 * 0.03) < 0.01;
       },
       'the broadest phrase is the most asked for': () => {
-        const phrases = shares((i) => paramsOf(searches[i].query)[0][1], N);
+        const phrases = shares((i) => searches[i].listing, N);
         return (phrases.get(phraseAt(data, 0)) || 0) === Math.max(...phrases.values());
       },
     });
@@ -310,9 +313,6 @@ function offered(visit) {
   const { facets } = visit;
   return paramsOf(visit.query).every(([key, value]) => {
     switch (key) {
-      case 'q':
-      case 'page':
-        return true;
       case 'o': {
         const at = value.indexOf(':');
         return facets !== null && facets.options.some(([axis, values]) => axis === value.slice(0, at) && values.includes(value.slice(at + 1)));

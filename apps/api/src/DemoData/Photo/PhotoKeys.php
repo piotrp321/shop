@@ -9,8 +9,8 @@ use App\DemoData\Profile\RunContext;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * The keys of the originals of every photo group, known before any file is stored: the profile small computes them from
- * the files of fixtures/images, the others from the manifest of the photo pool (the sum and the extension of each name),
+ * The keys of the originals of every photo group, known before any file is stored: a run with local photos (tests and CI) computes them from
+ * the files of fixtures/images, every other from the manifest of the photo pool (the sum and the extension of each name),
  * without the archive and without the credentials of the bucket. The products step gives the products these keys while it
  * writes them; demo-data:photos stores the files and refuses one that would be stored under another key.
  */
@@ -32,7 +32,7 @@ final readonly class PhotoKeys
      */
     public function byGroup(RunContext $context): array
     {
-        if ('small' === $context->profile->name) {
+        if ($context->localPhotos) {
             $keysByFile = $this->ofFixtures();
             $groups = [];
             foreach ($this->dictionaries->photoGroupNames() as $group) {

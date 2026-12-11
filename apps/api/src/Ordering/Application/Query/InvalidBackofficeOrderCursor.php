@@ -7,7 +7,7 @@ namespace App\Ordering\Application\Query;
 use App\Shared\Domain\Exception\InvalidInput;
 
 /**
- * The paging cursor of the order list is not one that was handed out for its sort. The message never contains the
+ * The paging cursor of the order list or of the list of return requests is not one that was handed out for its sort. The message never contains the
  * submitted value.
  */
 final class InvalidBackofficeOrderCursor extends \DomainException implements InvalidInput

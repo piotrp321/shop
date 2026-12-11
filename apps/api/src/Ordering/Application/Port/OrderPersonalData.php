@@ -18,4 +18,14 @@ interface OrderPersonalData
      * @return int the orders anonymized
      */
     public function anonymizePlacedBefore(\DateTimeImmutable $placedBefore, int $limit): int;
+
+    /**
+     * Clears the description of at most $limit return and complaint requests of real orders (demo = false) submitted
+     * before $submittedBefore that still have one, oldest first by (submitted_at, id), and replaces the fingerprint of
+     * their submission (a hash of the description); raises the version of each request. One transaction; a request
+     * locked by another one is left for the next call.
+     *
+     * @return int the requests cleared
+     */
+    public function clearRequestDescriptionsSubmittedBefore(\DateTimeImmutable $submittedBefore, int $limit): int;
 }

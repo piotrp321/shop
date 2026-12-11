@@ -39,7 +39,7 @@ function codesOf(details: ProductDetails, variantId: string): { sku?: string; gt
 
 /** Structured data of the product (schema.org `Product`): an `Offer` for each variant that has a price (the price the API gives, the effective one; in a promotion with `priceValidUntil`; `sku` and `gtin` of the variant), and the `brand` of a product that has one. */
 export function buildProductJsonLd(details: ProductDetails, offer: ProductOffer, storeUrl: string) {
-  const url = productUrl(details.slug, storeUrl);
+  const url = productUrl(details, storeUrl);
   const images = details.images.flatMap((image) => {
     const largest = largestVariant(image);
     return largest === null ? [] : [largest.url];

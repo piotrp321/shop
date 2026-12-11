@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\ProductEditView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'slug', 'slugLocked', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
+#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'publicId', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
 final readonly class ProductEditViewResponse
 {
     /**
@@ -30,9 +30,10 @@ final readonly class ProductEditViewResponse
         #[OA\Property(description: 'When the product was first published (RFC 3339); null while it never was.', nullable: true, example: '2026-11-01T12:30:00+00:00')]
         public ?string $firstPublishedAt,
         public string $name,
+        #[OA\Property(type: 'integer', format: 'int64', minimum: 1, maximum: 9007199254740991, description: 'The public number of the product, never changed: the address of its store page is `/p<publicId>-<slug>`.', example: 123456)]
+        public int $publicId,
+        #[OA\Property(description: 'Worked out from the current name (never stored, not unique), for the address of the store page (a preview link).', example: 'buty-biegowe-trail')]
         public string $slug,
-        #[OA\Property(description: 'The slug cannot change: the product was published at least once.')]
-        public bool $slugLocked,
         public string $shortDescription,
         #[OA\Property(description: 'Brand of the product; empty when it has none.', example: 'Hallen')]
         public string $brand,
@@ -66,8 +67,8 @@ final readonly class ProductEditViewResponse
             $view->status,
             $view->firstPublishedAt?->format(\DATE_ATOM),
             $view->name,
+            $view->publicId,
             $view->slug,
-            $view->slugLocked,
             $view->shortDescription,
             $view->brand,
             $view->description,

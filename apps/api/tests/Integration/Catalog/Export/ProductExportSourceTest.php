@@ -61,8 +61,8 @@ final class ProductExportSourceTest extends KernelTestCase
     {
         $header = $this->source->header();
 
-        self::assertCount(10 + 60 + 4 + 4, $header);
-        self::assertSame(['kod_produktu', 'slug', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe', 'parametr_1_nazwa', 'parametr_1_wartosc', 'parametr_2_nazwa'], \array_slice($header, 0, 13));
+        self::assertCount(9 + 60 + 4 + 4, $header);
+        self::assertSame(['kod_produktu', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe', 'parametr_1_nazwa', 'parametr_1_wartosc', 'parametr_2_nazwa'], \array_slice($header, 0, 12));
         self::assertSame(['parametr_30_nazwa', 'parametr_30_wartosc', 'os_1', 'wartosc_1', 'os_2', 'wartosc_2', 'sku', 'ean', 'id_produktu', 'id_wariantu'], array_values(\array_slice($header, -10)));
         self::assertSame('produkty', $this->source->fileName());
         self::assertSame('products', $this->source->type());
@@ -90,11 +90,11 @@ final class ProductExportSourceTest extends KernelTestCase
         self::assertSame($shirt === $ordered[0] ? [$shirt, $shirt, $mug] : [$mug, $shirt, $shirt], array_column($byColumn, 'id_produktu'));
         $first = array_values(array_filter($byColumn, static fn (array $row): bool => $row['id_wariantu'] === $red))[0];
         self::assertSame([
-            'kod_produktu' => 'KOSZ-1', 'slug' => 'koszulka', 'nazwa' => 'Koszulka', 'marka' => 'Marka', 'krotki_opis' => 'Krótki', 'opis' => "Linia 1\nLinia 2",
+            'kod_produktu' => 'KOSZ-1', 'nazwa' => 'Koszulka', 'marka' => 'Marka', 'krotki_opis' => 'Krótki', 'opis' => "Linia 1\nLinia 2",
             'status' => 'opublikowany', 'klasa_podatkowa' => 'standard', 'kategoria_glowna' => $this->slugOf($this->root).'/koszulki',
             'kategorie_dodatkowe' => implode('|', self::sorted([$this->slugOf($this->root), $this->slugOf($this->extra)])),
             'parametr_1_nazwa' => 'Materiał', 'parametr_1_wartosc' => 'Bawełna', 'parametr_2_nazwa' => 'Kraj', 'parametr_2_wartosc' => 'Polska', 'parametr_3_nazwa' => '',
-        ], array_intersect_key($first, array_flip(['kod_produktu', 'slug', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe', 'parametr_1_nazwa', 'parametr_1_wartosc', 'parametr_2_nazwa', 'parametr_2_wartosc', 'parametr_3_nazwa'])));
+        ], array_intersect_key($first, array_flip(['kod_produktu', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe', 'parametr_1_nazwa', 'parametr_1_wartosc', 'parametr_2_nazwa', 'parametr_2_wartosc', 'parametr_3_nazwa'])));
         self::assertSame(['os_1' => 'Kolor', 'wartosc_1' => 'Czerwony', 'os_2' => 'Rozmiar', 'wartosc_2' => 'M', 'sku' => 'KOSZ-1-RED-M', 'ean' => '5901234123457'], array_intersect_key($first, array_flip(['os_1', 'wartosc_1', 'os_2', 'wartosc_2', 'sku', 'ean'])));
         $second = array_values(array_filter($byColumn, static fn (array $row): bool => $row['id_wariantu'] === $blue))[0];
         self::assertSame(['Niebieski', 'L', 'KOSZ-1-BLUE-L', ''], [$second['wartosc_1'], $second['wartosc_2'], $second['sku'], $second['ean']]);
@@ -131,7 +131,7 @@ final class ProductExportSourceTest extends KernelTestCase
         $this->source->close($cursor);
 
         self::assertSame($ids, array_merge(...array_map(static fn (ExportPage $page): array => array_map(static fn (array $row): mixed => $row[array_key_last($row) - 1], $page->rows), $pages)));
-        self::assertSame('Zmieniony', $pages[2]->rows[0][2], 'the row of a changed product is read from the database by the page');
+        self::assertSame('Zmieniony', $pages[2]->rows[0][1], 'the row of a changed product is read from the database by the page');
         self::assertGreaterThanOrEqual(3, \count($pages));
     }
 
@@ -142,8 +142,8 @@ final class ProductExportSourceTest extends KernelTestCase
         $elsewhere = $this->insertProduct('Wiosło', $this->extra, ['status' => 'published']);
         $this->indexProducts([$draft, $published, $elsewhere]);
 
-        self::assertSame([$published], array_column($this->export(new ProductExportQuery(category: $this->root, status: 'published', sort: '-updatedAt'), 10), 78 - 2));
-        self::assertSame([$draft], array_column($this->export(new ProductExportQuery(q: 'Kaj', category: $this->root), 10), 78 - 2));
+        self::assertSame([$published], array_column($this->export(new ProductExportQuery(category: $this->root, status: 'published', sort: '-updatedAt'), 10), 77 - 2));
+        self::assertSame([$draft], array_column($this->export(new ProductExportQuery(q: 'Kaj', category: $this->root), 10), 77 - 2));
     }
 
     public function testAnUnknownCategoryIsNotFoundBeforeTheJob(): void
@@ -193,12 +193,12 @@ final class ProductExportSourceTest extends KernelTestCase
     {
         $id = Uuid::v4()->toRfc4122();
         $this->connection->executeStatement(
-            'INSERT INTO catalog_product (id, code, slug, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, images, version, updated_at)
-             VALUES (:id, :code, :slug, :name, :brand, :short, :description, :status, :tax, :category, CAST(:parameters AS jsonb), CAST(:axes AS jsonb), CAST(:images AS jsonb), 1, now())',
+            'INSERT INTO catalog_product (id, code, name, brand, short_description, description, status, tax_class, primary_category_id, parameters, variant_axes, images, version, updated_at)
+             VALUES (:id, :code, :name, :brand, :short, :description, :status, :tax, :category, CAST(:parameters AS jsonb), CAST(:axes AS jsonb), CAST(:images AS jsonb), 1, now())',
             [
                 // A valid key: the index of the tests is shared with the listing of the store, which reads it.
                 'images' => json_encode([['key' => 'originals/'.str_repeat('a', 64).'.jpg', 'alt' => 'a']], \JSON_THROW_ON_ERROR),
-                'id' => $id, 'code' => \array_key_exists('code', $fields) ? $fields['code'] : 'C-'.substr($id, 0, 8), 'slug' => mb_strtolower($name).('Koszulka' === $name ? '' : '-'.substr($id, 0, 8)), 'name' => $name,
+                'id' => $id, 'code' => \array_key_exists('code', $fields) ? $fields['code'] : 'C-'.substr($id, 0, 8), 'name' => $name,
                 'brand' => $fields['brand'] ?? '', 'short' => $fields['short_description'] ?? '', 'description' => $fields['description'] ?? '',
                 'status' => $fields['status'] ?? 'published', 'tax' => $fields['tax_class'] ?? 'standard', 'category' => $category,
                 'parameters' => json_encode($fields['parameters'] ?? [], \JSON_THROW_ON_ERROR), 'axes' => json_encode($fields['axes'] ?? [], \JSON_THROW_ON_ERROR),

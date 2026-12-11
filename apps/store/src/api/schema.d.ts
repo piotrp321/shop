@@ -292,7 +292,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/products/{slug}": {
+    "/api/v1/products/{publicId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -301,7 +301,7 @@ export interface paths {
         };
         /**
          * Product details
-         * @description The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. A slug that names no published product (a draft, an unknown slug, one that is not in the format of a slug) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.
+         * @description The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. `slug` is worked out from the current name (the address of the store page is `/p<publicId>-<slug>`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.
          */
         get: operations["getProduct"];
         put?: never;
@@ -478,6 +478,46 @@ export interface paths {
         get: operations["getGuestOrder"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/orders/{orderId}/return-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a return or complaint request of an order of the customer
+         * @description Submits a request for pieces of a delivered order: a return (`withdrawal`) until 14 days after the delivery, a complaint until 24 months after it, both until the end of that day in Europe/Warsaw (`returnRequestWindow` of the order). The pieces are those still free to request: ordered, minus returned, minus those in the requests waiting for a decision (`requestableQuantity` of the line). Staff accepts it (a return of the order with its refund) or rejects it with a reason; an email confirms the receipt. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same request and changes nothing; the same key with other content is a 409 that tells nothing about the earlier request.
+         */
+        post: operations["submitCustomerReturnRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{orderId}/return-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a return or complaint request of an order of a guest
+         * @description Submits a request for pieces of a delivered order: a return (`withdrawal`) until 14 days after the delivery, a complaint until 24 months after it, both until the end of that day in Europe/Warsaw (`returnRequestWindow` of the order). The pieces are those still free to request: ordered, minus returned, minus those in the requests waiting for a decision (`requestableQuantity` of the line). Staff accepts it (a return of the order with its refund) or rejects it with a reason; an email confirms the receipt. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same request and changes nothing; the same key with other content is a 409 that tells nothing about the earlier request. The access token of the order is the only key, as for `getGuestOrder`.
+         */
+        post: operations["submitGuestReturnRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -689,9 +729,18 @@ export interface components {
         ProductListItem: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
             /** @example Buty do biegania Puls 2 granatowe */
             name: string;
-            /** @example buty-do-biegania-puls-2-granatowe */
+            /**
+             * @description Worked out from the current name (never stored, not unique), for the address of the store page.
+             * @example buty-do-biegania-puls-2-granatowe
+             */
             slug: string;
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
@@ -749,7 +798,16 @@ export interface components {
         ProductDetails: {
             /** Format: uuid */
             id: string;
-            /** @example buty-szosowe-tarvik-asfalt-200 */
+            /**
+             * Format: int64
+             * @description The public number of the product, never changed; the address of its store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
+            /**
+             * @description Worked out from the current name (never stored, not unique), for the address of the store page.
+             * @example buty-szosowe-tarvik-asfalt-200
+             */
             slug: string;
             /** @example Buty szosowe Tarvik Asfalt 200 */
             name: string;
@@ -1286,8 +1344,10 @@ export interface components {
              * @example 35998
              */
             lineGross: number;
-            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            /** @description The pieces of the line that came back with the returns (0 for none); null for an order without a return. */
             returnedQuantity: number | null;
+            /** @description The pieces of the line a return or complaint request may still name: ordered, minus returned, minus those in the requests waiting for a decision; 0 while the order is not delivered or after the time of both kinds. */
+            requestableQuantity: number;
         };
         /** @description An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment. */
         CustomerOrder: {
@@ -1344,6 +1404,75 @@ export interface components {
              * @description When the return was received (RFC 3339, UTC); null for an order that was not returned.
              */
             returnedAt: string | null;
+            /** @description The return and complaint requests of the order, by their number. */
+            returnRequests: components["schemas"]["ReturnRequest"][];
+            /** @description The last days of the requests of the order; null while it is not delivered. */
+            returnRequestWindow: components["schemas"]["ReturnRequestWindow"] | null;
+        };
+        /** @description The last days a request of each kind may be submitted, days of Europe/Warsaw, included. */
+        ReturnRequestWindow: {
+            /**
+             * Format: date
+             * @description The last day of a return, 14 days after the delivery.
+             * @example 2026-11-26
+             */
+            withdrawalUntil: string;
+            /**
+             * Format: date
+             * @description The last day of a complaint, 24 months after the delivery.
+             * @example 2028-11-12
+             */
+            complaintUntil: string;
+            /** @description The kinds that may be submitted now. */
+            kinds: ("withdrawal" | "complaint")[];
+        };
+        /** @description A return or complaint request of the customer. Staff accepts it (a return of the order with its refund, possibly of fewer pieces) or rejects it with a reason. */
+        ReturnRequest: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The number of the order and of the request among its requests.
+             * @example R-100001/1
+             */
+            number: string;
+            /** @enum {string} */
+            kind: "withdrawal" | "complaint";
+            /** @enum {string|null} */
+            reason: "changed_mind" | "wrong_size" | "not_as_expected" | "damaged" | "defective" | "not_as_described" | "wrong_item" | "other" | null;
+            description: string | null;
+            /** @description The pieces requested by variant. */
+            lines: components["schemas"]["ReturnRequestLine"][];
+            /** @enum {string} */
+            status: "submitted" | "accepted" | "rejected";
+            /**
+             * Format: date-time
+             * @example 2026-11-15T09:00:00+00:00
+             */
+            submittedAt: string;
+            /**
+             * Format: date-time
+             * @description When staff decided (RFC 3339, UTC); null while it waits.
+             */
+            decidedAt: string | null;
+            /** @description The reason of the rejection; null unless rejected. */
+            rejectionReason: string | null;
+        };
+        ReturnRequestLine: {
+            /** Format: uuid */
+            variantId: string;
+            /** @example 1 */
+            quantity: number;
+        };
+        /** @description A 409 of the submission of a request. `type` names the cause (the `detail` is Polish text for people and may change): the order is not delivered or the time of the kind is over (`return-request-window-closed`), or the `Idempotency-Key` was used by another request of the order. Nothing is stored. */
+        ReturnRequestConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/return-request-window-closed" | "tag:piotrp321.github.io,2026:shop/problems/idempotency-key-reused";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the customer. */
+            detail: string;
         };
         PaymentProvider: {
             /** @enum {string} */
@@ -1737,6 +1866,38 @@ export interface components {
                  */
                 city: string;
             } | null;
+        };
+        /** @description A return (withdrawal) or complaint request of pieces of a delivered order. */
+        SubmitReturnRequestRequest: {
+            /**
+             * @description `withdrawal`: a return within 14 days of the delivery (the withdrawal from the contract); `complaint`: a defect, within 24 months.
+             * @default null
+             * @example withdrawal
+             * @enum {string|null}
+             */
+            kind: "withdrawal" | "complaint" | null;
+            /**
+             * @description The reason, from the list of the kind: `changed_mind`, `wrong_size`, `not_as_expected` or `other` for a return (optional); `damaged`, `defective`, `not_as_described`, `wrong_item` or `other` for a complaint (required).
+             * @default null
+             * @example wrong_size
+             * @enum {string|null}
+             */
+            reason: "changed_mind" | "wrong_size" | "not_as_expected" | "damaged" | "defective" | "not_as_described" | "wrong_item" | "other" | null;
+            /**
+             * @description What happened, in lines (only a line feed among the control characters), at most 2000 characters once trimmed; required, at least 10 characters, for a complaint.
+             * @default null
+             * @example Ekran nie włącza się po tygodniu używania.
+             */
+            description: string | null;
+            /**
+             * @description The requested pieces: each variant of the order at most once, 1 to the pieces still free to request (`requestableQuantity` of the line). At most 50 elements.
+             * @default null
+             */
+            lines: {
+                /** Format: uuid */
+                variantId: string;
+                quantity: number;
+            }[] | null;
         };
         /** @description The provider the customer chose. */
         StartPaymentRequest: {
@@ -2974,8 +3135,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Slug of the product. */
-                slug: string;
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
             };
             cookie?: never;
         };
@@ -2999,7 +3160,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description No published product has the slug (problem details). */
+            /** @description No published product has the number (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3662,6 +3823,234 @@ export interface operations {
             /** @description No such order for this token: unknown, an id that is no UUID, a missing or wrong `Order-Access-Token`, or an order of a customer (problem details, one text for all). */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submitCustomerReturnRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id of the order. */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitReturnRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description The request of an earlier submission with this key and the same content: nothing changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnRequest"];
+                };
+            };
+            /** @description The request submitted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnRequest"];
+                };
+            };
+            /** @description The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order of the customer: unknown, of another customer, a guest order, or an id that is no UUID (problem details, one text for all). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order is not delivered or the time of the kind is over, or the key was used by another request (problem details with a stable `type`, see `ReturnRequestConflictProblem`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReturnRequestConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rules, or a line names a variant not of the order, twice, or more pieces than are free (problem details with Polish `violations` at the field, e.g. `lines[0].quantity`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests (10 an hour of the account of a customer, of the address of a guest): the rate limit of the requests. Nothing is stored, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submitGuestReturnRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `accessToken` of the placed order. */
+                "Order-Access-Token": string;
+                /** @description Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Id of the order. */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitReturnRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description The request of an earlier submission with this key and the same content: nothing changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnRequest"];
+                };
+            };
+            /** @description The request submitted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnRequest"];
+                };
+            };
+            /** @description The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order for this token: unknown, an id that is no UUID, a missing or wrong `Order-Access-Token`, or an order of a customer (problem details, one text for all). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order is not delivered or the time of the kind is over, or the key was used by another request (problem details with a stable `type`, see `ReturnRequestConflictProblem`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReturnRequestConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rules, or a line names a variant not of the order, twice, or more pieces than are free (problem details with Polish `violations` at the field, e.g. `lines[0].quantity`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests (10 an hour of the account of a customer, of the address of a guest): the rate limit of the requests. Nothing is stored, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

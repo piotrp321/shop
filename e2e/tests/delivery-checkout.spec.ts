@@ -11,7 +11,7 @@ import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, STANDARD_DEL
 //  - Buty trailowe Norvane Hala 500, 549,00 zł: above it, and 274,50 zł (half of it) below it; 50 units;
 //  - Buty szosowe Norvane Tempo 600, 599,00 zł: above it (Jan, as in checkout-customer.spec.ts); 45 units.
 const MAT = "Mata do ćwiczeń Lumora Podłoże 6";
-const MAT_PAGE = "/c/fitness/trening";
+const MAT_PAGE = "/fitness/trening";
 const STANDARD_FREE_FROM = 29900;
 
 // An amount in grosze from the text of a price ("1 234,50 zł" -> 123450).

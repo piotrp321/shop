@@ -168,12 +168,12 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $this->changeStatus($order->orderId, StaffTransition::Return, 3, 'Paczka wróciła');
 
         $this->consumeOutboxAndNotifications(12);
-        $this->redeliver(new OrderReturned($order->orderId, $this->clock->now));
+        $this->redeliver(new OrderReturned($order->orderId, $this->returnIdOf($order->orderId), $this->clock->now));
 
         $emails = $this->emails('Zamówienie '.$order->number.' wróciło do nas', 4);
         self::assertCount(1, $emails);
         self::assertStringContainsString('Zamówienie '.$order->number.' wróciło do nas. Zwrócimy płatność.', $emails[0]['text']);
-        self::assertNotNull(OrderingFixture::notificationSentAt($this->connection(), $order->orderId, 'return_received'));
+        self::assertNotNull($this->connection()->fetchOne("SELECT sent_at FROM ordering_order_return_notification WHERE return_id = ? AND kind = 'return_received'", [$this->returnIdOf($order->orderId)]), 'the email of a return is keyed by the return');
         self::assertSame(0, $this->rows('failed'));
     }
 
@@ -248,5 +248,13 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertInstanceOf(MessageBusInterface::class, $bus);
 
         return $bus;
+    }
+
+    private function returnIdOf(string $orderId): string
+    {
+        $id = $this->connection()->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($id));
+
+        return $id;
     }
 }

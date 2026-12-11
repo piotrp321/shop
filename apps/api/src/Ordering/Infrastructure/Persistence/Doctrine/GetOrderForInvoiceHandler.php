@@ -9,10 +9,13 @@ use App\Ordering\Application\Query\OrderForInvoice;
 use App\Ordering\Application\Query\OrderForInvoiceBilling;
 use App\Ordering\Application\Query\OrderForInvoiceDeliveryShare;
 use App\Ordering\Application\Query\OrderForInvoiceLine;
+use App\Ordering\Application\Query\OrderForInvoiceReturn;
+use App\Ordering\Application\Query\OrderForInvoiceReturnLine;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturn;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -70,15 +73,21 @@ final readonly class GetOrderForInvoiceHandler
                 $line->unitPrice()->vatRateBp(),
                 $line->discount()->amount(),
                 $line->lineGross()->amount(),
-                $order->returnedQuantityOf($line->variantId()),
-                $order->returnedGrossOf($line),
             ), $order->lines()),
             $delivery?->methodName(),
             null === $delivery ? [] : array_map(static fn ($share): OrderForInvoiceDeliveryShare => new OrderForInvoiceDeliveryShare($share->rateBp(), $share->gross()->amount()), $delivery->shares()),
             $order->totals()->gross()->amount(),
             $order->totals()->currency()->value,
-            $order->isDeliveryReturned(),
-            $order->refund()?->amount()->amount(),
+            array_map(static fn (OrderReturn $return): OrderForInvoiceReturn => new OrderForInvoiceReturn(
+                $return->id()->toString(),
+                $return->sequence(),
+                array_map(static fn (OrderLine $line): OrderForInvoiceReturnLine => new OrderForInvoiceReturnLine(
+                    $return->quantityOf($line->variantId()),
+                    $order->returnedGrossOfReturn($line, $return->id()),
+                ), $order->lines()),
+                $order->isDeliveryReturnedWith($return->id()),
+                $return->refund()->amount()->amount(),
+            ), $order->returns()),
         );
     }
 }

@@ -17,6 +17,7 @@ use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\OrderNumber;
 use App\Ordering\Domain\OrderOwner;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderTotals;
 use App\Ordering\Domain\PaymentId;
@@ -233,9 +234,9 @@ final class OrderDeliveryTest extends TestCase
         $later = new \DateTimeImmutable(self::NOW)->modify('+1 day');
         $order->ship(self::staff(), null, null, $later);
 
-        $order->registerReturn(self::staff(), 'Zwrot', $later->modify('+1 day'));
+        $order->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), self::staff(), 'Zwrot', $later->modify('+1 day'));
 
-        self::assertSame(self::GOODS + self::COST, $order->refund()?->amount()->amount());
+        self::assertSame(self::GOODS + self::COST, $order->returns()[0]->refund()->amount()->amount());
     }
 
     public function testAnOrderStoredWithoutADeliveryGoesThroughEveryTransitionAsBefore(): void
@@ -249,9 +250,9 @@ final class OrderDeliveryTest extends TestCase
         $this->paid($returned);
         $returned->ship(self::staff(), null, null, $later);
         $returned->deliver(self::staff(), null, $later->modify('+1 hour'));
-        $returned->registerReturn(self::staff(), 'Zwrot', $later->modify('+2 hours'));
+        $returned->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e1'), self::staff(), 'Zwrot', $later->modify('+2 hours'));
         self::assertSame(OrderStatus::Returned, $returned->status());
-        self::assertSame(self::GOODS, $returned->refund()?->amount()->amount());
+        self::assertSame(self::GOODS, $returned->returns()[0]->refund()->amount()->amount());
 
         $cancelled = $this->paid($stored());
         $cancelled->cancel(self::staff(), 'Brak towaru', $later);

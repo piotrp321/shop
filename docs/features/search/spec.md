@@ -10,21 +10,22 @@ Zakres: `apps/api/src/Catalog`, `infra/k8s/charts/shop`, `infra/k8s/environments
 
 Funkcja opiera się na stronie produktu (`docs/features/product-page/spec.md`): zdarzeniach `VariantPriceChanged`
 i `StockLevelChanged`, Varnishu przed odczytami katalogu (`API_CATALOG_URL`), tagach `catalog` i `product-<id>`,
-`storefront:cache:purge-all` na końcu `make seed` oraz stronie `/p/<slug>` z `breadcrumb`, do której prowadzi kafelek.
+`storefront:cache:purge-all` na końcu `make seed` oraz stronie `/p<id>-<slug>` z `breadcrumb`, do której prowadzi kafelek.
 
 ## Cel i zakres
 
-- Wyszukiwanie pełnotekstowe produktów po polsku (odmiana, brak polskich znaków, literówki) na stronie `/szukaj`,
+- Wyszukiwanie pełnotekstowe produktów po polsku (odmiana, brak polskich znaków, literówki) na stronie `/szukaj/<fraza>`,
   z polem wyszukiwania w nagłówku każdej strony.
-- Listing z filtrami i sortowaniem na `/` (wszystkie produkty), `/c/<ścieżka>` (kategoria) i `/szukaj`: podkategorie,
+- Listing z filtrami i sortowaniem na `/` (wszystkie produkty), `/<ścieżka>` (kategoria) i `/szukaj/<fraza>`: podkategorie,
   wartości osi wariantów (np. Kolor, Rozmiar), zakres ceny, „Tylko dostępne”; liczby produktów przy wartościach.
 - Indeks Elasticsearch zawiera ceny i dostępność wariantów, aktualizowane po zdarzeniach z Pricing i Inventory.
-- Adresy kategorii `/c/<ścieżka slugów>` (slug kategorii w Catalog), przekierowanie starych `/?category=<id>`.
+- Adresy kategorii `/<ścieżka slugów>` (slug kategorii w Catalog), przekierowanie starych adresów po zmianie sluga albo
+  przeniesieniu (`docs/features/storefront-urls/spec.md`).
 - Mega menu działów w nagłówku, breadcrumby na listingu (z JSON-LD `BreadcrumbList`), metadane, adresy kanoniczne
   i `noindex` dla kombinacji filtrów.
 
 Poza zakresem:
-- docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/visual-design/spec.md`);
+- docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/store-design/spec.md`);
 - podpowiedzi przy wpisywaniu (autocomplete), „czy chodziło ci o”, historia wyszukiwań, wyszukiwanie po kodach;
 - fasety i filtry marki oraz parametrów produktu: odłożone, bo każdy wariant zmierzony na 10 mln produktów podnosił
   koszt każdego listingu w Elasticsearchu („Marka i parametry: odłożone”); marka jest w nazwie produktu i działa
@@ -32,7 +33,7 @@ Poza zakresem:
 - sortowanie po popularności (brak danych);
 - `sitemap.xml`, `robots.txt`, JSON-LD `ItemList` listingu;
 - edycja kategorii i przekierowania po zmianie sluga kategorii (kategorie powstają tylko w danych demo; CATALOG-ADMIN #95);
-- treść marketingowa strony głównej poza hero i kafelkami działów (hero i kafelki działów w stanie domyślnym `/`: `docs/features/visual-design/spec.md`, „Strona główna”).
+- treść marketingowa strony głównej poza hero i kafelkami działów (hero i kafelki działów w stanie domyślnym `/`: `docs/features/store-design/spec.md`, „Strona główna”).
 
 ## Decyzje
 
@@ -41,9 +42,9 @@ Poza zakresem:
 | S1 | Filtry: podkategorie, wartości osi wariantów (każda oś z wyników osobno), zakres ceny brutto (od–do, pełne złote), „Tylko dostępne”. Bez filtra marki. |
 | S2 | Wartości różnych osi muszą należeć do jednego wariantu („czarne” i „42” = jest wariant czarny w rozmiarze 42); kilka wartości jednej osi to „lub”. „Tylko dostępne” i zakres ceny dotyczą tego samego wariantu i tylko wariantów możliwych do kupienia (cena, jaką pokazuje wybór wariantu na kafelku). Liczba przy wartości filtra to liczba wyników po jej dodaniu (przy osi z wyborem: po wybraniu tylko tej wartości tej osi). |
 | S3 | Sortowanie: „Trafność” (domyślne przy wyszukiwaniu), „Nazwa A–Z” (domyślne na listingu), „Cena rosnąco”, „Cena malejąco” (po cenie „od” z kafelka, bez względu na filtry; produkty bez ceny na końcu), „Najnowsze” (po chwili pierwszej publikacji produktu malejąco, produkty nigdy nieopublikowane na końcu). |
-| S4 | HTML listy `/`, wyszukiwarki `/szukaj` i strony kategorii `/c/<ścieżka>` jest w cache Varnisha pod kluczem ze znormalizowanego adresu (filtry w parametrach URL): `/` i `/szukaj` 30 s, kategoria 24 h z unieważnieniem zdarzeniem (`docs/features/frontend-cache/spec.md`); stary adres kategorii (przekierowanie) i nieznany (404) nie są zapisywane; bez danych klienta; render czyta API przez Varnisha. |
-| S5 | SEO: indeksowane są tylko `/`, `/c/<ścieżka>` i ich kolejne strony bez filtrów, sortowania i frazy; każda inna kombinacja i cała `/szukaj` ma `noindex, follow` i kanoniczny adres listingu bez filtrów. |
-| S6 | Adres kategorii to ścieżka slugów od korzenia: `/c/turystyka/biwak/namioty`. Slug jest unikalny wśród rodzeństwa, nie globalnie. `/?category=<id>` przekierowuje trwale na `/c/<ścieżka>`. |
+| S4 | HTML listy `/`, wyszukiwarki `/szukaj/<fraza>` i strony kategorii `/<ścieżka>` (oraz ich kolejnych stron) jest w cache Varnisha pod kluczem ze znormalizowanego adresu (filtry w parametrach URL): `/` i `/szukaj/<fraza>` 30 s, kategoria 24 h z unieważnieniem zdarzeniem (`docs/features/frontend-cache/spec.md`); stary adres kategorii (przekierowanie) i nieznany (404) nie są zapisywane; bez danych klienta; render czyta API przez Varnisha. |
+| S5 | SEO: indeksowane są tylko `/`, `/<ścieżka>` i ich kolejne strony bez filtrów, sortowania i frazy; każda inna kombinacja i cała wyszukiwarka ma `noindex, follow` i kanoniczny adres listingu bez filtrów. |
+| S6 | Adres kategorii to ścieżka slugów od korzenia: `/turystyka/biwak/namioty`. Slug jest unikalny wśród rodzeństwa, nie globalnie. Stary adres kategorii (po zmianie sluga albo przeniesieniu) przekierowuje trwale na bieżący. |
 | S7 | Mega menu: na szerokim ekranie pasek działów (kategorie główne), panel działu z kategoriami 2. poziomu i ich dziećmi (3. poziom) oraz linkiem „Wszystko z działu”; na wąskim ekranie przycisk „Menu” z rozwijaną listą trzech poziomów. Linki działów są w HTML każdej strony; poziomy 2 i 3 ładują się przy pierwszym otwarciu menu (`GET /api/menu`), więc nie ma ich w HTML. Głębsze poziomy przez podkategorie na stronie kategorii. |
 | S8 | Wyszukiwanie: fraza 2–100 znaków; szuka w nazwie (z marką), nazwach kategorii produktu i krótkim opisie; wszystkie słowa muszą pasować poza polskimi słowami pomijanymi (`polish_stop`: „do”, „na”, „dla”, „z” itd.), więc „buty do biegania” znajduje buty z kategorii „Bieganie”; fraza z samych słów pomijanych nie znajduje niczego; tolerancja literówek; fraza krótsza niż 2 znaki: komunikat bez wyników. |
 | S9 | Pola wyboru (osie, „Tylko dostępne”) i sortowanie działają od razu po zmianie; cena po Enter albo opuszczeniu pola; aktywne filtry jako lista do usunięcia pojedynczo i „Wyczyść filtry”; bez JavaScriptu formularz z przyciskiem „Pokaż wyniki”. |
@@ -65,7 +66,7 @@ Poza zakresem:
 ## Przepływ danych
 
 ```
-Varnish (HTML) → sklep (/, /szukaj, /c/<ścieżka>) → Varnish (API_CATALOG_URL) → GET /api/v1/categories, GET /api/v1/products
+Varnish (HTML) → sklep (/, /szukaj/<fraza>, /<ścieżka>) → Varnish (API_CATALOG_URL) → GET /api/v1/categories, GET /api/v1/products
                                                                     (q, filtry, sort, fasety) → Elasticsearch
 ProductCreated, ProductChanged ─────────────→ Catalog IndexProduct ──┐
 VariantPriceChanged → Pricing_Infrastructure ┬→ Catalog ProductIndexing::reindex ─→ dokument: Catalog (DBAL)
@@ -75,8 +76,8 @@ make seed: catalog → pricing → ordering → inventory → catalog:reindex �
 
 ## Catalog: slug kategorii (A3, S6)
 
-- `CategorySlug` (`Catalog_Domain`): format jak `Slug` produktu (małe litery `a-z`, cyfry, pojedyncze myślniki, bez
-  myślnika na początku i końcu), 1–60 znaków. `Category::createRoot`, `createChild` i `reconstitute` przyjmują slug.
+- `CategorySlug` (`Catalog_Domain`): format: małe litery `a-z`, cyfry, pojedyncze myślniki, bez
+  myślnika na początku i końcu, 1–60 znaków. `Category::createRoot`, `createChild` i `reconstitute` przyjmują slug.
 - Unikalność wśród rodzeństwa pilnuje handler `CreateCategory` (`CategorySlugTaken`, `Conflict`) i unikalne indeksy
   w bazie: `(parent_id, slug)` oraz częściowy `(slug) WHERE parent_id IS NULL`. Unikalność ścieżki wynika z nich.
 - Kolumna `catalog_category.slug` jest `NOT NULL`; migracja wypełnia istniejące wiersze identyfikatorem kategorii
@@ -85,9 +86,9 @@ make seed: catalog → pricing → ordering → inventory → catalog:reindex �
 - `CategoryNode` ma `slug` i `path` (slugi od korzenia połączone `/`, liczone w rekursji `GetCategoryTreeHandler`).
   Ten sam schemat zwracają `GET /api/v1/categories` (sklep, `openapi.json`) i `GET /api/v1/admin/categories`
   (panel, `openapi-admin.json`).
-- `GET /api/v1/products/{slug}` (PRODUCT-PAGE): każdy element `breadcrumb` ma `path` (z `CategoryPath` i slugów
+- `GET /api/v1/products/{publicId}` (PRODUCT-PAGE): każdy element `breadcrumb` ma `path` (z `CategoryPath` i slugów
   przodków).
-- Sklep rozwiązuje `/c/<ścieżka>` po drzewie z `GET /api/v1/categories`.
+- Sklep rozwiązuje `/<ścieżka>` po drzewie z `GET /api/v1/categories`.
 
 ## Catalog: nazwa osi bez dwukropka (A3)
 
@@ -119,7 +120,7 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `id_hi`, `id_lo` | `long` (`index: false`, doc values, wykluczone z `_source`) | 16 bajtów `id` jako dwie liczby ze znakiem z odwróconym bitem znaku, więc kolejność par jest kolejnością `id`: klucz remisu sortowania listingu (porównanie dwóch liczb zamiast tekstu UUID) |
 | `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, tylko doc values: wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
-Pozostałe pola (`id`, `version`, `slug`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
+Pozostałe pola (`id`, `version`, `public_id`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
 kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
 
 - Tokeny i ich składnię buduje jedna klasa w `Catalog_Infrastructure` (`ProductFacetTokens`), z której korzystają
@@ -485,58 +486,59 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 
 ### Trasy i dane
 
-- `/` (wszystkie produkty), `/c/[...path]` (kategoria), `/szukaj` (wyniki dla `q`): jeden komponent listingu, HTML
+- `/` (wszystkie produkty), `/<ścieżka>` (kategoria; `app/[...path]`, także kolejne strony `/<n>` i `/<ścieżka>/<n>`),
+  `/szukaj/<fraza>` (wyniki wyszukiwania, `app/szukaj/[phrase]/[[...page]]`): jeden komponent listingu, HTML
   w cache Varnisha (S4, „Cache HTML listingów”), odczyty przez `API_CATALOG_URL`.
 - Kolejność odczytów: drzewo kategorii (jeden odczyt na żądanie, `React.cache`, wspólny dla layoutu z mega menu,
-  `generateMetadata` i strony), potem `GET /api/v1/products` (na `/c/` z id kategorii z drzewa; na `/` równolegle
+  `generateMetadata` i strony), potem `GET /api/v1/products` (na kategorii z id kategorii z drzewa; na `/` równolegle
   z drzewem), potem oferty (`GET /api/v1/product-offers`). Jedno wejście to jedno żądanie na endpoint.
 - Odczyty listingu nie trafiają do data cache Next.js (`cache: "no-store"`); pod renderem listę cache'uje Varnish
   (tagi API: `docs/features/product-page/spec.md`).
-- `/c/[...path]`: kategoria wskazana ścieżką w drzewie; brak → `notFound()` (404, `noindex`).
-- `/?category=<id>`: istniejąca kategoria → trwałe przekierowanie (`permanentRedirect`, 308) na `/c/<ścieżka>`
-  z pozostałymi parametrami; nieznana kategoria → 404, niepoprawny id (400 API) → „Nieprawidłowy filtr”.
-- `/szukaj` bez `q` albo z frazą krótszą niż 2 znaki po przycięciu: „Wpisz co najmniej 2 znaki.” bez wywołania listy
-  produktów; fraza dłuższa niż 100 znaków jest przycinana do 100. Parametr `kategoria=<ścieżka>` zawęża wyniki do
-  kategorii (sklep zamienia ścieżkę na `category` API); nieznana ścieżka → „Nieprawidłowy filtr”.
-- `q` na `/` i `/c/` jest pomijany (nie trafia do API ani do adresów linków).
-- Parametry URL sklepu: `q`, `sort` (`trafnosc`, `nazwa`, `cena-rosnaco`, `cena-malejaco`, `najnowsze`), `cena-od`, `cena-do`
+- `/<ścieżka>`: kategoria wskazana ścieżką w drzewie; brak ścieżki w drzewie i we wpisach historii → `notFound()` (404,
+  `noindex`); stary adres kategorii → 308 na bieżący (z numerem strony i parametrami). Strona za ostatnią → 404,
+  `/…/1` → 308 na adres bez numeru.
+- `/szukaj/<fraza>`: fraza krótsza niż 2 znaki po przycięciu: „Wpisz co najmniej 2 znaki.” bez wywołania listy
+  produktów; fraza dłuższa niż 100 znaków jest przycinana do 100. Parametr `kategoria=<ścieżka>` w query zawęża wyniki
+  do kategorii (sklep zamienia ścieżkę na `category` API); nieznana ścieżka → „Nieprawidłowy filtr”. Formularz bez
+  JavaScriptu wysyła `GET /szukaj?q=…` i dostaje 307 na `/szukaj/<fraza>` (`docs/features/storefront-urls/spec.md`).
+- Parametry URL sklepu (query): `sort` (`trafnosc`, `nazwa`, `cena-rosnaco`, `cena-malejaco`, `najnowsze`), `cena-od`, `cena-do`
   (pełne złote; sklep przekazuje `<liczba>00` jako grosze tylko dla napisu z samych cyfr, każdą inną wartość
   bez zmian, więc API odpowiada 400), `dostepne=1`, `o=<oś>:<wartość>` (powtarzany, jak w API), `kategoria` (tylko
-  `/szukaj`), `page`. Kategoria na `/` i `/c/` wyłącznie w ścieżce. Nieznana wartość `sort` albo `dostepne` →
-  „Nieprawidłowy filtr”; 400 API → „Nieprawidłowy filtr”. Każda zmiana filtra lub sortowania usuwa `page`.
+  w wyszukiwarce). Numer strony jest w ścieżce, nie w query. Kategoria na `/` i w kategorii wyłącznie w ścieżce. Nieznana wartość `sort` albo `dostepne` →
+  „Nieprawidłowy filtr”; 400 API → „Nieprawidłowy filtr”. Każda zmiana filtra lub sortowania wraca na pierwszą stronę (adres bez numeru).
 - „Nieprawidłowy filtr” ma link „Zobacz cały katalog” (`/`) i link powrotu do tego samego listingu. Cena, która nie
   jest napisem z samych cyfr, to jedyna przyczyna widoczna dla sklepu: gdy reszta parametrów przechodzi sprawdzenie
   sklepu (znany `sort`, `dostepne=1`), link „Pokaż wyniki bez błędnej ceny” usuwa tylko tę cenę (pozostałe filtry,
   sortowanie i fraza zostają). W każdym innym przypadku „Pokaż wyniki bez filtrów” prowadzi do listingu bez filtrów
-  i sortowania (na `/szukaj` z frazą); na `/` tego linku nie ma, bo jest nim „Zobacz cały katalog”.
+  i sortowania (w wyszukiwarce z frazą); na `/` tego linku nie ma, bo jest nim „Zobacz cały katalog”.
 
 ### Cache HTML listingów
 
 - Cały cache HTML listingów jest w Varnishu (`docs/features/frontend-cache/spec.md`): VCL normalizuje adres (F2),
   wylicza tagi (F7) i zapisuje tylko odpowiedź 200 `text/html` bez `Set-Cookie` (F4). Sklep nie ma własnego cache stron:
   każda strona listingu jest renderowana przy żądaniu (`dynamic = "force-dynamic"`), z danymi z API przez Varnisha.
-- Adres z parametrem spoza listy, z parametrem powtórzonym (poza `o`), stary adres `/?category=<id>`, przekierowanie
+- Adres z parametrem spoza listy, z parametrem powtórzonym (poza `o`), przekierowanie
   przemianowanej kategorii i 404 idą do sklepu bez zapisu, więc nie mnożą obiektów.
-- Świeżość: kategoria jest unieważniana po zapisie zmiany produktu do indeksu w oknie 30 s (F9), `/` i `/szukaj`
+- Świeżość: kategoria jest unieważniana po zapisie zmiany produktu do indeksu w oknie 30 s (F9), `/` i `/szukaj/<fraza>`
   wygasają po 30 s (F5, F10). Pełne unieważnienie katalogu (`catalog`) usuwa też listingi.
 - Strona nie zawiera danych klienta: to, co zależy od zalogowania, ładuje Client Component.
 - Render, któremu nie powiodły się odczyty (lista, oferty, drzewo kategorii), kończy się wyjątkiem, a Varnish podaje
   stary obiekt albo 503 (F6; `docs/features/overload-protection/spec.md`, R3).
 
-### Widok listingu (komponenty shadcn/ui; wygląd: `docs/features/visual-design/spec.md`)
+### Widok listingu (komponenty shadcn/ui; wygląd: `docs/features/store-design/spec.md`)
 
-- Breadcrumby: „Wszystkie produkty” › kategorie ścieżki (linki `/c/<ścieżka>`; ostatni element bez linku); na
-  `/szukaj`: „Wszystkie produkty” › „Wyniki wyszukiwania” (z `kategoria` ten element jest linkiem, po nim ścieżka
+- Breadcrumby: „Wszystkie produkty” › kategorie ścieżki (linki `/<ścieżka>`; ostatni element bez linku); w
+  wyszukiwarce: „Wszystkie produkty” › „Wyniki wyszukiwania” (z `kategoria` ten element jest linkiem, po nim ścieżka
   kategorii). Na `/` breadcrumbów nie ma.
 - `h1`: nazwa kategorii, „Wszystkie produkty” albo `Wyniki dla „<fraza>”`; obok liczba produktów z odmianą
   („1 produkt”, „2–4 produkty” i 22–24 itd., pozostałe „produktów”). Wyjątek: `/` w stanie domyślnym (bez filtrów,
-  z domyślnym sortowaniem, `sort` brak albo `nazwa`, i `page` brak albo 1) ma nad listą hero z `h1` i kafelki działów; „Wszystkie produkty” jest wtedy `h2`,
-  a nazwy produktów `h3` (`docs/features/visual-design/spec.md`, „Strona główna”).
+  z domyślnym sortowaniem, `sort` brak albo `nazwa`, i bez numeru strony) ma nad listą hero z `h1` i kafelki działów; „Wszystkie produkty” jest wtedy `h2`,
+  a nazwy produktów `h3` (`docs/features/store-design/spec.md`, „Strona główna”).
 - Panel filtrów (po lewej na szerokim ekranie, rozwijany przyciskiem „Filtry” na wąskim): „Kategorie” (faseta
-  `categories` jako linki z liczbą, zachowujące filtry: na `/` i `/c/` do `/c/<ścieżka>`, na `/szukaj` z `kategoria`),
+  `categories` jako linki z liczbą, zachowujące filtry: na `/` i w kategorii do `/<ścieżka>`, w wyszukiwarce z `kategoria`),
   każda oś z `options` (pola wyboru z liczbą), „Cena (zł)” (pola „Cena od” i „Cena do” z klawiaturą numeryczną,
   pod nimi „Ceny od … do …” z `facets.price`), „Tylko dostępne (<liczba>)” (pole wyboru z `availableCount`).
-- Nad wynikami: aktywne filtry jako linki usuwające pojedynczy filtr (na `/szukaj` także „Kategoria: …”) i „Wyczyść
+- Nad wynikami: aktywne filtry jako linki usuwające pojedynczy filtr (w wyszukiwarce także „Kategoria: …”) i „Wyczyść
   filtry” (zostawia frazę i sortowanie); lista „Sortuj” („Trafność” tylko przy frazie; domyślne sortowanie nie trafia do
   adresu).
 - Zmiana nawiguje do nowego adresu według S9 (Client Component); bez JavaScriptu formularz `GET` z przyciskiem
@@ -549,7 +551,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 ### Nagłówek: wyszukiwarka i mega menu (S7, S10)
 
 - Pole wyszukiwania w nagłówku każdej strony: formularz `GET /szukaj` z polem `q` (etykieta „Szukaj produktów”,
-  `type="search"`, przycisk „Szukaj”), na `/szukaj` wypełnione bieżącą frazą (w HTML z serwera, także bez JavaScriptu). Od szerokości `sm` logo, pole, koszyk i konto
+  `type="search"`, przycisk „Szukaj”; z JavaScriptem przejście od razu na `/szukaj/<fraza>`, bez niego 307 na ten adres), w wyszukiwarce wypełnione bieżącą frazą (w HTML z serwera, także bez JavaScriptu). Od szerokości `sm` logo, pole, koszyk i konto
   są w jednym wierszu; poniżej pole ma własny wiersz na pełną szerokość pod logo, koszykiem i kontem (nagłówek ma
   `flex-wrap`), żeby strona nie przewijała się w poziomie (`e2e/tests/site-header.spec.ts`).
 - Mega menu (`nav` „Działy”) z drzewa kategorii (`GET /api/v1/categories` przez `API_CATALOG_URL`; na stronie
@@ -561,22 +563,21 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   - linki działów są w HTML także przy zamkniętym menu; poziomy 2–3 przeglądarka wczytuje raz, przy pierwszym
     otwarciu menu (`GET /api/menu`, odpowiedź trzymana w przeglądarce 60 s), ze stanem wczytywania, błędem i „Spróbuj ponownie”.
 - Błąd odczytu drzewa w layoucie strony katalogu (S10): render kończy się wyjątkiem (500), Varnish podaje stary obiekt albo 503.
-  Strona, która i tak potrzebuje drzewa (`/c/…`, `/szukaj` z `kategoria`, `/?category=`), kończy się wtedy stroną błędu
+  Strona, która i tak potrzebuje drzewa (kategoria, wyszukiwarka z `kategoria`), kończy się wtedy stroną błędu
   (`app/error.tsx`).
 
 ### Metadane i SEO (S5)
 
-- `/c/<ścieżka>`: tytuł `<nazwa kategorii>[ – strona n] | Worf`, opis „Produkty z kategorii <nazwa> w sklepie Worf.”,
-  kanoniczny `<STORE_URL>/c/<ścieżka>` (`?page=n` przy n > 1). `/`: tytuł `Wszystkie produkty[ – strona n] | Worf`,
-  kanoniczny `<STORE_URL>/` (`?page=n` przy n > 1).
+- `/<ścieżka>`: tytuł `<nazwa kategorii>[ – strona n] | Worf`, opis „Produkty z kategorii <nazwa> w sklepie Worf.”,
+  kanoniczny `<STORE_URL>/<ścieżka>[/n]` (numer przy n > 1). `/`: tytuł `Wszystkie produkty[ – strona n] | Worf`,
+  kanoniczny `<STORE_URL>/[n]`.
 - Którykolwiek z parametrów `sort`, `cena-od`, `cena-do`, `dostepne`, `o` → `robots: noindex, follow` i kanoniczny
-  listingu bez nich i bez `page`.
-- `/szukaj`: `noindex, follow`, bez adresu kanonicznego, tytuł `Wyniki dla „<fraza>”[ – strona n] | Worf` (bez frazy
-  albo z za krótką `Wyszukiwanie | Worf`). Wyjątek: „Nieprawidłowy filtr” ma samo `noindex`.
-- Pusta strona poza zakresem (`page` większe niż liczba stron): pusta lista z prawdziwym `total`,
-  `noindex`. Niepoprawny numer strony (`0`, `abc`, ujemny): API 400 → „Nieprawidłowy filtr” z `noindex`.
-- JSON-LD `BreadcrumbList` na `/c/<ścieżka>` (bezwzględne adresy; `<` zakodowane jak na stronie produktu).
-- Strona produktu (PRODUCT-PAGE): linki ścieżki i `BreadcrumbList` wskazują `/c/<ścieżka>`.
+  listingu bez nich i bez numeru strony.
+- `/szukaj/<fraza>`: `noindex, follow`, bez adresu kanonicznego, tytuł `Wyniki dla „<fraza>”[ – strona n] | Worf` (bez
+  frazy albo z za krótką `Wyszukiwanie | Worf`). Wyjątek: „Nieprawidłowy filtr” ma samo `noindex`.
+- Strona za ostatnią (numer większy niż `pageCount`): 404. Zły numer strony w adresie (`0`, wiodące zera): 404.
+- JSON-LD `BreadcrumbList` na `/<ścieżka>` (bezwzględne adresy; `<` zakodowane jak na stronie produktu).
+- Strona produktu (PRODUCT-PAGE): linki ścieżki i `BreadcrumbList` wskazują `/<ścieżka>`.
 
 ## Infrastruktura
 
@@ -646,10 +647,10 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 
 | Sytuacja | Wynik |
 |---|---|
-| Nieznana ścieżka `/c/…` | 404 z `noindex` |
+| Nieznana ścieżka kategorii bez wpisu w historii | 404 z `noindex` |
 | Niepoprawny filtr, `relevance` bez frazy, `priceMin > priceMax`, `option` bez `:` | API 400; sklep „Nieprawidłowy filtr” z `noindex` |
-| Nieznana ścieżka w `kategoria` na `/szukaj` | „Nieprawidłowy filtr” z `noindex` |
-| Fraza < 2 znaki na `/szukaj` | komunikat, bez wywołania listy |
+| Nieznana ścieżka w `kategoria` w wyszukiwarce | „Nieprawidłowy filtr” z `noindex` |
+| Fraza < 2 znaki w wyszukiwarce | komunikat, bez wywołania listy |
 | Elasticsearch niedostępny | API 503; render listingu kończy się wyjątkiem, Varnish podaje stary obiekt albo 503 |
 | Drzewo kategorii niedostępne | render strony katalogu kończy się wyjątkiem (S10), Varnish podaje stary obiekt albo 503 |
 | Błąd oferty przy reindeksacji (`GetProductOffers`) | wyjątek, ponowienie wiadomości; przy przebudowie przerwanie przebudowy |
@@ -664,11 +665,11 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 
 ## Kryteria akceptacji
 
-1. Fraza z nagłówka prowadzi do `/szukaj` z wynikami; „asfalt” znajduje „Buty szosowe Tarvik Asfalt 200”, a kliknięcie
-   kafelka otwiera `/p/<slug>`, skąd wariant trafia do koszyka; „kurtki” znajduje kurtki (odmiana), „spiwor” śpiwory
+1. Fraza z nagłówka prowadzi do `/szukaj/<fraza>` z wynikami; „asfalt” znajduje „Buty szosowe Tarvik Asfalt 200”, a kliknięcie
+   kafelka otwiera `/p<id>-<slug>`, skąd wariant trafia do koszyka; „kurtki” znajduje kurtki (odmiana), „spiwor” śpiwory
    (bez polskich znaków), „plecal” plecaki (literówka); dwa słowa, z których jedno nigdzie nie pasuje, nie dają wyników.
-2. `/c/bieganie/buty` pokazuje produkty kategorii i podkategorii, breadcrumby i fasety; nieznana ścieżka daje 404;
-   `/?category=<id>` przekierowuje trwale na `/c/<ścieżka>`.
+2. `/bieganie/buty` pokazuje produkty kategorii i podkategorii, breadcrumby i fasety; nieznana ścieżka daje 404;
+   stary adres kategorii przekierowuje trwale na bieżący.
 3. Filtr „Kolor: czarny” + „Rozmiar: 42” zwraca tylko produkty z wariantem czarnym w rozmiarze 42; liczba przy każdej
    wartości równa się `total` po jej dodaniu (w osi z wyborem: po wybraniu tylko tej wartości); zakres ceny
    i „Tylko dostępne” dotyczą tego samego wariantu.
@@ -677,8 +678,8 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 6. Mega menu otwiera się myszą i klawiaturą, zamyka Escape; linki działów są w HTML, poziomy 2–3 wczytują się
    przy pierwszym otwarciu;
    niedostępne drzewo kategorii nie psuje koszyka.
-7. Listing bez filtrów ma kanoniczny `/c/<ścieżka>` i jest indeksowany; z filtrem albo sortem ma `noindex, follow`
-   i kanoniczny bez parametrów; `/szukaj` zawsze `noindex, follow`, bez kanonicznego; `/c/` ma JSON-LD `BreadcrumbList`.
+7. Listing bez filtrów ma kanoniczny `/<ścieżka>` i jest indeksowany; z filtrem albo sortem ma `noindex, follow`
+   i kanoniczny bez parametrów; wyszukiwarka zawsze `noindex, follow`, bez kanonicznego; kategoria ma JSON-LD `BreadcrumbList`.
 8. Catalog nie zależy od Pricing, Inventory ani Cart (Deptrac).
 9. Obraz Elasticsearch ma wtyczkę `analysis-stempel` (`elasticsearch-plugin list` w kontenerze).
 10. Wynik listingu (liczba trafień, fasety z liczbami, zakres cen, pierwsza strona) równa się wyroczni w PHP liczonej
@@ -756,15 +757,14 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
 - Funkcjonalne API: `GET /api/v1/products` z każdym parametrem (adres w formacie klienta) i błędami 400 (każdy
   niepoprawny parametr, `relevance` bez `q`), `facets` w odpowiedzi, nagłówki `Cache-Control` i `xkey`; `GET /api/v1/categories`
   i `GET /api/v1/admin/categories` ze `slug` i `path`; `breadcrumb` z `path` w szczegółach produktu.
-- Vitest: parametry URL ↔ zapytanie API (złote → grosze, wartości niecyfrowe bez zmian, usuwanie `page`, `q` pomijane
-  na `/` i `/c/`), metadane i `noindex`/kanoniczne dla każdej kombinacji, `BreadcrumbList`, rozwiązywanie ścieżki
-  `/c/` i `kategoria`, przekierowanie `/?category=`, odmiana „produkt”, panel filtrów (pola wyboru nawigują od razu,
+- Vitest: parametry URL ↔ zapytanie API (złote → grosze, wartości niecyfrowe bez zmian, numer strony w ścieżce), metadane i `noindex`/kanoniczne dla każdej kombinacji, `BreadcrumbList`, rozwiązywanie ścieżki
+  kategorii i `kategoria`, przekierowania starych adresów, odmiana „produkt”, panel filtrów (pola wyboru nawigują od razu,
   cena po Enter/opuszczeniu, chipy, „Wyczyść filtry”), mega menu (klawiatura, Escape, `aria-expanded`, błąd drzewa:
   nagłówek bez menu), `/szukaj` z krótką frazą bez wywołania API, liczba żądań na wejście (`page.requests.test.tsx`).
 - E2E: `search.spec.ts` (fraza z nagłówka → wyniki → strona produktu → dodanie do koszyka; przypadki z kryterium 1),
   `listing-filters.spec.ts` (mega menu → kategoria, para filtrów, `noindex` i kanoniczny w HTML, zmiana ceny w panelu zmienia wynik filtra ceny w ciągu 90 s);
-  `site-header.spec.ts` (nagłówek mieści się na ekranie 375 px, także na `/szukaj`); nawigacja przez mega menu albo
-  `/c/` w `catalog.spec.ts`, `price-change.spec.ts`, `stock-receipt.spec.ts`, `cart-variants.spec.ts`,
+  `site-header.spec.ts` (nagłówek mieści się na ekranie 375 px, także w wyszukiwarce); nawigacja przez mega menu albo
+  kategorię w `catalog.spec.ts`, `price-change.spec.ts`, `stock-receipt.spec.ts`, `cart-variants.spec.ts`,
   `product-page.spec.ts` i pomocnikach `e2e/support`.
 
 ## Weryfikacja wydajności (PERF-2 etap B)

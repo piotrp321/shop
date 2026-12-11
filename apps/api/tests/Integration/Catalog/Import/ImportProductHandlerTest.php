@@ -80,7 +80,7 @@ final class ImportProductHandlerTest extends KernelTestCase
      */
     private function command(string $id, bool $exists, string $code, array $axes, array $variants, string $status = 'draft', ?int $version = null): ImportProduct
     {
-        return new ImportProduct($id, $exists, $code, 'Produkt '.$code, '', '', '', '', [], $this->child, [], 'standard', $status, $axes, $variants, Uuid::v4()->toRfc4122(), $version);
+        return new ImportProduct($id, $exists, $code, 'Produkt '.$code, '', '', '', [], $this->child, [], 'standard', $status, $axes, $variants, Uuid::v4()->toRfc4122(), $version);
     }
 
     private function dispatch(ImportProduct $command): mixed

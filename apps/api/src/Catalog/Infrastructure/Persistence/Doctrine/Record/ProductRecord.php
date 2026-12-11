@@ -14,7 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'catalog_product')]
-#[ORM\UniqueConstraint(name: self::SLUG_CONSTRAINT, columns: ['slug'])]
+#[ORM\UniqueConstraint(name: self::PUBLIC_ID_CONSTRAINT, columns: ['public_id'])]
 #[ORM\UniqueConstraint(name: self::CODE_CONSTRAINT, columns: ['code'])]
 #[ORM\Index(name: 'catalog_product_primary_category_id_idx', columns: ['primary_category_id'])]
 // The migration makes this one a GIN index with gin_trgm_ops (pg_trgm) for substring search of the name; the mapping
@@ -30,13 +30,18 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'catalog_product_without_images_idx', columns: ['id'], options: ['where' => "(images = '[]'::jsonb)"])]
 class ProductRecord
 {
-    public const string SLUG_CONSTRAINT = 'catalog_product_slug_key';
+    public const string PUBLIC_ID_CONSTRAINT = 'catalog_product_public_id_key';
     public const string CODE_CONSTRAINT = 'catalog_product_code_key';
     /** PostgreSQL's default name of the primary key constraint of the table. */
     public const string PRIMARY_KEY_CONSTRAINT = 'catalog_product_pkey';
 
-    #[ORM\Column(length: 200)]
-    public string $slug;
+    /**
+     * The public number of the product (docs/features/storefront-urls/spec.md): an identity column GENERATED ALWAYS,
+     * so PostgreSQL gives it on insert and refuses any other value; Doctrine reads it back after the insert and never
+     * writes it. Typed as the mapping reads it: the sequence ends at 2^53 - 1, within an int.
+     */
+    #[ORM\Column(type: Types::BIGINT, insertable: false, updatable: false, generated: 'INSERT')]
+    public int $publicId;
 
     /** The code of the product (CSV-TRANSFER, K1); null only for a product stored before the code. */
     #[ORM\Column(length: 40, nullable: true)]

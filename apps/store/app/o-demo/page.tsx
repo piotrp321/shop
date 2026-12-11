@@ -1,3 +1,4 @@
+import { InfoIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { ContactLink, ExternalLink, LegalPage, List, Section, TextLink } from "@/legal/LegalPage";
 import { OPERATOR, REPOSITORY_URL } from "@/legal/operator";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 /** The page about the demo (docs/features/legal-content/spec.md, L1); its text lives in the repository. */
 export default function AboutDemo() {
   return (
-    <LegalPage title="O demo">
+    <LegalPage icon={InfoIcon} label="O nas" title="O demo" lead={`${STORE_NAME} to sklep demonstracyjny: płatności są symulowane, a zamówienia nie są realizowane.`}>
       <p>
         {STORE_NAME} to serwis demonstracyjny: pokazuje działanie platformy e-commerce zbudowanej jako projekt pokazowy.
         To nie jest prawdziwy sklep i nic w nim nie jest sprzedawane.

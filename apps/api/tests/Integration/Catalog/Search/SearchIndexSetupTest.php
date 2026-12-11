@@ -697,7 +697,7 @@ final class SearchIndexSetupTest extends KernelTestCase
     private function document(string $id): array
     {
         return [
-            'id' => $id, 'version' => 1, 'name' => 'Name', 'slug' => 'slug-'.$id, 'short_description' => '',
+            'id' => $id, 'version' => 1, 'name' => 'Name', 'public_id' => crc32($id), 'short_description' => '',
             'main_category_id' => 'c', 'category_ids' => ['c'], 'category_ancestor_ids' => ['c'], 'main_image' => null,
         ];
     }

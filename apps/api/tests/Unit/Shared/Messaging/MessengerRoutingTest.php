@@ -11,11 +11,13 @@ use App\Catalog\Domain\Product\ProductCreated as ProductCreatedInCatalog;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
+use App\Catalog\Infrastructure\Storefront\HttpStorefrontCatalogCache;
 use App\Inventory\Application\StockRecords\StockRecordsSynced;
 use App\Inventory\Application\StockRecords\StockRecordSync;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use App\Tests\Unit\Inventory\InMemoryProductDirectory;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -28,8 +30,8 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * The route of a domain event on the in-memory transports of the test kernel: publish → outbox → events → handlers.
- * The product index, the product source and the offer facts are replaced by a spy and in-memory sources, so the test
- * needs neither Elasticsearch nor the database.
+ * The product index, the product source, the offer facts and the storefront cache are replaced by spies and in-memory
+ * sources, so the test needs neither Elasticsearch, the database nor Redis.
  */
 final class MessengerRoutingTest extends KernelTestCase
 {
@@ -44,6 +46,8 @@ final class MessengerRoutingTest extends KernelTestCase
         $container = self::getContainer();
         $container->set(ElasticsearchProductIndexer::class, $this->indexer);
         $container->set(QueryBusProductOfferFacts::class, new InMemoryProductOfferFacts());
+        // The purge of the storefront after indexing needs Varnish and Redis (ListingPurges).
+        $container->set(HttpStorefrontCatalogCache::class, new SpyStorefrontCatalogCache());
         // Inventory subscribes to ProductCreated too; its sync of the stock records answers without the database.
         $container->set(StockRecordSync::class, new StockRecordSync(new InMemoryProductDirectory(), new class implements MessageBusInterface {
             public function dispatch(object $message, array $stamps = []): Envelope
@@ -52,7 +56,7 @@ final class MessengerRoutingTest extends KernelTestCase
             }
         }));
         $container->set(DbalProductSearchSource::class, new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT_ID, 'Buty biegowe', 'buty-biegowe', 'Lekkie', self::CATEGORY_ID, [], [[self::CATEGORY_ID]], null, [], [], [], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::PRODUCT_ID, 'Buty biegowe', 1, 'Lekkie', self::CATEGORY_ID, [], [[self::CATEGORY_ID]], null, [], [], [], ProductStatus::Published, 0, 1),
         ]));
     }
 

@@ -24,6 +24,8 @@ import InvoicesView from "@/views/InvoicesView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrdersView from "@/views/OrdersView.vue";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
+import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
+import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
 import PricesView from "@/views/PricesView.vue";
 import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
@@ -186,6 +188,23 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             children: [
               { path: "", name: "orders", component: OrdersView },
               { path: ":orderId", name: "order-detail", component: OrderDetailView },
+            ],
+          },
+          {
+            // One path for the list and the card, so the menu item of the requests stays active on a card.
+            path: "return-requests",
+            // The staff who see the orders see their requests; the others land on the dashboard with a message. When /me
+            // cannot be read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canViewOrders(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+            children: [
+              { path: "", name: "return-requests", component: ReturnRequestsView },
+              { path: ":requestId", name: "return-request", component: ReturnRequestDetailView },
             ],
           },
           {

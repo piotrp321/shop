@@ -22,10 +22,11 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * One transaction of command.bus (docs/features/invoicing/spec.md, "Reguły dokumentów zamówienia"): the lock of the
- * order, the order and its documents read under it; a returned order without documents gets its invoice first (the
- * return handled before the shipment), then the correction of the current invoice to the buyer of its last correction
- * of the data, numbered under the lock of its series, and InvoiceIssued of each document in the outbox. Idempotent from
- * the state: an order not returned, not shipped or with a correction of its return gets nothing.
+ * order, the order and its documents read under it; an order with a return and without documents gets its invoice
+ * first (the return handled before the shipment), then a correction of the current invoice for each return without
+ * one, in the order of the returns, to the buyer of its last correction of the data, numbered under the lock of its
+ * series, and InvoiceIssued of each document in the outbox. Idempotent from the state: the n-th correction of a return
+ * is the one of the n-th return, so a return already corrected, an order without a return or not shipped gets nothing.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class CorrectInvoiceForReturnHandler
@@ -51,12 +52,14 @@ final readonly class CorrectInvoiceForReturnHandler
         $orderId = Uuid::fromString($command->orderId)->toRfc4122();
         $this->locks->lockOrder($orderId);
         $order = $this->orders->get($orderId);
-        if (null === $order || null === $order->returnedAt || null === $order->shippedAt || null === $order->refundGross || [] === $order->returnedLines) {
+        if (null === $order || null === $order->shippedAt || [] === $order->returns) {
             return;
         }
         $all = $this->invoices->ofOrder($orderId);
         $documents = new OrderDocuments($all);
-        if ($documents->hasReturnCorrection()) {
+        $corrections = $documents->returnCorrections();
+        $uncorrected = \array_slice($order->returns, \count($corrections));
+        if ([] === $uncorrected) {
             return;
         }
         $settings = $this->settings->forIssue();
@@ -73,20 +76,26 @@ final readonly class CorrectInvoiceForReturnHandler
         }
         $series = InvoiceNumber::seriesOf(InvoiceKind::Correction, $now);
         $this->locks->lockSeries([$series]);
+        $buyer = $documents->currentBuyer() ?? $invoice->buyer();
 
-        $correction = $invoice->correctReturn(
-            InvoiceId::fromString(Uuid::v7()->toRfc4122()),
-            InvoiceNumber::of($series, $this->invoices->nextSequence($series)),
-            $documents->currentBuyer() ?? $invoice->buyer(),
-            $order->returnedLines,
-            $this->breakdowns->summarize($invoice->grossAfterReturn($order->returnedLines)),
-            $order->refundGross,
-            $now,
-            $settings->ksefEnabled,
-        );
-        $this->invoices->add($correction);
+        foreach ($uncorrected as $return) {
+            $correction = $invoice->correctReturn(
+                InvoiceId::fromString(Uuid::v7()->toRfc4122()),
+                InvoiceNumber::of($series, $this->invoices->nextSequence($series)),
+                $buyer,
+                $corrections,
+                $return->lines,
+                $this->breakdowns->summarize($invoice->grossAfterReturn($return->lines, $corrections)),
+                $return->refundGross,
+                $now,
+                $settings->ksefEnabled,
+            );
+            $this->invoices->add($correction);
+            $corrections[] = $correction;
+            $issued[] = $correction;
+        }
         $this->invoices->save($invoice);
-        foreach ([...$issued, $correction] as $document) {
+        foreach ($issued as $document) {
             /** @var Invoice $document */
             $this->events->publish(...$document->releaseEvents());
         }

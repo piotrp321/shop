@@ -1,7 +1,5 @@
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
-import { categoryHref } from "./catalog-href";
-import type { SearchParams } from "./listing-query";
 
 /**
  * The current slug path of a category address it no longer has (`GET /api/v1/categories/redirect`) through Varnish
@@ -29,17 +27,3 @@ export async function loadCategoryRedirect(path: string): Promise<string | null>
 
 /** The redirect shared by `generateMetadata` and the page within one request: it is read once per path. */
 export const loadCategoryRedirectForRequest = cache((path: string) => loadCategoryRedirect(path));
-
-/**
- * `/c/<path>` with the parameters of the old address: all of them, every value of a repeated one, in the order they
- * came, except the listed ones (`/?category=<id>` drops `category`).
- */
-export function categoryRedirectHref(path: string, query: SearchParams, skip: string[] = []): string {
-  const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(query)) {
-    if (skip.includes(name) || value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value]) params.append(name, item);
-  }
-  const search = params.toString();
-  return search ? `${categoryHref(path)}?${search}` : categoryHref(path);
-}

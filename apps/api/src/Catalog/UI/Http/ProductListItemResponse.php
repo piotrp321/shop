@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\BackofficeProductListItem;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A row of the product list of the panel.', required: ['id', 'code', 'name', 'slug', 'status', 'mainCategory', 'variantCount', 'image', 'updatedAt'])]
+#[OA\Schema(description: 'A row of the product list of the panel.', required: ['id', 'code', 'name', 'publicId', 'slug', 'status', 'mainCategory', 'variantCount', 'image', 'updatedAt'])]
 final readonly class ProductListItemResponse
 {
     public function __construct(
@@ -18,7 +18,9 @@ final readonly class ProductListItemResponse
         public string $code,
         #[OA\Property(example: 'Buty biegowe Trail')]
         public string $name,
-        #[OA\Property(example: 'buty-biegowe-trail')]
+        #[OA\Property(type: 'integer', format: 'int64', minimum: 1, maximum: 9007199254740991, description: 'The public number of the product, never changed: the address of its store page is `/p<publicId>-<slug>`.', example: 123456)]
+        public int $publicId,
+        #[OA\Property(description: 'Worked out from the current name (never stored, not unique), for the address of the store page.', example: 'buty-biegowe-trail')]
         public string $slug,
         #[OA\Property(enum: ['draft', 'published'], description: 'A draft is seen only in the panel.')]
         public string $status,
@@ -39,6 +41,7 @@ final readonly class ProductListItemResponse
             $item->id,
             $item->code,
             $item->name,
+            $item->publicId,
             $item->slug,
             $item->status,
             ProductCategoryResponse::of($item->mainCategory),

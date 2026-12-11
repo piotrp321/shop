@@ -261,6 +261,16 @@ class WorkloadsTest(unittest.TestCase):
         self.assertGreater(monitoring_memory, 0)
         self.assertFits(self.violations_of("ordinary"))
 
+    def test_limit_of_varnish_holds_its_cache(self):
+        """The budget of the node checks prod only; ci takes the limit of the chart, and a limit below the cache and its overhead
+        kills a full Varnish (OOM), which empties the cache. The request of ci is small on purpose (the runner, a cache that
+        never fills)."""
+        for case in ("ci", "prod"):
+            container = containers(by_logical(case, "Deployment")["varnish"])[0]
+            cache = budget.varnish_bytes(env_of(container)["VARNISH_SIZE"])
+            limit = quantity_bytes(container["resources"]["limits"]["memory"])
+            self.assertGreaterEqual(limit, cache + budget.VARNISH_OVERHEAD, f"{case}: the limit of varnish is below VARNISH_SIZE + overhead")
+
     def test_prod_fits_the_server_while_the_shop_is_reindexed(self):
         """The scenario `reindex`: ordinary and the Job of make reindex, the shop open."""
         self.assertFits(self.violations_of("reindex"))

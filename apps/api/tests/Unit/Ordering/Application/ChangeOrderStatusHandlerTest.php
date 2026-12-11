@@ -15,7 +15,9 @@ use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\RefundView;
 use App\Ordering\Application\View\StatusChangeView;
+use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\InvalidOrderInput;
+use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
@@ -25,10 +27,14 @@ use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\RefundNotPending;
+use App\Ordering\Domain\ReturnedQuantity;
+use App\Ordering\Domain\ReturnRequest;
+use App\Ordering\Domain\ReturnRequestId;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumberNotChangeable;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
+use App\Tests\Unit\Ordering\InMemoryReturnRequests;
 use App\Tests\Unit\Ordering\InMemoryStockReservations;
 use App\Tests\Unit\Ordering\InMemoryUnpaidOrderClaims;
 use App\Tests\Unit\Ordering\Journal;
@@ -57,6 +63,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
     private FixedOrderingClock $clock;
     private InMemoryDiscountCodeRedemptions $redemptions;
     private InMemoryUnpaidOrderClaims $claims;
+    private InMemoryReturnRequests $requests;
 
     protected function setUp(): void
     {
@@ -70,6 +77,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable(self::NOW));
         $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
+        $this->requests = new InMemoryReturnRequests();
     }
 
     public function testShipLocksTheOrderCommitsTheReservationBeforeTheSaveAndReturnsTheSavedOrder(): void
@@ -253,8 +261,10 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame([], $this->stock->committed);
         self::assertSame([], $this->stock->released);
         self::assertSame(['publish'], $this->journal->calls, 'only the return has an event');
-        self::assertEquals([new OrderReturned(OrderExamples::ORDER, $this->clock->now)], $this->events->published);
-        self::assertNotNull($returned->refund);
+        self::assertCount(1, $returned->returns);
+        self::assertEquals([new OrderReturned(OrderExamples::ORDER, $returned->returns[0]->returnId, $this->clock->now)], $this->events->published);
+        self::assertNull($returned->refund, 'the refund of a return is the one of the return');
+        self::assertSame(OrderExamples::TOTAL, $returned->returns[0]->refund->amount);
     }
 
     public function testAStaleVersionIsAConflictWithoutAnyChange(): void
@@ -348,6 +358,47 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame([OrderExamples::ORDER], $this->orders->saved, 'saved once');
     }
 
+    public function testCompleteRefundOfAReturnCompletesThatReturnOnly(): void
+    {
+        $this->change(StaffTransition::Ship, self::PAID_VERSION, null);
+        $this->change(StaffTransition::Deliver, self::PAID_VERSION + 1, null);
+        $returned = $this->change(StaffTransition::Return, self::PAID_VERSION + 2, 'Zwrot towaru');
+        $this->clock->now = new \DateTimeImmutable('2026-11-21 10:00:00+00:00');
+        $returnId = $returned->returns[0]->returnId;
+
+        $view = $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 3, 'Przelew', 'kc-staff-2', 'bartek', $returnId));
+
+        self::assertSame(self::PAID_VERSION + 4, $view->version);
+        self::assertSame('kc-staff-2', $view->returns[0]->refund->completedByStaffId);
+        self::assertEquals($this->clock->now, $view->returns[0]->refund->completedAt);
+
+        try {
+            $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 4, null, 'kc-staff-2', 'bartek', $returnId));
+            self::fail('Expected RefundNotPending.');
+        } catch (RefundNotPending) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testAReturnOfThePiecesOfAnOpenRequestChangesNothing(): void
+    {
+        $this->change(StaffTransition::Ship, self::PAID_VERSION, null);
+        $this->change(StaffTransition::Deliver, self::PAID_VERSION + 1, null);
+        $order = $this->orders->get(self::orderId());
+        $lines = [new ReturnedQuantity($order->lines()[0]->variantId(), 1)];
+        $this->requests->add(ReturnRequest::submit(ReturnRequestId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000f1'), $order, [], 'withdrawal', null, null, $lines, IdempotencyKey::fromString('request-1'), ReturnRequest::fingerprintOf('withdrawal', null, null, $lines), $this->clock->now));
+        $this->orders->saved = [];
+        $this->events->published = [];
+
+        try {
+            $this->change(StaffTransition::Return, self::PAID_VERSION + 2, 'Zwrot towaru');
+            self::fail('A return takes the pieces of an open request.');
+        } catch (InvalidReturnQuantities) {
+            self::assertSame([], $this->orders->saved);
+            self::assertSame([], $this->events->published);
+        }
+    }
+
     public function testCompleteRefundWithAStaleVersionIsAConflict(): void
     {
         $this->change(StaffTransition::Cancel, self::PAID_VERSION, 'Brak towaru');
@@ -399,7 +450,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
 
     private function changeHandler(): ChangeOrderStatusHandler
     {
-        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims);
+        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims, $this->requests);
     }
 
     private function trackingHandler(): ChangeTrackingNumberHandler

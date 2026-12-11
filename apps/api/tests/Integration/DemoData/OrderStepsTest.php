@@ -17,7 +17,11 @@ use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepositor
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNumber;
+use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\ReturnRequestId;
+use App\Ordering\Domain\ReturnRequestStatus;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DoctrineOrderRepository;
+use App\Ordering\Infrastructure\Persistence\Doctrine\DoctrineReturnRequestRepository;
 use App\Payment\Domain\OrderId as PaymentOrderId;
 use App\Payment\Domain\ProviderCode;
 use App\Payment\Domain\RequestFingerprint as PaymentFingerprint;
@@ -112,7 +116,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());
@@ -179,6 +183,51 @@ final class OrderStepsTest extends KernelTestCase
         }
         self::assertSame(\count($variants), $found);
         self::assertContains(ProviderCode::DemoCard->value, array_map($this->text(...), $connection->fetchFirstColumn('SELECT DISTINCT provider FROM payment_payment')));
+        $this->assertTheRequestsReconstituteWithTheReturnsTheyRegistered();
+    }
+
+    /**
+     * Every generated request reconstitutes through its repository (docs/features/post-sale/spec.md, R9): an accepted
+     * one registered the return of its order with its pieces, an open or rejected one is of a delivered order and
+     * requests no more than it has.
+     */
+    private function assertTheRequestsReconstituteWithTheReturnsTheyRegistered(): void
+    {
+        $this->entityManager()->clear();
+        $orders = new DoctrineOrderRepository($this->entityManager());
+        $requests = new DoctrineReturnRequestRepository($this->entityManager());
+        /** @var array<string, true> $statuses */
+        $statuses = [];
+        foreach ($this->connection()->fetchFirstColumn('SELECT id FROM ordering_return_request WHERE demo ORDER BY submitted_at, id') as $position => $id) {
+            $request = $requests->get(ReturnRequestId::fromString($this->text($id)));
+            $order = $orders->get($request->orderId());
+            $statuses[$request->status()->value] = true;
+            $returnId = $request->returnId();
+            if (ReturnRequestStatus::Accepted === $request->status()) {
+                self::assertNotNull($returnId, $request->id()->toString());
+                $return = $order->returnOf($returnId);
+                self::assertNotNull($return, 'the return of an accepted request is one of its order');
+                self::assertSame($request->quantities(), $return->quantities());
+                self::assertSame($request->id()->toString(), $return->requestId());
+            } else {
+                self::assertNull($returnId);
+                self::assertSame(OrderStatus::Delivered, $order->status(), $request->id()->toString());
+                foreach ($request->quantities() as $variant => $pieces) {
+                    self::assertGreaterThan(0, $pieces);
+                    self::assertLessThanOrEqual($this->orderedPieces($order->id()->toString(), $variant), $pieces);
+                }
+            }
+            if (0 === $position % 50) {
+                $this->entityManager()->clear();
+            }
+        }
+        ksort($statuses);
+        self::assertSame(['accepted', 'rejected', 'submitted'], array_keys($statuses), 'every status is generated');
+    }
+
+    private function orderedPieces(string $orderId, string $variantId): int
+    {
+        return $this->int($this->connection()->fetchOne('SELECT quantity FROM ordering_order_line WHERE order_id = ? AND variant_id = ?', [$orderId, $variantId]));
     }
 
     public function testTheNumbersGrowWithThePlacementAndTheSequenceIsPastTheLastNumber(): void

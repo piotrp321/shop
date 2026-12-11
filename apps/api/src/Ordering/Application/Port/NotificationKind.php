@@ -6,7 +6,7 @@ namespace App\Ordering\Application\Port;
 
 /**
  * The emails an order gets, each at most once (NotificationSender). The values are those of
- * ordering_order_notification.kind.
+ * ordering_order_notification.kind; ReturnReceived is sent once per return, in ordering_order_return_notification.
  */
 enum NotificationKind: string
 {
@@ -15,4 +15,6 @@ enum NotificationKind: string
     case Cancelled = 'cancelled';
     case Shipped = 'shipped';
     case ReturnReceived = 'return_received';
+    case RequestReceived = 'request_received';
+    case RequestRejected = 'request_rejected';
 }

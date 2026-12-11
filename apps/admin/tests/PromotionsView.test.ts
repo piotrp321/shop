@@ -166,8 +166,8 @@ describe("PromotionsView", () => {
       wrapper = await mountView(["admin"], "/promotions?status=active&perPage=10");
 
       expect(queries()).toEqual([{ status: "active", perPage: 10 }]);
-      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Aktywne");
-      expect(wrapper.get("[data-testid=per-page]").text()).toBe("10");
+      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Aktywne");
+      expect(wrapper.get("[data-testid=per-page]").text()).toBe("Na stronie: 10");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(true);
     });
 
@@ -176,7 +176,7 @@ describe("PromotionsView", () => {
       wrapper = await mountView(["admin"], "/promotions?status=nope");
 
       expect(queries()).toEqual([{}]);
-      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Wszystkie");
+      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Wszystkie");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(false);
     });
 
@@ -189,7 +189,7 @@ describe("PromotionsView", () => {
       await flushPromises();
 
       expect(queries()).toEqual([{ status: "active" }]);
-      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Aktywne");
+      expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Aktywne");
     });
 
     it("clears the filter and the page size with „Wyczyść filtry”, and puts the focus in the filter", async () => {

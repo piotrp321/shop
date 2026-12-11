@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { categoryRedirectHref, loadCategoryRedirect } from "./category-redirect";
+import { loadCategoryRedirect } from "./category-redirect";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": status === 200 ? "application/json" : "application/problem+json" } });
@@ -62,20 +62,4 @@ describe("loadCategoryRedirect", () => {
     await expect(loadCategoryRedirect("a")).rejects.toThrow(/unexpected body/);
   });
 
-});
-
-describe("categoryRedirectHref", () => {
-  it("is the category address without a query when there are no parameters", () => {
-    expect(categoryRedirectHref("a/b", {})).toBe("/c/a/b");
-  });
-
-  it("keeps every parameter, also a repeated one, in the order and with the values of the old address", () => {
-    expect(categoryRedirectHref("a/b", { sort: "cena-rosnaco", o: ["Kolor:czarne", "Kolor:biały"], page: "2" })).toBe(
-      "/c/a/b?sort=cena-rosnaco&o=Kolor%3Aczarne&o=Kolor%3Abia%C5%82y&page=2",
-    );
-  });
-
-  it("leaves out the listed parameters and the undefined ones", () => {
-    expect(categoryRedirectHref("a", { category: "x", page: undefined, sort: "nazwa" }, ["category"])).toBe("/c/a?sort=nazwa");
-  });
 });

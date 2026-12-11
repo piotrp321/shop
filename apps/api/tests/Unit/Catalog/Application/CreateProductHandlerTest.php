@@ -92,7 +92,6 @@ final class CreateProductHandlerTest extends TestCase
 
         $product = $this->products->get(ProductId::fromString(self::PRODUCT_ID));
         self::assertSame('Buty biegowe', $product->name()->value());
-        self::assertSame('buty-biegowe', $product->slug()->value());
         self::assertSame('Lekkie', $product->shortDescription()->value());
         self::assertSame(self::MAIN_ID, $product->categories()->main()->toString());
         self::assertSame([self::EXTRA_ID], array_map(static fn (CategoryId $id): string => $id->toString(), $product->categories()->additional()));
@@ -137,7 +136,7 @@ final class CreateProductHandlerTest extends TestCase
         self::assertSame(1, $this->products->count());
 
         try {
-            ($this->handler)($this->command(id: self::OTHER_PRODUCT_ID, slug: 'inne-buty', variantAxes: ['Kolor'], variants: [
+            ($this->handler)($this->command(id: self::OTHER_PRODUCT_ID, variantAxes: ['Kolor'], variants: [
                 ['id' => '20000000-0000-4000-8000-000000000003', 'values' => ['czarne'], 'sku' => 'B-1', 'ean' => ''],
                 ['id' => '20000000-0000-4000-8000-000000000004', 'values' => ['białe'], 'sku' => ' b-1', 'ean' => ''],
             ]));
@@ -155,7 +154,7 @@ final class CreateProductHandlerTest extends TestCase
         $this->events->published = [];
 
         try {
-            ($this->handler)($this->command(id: self::OTHER_PRODUCT_ID, slug: 'inne-buty', variantAxes: ['Kolor'], variants: [
+            ($this->handler)($this->command(id: self::OTHER_PRODUCT_ID, variantAxes: ['Kolor'], variants: [
                 ['id' => '20000000-0000-4000-8000-000000000003', 'values' => ['czarne'], 'sku' => 'wolny-1'],
                 ['id' => '20000000-0000-4000-8000-000000000004', 'values' => ['białe'], 'sku' => ' but-1 '],
             ]));
@@ -223,14 +222,13 @@ final class CreateProductHandlerTest extends TestCase
         $this->events->published = [];
 
         try {
-            ($this->handler)($this->command(name: 'Inna nazwa', slug: 'inny-slug'));
+            ($this->handler)($this->command(name: 'Inna nazwa'));
             self::fail('Expected ProductAlreadyExists.');
         } catch (ProductAlreadyExists) {
         }
 
         $kept = $this->products->get(ProductId::fromString(self::PRODUCT_ID));
         self::assertSame('Buty biegowe', $kept->name()->value());
-        self::assertSame('buty-biegowe', $kept->slug()->value());
         self::assertSame(1, $this->products->count());
         self::assertSame([], $this->events->published);
     }
@@ -282,7 +280,7 @@ final class CreateProductHandlerTest extends TestCase
         $this->events->published = [];
 
         try {
-            ($this->handler)($this->command(id: '10000000-0000-4000-8000-000000000002', slug: 'inny-slug'));
+            ($this->handler)($this->command(id: '10000000-0000-4000-8000-000000000002'));
             self::fail('Expected VariantAlreadyExists.');
         } catch (VariantAlreadyExists) {
         }
@@ -360,7 +358,6 @@ final class CreateProductHandlerTest extends TestCase
     private function command(
         string $id = self::PRODUCT_ID,
         string $name = 'Buty biegowe',
-        string $slug = 'buty-biegowe',
         string $mainCategoryId = self::MAIN_ID,
         array $additionalCategoryIds = [self::EXTRA_ID],
         array $variantAxes = [],
@@ -375,7 +372,6 @@ final class CreateProductHandlerTest extends TestCase
         return new CreateProduct(
             $id,
             $name,
-            $slug,
             'Lekkie',
             $brand,
             $description,

@@ -185,13 +185,14 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
 - Każdy transport Messengera poza `failed` konsumuje któryś worker (test chartu); nowy transport: compose i chart
   w tym samym PR (skill `messaging`). Handler czekający na Elasticsearch sekundy albo minuty działa na `indexing.bus`
   bez `doctrine_transaction` (skill `search`).
-- Nigdy nie edytuj migracji, która jest już w repo. Utwórz nową.
+- Migracji, która jest już w `develop`, nie edytujesz: zmiana to nowa migracja. Migrację, której nie ma jeszcze
+  w `develop`, poprawiasz na gałęzi epiku, bez migracji naprawczej.
 - Migracje nie wołają kodu aplikacji. Zmiana struktury danych ma migrację wyłącznie schematu (z danymi referencyjnymi,
   których schemat wymaga, np. wiersz magazynu głównego), bez kopii, synchronizacji i naprawy danych: dane demo odtwarza
   generator albo seed.
   Dwa wzorce ciągłości działania (indeks `CONCURRENTLY`, CHECK `NOT VALID` z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
   tabeli (`ordering_order`, `catalog_product`, `inventory_stock_item`) trwałaby na danych serwera demo dłużej, niż
-  można przyjąć jako przestój, albo gdy wymaga tego zadanie. Istniejących migracji nie
+  można przyjąć jako przestój, albo gdy wymaga tego zadanie. Migracji z `develop` nie
   przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
   CHECK `NOT VALID` z późniejszym `VALIDATE`) z wzorami w repo: skill `persistence`.
 - Listy panelu (`docs/features/admin-features/spec.md`): kursor keyset niosący klucz sortu, `sort` z zamkniętą listą

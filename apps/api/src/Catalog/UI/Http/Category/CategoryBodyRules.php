@@ -17,7 +17,7 @@ final class CategoryBodyRules
 {
     public const string NAME = 'Nazwa kategorii musi mieć od 1 do 100 znaków i nie może zawierać znaków sterujących.';
     public const string NAME_TYPE = 'Nazwa kategorii musi być tekstem.';
-    public const string SLUG = 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem.';
+    public const string SLUG = 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem, nie same cyfry.';
     public const string SLUG_TYPE = 'Slug musi być tekstem.';
     public const string POSITION = 'Pozycja musi być liczbą całkowitą od 0.';
     public const string VERSION = 'Wersja musi być dodatnią liczbą całkowitą.';

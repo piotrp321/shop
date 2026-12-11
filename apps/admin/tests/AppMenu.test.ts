@@ -58,6 +58,13 @@ function createTestRouter() {
           { path: ":orderId", name: "order-detail", component: empty },
         ],
       },
+      {
+        path: "/return-requests",
+        children: [
+          { path: "", name: "return-requests", component: empty },
+          { path: ":requestId", name: "return-request", component: empty },
+        ],
+      },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       {
         path: "/invoices",
@@ -126,6 +133,7 @@ const ADMIN_LINKS = [
   ["Stany magazynowe", "/inventory"],
   ["Magazyny", "/warehouses"],
   ["Lista zamówień", "/orders"],
+  ["Zgłoszenia", "/return-requests"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
   ["Zwroty płatności", "/payment-refunds"],
   ["Faktury", "/invoices"],
@@ -216,7 +224,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the products, the new product, the imports (of products) and no orders for marketing", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
-    expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
+    expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zgłoszenia" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
 
@@ -324,6 +332,9 @@ describe("AppMenu: the current item", () => {
     ["/orders", "Lista zamówień"],
     ["/orders?status=paid", "Lista zamówień"],
     ["/orders/0192f0c4", "Lista zamówień"],
+    ["/return-requests", "Zgłoszenia"],
+    ["/return-requests?status=all", "Zgłoszenia"],
+    ["/return-requests/0192f0c4", "Zgłoszenia"],
     ["/orders?refund=pending", "Zwroty do wykonania"],
     ["/orders?refund=overdue", "Zwroty do wykonania"],
     ["/payment-refunds", "Zwroty płatności"],

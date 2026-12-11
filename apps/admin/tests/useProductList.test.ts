@@ -20,6 +20,7 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
   return {
     id: `id-${name}`,
     name,
+    publicId: 4711,
     slug: name.toLowerCase(),
     status: "published",
     code: "P-1",

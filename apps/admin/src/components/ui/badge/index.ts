@@ -5,7 +5,7 @@ export { default as Badge } from "./Badge.vue"
 
 /** Labels; the `success` … `neutral` variants are the pastel status labels of the spec (4 px radius). */
 export const badgeVariants = cva(
-  "inline-flex items-center justify-center rounded-sm border px-2 py-0.5 text-xs font-semibold w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none aria-invalid:border-destructive transition-colors overflow-hidden",
+  "inline-flex items-center justify-center rounded-sm border px-1.5 py-0.5 text-2xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none aria-invalid:border-destructive transition-colors overflow-hidden",
   {
     variants: {
       variant: {

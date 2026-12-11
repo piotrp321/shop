@@ -181,8 +181,10 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Paczka wróciła', 'kc-staff-1', 'anna'));
-        $this->dispatch(new CompleteRefund($orderId, 4, 'Przelew wysłany', 'kc-staff-2', 'bartek'));
-        $this->connection->executeStatement("UPDATE ordering_order SET refund_due_at = now() - interval '1 day' WHERE id = ?", [$orderId]);
+        $returnId = $this->connection->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ?', [$orderId]);
+        self::assertIsString($returnId);
+        $this->dispatch(new CompleteRefund($orderId, 4, 'Przelew wysłany', 'kc-staff-2', 'bartek', $returnId));
+        $this->connection->executeStatement("UPDATE ordering_order_return SET refund_due_at = now() - interval '1 day' WHERE id = ?", [$returnId]);
 
         $order = $this->getJson($this->path($orderId), self::staff(['admin']));
 
@@ -191,9 +193,13 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
             self::assertUtc($order[$moment]);
         }
         self::assertNull($order['deliveredAt'], 'returned from shipped, never delivered');
-        self::assertIsArray($order['refund']);
-        self::assertSame([false, 'kc-staff-2', 'bartek', 'Przelew wysłany'], [$order['refund']['overdue'], $order['refund']['completedByStaffId'], $order['refund']['completedByUsername'], $order['refund']['note']]);
-        self::assertUtc($order['refund']['completedAt']);
+        self::assertNull($order['refund'], 'the refund of a return is on the return');
+        self::assertIsArray($order['returns']);
+        self::assertIsArray($order['returns'][0]);
+        $refund = $order['returns'][0]['refund'];
+        self::assertIsArray($refund);
+        self::assertSame([false, 'kc-staff-2', 'bartek', 'Przelew wysłany'], [$refund['overdue'], $refund['completedByStaffId'], $refund['completedByUsername'], $refund['note']]);
+        self::assertUtc($refund['completedAt']);
         self::assertFalse($order['canCompleteRefund']);
         self::assertIsArray($order['history']);
         self::assertSame(['new', 'paid', 'shipped', 'returned'], array_column($order['history'], 'to'), 'the completion of a refund adds no entry');

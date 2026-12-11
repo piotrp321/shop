@@ -80,8 +80,8 @@ final class SitemapGenerationTest extends KernelTestCase
         $index = $this->read('sitemap.xml');
         self::assertSame(3, substr_count($index, '<sitemap>'));
         self::assertStringContainsString('/sitemaps/listing.xml</loc>', $index);
-        self::assertStringContainsString('/p/product-1</loc>', $this->read('sitemaps/products/eyJmIjpudWxsLCJ0IjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0In0.xml'));
-        self::assertStringNotContainsString('product-2', $this->read('sitemaps/products/eyJmIjpudWxsLCJ0IjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0In0.xml'));
+        self::assertMatchesRegularExpression('~/p[1-9][0-9]*-produkt-1</loc>~', $this->read('sitemaps/products/eyJmIjpudWxsLCJ0IjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0In0.xml'));
+        self::assertStringNotContainsString('-produkt-2<', $this->read('sitemaps/products/eyJmIjpudWxsLCJ0IjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0In0.xml'));
         self::assertSame(['purgeSitemap'], $cache->calls);
     }
 
@@ -98,7 +98,7 @@ final class SitemapGenerationTest extends KernelTestCase
         for ($number = 1; $number <= $count; ++$number) {
             $products->save(ProductFactory::createOne([
                 'id' => \sprintf('00000000-0000-4000-8000-%012d', $number),
-                'slug' => 'product-'.$number,
+                'name' => 'Produkt '.$number,
                 'mainCategory' => $category,
                 'status' => \in_array($number, $drafts, true) ? ProductStatus::Draft : ProductStatus::Published,
             ]), null, null, new \DateTimeImmutable());

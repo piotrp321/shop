@@ -72,6 +72,8 @@ use Symfony\Component\Uid\Uuid;
 final class OrderGenerator
 {
     public const string STREAM = 'order';
+    /** The draws of the requests have a stream of their own, so the orders stay as they were without them. */
+    public const string REQUEST_STREAM = 'return-request';
     public const float GUEST_SHARE = 0.40;
     public const float CODE_SHARE = 0.10;
     private const float TIMEOUT_SHARE = 0.04;
@@ -96,6 +98,27 @@ final class OrderGenerator
     private const int EXPIRY_SECONDS = 2_100;
     /** Order::REFUND_TIME (a test compares them). */
     private const int REFUND_SECONDS = 14 * 86_400;
+    /** Of the delivered orders not returned, the share with a request (open or rejected) in the window of the anchor. */
+    private const float REQUEST_SHARE = 0.04;
+    private const float COMPLAINT_SHARE = 0.30;
+    private const float REJECT_SHARE = 0.40;
+    /** The windows of self-service (D3) with a margin for the end of the day in Europe/Warsaw. */
+    private const int WITHDRAWAL_SECONDS = 13 * 86_400;
+    private const int COMPLAINT_SECONDS = 720 * 86_400;
+    private const array WITHDRAWAL_REASONS = [null, 'changed_mind', 'wrong_size', 'not_as_expected', 'other'];
+    /** The complaints with the description the customer gives (required, from 10 characters). */
+    private const array COMPLAINTS = [
+        ['damaged', 'Paczka dotarła zgnieciona, produkt ma pęknięcie.'],
+        ['defective', 'Produkt przestał działać po kilku dniach.'],
+        ['not_as_described', 'Wymiary różnią się od podanych w opisie.'],
+        ['wrong_item', 'W paczce był inny wariant niż zamówiony.'],
+        ['other', 'Brakuje elementu z zestawu.'],
+    ];
+    private const array REJECTION_REASONS = [
+        'Uszkodzenie powstało w trakcie użytkowania.',
+        'Nie stwierdziliśmy wady produktu.',
+        'Produkt nosi ślady używania.',
+    ];
     private const array DELAYS = [
         'pay' => [60, 1_500],
         'cancel' => [3_600, 129_600],
@@ -121,6 +144,7 @@ final class OrderGenerator
     private array $specs = [];
     /** @var array<string, PriceTimeline> their timelines, by the id of the variant */
     private array $timelines = [];
+    private ?Prng $requests = null;
 
     /**
      * @param array<string, list<PromotionSpec>> $promotions the promotions of the plan by the id of the variant
@@ -209,6 +233,7 @@ final class OrderGenerator
             return [];
         }
         $prng = Prng::forPart($this->namespace, self::STREAM, $part);
+        $this->requests = Prng::forPart($this->namespace, self::REQUEST_STREAM, $part);
         $this->specs = [];
         $this->timelines = [];
 
@@ -448,6 +473,8 @@ final class OrderGenerator
             $cycle['paidAt'], null === $cycle['paidAt'] ? null : $draft->paymentId,
             $cycle['cancelledAt'], $cycle['cancellationReason'], $cycle['shippedAt'], $cycle['deliveredAt'], $cycle['returnedAt'],
             $cycle['refundAmount'], $cycle['refundDueAt'], $cycle['refundCompletedAt'], $cycle['refundCompletedBy']?->id, $cycle['refundCompletedBy']?->username,
+            null === $cycle['returnedAt'] ? null : DemoUuid::v5($this->namespace, 'return:'.$draft->index),
+            $cycle['returnedBy']?->id, $cycle['returnedBy']?->username,
             $code?->code->toString(), $code?->value->kind()->value, $code?->value->value(), null === $code ? null : $discount,
             \count($cycle['history']) + (null === $cycle['refundCompletedAt'] ? 0 : 1),
             $lineSpecs,
@@ -463,7 +490,86 @@ final class OrderGenerator
                 $cycle['paidAt'],
             ),
             null === $code ? null : new CodeUsageSpec($draft->usageId, $code->id, $at, 'payment_timeout' === $cycle['cancellationReason'] ? $cycle['cancelledAt'] : null),
+            $this->request($draft, $cycle, $lineSpecs),
         );
+    }
+
+    /**
+     * The request of the order, if any: the returned order has the accepted one its return came from, submitted 1 to 5
+     * days before the return and after the delivery; a share of the other delivered orders has one in the window of
+     * self-service of the anchor, open or rejected. Every order draws the same numbers, so one with no request moves no
+     * other.
+     *
+     * @param array{deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, returnedBy: ?GeneratedAccount} $cycle
+     * @param list<OrderLineSpec>                                                                                     $lines
+     */
+    private function request(OrderDraft $draft, array $cycle, array $lines): ?ReturnRequestSpec
+    {
+        $prng = $this->requests ?? throw new \LogicException('A request is drawn in a part only.');
+        $share = $prng->float();
+        $complaintDraw = $prng->float();
+        $reasonDraw = $prng->float();
+        $lead = $prng->int(86_400, 5 * 86_400);
+        $offset = $prng->float();
+        $lineDraw = $prng->float();
+        $decision = $prng->float();
+        $decideDelay = $prng->int(3_600, 3 * 86_400);
+        $rejection = $prng->pick(self::REJECTION_REASONS);
+
+        $delivered = $cycle['deliveredAt']?->getTimestamp();
+        if (null === $delivered) {
+            return null;
+        }
+        $id = DemoUuid::v5($this->namespace, 'return-request:'.$draft->index);
+        $key = DemoUuid::v5($this->namespace, 'return-request-key:'.$draft->index);
+        if (null !== $cycle['returnedAt']) {
+            $returned = $cycle['returnedAt']->getTimestamp();
+            $submitted = max($delivered + 3_600, $returned - $lead);
+            [$kind, $reason, $description] = $this->kindOf($submitted - $delivered, $complaintDraw, $reasonDraw);
+            $pieces = array_map(static fn (OrderLineSpec $line): array => ['variantId' => $line->variantId, 'quantity' => $line->quantity], $lines);
+
+            return new ReturnRequestSpec(
+                $id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'accepted',
+                $cycle['returnedAt'], $cycle['returnedBy']?->id, $cycle['returnedBy']?->username, null,
+                DemoUuid::v5($this->namespace, 'return:'.$draft->index),
+            );
+        }
+        $open = $this->anchor - $delivered;
+        if ($share >= self::REQUEST_SHARE || $open <= 3_600 || $open > self::COMPLAINT_SECONDS) {
+            return null;
+        }
+        $complaint = $complaintDraw < self::COMPLAINT_SHARE || $open > self::WITHDRAWAL_SECONDS;
+        $submitted = $delivered + 3_600 + (int) floor($offset * (min($open, $complaint ? self::COMPLAINT_SECONDS : self::WITHDRAWAL_SECONDS) - 3_600));
+        [$kind, $reason, $description] = $this->kindOf($complaint ? self::COMPLAINT_SECONDS : 0, $complaintDraw, $reasonDraw);
+        $line = $lines[min(\count($lines) - 1, (int) floor($lineDraw * \count($lines)))];
+        $pieces = [['variantId' => $line->variantId, 'quantity' => 1]];
+        $decided = $submitted + $decideDelay;
+        if ($decision < self::REJECT_SHARE && $decided < $this->anchor) {
+            $staff = $this->accounts->staff($draft->staff['settle']);
+
+            return new ReturnRequestSpec(
+                $id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'rejected',
+                new \DateTimeImmutable('@'.$decided), $staff->id, $staff->username, $rejection, null,
+            );
+        }
+
+        return new ReturnRequestSpec($id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'submitted', null, null, null, null, null);
+    }
+
+    /**
+     * A withdrawal while it is in its window of self-service (an optional reason), else a complaint with its reason and
+     * description.
+     *
+     * @return array{'withdrawal'|'complaint', ?string, ?string}
+     */
+    private function kindOf(int $sinceDelivery, float $complaintDraw, float $reasonDraw): array
+    {
+        if ($sinceDelivery <= self::WITHDRAWAL_SECONDS && $complaintDraw >= self::COMPLAINT_SHARE) {
+            return ['withdrawal', self::WITHDRAWAL_REASONS[(int) floor($reasonDraw * \count(self::WITHDRAWAL_REASONS))], null];
+        }
+        [$reason, $description] = self::COMPLAINTS[(int) floor($reasonDraw * \count(self::COMPLAINTS))];
+
+        return ['complaint', $reason, $description];
     }
 
     /**
@@ -517,12 +623,12 @@ final class OrderGenerator
     /**
      * The cycle of the order up to the anchor: the moments of its steps, the status and the history.
      *
-     * @return array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}
+     * @return array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, returnedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}
      */
     private function cycle(OrderDraft $draft, int $gross): array
     {
         $placed = $draft->placedAt->getTimestamp();
-        $cycle = ['status' => 'new', 'paidAt' => null, 'cancelledAt' => null, 'cancellationReason' => null, 'shippedAt' => null, 'deliveredAt' => null, 'returnedAt' => null, 'refundAmount' => null, 'refundDueAt' => null, 'refundCompletedAt' => null, 'refundCompletedBy' => null, 'history' => []];
+        $cycle = ['status' => 'new', 'paidAt' => null, 'cancelledAt' => null, 'cancellationReason' => null, 'shippedAt' => null, 'deliveredAt' => null, 'returnedAt' => null, 'refundAmount' => null, 'refundDueAt' => null, 'refundCompletedAt' => null, 'refundCompletedBy' => null, 'returnedBy' => null, 'history' => []];
         $history = [new StatusChangeSpec(0, null, 'new', $draft->placedAt, 'customer', null, null)];
         $step = function (string $to, int $at, ?int $staff) use (&$history, &$cycle): \DateTimeImmutable {
             $moment = new \DateTimeImmutable('@'.$at);
@@ -567,6 +673,7 @@ final class OrderGenerator
                 }
                 if ($draft->returnDraw < self::RETURN_SHARE && $returned < $this->anchor) {
                     $cycle['returnedAt'] = $step('returned', $returned, $draft->staff['return']);
+                    $cycle['returnedBy'] = $this->accounts->staff($draft->staff['return']);
                     $refund($returned);
                 }
             }

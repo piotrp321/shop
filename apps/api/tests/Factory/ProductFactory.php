@@ -23,7 +23,6 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -54,7 +53,6 @@ final class ProductFactory extends ObjectFactory
         return [
             'id' => self::faker()->uuid(),
             'name' => self::faker()->words(3, true),
-            'slug' => self::faker()->unique()->slug(3),
             'shortDescription' => '',
             'brand' => '',
             'description' => '',
@@ -81,14 +79,14 @@ final class ProductFactory extends ObjectFactory
     private static function instantiate(array $attributes): Product
     {
         [
-            'id' => $id, 'name' => $name, 'slug' => $slug, 'shortDescription' => $shortDescription,
+            'id' => $id, 'name' => $name, 'shortDescription' => $shortDescription,
             'brand' => $brand, 'description' => $description, 'parameters' => $parameters,
             'mainCategory' => $main, 'additionalCategories' => $additional, 'taxClass' => $taxClass,
             'imageAlts' => $imageAlts, 'variantAxes' => $variantAxes, 'variants' => $variants,
             'status' => $status, 'createdAt' => $createdAt,
         ] = $attributes;
         \assert($status instanceof ProductStatus && $createdAt instanceof \DateTimeImmutable);
-        \assert(\is_string($id) && \is_string($name) && \is_string($slug) && \is_string($shortDescription));
+        \assert(\is_string($id) && \is_string($name) && \is_string($shortDescription));
         \assert(\is_string($brand) && \is_string($description) && \is_array($parameters) && array_is_list($parameters));
         \assert($main instanceof Category && $taxClass instanceof TaxClassCode);
         \assert(\is_array($additional) && array_is_list($additional) && \is_array($imageAlts) && array_is_list($imageAlts));
@@ -105,7 +103,6 @@ final class ProductFactory extends ObjectFactory
             ProductId::fromString($id),
             null,
             ProductName::of($name),
-            new Slug($slug),
             ShortDescription::of($shortDescription),
             ProductBrand::of($brand),
             ProductDescription::of($description),

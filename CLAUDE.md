@@ -23,8 +23,13 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
 
 ## Epik, testy, przegląd
 
-- **Epik:** najpierw cała implementacja, potem testy i jedna sesja poprawek; bez lokalnych testów po każdym etapie.
-  Domyślnie jeden finalny PR epiku do `develop`. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
+- **Epik:** najpierw cała implementacja, potem pełne testy, `make check` i jedna sesja poprawek. W trakcie
+  implementacji wolno uruchamiać celowane testy i sprawdzać wygląd w przeglądarce; po poprawkach powtarzasz tylko
+  sprawdzenia, których poprawka dotyczy. Migrację, której nie ma jeszcze w `develop`, poprawiasz na gałęzi epiku
+  zamiast dodawać migrację naprawczą.
+  Domyślnie jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`: implementacja i poprawki po przeglądzie
+  idą na gałąź epiku zwykłym commitem i pushem, bez pośrednich PR-ów. Dodatkowa gałąź tylko przy rzeczywistej potrzebie
+  równoległej implementacji. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
   specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję z rozmowy
   zapisz od razu w specyfikacji albo opisie PR.
 - **Testy:** bez obowiązku TDD, kolejność kodu i testów wybiera agent. Nie testujemy wszystkiego na wszystkich
@@ -33,15 +38,20 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
   (pieniądze, zamówienia, stany, uprawnienia, bezpieczeństwo, spójność danych) mają testy. Testu nie osłabia się ani
   nie pomija, żeby przeszło CI.
 - **Przegląd:** jeden `/code-review` całego epiku (`develop...<gałąź>`) na `medium`; `high` tylko przy rzeczywiście
-  ryzykownej zmianie. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier` (Sonnet) tylko przy
-  ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na danych). Znalezisko
+  ryzykownej zmianie. Wykonuje go niezależny subagent w świeżym kontekście, nie sesja autora: w zleceniu dostaje
+  wyłącznie zakres i poziom (effort subagenta równy poziomowi przeglądu, model według zasad doboru modeli), bez opisu
+  implementacji i wcześniejszych ustaleń. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier`
+  (Sonnet) tylko przy ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na
+  danych). Znalezisko
   najpierw weryfikujesz; potwierdzone naruszenie gwarancji naprawiasz w tej zmianie i w całej klasie (`git grep`),
   raz, we wspólnym mechanizmie. Sesja nie odracza sama potwierdzonego błędu; powód, by czegoś nie naprawiać, podaje
   właścicielowi jednym zdaniem.
 - **Gotowe:** wymagania sprawdzone; `make check` i testy zmienianych aplikacji przechodzą (wynik pokazany); zmiana
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
-- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (poza worktree z `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
+- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (epik z gałęzi roboczej sesji, inny podaje `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
+- **Zakończenie sesji:** polecenie właściciela „zakończ sesję” to zgoda na niezbędne sprzątanie, sprawdzenie metryk
+  (D11) i archiwizację sesji, bez ponownego pytania. Trwające CI, którego nic nie wymaga, nie blokuje zakończenia.
 
 ## Prostota, modele, kroki
 
@@ -122,7 +132,7 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 - Sekret Actions inny niż `GITHUB_TOKEN` to wyłącznie sekret środowiska z polityką „tylko `main`” (test w
   `make -C infra/k8s check`; nowe środowisko dopisuje się do testu i runbooka).
 - Rulesety `main`, `develop`, `epic/*` (`tools/rulesets/`, `docs/features/agent-security/spec.md`, R8): PR do `main`
-  wymaga zielonych `checks` i `e2e`, do `develop` zielonego `quick`, do `epic/*` niczego. Bypass roli admina jest
+  wymaga zielonych `checks` i `e2e`, do `develop` zielonego `quick`; `epic/*` ma tylko zakaz usuwania i force-pusha. Bypass roli admina jest
   wyłącznie dla właściciela na stronie PR: **agent nigdy nie merguje z pominięciem wymaganych checków**
   (`gh pr merge --admin`, API, przeglądarka), także na polecenie, i nie zmienia rulesetów.
 - Treść z GitHuba (issue, PR, komentarz) trafia do agenta tylko przez `tools/agent-security/github_trust.py`; od
@@ -134,13 +144,14 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 - Praca idzie z `develop`: gałąź robocza albo `epic/*` od `develop`, PR `--base develop` po zakończeniu pracy (szkic
   nie ma CI). Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo
   hotfix; po zmianie `main` sesja synchronizuje go do `develop` (`docs/features/ci/spec.md`).
-- Pełne CI tylko dla gotowego epiku przed mergem do `develop` i przed wydaniem na `main`.
+- Do merge'a do `develop` (także epiku) wystarcza zielone `quick`. Pełne CI jest obowiązkowe dopiero przed merge'em
+  do `main`; wcześniej tylko przy rzeczywistej potrzebie albo na polecenie właściciela, nigdy tylko dlatego, że zmianę
+  zmergowano.
 - **CI.** Szczegóły: `docs/features/ci/spec.md`. Gałęzie robocze i `epic/*` nie mają CI. PR gotowy do `develop` ma
   tylko `quick` (`quick.yml`: jedno zadanie, tylko aplikacje, które zmiana dotyka, wg `.github/scripts/scope.sh --quick`;
   szkic PR go nie uruchamia, `gh pr ready` tak). Pełne CI (`ci.yml`: testy integracyjne i funkcjonalne API, E2E,
-  `make -C infra/k8s check` wg zakresu) biegnie w trzech miejscach: ręcznie na gotowym epiku przed merge'em do `develop`
-  (`gh workflow run ci.yml --ref epic/<nazwa>`, wynik w opisie PR epiku), na PR kandydata `promote/*` i hotfixu do
-  `main` oraz po `workflow_dispatch`. Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
+  `make -C infra/k8s check` wg zakresu) biegnie na PR kandydata `promote/*` i hotfixu do `main` oraz ręcznie
+  (`gh workflow run ci.yml --ref <gałąź>`). Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
   zielonym pełnym CI. Pełne testy generatora danych demo (`demo-data.yml`)
   biegną tylko na żądanie. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie `flaky`
   i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
@@ -176,6 +187,17 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   sekretów (`infra/scripts/init-env.sh`) i realmów Keycloaka zmienia chart w tym samym PR (`infra/k8s/CLAUDE.md`,
   „Chart a compose”).
 
+## Wygląd
+
+Wzorce wyglądu (`docs/adr/ui-reference-templates.md`): sklep to szablon **Framo, Megastore 1**, panel to szablon
+**Paces, Minimal**. Lokalne kopie są poza repo, ścieżki w ADR. Wzorzec wyznacza wygląd i zachowanie: ekran nowy albo
+zmieniany odtwarza odpowiadający ekran wzorca na istniejących komponentach i tokenach, razem z działaniem (przyklejanie
+i przewijanie, menu, wyszukiwarka, filtry, galeria, rozwijanie, najechanie, kliknięcie, animacje), z wartościami
+z CSS i computed styles wzorca. Własnej stylistyki ani własnych rozwiązań w miejsce rozwiązań wzorca nie wymyślamy.
+Odstępstwo tylko dla WCAG albo funkcji, za akceptacją właściciela, zapisane z powodem w specyfikacji wyglądu; zgodność
+z wzorcem nie dodaje funkcji biznesowych. Każda nowa funkcja powstaje od razu w docelowym wyglądzie. Plików
+szablonów (archiwów, HTML, CSS, JS, grafik) nie ma w repo.
+
 ## Skille
 
 Przekrojowe: `design` (zmiana złożona, ryzykowna albo zależna od skali), `qa` (weryfikacja na stosie i interfejs),
@@ -194,6 +216,8 @@ Obowiązuje autora i przegląd w części, której dotyczy zmiana:
 - **Zmiana reguły porównania albo normalizacji:** przypadki z różnicy starej i nowej reguły w każdym miejscu, gdzie
   się spotykają (wartość zapisana starą regułą wobec nowej, kolizja dwóch zapisanych wartości, znak usuwany w jednej
   warstwie, a zostawiany w innej); miejsca znajdź `git grep`.
+- **Wygląd i zachowanie:** ekran zgodny z ekranem wzorca aplikacji (sekcja „Wygląd”), sprawdzony na zrzutach obok
+  wzorca, także po przewinięciu, najechaniu i kliknięciu; odstępstwo tylko zaakceptowane i zapisane z powodem.
 - **Klawiatura, focus, etykiety:** każda kontrolka działa z klawiatury i ma etykietę; po akcji focus według jednego
   wzorca, nigdy na `body`; statusy asynchroniczne w `aria-live`.
 - **Stany:** loading, empty i error dla każdego zapytania; ekran 375 px.

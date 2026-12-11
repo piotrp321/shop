@@ -10,6 +10,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
+use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -112,6 +113,17 @@ final class CategoryManagementEndpointTest extends WebTestCase
         self::assertSame(self::RUN, $created['parentId']);
     }
 
+    public function testAParentInUpperCaseIsTheSameCategory(): void
+    {
+        $this->sportTree();
+
+        $created = $this->send('POST', '/api/v1/admin/categories', ['name' => 'Kolce', 'slug' => 'kolce', 'parentId' => strtoupper(self::RUN)]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('sport/bieganie/kolce', $created['path']);
+        self::assertSame(self::RUN, $created['parentId']);
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>, string, string}>
      */
@@ -121,11 +133,15 @@ final class CategoryManagementEndpointTest extends WebTestCase
         yield 'a name of another type' => [['name' => 5, 'slug' => 'a', 'parentId' => null], 'name', 'Nazwa kategorii musi być tekstem.'];
         yield 'an empty name' => [['name' => '', 'slug' => 'a', 'parentId' => null], 'name', 'Nazwa kategorii musi mieć od 1 do 100 znaków i nie może zawierać znaków sterujących.'];
         yield 'a name of 101 characters' => [['name' => str_repeat('ż', 101), 'slug' => 'a', 'parentId' => null], 'name', 'Nazwa kategorii musi mieć od 1 do 100 znaków i nie może zawierać znaków sterujących.'];
-        yield 'an upper case slug' => [['name' => 'A', 'slug' => 'Sport', 'parentId' => null], 'slug', 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem.'];
-        yield 'a slug with polish letters' => [['name' => 'A', 'slug' => 'łyżwy', 'parentId' => null], 'slug', 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem.'];
+        yield 'an upper case slug' => [['name' => 'A', 'slug' => 'Sport', 'parentId' => null], 'slug', 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem, nie same cyfry.'];
+        yield 'a slug of digits only' => [['name' => 'A', 'slug' => '2026', 'parentId' => null], 'slug', 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem, nie same cyfry.'];
+        yield 'a slug with polish letters' => [['name' => 'A', 'slug' => 'łyżwy', 'parentId' => null], 'slug', 'Slug może mieć 1–60 znaków: małe litery a–z i cyfry, słowa oddzielone pojedynczym myślnikiem, nie same cyfry.'];
         yield 'a slug of another type' => [['name' => 'A', 'slug' => ['a'], 'parentId' => null], 'slug', 'Slug musi być tekstem.'];
         yield 'a parent that is no UUID' => [['name' => 'A', 'slug' => 'a', 'parentId' => 'sport'], 'parentId', 'Kategoria nadrzędna nie istnieje.'];
         yield 'an unknown parent' => [['name' => 'A', 'slug' => 'a', 'parentId' => self::UNKNOWN], 'parentId', 'Kategoria nadrzędna nie istnieje.'];
+        foreach (InputValues::uuidsOutsideTheVersions() as $name => [$uuid]) {
+            yield 'a parent that is the '.$name => [['name' => 'A', 'slug' => 'a', 'parentId' => $uuid], 'parentId', 'Kategoria nadrzędna nie istnieje.'];
+        }
     }
 
     /**
@@ -192,7 +208,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
 
     public function testAnUnknownCategoryIsNotFound(): void
     {
-        foreach ([self::UNKNOWN, 'not-a-uuid'] as $id) {
+        foreach ([self::UNKNOWN, 'not-a-uuid', '00000000-0000-0000-0000-000000000000', 'ffffffff-ffff-ffff-ffff-ffffffffffff'] as $id) {
             $this->send('PUT', '/api/v1/admin/categories/'.$id, ['name' => 'X', 'slug' => 'x', 'version' => 1]);
             self::assertSame('Kategoria nie istnieje.', $this->assertProblem(404)['detail']);
             $this->send('POST', '/api/v1/admin/categories/'.$id.'/move', ['parentId' => null, 'position' => 0, 'version' => 1]);
@@ -361,6 +377,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
         self::assertSame([
             self::PREFIX.'category-modified',
             self::PREFIX.'category-slug-taken',
+            self::PREFIX.'category-slug-reserved',
             self::PREFIX.'category-too-deep',
             self::PREFIX.'category-cycle',
             self::PREFIX.'category-not-empty',

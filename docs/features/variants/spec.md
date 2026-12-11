@@ -92,7 +92,7 @@ Poza zakresem:
 - Komenda `CreateProduct` (seed, `DemoCatalogLoader`, i panel) ma `variantAxes: list<string>` i
   `variants: list<{id, values: list<string>}>`. Identyfikator wariantu zajęty przez inny produkt:
   `VariantAlreadyExists` (`Conflict`). `DoctrineProductRepository::save` mapuje naruszenie klucza głównego
-  `catalog_product_variant` na ten wyjątek, tak jak naruszenie unikalnego slugu na `SlugAlreadyTaken`.
+  `catalog_product_variant` na ten wyjątek.
 - Etykieta wariantu (`label`): wartości złączone „, ” (np. „czarne, 42”); wariant domyślny ma pustą etykietę.
   Etykietę buduje jedna funkcja w Catalog (`ProductVariant::label()`), używana przez wszystkie zapytania.
 

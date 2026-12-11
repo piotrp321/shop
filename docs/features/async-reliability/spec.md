@@ -186,7 +186,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   jedyna wzmianka to `docs/features/payment/spec.md:651-652`.
 - **Reindeksacja przy przeliczeniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
-  (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
+  (`/api/v1/products`, `/api/v1/products/{publicId}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
   tylko brutto.
 - **Serializacja.** Transporty Doctrine (`outbox` ze zdarzeniami domenowymi, `scheduled`, `payment_simulator`,
   `promotions`, `jobs`, `failed`) używają domyślnego serializera PHP; tylko `events` ma Symfony Serializer (JSON,

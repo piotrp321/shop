@@ -44,12 +44,12 @@ test("a category shows the products of its subcategories too", async ({ page }) 
   await page.goto("/");
 
   await openCategoryFromMenu(page, "Bieganie", "Buty biegowe");
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty$/);
+  await expect(page).toHaveURL(/\/bieganie\/buty$/);
   await expect(page.getByRole("heading", { level: 1, name: "Buty biegowe" })).toBeVisible();
   const parentNames = await allProductNames(page);
 
   await openCategoryFromMenu(page, "Bieganie", "Buty trailowe");
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/trailowe$/);
+  await expect(page).toHaveURL(/\/bieganie\/buty\/trailowe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Buty trailowe" })).toBeVisible();
   const childNames = await allProductNames(page);
 
@@ -61,7 +61,7 @@ test("a category shows the products of its subcategories too", async ({ page }) 
 });
 
 test("a category page has the path, the number of products, its own canonical address and structured data", async ({ page }) => {
-  await page.goto("/c/bieganie/buty/trailowe");
+  await page.goto("/bieganie/buty/trailowe");
 
   const path = page.getByRole("navigation", { name: "Ścieżka" });
   await expect(path.getByRole("link")).toHaveText(["Wszystkie produkty", "Bieganie", "Buty biegowe"]);
@@ -69,30 +69,53 @@ test("a category page has the path, the number of products, its own canonical ad
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Buty trailowe");
   await expect(page.getByRole("main").getByText(/^\d+ (produkt|produkty|produktów)$/)).toBeVisible();
   await expect(page).toHaveTitle("Buty trailowe | Worf");
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/c\/bieganie\/buty\/trailowe$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/bieganie\/buty\/trailowe$/);
 
   const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();
   const breadcrumb = scripts.map((text) => JSON.parse(text)).find((entry) => entry["@type"] === "BreadcrumbList");
   expect(breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(["Wszystkie produkty", "Bieganie", "Buty biegowe", "Buty trailowe"]);
-  expect(breadcrumb.itemListElement.at(-1).item).toBe(`${urls.store}/c/bieganie/buty/trailowe`);
+  expect(breadcrumb.itemListElement.at(-1).item).toBe(`${urls.store}/bieganie/buty/trailowe`);
 
   await path.getByRole("link", { name: "Bieganie", exact: true }).click();
-  await expect(page).toHaveURL(/\/c\/bieganie$/);
+  await expect(page).toHaveURL(/\/bieganie$/);
 });
 
 test("an unknown category path is a 404 that search engines do not index", async ({ page }) => {
-  const response = await page.goto("/c/bieganie/nie-ma-takiej");
+  const response = await page.goto("/bieganie/nie-ma-takiej");
   expect(response?.status()).toBe(404);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
-test("the old address /?category=<id> redirects permanently to the category page", async ({ request }) => {
-  const tree = (await (await request.get(`${urls.api}/api/v1/categories`)).json()) as { id: string; path: string; children: { id: string; path: string }[] }[];
-  const bieganie = tree.find((category) => category.path === "bieganie");
-  expect(bieganie).toBeDefined();
-  const response = await request.get(`/?category=${bieganie!.id}&page=2`, { maxRedirects: 0 });
-  expect(response.status()).toBe(308);
-  const location = new URL(response.headers().location ?? "", urls.store);
-  expect(location.pathname + location.search).toBe("/c/bieganie?page=2");
+test("the address of the first page has no number, a page past the last one is a 404, the old addresses do not exist", async ({ request }) => {
+  const get = (path: string) => request.get(path, { maxRedirects: 0 });
+  const locationOf = (response: Awaited<ReturnType<typeof get>>) => {
+    const target = new URL(response.headers().location ?? "", urls.store);
+    return target.pathname + target.search;
+  };
+
+  const first = await get("/bieganie/buty/1?sort=nazwa");
+  expect(first.status()).toBe(308);
+  expect(locationOf(first)).toBe("/bieganie/buty?sort=nazwa");
+  const firstOfAll = await get("/1");
+  expect(firstOfAll.status()).toBe(308);
+  expect(locationOf(firstOfAll)).toBe("/");
+
+  expect((await get("/bieganie/buty/999")).status(), "a page past the last one").toBe(404);
+  expect((await get("/999")).status(), "a page past the last one of all products").toBe(404);
+  expect((await get("/bieganie/buty/02")).status(), "a page number with a leading zero").toBe(404);
+  expect((await get("/c/bieganie/buty")).status(), "the old /c/<path> address").toBe(404);
+  const noParameter = await get("/?page=2");
+  expect(noParameter.status(), "?page= is not a parameter of the store: the plain first page").toBe(200);
+  expect(/<link rel="canonical" href="([^"]*)"/.exec(await noParameter.text())?.[1]).toBe(`${urls.store}/`);
 });
 
+test("the pages of a listing have their own paths: /2 after /, and the first page again without a number", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Przejdź do następnej strony" }).click();
+  await expect(page).toHaveURL(`${urls.store}/2`);
+  await expect(pageIndicator(page)).toHaveText(/^Strona 2 z \d+$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Wszystkie produkty");
+
+  await page.getByRole("link", { name: "Przejdź do poprzedniej strony" }).click();
+  await expect(page).toHaveURL(`${urls.store}/`);
+});

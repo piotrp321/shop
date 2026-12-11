@@ -42,7 +42,7 @@ final class AnonymizeExpiredPersonalDataCommandTest extends KernelTestCase
         $tester = $this->tester();
 
         self::assertSame(0, $tester->execute(['--batch-size' => '1']), $tester->getDisplay());
-        self::assertStringContainsString('Anonymized 1 order.', $tester->getDisplay());
+        self::assertStringContainsString('Anonymized 1 order, cleared the descriptions of 0 return requests.', $tester->getDisplay());
         self::assertSame('', $this->db->fetchOne('SELECT email FROM ordering_order WHERE id = ?', [$old]));
         self::assertSame('mlody@example.com', $this->db->fetchOne('SELECT email FROM ordering_order WHERE id = ?', [$young]));
 

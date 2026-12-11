@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Shared\UI\Http\ListShapedObjectGuard;
+
 /**
  * The invalid bodies of an order with the violations they must give (spec checkout, section "API"): every message is
  * Polish, never carries the input, and one field gives at most one violation. Each case changes a valid body: a
@@ -39,6 +41,7 @@ trait OrderRequestViolationCases
     private const string DELIVERY_INVALID = 'Nieprawidłowy sposób dostawy. Odśwież stronę i wybierz go ponownie.';
     private const string LINES_REQUIRED = 'Kasa została zaktualizowana. Odśwież stronę.';
     private const string LINES_INVALID = 'Nieprawidłowa lista pozycji zamówienia. Odśwież stronę.';
+    private const string NOT_A_LIST = ListShapedObjectGuard::NOT_A_LIST;
     private const string BILLING_OBJECT = 'Dane do faktury muszą być obiektem.';
     /** Valid billing details of a company (docs/features/invoicing/spec.md, F1, F2). */
     private const array BILLING = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
@@ -193,6 +196,9 @@ trait OrderRequestViolationCases
         yield 'expectedLines a number' => [['expectedLines' => 5], [['expectedLines', self::LINES_INVALID]]];
         yield 'expectedLines a boolean' => [['expectedLines' => true], [['expectedLines', self::LINES_INVALID]]];
         yield 'expectedLines an object' => [['expectedLines' => ['line' => $valid]], [['expectedLines', self::LINES_INVALID]]];
+        // An object with the keys "0" … "n" decodes to the same array as a list (#903).
+        yield 'expectedLines an object with the keys of a list' => [['expectedLines' => (object) [$valid]], [['expectedLines', self::NOT_A_LIST]]];
+        yield 'a line an object with the keys of a list' => [['expectedLines' => [(object) [self::LINE_VARIANT, 1]]], [['expectedLines[0]', self::NOT_A_LIST]]];
         yield 'expectedLines empty' => [['expectedLines' => []], [['expectedLines', self::LINES_INVALID]]];
         $fiftyOne = [];
         for ($i = 1; $i <= 51; ++$i) {

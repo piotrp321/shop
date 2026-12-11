@@ -20,10 +20,17 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * ReturnLinesInput. Which variants belong to the order and how many pieces it has is for the domain (422 without a
  * field). The staff member is never part of the body, it comes from the token.
  */
-#[OA\Schema(description: 'The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.', required: ['version', 'warehouseId', 'note', 'lines'])]
+#[OA\Schema(description: 'The pieces of a return of an order fit for sale, put back on the stock, based on the version of the order the staff member saw.', required: ['returnId', 'version', 'warehouseId', 'note', 'lines'])]
 final readonly class RestockReturnRequest
 {
     public function __construct(
+        #[OA\Property(type: 'string', description: 'The return of the order whose goods come back (`returns[].returnId` of the order, UUID).', format: 'uuid', example: '0193a000-0000-7000-8000-000000000002')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: 'Wskaż zwrot.'),
+            new Assert\Type('string', message: 'Wskaż zwrot.'),
+            new Assert\Regex(pattern: '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di', message: 'Wskaż zwrot.'),
+        ])]
+        public mixed $returnId,
         #[OA\Property(type: 'integer', description: 'The `version` of the order the restock is based on.', minimum: 1, example: 4)]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Wersja zamówienia jest wymagana.'),
@@ -46,14 +53,14 @@ final readonly class RestockReturnRequest
         ])]
         public mixed $note,
         #[OA\Property(
-            description: 'The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements.',
+            description: 'The pieces fit for sale of the lines of the return: each variant of the order at most once, 0 up to the pieces of its line returned with the return; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements.',
             type: 'array',
             maxItems: Order::MAX_LINES,
             items: new OA\Items(
                 required: ['variantId', 'quantity'],
                 properties: [
                     new OA\Property(property: 'variantId', type: 'string', format: 'uuid', description: 'A variant of a line of the order (any letter case).'),
-                    new OA\Property(property: 'quantity', type: 'integer', minimum: 0, maximum: OrderLine::MAX_QUANTITY, description: 'Pieces fit for sale, at most the quantity of the line.'),
+                    new OA\Property(property: 'quantity', type: 'integer', minimum: 0, maximum: OrderLine::MAX_QUANTITY, description: 'Pieces fit for sale, at most the pieces of the line returned with the return.'),
                 ],
                 type: 'object',
             ),

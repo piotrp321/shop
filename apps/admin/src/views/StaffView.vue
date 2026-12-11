@@ -40,7 +40,7 @@ async function clearFilters() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       title="Pracownicy"
       :crumbs="[{ label: 'Pracownicy' }]"
@@ -53,7 +53,7 @@ async function clearFilters() {
         search-label="Szukaj pracownika po loginie, nazwisku lub e-mailu"
         search-placeholder="Login, nazwisko lub e-mail"
         :search-max="MAX_SEARCH_LENGTH"
-        :search-hint="SEARCH_HINT"
+        :search-rule="SEARCH_HINT"
         :filtered="filtered"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"

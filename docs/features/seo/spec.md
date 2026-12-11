@@ -12,18 +12,18 @@ produktów z CATALOG-ADMIN. Nie zależy od wyglądu sklepu.
 
 ## Cel i zakres
 
-- **Mapa strony**: `sitemap.xml` jako indeks map, z mapą stron listingu (`/` i każda kategoria `/c/<ścieżka>`) oraz
-  porcjami map produktów (każdy opublikowany produkt `/p/<slug>`). Pliki XML generuje co godzinę komenda API do bucketu
+- **Mapa strony**: `sitemap.xml` jako indeks map, z mapą stron listingu (`/` i każda kategoria `/<ścieżka>`) oraz
+  porcjami map produktów (każdy opublikowany produkt `/p<publicId>-<slug>`). Pliki XML generuje co godzinę komenda API do bucketu
   Garage, a serwuje je Varnish; żadne żądanie nie generuje mapy ani nie czyta bazy, także przy 10 milionach produktów.
 - **`robots.txt`**: blokuje strony bez treści do indeksowania (koszyk, kasa, konto, logowanie, route handlery sklepu),
-  nie blokuje stron z `noindex, follow` (listing z filtrami, `/szukaj`), żeby robot widział ich dyrektywę, i wskazuje
+  nie blokuje stron z `noindex, follow` (listing z filtrami, wyszukiwarka), żeby robot widział ich dyrektywę, i wskazuje
   indeks map.
 - **Dane strukturalne strony głównej**: JSON-LD `Organization` i `WebSite` na `/`. Nazwa sklepu w jednej stałej.
 
 Poza zakresem:
-- wiele języków i `hreflang`, przekierowania po zmianie sluga kategorii, pozycjonowanie treści marketingowych (issue);
+- wiele języków i `hreflang`, pozycjonowanie treści marketingowych (issue);
 - JSON-LD `ItemList` listingu (D4);
-- zdjęcia w mapie strony (rozszerzenie `image:`), kolejne strony listingu (`?page=n`) i `/szukaj` w mapie;
+- zdjęcia w mapie strony (rozszerzenie `image:`), kolejne strony listingu (`/<n>`, `/<ścieżka>/<n>`) i wyszukiwarka (`/szukaj/<fraza>`) w mapie;
 - logo graficzne w `Organization` (marka to znak słowny; D3);
 - przełącznik indeksowania środowiska demo (D6): decyzja o indeksowaniu publicznego demo należy do wdrożenia;
 - Lighthouse w CI (`@lhci/cli`, mediana z 3 przebiegów, blokuje tylko wynik SEO): LIGHTHOUSE (#289); decyzja
@@ -49,12 +49,12 @@ Poza zakresem:
 
 `catalog:sitemap:generate` (`GenerateSitemapCommand`) woła `SitemapGenerator`, który:
 
-1. zapisuje `sitemaps/listing.xml`: `<STORE_URL>/` i `<STORE_URL>/c/<path>` każdej kategorii drzewa (wszystkie poziomy,
+1. zapisuje `sitemaps/listing.xml`: `<STORE_URL>/` i `<STORE_URL>/<path>` każdej kategorii drzewa (wszystkie poziomy,
    kolejność drzewa w głąb, segmenty ścieżki przez `rawurlencode`), bez `lastmod`;
-2. czyta wszystkie produkty jednym zapytaniem (`DbalSitemapProductSource`: kursor `SELECT id, slug, status, updated_at
-   FROM catalog_product ORDER BY id` w transakcji tylko do odczytu, `cursor_tuple_fraction = 1`, partie po 10 000),
+2. czyta wszystkie produkty jednym zapytaniem (`DbalSitemapProductSource`: kursor `SELECT id, public_id, name, status,
+   updated_at FROM catalog_product ORDER BY id` w transakcji tylko do odczytu, `cursor_tuple_fraction = 1`, partie po 10 000),
    dzieli je na porcje po N (produkt N + 1 to początek następnej porcji) i zapisuje
-   każdą jako `sitemaps/products/<klucz>.xml`: `<STORE_URL>/p/<slug>` (slug przez `rawurlencode`) z `lastmod` =
+   każdą jako `sitemaps/products/<klucz>.xml`: `<STORE_URL>/p<publicId>-<slug>` (slug z nazwy przez `ProductSlug::of()`) z `lastmod` =
    `updated_at` (ISO 8601 z przesunięciem) opublikowanych produktów porcji, rosnąco po `id`; szkice i produkty wycofane
    liczą się do porcji, ale nie trafiają do pliku;
 3. zapisuje indeks `sitemap.xml` (`<STORE_URL>/sitemaps/listing.xml`, potem porcje w kolejności `id`), bez `lastmod`;
@@ -113,7 +113,7 @@ Disallow: /api/
 Sitemap: <STORE_URL>/sitemap.xml
 ```
 
-- Strony z `noindex, follow` (listing z filtrami lub sortowaniem, `/szukaj`) zostają dozwolone: zablokowany adres
+- Strony z `noindex, follow` (listing z filtrami lub sortowaniem, wyszukiwarka) zostają dozwolone: zablokowany adres
   robot może zindeksować bez treści z linków, a dyrektywy `noindex` nie zobaczy (D5).
 - `/cart`, `/checkout` (z `/checkout/confirmation`) i `/konto/…` mają już `noindex`; blokada w `robots.txt` oszczędza
   budżet indeksowania. `/auth/` i `/api/` to route handlery sklepu bez HTML.
@@ -132,8 +132,8 @@ Sitemap: <STORE_URL>/sitemap.xml
 - `{"@context": "https://schema.org", "@type": "Organization", "name": <nazwa sklepu>, "url": "<STORE_URL>/"}`;
 - `{"@context": "https://schema.org", "@type": "WebSite", "name": <nazwa sklepu>, "url": "<STORE_URL>/"}`.
 
-Na `/` zawsze, gdy strona pokazuje listing (z wynikami albo pustą listą, także z parametrami filtrów i strony); nie na
-„Nieprawidłowym filtrze” (`noindex`), przy przekierowaniu `?category=` ani na 404. Nie na `/c/`, `/szukaj` ani `/p/`.
+Na `/` zawsze, gdy strona pokazuje listing (z wynikami albo pustą listą, także z parametrami filtrów i na kolejnych stronach `/<n>`); nie na
+„Nieprawidłowym filtrze” (`noindex`) ani na 404. Nie w kategorii, wyszukiwarce ani na stronie produktu.
 
 Nazwa sklepu to jedna stała `STORE_NAME` (wartość „Worf”) w `apps/store/src/site.ts`. Używają jej tytuły i opisy
 w `src/catalog/page-metadata.ts` i `src/catalog/product-metadata.ts`, `title` i `description` w `app/layout.tsx`,
@@ -158,14 +158,14 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 
 1. `/sitemap.xml` to poprawny `sitemapindex` z mapą listingu i jedną pozycją na porcję; po `make seed` (około 200
    produktów) jest jedna porcja produktów.
-2. `/sitemaps/listing.xml` ma `/` i każdą kategorię drzewa jako `/c/<ścieżka>`; porcja produktów ma każdy opublikowany
-   produkt (`/p/<slug>`, `lastmod`) i żadnego szkicu ani wycofanego.
+2. `/sitemaps/listing.xml` ma `/` i każdą kategorię drzewa jako `/<ścieżka>`; porcja produktów ma każdy opublikowany
+   produkt (`/p<publicId>-<slug>`, `lastmod`) i żadnego szkicu ani wycofanego.
 3. Generator dzieli produkty na porcje po N `id` (N = 3 i 7 produktów → porcje 1–3, 4–6, 7; N produktów → jedna
    porcja); porcje są rozłączne i razem obejmują wszystkie opublikowane produkty.
 4. Adres porcji bez pliku: 404 `no-store`; błąd Varnisha w sklepie: 503 `no-store`.
 5. `/robots.txt` ma dokładnie reguły z D5 i bezwzględny adres indeksu map z `STORE_URL`; na buildzie produkcyjnym
    ani `/robots.txt`, ani trasy mapy nie są prerenderowane (`check-dynamic-routes` w CI).
-6. `/` ma JSON-LD `Organization` i `WebSite` z nazwą sklepu (`STORE_NAME`) i `<STORE_URL>/`; `/c/…`, `/szukaj` i `/p/…`
+6. `/` ma JSON-LD `Organization` i `WebSite` z nazwą sklepu (`STORE_NAME`) i `<STORE_URL>/`; kategoria, `/szukaj/<fraza>` i `/p<id>-…`
    ich nie mają; tytuły metadanych i `layout.tsx` biorą nazwę z tej samej stałej.
 7. Pliki w buckecie są gzip z nagłówkami z „Generowanie”; indeks zapisuje się po porcjach, a błąd zapisu zostawia
    poprzedni indeks; po udanym przebiegu Varnish dostaje `PURGE` tagu `sitemap`.
