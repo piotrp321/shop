@@ -30,6 +30,7 @@ final class DeliveryMethod
         private readonly \DateTimeImmutable $createdAt,
         private \DateTimeImmutable $updatedAt,
         private int $version,
+        private DeliveryKind $kind,
     ) {
     }
 
@@ -49,12 +50,13 @@ final class DeliveryMethod
         ?TrackingUrlTemplate $trackingUrlTemplate,
         int $activeMethods,
         \DateTimeImmutable $now,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): self {
         if ($active) {
             self::assertRoomForAnActiveMethod($activeMethods);
         }
 
-        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $now, $now, 1);
+        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $now, $now, 1, $kind);
     }
 
     /**
@@ -72,8 +74,9 @@ final class DeliveryMethod
         \DateTimeImmutable $createdAt,
         \DateTimeImmutable $updatedAt,
         int $version,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): self {
-        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $createdAt, $updatedAt, $version);
+        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $createdAt, $updatedAt, $version, $kind);
     }
 
     /**
@@ -94,6 +97,7 @@ final class DeliveryMethod
         ?TrackingUrlTemplate $trackingUrlTemplate,
         int $activeMethods,
         \DateTimeImmutable $now,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): void {
         if ($active && !$this->active) {
             self::assertRoomForAnActiveMethod($activeMethods);
@@ -106,6 +110,7 @@ final class DeliveryMethod
         $this->active = $active;
         $this->position = $position;
         $this->trackingUrlTemplate = $trackingUrlTemplate;
+        $this->kind = $kind;
         $this->updatedAt = $now;
         ++$this->version;
     }
@@ -176,6 +181,11 @@ final class DeliveryMethod
     public function trackingUrlTemplate(): ?TrackingUrlTemplate
     {
         return $this->trackingUrlTemplate;
+    }
+
+    public function kind(): DeliveryKind
+    {
+        return $this->kind;
     }
 
     public function createdAt(): \DateTimeImmutable

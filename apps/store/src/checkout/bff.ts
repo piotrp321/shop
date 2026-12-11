@@ -8,6 +8,7 @@ import { CART_COOKIE, clearCartCookie, readCartId } from "@/cart/cookies";
 import type { CartDeps } from "@/cart/deps";
 import { applyGuestCartMerge, type GuestCartMerge, mergeGuestCart } from "@/cart/merge";
 import {
+  CUSTOMER_ONLY_ORDER_FIELDS,
   CUSTOMER_ORDER_FIELDS,
   GUEST_ORDER_FIELDS,
   type OrderResult,
@@ -225,7 +226,7 @@ async function placeForCustomer(
   if (effects.merge.kind === "rejected") {
     return endSession(sessionId, deps, effects);
   }
-  const result = await placeCustomerOrder(api, idempotencyKey, pickFields(body, CUSTOMER_ORDER_FIELDS));
+  const result = await placeCustomerOrder(api, idempotencyKey, pickFields(body, [...CUSTOMER_ORDER_FIELDS, ...CUSTOMER_ONLY_ORDER_FIELDS]));
   if (!result.ok && result.status === 401) {
     return endSession(sessionId, deps, effects);
   }

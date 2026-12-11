@@ -24,7 +24,7 @@ final readonly class OrderView
         public string $email,
         public string $fullName,
         public string $phone,
-        public ShippingAddressView $shippingAddress,
+        public ?ShippingAddressView $shippingAddress,
         public array $lines,
         public ?OrderDiscountView $discount,
         public ?OrderDeliveryView $delivery,
@@ -33,6 +33,7 @@ final readonly class OrderView
         public \DateTimeImmutable $placedAt,
         public \DateTimeImmutable $paymentDeadline,
         public ?string $accessToken,
+        public ?OrderPickupPointView $pickupPoint = null,
     ) {
     }
 
@@ -52,7 +53,7 @@ final readonly class OrderView
             $contact->email()->toString(),
             $contact->fullName(),
             $contact->phone(),
-            new ShippingAddressView($address->street(), $address->postalCode(), $address->city(), $address->country()),
+            null === $address ? null : new ShippingAddressView($address->street(), $address->postalCode(), $address->city(), $address->country()),
             array_map(
                 static fn (OrderLine $line): OrderLineView => new OrderLineView(
                     $line->variantId()->toString(),
@@ -74,6 +75,7 @@ final readonly class OrderView
             $order->placedAt(),
             $order->paymentDeadline(),
             $order->accessToken()?->toString(),
+            null === $order->pickupPoint() ? null : OrderPickupPointView::of($order->pickupPoint()),
         );
     }
 }

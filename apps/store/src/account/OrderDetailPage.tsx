@@ -202,19 +202,7 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
 
       <div className="mt-10 grid gap-8 border-t border-border pt-8 lg:grid-cols-12 lg:gap-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1.5">
-            <h3 className={FACT_LABEL}>Adres dostawy</h3>
-            {order.shippingAddress.street === "" && order.shippingAddress.city === "" ? (
-              <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
-            ) : (
-              <address className="not-italic wrap-anywhere">
-                <div>{order.shippingAddress.street}</div>
-                <div>
-                  {order.shippingAddress.postalCode} {order.shippingAddress.city}
-                </div>
-              </address>
-            )}
-          </div>
+          <OrderDestination shippingAddress={order.shippingAddress} pickupPoint={order.pickupPoint} />
 
           {order.shipment === null ? null : (
             <div role="group" aria-label="Przesyłka" className="flex flex-col gap-1.5">
@@ -293,3 +281,42 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
 }
 
 const SUM_ROW = "flex justify-between gap-6 border-b border-border py-3 tabular-nums";
+
+/**
+ * Where the order goes: the pickup point (its name, address and opening hours) or the delivery address; an address
+ * emptied by the retention of personal data says so (docs/features/checkout-delivery/spec.md, D10).
+ */
+function OrderDestination({ shippingAddress, pickupPoint }: Pick<CustomerOrder, "shippingAddress" | "pickupPoint">) {
+  if (pickupPoint !== null) {
+    return (
+      <div role="group" aria-label="Punkt odbioru" className="flex flex-col gap-1.5">
+        <h3 className={FACT_LABEL}>Punkt odbioru</h3>
+        <address className="not-italic wrap-anywhere">
+          <div className="font-semibold">
+            {pickupPoint.name} ({pickupPoint.code})
+          </div>
+          <div>{pickupPoint.street}</div>
+          <div>
+            {pickupPoint.postalCode} {pickupPoint.city}
+          </div>
+          <div className="text-sm text-muted-foreground">{pickupPoint.openingHours}</div>
+        </address>
+      </div>
+    );
+  }
+  return (
+    <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1.5">
+      <h3 className={FACT_LABEL}>Adres dostawy</h3>
+      {shippingAddress === null || (shippingAddress.street === "" && shippingAddress.city === "") ? (
+        <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
+      ) : (
+        <address className="not-italic wrap-anywhere">
+          <div>{shippingAddress.street}</div>
+          <div>
+            {shippingAddress.postalCode} {shippingAddress.city}
+          </div>
+        </address>
+      )}
+    </div>
+  );
+}

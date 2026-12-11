@@ -71,7 +71,7 @@ final class DeliveryMethodCommandsTest extends TestCase
 
     private function create(string $name = 'Kurier', ?string $description = 'Dostawa w 2 dni', int $price = 1999, ?int $freeFrom = 29_900, bool $active = true, ?string $template = 'https://example.com/{numer}'): void
     {
-        new CreateDeliveryMethodHandler($this->methods, $this->clock)(new CreateDeliveryMethod(self::ID, $name, $description, $price, $freeFrom, $active, 10, $template));
+        new CreateDeliveryMethodHandler($this->methods, $this->clock)(new CreateDeliveryMethod(self::ID, $name, $description, $price, $freeFrom, $active, 10, $template, 'courier'));
     }
 
     private function read(string $id): DeliveryMethodView

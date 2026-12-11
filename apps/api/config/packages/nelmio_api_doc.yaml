@@ -443,8 +443,12 @@ nelmio_api_doc:
                         CartDeliveryOption:
                             type: object
                             description: A delivery method with its cost for the goods of the cart. The tracking link template is never part of it.
-                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross]
+                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind]
                             properties:
+                                kind:
+                                    type: string
+                                    enum: [courier, pickup_point]
+                                    description: '`courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).'
                                 methodId:
                                     type: string
                                     format: uuid
@@ -635,7 +639,7 @@ nelmio_api_doc:
                         OrderView:
                             type: object
                             description: An order as it was placed, with copies of the names and prices of that moment. Amounts in grosze; the totals are after the discount of the code, with the delivery.
-                            required: [orderId, number, status, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
+                            required: [orderId, number, status, email, fullName, phone, shippingAddress, pickupPoint, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
                             properties:
                                 orderId:
                                     type: string
@@ -658,7 +662,15 @@ nelmio_api_doc:
                                     description: +48 and 9 digits.
                                     example: '+48600100200'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/OrderShippingAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderShippingAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 lines:
                                     type: array
                                     description: The lines of the cart, in its order.
@@ -702,6 +714,29 @@ nelmio_api_doc:
                                     maxLength: 43
                                     pattern: '^[A-Za-z0-9_-]{43}$'
                                     example: dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM
+                        OrderPickupPoint:
+                            type: object
+                            description: A pickup point as it was when the order was placed.
+                            required: [code, name, street, postalCode, city, openingHours]
+                            properties:
+                                code:
+                                    type: string
+                                    example: WAW001
+                                name:
+                                    type: string
+                                    example: Automat paczkowy WAW001
+                                street:
+                                    type: string
+                                    example: ul. Długa 5
+                                postalCode:
+                                    type: string
+                                    example: '00-950'
+                                city:
+                                    type: string
+                                    example: Warszawa
+                                openingHours:
+                                    type: string
+                                    example: całodobowo
                         OrderShippingAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -932,7 +967,7 @@ nelmio_api_doc:
                             description: >-
                                 An order of the customer with copies of the names and prices of the placement. Amounts in grosze.
                                 No history of changes, notes, data of staff, refund or payment.
-                            required: [orderId, number, status, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
+                            required: [orderId, number, status, shippingAddress, pickupPoint, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
                             properties:
                                 orderId:
                                     type: string
@@ -943,7 +978,15 @@ nelmio_api_doc:
                                 status:
                                     $ref: '#/components/schemas/CustomerOrderStatus'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/OrderShippingAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderShippingAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 lines:
                                     type: array
                                     items:
@@ -1531,7 +1574,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1562,7 +1605,15 @@ nelmio_api_doc:
                                     description: +48 and 9 digits.
                                     example: '+48600100200'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/BackofficeOrderAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 billingDetails:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderBillingDetails'
@@ -1874,6 +1925,29 @@ nelmio_api_doc:
                                 requestedQuantity:
                                     type: integer
                                     minimum: 1
+                        OrderPickupPoint:
+                            type: object
+                            description: A pickup point as it was when the order was placed.
+                            required: [code, name, street, postalCode, city, openingHours]
+                            properties:
+                                code:
+                                    type: string
+                                    example: WAW001
+                                name:
+                                    type: string
+                                    example: Automat paczkowy WAW001
+                                street:
+                                    type: string
+                                    example: ul. Długa 5
+                                postalCode:
+                                    type: string
+                                    example: '00-950'
+                                city:
+                                    type: string
+                                    example: Warszawa
+                                openingHours:
+                                    type: string
+                                    example: całodobowo
                         BackofficeOrderAddress:
                             type: object
                             required: [street, postalCode, city, country]

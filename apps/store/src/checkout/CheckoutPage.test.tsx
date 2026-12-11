@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeToSession } from "@/account/session-events";
-import { type CartView, loadAccountSession, loadBillingDetails, loadCart, type PlaceOrderResult, placeOrder } from "@/api/client";
+import { type CartView, loadAccountSession, loadAddresses, loadBillingDetails, loadCart, type PickupPoint, type PlaceOrderResult, placeOrder, searchPickupPoints } from "@/api/client";
 import { runActions } from "@/cart/cart-actions";
 import { subscribeToCartChanges } from "@/cart/events";
 import { formatPrice } from "@/catalog/format-price";
@@ -11,7 +11,14 @@ import { CheckoutPage } from "./CheckoutPage";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 
-vi.mock("@/api/client", () => ({ loadCart: vi.fn(), loadAccountSession: vi.fn(), loadBillingDetails: vi.fn(), placeOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({
+  loadCart: vi.fn(),
+  loadAccountSession: vi.fn(),
+  loadBillingDetails: vi.fn(),
+  loadAddresses: vi.fn(),
+  searchPickupPoints: vi.fn(),
+  placeOrder: vi.fn(),
+}));
 vi.mock("./navigate", () => ({ navigateTo: vi.fn() }));
 // The switches are read by the provider of the layout, which is not rendered here; a test sets what it says.
 vi.mock("@/components/SiteSwitches", () => ({ useSiteSwitches: vi.fn() }));
@@ -43,6 +50,7 @@ const EXPRESS = "00000000-0000-4000-8000-0000000000d2";
 
 /** A delivery option of the API; its `totalGross` is the API's, the page never adds it up. */
 const option = (methodId: string, name: string, costGross: number, totalGross: number, overrides: Partial<DeliveryOption> = {}): DeliveryOption => ({
+  kind: "courier",
   methodId,
   name,
   description: "Dostawa w 2–3 dni robocze",
@@ -91,6 +99,9 @@ beforeEach(() => {
   vi.mocked(loadAccountSession).mockReset();
   vi.mocked(loadBillingDetails).mockReset();
   vi.mocked(loadBillingDetails).mockResolvedValue({ status: "not_found" });
+  vi.mocked(loadAddresses).mockReset();
+  vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [] } });
+  vi.mocked(searchPickupPoints).mockReset();
   vi.mocked(placeOrder).mockReset();
   vi.mocked(navigateTo).mockReset();
   vi.mocked(useSiteSwitches).mockReset();
@@ -3020,5 +3031,104 @@ describe("CheckoutPage other details for the invoice", () => {
 
     expect(document.getElementById("checkout-failure")).toBeNull();
     expect(wanted().checked).toBe(false);
+  });
+});
+
+describe("CheckoutPage delivery to a saved address or a pickup point", () => {
+  const PICKUP = "00000000-0000-4000-8000-0000000000d3";
+  const POINT: PickupPoint = { id: "00000000-0000-4000-8000-0000000000e1", code: "WAW-001", name: "Punkt Centrum", street: "ul. Prosta 1", postalCode: "00-001", city: "Warszawa", openingHours: "pn–pt 8–20" };
+  const withPickup = (): CartView => ({
+    ...cart(),
+    delivery: delivery([option(STANDARD, "Kurier", 0, 39998), option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]),
+  });
+  const SAVED = { id: "00000000-0000-4000-8000-0000000000a1", fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź", country: "PL", isDefault: true };
+
+  async function choosePoint() {
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [POINT] });
+    fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj" }));
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /^Punkt Centrum/ }));
+  }
+
+  it("fills the default saved address of a customer and sends it without saving it again", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    choose("Szybki przelew (demo)");
+
+    expect(field("Ulica i numer").value).toBe("ul. Zielna 2");
+    expect((screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }) as HTMLInputElement).checked).toBe(false);
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({ fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź" });
+    expect(input).not.toHaveProperty("saveAddress");
+  });
+
+  it("asks to save the address only when the box is checked", async () => {
+    await renderCheckout(cart(), JAN);
+    fillContact();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).toMatchObject({ saveAddress: true, street: "ul. Długa 5/3" });
+  });
+
+  it("offers a guest no saving of the address", async () => {
+    await renderCheckout();
+
+    expect(screen.queryByRole("checkbox", { name: "Zapisz adres na koncie" })).toBeNull();
+  });
+
+  it("sends the chosen pickup point instead of the address, with the details for the invoice filled from the form", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    type("E-mail", "anna.nowak@example.com");
+    type("Imię i nazwisko", "Anna Nowak");
+    type("Telefon", "600 100 200");
+    type("Ulica i numer", "ul. Długa 5/3");
+    type("Kod pocztowy", "00-950");
+    type("Miejscowość", "Warszawa");
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+
+    expect(screen.queryByLabelText("Ulica i numer", { selector: "#checkout-street" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Inne dane do faktury" })).toBeNull();
+    await choosePoint();
+    expect(screen.getByTestId("checkout-pickup-chosen").textContent).toContain("Punkt Centrum");
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({
+      pickupPointId: POINT.id,
+      deliveryMethodId: PICKUP,
+      billingDetails: { type: "person", name: "Anna Nowak", street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa" },
+    });
+    expect(input).not.toHaveProperty("street");
+  });
+
+  it("stops an order to a pickup point without a chosen point at the search", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    type("Telefon", "600 100 200");
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(screen.getByText("Wybierz punkt odbioru.")).toBeTruthy();
+    expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
+  });
+
+  it("shows the message of a search the API refuses", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "invalid", message: "Wpisz co najmniej 2 znaki." });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj" }));
+    });
+
+    expect(screen.getByText("Wpisz co najmniej 2 znaki.")).toBeTruthy();
   });
 });

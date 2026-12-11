@@ -29,6 +29,7 @@ use App\Tests\Unit\Ordering\CartGone;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryCustomerSummaries;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
+use App\Tests\Unit\Ordering\InMemoryOrderAddressBook;
 use App\Tests\Unit\Ordering\InMemoryOrderCart;
 use App\Tests\Unit\Ordering\InMemoryOrderCatalog;
 use App\Tests\Unit\Ordering\InMemoryOrderDeliveryQuotes;
@@ -97,6 +98,7 @@ final class PlaceOrderHandlerTest extends TestCase
     private InMemoryCustomerSummaries $customers;
     private InMemoryUnpaidOrderClaims $claims;
     private InMemoryOrderDeliveryQuotes $deliveries;
+    private InMemoryOrderAddressBook $addressBook;
 
     protected function setUp(): void
     {
@@ -121,6 +123,7 @@ final class PlaceOrderHandlerTest extends TestCase
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable('2026-11-05 12:00:00+00:00'));
         $this->customers = new InMemoryCustomerSummaries();
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
+        $this->addressBook = new InMemoryOrderAddressBook();
         $this->deliveries = new InMemoryOrderDeliveryQuotes($this->journal)
             ->method(self::DELIVERY, 'Kurier standardowy', 0)
             ->method(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::FREE_FROM, self::TEMPLATE)
@@ -139,7 +142,7 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertSame('jan@example.com', $view->email);
         self::assertSame('Jan Kowalski', $view->fullName);
         self::assertSame('+48600100200', $view->phone);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress->street, $view->shippingAddress->postalCode, $view->shippingAddress->city, $view->shippingAddress->country]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertEquals([
             new OrderLineView(self::SHOES, 'Buty Asfalt', 'czarne, 42', 2, 36_900, 73_800, 0, 73_800, null),
             new OrderLineView(self::CAP, 'Czapka Szczyt', '', 1, 2_000, 2_000, 0, 2_000, null),
@@ -1043,7 +1046,7 @@ final class PlaceOrderHandlerTest extends TestCase
 
     private function place(PlaceOrder $command): PlacedOrder
     {
-        $handler = new PlaceOrderHandler($this->orders, $this->carts, $this->prices, $this->redemptions, $this->catalog, $this->stock, $this->numbers, $this->expiry, $this->events, $this->clock, $this->customers, new UnpaidOrderLimit($this->claims, $this->claims, $this->clock, self::PER_ADDRESS, self::PER_IDENTITY), $this->deliveries);
+        $handler = new PlaceOrderHandler($this->orders, $this->carts, $this->prices, $this->redemptions, $this->catalog, $this->stock, $this->numbers, $this->expiry, $this->events, $this->clock, $this->customers, new UnpaidOrderLimit($this->claims, $this->claims, $this->clock, self::PER_ADDRESS, self::PER_IDENTITY), $this->deliveries, $this->addressBook);
 
         return $handler($command);
     }

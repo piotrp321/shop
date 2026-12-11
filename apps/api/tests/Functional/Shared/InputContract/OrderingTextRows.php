@@ -174,7 +174,7 @@ final class OrderingTextRows
      *
      * @return list<array{string, string, int, string}>
      */
-    private static function phoneCases(): array
+    public static function phoneCases(): array
     {
         $stored = '+48600100200';
         $format = self::PHONE;
@@ -203,7 +203,7 @@ final class OrderingTextRows
      *
      * @return list<array{string, string, int, string}>
      */
-    private static function postalCodeCases(): array
+    public static function postalCodeCases(): array
     {
         $format = self::POSTAL_CODE;
 

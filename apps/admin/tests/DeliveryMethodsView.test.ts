@@ -17,6 +17,7 @@ const METHODS = "/api/v1/admin/delivery-methods";
 function method(name: string, overrides: Partial<Method> = {}): Method {
   return {
     id: `id-${name}`,
+    kind: "courier",
     name,
     description: "Dostawa w 2–3 dni robocze",
     priceGross: 1999,
@@ -88,7 +89,7 @@ describe("DeliveryMethodsView", () => {
     wrapper = await mountView();
 
     const headers = wrapper.findAll("th[scope=col]").map((header) => header.text());
-    expect(headers).toEqual(["Nazwa", "Cena", "Darmowa od", "Kolejność", "Status", "Akcje"]);
+    expect(headers).toEqual(["Nazwa", "Rodzaj", "Cena", "Darmowa od", "Kolejność", "Status", "Akcje"]);
     const row = wrapper.get("[data-testid=delivery-row]");
     expect(text(row.get("[data-testid=line-freeFrom]").text())).toBe("Darmowa od: 299,00 zł");
     expect(row.get("[data-testid=line-position]").text()).toBe("Kolejność: 10");

@@ -36,7 +36,7 @@ final class QueryBusCartDelivery implements CartDelivery
             $quote->fromGross,
             $quote->missingToFreeGross,
             array_map(
-                static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->costGross, $option->freeFromGross, $option->missingToFreeGross),
+                static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->costGross, $option->freeFromGross, $option->missingToFreeGross, $option->kind),
                 $quote->options,
             ),
         );

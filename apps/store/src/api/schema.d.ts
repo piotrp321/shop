@@ -312,6 +312,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved addresses of the customer */
+        get: operations["listAddresses"];
+        put?: never;
+        /**
+         * Save a new address
+         * @description The first address becomes the default.
+         */
+        post: operations["addAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addresses/{addressId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a saved address */
+        put: operations["changeAddress"];
+        post?: never;
+        /**
+         * Remove a saved address
+         * @description Removing the default leaves the book without one.
+         */
+        delete: operations["removeAddress"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addresses/{addressId}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Make a saved address the default */
+        put: operations["makeAddressDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -324,6 +383,26 @@ export interface paths {
          * @description The customer identified by the access token of the `shop` realm.
          */
         get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pickup-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search pickup points
+         * @description The pickup points whose postal code or city (without letter case) begins with `query`, by city and code, at most 20.
+         */
+        get: operations["searchPickupPoints"];
         put?: never;
         post?: never;
         delete?: never;
@@ -977,6 +1056,11 @@ export interface components {
         };
         /** @description A delivery method with its cost for the goods of the cart. The tracking link template is never part of it. */
         CartDeliveryOption: {
+            /**
+             * @description `courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).
+             * @enum {string}
+             */
+            kind: "courier" | "pickup_point";
             /** Format: uuid */
             methodId: string;
             /** @example Kurier */
@@ -1167,7 +1251,10 @@ export interface components {
              * @example +48600100200
              */
             phone: string;
-            shippingAddress: components["schemas"]["OrderShippingAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             /** @description The lines of the cart, in its order. */
             lines: components["schemas"]["OrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
@@ -1194,6 +1281,21 @@ export interface components {
              * @example dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM
              */
             accessToken: string | null;
+        };
+        /** @description A pickup point as it was when the order was placed. */
+        OrderPickupPoint: {
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         OrderShippingAddress: {
             /** @example ul. Długa 5/3 */
@@ -1412,7 +1514,10 @@ export interface components {
             /** @example R-100001 */
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
-            shippingAddress: components["schemas"]["OrderShippingAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
@@ -1756,6 +1861,43 @@ export interface components {
             /** @default 24 */
             perPage: number;
         };
+        /** @description A saved address of the customer. */
+        AddressRequest: {
+            /**
+             * @description Full name, 1 to 100 characters by the rule of texts.
+             * @default null
+             * @example Jan Kowalski
+             */
+            fullName: string | null;
+            /**
+             * @description A Polish phone number: 9 digits, optionally after +48; spaces and hyphens are dropped. Kept as +48 and the 9 digits.
+             * @default null
+             * @example 600 100 200
+             */
+            phone: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters by the rule of texts.
+             * @default null
+             * @example ul. Długa 5/3
+             */
+            street: string | null;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @default null
+             * @example 00-950
+             */
+            postalCode: string | null;
+            /**
+             * @description City, 1 to 60 characters by the rule of texts. The country is always Poland.
+             * @default null
+             * @example Warszawa
+             */
+            city: string | null;
+        };
+        PickupPointsQuery: {
+            /** @default  */
+            query: string;
+        };
         /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
         BillingDetailsRequest: {
             /**
@@ -1808,20 +1950,20 @@ export interface components {
              */
             phone: string;
             /**
-             * @description Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @description Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example ul. Długa 5/3
              */
-            street: string;
+            street?: string | null;
             /**
-             * @description Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
+             * @description Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
              * @example 00-950
              */
-            postalCode: string;
+            postalCode?: string | null;
             /**
-             * @description City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
+             * @description Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
              * @example Warszawa
              */
-            city: string;
+            city?: string | null;
             /**
              * @description The gross total the customer saw, in grosze, with the delivery: `totalGross` of the chosen option of `delivery.options` of the cart. Only compared with the total the API computes; another one is a 409.
              * @example 39998
@@ -1884,6 +2026,17 @@ export interface components {
                  */
                 city: string;
             } | null;
+            /**
+             * Format: uuid
+             * @description The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.
+             * @default null
+             */
+            pickupPointId: string | null;
+            /**
+             * @description Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.
+             * @default false
+             */
+            saveAddress: boolean;
         };
         CustomerOrderListQuery: {
             /** @default null */
@@ -1915,20 +2068,20 @@ export interface components {
              */
             phone: string;
             /**
-             * @description Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @description Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example ul. Długa 5/3
              */
-            street: string;
+            street?: string | null;
             /**
-             * @description Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
+             * @description Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
              * @example 00-950
              */
-            postalCode: string;
+            postalCode?: string | null;
             /**
-             * @description City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
+             * @description Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
              * @example Warszawa
              */
-            city: string;
+            city?: string | null;
             /**
              * @description The gross total the guest saw, in grosze, with the delivery: `totalGross` of the chosen option of `delivery.options` of the cart. Only compared with the total the API computes; another one is a 409.
              * @example 39998
@@ -1991,6 +2144,12 @@ export interface components {
                  */
                 city: string;
             } | null;
+            /**
+             * Format: uuid
+             * @description The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.
+             * @default null
+             */
+            pickupPointId: string | null;
         };
         /** @description A return (withdrawal) or complaint request of pieces of a delivered order. */
         SubmitReturnRequestRequest: {
@@ -2164,6 +2323,34 @@ export interface components {
             path: string;
             children: components["schemas"]["CategoryNode"][];
         };
+        /** @description A saved address of the customer. */
+        AddressResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Jan Kowalski */
+            fullName: string;
+            /**
+             * @description +48 and 9 digits.
+             * @example +48600100200
+             */
+            phone: string;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            country: string;
+            isDefault: boolean;
+        };
+        /** @description The saved addresses of the customer, the default first, then the oldest first; at most 20. */
+        AddressBookResponse: {
+            items: components["schemas"]["AddressResponse"][];
+        };
         /** @description The customer identified by the access token. */
         MeResponse: {
             /**
@@ -2178,6 +2365,23 @@ export interface components {
              * @example Jan Kowalski
              */
             name: string;
+        };
+        /** @description A pickup point. */
+        PickupPointResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         /** @description The remembered billing details of the customer, which the checkout fills its other billing details with. */
         BillingDetailsResponse: {
@@ -3324,6 +3528,300 @@ export interface operations {
             };
         };
     };
+    listAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The book with the new address. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer already has 20 addresses (`type` address-limit-reached, Polish `detail`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    makeAddressDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -3353,6 +3851,43 @@ export interface operations {
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchPickupPoints: {
+        parameters: {
+            query: {
+                /**
+                 * @description The beginning of a postal code or a city, 2 to 60 characters once trimmed.
+                 * @example Kra
+                 */
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The points, maybe none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PickupPointResponse"][];
+                    };
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

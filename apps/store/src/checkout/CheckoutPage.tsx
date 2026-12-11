@@ -8,11 +8,15 @@ import {
   type BillingDetailsInput,
   type CartView,
   loadAccountSession,
+  loadAddresses,
   loadBillingDetails,
   loadCart,
+  type PickupPoint,
   type PlaceOrderInput,
   type PlaceOrderResult,
   placeOrder,
+  type SavedAddress,
+  searchPickupPoints,
 } from "@/api/client";
 import { announceSession } from "@/account/session-events";
 import { actionsFinished } from "@/cart/cart-actions";
@@ -84,15 +88,29 @@ const REQUIRED: Record<FieldName, string> = {
 };
 
 /** The fields left empty (only white space counts as empty), with the message of the API; the e-mail only of a guest. */
-function blankFields(form: Form, guest: boolean): Partial<Record<FieldName, string>> {
+function blankFields(form: Form, guest: boolean, toPoint: boolean): Partial<Record<FieldName, string>> {
   const blank: Partial<Record<FieldName, string>> = {};
-  for (const field of FIELDS) {
+  for (const field of shownFields(guest, toPoint)) {
     if (field.name === "email" && !guest) continue;
     if (form[field.name].trim() === "") blank[field.name] = REQUIRED[field.name];
   }
   return blank;
 }
 
+/** The address fields: none with a pickup point, where the parcel is collected (docs/features/checkout-delivery/spec.md). */
+const ADDRESS_FIELDS: readonly FieldName[] = ["street", "postalCode", "city"];
+
+/** The fields of the form shown: the e-mail only of a guest, the address only without a pickup point. */
+function shownFields(guest: boolean, toPoint: boolean) {
+  return FIELDS.filter((field) => (field.name !== "email" || guest) && !(toPoint && ADDRESS_FIELDS.includes(field.name)));
+}
+
+const POINT_QUERY_ID = "checkout-pickup-query";
+const POINT_ERROR_ID = "checkout-pickup-error";
+const POINT_CHOSEN_ID = "checkout-pickup-chosen";
+const CHOOSE_POINT = "Wybierz punkt odbioru.";
+const SAVED_ADDRESS_ID = "checkout-saved-address";
+const SAVE_ADDRESS_ID = "checkout-save-address";
 const BILLING_ID_PREFIX = "checkout-billing-";
 const BILLING_WANTED_ID = "checkout-billing-wanted";
 /** The prefix of the violations of the other details for the invoice: `billingDetails.<field>`. */
@@ -199,6 +217,13 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [billing, setBilling] = useState<Billing>(emptyBilling);
   const [billingErrors, setBillingErrors] = useState<Partial<Record<BillingField, string>>>({});
+  // The saved addresses of the account offered in the form, and whether the address of this order is saved there
+  // (unchecked by default, D3 of docs/features/checkout-delivery/spec.md).
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  const [saveToAccount, setSaveToAccount] = useState(false);
+  // The chosen pickup point of a method of the kind `pickup_point`; kept when the method changes, sent only with one.
+  const [pickupPoint, setPickupPoint] = useState<PickupPoint | null>(null);
+  const [pointError, setPointError] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // No default: a customer chooses how to pay. The key of the order does not depend on it (the provider is not part of
   // the order, only of the payment started after it).
@@ -260,6 +285,13 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     renewKey();
   });
 
+  const offerAddresses = useEffectEvent((items: SavedAddress[]) => {
+    setAddresses(items);
+    const preferred = items.find((address) => address.isDefault);
+    if (preferred === undefined || formLocked() || ADDRESS_FIELDS.some((name) => form[name] !== "")) return;
+    fillAddress(preferred);
+  });
+
   useEffect(() => {
     let active = true;
     // Read here, not in the first render: the server renders no storage.
@@ -280,6 +312,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           // they cannot be read, the checkout stays as it is.
           void loadBillingDetails().then((result) => {
             if (active && result.status === "ok") offerBilling(billingFormOf(result.data));
+          });
+          // The saved addresses; the default one fills an address nobody typed yet. Without them the form stays.
+          void loadAddresses().then((result) => {
+            if (active && result.status === "ok") offerAddresses(result.data.items);
           });
         }
       });
@@ -322,10 +358,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   /** Puts the request of the attempt in the form: what the customer sent. */
-  function showAttempt({ input }: PendingOrder) {
-    const { email = "", fullName, phone, street, postalCode, city } = input;
+  function showAttempt({ input, pickupPoint: point }: PendingOrder) {
+    const { email = "", fullName, phone, street = "", postalCode = "", city = "" } = input;
     setForm({ email, fullName, phone, street, postalCode, city });
     setBilling(billingOf(input.billingDetails));
+    setSaveToAccount(input.saveAddress === true);
+    if (point !== undefined) setPickupPoint(point);
     setProvider(input.provider);
     setCodeInput(input.discountCode ?? "");
     chooseMethod(input.deliveryMethodId);
@@ -362,6 +400,28 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   /** Whether nothing of the form may change: the order is on its way, or an attempt whose result is uncertain is left. */
   function formLocked() {
     return running.current === "order" || pending !== null;
+  }
+
+  /** Puts a saved address in the form: the name, the phone and the address. A new attempt. */
+  function fillAddress(address: SavedAddress) {
+    if (formLocked()) return;
+    const { fullName, phone, street, postalCode, city } = address;
+    setForm((current) => ({ ...current, fullName, phone, street, postalCode, city }));
+    setFieldErrors((current) => ({ ...current, fullName: undefined, phone: undefined, street: undefined, postalCode: undefined, city: undefined }));
+    renewKey();
+  }
+
+  function changeSaveToAccount(checked: boolean) {
+    if (formLocked()) return;
+    setSaveToAccount(checked);
+    renewKey();
+  }
+
+  function choosePoint(point: PickupPoint) {
+    if (formLocked()) return;
+    setPickupPoint(point);
+    setPointError(null);
+    renewKey();
   }
 
   function change(name: FieldName, value: string) {
@@ -482,6 +542,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     chooseMethod(methodId);
     setDeliveryError(null);
     renewKey();
+    // A pickup point needs the details for the invoice (D12): the empty ones get what the form already has, so nothing
+    // is typed twice; remembered or typed details stay.
+    const option = loaded.status === "ready" ? chosenOption(loaded.cart, methodId) : null;
+    if (option?.kind === "pickup_point" && billing === emptyBilling) {
+      setBilling({ ...emptyBilling, wanted: true, type: "person", name: form.fullName, street: form.street, postalCode: form.postalCode, city: form.city });
+    }
   }
 
   function chooseProvider(code: string) {
@@ -501,10 +567,18 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (loaded.status !== "ready" || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
     if (offersNoMethods(loaded.cart)) return;
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
+    const toPoint = delivery?.kind === "pickup_point";
+    if (toPoint && pickupPoint === null && provider !== null) {
+      setFieldErrors(blankFields(form, loaded.session === null, true));
+      setPointError(CHOOSE_POINT);
+      moveFocusTo(POINT_QUERY_ID);
+      return;
+    }
     // A missing choice stops the order before the API, so the empty fields are told with it (#345), all at once; the
     // focus goes to the first message in the order of the screen: a field, the delivery, the payment.
     if (delivery === null || provider === null) {
-      const blank = blankFields(form, loaded.session === null);
+      const blank = blankFields(form, loaded.session === null, toPoint);
+      if (toPoint && pickupPoint === null) setPointError(CHOOSE_POINT);
       setFieldErrors(blank);
       if (delivery === null) setDeliveryError(CHOOSE_DELIVERY);
       if (provider === null) setProviderError(CHOOSE_PROVIDER);
@@ -521,11 +595,15 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setFailure(null);
     setFieldErrors({});
     setBillingErrors({});
-    const { email, ...contact } = form;
-    const billingDetails = billingInput(billing);
+    const { email, fullName, phone, street, postalCode, city } = form;
+    const billingDetails = billingInput(billing, toPoint);
+    const point = toPoint ? pickupPoint : null;
     const input: PlaceOrderInput = {
       ...(loaded.session === null ? { email } : {}),
-      ...contact,
+      fullName,
+      phone,
+      ...(point === null ? { street, postalCode, city } : { pickupPointId: point.id }),
+      ...(point === null && loaded.session !== null && saveToAccount ? { saveAddress: true } : {}),
       expectedTotalGross: delivery.totalGross,
       deliveryMethodId: delivery.methodId,
       // The lines of the summary shown, only compared by the API with the cart.
@@ -537,7 +615,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       buyer: loaded.session === null ? GUEST_BUYER : loaded.session.buyer,
     };
     // The key of this request: the one of the render the click came from, which nothing changes while the form is locked.
-    const attempt = { key: idempotencyKey, input };
+    const attempt: PendingOrder = point === null ? { key: idempotencyKey, input } : { key: idempotencyKey, input, pickupPoint: point };
     const result = await placeOrder(attempt.input, attempt.key);
     if (result.status === "ok") {
       leave(result);
@@ -626,12 +704,17 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         const billingFieldErrors: Partial<Record<BillingField, string>> = {};
         const others: string[] = [];
         let providerMessage: string | null = null;
+        let pointMessage: string | null = null;
         for (const violation of result.violations) {
           if (violation.propertyPath === "provider") {
             providerMessage ??= violation.title;
             continue;
           }
-          const billingField = billingFieldOf(violation.propertyPath, billing);
+          if (violation.propertyPath === "pickupPointId") {
+            pointMessage ??= violation.title;
+            continue;
+          }
+          const billingField = billingFieldOf(violation.propertyPath, billing, chosenOption(shown, chosenId)?.kind === "pickup_point");
           if (billingField !== null) {
             billingFieldErrors[billingField] ??= violation.title;
             continue;
@@ -643,12 +726,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         setFieldErrors(errors);
         setBillingErrors(billingFieldErrors);
         setProviderError(providerMessage);
+        setPointError(pointMessage);
         const hasBillingErrors = Object.keys(billingFieldErrors).length > 0;
-        if (others.length > 0 || (Object.keys(errors).length === 0 && !hasBillingErrors && providerMessage === null)) {
+        if (others.length > 0 || (Object.keys(errors).length === 0 && !hasBillingErrors && providerMessage === null && pointMessage === null)) {
           setFailure({ kind: "message", text: others.length > 0 ? others.join(" ") : result.detail || SUBMIT_FAILED });
         }
         const first = FIELDS.find((candidate) => errors[candidate.name]);
         if (first) return `${FIELD_ID_PREFIX}${first.name}`;
+        if (pointMessage !== null) return POINT_QUERY_ID;
         const firstBilling = billingFocusOrder(billing).find((field) => billingFieldErrors[field]);
         if (firstBilling) return billingFieldId(BILLING_ID_PREFIX, firstBilling, billing.type);
         return providerMessage !== null && providers?.length ? `${PROVIDER_ID_PREFIX}${providers[0].code}` : FAILURE_ID;
@@ -790,6 +875,13 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             billing={billing}
             billingErrors={billingErrors}
             onBillingChange={changeBilling}
+            addresses={addresses}
+            onUseAddress={fillAddress}
+            saveToAccount={saveToAccount}
+            onSaveToAccountChange={changeSaveToAccount}
+            pickupPoint={pickupPoint}
+            pointError={pointError}
+            onChoosePoint={choosePoint}
             providers={providers}
             provider={provider}
             providerError={providerError}
@@ -1026,6 +1118,13 @@ function CheckoutContent({
   billing,
   billingErrors,
   onBillingChange,
+  addresses,
+  onUseAddress,
+  saveToAccount,
+  onSaveToAccountChange,
+  pickupPoint,
+  pointError,
+  onChoosePoint,
   providers,
   provider,
   providerError,
@@ -1051,6 +1150,13 @@ function CheckoutContent({
   billing: Billing;
   billingErrors: Partial<Record<BillingField, string>>;
   onBillingChange: (patch: Partial<Billing>) => void;
+  addresses: SavedAddress[];
+  onUseAddress: (address: SavedAddress) => void;
+  saveToAccount: boolean;
+  onSaveToAccountChange: (checked: boolean) => void;
+  pickupPoint: PickupPoint | null;
+  pointError: string | null;
+  onChoosePoint: (point: PickupPoint) => void;
   providers: PaymentProvider[] | null;
   provider: string | null;
   providerError: string | null;
@@ -1094,6 +1200,7 @@ function CheckoutContent({
   }
 
   const noProviders = providers === null || providers.length === 0;
+  const toPoint = chosenOption(cart, deliveryMethodId)?.kind === "pickup_point";
   return (
     <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
       <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
@@ -1128,10 +1235,11 @@ function CheckoutContent({
         <form id={FORM_ID} noValidate onSubmit={onSubmit} className="flex flex-col gap-11 rounded-xl bg-card p-panel shadow-card">
           <fieldset aria-labelledby="checkout-contact-title" className="min-w-0">
             <SectionTitle id="checkout-contact-title" number={1}>
-              Dane kontaktowe i adres
+              {toPoint ? "Dane kontaktowe i punkt odbioru" : "Dane kontaktowe i adres"}
             </SectionTitle>
+            {addresses.length > 0 && !toPoint ? <SavedAddressChoice addresses={addresses} form={form} locked={locked} onChoose={onUseAddress} /> : null}
             <div className="grid gap-x-4 gap-y-5 sm:grid-cols-6">
-              {FIELDS.filter((field) => field.name !== "email" || session === null).map((field) => (
+              {shownFields(session === null, toPoint).map((field) => (
                 <div key={field.name} className={FIELD_SPANS[field.name]}>
                   <FormField
                     {...field}
@@ -1143,12 +1251,26 @@ function CheckoutContent({
                 </div>
               ))}
             </div>
+            {toPoint ? <PickupPointChoice point={pickupPoint} error={pointError} locked={locked} onChoose={onChoosePoint} /> : null}
+            {session !== null && !toPoint ? (
+              <Label htmlFor={SAVE_ADDRESS_ID} className={cn("mt-4 min-h-11 cursor-pointer gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}>
+                <input
+                  id={SAVE_ADDRESS_ID}
+                  type="checkbox"
+                  checked={saveToAccount}
+                  onChange={(event) => onSaveToAccountChange(event.target.checked)}
+                  aria-disabled={locked ? true : undefined}
+                  className="size-[1.125rem] shrink-0 accent-primary"
+                />
+                Zapisz adres na koncie
+              </Label>
+            ) : null}
           </fieldset>
           <div className="min-w-0">
             <SectionTitle id="checkout-billing-title" number={2}>
               Faktura
             </SectionTitle>
-            <BillingDetails billing={billing} errors={billingErrors} locked={locked} onChange={onBillingChange} />
+            <BillingDetails billing={billing} required={toPoint} errors={billingErrors} locked={locked} onChange={onBillingChange} />
           </div>
         </form>
       </div>
@@ -1348,15 +1470,26 @@ function DeliveryChoice({
  */
 function BillingDetails({
   billing,
+  required,
   errors,
   locked,
   onChange,
 }: {
   billing: Billing;
+  /** A pickup point: the details are required, without the checkbox (D12). */
+  required: boolean;
   errors: Partial<Record<BillingField, string>>;
   locked: boolean;
   onChange: (patch: Partial<Billing>) => void;
 }) {
+  if (required) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">Przy odbiorze w punkcie podaj dane do faktury.</p>
+        <BillingFields idPrefix={BILLING_ID_PREFIX} billing={billing} errors={errors} locked={locked} onChange={onChange} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <Label htmlFor={BILLING_WANTED_ID} className={cn("min-h-11 cursor-pointer gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}>
@@ -1377,15 +1510,144 @@ function BillingDetails({
 }
 
 /** The field of the page a violation of the API belongs to, when it is one of the details for the invoice shown. */
-function billingFieldOf(path: string, billing: Billing): BillingField | null {
-  if (!billing.wanted || !path.startsWith(BILLING_PATH)) return null;
+function billingFieldOf(path: string, billing: Billing, required: boolean): BillingField | null {
+  if (!(billing.wanted || required) || !path.startsWith(BILLING_PATH)) return null;
   const field = path.slice(BILLING_PATH.length);
   return billingFocusOrder(billing).find((candidate) => candidate === field) ?? null;
 }
 
 /** What the order sends: nothing when other details are not wanted; a person sends no NIP. Texts as typed. */
-function billingInput(billing: Billing): BillingDetailsInput | null {
-  return billing.wanted ? billingInputOf(billing) : null;
+function billingInput(billing: Billing, required: boolean): BillingDetailsInput | null {
+  return billing.wanted || required ? billingInputOf(billing) : null;
+}
+
+/** The saved addresses of the account: choosing one fills the name, the phone and the address. */
+function SavedAddressChoice({ addresses, form, locked, onChoose }: { addresses: SavedAddress[]; form: Form; locked: boolean; onChoose: (address: SavedAddress) => void }) {
+  const current = addresses.find(
+    (address) => address.fullName === form.fullName && address.phone === form.phone && address.street === form.street && address.postalCode === form.postalCode && address.city === form.city,
+  );
+  return (
+    <div className="mb-5 flex flex-col gap-1.5">
+      <Label htmlFor={SAVED_ADDRESS_ID}>Zapisany adres</Label>
+      <select
+        id={SAVED_ADDRESS_ID}
+        value={current?.id ?? ""}
+        aria-disabled={locked ? true : undefined}
+        onChange={(event) => {
+          const chosen = addresses.find((address) => address.id === event.target.value);
+          if (chosen) onChoose(chosen);
+        }}
+        className={cn("h-12 w-full rounded-md border border-input bg-card px-3.5 text-ui", BLOCKED_FIELD)}
+      >
+        <option value="">Inny adres</option>
+        {addresses.map((address) => (
+          <option key={address.id} value={address.id}>
+            {address.fullName}, {address.street}, {address.postalCode} {address.city}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/**
+ * The pickup point of the order: a search by the postal code or the city (`GET /api/pickup-points`), the found points as
+ * a group of radios, and the chosen one. Enter in the search searches instead of placing the order.
+ */
+function PickupPointChoice({ point, error, locked, onChoose }: { point: PickupPoint | null; error: string | null; locked: boolean; onChoose: (point: PickupPoint) => void }) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<PickupPoint[] | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function search() {
+    if (busy || locked) return;
+    setBusy(true);
+    setMessage(null);
+    const result = await searchPickupPoints(query.trim());
+    setBusy(false);
+    if (result.status === "ok") {
+      setFound(result.items);
+      setMessage(result.items.length === 0 ? "Nie znaleźliśmy punktów. Sprawdź kod pocztowy albo miejscowość." : `Znaleziono punktów: ${result.items.length}.`);
+    } else {
+      setFound(null);
+      setMessage(result.status === "invalid" ? result.message : "Nie udało się wyszukać punktów. Spróbuj ponownie.");
+    }
+  }
+
+  const shownError = error ?? null;
+  return (
+    <div className="mt-5 flex flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={POINT_QUERY_ID}>Punkt odbioru: kod pocztowy albo miejscowość</Label>
+        <div className="flex gap-2">
+          <Input
+            id={POINT_QUERY_ID}
+            value={query}
+            readOnly={locked}
+            aria-disabled={locked ? true : undefined}
+            aria-invalid={shownError ? true : undefined}
+            aria-describedby={shownError ? POINT_ERROR_ID : undefined}
+            className={BLOCKED_FIELD}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void search();
+              }
+            }}
+          />
+          <Button type="button" variant="outline" aria-disabled={busy || locked ? true : undefined} onClick={() => void search()}>
+            Szukaj
+          </Button>
+        </div>
+        {shownError ? (
+          <p id={POINT_ERROR_ID} className="text-sm text-destructive">
+            {shownError}
+          </p>
+        ) : null}
+      </div>
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {busy ? "Szukamy punktów…" : (message ?? "")}
+      </p>
+      {point !== null ? (
+        <div id={POINT_CHOSEN_ID} className="rounded-lg border border-border p-4 text-ui" data-testid="checkout-pickup-chosen">
+          <p className="font-semibold">Wybrany punkt: {point.name}</p>
+          <p className="text-muted-foreground">
+            {point.street}, {point.postalCode} {point.city}
+          </p>
+          <p className="text-sm text-muted-foreground">{point.openingHours}</p>
+        </div>
+      ) : null}
+      {found !== null && found.length > 0 ? (
+        <fieldset className="flex min-w-0 flex-col gap-2.5">
+          <legend className="sr-only">Znalezione punkty odbioru</legend>
+          {found.map((candidate) => (
+            <Label key={candidate.id} htmlFor={`checkout-pickup-${candidate.id}`} className={cn(RADIO_CARD, "items-start", locked && BLOCKED_CHOICE)}>
+              <input
+                id={`checkout-pickup-${candidate.id}`}
+                type="radio"
+                name="pickupPoint"
+                value={candidate.id}
+                checked={point?.id === candidate.id}
+                onChange={() => onChoose(candidate)}
+                {...blockedRadio(locked)}
+                className={cn(RADIO, "mt-0.5")}
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-normal">
+                <span className="font-semibold wrap-anywhere">
+                  {candidate.name} ({candidate.code})
+                </span>
+                <span className="text-sm text-muted-foreground wrap-anywhere">
+                  {candidate.street}, {candidate.postalCode} {candidate.city} · {candidate.openingHours}
+                </span>
+              </span>
+            </Label>
+          ))}
+        </fieldset>
+      ) : null}
+    </div>
+  );
 }
 
 /** The form of the details an attempt sent: unchecked without them. */

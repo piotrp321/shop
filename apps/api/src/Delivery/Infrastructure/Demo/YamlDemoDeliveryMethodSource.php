@@ -13,12 +13,12 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * The demo delivery methods from apps/api/fixtures/delivery-methods.yaml: a list of mappings with `name`,
- * `description` (optional), `priceGross`, `freeFromGross` (optional), `position` and `trackingUrlTemplate` (optional).
+ * `description` (optional), `priceGross`, `freeFromGross` (optional), `position` and `trackingUrlTemplate` (optional) and `kind` (optional, `courier` by default).
  */
 final readonly class YamlDemoDeliveryMethodSource implements DemoDeliveryMethodSource
 {
-    private const string SHAPE = 'The demo delivery methods file must be a list of methods, each a mapping of name, description, priceGross, freeFromGross, position and trackingUrlTemplate.';
-    private const array KEYS = ['name', 'description', 'priceGross', 'freeFromGross', 'position', 'trackingUrlTemplate'];
+    private const string SHAPE = 'The demo delivery methods file must be a list of methods, each a mapping of name, description, priceGross, freeFromGross, position, trackingUrlTemplate and kind.';
+    private const array KEYS = ['name', 'description', 'priceGross', 'freeFromGross', 'position', 'trackingUrlTemplate', 'kind'];
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/fixtures/delivery-methods.yaml')]
@@ -63,6 +63,7 @@ final readonly class YamlDemoDeliveryMethodSource implements DemoDeliveryMethodS
                 \array_key_exists('freeFromGross', $entry) ? self::integer($entry, 'freeFromGross', $name) : null,
                 self::integer($entry, 'position', $name),
                 self::optionalText($entry, 'trackingUrlTemplate', $name),
+                self::optionalText($entry, 'kind', $name) ?? 'courier',
             );
         }
 

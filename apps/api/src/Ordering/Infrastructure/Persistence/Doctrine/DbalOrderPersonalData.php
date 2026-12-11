@@ -54,8 +54,8 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
                     FOR UPDATE SKIP LOCKED
                 ), orders AS (
                     UPDATE ordering_order o
-                    SET email = :anonymized, full_name = :anonymized, phone = :anonymized, street = :anonymized,
-                        postal_code = :anonymized, city = :anonymized, billing_details = NULL, request_fingerprint = :fingerprint, version = o.version + 1
+                    SET email = :anonymized, full_name = :anonymized, phone = :anonymized, street = CASE WHEN street IS NULL THEN NULL ELSE :anonymized END,
+                        postal_code = CASE WHEN postal_code IS NULL THEN NULL ELSE :anonymized END, city = CASE WHEN city IS NULL THEN NULL ELSE :anonymized END, billing_details = NULL, request_fingerprint = :fingerprint, version = o.version + 1
                     FROM batch WHERE o.id = batch.id
                     RETURNING o.id, o.customer_id
                 ), customers AS (

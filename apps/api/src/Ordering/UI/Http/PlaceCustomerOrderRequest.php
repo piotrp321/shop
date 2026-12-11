@@ -12,6 +12,7 @@ use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\UI\Http\Validation\BillingDetailsFormat;
 use App\Ordering\UI\Http\Validation\ExpectedLinesFormat;
+use App\Ordering\UI\Http\Validation\OrderDestination;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
@@ -25,7 +26,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * validated, never cast. The constraints of a field run in order up to the first violation, so a field gives at most
  * one, in Polish; the domain checks the same rules again. The rules are the same as in PlaceGuestOrderRequest.
  */
-#[OA\Schema(description: 'The contact and the address of an order of the cart of the customer, the total and the lines the customer saw, the delivery method chosen and the discount code applied.', required: ['fullName', 'phone', 'street', 'postalCode', 'city', 'expectedTotalGross', 'deliveryMethodId', 'expectedLines'])]
+#[OA\Schema(description: 'The contact and the address of an order of the cart of the customer, the total and the lines the customer saw, the delivery method chosen and the discount code applied.', required: ['fullName', 'phone', 'expectedTotalGross', 'deliveryMethodId', 'expectedLines'])]
 final readonly class PlaceCustomerOrderRequest
 {
     public function __construct(
@@ -47,29 +48,29 @@ final readonly class PlaceCustomerOrderRequest
             new Assert\Regex(pattern: PlaceGuestOrderRequest::PHONE_PATTERN, message: 'Podaj 9-cyfrowy numer telefonu.', normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $phone,
-        #[OA\Property(type: 'string', maxLength: ShippingAddress::MAX_STREET_LENGTH, description: 'Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.', example: 'ul. Długa 5/3')]
+        #[OA\Property(type: 'string', nullable: true, maxLength: ShippingAddress::MAX_STREET_LENGTH, description: 'Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.', example: 'ul. Długa 5/3')]
         #[Assert\Sequentially([
-            new Assert\NotNull(message: 'Ulica i numer są wymagane.'),
+            new Assert\Callback([OrderDestination::class, 'address']),
             new Assert\Type('string', message: 'Ulica i numer są wymagane.'),
-            new Assert\NotBlank(message: 'Ulica i numer są wymagane.', normalizer: [Text::class, 'normalize']),
+            new Assert\NotBlank(message: 'Ulica i numer są wymagane.', allowNull: true, normalizer: [Text::class, 'normalize']),
             new Assert\Length(max: ShippingAddress::MAX_STREET_LENGTH, maxMessage: 'Ulica i numer mogą mieć najwyżej 100 znaków.', charsetMessage: 'Ulica i numer zawierają niedozwolone znaki.', normalizer: [Text::class, 'normalize']),
             new TextCharacters(message: 'Ulica i numer zawierają niedozwolone znaki.'),
         ])]
         public mixed $street,
-        #[OA\Property(type: 'string', description: 'Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.', example: '00-950')]
+        #[OA\Property(type: 'string', nullable: true, description: 'Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.', example: '00-950')]
         #[Assert\Sequentially([
-            new Assert\NotNull(message: 'Kod pocztowy jest wymagany.'),
+            new Assert\Callback([OrderDestination::class, 'address']),
             new Assert\Type('string', message: 'Podaj kod pocztowy w formacie 00-000.'),
             new TextCharacters(message: 'Podaj kod pocztowy w formacie 00-000.'),
-            new Assert\NotBlank(message: 'Kod pocztowy jest wymagany.', normalizer: [Text::class, 'normalize']),
+            new Assert\NotBlank(message: 'Kod pocztowy jest wymagany.', allowNull: true, normalizer: [Text::class, 'normalize']),
             new Assert\Regex(pattern: PlaceGuestOrderRequest::POSTAL_CODE_PATTERN, message: 'Podaj kod pocztowy w formacie 00-000.', normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $postalCode,
-        #[OA\Property(type: 'string', maxLength: ShippingAddress::MAX_CITY_LENGTH, description: 'City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.', example: 'Warszawa')]
+        #[OA\Property(type: 'string', nullable: true, maxLength: ShippingAddress::MAX_CITY_LENGTH, description: 'Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.', example: 'Warszawa')]
         #[Assert\Sequentially([
-            new Assert\NotNull(message: 'Miejscowość jest wymagana.'),
+            new Assert\Callback([OrderDestination::class, 'address']),
             new Assert\Type('string', message: 'Miejscowość jest wymagana.'),
-            new Assert\NotBlank(message: 'Miejscowość jest wymagana.', normalizer: [Text::class, 'normalize']),
+            new Assert\NotBlank(message: 'Miejscowość jest wymagana.', allowNull: true, normalizer: [Text::class, 'normalize']),
             new Assert\Length(max: ShippingAddress::MAX_CITY_LENGTH, maxMessage: 'Miejscowość może mieć najwyżej 60 znaków.', charsetMessage: 'Miejscowość zawiera niedozwolone znaki.', normalizer: [Text::class, 'normalize']),
             new TextCharacters(message: 'Miejscowość zawiera niedozwolone znaki.'),
         ])]
@@ -125,7 +126,17 @@ final readonly class PlaceCustomerOrderRequest
             ],
         )]
         #[BillingDetailsFormat]
+        #[Assert\Callback([OrderDestination::class, 'billingDetails'])]
         public mixed $billingDetails = null,
+        #[OA\Property(type: 'string', format: 'uuid', nullable: true, description: 'The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.')]
+        #[Assert\Sequentially([
+            new Assert\Type('string', message: 'Wybierz dostępny punkt odbioru.'),
+            new Assert\Regex(pattern: PlaceGuestOrderRequest::CART_ID_PATTERN, message: 'Wybierz dostępny punkt odbioru.'),
+        ])]
+        public mixed $pickupPointId = null,
+        #[OA\Property(type: 'boolean', description: 'Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.')]
+        #[Assert\Type('bool', message: 'Nieprawidłowa wartość zapisu adresu. Odśwież stronę.')]
+        public mixed $saveAddress = false,
     ) {
     }
 }

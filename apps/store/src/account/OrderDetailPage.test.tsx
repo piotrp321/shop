@@ -67,6 +67,18 @@ describe("the order detail", () => {
     expect(address.textContent).toContain("00-950 Warszawa");
   });
 
+  it("shows the pickup point of an order collected there instead of an address", async () => {
+    const pickupPoint = { code: "WAW-001", name: "Punkt Centrum", street: "ul. Prosta 1", postalCode: "00-001", city: "Warszawa", openingHours: "pn–pt 8–20" };
+    vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ shippingAddress: null, pickupPoint })));
+    await renderPage();
+
+    const point = screen.getByRole("group", { name: "Punkt odbioru" });
+    expect(point.textContent).toContain("Punkt Centrum (WAW-001)");
+    expect(point.textContent).toContain("00-001 Warszawa");
+    expect(point.textContent).toContain("pn–pt 8–20");
+    expect(screen.queryByRole("group", { name: "Adres dostawy" })).toBeNull();
+  });
+
   it("shows the values of the lines before the discount, the line of the code and the totals after it", async () => {
     const base = detail();
     vi.mocked(loadCustomerOrder).mockResolvedValue(

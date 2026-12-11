@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Delivery\UI\Console;
 
 use App\Delivery\Application\Demo\DemoDeliveryMethodSeeder;
+use App\Delivery\Application\Demo\DemoPickupPoints;
 use App\Delivery\Application\Port\DeliveryReset;
 use App\Delivery\Application\Port\DemoDeliveryMethodSource;
+use App\Delivery\Application\Port\PickupPoints;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
@@ -18,13 +20,14 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Exit codes: 0 the methods are in place, 1 the guard refused or the file is invalid (nothing was changed); a database
  * failure ends the command with the exception.
  */
-#[AsCommand(name: 'delivery:seed-demo', description: 'Removes all delivery methods and creates the demo ones.')]
+#[AsCommand(name: 'delivery:seed-demo', description: 'Removes all delivery methods and pickup points and creates the demo ones.')]
 final readonly class SeedDemoDeliveryMethodsCommand
 {
     public function __construct(
         private DemoDeliveryMethodSource $source,
         private DemoDeliveryMethodSeeder $seeder,
         private DeliveryReset $reset,
+        private PickupPoints $pickupPoints,
         #[Autowire('%kernel.environment%')]
         private string $environment,
     ) {
@@ -51,8 +54,10 @@ final readonly class SeedDemoDeliveryMethodsCommand
 
         $this->reset->reset();
         $created = $this->seeder->seed($methods);
+        $points = DemoPickupPoints::all();
+        $this->pickupPoints->replace($points);
 
-        $io->success(\sprintf('delivery methods: %d', $created));
+        $io->success(\sprintf('delivery methods: %d, pickup points: %d', $created, \count($points)));
 
         return Command::SUCCESS;
     }

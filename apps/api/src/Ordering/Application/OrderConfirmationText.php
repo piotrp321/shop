@@ -25,7 +25,6 @@ final readonly class OrderConfirmationText
     {
         $placedAt = MailFormat::inWarsaw($order->placedAt);
         $deadline = MailFormat::inWarsaw($order->paymentDeadline);
-        $address = $order->shippingAddress;
 
         $lines = [
             'Dzień dobry '.$order->fullName.',',
@@ -39,10 +38,7 @@ final readonly class OrderConfirmationText
             '',
             'Suma brutto: '.MailFormat::amount($order->totals->gross),
             '',
-            'Adres dostawy:',
-            $order->fullName,
-            $address->street,
-            $address->postalCode.' '.$address->city,
+            ...MailFormat::destination($order),
             'Telefon: '.$order->phone,
             '',
             \sprintf('Zamówienie czeka na płatność do %s. Bez płatności anulujemy je automatycznie.', $deadline->format('H:i (d.m.Y)')),

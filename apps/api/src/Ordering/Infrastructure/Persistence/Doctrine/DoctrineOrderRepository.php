@@ -25,6 +25,7 @@ use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderNumber;
 use App\Ordering\Domain\OrderOwner;
+use App\Ordering\Domain\OrderPickupPoint;
 use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\OrderReturn;
 use App\Ordering\Domain\OrderReturnId;
@@ -221,10 +222,12 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->email = $contact->email()->toString();
         $record->fullName = $contact->fullName();
         $record->phone = $contact->phone();
-        $record->street = $address->street();
-        $record->postalCode = $address->postalCode();
-        $record->city = $address->city();
-        $record->country = $address->country();
+        $record->street = $address?->street();
+        $record->postalCode = $address?->postalCode();
+        $record->city = $address?->city();
+        $record->country = $address?->country() ?? ShippingAddress::POLAND;
+        $point = $order->pickupPoint();
+        $record->pickupPoint = null === $point ? null : ['code' => $point->code(), 'name' => $point->name(), 'street' => $point->street(), 'postalCode' => $point->postalCode(), 'city' => $point->city(), 'openingHours' => $point->openingHours()];
         $billing = $order->billingDetails();
         $record->billingDetails = null === $billing ? null : ['type' => $billing->type(), 'name' => $billing->name(), 'nip' => $billing->nip(), 'street' => $billing->street(), 'postalCode' => $billing->postalCode(), 'city' => $billing->city()];
         $record->currency = $totals->currency()->value;
@@ -435,7 +438,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             // As stored, without the rule of texts: an order stored before a stricter rule is still read and processed.
             contact: Contact::stored(EmailAddress::stored($record->email), $record->fullName, $record->phone),
             // CHAR(6) pads the empty code of an anonymized order (spec privacy, P1) with spaces.
-            shippingAddress: ShippingAddress::stored($record->street, rtrim($record->postalCode, ' '), $record->city),
+            shippingAddress: null === $record->street ? null : ShippingAddress::stored($record->street, rtrim($record->postalCode ?? '', ' '), $record->city ?? ''),
             lines: $lines,
             discount: null === $record->discountCode ? null : OrderDiscount::of($record->discountCode, OrderDiscountKind::from($record->discountKind ?? ''), $record->discountValue ?? 0, Money::of($record->discountGross ?? 0, $currency)),
             delivery: self::delivery($record, $currency),
@@ -456,6 +459,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             version: $record->version,
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
             billingDetails: null === $record->billingDetails ? null : BillingDetails::stored(...$record->billingDetails),
+            pickupPoint: null === $record->pickupPoint ? null : OrderPickupPoint::of($record->pickupPoint['code'], $record->pickupPoint['name'], $record->pickupPoint['street'], $record->pickupPoint['postalCode'], $record->pickupPoint['city'], $record->pickupPoint['openingHours']),
             returns: self::returns($record, $currency),
         );
     }

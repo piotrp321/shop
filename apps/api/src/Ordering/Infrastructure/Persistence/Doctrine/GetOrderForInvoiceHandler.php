@@ -16,6 +16,7 @@ use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\OrderReturn;
+use App\Ordering\Domain\ShippingAddress;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -60,10 +61,12 @@ final readonly class GetOrderForInvoiceHandler
             $removed,
             $removed ? null : $order->contact()->email()->toString(),
             $removed ? '' : $order->contact()->fullName(),
-            $removed ? '' : $address->street(),
-            $removed ? '' : $address->postalCode(),
-            $removed ? '' : $address->city(),
-            $address->country(),
+            // An order to a pickup point has no shipping address: its billing details are required and give the
+            // address of the buyer (docs/features/checkout-delivery/spec.md, D12).
+            $removed ? '' : $address?->street() ?? $billing?->street() ?? '',
+            $removed ? '' : $address?->postalCode() ?? $billing?->postalCode() ?? '',
+            $removed ? '' : $address?->city() ?? $billing?->city() ?? '',
+            $address?->country() ?? $billing?->country() ?? ShippingAddress::POLAND,
             null === $billing ? null : new OrderForInvoiceBilling($billing->type(), $billing->name(), $billing->nip(), $billing->street(), $billing->postalCode(), $billing->city(), $billing->country()),
             array_map(static fn (OrderLine $line): OrderForInvoiceLine => new OrderForInvoiceLine(
                 $line->productName(),

@@ -18,6 +18,7 @@ final readonly class CartDeliveryOptionView
         public ?int $freeFromGross,
         public ?int $missingToFreeGross,
         public int $totalGross,
+        public string $kind = 'courier',
     ) {
     }
 }

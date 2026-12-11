@@ -29,6 +29,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     fullName: "Anna Nowak",
     phone: "+48600100200",
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+    pickupPoint: null,
     billingDetails: null,
     lines: [
       { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Invoicing\Infrastructure;
+namespace App\Tests\Unit\Shared\Infrastructure;
 
-use App\Invoicing\Infrastructure\Keycloak\KeycloakCustomerAccounts;
+use App\Shared\Infrastructure\Keycloak\KeycloakShopAccounts;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -14,7 +14,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  * Only 200 and 404 of Keycloak are an answer; anything else, a refused connection and a missing password mean the
  * account is not known, so its details are kept.
  */
-final class KeycloakCustomerAccountsTest extends TestCase
+final class KeycloakShopAccountsTest extends TestCase
 {
     private const string ID = '0b1c2d3e-0000-4000-8000-000000000001';
 
@@ -30,7 +30,7 @@ final class KeycloakCustomerAccountsTest extends TestCase
                 default => new MockResponse('{"error":"User not found"}', ['http_code' => 404, 'response_headers' => ['content-type: application/json']]),
             };
         });
-        $accounts = new KeycloakCustomerAccounts($client, 'http://keycloak.test', 'secret');
+        $accounts = new KeycloakShopAccounts($client, 'http://keycloak.test', 'secret');
 
         self::assertTrue($accounts->exists(self::ID));
         self::assertFalse($accounts->exists('0b1c2d3e-0000-4000-8000-000000000002'));
@@ -48,7 +48,7 @@ final class KeycloakCustomerAccountsTest extends TestCase
     #[DataProvider('errorStatuses')]
     public function testAnyOtherStatusIsNoAnswer(int $status): void
     {
-        $accounts = new KeycloakCustomerAccounts($this->client(new MockResponse('{}', ['http_code' => $status])), 'http://keycloak.test', 'secret');
+        $accounts = new KeycloakShopAccounts($this->client(new MockResponse('{}', ['http_code' => $status])), 'http://keycloak.test', 'secret');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('HTTP '.$status);
@@ -58,7 +58,7 @@ final class KeycloakCustomerAccountsTest extends TestCase
 
     public function testAKeycloakThatIsNotReachableIsNoAnswer(): void
     {
-        $accounts = new KeycloakCustomerAccounts($this->client(new MockResponse('', ['error' => 'connection refused'])), 'http://keycloak.test', 'secret');
+        $accounts = new KeycloakShopAccounts($this->client(new MockResponse('', ['error' => 'connection refused'])), 'http://keycloak.test', 'secret');
 
         $this->expectException(\RuntimeException::class);
 
@@ -67,7 +67,7 @@ final class KeycloakCustomerAccountsTest extends TestCase
 
     public function testWithoutAPasswordNothingIsAsked(): void
     {
-        $accounts = new KeycloakCustomerAccounts(new MockHttpClient([]), 'http://keycloak.test', null);
+        $accounts = new KeycloakShopAccounts(new MockHttpClient([]), 'http://keycloak.test', null);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('KC_BOOTSTRAP_ADMIN_PASSWORD');

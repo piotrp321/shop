@@ -29,6 +29,7 @@ const line = (variantId: string, name: string, variantLabel: string, quantity: n
 });
 
 const option = (methodId: string, name: string, costGross: number, totalGross: number): DeliveryOption => ({
+  kind: "courier",
   methodId,
   name,
   description: "",

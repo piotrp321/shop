@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Delivery;
 
 use App\Delivery\Application\Demo\DemoDeliveryMethodSeeder;
 use App\Delivery\Application\Port\DeliveryReset;
+use App\Delivery\Application\Port\PickupPoints;
 use App\Delivery\Infrastructure\Demo\YamlDemoDeliveryMethodSource;
 use App\Delivery\UI\Console\SeedDemoDeliveryMethodsCommand;
 use Doctrine\DBAL\Connection;
@@ -45,13 +46,14 @@ final class SeedDemoDeliveryMethodsTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testReplacesEveryMethodWithTheTwoCouriersOfTheFile(): void
+    public function testReplacesEveryMethodWithTheMethodsOfTheFileAndSeedsThePickupPoints(): void
     {
         $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('delivery:seed-demo'));
 
         self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
-        self::assertStringContainsString('delivery methods: 2', $tester->getDisplay());
+        self::assertStringContainsString('delivery methods: 3, pickup points: 2135', $tester->getDisplay());
         self::assertSame($this->seeded(), $this->rows());
+        self::assertSame(2135, $this->connection->fetchOne('SELECT count(*)::int FROM delivery_pickup_point'));
     }
 
     public function testASecondRunGivesTheSameMethods(): void
@@ -114,8 +116,10 @@ final class SeedDemoDeliveryMethodsTest extends KernelTestCase
         self::assertInstanceOf(DemoDeliveryMethodSeeder::class, $seeder);
         $reset = self::getContainer()->get(DeliveryReset::class);
         self::assertInstanceOf(DeliveryReset::class, $reset);
+        $points = self::getContainer()->get(PickupPoints::class);
+        self::assertInstanceOf(PickupPoints::class, $points);
         $application = new \Symfony\Component\Console\Application();
-        $application->addCommand(new SeedDemoDeliveryMethodsCommand(new YamlDemoDeliveryMethodSource($path), $seeder, $reset, $environment));
+        $application->addCommand(new SeedDemoDeliveryMethodsCommand(new YamlDemoDeliveryMethodSource($path), $seeder, $reset, $points, $environment));
 
         return new CommandTester($application->find('delivery:seed-demo'));
     }
@@ -128,6 +132,7 @@ final class SeedDemoDeliveryMethodsTest extends KernelTestCase
         return [
             ['Kurier ekspresowy', 'Dostawa następnego dnia roboczego', 3999, 99_900, true, 20, null, 1],
             ['Kurier standardowy', 'Dostawa w 2–3 dni robocze', 1999, 29_900, true, 10, 'https://tracking.example.com/{numer}', 1],
+            ['Odbiór w punkcie', 'Odbiór w wybranym punkcie w 2–3 dni robocze', 999, 19_900, true, 30, 'https://tracking.example.com/{numer}', 1],
         ];
     }
 

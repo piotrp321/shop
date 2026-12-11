@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Body of POST /api/v1/admin/delivery-methods. Strict types; every key is required (RequiredKeysBody), also the ones
  * that may be null.
  */
-#[OA\Schema(description: 'A new delivery method.', required: ['name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate'])]
+#[OA\Schema(description: 'A new delivery method.', required: ['name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', 'kind'])]
 final readonly class CreateDeliveryMethodRequest
 {
     public function __construct(
@@ -66,6 +66,13 @@ final readonly class CreateDeliveryMethodRequest
             new Assert\Callback(DeliveryMethodBodyRules::TEMPLATE_VALUE),
         ])]
         public mixed $trackingUrlTemplate,
+        #[OA\Property(type: 'string', enum: ['courier', 'pickup_point'], description: 'A courier to the address of the order or a pickup point the customer chooses in the checkout.', example: 'courier')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: DeliveryMethodBodyRules::KIND),
+            new Assert\Type('string', message: DeliveryMethodBodyRules::KIND),
+            new Assert\Choice(choices: ['courier', 'pickup_point'], message: DeliveryMethodBodyRules::KIND),
+        ])]
+        public mixed $kind = null,
     ) {
     }
 }

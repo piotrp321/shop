@@ -97,6 +97,7 @@ export const detail = (overrides: Partial<OrderDetail> = {}): OrderDetail => ({
   number: "R-100001",
   status: "paid",
   shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+  pickupPoint: null,
   lines: [
     { variantId: "00000000-0000-4000-8000-000000000001", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, returnedQuantity: null, requestableQuantity: 2 },
     { variantId: "00000000-0000-4000-8000-000000000002", productName: "Czapka", variantLabel: "", quantity: 1, unitGross: 2000, grossBeforeDiscount: 2000, discountGross: 0, lineGross: 2000, returnedQuantity: null, requestableQuantity: 1 },
