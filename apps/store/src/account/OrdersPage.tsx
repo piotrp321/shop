@@ -158,7 +158,7 @@ export function OrdersPage() {
                       </span>
                     </td>
                     <td role="cell" data-title="Kwota" className={CELL}>
-                      <span>
+                      <span className="flex flex-col">
                         <strong className="font-semibold">{formatPrice(order.totalGross, order.currency)}</strong>{" "}
                         <span className="text-sm text-muted-foreground">{order.itemCount} szt.</span>
                       </span>

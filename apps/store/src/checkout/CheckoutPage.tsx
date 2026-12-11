@@ -1567,10 +1567,10 @@ function OrderSummary({
             </span>
           </p>
         ) : null}
-        <p className="flex items-baseline justify-between gap-4 pt-3.5 text-2xl font-bold">
-          <span>Do zapłaty (brutto)</span>
+        <p className="flex items-baseline justify-between gap-4 pt-3.5 text-ui">
+          <span className="font-semibold">Do zapłaty (brutto)</span>
           {/* Until a method is chosen the total is a request, in the size of the rows, not an amount. */}
-          <span data-testid="checkout-total" className={cn("text-right tabular-nums", offersDelivery && delivery === null && "text-[0.9375rem] font-semibold text-muted-foreground")}>
+          <span data-testid="checkout-total" className={cn("text-right text-2xl font-bold tracking-[-0.03em] tabular-nums", offersDelivery && delivery === null && "text-[0.9375rem] font-semibold text-muted-foreground")}>
             {!offersDelivery
               ? formatPrice(cart.totals.gross, cart.totals.currency)
               : delivery === null

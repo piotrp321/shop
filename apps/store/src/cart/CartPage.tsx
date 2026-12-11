@@ -423,12 +423,12 @@ export function CartPage() {
                 {/* The column heads of the template table, for the eye only: every value of a line is named in it. */}
                 <div
                   aria-hidden
-                  className="mt-8 hidden grid-cols-[5.5rem_minmax(0,1fr)_6rem_7rem_6.5rem_2.25rem] gap-x-6 border-b border-border pb-3.5 text-label font-semibold tracking-[0.08em] text-muted-foreground uppercase md:grid"
+                  className="mt-8 hidden grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_7rem_6rem_2.25rem] gap-x-4 border-b border-border pb-3.5 text-label font-semibold tracking-[0.08em] text-muted-foreground uppercase md:grid xl:gap-x-6"
                 >
                   <span className="col-span-2">Produkt</span>
                   <span>Cena</span>
                   <span>Ilość</span>
-                  <span className="col-span-2 pr-[3.75rem] text-right">Wartość</span>
+                  <span className="col-span-2 pr-[3.25rem] text-right xl:pr-[3.75rem]">Wartość</span>
                 </div>
                 <ul aria-label="Pozycje koszyka" className="flex flex-col max-md:mt-6">
                   {loaded.cart.lines.map((line) => (
@@ -680,7 +680,7 @@ function CartLineRow({
   const variantLabel = line.product?.variantLabel;
   const removeInactive = removalGiven || locked;
   return (
-    <li className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] [grid-template-areas:'thumb_name_name_name'_'thumb_price_price_price'_'qty_qty_total_remove'] items-center gap-x-4 gap-y-1.5 border-b border-border py-5 text-ui md:grid-cols-[5.5rem_minmax(0,1fr)_6rem_7rem_6.5rem_2.25rem] md:[grid-template-areas:'thumb_name_price_qty_total_remove'] md:gap-x-6 md:py-[1.375rem]">
+    <li className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] [grid-template-areas:'thumb_name_name_name'_'thumb_price_price_price'_'qty_qty_total_remove'] items-center gap-x-4 gap-y-1.5 border-b border-border py-5 text-ui md:grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_7rem_6rem_2.25rem] md:[grid-template-areas:'thumb_name_price_qty_total_remove'] xl:gap-x-6 md:py-[1.375rem]">
       <div className="w-[5.5rem] self-start overflow-hidden rounded-md bg-product [grid-area:thumb] md:self-center">
         {line.product ? <ProductPhoto image={line.product.image} sizes={PHOTO_SIZES} className="mix-blend-multiply" /> : null}
       </div>
