@@ -140,7 +140,7 @@ strony logowania realmu `shop`).
   `modal`, przyciemnienie `backdrop` granat 55% z rozmyciem 8 px, wejście 500 ms; nagłówek i stopka oddzielone linią
   `border-soft`, okrągły przycisk zamknięcia 40 px jak `.modal-close`, w stopce „Anuluj” i przycisk główny, poniżej
   `sm` jeden pod drugim na pełną szerokość). Pola: rodzaj jako `RADIO_CARD` (`form-radio-card`), powód jako
-  `.form-select`, ilości licznikiem `.qty--sm` z koszyka (`QuantityStepper`), opis jako `.form-textarea`
+  `.form-select`, ilości licznikiem `.qty--sm` z koszyka (`QuantityBox`, wspólny z koszykiem), opis jako `.form-textarea`
   z `.form-hint`.
 
 ## Strony logowania realmu `shop`

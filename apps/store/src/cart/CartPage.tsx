@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BadgeCheck, Minus, Plus, ShoppingCart, Truck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, ShoppingCart, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CartResult, type CartView, changeCartItemQuantity, loadCart, removeCartItem } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
 import { ProductPhoto } from "@/catalog/ProductPhoto";
-import { STEPPER_BOX, STEPPER_BUTTON, STEPPER_INPUT } from "@/components/QuantityStepper";
+import { QuantityBox } from "@/components/QuantityBox";
 import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -811,61 +811,29 @@ function QuantityField({
     commitValue(base + by);
   }
 
-  const minusInactive = locked || quantity <= MIN_QUANTITY;
-  const plusInactive = locked || quantity >= MAX_QUANTITY;
   return (
-    <div
-      className={cn(
-        STEPPER_BOX,
-        locked && "bg-muted",
-      )}
-    >
-      <button
-        type="button"
-        aria-label={name ? `Zmniejsz ilość: ${name}` : "Zmniejsz ilość"}
-        aria-disabled={minusInactive || undefined}
-        className={STEPPER_BUTTON}
-        onClick={() => {
-          if (!minusInactive) step(-1);
-        }}
-      >
-        <Minus aria-hidden className="size-3.5" strokeWidth={1.75} />
-      </button>
-      <input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={MIN_QUANTITY}
-        max={MAX_QUANTITY}
-        aria-label={name ? `Ilość: ${name}` : "Ilość"}
-        aria-disabled={locked || undefined}
-        readOnly={locked}
-        className={STEPPER_INPUT}
-        value={draft}
-        onChange={(event) => {
-          if (locked) return;
-          setDraft(event.target.value);
-          onEdit();
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commit();
-          }
-        }}
-      />
-      <button
-        type="button"
-        aria-label={name ? `Zwiększ ilość: ${name}` : "Zwiększ ilość"}
-        aria-disabled={plusInactive || undefined}
-        className={STEPPER_BUTTON}
-        onClick={() => {
-          if (!plusInactive) step(1);
-        }}
-      >
-        <Plus aria-hidden className="size-3.5" strokeWidth={1.75} />
-      </button>
-    </div>
+    <QuantityBox
+      id={id}
+      name={name}
+      locked={locked}
+      minusInactive={quantity <= MIN_QUANTITY}
+      plusInactive={quantity >= MAX_QUANTITY}
+      onStep={step}
+      min={MIN_QUANTITY}
+      max={MAX_QUANTITY}
+      value={draft}
+      onChange={(event) => {
+        if (locked) return;
+        setDraft(event.target.value);
+        onEdit();
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
   );
 }

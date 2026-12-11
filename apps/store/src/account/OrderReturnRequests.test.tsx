@@ -111,7 +111,34 @@ describe("the return requests of an order", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     const notice = screen.getByRole("status");
     expect(notice.textContent).toBe("Przyjęliśmy zgłoszenie R-100001/1. Potwierdzenie wyślemy e-mailem.");
+    // Also after Radix moved the focus of the closed dialog (next task): the message keeps it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(document.activeElement).toBe(notice);
+  });
+
+  it("gives the focus back to the button that opened the form when it is closed without a request", async () => {
+    show();
+    openForm();
+
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Anuluj" }));
+    // Radix moves the focus of a closed dialog in the next task.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Zgłoś zwrot lub reklamację" }));
+  });
+
+  it("counts a typed number when the field is left, within the pieces the API gives", () => {
+    show();
+    openForm();
+    const cap = within(dialog()).getByRole("spinbutton", { name: "Ilość: Czapka" }) as HTMLInputElement;
+
+    fireEvent.change(cap, { target: { value: "" } });
+    expect(cap.value).toBe("");
+    fireEvent.change(cap, { target: { value: "9" } });
+    fireEvent.blur(cap);
+
+    expect(cap.value).toBe(String(delivered().lines.find((line) => line.variantId === CAP)?.requestableQuantity));
   });
 
   it("sends a guest's request with the token of the link", async () => {

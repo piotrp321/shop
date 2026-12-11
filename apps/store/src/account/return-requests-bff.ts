@@ -4,30 +4,21 @@ import type { AuthDeps } from "@/auth/deps";
 import { json, logFailure } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
+import { pickFields, refusalOf } from "@/checkout/api";
 import { forwardingClientIp } from "@/checkout/client-ip";
-import { type AccountDeps, ORDER_ACCESS_TOKEN_HEADER, ORDER_NOT_FOUND, type Outcome, withSession } from "./orders-bff";
+import { type AccountDeps, isAccessToken, ORDER_ACCESS_TOKEN_HEADER, ORDER_NOT_FOUND, type Outcome, outcomeResponse, withSession } from "./orders-bff";
 
 /** The header of the key of a submission, from the browser to this BFF as from the BFF to the API. */
 export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
 // The rule of the API (1 to 100 letters, digits, ".", "_", ":", "-"); the BFF only keeps junk away from the API.
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{1,100}$/;
-const ACCESS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** The fields of a submission; only these go on to the API. */
 const FIELDS = ["kind", "reason", "description", "lines"] as const;
 
 const isRequest = (body: unknown) =>
   typeof body === "object" && body !== null && typeof (body as { id?: unknown }).id === "string" && typeof (body as { number?: unknown }).number === "string";
-
-/** The `type`, `detail` and `violations` of a problem of the API, nothing else of it. */
-function problemOf(body: unknown): { type?: unknown; detail?: unknown; violations?: unknown } {
-  if (typeof body !== "object" || body === null) {
-    return {};
-  }
-  const { type, detail, violations } = body as { type?: unknown; detail?: unknown; violations?: unknown };
-  return { type, detail, violations };
-}
 
 type Submit = (api: ApiClient, key: string, body: ReturnRequestInput) => Promise<{ data?: unknown; error?: unknown; response: Response }>;
 
@@ -44,11 +35,13 @@ async function submitted(api: ApiClient, key: string, body: ReturnRequestInput, 
     case 404:
       return { kind: "not_found" };
     case 409:
-    case 422:
-      return { kind: "answer", status, body: problemOf(error) };
+    case 422: {
+      const { type, detail, violations } = refusalOf(error, response);
+      return { kind: "answer", status, body: { type, detail, violations } };
+    }
     case 429: {
-      const detail = problemOf(error).detail;
-      return { kind: "rate_limited", detail: typeof detail === "string" ? detail : undefined, retryAfter: response.headers.get("retry-after") };
+      const { detail, retryAfter } = refusalOf(error, response);
+      return { kind: "rate_limited", detail, retryAfter: retryAfter ?? null };
     }
   }
   // Includes a 200 with an unexpected body and a 400 of a key the BFF let through (a bug of the store).
@@ -81,7 +74,7 @@ async function readSubmission(request: NextRequest, storeUrl: string, orderId: s
     return invalidBody();
   }
   // The API validates every field; the types of the generated client do not hold for what the browser sent.
-  return { key, body: Object.fromEntries(FIELDS.filter((field) => Object.hasOwn(body, field)).map((field) => [field, body[field]])) as never };
+  return { key, body: pickFields(body, FIELDS) as never };
 }
 
 /**
@@ -119,7 +112,7 @@ export async function runGuestReturnRequest(request: NextRequest, deps: Pick<Aut
   if (submission instanceof Response) {
     return submission;
   }
-  if (!ACCESS_TOKEN.test(accessToken)) {
+  if (!isAccessToken(accessToken)) {
     return json({ detail: ORDER_NOT_FOUND }, 404);
   }
   try {
@@ -129,20 +122,10 @@ export async function runGuestReturnRequest(request: NextRequest, deps: Pick<Aut
         body,
       }),
     );
-    switch (outcome.kind) {
-      case "answer":
-        return json(outcome.body, outcome.status);
-      case "not_found":
-        return json({ detail: ORDER_NOT_FOUND }, 404);
-      case "rate_limited": {
-        const response = json(outcome.detail === undefined ? {} : { detail: outcome.detail }, 429);
-        if (outcome.retryAfter !== null) response.headers.set("Retry-After", outcome.retryAfter);
-        return response;
-      }
-      default:
-        if (outcome.kind === "unauthorized") console.error("The API answered 401 to the submission of a return request of a guest.");
-        return json({}, 503);
+    if (outcome.kind === "unauthorized") {
+      console.error("The API answered 401 to the submission of a return request of a guest.");
     }
+    return outcomeResponse(outcome);
   } catch (error) {
     logFailure("A return request of a guest cannot be submitted", error);
     return json({}, 503);

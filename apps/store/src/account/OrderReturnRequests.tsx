@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, Undo2Icon, XIcon } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import {
   type CustomerOrder,
   type OrderViolation,
@@ -12,7 +12,7 @@ import {
 } from "@/api/client";
 import { CLOSE_BUTTON, CLOSE_ICON } from "@/components/close-button";
 import { BLOCKED_FIELD, blockedRadio, RADIO, RADIO_CARD } from "@/components/LockableFields";
-import { QuantityStepper } from "@/components/QuantityStepper";
+import { QuantityBox } from "@/components/QuantityBox";
 import { Panel, PanelTitle } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +92,7 @@ export function OrderReturnRequests({
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const focusNotice = useRef(false);
   const requestWindow = order.returnRequestWindow;
   const lines = order.lines.filter((line) => line.requestableQuantity > 0);
@@ -128,6 +129,7 @@ export function OrderReturnRequests({
         </div>
         {canRequest ? (
           <Button
+            ref={opener}
             type="button"
             onClick={() => {
               setNotice(null);
@@ -220,7 +222,8 @@ export function OrderReturnRequests({
           submitter={submitter}
           onSubmitted={submitted}
           onSignedOut={onSignedOut}
-          keepFocus={() => focusNotice.current}
+          opener={opener}
+          notice={noticeRef}
           onGone={async (text) => {
             focusNotice.current = true;
             setNotice({ kind: "error", text });
@@ -264,7 +267,8 @@ function ReturnRequestDialog({
   submitter,
   onSubmitted,
   onSignedOut,
-  keepFocus,
+  opener,
+  notice,
   onGone,
 }: {
   open: boolean;
@@ -277,7 +281,8 @@ function ReturnRequestDialog({
   onSubmitted: (request: ReturnRequest) => Promise<void>;
   onSignedOut?: () => void;
   /** True when the page moves the focus itself once the dialog closes (to its message). */
-  keepFocus: () => boolean;
+  opener: RefObject<HTMLButtonElement | null>;
+  notice: RefObject<HTMLDivElement | null>;
   onGone: (text: string) => Promise<void>;
 }) {
   const [kind, setKind] = useState<ReturnRequestKind>(kinds[0]);
@@ -408,7 +413,10 @@ function ReturnRequestDialog({
       <DialogContent
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
-          if (keepFocus()) event.preventDefault();
+          // The dialog has no Radix trigger: the focus goes back to the button that opened it, unless a notice of the
+          // outcome took it.
+          event.preventDefault();
+          if (notice.current === null || notice.current !== document.activeElement) opener.current?.focus();
         }}
         aria-describedby={`${ID}-dialog-description`}
         overlayClassName="bg-backdrop backdrop-blur-sm backdrop-saturate-[1.15] duration-500"
@@ -454,6 +462,13 @@ function ReturnRequestDialog({
                         if (busy) return;
                         setKind(option);
                         setReason("");
+                        // The rules of the reason and the description are another kind's: their errors go too.
+                        setErrors((current) => {
+                          const next = { ...current };
+                          delete next.reason;
+                          delete next.description;
+                          return next;
+                        });
                         changed("kind");
                       }}
                     />
@@ -518,11 +533,10 @@ function ReturnRequestDialog({
                         <span className="text-sm text-muted-foreground">Możesz zgłosić: {line.requestableQuantity} szt.</span>
                         {error(field)}
                       </span>
-                      <QuantityStepper
+                      <LineQuantity
                         id={fieldId(field)}
                         name={name}
                         value={quantities[line.variantId] ?? 0}
-                        min={0}
                         max={line.requestableQuantity}
                         locked={busy}
                         invalid={Boolean(errors[field] ?? errors.lines)}
@@ -581,5 +595,70 @@ function ReturnRequestDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The number of pieces of a line, from 0 to `max`, in the quantity box of the template. The steppers change it at once;
+ * a typed number counts when the field loses the focus or on Enter, brought into the bounds (text that is no whole
+ * number brings back the last value).
+ */
+function LineQuantity({
+  id,
+  name,
+  value,
+  max,
+  locked,
+  invalid,
+  describedBy,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  value: number;
+  max: number;
+  locked: boolean;
+  invalid: boolean;
+  describedBy: string;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
+    setDraft(String(value));
+  }
+
+  function commit() {
+    const typed = Number(draft);
+    const next = draft.trim() !== "" && Number.isInteger(typed) ? Math.min(max, Math.max(0, typed)) : value;
+    setDraft(String(next));
+    if (next !== value) onChange(next);
+  }
+
+  return (
+    <QuantityBox
+      id={id}
+      name={name}
+      locked={locked}
+      invalid={invalid}
+      minusInactive={value <= 0}
+      plusInactive={value >= max}
+      onStep={(by) => onChange(value + by)}
+      min={0}
+      max={max}
+      aria-describedby={describedBy}
+      value={draft}
+      onChange={(event) => {
+        if (!locked) setDraft(event.target.value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
   );
 }
