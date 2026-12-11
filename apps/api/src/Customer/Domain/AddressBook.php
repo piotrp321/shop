@@ -46,8 +46,10 @@ final class AddressBook
             throw new AddressLimitReached();
         }
         $saved = new SavedAddress($id, $address, $now);
+        if ([] === $this->addresses) {
+            $this->defaultId = $id;
+        }
         $this->addresses[$id] = $saved;
-        $this->defaultId ??= $id;
 
         return $saved;
     }

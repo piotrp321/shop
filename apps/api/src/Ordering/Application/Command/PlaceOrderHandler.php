@@ -187,17 +187,19 @@ final readonly class PlaceOrderHandler
         $this->cart->clearAfterOrder($command->cart);
         $this->reservations->reserve($id, $cartLines);
 
+        // The last nested write and the last lock (the book of the customer), so the order is saved after it.
+        $customerId = $owner->customerId();
+        if (null !== $customerId && $saveAddress) {
+            $this->addressBook->save($customerId, $contact->fullName(), $contact->phone(), $address->street(), $address->postalCode(), $address->city());
+        }
+
         $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
         $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
         $this->expiry->schedule($order->id(), $order->expiryDueAt());
-        $customerId = $owner->customerId();
         if (null !== $customerId) {
             $this->customers->addOrder($customerId, $order->id(), $order->contact(), $order->placedAt());
-            if ($saveAddress) {
-                $this->addressBook->save($customerId, $contact->fullName(), $contact->phone(), $address->street(), $address->postalCode(), $address->city());
-            }
         }
 
         return new PlacedOrder(OrderView::of($order), false);

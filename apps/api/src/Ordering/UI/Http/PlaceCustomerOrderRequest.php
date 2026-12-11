@@ -131,6 +131,7 @@ final readonly class PlaceCustomerOrderRequest
         #[OA\Property(type: 'string', format: 'uuid', nullable: true, description: 'The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.')]
         #[Assert\Sequentially([
             new Assert\Type('string', message: 'Wybierz dostępny punkt odbioru.'),
+            new Assert\NotBlank(message: 'Wybierz dostępny punkt odbioru.', allowNull: true),
             new Assert\Regex(pattern: PlaceGuestOrderRequest::CART_ID_PATTERN, message: 'Wybierz dostępny punkt odbioru.'),
         ])]
         public mixed $pickupPointId = null,

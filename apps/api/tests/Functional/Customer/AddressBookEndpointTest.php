@@ -67,6 +67,10 @@ final class AddressBookEndpointTest extends WebTestCase
         $left = $this->items($this->send('DELETE', self::PATH.'/'.$second));
         self::assertResponseStatusCodeSame(200);
         self::assertSame([[$first, false]], array_map(static fn (array $item): array => [$item['id'], $item['isDefault']], $left));
+
+        // A later address does not become the default by itself (D2).
+        $later = $this->items($this->send('POST', self::PATH, $this->body(['street' => 'ul. Nowa 9'])));
+        self::assertSame([false, false], array_column($later, 'isDefault'));
     }
 
     public function testTheAddressOfAnotherCustomerOrNoneIsNotFoundAndStaysUnchanged(): void

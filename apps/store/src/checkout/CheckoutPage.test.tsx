@@ -3047,7 +3047,7 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [POINT] });
     fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Szukaj" }));
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
     });
     fireEvent.click(screen.getByRole("radio", { name: /^Punkt Centrum/ }));
   }
@@ -3121,12 +3121,57 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
   });
 
+  it("sends no details for the invoice after going back from a pickup point to a courier", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fillContact();
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    fireEvent.click(deliveryRadio("Kurier"));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).not.toHaveProperty("billingDetails");
+  });
+
+  it("moves the focus to the first blank field of the contact before the search of a point", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Telefon"));
+  });
+
+  it("clears the address of a saved one for another address", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    fireEvent.change(field("Zapisany adres"), { target: { value: "" } });
+
+    expect(field("Ulica i numer").value).toBe("");
+    expect(field("Telefon").value).toBe("600 300 400");
+    expect(document.activeElement).toBe(field("Ulica i numer"));
+  });
+
+  it("does not fill a saved address over a contact typed before the addresses came", async () => {
+    let answer: (value: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+    type("Telefon", "600 999 999");
+    await act(async () => {
+      answer({ status: "ok", data: { items: [SAVED] } });
+    });
+
+    expect(field("Telefon").value).toBe("600 999 999");
+    expect(field("Ulica i numer").value).toBe("");
+  });
+
   it("shows the message of a search the API refuses", async () => {
     await renderCheckout(withPickup(), null, undefined, false);
     fireEvent.click(deliveryRadio("Odbiór w punkcie"));
     vi.mocked(searchPickupPoints).mockResolvedValue({ status: "invalid", message: "Wpisz co najmniej 2 znaki." });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Szukaj" }));
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
     });
 
     expect(screen.getByText("Wpisz co najmniej 2 znaki.")).toBeTruthy();

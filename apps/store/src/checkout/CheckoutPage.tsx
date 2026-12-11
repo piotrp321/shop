@@ -253,6 +253,8 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // The request on its way, read by the handlers: the order or a check of the code. One at a time; while the order runs
   // nothing of the form changes. The states above render the same, but a second event may come before they do.
   const running = useRef<"order" | "code" | null>(null);
+  /** The details for the invoice a pickup point filled (D12), cleared when the customer goes back to a courier untouched. */
+  const pointBilling = useRef<Billing | null>(null);
   // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
   // The key of one logical attempt. Made on entry and kept after a 429 of the rate limit and after a 409 that leaves the
@@ -288,7 +290,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const offerAddresses = useEffectEvent((items: SavedAddress[]) => {
     setAddresses(items);
     const preferred = items.find((address) => address.isDefault);
-    if (preferred === undefined || formLocked() || ADDRESS_FIELDS.some((name) => form[name] !== "")) return;
+    // Only into a form the customer has not typed in: the name may be the one of the session, nothing else.
+    const sessionName = loaded.status === "ready" ? prefilled(loaded.session).fullName : "";
+    const typed = [...ADDRESS_FIELDS, "phone" as const].some((name) => form[name] !== "") || (form.fullName !== "" && form.fullName !== sessionName);
+    if (preferred === undefined || formLocked() || typed) return;
     fillAddress(preferred);
   });
 
@@ -403,6 +408,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   /** Puts a saved address in the form: the name, the phone and the address. A new attempt. */
+  /** "Inny adres": the address of a saved one is cleared for typing; the name and the phone stay. */
+  function clearAddress() {
+    if (formLocked()) return;
+    setForm((current) => ({ ...current, street: "", postalCode: "", city: "" }));
+    renewKey();
+    moveFocusTo(`${FIELD_ID_PREFIX}street`);
+  }
+
   function fillAddress(address: SavedAddress) {
     if (formLocked()) return;
     const { fullName, phone, street, postalCode, city } = address;
@@ -546,7 +559,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     // is typed twice; remembered or typed details stay.
     const option = loaded.status === "ready" ? chosenOption(loaded.cart, methodId) : null;
     if (option?.kind === "pickup_point" && billing === emptyBilling) {
-      setBilling({ ...emptyBilling, wanted: true, type: "person", name: form.fullName, street: form.street, postalCode: form.postalCode, city: form.city });
+      const filled: Billing = { ...emptyBilling, wanted: true, type: "person", name: form.fullName, street: form.street, postalCode: form.postalCode, city: form.city };
+      pointBilling.current = filled;
+      setBilling(filled);
+    } else if (option?.kind !== "pickup_point" && billing === pointBilling.current) {
+      // Back to a courier: the details the point filled and nobody touched are not wanted any more.
+      setBilling(emptyBilling);
     }
   }
 
@@ -569,9 +587,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
     const toPoint = delivery?.kind === "pickup_point";
     if (toPoint && pickupPoint === null && provider !== null) {
-      setFieldErrors(blankFields(form, loaded.session === null, true));
+      const blank = blankFields(form, loaded.session === null, true);
+      setFieldErrors(blank);
       setPointError(CHOOSE_POINT);
-      moveFocusTo(POINT_QUERY_ID);
+      // The first message in the order of the screen: a field of the contact, then the point.
+      const firstBlank = FIELDS.find((field) => blank[field.name] !== undefined);
+      moveFocusTo(firstBlank === undefined ? POINT_QUERY_ID : `${FIELD_ID_PREFIX}${firstBlank.name}`);
       return;
     }
     // A missing choice stops the order before the API, so the empty fields are told with it (#345), all at once; the
@@ -877,6 +898,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             onBillingChange={changeBilling}
             addresses={addresses}
             onUseAddress={fillAddress}
+            onOtherAddress={clearAddress}
             saveToAccount={saveToAccount}
             onSaveToAccountChange={changeSaveToAccount}
             pickupPoint={pickupPoint}
@@ -1120,6 +1142,7 @@ function CheckoutContent({
   onBillingChange,
   addresses,
   onUseAddress,
+  onOtherAddress,
   saveToAccount,
   onSaveToAccountChange,
   pickupPoint,
@@ -1152,6 +1175,7 @@ function CheckoutContent({
   onBillingChange: (patch: Partial<Billing>) => void;
   addresses: SavedAddress[];
   onUseAddress: (address: SavedAddress) => void;
+  onOtherAddress: () => void;
   saveToAccount: boolean;
   onSaveToAccountChange: (checked: boolean) => void;
   pickupPoint: PickupPoint | null;
@@ -1237,7 +1261,7 @@ function CheckoutContent({
             <SectionTitle id="checkout-contact-title" number={1}>
               {toPoint ? "Dane kontaktowe i punkt odbioru" : "Dane kontaktowe i adres"}
             </SectionTitle>
-            {addresses.length > 0 && !toPoint ? <SavedAddressChoice addresses={addresses} form={form} locked={locked} onChoose={onUseAddress} /> : null}
+            {addresses.length > 0 && !toPoint ? <SavedAddressChoice addresses={addresses} form={form} locked={locked} onChoose={onUseAddress} onOther={onOtherAddress} /> : null}
             <div className="grid gap-x-4 gap-y-5 sm:grid-cols-6">
               {shownFields(session === null, toPoint).map((field) => (
                 <div key={field.name} className={FIELD_SPANS[field.name]}>
@@ -1522,7 +1546,7 @@ function billingInput(billing: Billing, required: boolean): BillingDetailsInput 
 }
 
 /** The saved addresses of the account: choosing one fills the name, the phone and the address. */
-function SavedAddressChoice({ addresses, form, locked, onChoose }: { addresses: SavedAddress[]; form: Form; locked: boolean; onChoose: (address: SavedAddress) => void }) {
+function SavedAddressChoice({ addresses, form, locked, onChoose, onOther }: { addresses: SavedAddress[]; form: Form; locked: boolean; onChoose: (address: SavedAddress) => void; onOther: () => void }) {
   const current = addresses.find(
     (address) => address.fullName === form.fullName && address.phone === form.phone && address.street === form.street && address.postalCode === form.postalCode && address.city === form.city,
   );
@@ -1536,6 +1560,7 @@ function SavedAddressChoice({ addresses, form, locked, onChoose }: { addresses: 
         onChange={(event) => {
           const chosen = addresses.find((address) => address.id === event.target.value);
           if (chosen) onChoose(chosen);
+          else onOther();
         }}
         className={cn("h-12 w-full rounded-md border border-input bg-card px-3.5 text-ui", BLOCKED_FIELD)}
       >
@@ -1597,7 +1622,7 @@ function PickupPointChoice({ point, error, locked, onChoose }: { point: PickupPo
               }
             }}
           />
-          <Button type="button" variant="outline" aria-disabled={busy || locked ? true : undefined} onClick={() => void search()}>
+          <Button type="button" variant="outline" aria-label="Szukaj punktów odbioru" aria-disabled={busy || locked ? true : undefined} onClick={() => void search()}>
             Szukaj
           </Button>
         </div>

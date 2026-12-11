@@ -82,11 +82,15 @@ final readonly class DoctrineAddressBookRepository implements AddressBookReposit
 
     public function leastRecentlyChecked(int $limit): array
     {
-        /** @var list<string> */
-        return $this->entityManager->getConnection()->fetchFirstColumn(
-            'SELECT customer_id FROM customer_address GROUP BY customer_id ORDER BY min(checked_at), customer_id LIMIT ?',
+        // Rows, not groups, so the index (checked_at, customer_id) reads only $limit of them; markChecked moves every
+        // row of a checked customer to the end, so a customer seen twice here is one customer fewer in this batch.
+        /** @var list<string> $ids */
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT customer_id FROM customer_address ORDER BY checked_at, customer_id LIMIT ?',
             [$limit],
         );
+
+        return array_values(array_unique($ids));
     }
 
     public function markChecked(string $customerId, \DateTimeImmutable $at): void

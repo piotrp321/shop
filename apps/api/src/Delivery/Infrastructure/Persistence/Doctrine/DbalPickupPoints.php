@@ -9,8 +9,8 @@ use App\Delivery\Application\Query\PickupPointView;
 use Doctrine\DBAL\Connection;
 
 /**
- * The points through DBAL: reads by the indexes of the migration (lower(city) and postal_code with text_pattern_ops),
- * writes only by the demo seed in one transaction.
+ * The points through DBAL: the search scans the table (about 2000 points, spec D10, so no index of its own), writes
+ * only by the demo seed in one transaction.
  */
 final readonly class DbalPickupPoints implements PickupPoints
 {

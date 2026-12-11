@@ -71,6 +71,7 @@ final class PickupPointOrderEndpointTest extends WebTestCase
         $this->assertProblem(422, 'Wybrany sposób dostawy wymaga innego miejsca dostawy. Odśwież stronę i wybierz go ponownie.', $this->place(self::GUEST_PATH, [...$courier, ...$address]));
         $this->assertProblem(422, 'Wybierz dostępny punkt odbioru.', $this->place(self::GUEST_PATH, [...$body, 'pickupPointId' => Uuid::v7()->toRfc4122()]));
         $this->assertViolations([['pickupPointId', 'Wybierz dostępny punkt odbioru.']], $this->place(self::GUEST_PATH, [...$body, 'pickupPointId' => 'abc']));
+        $this->assertViolations([['pickupPointId', 'Wybierz dostępny punkt odbioru.']], $this->place(self::GUEST_PATH, [...$body, 'pickupPointId' => '']));
 
         self::assertSame(0, $this->orders());
         self::assertNotSame('', $pointId);

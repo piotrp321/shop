@@ -90,7 +90,7 @@ Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persist
 - `PlaceOrder` to jedna transakcja `command.bus`: Cart, Pricing i Inventory przez porty Ordering jako zagnieżdżony
   dispatch (savepoint). Handler nigdy nie łapie wyjątku zagnieżdżonej komendy, żeby pisać dalej; zamówienie zapisuje
   się na końcu. Kolejność blokad: wiersz koszyka, blokada adresu, tożsamości, wiersz kodu rabatowego (tylko z limitem),
-  wiersze stanów rosnąco po `variant_id`. Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
+  wiersze stanów rosnąco po `variant_id`, blokada książki adresów klienta (tylko z `saveAddress`). Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
 - Payment (jedyny zależny od Ordering) sięga do Ordering tylko przez własne porty (Deptrac: tylko
   `Payment_Infrastructure → Ordering_Application`). Nieodwracalne wywołanie dostawcy płatności następuje po
   wszystkich sprawdzeniach, które mogą odrzucić żądanie, pod tą samą blokadą, albo ma kompensację.

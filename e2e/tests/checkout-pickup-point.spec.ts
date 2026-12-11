@@ -20,10 +20,10 @@ test("a guest orders to a pickup point found by the city, with the billing detai
   await page.getByLabel("Telefon").fill("600 100 200");
   await chooseDelivery(page, PICKUP_DELIVERY);
   // The address of a courier is not asked for: the parcel goes to the point.
-  await expect(page.getByLabel("Ulica i numer", { exact: true })).toHaveCount(0);
+  await expect(page.locator("#checkout-street")).toHaveCount(0);
 
   await page.getByLabel("Punkt odbioru: kod pocztowy albo miejscowość").fill("Kraków");
-  await page.getByRole("button", { name: "Szukaj" }).click();
+  await page.getByRole("button", { name: "Szukaj punktów odbioru" }).click();
   const found = page.getByRole("group", { name: "Znalezione punkty odbioru" }).getByRole("radio");
   await expect(found.first()).toBeVisible();
   await found.first().check();
