@@ -43,7 +43,7 @@ Decyzje użytkownika:
 | P2a | Żądanie złożenia niesie też linie podsumowania, które widział klient (`expectedLines`: wariant i ilość każdej linii; `docs/features/cart-order-consistency/spec.md`, D1–D3, D8). Koszyk z innymi pozycjami albo ilościami w chwili złożenia: 409 `cart-changed`, także przy tej samej kwocie, bez zamówienia; sklep pokazuje nowe podsumowanie. Zamówienie powstaje wyłącznie z koszyka. |
 | P3 | Klient wybiera w kasie metodę dostawy (kurier), a zamówienie ma jej kopię i koszt: suma zamówienia = suma pozycji po rabacie + koszt dostawy (`docs/features/delivery/spec.md`, W5, W6). Zamówienia sprzed dostawy nie mają metody i kosztują tyle, co ich pozycje. |
 | P4 | Dane: e-mail, imię i nazwisko, telefon (wymagany), adres w Polsce: ulica i numer, kod pocztowy `NN-NNN`, miejscowość. |
-| P5 | Klient zalogowany: e-mail z konta (bez edycji), imię i nazwisko wstępnie z konta, adres wpisywany przy każdym zamówieniu (bez zapisywania na koncie). |
+| P5 | Klient zalogowany: e-mail z konta (bez edycji), imię i nazwisko wstępnie z konta; adres z zapisanych adresów konta albo wpisany, z opcjonalnym zapisem na koncie (`docs/features/checkout-delivery/spec.md`, D3). |
 | P6 | Numer zamówienia: `R-` i kolejny numer z sekwencji od 100001 (np. `R-100001`). |
 | P7 | Strona potwierdzenia: numer zamówienia, kwota brutto, status płatności i link strony statusu zamówienia (P11); adres e-mail po opłaceniu; szczegóły pozycji w e-mailu. Status płatności gość czyta tokenem dostępu (`accessToken`) z ciasteczka potwierdzenia (`docs/features/payment/spec.md`, decyzja A5), klient sesją. |
 | P8 | E-mail: tekstowy, po polsku, z numerem, pozycjami (nazwa, wariant, ilość, wartość), wierszem „Dostawa (<nazwa metody>): X zł” (także 0,00 zł), sumą i adresem dostawy. |

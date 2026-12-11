@@ -97,7 +97,7 @@ describe("the status page of an order of a guest", () => {
   it("says the address was removed when the order lost its personal data", async () => {
     vi.mocked(loadGuestOrder).mockResolvedValue({
       status: "ok",
-      data: { ...detail(), shippingAddress: { ...detail().shippingAddress, street: "", postalCode: "", city: "" } },
+      data: { ...detail(), shippingAddress: { street: "", postalCode: "", city: "", country: "PL" } },
     });
 
     await renderPage();

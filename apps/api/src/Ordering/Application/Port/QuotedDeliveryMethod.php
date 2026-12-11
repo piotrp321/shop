@@ -15,6 +15,7 @@ final readonly class QuotedDeliveryMethod
         public string $name,
         public ?string $trackingUrlTemplate,
         public int $costGross,
+        public bool $toPickupPoint = false,
     ) {
     }
 }

@@ -95,6 +95,7 @@ const orderView = (overrides: Partial<components["schemas"]["OrderView"]> = {}):
   fullName: "Anna Nowak",
   phone: "+48600100200",
   shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+  pickupPoint: null,
   lines: [{ variantId: VARIANT_ID, productName: "Produkt 1", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998 }],
   discount: null,
   delivery: { methodName: "Kurier standardowy", gross: 0 },

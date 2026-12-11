@@ -52,7 +52,7 @@ final class Order
         private readonly OrderOwner $owner,
         private readonly ?AccessToken $accessToken,
         private readonly Contact $contact,
-        private readonly ShippingAddress $shippingAddress,
+        private readonly ?ShippingAddress $shippingAddress,
         private readonly array $lines,
         private readonly ?OrderDiscount $discount,
         private readonly ?OrderDelivery $delivery,
@@ -75,6 +75,7 @@ final class Order
         private ?TrackingNumber $trackingNumber,
         private readonly ?BillingDetails $billingDetails,
         private array $returns,
+        private readonly ?OrderPickupPoint $pickupPoint,
     ) {
     }
 
@@ -97,7 +98,7 @@ final class Order
         OrderOwner $owner,
         ?AccessToken $accessToken,
         Contact $contact,
-        ShippingAddress $shippingAddress,
+        ?ShippingAddress $shippingAddress,
         array $lines,
         ?OrderDiscount $discount,
         OrderDelivery $delivery,
@@ -105,15 +106,22 @@ final class Order
         RequestFingerprint $requestFingerprint,
         \DateTimeImmutable $now,
         ?BillingDetails $billingDetails = null,
+        ?OrderPickupPoint $pickupPoint = null,
     ): self {
         self::assertLines($lines);
+        if ((null === $shippingAddress) === (null === $pickupPoint)) {
+            throw new InvalidOrder('An order goes either to a shipping address or to a pickup point.');
+        }
+        if (null !== $pickupPoint && null === $billingDetails) {
+            throw new InvalidOrder('An order to a pickup point has billing details (docs/features/checkout-delivery/spec.md, D12).');
+        }
         self::assertDiscount($lines, $discount);
         self::assertDelivery($lines, $delivery);
         if ($owner->isGuest() !== (null !== $accessToken)) {
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, []);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, [], $pickupPoint);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -135,7 +143,7 @@ final class Order
         OrderOwner $owner,
         ?AccessToken $accessToken,
         Contact $contact,
-        ShippingAddress $shippingAddress,
+        ?ShippingAddress $shippingAddress,
         array $lines,
         ?OrderDiscount $discount,
         ?OrderDelivery $delivery,
@@ -157,8 +165,9 @@ final class Order
         ?TrackingNumber $trackingNumber = null,
         ?BillingDetails $billingDetails = null,
         array $returns = [],
+        ?OrderPickupPoint $pickupPoint = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns, $pickupPoint);
     }
 
     /**
@@ -517,9 +526,20 @@ final class Order
         return $this->contact;
     }
 
-    public function shippingAddress(): ShippingAddress
+    /**
+     * Null for an order to a pickup point.
+     */
+    public function shippingAddress(): ?ShippingAddress
     {
         return $this->shippingAddress;
+    }
+
+    /**
+     * Null for an order to a shipping address.
+     */
+    public function pickupPoint(): ?OrderPickupPoint
+    {
+        return $this->pickupPoint;
     }
 
     /**

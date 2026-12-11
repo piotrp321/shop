@@ -937,19 +937,36 @@ function statusName(status: string | undefined): string {
           </div>
         </FormSection>
 
-        <FormSection title="Adres dostawy">
+        <FormSection
+          v-if="order.pickupPoint"
+          title="Punkt odbioru"
+        >
+          <address
+            data-testid="pickup-point"
+            class="min-w-0 text-sm not-italic wrap-anywhere"
+          >
+            <span class="font-semibold">{{ order.pickupPoint.name }} ({{ order.pickupPoint.code }})</span><br>
+            {{ order.pickupPoint.street }}<br>
+            {{ order.pickupPoint.postalCode }} {{ order.pickupPoint.city }}<br>
+            <span class="text-muted-foreground">{{ order.pickupPoint.openingHours }}</span>
+          </address>
+        </FormSection>
+        <FormSection
+          v-else
+          title="Adres dostawy"
+        >
           <address
             data-testid="address"
             class="min-w-0 text-sm not-italic wrap-anywhere"
           >
-            <template v-if="order.shippingAddress.street">
+            <template v-if="order.shippingAddress?.street">
               {{ order.shippingAddress.street }}<br>
               {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
             </template>
             <template v-else>
               {{ REMOVED_NAME }}<br>
             </template>
-            {{ order.shippingAddress.country }}
+            {{ order.shippingAddress?.country ?? "PL" }}
           </address>
         </FormSection>
 

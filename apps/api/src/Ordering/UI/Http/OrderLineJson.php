@@ -7,7 +7,9 @@ namespace App\Ordering\UI\Http;
 use App\Ordering\Application\View\OrderDeliveryView;
 use App\Ordering\Application\View\OrderDiscountView;
 use App\Ordering\Application\View\OrderLineView;
+use App\Ordering\Application\View\OrderPickupPointView;
 use App\Ordering\Application\View\OrderShipmentView;
+use App\Ordering\Application\View\ShippingAddressView;
 
 /**
  * The lines, the discount code, the delivery and the shipment of an order in the bodies of the store and the panel (schemas
@@ -67,5 +69,21 @@ final class OrderLineJson
             'trackingNumber' => $shipment->trackingNumber,
             'trackingUrl' => $shipment->trackingUrl,
         ];
+    }
+
+    /**
+     * @return array{street: string, postalCode: string, city: string, country: string}|null
+     */
+    public static function shippingAddress(?ShippingAddressView $address): ?array
+    {
+        return null === $address ? null : ['street' => $address->street, 'postalCode' => $address->postalCode, 'city' => $address->city, 'country' => $address->country];
+    }
+
+    /**
+     * @return array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null
+     */
+    public static function pickupPoint(?OrderPickupPointView $point): ?array
+    {
+        return null === $point ? null : ['code' => $point->code, 'name' => $point->name, 'street' => $point->street, 'postalCode' => $point->postalCode, 'city' => $point->city, 'openingHours' => $point->openingHours];
     }
 }

@@ -24,8 +24,11 @@ const { items, loading, loaded, error, forbidden, activeCount } = list;
 const priceOf = (method: DeliveryMethodItem) => formatMoney(method.priceGross, CURRENCY);
 const freeFromOf = (method: DeliveryMethodItem) => (method.freeFromGross === null ? "—" : formatMoney(method.freeFromGross, CURRENCY));
 
+const KIND_LABELS: Record<DeliveryMethodItem["kind"], string> = { courier: "Kurier", pickup_point: "Odbiór w punkcie" };
+
 const columns: ListColumn<DeliveryMethodItem>[] = [
   { key: "name", header: "Nazwa", main: true },
+  { key: "kind", header: "Rodzaj", hideBelow: "lg", text: (method) => KIND_LABELS[method.kind] },
   { key: "price", header: "Cena", align: "right" },
   { key: "freeFrom", header: "Darmowa od", hideBelow: "lg", align: "right", text: freeFromOf },
   { key: "position", header: "Kolejność", hideBelow: "lg", align: "right", text: (method) => String(method.position) },
@@ -101,6 +104,12 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
           >
             {{ row.name }}
           </RouterLink>
+        </template>
+        <template #cell-kind="{ row }">
+          <span
+            data-testid="method-kind"
+            :class="tone(row)"
+          >{{ KIND_LABELS[row.kind] }}</span>
         </template>
         <template #cell-price="{ row }">
           <span

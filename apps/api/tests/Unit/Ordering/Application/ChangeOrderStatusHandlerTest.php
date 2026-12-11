@@ -433,7 +433,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
 
         self::assertSame([OrderExamples::ORDER, 'R-100001', 'paid', self::PAID_VERSION], [$view->orderId, $view->number, $view->status, $view->version]);
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200'], [$view->email, $view->fullName, $view->phone]);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress->street, $view->shippingAddress->postalCode, $view->shippingAddress->city, $view->shippingAddress->country]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertCount(2, $view->lines);
         self::assertSame(OrderExamples::TOTAL, $view->totals->gross);
         self::assertEquals(

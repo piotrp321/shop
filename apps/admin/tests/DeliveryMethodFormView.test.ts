@@ -18,6 +18,7 @@ const PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 function method(overrides: Partial<Method> = {}): Method {
   return {
     id: "method-1",
+    kind: "courier",
     name: "Kurier",
     description: "Dostawa w 2–3 dni robocze",
     priceGross: 1999,
@@ -139,6 +140,7 @@ describe("DeliveryMethodFormView", () => {
       expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual([
         "Metoda dostawy",
         "Cena",
+        "Rodzaj dostawy",
         "Dostępność",
         "Śledzenie przesyłki",
       ]);
@@ -193,6 +195,7 @@ describe("DeliveryMethodFormView", () => {
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/delivery-methods", {
         body: {
           name: "Paczkomat",
+          kind: "courier",
           description: "Dostawa w 1–2 dni",
           priceGross: 1299,
           freeFromGross: 25000,
@@ -216,6 +219,7 @@ describe("DeliveryMethodFormView", () => {
 
       expect(mocks.post.mock.calls[0]![1].body).toEqual({
         name: "Odbiór osobisty",
+        kind: "courier",
         description: null,
         priceGross: 0,
         freeFromGross: null,
@@ -481,6 +485,7 @@ describe("DeliveryMethodFormView", () => {
         params: { path: { id: "method-1" } },
         body: {
           name: "Kurier",
+          kind: "courier",
           description: "Dostawa w 2–3 dni robocze",
           priceGross: 2150,
           freeFromGross: 29900,

@@ -37,14 +37,16 @@ final readonly class OrderPlacement
     public function place(Request $request, CartReference $cart, string $email, PlaceCustomerOrderRequest|PlaceGuestOrderRequest $details): JsonResponse
     {
         // Validated by the payload mapping: strings, an integer and an optional string.
-        \assert(\is_string($details->fullName) && \is_string($details->phone) && \is_string($details->street));
-        \assert(\is_string($details->postalCode) && \is_string($details->city) && \is_int($details->expectedTotalGross));
-        \assert(\is_string($details->deliveryMethodId));
+        \assert(\is_string($details->fullName) && \is_string($details->phone) && \is_int($details->expectedTotalGross));
+        // The address or a pickup point (OrderDestination).
+        \assert((null === $details->street || \is_string($details->street)) && (null === $details->postalCode || \is_string($details->postalCode)) && (null === $details->city || \is_string($details->city)));
+        \assert(\is_string($details->deliveryMethodId) && (null === $details->pickupPointId || \is_string($details->pickupPointId)));
+        $saveAddress = $details instanceof PlaceCustomerOrderRequest && true === $details->saveAddress;
         \assert(null === $details->discountCode || \is_string($details->discountCode));
         $key = IdempotencyKeyHeader::of($request);
 
         $placed = $this->commandBus
-            ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request), self::billingDetails($details->billingDetails)))
+            ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request), self::billingDetails($details->billingDetails), $details->pickupPointId, $saveAddress))
             ->last(HandledStamp::class)?->getResult();
         \assert($placed instanceof PlacedOrder);
 
@@ -101,12 +103,8 @@ final readonly class OrderPlacement
             'email' => $order->email,
             'fullName' => $order->fullName,
             'phone' => $order->phone,
-            'shippingAddress' => [
-                'street' => $order->shippingAddress->street,
-                'postalCode' => $order->shippingAddress->postalCode,
-                'city' => $order->shippingAddress->city,
-                'country' => $order->shippingAddress->country,
-            ],
+            'shippingAddress' => OrderLineJson::shippingAddress($order->shippingAddress),
+            'pickupPoint' => OrderLineJson::pickupPoint($order->pickupPoint),
             'lines' => array_map(OrderLineJson::line(...), $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
             'delivery' => OrderLineJson::delivery($order->delivery),

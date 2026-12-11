@@ -60,7 +60,7 @@ final readonly class ReviseDeliveryMethodController
         // Validated by the payload mapping.
         \assert(\is_string($method->name) && \is_int($method->priceGross) && \is_bool($method->active) && \is_int($method->position) && \is_int($method->version));
         \assert((null === $method->description || \is_string($method->description)) && (null === $method->freeFromGross || \is_int($method->freeFromGross)));
-        \assert(null === $method->trackingUrlTemplate || \is_string($method->trackingUrlTemplate));
+        \assert((null === $method->trackingUrlTemplate || \is_string($method->trackingUrlTemplate)) && \is_string($method->kind));
 
         $this->commandBus->dispatch(new ReviseDeliveryMethod(
             $id,
@@ -72,6 +72,7 @@ final readonly class ReviseDeliveryMethodController
             $method->active,
             $method->position,
             $method->trackingUrlTemplate,
+            $method->kind,
         ));
 
         return $this->responder->respond($id);

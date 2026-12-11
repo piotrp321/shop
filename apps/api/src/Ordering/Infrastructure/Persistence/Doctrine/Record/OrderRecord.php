@@ -87,14 +87,15 @@ class OrderRecord
     #[ORM\Column(length: 12)]
     public string $phone;
 
-    #[ORM\Column(length: 100)]
-    public string $street;
+    /** The shipping address: null with a pickup point (the migration requires exactly one of the two). */
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $street = null;
 
-    #[ORM\Column(length: 6, options: ['fixed' => true])]
-    public string $postalCode;
+    #[ORM\Column(length: 6, nullable: true, options: ['fixed' => true])]
+    public ?string $postalCode = null;
 
-    #[ORM\Column(length: 60)]
-    public string $city;
+    #[ORM\Column(length: 60, nullable: true)]
+    public ?string $city = null;
 
     #[ORM\Column(length: 2, options: ['fixed' => true])]
     public string $country;
@@ -224,6 +225,14 @@ class OrderRecord
      */
     #[ORM\Column(type: Types::JSONB, nullable: true)]
     public ?array $billingDetails = null;
+
+    /**
+     * The copy of the pickup point (docs/features/checkout-delivery/spec.md, D9), none for an order to an address.
+     *
+     * @var array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $pickupPoint = null;
 
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]

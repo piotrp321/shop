@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\Infrastructure\Persistence\Doctrine;
 
+use App\Delivery\Domain\DeliveryKind;
 use App\Delivery\Domain\DeliveryMethod;
 use App\Delivery\Domain\DeliveryMethodDescription;
 use App\Delivery\Domain\DeliveryMethodId;
@@ -113,6 +114,7 @@ final readonly class DoctrineDeliveryMethodRepository implements DeliveryMethodR
         $record->active = $method->isActive();
         $record->position = $method->position()->value();
         $record->trackingUrlTemplate = $method->trackingUrlTemplate()?->toString();
+        $record->kind = $method->kind()->value;
         $record->updatedAt = $method->updatedAt();
 
         try {
@@ -163,6 +165,7 @@ final readonly class DoctrineDeliveryMethodRepository implements DeliveryMethodR
             $record->createdAt,
             $record->updatedAt,
             $record->version,
+            DeliveryKind::from($record->kind),
         );
     }
 }

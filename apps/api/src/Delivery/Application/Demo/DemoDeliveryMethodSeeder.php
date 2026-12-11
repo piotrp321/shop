@@ -35,6 +35,7 @@ final readonly class DemoDeliveryMethodSeeder
                 true,
                 $method->position,
                 $method->trackingUrlTemplate,
+                $method->kind,
             ));
         }
 

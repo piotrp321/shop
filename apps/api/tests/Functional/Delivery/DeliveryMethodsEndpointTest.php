@@ -47,7 +47,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         self::assertTrue(Uuid::isValid($method['id']));
         self::assertSame(self::PATH.'/'.$method['id'], $this->client->getResponse()->headers->get('Location'));
         self::assertSame(
-            ['id' => $method['id'], 'name' => 'Kurier standardowy', 'description' => 'Dostawa w 2–3 dni robocze', 'priceGross' => 1999, 'freeFromGross' => 29_900, 'active' => true, 'position' => 10, 'trackingUrlTemplate' => 'https://tracking.example.com/{numer}', 'version' => 1],
+            ['id' => $method['id'], 'name' => 'Kurier standardowy', 'description' => 'Dostawa w 2–3 dni robocze', 'priceGross' => 1999, 'freeFromGross' => 29_900, 'active' => true, 'position' => 10, 'trackingUrlTemplate' => 'https://tracking.example.com/{numer}', 'version' => 1, 'kind' => 'courier'],
             $method,
         );
         $this->assertKeysMatchSchema($method, 'DeliveryMethodResponse');
@@ -112,7 +112,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(
-            ['id' => $id, 'name' => 'Kurier ekspresowy', 'description' => 'Dostawa w 2–3 dni robocze', 'priceGross' => 3999, 'freeFromGross' => null, 'active' => false, 'position' => 20, 'trackingUrlTemplate' => null, 'version' => 2],
+            ['id' => $id, 'name' => 'Kurier ekspresowy', 'description' => 'Dostawa w 2–3 dni robocze', 'priceGross' => 3999, 'freeFromGross' => null, 'active' => false, 'position' => 20, 'trackingUrlTemplate' => null, 'version' => 2, 'kind' => 'courier'],
             $method,
         );
         $this->assertNotStored();
@@ -335,7 +335,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         yield 'a price in a string' => [['priceGross' => '1999'], 'priceGross', $price];
         yield 'a fractional price' => [['priceGross' => 19.99], 'priceGross', $price];
         // json_encode() writes 1999.0 as 1999, so the body is written by hand.
-        yield 'a price as a whole float' => ['{"name": "Kurier", "description": null, "priceGross": 1999.0, "freeFromGross": null, "active": true, "position": 10, "trackingUrlTemplate": null, "version": 1}', 'priceGross', $price];
+        yield 'a price as a whole float' => ['{"name": "Kurier", "description": null, "priceGross": 1999.0, "freeFromGross": null, "active": true, "position": 10, "trackingUrlTemplate": null, "kind": "courier", "version": 1}', 'priceGross', $price];
         yield 'a negative price' => [['priceGross' => -1], 'priceGross', $priceRange];
         yield 'no threshold key' => [['freeFromGross' => '__missing__'], 'freeFromGross', self::REQUIRED];
         yield 'a threshold in a string' => [['freeFromGross' => '29900'], 'freeFromGross', $freeFrom];
@@ -416,7 +416,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
 
     public function testEveryInvalidFieldIsReportedOnceAtItsField(): void
     {
-        $this->send('POST', self::PATH, ['name' => null, 'description' => 1, 'priceGross' => -1, 'freeFromGross' => 0, 'active' => 'yes', 'position' => 1000, 'trackingUrlTemplate' => 'http://x/{numer}']);
+        $this->send('POST', self::PATH, ['name' => null, 'description' => 1, 'priceGross' => -1, 'freeFromGross' => 0, 'active' => 'yes', 'position' => 1000, 'trackingUrlTemplate' => 'http://x/{numer}', 'kind' => 'courier']);
 
         $problem = $this->assertProblem(422);
         self::assertIsArray($problem['violations']);
@@ -476,6 +476,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
             'active' => true,
             'position' => 10,
             'trackingUrlTemplate' => 'https://tracking.example.com/{numer}',
+            'kind' => 'courier',
         ], ...$change];
 
         return array_filter($body, static fn (mixed $value): bool => '__missing__' !== $value);

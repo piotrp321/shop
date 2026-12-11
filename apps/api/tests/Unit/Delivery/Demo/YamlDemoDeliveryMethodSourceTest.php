@@ -24,7 +24,7 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
         }
     }
 
-    public function testTheRealFileHasTheTwoCouriersOfTheSpecification(): void
+    public function testTheRealFileHasTheTwoCouriersAndThePickupPointOfTheSpecifications(): void
     {
         $methods = new YamlDemoDeliveryMethodSource(\dirname(__DIR__, 4).'/fixtures/delivery-methods.yaml')->load()->methods();
 
@@ -32,6 +32,7 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
             [
                 new DemoDeliveryMethod('Kurier standardowy', 'Dostawa w 2–3 dni robocze', 1999, 29_900, 10, 'https://tracking.example.com/{numer}'),
                 new DemoDeliveryMethod('Kurier ekspresowy', 'Dostawa następnego dnia roboczego', 3999, 99_900, 20, null),
+                new DemoDeliveryMethod('Odbiór w punkcie', 'Odbiór w wybranym punkcie w 2–3 dni robocze', 999, 19_900, 30, 'https://tracking.example.com/{numer}', 'pickup_point'),
             ],
             $methods,
         );

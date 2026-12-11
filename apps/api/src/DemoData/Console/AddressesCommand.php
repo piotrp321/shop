@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\DemoData\Console;
+
+use App\DemoData\Orders\AddressesLoader;
+use App\DemoData\Profile\RunContextFactory;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+/**
+ * The step of the generator after the orders: the saved address of every customer with orders, from the last one
+ * (AddressesLoader). Takes the options of every step; the profile is only checked. Exit codes: 0 done, 1 refused.
+ */
+#[AsCommand(name: 'demo-data:addresses', description: 'Saves the address of the last generated order of each customer in the address book.')]
+final readonly class AddressesCommand
+{
+    public function __construct(
+        private RunContextFactory $contexts,
+        private AddressesLoader $loader,
+    ) {
+    }
+
+    public function __invoke(
+        SymfonyStyle $io,
+        #[Option(description: 'Profile of profiles.yaml (not --profile, which the console itself reserves)')]
+        string $demoProfile = 'small',
+        #[Option(description: 'Reference moment (default: the start of the current UTC day)')]
+        ?string $anchor = null,
+        #[Option(description: 'Namespace of the seed (a UUID) instead of the one of profiles.yaml')]
+        ?string $seed = null,
+        #[Option(description: 'Number of products instead of the one of the profile')]
+        ?int $products = null,
+    ): int {
+        try {
+            $this->contexts->create($demoProfile, $seed, $products, $anchor);
+        } catch (\InvalidArgumentException $e) {
+            $io->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+
+        $io->success(\sprintf('addresses: %d', $this->loader->load()));
+
+        return Command::SUCCESS;
+    }
+}

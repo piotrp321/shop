@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
@@ -52,7 +53,11 @@ const {
   },
 });
 
-const ids = { name: useId(), description: useId(), price: useId(), freeFrom: useId(), active: useId(), position: useId(), tracking: useId() };
+const KIND_OPTIONS = [
+  { value: "courier", label: "Kurier pod adres" },
+  { value: "pickup_point", label: "Odbiór w punkcie" },
+] as const;
+const ids = { kind: useId(), kindLabel: useId(), name: useId(), description: useId(), price: useId(), freeFrom: useId(), active: useId(), position: useId(), tracking: useId() };
 
 const root = ref<HTMLElement | null>(null);
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
@@ -255,6 +260,45 @@ const crumbs = computed(() => [
                 Puste: dostawa nigdy nie jest darmowa. Próg dotyczy wartości towarów po rabatach.
               </template>
             </FormField>
+          </div>
+        </FormSection>
+
+        <FormSection title="Rodzaj dostawy">
+          <div class="flex flex-col gap-1.5">
+            <span
+              :id="ids.kindLabel"
+              class="text-sm leading-none font-medium"
+            >Dokąd trafia przesyłka</span>
+            <RadioGroup
+              v-model="data.kind"
+              data-testid="kind-input"
+              class="flex flex-wrap gap-x-6 gap-y-2"
+              orientation="horizontal"
+              :aria-labelledby="ids.kindLabel"
+            >
+              <div
+                v-for="option in KIND_OPTIONS"
+                :key="option.value"
+                class="flex items-center gap-2"
+              >
+                <RadioGroupItem
+                  :id="`${ids.kind}-${option.value}`"
+                  :value="option.value"
+                  :data-testid="`kind-${option.value}`"
+                />
+                <Label :for="`${ids.kind}-${option.value}`">
+                  {{ option.label }}
+                </Label>
+              </div>
+            </RadioGroup>
+            <p
+              v-for="text in errorsAt('kind')"
+              :key="text"
+              data-form-error
+              class="text-sm text-destructive"
+            >
+              {{ text }}
+            </p>
           </div>
         </FormSection>
 

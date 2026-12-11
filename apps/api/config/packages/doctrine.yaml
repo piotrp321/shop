@@ -63,6 +63,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Invoicing/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Invoicing\Infrastructure\Persistence\Doctrine\Record'
+            Customer:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Customer/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Customer\Infrastructure\Persistence\Doctrine\Record'
             # Backoffice: the export and import jobs of the panel and the audit of their files.
             Backoffice:
                 type: attribute

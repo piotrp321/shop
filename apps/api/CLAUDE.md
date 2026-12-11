@@ -75,7 +75,8 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
 - DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu), eksport i import CSV (lease
   `claim_token`, przesunięcie importu w transakcji skutku jednostki, `ON CONFLICT` kluczy i błędów; spec E7, I11, I12), Ordering (sprzedaż
   godzinowa i dzienna produktów; ranking raportu sprzedaży czyta też `catalog_product` i `catalog_category`, bo
-  kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`),
+  kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`), Delivery
+  (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
   `payment_webhook_event`, znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
@@ -89,7 +90,7 @@ Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persist
 - `PlaceOrder` to jedna transakcja `command.bus`: Cart, Pricing i Inventory przez porty Ordering jako zagnieżdżony
   dispatch (savepoint). Handler nigdy nie łapie wyjątku zagnieżdżonej komendy, żeby pisać dalej; zamówienie zapisuje
   się na końcu. Kolejność blokad: wiersz koszyka, blokada adresu, tożsamości, wiersz kodu rabatowego (tylko z limitem),
-  wiersze stanów rosnąco po `variant_id`. Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
+  wiersze stanów rosnąco po `variant_id`, blokada książki adresów klienta (tylko z `saveAddress`). Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
 - Payment (jedyny zależny od Ordering) sięga do Ordering tylko przez własne porty (Deptrac: tylko
   `Payment_Infrastructure → Ordering_Application`). Nieodwracalne wywołanie dostawcy płatności następuje po
   wszystkich sprawdzeniach, które mogą odrzucić żądanie, pod tą samą blokadą, albo ma kompensację.
