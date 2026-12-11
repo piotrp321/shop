@@ -5,7 +5,7 @@
 #
 # Update: docker buildx imagetools inspect grafana/k6:<tag>, the tag and the digest of the index of the images.
 
-K6_IMAGE="${K6_IMAGE:-grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8}"
+K6_IMAGE="${K6_IMAGE:-grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276}"
 LOAD_DIR="${LOAD_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 
 # k6_run <docker network> <results directory or ""> <script> [docker run options...]

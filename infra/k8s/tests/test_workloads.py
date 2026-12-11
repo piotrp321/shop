@@ -98,9 +98,9 @@ class WorkloadsTest(unittest.TestCase):
         for image in third_party:
             self.assertRegex(image, r"^[^@\s]+:[^@\s:/]+" + DIGEST + "$")
         tags = {image.split("@")[0] for image in third_party}
-        for image in compose_images() - {"curlimages/curl:8.18.0"}:
+        for image in compose_images() - {"curlimages/curl:8.24.0"}:
             self.assertIn(image, tags)
-        self.assertIn("alpine:3.22", tags)
+        self.assertIn("alpine:3.25", tags)
         # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
