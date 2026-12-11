@@ -38,6 +38,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Ordering/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Ordering\Infrastructure\Persistence\Doctrine\Record'
+            Review:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Review/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Review\Infrastructure\Persistence\Doctrine\Record'
             Payment:
                 type: attribute
                 is_bundle: false

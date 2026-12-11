@@ -9513,6 +9513,344 @@
                     }
                 ]
             }
+        },
+        "/api/v1/admin/reviews": {
+            "get": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Reviews of products",
+                "description": "A page of 20 reviews, of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Administrators and marketing.",
+                "operationId": "listReviews",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only the reviews in this status; all without it.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "approved",
+                                "rejected"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page of the same status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeReviewList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A parameter is invalid, or the cursor was not issued (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/reviews/{reviewId}/approval": {
+            "post": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Publish a review",
+                "description": "Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Administrators and marketing. Send the `version` of the review you saw.",
+                "operationId": "approveReview",
+                "parameters": [
+                    {
+                        "name": "reviewId",
+                        "in": "path",
+                        "description": "Review id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ModerateReviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The review is published."
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such review, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The review changed since the given version (also when a decision that succeeded is sent again), or the decision does not change it (problem details with a stable `type`, see `ReviewModerationConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewModerationConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/reviews/{reviewId}/rejection": {
+            "post": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Reject a review",
+                "description": "Hides a waiting or published review: a published one leaves the store and the ratings of its product. No reason; the text and the rating of the customer are never changed. Administrators and marketing. Send the `version` of the review you saw.",
+                "operationId": "rejectReview",
+                "parameters": [
+                    {
+                        "name": "reviewId",
+                        "in": "path",
+                        "description": "Review id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ModerateReviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The review is rejected."
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such review, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The review changed since the given version (also when a decision that succeeded is sent again), or the decision does not change it (problem details with a stable `type`, see `ReviewModerationConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewModerationConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -12171,6 +12509,131 @@
                 },
                 "type": "object"
             },
+            "BackofficeReviewList": {
+                "required": [
+                    "items",
+                    "nextCursor",
+                    "total"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeReview"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "The `cursor` of the next page; null on the last one.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "total": {
+                        "description": "How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReview": {
+                "required": [
+                    "id",
+                    "version",
+                    "productId",
+                    "productName",
+                    "authorName",
+                    "rating",
+                    "body",
+                    "status",
+                    "submittedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "version": {
+                        "description": "The `expectedVersion` of a decision.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "productId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "productName": {
+                        "description": "The current name of the product; null when the catalog no longer has it.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "authorName": {
+                        "type": "string",
+                        "example": "Jan K."
+                    },
+                    "rating": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "body": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BackofficeReviewStatus"
+                    },
+                    "submittedAt": {
+                        "description": "The last write of the customer.",
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeReviewStatus": {
+                "type": "string",
+                "enum": [
+                    "pending",
+                    "approved",
+                    "rejected"
+                ]
+            },
+            "ReviewModerationConflictProblem": {
+                "description": "A 409 of a decision on a review. `type` names the cause (the `detail` is Polish text for people and may change): the review changed since `expectedVersion` (`review-modified-concurrently`) or the decision does not change it (`review-transition-not-allowed`). Nothing is stored.",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently",
+                            "tag:piotrp321.github.io,2026:shop/problems/review-transition-not-allowed"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Conflict"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "enum": [
+                            409
+                        ]
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "CreateExportRequest": {
                 "description": "A new CSV export of a grid of the panel.",
                 "required": [
@@ -14284,6 +14747,44 @@
                 },
                 "type": "object"
             },
+            "BackofficeReviewListQuery": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected"
+                        ]
+                    },
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ModerateReviewRequest": {
+                "description": "A decision on a review based on the version the staff member saw.",
+                "required": [
+                    "expectedVersion"
+                ],
+                "properties": {
+                    "expectedVersion": {
+                        "description": "The `version` of the review the decision is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "type": "object"
+            },
             "DashboardProductCountResponse": {
                 "description": "The number of products as the statistics of the database estimate it; the products are never counted for the dashboard.",
                 "required": [
@@ -14338,7 +14839,8 @@
                     "outOfStockVariants",
                     "lowStockVariants",
                     "productsWithoutImages",
-                    "paymentRefunds"
+                    "paymentRefunds",
+                    "pendingReviews"
                 ],
                 "properties": {
                     "paidToShip": {
@@ -14406,6 +14908,15 @@
                     },
                     "paymentRefunds": {
                         "description": "Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "pendingReviews": {
+                        "description": "Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing.",
                         "nullable": true,
                         "allOf": [
                             {
@@ -17920,6 +18431,10 @@
         {
             "name": "Pricing",
             "description": "Pricing"
+        },
+        {
+            "name": "Reviews",
+            "description": "Reviews"
         }
     ]
 }

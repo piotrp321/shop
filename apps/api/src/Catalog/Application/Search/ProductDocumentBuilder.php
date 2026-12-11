@@ -10,10 +10,11 @@ final readonly class ProductDocumentBuilder
      * Prices, what can be bought and the "from" price are copied from the offer, never computed here: the rule
      * belongs to the module of the offer, so the index agrees with the tile.
      *
-     * @param ProductFacts|null $facts   the offer of the product, null when the offer has none
-     * @param int               $version the version of the document in the index
+     * @param ProductFacts|null       $facts   the offer of the product, null when the offer has none
+     * @param int                     $version the version of the document in the index
+     * @param ProductRatingFacts|null $rating  the published ratings of the product, null without one
      */
-    public function build(ProductSearchSnapshot $snapshot, ?ProductFacts $facts, int $version): ProductDocument
+    public function build(ProductSearchSnapshot $snapshot, ?ProductFacts $facts, int $version, ?ProductRatingFacts $rating = null): ProductDocument
     {
         // Each path runs from the root to the category inclusive, so their union is every category of the
         // product plus all its ancestors; paths of categories in one subtree share their prefix.
@@ -53,6 +54,7 @@ final readonly class ProductDocumentBuilder
             $snapshot->updatedAt,
             $snapshot->productVersion,
             $snapshot->firstPublishedAt,
+            $rating,
         );
     }
 }

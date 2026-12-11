@@ -31,6 +31,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Support\Search\ResponseDroppingHttpClient;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
@@ -491,7 +492,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         $batches = self::getContainer()->get(SearchRebuildBatches::class);
         self::assertInstanceOf(SearchRebuildBatches::class, $batches);
         $application->addCommand(new ReindexCommand(
-            new ProductSearchIndexRebuilder($source, $maintenance, $lock, new ProductDocumentBuilder(), new QueryBusProductOfferFacts($queryBus), new SystemClock()),
+            new ProductSearchIndexRebuilder($source, $maintenance, $lock, new ProductDocumentBuilder(), new QueryBusProductOfferFacts($queryBus), new SystemClock(), new InMemoryProductRatings()),
             new AsyncProductSearchIndexRebuild($lock, $maintenance, $runs, $source, $batches, new SystemClock()),
             $runs,
             $maintenance,

@@ -1580,6 +1580,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reviews of products
+         * @description A page of 20 reviews, of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Administrators and marketing.
+         */
+        get: operations["listReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/{reviewId}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a review
+         * @description Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Administrators and marketing. Send the `version` of the review you saw.
+         */
+        post: operations["approveReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/{reviewId}/rejection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a review
+         * @description Hides a waiting or published review: a published one leaves the store and the ratings of its product. No reason; the text and the rating of the customer are never changed. Administrators and marketing. Send the `version` of the review you saw.
+         */
+        post: operations["rejectReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2609,6 +2669,45 @@ export interface components {
                 /** @description The current invoice of its order, with the personal data of its buyer. */
                 correctBuyer: boolean;
             };
+        };
+        BackofficeReviewList: {
+            items: components["schemas"]["BackofficeReview"][];
+            /** @description The `cursor` of the next page; null on the last one. */
+            nextCursor: string | null;
+            /** @description How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise. */
+            total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        BackofficeReview: {
+            /** Format: uuid */
+            id: string;
+            /** @description The `expectedVersion` of a decision. */
+            version: number;
+            /** Format: uuid */
+            productId: string;
+            /** @description The current name of the product; null when the catalog no longer has it. */
+            productName: string | null;
+            /** @example Jan K. */
+            authorName: string;
+            rating: number;
+            body: string | null;
+            status: components["schemas"]["BackofficeReviewStatus"];
+            /**
+             * Format: date-time
+             * @description The last write of the customer.
+             */
+            submittedAt: string;
+        };
+        /** @enum {string} */
+        BackofficeReviewStatus: "pending" | "approved" | "rejected";
+        /** @description A 409 of a decision on a review. `type` names the cause (the `detail` is Polish text for people and may change): the review changed since `expectedVersion` (`review-modified-concurrently`) or the decision does not change it (`review-transition-not-allowed`). Nothing is stored. */
+        ReviewModerationConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently" | "tag:piotrp321.github.io,2026:shop/problems/review-transition-not-allowed";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            detail: string;
         };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
@@ -3686,6 +3785,23 @@ export interface components {
              */
             version: number;
         };
+        BackofficeReviewListQuery: {
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "pending" | "approved" | "rejected" | null;
+            /** @default null */
+            after: string | null;
+        };
+        /** @description A decision on a review based on the version the staff member saw. */
+        ModerateReviewRequest: {
+            /**
+             * @description The `version` of the review the decision is based on.
+             * @example 1
+             */
+            expectedVersion: number;
+        };
         /** @description The number of products as the statistics of the database estimate it; the products are never counted for the dashboard. */
         DashboardProductCountResponse: {
             /** @example 10000000 */
@@ -3722,6 +3838,8 @@ export interface components {
             productsWithoutImages: components["schemas"]["BoundedCountResponse"] | null;
             /** @description Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support. */
             paymentRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing. */
+            pendingReviews: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
         DashboardSalesPeriodResponse: {
@@ -12159,6 +12277,261 @@ export interface operations {
                 };
             };
             /** @description A field is invalid, a key is missing or of a wrong type, or a variant does not exist or has no current price (problem details with `violations`, each at the path of its field, a variant at `variantIds[<index>]`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listReviews: {
+        parameters: {
+            query?: {
+                /** @description Only the reviews in this status; all without it. */
+                status?: "pending" | "approved" | "rejected";
+                /** @description The `nextCursor` of the previous page of the same status. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeReviewList"];
+                };
+            };
+            /** @description A parameter is invalid, or the cursor was not issued (problem details with Polish `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approveReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Review id (UUID). */
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModerateReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review is published. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such review, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The review changed since the given version (also when a decision that succeeded is sent again), or the decision does not change it (problem details with a stable `type`, see `ReviewModerationConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReviewModerationConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type (problem details with Polish `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rejectReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Review id (UUID). */
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModerateReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review is rejected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such review, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The review changed since the given version (also when a decision that succeeded is sent again), or the decision does not change it (problem details with a stable `type`, see `ReviewModerationConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReviewModerationConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Search;
 
 use App\Catalog\Application\Search\ProductDocument;
+use App\Catalog\Application\Search\ProductRatingFacts;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -36,8 +37,9 @@ final readonly class ProductIndexDefinition
      * Version 2: the fields of the admin list (name_order, updated_at, has_images, product_version).
      * Version 3: the first publication (published_at).
      * Version 4: the public number of the product (public_id) instead of the stored slug.
+     * Version 5: the published ratings of the product (rating).
      */
-    public const int DOCUMENT_VERSION = 4;
+    public const int DOCUMENT_VERSION = 5;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
@@ -172,6 +174,8 @@ final readonly class ProductIndexDefinition
             ...(null === $document->fromGross ? [] : ['from_gross' => $document->fromGross]),
             'status' => $document->status->value,
             ...(null === $document->publishedAt ? [] : ['published_at' => $document->publishedAt]),
+            // No published rating, no field.
+            ...(null === $document->rating ? [] : ['rating' => ['average_tenths' => $document->rating->averageTenths, 'count' => $document->rating->count]]),
         ];
     }
 
@@ -199,6 +203,7 @@ final readonly class ProductIndexDefinition
         $productVersion = $source['product_version'] ?? 0;
         $image = $source['main_image'] ?? null;
         $publishedAt = $source['published_at'] ?? null;
+        $rating = $source['rating'] ?? null;
         $mainImage = \is_array($image) && \is_string($image['key'] ?? null) && \is_string($image['alt'] ?? null)
             ? ['key' => $image['key'], 'alt' => $image['alt']]
             : null;
@@ -221,6 +226,9 @@ final readonly class ProductIndexDefinition
             \is_int($updatedAt) ? $updatedAt : 0,
             \is_int($productVersion) ? $productVersion : 0,
             \is_int($publishedAt) ? $publishedAt : null,
+            \is_array($rating) && \is_int($rating['average_tenths'] ?? null) && \is_int($rating['count'] ?? null) && $rating['count'] > 0
+                ? new ProductRatingFacts($rating['average_tenths'], $rating['count'])
+                : null,
         );
     }
 
@@ -399,6 +407,8 @@ final readonly class ProductIndexDefinition
                 'status' => $keyword,
                 // catalog_product.first_published_at in microseconds: the sort "newest"; absent for a product never published.
                 'published_at' => ['type' => 'long'],
+                // The published ratings, average in tenths and count, only shown on the tile; absent without one.
+                'rating' => ['type' => 'object', 'enabled' => false],
             ],
         ];
     }

@@ -19,6 +19,7 @@ use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -341,7 +342,7 @@ final class ProductSearchIndexRebuilderTest extends TestCase
 
     private function rebuilder(): ProductSearchIndexRebuilder
     {
-        return new ProductSearchIndexRebuilder($this->source, $this->maintenance, $this->lock, new ProductDocumentBuilder(), $this->offers, $this->clock, $this->logger);
+        return new ProductSearchIndexRebuilder($this->source, $this->maintenance, $this->lock, new ProductDocumentBuilder(), $this->offers, $this->clock, new InMemoryProductRatings(), $this->logger);
     }
 
     private function assertLockReleased(): void

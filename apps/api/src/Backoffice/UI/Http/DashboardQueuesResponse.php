@@ -11,7 +11,7 @@ use OpenApi\Attributes as OA;
 
 #[OA\Schema(
     description: 'The work waiting for the staff member. Every queue is counted up to 1000 (`capped`: more than that) by the module that owns it, and is null when the staff member has no access to the queue: the roles are listed with each field.',
-    required: ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds'],
+    required: ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews'],
 )]
 final readonly class DashboardQueuesResponse
 {
@@ -32,6 +32,8 @@ final readonly class DashboardQueuesResponse
         public ?BoundedCountResponse $productsWithoutImages,
         #[OA\Property(description: 'Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support.', nullable: true, allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))])]
         public ?BoundedCountResponse $paymentRefunds,
+        #[OA\Property(description: 'Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing.', nullable: true, allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))])]
+        public ?BoundedCountResponse $pendingReviews,
     ) {
     }
 
@@ -46,6 +48,7 @@ final readonly class DashboardQueuesResponse
             BoundedCountResponse::ofNullable($queues->lowStockVariants),
             BoundedCountResponse::ofNullable($queues->productsWithoutImages),
             BoundedCountResponse::ofNullable($queues->paymentRefunds),
+            BoundedCountResponse::ofNullable($queues->pendingReviews),
         );
     }
 }

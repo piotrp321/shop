@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Review\Application\Port;
+
+use App\Review\Application\Query\BackofficeReviewCursor;
+use App\Review\Domain\ReviewStatus;
+use App\Shared\Domain\BoundedCount;
+
+/**
+ * The reads of the reviews, straight from the database, without locks.
+ */
+interface ReviewReader
+{
+    /**
+     * The published reviews of the product, the latest published first.
+     *
+     * @return list<PublishedReview>
+     */
+    public function published(string $productId, int $offset, int $limit): array;
+
+    /**
+     * The review of the customer for the product.
+     */
+    public function own(string $productId, string $customerId): ?ListedReview;
+
+    /**
+     * A page of the list of the panel, the latest written by the customer first.
+     *
+     * @return list<ListedReview>
+     */
+    public function page(?ReviewStatus $status, ?BackofficeReviewCursor $after, int $limit): array;
+
+    public function count(?ReviewStatus $status, int $limit = 10_000): BoundedCount;
+}

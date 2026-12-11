@@ -644,6 +644,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The review of a product by the customer
+         * @description Whether the customer may review the product (an order with it delivered, also returned later, or a review already) and their review with its status.
+         */
+        get: operations["getOwnReview"];
+        /**
+         * Write the review of a product
+         * @description Writes the first review of the product by the customer or changes it. Every write waits for moderation (`pending`); a published review leaves the store until it is approved again. The signature is the first name and the initial of the last name of the account at the moment of the write. Only a customer with an order in which the product was delivered may review it.
+         */
+        put: operations["writeOwnReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{productId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published reviews of a product
+         * @description The summary of the published ratings (count, average with one decimal, the number and share of each rating) and a page of 10 published reviews, the latest published first, up to page 100. A product without published reviews, also an unknown one, has an empty summary and no items. The 200 may be kept by a shared cache for an hour and is tagged for purging.
+         */
+        get: operations["getProductReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -745,6 +789,18 @@ export interface components {
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
             image: components["schemas"]["ProductImage"] | null;
+            /** @description The published ratings of the product, null without one. */
+            rating: components["schemas"]["ProductRatingBrief"] | null;
+        };
+        ProductRatingBrief: {
+            /**
+             * Format: float
+             * @description The average rating with one decimal, rounded half up.
+             * @example 4.7
+             */
+            average: number;
+            /** @example 128 */
+            count: number;
         };
         /** @description A product image of one predefined size, with signed URLs of its variants grouped by output format. */
         ProductImage: {
@@ -1574,6 +1630,75 @@ export interface components {
              */
             minimumOrderGross?: number;
         };
+        /** @description A page of the published reviews of a product with the summary of its ratings. */
+        ProductReviews: {
+            summary: components["schemas"]["RatingSummary"];
+            items: components["schemas"]["PublishedReview"][];
+            /**
+             * @description The number of the next page; null on the last one (at most page 100).
+             * @example 2
+             */
+            nextPage: number | null;
+        };
+        RatingSummary: {
+            /**
+             * Format: float
+             * @description The average of the published ratings with one decimal, rounded half up; null without ratings.
+             * @example 4.7
+             */
+            average: number | null;
+            /** @example 128 */
+            count: number;
+            /** @description The ratings 5 to 1, each with its number and its share in whole per cent. */
+            stars: {
+                rating: number;
+                count: number;
+                percent: number;
+            }[];
+        };
+        PublishedReview: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The first name and the initial of the last name of the customer, or `Klient`.
+             * @example Jan K.
+             */
+            authorName: string;
+            rating: number;
+            /** @description The text of the review; null for a rating without text. */
+            body: string | null;
+            /** Format: date-time */
+            publishedAt: string;
+            /** @description Always true, only a customer who received the product reviews it. */
+            verifiedPurchase: boolean;
+        };
+        OwnReviewState: {
+            /** @description Whether the customer may write or change a review of the product (a delivered order with it, or a review already). */
+            eligible: boolean;
+            review: components["schemas"]["OwnReview"] | null;
+        };
+        OwnReview: {
+            rating: number;
+            body: string | null;
+            /**
+             * @description `pending` waits for moderation after every write, `approved` is shown in the store, `rejected` is hidden.
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Format: date-time */
+            submittedAt: string;
+        };
+        /** @description A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change): the customer has no delivered order with the product (`review-not-allowed`) or the first review was written twice at once (`review-modified-concurrently`). Nothing is stored. */
+        ReviewConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/review-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the customer. */
+            detail: string;
+        };
         CartQuery: {
             /** @default null */
             discountCode: string | null;
@@ -1907,6 +2032,25 @@ export interface components {
              * @enum {string}
              */
             provider: "demo-transfer" | "demo-card";
+        };
+        /** @description The review of a product by the customer: a rating and an optional text. */
+        WriteReviewRequest: {
+            /**
+             * @description The rating, 1 to 5 stars.
+             * @default null
+             * @example 5
+             */
+            rating: number | null;
+            /**
+             * @description The text in lines (only a line feed among the control characters), at most 2000 characters once trimmed; null or empty for a rating without text.
+             * @default null
+             * @example Wygodne i dobrze wykonane.
+             */
+            body: string | null;
+        };
+        ProductReviewsQuery: {
+            /** @default 1 */
+            page: number;
         };
         /** @description The promotion of the variant that gives the "from" price of a product. */
         FromPromotionResponse: {
@@ -4496,6 +4640,228 @@ export interface operations {
                 };
             };
             /** @description The order changed concurrently; nothing changed and the provider retries (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOwnReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReviewState"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    writeOwnReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review changed, waiting for moderation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReview"];
+                };
+            };
+            /** @description The first review of the product, waiting for moderation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReview"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer has no delivered order with the product, or the first review was written twice at once (problem details with a stable `type`, see `ReviewConflictProblem`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReviewConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rules (problem details with Polish `violations` at the field). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many writes (10 an hour of the account): the rate limit of the reviews. Nothing is stored. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductReviews: {
+        parameters: {
+            query?: {
+                /** @description Page number, 1 to 100. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviews"];
+                };
+            };
+            /** @description The page is not a number from 1 to 100 (problem details with Polish `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
