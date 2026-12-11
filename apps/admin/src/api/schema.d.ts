@@ -1589,7 +1589,7 @@ export interface paths {
         };
         /**
          * Reviews of products
-         * @description A page of 20 reviews, of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Administrators and marketing.
+         * @description A page of reviews (`perPage`, 25 by default), of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Administrators and marketing.
          */
         get: operations["listReviews"];
         put?: never;

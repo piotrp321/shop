@@ -21,15 +21,15 @@ final class QueryBusProductNames implements ProductNames
 
     public function of(array $productIds): array
     {
-        if ([] === $productIds) {
-            return [];
-        }
-        $names = $this->handle(new GetProductNames($productIds));
-        \assert(\is_array($names));
         $result = [];
-        foreach ($names as $id => $name) {
-            \assert(\is_string($name));
-            $result[(string) $id] = $name;
+        // A page of the export holds more products than one query of Catalog takes.
+        foreach (array_chunk(array_values(array_unique($productIds)), GetProductNames::MAX_PRODUCTS) as $batch) {
+            $names = $this->handle(new GetProductNames($batch));
+            \assert(\is_array($names));
+            foreach ($names as $id => $name) {
+                \assert(\is_string($name));
+                $result[(string) $id] = $name;
+            }
         }
 
         return $result;

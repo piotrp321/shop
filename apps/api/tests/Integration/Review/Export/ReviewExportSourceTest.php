@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Review\Export;
 
+use App\Catalog\Application\Query\GetProductNames;
 use App\Review\UI\Http\Export\ReviewExportQuery;
 use App\Review\UI\Http\Export\ReviewExportSource;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Uid\UuidV7;
 
 /**
@@ -81,6 +83,19 @@ final class ReviewExportSourceTest extends KernelTestCase
         self::assertSame($rest->cursor, $this->source->page($filters, $rest->cursor, $startedAt, 2)->cursor, 'the end stays the end');
     }
 
+    public function testAPageOfMoreProductsThanOneQueryOfCatalogTakes(): void
+    {
+        $count = GetProductNames::MAX_PRODUCTS + 1;
+        for ($i = 0; $i < $count; ++$i) {
+            $this->review(\sprintf('2026-11-10 10:%02d:%02d+00:00', intdiv($i, 60), $i % 60), 'approved', null, Uuid::v4()->toRfc4122());
+        }
+
+        $page = $this->source->page(new ReviewExportQuery(), null, new \DateTimeImmutable(self::STARTED_AT), 500);
+
+        self::assertCount($count, $page->rows);
+        self::assertTrue($page->ended);
+    }
+
     public function testTheFiltersAreDescribedInPolish(): void
     {
         self::assertSame([], $this->source->describe(new ReviewExportQuery()));
@@ -93,14 +108,14 @@ final class ReviewExportSourceTest extends KernelTestCase
      *
      * @return string the review id
      */
-    private function review(string $writtenAt, string $status, ?string $body = null): string
+    private function review(string $writtenAt, string $status, ?string $body = null, string $product = self::PRODUCT): string
     {
         $moment = new \DateTimeImmutable($writtenAt);
         $id = UuidV7::generate($moment);
         $decided = 'pending' !== $status;
         $this->connection->insert('review_product_review', [
             'id' => $id,
-            'product_id' => self::PRODUCT,
+            'product_id' => $product,
             'customer_id' => 'customer-'.$id,
             'author_name' => 'Jan K.',
             'rating' => 4,

@@ -241,7 +241,7 @@ export function ReviewForm({ productId }: { productId: string }) {
                   )}
                 />
                 <p id={id("counter")} className="text-xs text-muted-foreground tabular-nums">
-                  {Array.from(body).length} / {REVIEW_BODY_LIMIT} znaków
+                  {Array.from(body.trim()).length} / {REVIEW_BODY_LIMIT} znaków
                 </p>
                 {errors.body && (
                   <p id={id("body-error")} className="text-sm text-destructive">

@@ -63,7 +63,7 @@ export function ProductTile({
       <div className="flex flex-1 flex-col gap-1.5 px-3 pt-1.5">
         {/* The rating of the template between the name and the price; a line high in every tile, so the prices line up. */}
         <div className="flex h-4 items-center gap-1 text-xs leading-none text-soft-foreground">
-          {product.rating !== null && (
+          {product.rating && (
             <span data-testid="tile-rating" role="img" aria-label={`${ratingLabel(product.rating.average)}. Opinie: ${formatCount(product.rating.count)}`} className="inline-flex items-center gap-1">
               <RatingStars rating={product.rating.average} />({formatCount(product.rating.count)})
             </span>
