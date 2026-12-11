@@ -88,8 +88,8 @@ Sklep (realm `shop`):
 
 Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketing`):
 
-- `GET /api/v1/admin/reviews?status=&after=` (bez `status` wszystkie statusy), zawsze od najnowszego zapisu klienta,
-  20 na stronę, kursor keyset, `total` z `BoundedCounter` na pierwszej stronie; pozycja: opinia, wersja, nazwa
+- `GET /api/v1/admin/reviews?status=&after=&perPage=` (bez `status` wszystkie statusy), zawsze od najnowszego zapisu
+  klienta, `perPage` 1–100 (domyślnie 25), kursor keyset, `total` z `BoundedCounter` na pierwszej stronie; pozycja: opinia, wersja, nazwa
   produktu.
 - `POST /api/v1/admin/reviews/{id}/approval` i `/rejection` z `{expectedVersion}` (204); zapisują `sub` pracownika.
 - Pulpit: `queues.pendingReviews`, liczba opinii `pending` do 1000 w kolejkach „Do obsługi” (tylko `admin`
@@ -110,9 +110,32 @@ Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketin
 
 ## Panel
 
-Ekran „Opinie” (menu „Katalog”), lista z filtrem statusu (zakładki „Do moderacji”, „Opublikowane”, „Odrzucone”,
-„Wszystkie”), kolumny: produkt (link do edycji), ocena, treść, autor, data, status, akcje „Akceptuj” i „Odrzuć”
-w wierszu; po akcji wiersz znika z filtra, a komunikat idzie do `aria-live`.
+Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, role `admin` i `marketing`) według ekranu opinii Paces: lista
+z filtrem „Status” w pasku listy (`ListSelect`, jak lista rozwijana statusu we wzorcu: „Do moderacji” domyślnie,
+„Opublikowane”, „Odrzucone”, „Wszystkie”), rozmiarem strony 10/25/50 i „Eksportuj CSV” (eksport `reviews`,
+`docs/features/csv-transfer/spec.md`). Kolumny: produkt (link do edycji, „Produkt usunięty” bez nazwy), autor, opinia
+(gwiazdki z tekstem dla czytników i treść kursywą w cudzysłowie), data, status, akcje „Opublikuj” i „Odrzuć” w wierszu
+(tylko decyzja zmieniająca opinię), bez okna potwierdzenia, bo decyzję można odwrócić. Po decyzji lista ładuje się
+ponownie (wiersz znika z filtra), toast i `aria-live` mówią o wyniku, fokus wraca na przycisk albo na H1; 409 i 404
+pokazują komunikat nad listą z fokusem. Kolumny wzorca bez danych w API (zdjęcie produktu, awatar i e-mail autora,
+tytuł opinii) i zaznaczanie wierszy (`apps/admin/CLAUDE.md`) zostały pominięte. Pulpit: wiersz „Opinie do moderacji”
+w „Do obsługi”.
+
+## Dane demo
+
+- Krok 10 generatora (`demo-data:reviews`, po dokumentach, przed `ANALYZE` i indeksem; `docs/features/demo-data/spec.md`)
+  to jedno przejście SQL po zamówieniach generatora. Para klient–produkt z zamówienia klienta (nie gościa) dostarczonego
+  co najmniej godzinę przed kotwicą (także zwróconego) dostaje opinię z udziałem 20% (D10), więc produkt kupowany często
+  ma ich więcej. Ocena, tekst (60%), status i czasy to wycinki `md5` z ziarna, klienta i produktu: wynik nie zależy od
+  procesów ani kolejności wierszy, a powtórne uruchomienie nic nie dodaje (`ON CONFLICT DO NOTHING`).
+- Tekst to otwarcie z listy oceny i, dla połowy, zdanie szczegółu tej samej oceny (`fixtures/demo-data/reviews.yaml`),
+  bez form zależnych od płci autora. Podpis według reguły `ProductReview::authorNameOf` z imienia i nazwiska kupującego
+  z zamówienia. Opinia powstaje od 1 godziny do 21 dni po pierwszym dostarczeniu produktu klientowi, decyzja 10 minut do
+  2 dni po niej, nigdy po kotwicy; moderuje administrator z kont generatora, opinia oczekująca nie ma decyzji.
+- Oceny produktów są potem przeliczane z opublikowanych opinii (tylko one wchodzą do agregatu). Krok nie publikuje
+  zdarzeń: indeks przebudowuje koniec generatora. Rozkład i spójność sprawdza `ReviewStepTest`.
+- `review:seed-demo` w `bin/seed-demo` usuwa wszystkie opinie i oceny (jak seed zamówień i faktur; w `prod` tylko
+  z `--force-reset`).
 
 ## Dane osobowe
 

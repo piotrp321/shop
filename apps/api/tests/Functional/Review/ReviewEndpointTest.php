@@ -191,7 +191,7 @@ final class ReviewEndpointTest extends WebTestCase
             );
         }
 
-        $page = $this->getJson('/api/v1/admin/reviews?status=pending', self::staff(['admin']));
+        $page = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20', self::staff(['admin']));
 
         self::assertIsArray($page['items']);
         self::assertCount(20, $page['items']);
@@ -199,7 +199,7 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertSame($first, $page['items'][0]['id'], 'the latest written first');
         self::assertSame(['value' => 22, 'capped' => false], $page['total']);
         self::assertIsString($page['nextCursor']);
-        $next = $this->getJson('/api/v1/admin/reviews?status=pending&after='.rawurlencode($page['nextCursor']), self::staff(['admin']));
+        $next = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20&after='.rawurlencode($page['nextCursor']), self::staff(['admin']));
         self::assertIsArray($next['items']);
         self::assertCount(2, $next['items']);
         self::assertNull($next['nextCursor']);
@@ -207,7 +207,7 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertSame([], $this->getJson('/api/v1/admin/reviews?status=approved', self::staff(['admin']))['items']);
         $all = $this->getJson('/api/v1/admin/reviews', self::staff(['admin']))['items'];
         self::assertIsArray($all);
-        self::assertCount(20, $all, 'all statuses without one');
+        self::assertCount(22, $all, 'all statuses without one, 25 on a page by default');
 
         self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?status=Pending', self::staff(['admin']))));
         self::assertSame(['after'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?after=abc', self::staff(['admin']))));

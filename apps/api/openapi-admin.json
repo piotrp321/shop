@@ -9547,6 +9547,18 @@
                             "maxLength": 2048,
                             "minLength": 1
                         }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
                     }
                 ],
                 "responses": {
@@ -12642,7 +12654,7 @@
                 ],
                 "properties": {
                     "type": {
-                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).",
+                        "description": "The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).",
                         "type": "string",
                         "example": "products"
                     },
@@ -14765,6 +14777,12 @@
                         "default": null,
                         "maxLength": 2048,
                         "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"

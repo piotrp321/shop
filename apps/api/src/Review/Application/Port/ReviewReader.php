@@ -32,5 +32,13 @@ interface ReviewReader
      */
     public function page(?ReviewStatus $status, ?BackofficeReviewCursor $after, int $limit): array;
 
+    /**
+     * A page of the export of the list: by id descending (the id is set at the first write and never changes), after the
+     * id of the previous page, only the reviews first written at or before the start of the job.
+     *
+     * @return list<ListedReview>
+     */
+    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit): array;
+
     public function count(?ReviewStatus $status, int $limit = 10_000): BoundedCount;
 }

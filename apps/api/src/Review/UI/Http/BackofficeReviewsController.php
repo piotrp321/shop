@@ -55,6 +55,7 @@ final class BackofficeReviewsController
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the reviews in this status; all without it.', schema: new OA\Schema(type: 'string', enum: BackofficeReviewListQuery::STATUSES)),
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page of the same status.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: BackofficeReviewListQuery::MAX_CURSOR_LENGTH)),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ListBackofficeReviews::MAX_PER_PAGE, default: ListBackofficeReviews::DEFAULT_PER_PAGE)),
         ],
         responses: [
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReviewList')),
@@ -69,7 +70,7 @@ final class BackofficeReviewsController
     {
         $status = null === $query->status ? null : ReviewStatus::from($query->status);
         try {
-            $list = $this->queryBus->dispatch(new ListBackofficeReviews($status, $query->after))->last(HandledStamp::class)?->getResult();
+            $list = $this->queryBus->dispatch(new ListBackofficeReviews($status, $query->after, $query->perPage))->last(HandledStamp::class)?->getResult();
         } catch (InvalidReviewCursor) {
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeReviewListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }

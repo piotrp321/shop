@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Review\UI\Http;
 
+use App\Review\Application\Query\ListBackofficeReviews;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -21,6 +22,8 @@ final readonly class BackofficeReviewListQuery
         public ?string $status = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH, minMessage: self::BAD_CURSOR, maxMessage: self::BAD_CURSOR)]
         public ?string $after = null,
+        #[Assert\Range(min: 1, max: ListBackofficeReviews::MAX_PER_PAGE)]
+        public int $perPage = ListBackofficeReviews::DEFAULT_PER_PAGE,
     ) {
     }
 }

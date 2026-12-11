@@ -17,7 +17,8 @@ use Doctrine\DBAL\ParameterType;
 /**
  * Reads straight on the connection, one statement per page, without locks. The partial index of the published reviews
  * (product_id, moderated_at, id) serves the store backwards; (status, submitted_at, id) and (submitted_at, id) serve
- * the list of the panel with and without the status, backwards, the cursor a row comparison kept as an index condition.
+ * the list of the panel with and without the status, backwards, the cursor a row comparison kept as an index condition;
+ * the export reads the primary key backwards.
  */
 final readonly class DbalReviewReader implements ReviewReader
 {
@@ -70,6 +71,26 @@ final readonly class DbalReviewReader implements ReviewReader
             .' ORDER BY submitted_at DESC, id DESC LIMIT '.$limit;
 
         return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters));
+    }
+
+    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit): array
+    {
+        if ($limit < 1) {
+            throw new \InvalidArgumentException('The page limit must be at least 1.');
+        }
+        [$conditions, $parameters] = self::filter($status);
+        // The moment of a UUIDv7 is the first write of the review (ProductReview::submit, the generator alike).
+        $conditions[] = 'uuid_extract_timestamp(id) <= :started_at';
+        $parameters['started_at'] = $startedAt->format('Y-m-d H:i:s.uP');
+        if (null !== $afterId) {
+            $conditions[] = 'id < :after_id';
+            $parameters['after_id'] = $afterId;
+        }
+
+        return array_map(self::listed(...), $this->connection->fetchAllAssociative(
+            'SELECT '.self::LISTED.' FROM review_product_review WHERE '.implode(' AND ', $conditions).' ORDER BY id DESC LIMIT '.$limit,
+            $parameters,
+        ));
     }
 
     public function count(?ReviewStatus $status, int $limit = 10_000): BoundedCount

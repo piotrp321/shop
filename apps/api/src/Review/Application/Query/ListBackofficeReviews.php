@@ -11,9 +11,10 @@ use App\Review\Domain\ReviewStatus;
  */
 final readonly class ListBackofficeReviews
 {
-    public const int PER_PAGE = 20;
+    public const int DEFAULT_PER_PAGE = 25;
+    public const int MAX_PER_PAGE = 100;
 
-    public function __construct(public ?ReviewStatus $status, public ?string $cursor = null)
+    public function __construct(public ?ReviewStatus $status, public ?string $cursor = null, public int $perPage = self::DEFAULT_PER_PAGE)
     {
     }
 }

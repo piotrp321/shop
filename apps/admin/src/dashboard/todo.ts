@@ -1,4 +1,4 @@
-import { AlertTriangle, BanknoteArrowDown, CreditCard, ImageOff, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
+import { AlertTriangle, BanknoteArrowDown, CreditCard, ImageOff, MessageSquare, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { StaffMe } from "@/stores/auth";
@@ -111,6 +111,16 @@ export const TODO: TodoItem[] = [
     tone: "violet",
     roles: ["admin", "marketing"],
     queue: "productsWithoutImages",
+  },
+  {
+    id: "reviews",
+    label: "Opinie do moderacji",
+    description: "Opinie klientów, które czekają na publikację.",
+    to: { name: "reviews" },
+    icon: MessageSquare,
+    tone: "amber",
+    roles: ["admin", "marketing"],
+    queue: "pendingReviews",
   },
   {
     id: "promotions",

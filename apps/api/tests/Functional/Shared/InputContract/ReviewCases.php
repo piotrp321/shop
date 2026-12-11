@@ -34,6 +34,7 @@ final class ReviewCases
         foreach (['after[]=x' => ValidatorRows::TYPE, 'after=' => $badCursor, 'after=abc' => $badCursor, 'after='.str_repeat('a', 2049) => $badCursor, 'after=%FF' => ValidatorRows::CHARSET] as $invalid => $title) {
             yield InputCase::query(self::REVIEWS, $staff, $none, 'after', substr($invalid, 0, 20), 'after='.$cursor, $invalid, [['after', $title]]);
         }
+        yield from ValidatorRows::perPage(self::REVIEWS, $staff, $none, 100);
         yield InputCase::query(self::REVIEWS, $staff, $none, 'status', 'status[]=x', 'status=pending', 'status[]=x', [['status', ValidatorRows::TYPE]]);
         yield InputCase::query(self::REVIEWS, $staff, $none, 'status', 'status=unknown', 'status=approved', 'status=unknown', [['status', 'Status opinii jest nieprawidłowy.']]);
     }

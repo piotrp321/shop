@@ -2712,7 +2712,7 @@ export interface components {
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
-             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).
              * @example products
              */
             type: string;
@@ -3793,6 +3793,8 @@ export interface components {
             status: "pending" | "approved" | "rejected" | null;
             /** @default null */
             after: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
@@ -12303,6 +12305,8 @@ export interface operations {
                 status?: "pending" | "approved" | "rejected";
                 /** @description The `nextCursor` of the previous page of the same status. */
                 after?: string;
+                /** @description Page size. */
+                perPage?: number;
             };
             header?: never;
             path?: never;
