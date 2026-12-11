@@ -1,0 +1,71 @@
+# CONTENT: treści sklepu edytowane w panelu
+
+Issue: #1361. Operator zmienia z panelu banery strony głównej, sekcje produktowe i wyróżnione kategorie strony głównej
+oraz treść sześciu stron informacyjnych sklepu. Bez CMS-a, page buildera, biblioteki mediów, nowych ról i zadań
+harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/spec.md`); panel: Paces, Minimal.
+
+## Model (kontekst `Content`, `apps/api/src/Content`)
+
+- **Baner** (`content_banner`): kolejność (`position`), zdjęcie (`image_key` z Garage, `image_alt`), etykieta
+  (`eyebrow`, do 60 znaków), tytuł (do 80), tekst (do 200), link wewnętrzny (`link_path`: ścieżka sklepu zaczynająca się
+  od `/`, bez `//` i znaków sterujących; do 200 znaków) z etykietą przycisku (`link_label`, do 40), `active`, okno
+  wyświetlania `visible_from` / `visible_until` (opcjonalne, `visible_until` po `visible_from`), `version`. Najwyżej 10
+  banerów. Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
+- **Sekcja strony głównej** (`content_home_section`): `kind` ∈ `new` (najnowsze produkty, `sort=newest`), `promotions`
+  (produkty w promocji), `category` (produkty wybranej kategorii, `category_id`), `title` (do 80), `position`, `active`,
+  `version`. Najwyżej 8 sekcji. Produkty sekcji sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
+  sekcja `category` bez istniejącej kategorii jest pomijana. Sekcja bez produktów nie jest renderowana.
+- **Wyróżnione kategorie** (`content_featured_category`): uporządkowana lista (do 12) identyfikatorów kategorii,
+  zapisywana w całości; zastępuje działy zapisane w kodzie (`departments.ts`), brak wpisów = brak sekcji kart działów.
+- **Strona informacyjna** (`content_page`): stały zbiór slugów `kontakt`, `dostawa-i-platnosci`,
+  `zwroty-i-reklamacje`, `regulamin`, `o-demo`, `polityka-prywatnosci` (trasy, ikony i karty linków zostają w kodzie
+  sklepu; nowych stron się nie zakłada ani nie usuwa). Pola: `title` (do 120), `lead` (do 400), `sections` (lista do 20
+  `{heading ≤120, body ≤4000}`), `version`. Strony tworzy seed (migracja schematu nie wypełnia danych); brakująca strona to 404.
+- **Format tekstu bez HTML-a:** `lead` i `body` to czysty tekst. Pusta linia rozdziela akapity; adresy `http(s)://…`
+  i e-maile sklep zamienia w linki (`rel="noopener"`), reszta jest tekstem (React escapuje). Znaczniki nie mają
+  znaczenia, więc XSS jest wykluczony z konstrukcji. Tekst przechodzi przez `App\Shared\Domain\Text` (znaki sterujące
+  i same białe znaki Unicode odrzucone).
+- Edycja: optimistic locking (`version`) każdego wiersza; lista banerów i sekcji ma zmianę kolejności przez `position`
+  w edycji wiersza (bez osobnego endpointu przestawiania).
+
+## Obrazy
+
+Jeden mechanizm: upload `POST /api/v1/admin/product-images` (te same limity i walidacja treści; klucz `originals/<sha>.<ext>`),
+potem `image_key` w banerze; `ProductImageStorage::exists` sprawdza klucz przy zapisie (422 dla nieznanego). Adres
+podpisuje API (`ImageUrlGenerator`, nowy rozmiar `ImageSize::Banner`: kadr 4:5, szerokości 320/480/768, WebP);
+klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
+
+## API
+
+- Publiczne (sklep, bez uwierzytelnienia, `/api/v1/content/…`, nie przechodzą przez cache Varnisha API):
+  `GET /content/home` → `{banners[{id, eyebrow, title, text, linkPath, linkLabel, image: ImageView}], sections[{id,
+  kind, title, categoryId?}], featuredCategoryIds[]}` (tylko widoczne i aktywne); `GET /content/pages/{slug}` →
+  `{slug, title, lead, sections[{heading, body}]}` (404 dla nieznanego slugu).
+- Panel (`/api/v1/admin/content/…`, rola `admin` albo `marketing`, głosowanie `MANAGE_CONTENT`): `banners` (GET lista,
+  POST, GET/PUT `{id}`), `home-sections` (jak banery), `featured-categories` (GET, PUT `{categoryIds[], version}`),
+  `pages` (GET lista, GET/PUT `{slug}`). Błędy: 4xx z polem naruszenia, komunikaty po polsku, nigdy 500.
+
+## Cache (wariant B)
+
+- Strona `/` jest w Varnishu (TTL 30 s, tag `home` nadaje VCL); każdy zapis treści strony głównej (banery, sekcje,
+  wyróżnione kategorie) wywołuje `StorefrontCache::invalidateTags(['home'])` (`CacheTags::HOME`, podwójny PURGE). Okna
+  `visible_from/until` zaczynają działać najpóźniej po 30 s (TTL), bez zadań workera.
+- Strony informacyjne nie są w Varnishu (VCL przepuszcza je na sklep) i sklep renderuje je przy każdym żądaniu z odczytu
+  API: zmiana jest widoczna od razu, bez purge. Błąd Varnisha po zapisie nie cofa zapisu (jak w katalogu).
+
+## Dane demo
+
+`content:seed-demo` (w `bin/seed-demo`, po katalogu) wgrywa zdjęcia z `apps/api/fixtures/images/` do Garage i tworzy z
+`fixtures/content.yaml`: trzy banery hero (jak slajdy Megastore 1), kilka sekcji (nowości, promocje, wybrana kategoria),
+wyróżnione kategorie (działy z drzewa po slugach) i komplet sześciu stron informacyjnych o treści zgodnej z demo.
+Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
+
+## Sklep i panel
+
+- Sklep: hero to karuzela banerów (dostępna z klawiatury, pauza przy najechaniu i fokusie, `prefers-reduced-motion`
+  bez animacji; pierwszy slajd z priorytetem ładowania), kafle boczne i lista działów z wyróżnionych kategorii,
+  sekcje produktowe pod tablicą w układzie sekcji Megastore (`SectionHead` + siatka kart); 375 px sprawdzone.
+  Brak banerów = sama lista działów i listing (stan „W innym stanie `/`”). Strony informacyjne renderują treść z API w
+  istniejącym `LegalPage`.
+- Panel: pozycja menu „Treści” z ekranami: banery, sekcje strony głównej (z wyróżnionymi kategoriami), strony
+  informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie.
