@@ -29,12 +29,13 @@ final readonly class GetSalesReportHandler
         $previous = $this->reader->buckets($previousRange);
         $previousStarts = $previousRange->buckets();
 
+        $starts = $range->buckets();
         $series = [];
-        foreach ($range->buckets() as $index => $start) {
+        for ($index = 0, $count = max(\count($starts), \count($previousStarts)); $index < $count; ++$index) {
             $series[] = new SalesReportPoint(
-                $start,
+                $starts[$index] ?? null,
                 $previousStarts[$index] ?? null,
-                SalesReportPointValues::of($current[$index] ?? new SalesFigures()),
+                isset($starts[$index]) ? SalesReportPointValues::of($current[$index] ?? new SalesFigures()) : null,
                 isset($previousStarts[$index]) ? SalesReportPointValues::of($previous[$index] ?? new SalesFigures()) : null,
             );
         }

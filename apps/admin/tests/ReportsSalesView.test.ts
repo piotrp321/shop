@@ -242,6 +242,33 @@ describe("ReportsSalesView", () => {
     expect(table.get("caption").text()).toContain("Zamówienia");
   });
 
+  it("keeps the bucket that only the longer period before has", async () => {
+    const longer = report({
+      from: "2031-10-27",
+      to: "2031-10-27",
+      granularity: "hour",
+      series: [
+        { start: "2031-10-26T23:00:00+00:00", previousStart: "2031-10-25T22:00:00+00:00", current: values(1_000), previous: values(500) },
+        { start: null, previousStart: "2031-10-26T22:00:00+00:00", current: null, previous: values(700) },
+      ],
+    });
+    mocks.get.mockResolvedValue(ok(longer));
+    const view = await mountView();
+
+    expect(view.get("[data-testid=chart-current]").attributes("d")).toMatch(/^M0\.0,[\d.]+$/);
+    expect(view.get("[data-testid=chart-previous]").attributes("d")).toMatch(/^M0\.0,[\d.]+L1000\.0,[\d.]+$/);
+    const rows = view.get("[data-testid=chart-table]").findAll("tbody tr");
+    expect(rows.map((row) => row.findAll("th, td").map((cell) => plain(cell.text())))).toEqual([
+      ["27.10.2031, 00:00", "10,00 zł", "26.10.2031, 00:00", "5,00 zł"],
+      ["—", "—", "26.10.2031, 23:00", "7,00 zł"],
+    ]);
+
+    const chart = view.get("[data-testid=sales-chart]");
+    await chart.trigger("focus");
+    await chart.trigger("keydown", { key: "End" });
+    expect(plain(view.get("[data-testid=chart-tooltip]").text())).toContain("7,00 zł");
+  });
+
   it("exports the days of the range in CSV, for an administrator only", async () => {
     mocks.get.mockResolvedValue(ok(report()));
     mocks.post.mockResolvedValue({ data: { id: "e-1" }, error: undefined, response: new Response(null, { status: 201 }) });

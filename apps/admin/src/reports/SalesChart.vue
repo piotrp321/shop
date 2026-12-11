@@ -27,7 +27,7 @@ const previousRange = computed(() => formatDayRange(props.report.previousFrom, p
 
 /** A round top of the axis at or above the highest value, so that the lines of the grid fall on round values. */
 const top = computed(() => {
-  const highest = Math.max(0, ...series.value.flatMap((point) => [point.current[props.metric], point.previous?.[props.metric] ?? 0]));
+  const highest = Math.max(0, ...series.value.flatMap((point) => [point.current?.[props.metric] ?? 0, point.previous?.[props.metric] ?? 0]));
   if (highest === 0) {
     return TICKS;
   }
@@ -63,7 +63,7 @@ function path(values: (number | null)[]): string {
   return drawn;
 }
 
-const currentPath = computed(() => path(series.value.map((point) => point.current[props.metric])));
+const currentPath = computed(() => path(series.value.map((point) => point.current?.[props.metric] ?? null)));
 const previousPath = computed(() => path(series.value.map((point) => point.previous?.[props.metric] ?? null)));
 
 const labels = computed(() => {
@@ -72,12 +72,11 @@ const labels = computed(() => {
   const indexes = shown <= 1 ? [0] : Array.from({ length: shown }, (_, index) => Math.round((index * (count - 1)) / (shown - 1)));
   // A narrow screen has room for the first, the middle and the last label only.
   const narrow = new Set([indexes[0], indexes[Math.floor((indexes.length - 1) / 2)], indexes[indexes.length - 1]]);
-  return [...new Set(indexes)].map((index) => ({
-    index,
-    left: count <= 1 ? 50 : (index / (count - 1)) * 100,
-    text: bucketTick(series.value[index]?.start ?? "", props.report.granularity),
-    wide: !narrow.has(index),
-  }));
+  // A bucket that only the period before has (the longer one) gets no label of the current period.
+  return [...new Set(indexes)].flatMap((index) => {
+    const start = series.value[index]?.start;
+    return start ? [{ index, left: count <= 1 ? 50 : (index / (count - 1)) * 100, text: bucketTick(start, props.report.granularity), wide: !narrow.has(index) }] : [];
+  });
 });
 
 const point = computed(() => (active.value === null ? null : (series.value[active.value] ?? null)));
@@ -205,6 +204,7 @@ watch(series, () => {
             aria-hidden="true"
           />
           <span
+            v-if="point.current"
             class="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-card bg-interface"
             :style="{ left: `${pointLeft}%`, top: `${(y(point.current[metric]) / HEIGHT) * 100}%` }"
             aria-hidden="true"
@@ -217,8 +217,8 @@ watch(series, () => {
             :style="{ left: `${pointLeft}%` }"
           >
             <p class="flex items-center justify-between gap-3">
-              <span class="flex items-center gap-1.5"><span class="w-3 border-t-2 border-interface" />{{ bucketLabel(point.start, report.granularity) }}</span>
-              <span class="font-semibold text-heading tabular-nums">{{ value(point.current[metric]) }}</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 border-t-2 border-interface" />{{ point.start ? bucketLabel(point.start, report.granularity) : "—" }}</span>
+              <span class="font-semibold text-heading tabular-nums">{{ value(point.current?.[metric]) }}</span>
             </p>
             <p class="flex items-center justify-between gap-3 text-muted-foreground">
               <span class="flex items-center gap-1.5"><span class="w-3 border-t-2 border-dashed border-muted-foreground" />{{ point.previousStart ? bucketLabel(point.previousStart, report.granularity) : "—" }}</span>
@@ -268,13 +268,13 @@ watch(series, () => {
         </thead>
         <tbody>
           <tr
-            v-for="row in series"
-            :key="row.start"
+            v-for="(row, index) in series"
+            :key="index"
           >
             <th scope="row">
-              {{ bucketLabel(row.start, report.granularity) }}
+              {{ row.start ? bucketLabel(row.start, report.granularity) : "—" }}
             </th>
-            <td>{{ value(row.current[metric]) }}</td>
+            <td>{{ value(row.current?.[metric]) }}</td>
             <td>{{ row.previousStart ? bucketLabel(row.previousStart, report.granularity) : "—" }}</td>
             <td>{{ value(row.previous?.[metric]) }}</td>
           </tr>

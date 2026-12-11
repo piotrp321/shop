@@ -4912,19 +4912,19 @@ export interface components {
             orderCount: number;
             quantity: number;
         };
-        /** @description The i-th bucket of the chart in both periods; `previous` is null where the period before has no such bucket (an hour across a change of the clock, a calendar month). */
+        /** @description The i-th bucket of the chart in both periods, as many as the longer period has; the start and the values of a period are null where it has no such bucket (an hour across a change of the clock, a calendar month, a week). */
         SalesReportPointResponse: {
             /**
              * Format: date-time
              * @description The start of the bucket of the current period (UTC).
              */
-            start: string;
+            start: string | null;
             /**
              * Format: date-time
              * @description The start of the bucket of the period before (UTC).
              */
             previousStart: string | null;
-            current: components["schemas"]["SalesReportValuesResponse"];
+            current: components["schemas"]["SalesReportValuesResponse"] | (never | null);
             previous: components["schemas"]["SalesReportValuesResponse"] | (never | null);
         };
         /** @description A product or a category of a ranking with what it sold in the period, amounts in grosze. */

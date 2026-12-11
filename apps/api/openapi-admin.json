@@ -16947,7 +16947,7 @@
                 "type": "object"
             },
             "SalesReportPointResponse": {
-                "description": "The i-th bucket of the chart in both periods; `previous` is null where the period before has no such bucket (an hour across a change of the clock, a calendar month).",
+                "description": "The i-th bucket of the chart in both periods, as many as the longer period has; the start and the values of a period are null where it has no such bucket (an hour across a change of the clock, a calendar month, a week).",
                 "required": [
                     "start",
                     "previousStart",
@@ -16958,7 +16958,8 @@
                     "start": {
                         "description": "The start of the bucket of the current period (UTC).",
                         "type": "string",
-                        "format": "date-time"
+                        "format": "date-time",
+                        "nullable": true
                     },
                     "previousStart": {
                         "description": "The start of the bucket of the period before (UTC).",
@@ -16967,7 +16968,18 @@
                         "nullable": true
                     },
                     "current": {
-                        "$ref": "#/components/schemas/SalesReportValuesResponse"
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SalesReportValuesResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     },
                     "previous": {
                         "oneOf": [

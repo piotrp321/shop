@@ -62,7 +62,9 @@ i eksportuje dzienne metryki do CSV.
 - Odpowiedź: zakresy obu okresów, granulacja, sumy obu okresów ze zmianą, seria wykresu, rankingi (produkty i kategorie,
   po brutto i po sztukach, po 10).
 - Granulacja: do 2 dni godzina, do 92 dni dzień, do 731 dni tydzień (7 dni od początku zakresu), dalej miesiąc
-  kalendarzowy. Punkt `i` serii zestawia `i`-ty przedział obu okresów.
+  kalendarzowy. Punkt `i` serii zestawia `i`-ty przedział obu okresów;
+  seria ma tyle punktów, ile dłuższy okres (doba zmiany czasu, miesiące, tygodnie), a początek i wartości okresu bez
+  takiego przedziału to `null`.
 - Ranking produktów z `ordering_sales_product_day`, nazwa bieżąca z katalogu; kategorii przez bieżącą kategorię
   główną produktu (odczyt `catalog_product` i `catalog_category` w zapytaniu raportu: jawny wyjątek od granic modułów
   w `apps/api/CLAUDE.md`, bo kategoria ma być bieżąca, a ranking obejmuje wszystkie sprzedane produkty okresu).

@@ -100,6 +100,20 @@ final class SalesReportEndpointTest extends WebTestCase
         self::assertSame('2031-05-03T22:00:00+00:00', self::map($series[0])['start']);
     }
 
+    public function testTheSeriesKeepsTheBucketsOfTheLongerPeriod(): void
+    {
+        // 27 October 2031 has 24 hours, the day before, when the clock goes back, 25: its last hour (23:00 in Warsaw,
+        // 22:00 UTC) has no hour of the current day beside it.
+        $this->hour('2031-10-26 22:00:00', 1, orders: 1, quantity: 1, net: 1_000, gross: 1_230);
+
+        $series = $this->report('2031-10-27', '2031-10-27')['series'];
+
+        self::assertIsArray($series);
+        self::assertCount(25, $series);
+        self::assertSame('2031-10-27T22:00:00+00:00', self::map($series[23])['start']);
+        self::assertSame(['start' => null, 'previousStart' => '2031-10-26T22:00:00+00:00', 'current' => null, 'previous' => ['gross' => 1_230, 'net' => 1_000, 'orderCount' => 1, 'quantity' => 1]], $series[24]);
+    }
+
     public function testTheRankingsUseTheCurrentNamesAndPrimaryCategories(): void
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');

@@ -76,7 +76,7 @@ function applyCustom(): void {
 
 const metric = ref<ChartMetric>("gross");
 const exportAllowed = computed(() => canExport(auth.staff, "sales_report"));
-const quiet = computed(() => report.value !== null && report.value.series.every((point) => point.current[metric.value] === 0 && (point.previous?.[metric.value] ?? 0) === 0));
+const quiet = computed(() => report.value !== null && report.value.series.every((point) => (point.current?.[metric.value] ?? 0) === 0 && (point.previous?.[metric.value] ?? 0) === 0));
 </script>
 
 <template>
