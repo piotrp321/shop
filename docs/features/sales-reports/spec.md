@@ -76,7 +76,9 @@ zawierać nowsze płatności).
 
 ## Panel
 
-Menu „Raporty → Sprzedaż” (`/reports/sales`, tylko `admin`). Zakres w adresie (`?range=` albo `?from=&to=`).
+Menu „Raporty → Sprzedaż” (`/reports/sales`, tylko `admin`). Zakres w adresie (`?range=<preset>` albo
+`?from=&to=` dla własnego zakresu; bez parametrów ostatnie 30 dni). Dni liczy kalendarz Europe/Warsaw; zakresy
+kończące się dziś obejmują dzisiejszy, niepełny dzień (7 dni = dziś i 6 poprzednich).
 Karty metryk ze zmianą, wykres liniowy SVG (okres bieżący linią ciągłą, poprzedni przerywaną, przełącznik metryki,
 tooltip z wartościami obu okresów, dostępna tabela danych dla czytników ekranu), dwie tabele TOP 10 z przełącznikiem
 brutto/sztuki. Stany loading, empty i error.

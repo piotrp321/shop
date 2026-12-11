@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
@@ -35,6 +35,7 @@ import ShopSettingsView from "@/views/ShopSettingsView.vue";
 import LoginSettingsView from "@/views/LoginSettingsView.vue";
 import StaffMemberView from "@/views/StaffMemberView.vue";
 import StaffView from "@/views/StaffView.vue";
+import ReportsSalesView from "@/views/ReportsSalesView.vue";
 import SystemView from "@/views/SystemView.vue";
 import WarehousesView from "@/views/WarehousesView.vue";
 
@@ -144,6 +145,19 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
                 await auth.load();
               }
               return auth.staff === null || canViewSystem(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+          },
+          {
+            path: "reports/sales",
+            name: "reports-sales",
+            component: ReportsSalesView,
+            // Only the administrators open it (the API refuses the others); the rest land on the dashboard with a message.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canViewSales(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
           },
           {

@@ -11,6 +11,7 @@ import {
   canExportProducts,
   canExportPromotions,
   canExportReturnRequests,
+  canExportSalesReport,
   canExportStock,
   canExportWarehouses,
 } from "@/auth/permissions";
@@ -31,7 +32,8 @@ export type ExportType =
   | "promotions"
   | "discount_codes"
   | "delivery_methods"
-  | "warehouses";
+  | "warehouses"
+  | "sales_report";
 
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
@@ -48,6 +50,7 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
   delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
   warehouses: { label: "Magazyny", allowed: canExportWarehouses },
+  sales_report: { label: "Raport sprzedaży", allowed: canExportSalesReport },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */
