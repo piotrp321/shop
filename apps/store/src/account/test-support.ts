@@ -6,10 +6,20 @@ import type { AuthDeps } from "@/auth/deps";
 import { testDeps } from "@/auth/test-support";
 
 /**
- * `orderAccessToken` is there only when the request had the header `Order-Access-Token`, `body` only when it had a
- * body (parsed JSON).
+ * `orderAccessToken`, `idempotencyKey` and `clientIp` are there only when the request had their header, `body` only when
+ * it had a body (parsed JSON).
  */
-export type ApiRequest = { method: string; path: string; search: string; authorization: string | null; orderAccessToken?: string; body?: unknown };
+export type ApiRequest = {
+  method: string;
+  path: string;
+  search: string;
+  authorization: string | null;
+  orderAccessToken?: string;
+  idempotencyKey?: string;
+  /** The header of the client address of the tests (`CLIENT_IP_HEADER=X-Test-Client-Ip`), when sent. */
+  clientIp?: string;
+  body?: unknown;
+};
 
 export const ORDER_ID = "0199a0b0-0000-7000-8000-0000000000aa";
 
@@ -27,6 +37,8 @@ export function accountTestDeps() {
         fetch: async (request) => {
           const url = new URL(request.url);
           const orderAccessToken = request.headers.get("order-access-token");
+          const idempotencyKey = request.headers.get("idempotency-key");
+          const clientIp = request.headers.get("x-test-client-ip");
           const text = request.body === null ? "" : await request.text();
           const call: ApiRequest = {
             method: request.method,
@@ -34,6 +46,8 @@ export function accountTestDeps() {
             search: url.search,
             authorization: request.headers.get("authorization"),
             ...(orderAccessToken === null ? {} : { orderAccessToken }),
+            ...(idempotencyKey === null ? {} : { idempotencyKey }),
+            ...(clientIp === null ? {} : { clientIp }),
             ...(text === "" ? {} : { body: JSON.parse(text) as unknown }),
           };
           requests.push(call);

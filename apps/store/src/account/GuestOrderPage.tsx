@@ -10,6 +10,7 @@ import { formatOrderMoment } from "./order-format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OrderContent } from "./OrderDetailPage";
+import { OrderReturnRequests } from "./OrderReturnRequests";
 
 type State = { kind: "loading" } | { kind: "ready"; order: CustomerOrder } | { kind: "not_found" } | { kind: "failed" };
 
@@ -52,6 +53,14 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
+  /** Reads the order again after a return request, with the answers of the first read. */
+  async function refresh() {
+    const accessToken = window.location.hash.slice(1);
+    const result = await loadGuestOrder(orderId, accessToken);
+    // A link with another token opened meanwhile reads its own order: this answer is of the old one.
+    if (window.location.hash.slice(1) === accessToken) setState(stateOf(result));
+  }
+
   function retry() {
     setState({ kind: "loading" });
     setAttempt((current) => current + 1);
@@ -75,6 +84,7 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
         ) : null}
         {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
         {order ? <OrderContent order={order} /> : null}
+        {order ? <OrderReturnRequests order={order} submitter={{ orderId: order.orderId, accessToken: window.location.hash.slice(1) }} onSubmitted={refresh} /> : null}
         {state.kind !== "loading" ? (
           <Button asChild variant="outline" size="sm" className="self-start">
             <Link href="/">

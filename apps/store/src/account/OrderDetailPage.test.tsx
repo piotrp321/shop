@@ -8,6 +8,15 @@ import { detail, ORDER_ID } from "./test-support";
 
 vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn(), loadOrderInvoices: vi.fn(async () => ({ status: "ok", data: [] })) }));
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
+vi.mock("./OrderReturnRequests", () => ({
+  // The section of a delivered order stands in for a submitted request: its button runs the refresh of the page.
+  OrderReturnRequests: ({ order, onSubmitted }: { order: { status: string }; onSubmitted: () => Promise<void> }) =>
+    order.status === "delivered" ? (
+      <button type="button" onClick={() => void onSubmitted()}>
+        Zgłoszenie wysłane
+      </button>
+    ) : null,
+}));
 
 const FAILED = "Nie udało się wczytać zamówień. Spróbuj ponownie.";
 const NOT_FOUND = "Nie znaleźliśmy zamówienia.";
@@ -245,5 +254,24 @@ describe("the order detail", () => {
     await act(async () => {});
 
     expect(navigateTo).toHaveBeenCalledWith(`/auth/login?returnTo=${encodeURIComponent("/konto/zamowienia/a%20b%2Fc")}`);
+  });
+
+  it("reads the order again after a request and shows what a failed read shows: an error, not found or the login", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce(ok(detail({ status: "delivered" })));
+    await renderPage();
+
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce({ status: "failed" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zgłoszenie wysłane" })));
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeNull();
+  });
+
+  it("sends the customer to the login when the session is over at the read after a request", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce(ok(detail({ status: "delivered" })));
+    await renderPage();
+
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce({ status: "unauthorized" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zgłoszenie wysłane" })));
+    expect(navigateTo).toHaveBeenCalledWith(LOGIN);
   });
 });

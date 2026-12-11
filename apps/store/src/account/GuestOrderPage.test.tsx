@@ -6,6 +6,15 @@ import { GuestOrderPage } from "./GuestOrderPage";
 import { detail, ORDER_ID } from "./test-support";
 
 vi.mock("@/api/client", () => ({ loadGuestOrder: vi.fn() }));
+vi.mock("./OrderReturnRequests", () => ({
+  // The section of a delivered order stands in for a submitted request: its button runs the refresh of the page.
+  OrderReturnRequests: ({ order, onSubmitted }: { order: { status: string }; onSubmitted: () => Promise<void> }) =>
+    order.status === "delivered" ? (
+      <button type="button" onClick={() => void onSubmitted()}>
+        Zgłoszenie wysłane
+      </button>
+    ) : null,
+}));
 
 const TOKEN = "dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM";
 const NOT_FOUND = "Nie znaleźliśmy zamówienia. Sprawdź, czy otwierasz pełny link z e-maila albo ze strony potwierdzenia.";
@@ -94,5 +103,15 @@ describe("the status page of an order of a guest", () => {
     await renderPage();
 
     expect(screen.getByRole("group", { name: "Adres dostawy" }).textContent).toContain("Dane usunięte po okresie przechowywania.");
+  });
+
+  it("reads the order again after a request and shows what a failed read shows", async () => {
+    vi.mocked(loadGuestOrder).mockResolvedValueOnce({ status: "ok", data: detail({ status: "delivered" }) });
+    await renderPage();
+
+    vi.mocked(loadGuestOrder).mockResolvedValueOnce({ status: "not_found" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zgłoszenie wysłane" })));
+    expect(loadGuestOrder).toHaveBeenLastCalledWith(ORDER_ID, TOKEN);
+    expect(screen.getByText(NOT_FOUND)).toBeTruthy();
   });
 });

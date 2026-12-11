@@ -132,6 +132,11 @@
   --shadow-close-value: 0 4px 12px oklch(from var(--palette-ink) l c h / 0.08);
   --shadow-sticky-value: 0 6px 16px -12px oklch(from var(--palette-ink) l c h / 0.12);
   --shadow-button-value: 0 10px 22px -10px color-mix(in srgb, var(--palette-blue) 75%, transparent);
+  /* A modal of the template (`.modal-content`) and the dimming under it (`.modal::backdrop`, ink at 55%, blurred). */
+  --shadow-modal-value:
+    0 0 0 1px oklch(from var(--palette-ink) l c h / 0.06), 0 2px 6px oklch(from var(--palette-ink) l c h / 0.05),
+    0 32px 64px -12px oklch(from var(--palette-ink) l c h / 0.3);
+  --backdrop: oklch(from var(--palette-ink) l c h / 0.55);
 }
 
 @media (min-width: 48rem) {
@@ -182,6 +187,7 @@
   --color-warning: var(--warning);
   --color-destructive-tint: var(--destructive-tint);
   --color-success-tint: var(--success-tint);
+  --color-backdrop: var(--backdrop);
   --color-inverse: var(--inverse);
   --color-inverse-hover: var(--inverse-hover);
   --color-inverse-foreground: var(--inverse-foreground);
@@ -231,6 +237,7 @@
   --shadow-drawer: var(--shadow-drawer-value);
   --shadow-sticky: var(--shadow-sticky-value);
   --shadow-close: var(--shadow-close-value);
+  --shadow-modal: var(--shadow-modal-value);
   /* The motion of the template: one easing, 250 ms for colours of links and fields, 500 ms for buttons and panels. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-fade-in: fade-in 300ms var(--ease-out);
