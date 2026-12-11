@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { ArrowLeftIcon, CheckIcon, CircleXIcon, CreditCardIcon, HouseIcon, type LucideIcon, ReceiptTextIcon, TruckIcon, Undo2Icon } from "lucide-react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { type AccountResult, type CustomerOrder, loadCustomerOrder } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain } from "@/components/ScreenLayout";
+import { Panel } from "@/components/ScreenLayout";
 import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import { navigateTo } from "@/checkout/navigate";
-import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_LABELS } from "./order-format";
+import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_BADGES, ORDER_STATUS_LABELS } from "./order-format";
 import { OrderInvoices } from "./OrderInvoices";
 import { OrderPaymentNote } from "./OrderPaymentNote";
 import { SignedOut } from "./SignedOut";
@@ -79,8 +80,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const order = state.kind === "ready" ? state.order : null;
 
   return (
-    <ScreenMain>
-      <AccountTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
+    <>
+      <AccountTitle meta={order ? `Złożone ${formatOrderMoment(order.placedAt)}` : undefined}>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
       {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.kind === "signed_out" ? <SignedOut returnTo={here} /> : null}
       {state.kind === "not_found" ? (
@@ -88,44 +89,145 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           <AlertDescription>{NOT_FOUND}</AlertDescription>
         </Alert>
       ) : null}
-      {state.kind === "failed" ? (
-        <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
-      ) : null}
+      {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
       {order ? <OrderContent order={order} /> : null}
       {order ? <OrderInvoices orderId={order.orderId} returnTo={here} /> : null}
       {state.kind !== "loading" && state.kind !== "signed_out" ? (
-        <Button asChild variant="link" className="self-start px-0 underline">
-          <Link href={HISTORY_PATH}>Wróć do zamówień</Link>
+        <Button asChild variant="outline" size="sm" className="self-start">
+          <Link href={HISTORY_PATH}>
+            <ArrowLeftIcon aria-hidden />
+            Wróć do zamówień
+          </Link>
         </Button>
       ) : null}
-    </ScreenMain>
+    </>
+  );
+}
+
+const FLOW = new Set<string>(["placedAt", "paidAt", "shippedAt", "deliveredAt"]);
+const STEP_ICONS: Record<(typeof DATES)[number][0], LucideIcon> = {
+  placedAt: ReceiptTextIcon,
+  paidAt: CreditCardIcon,
+  shippedAt: TruckIcon,
+  deliveredAt: HouseIcon,
+  cancelledAt: CircleXIcon,
+  returnedAt: Undo2Icon,
+};
+
+/** A label of the template's order facts (`.order-overview-label`). */
+const FACT_LABEL = "text-2xs font-semibold tracking-[0.1em] text-muted-foreground uppercase";
+
+/**
+ * The dates of the statuses as the progress of the template's track order (`.track-progress`): the usual course of an
+ * order with the moments it reached (a check on the primary dot), the last one the current step. A cancelled or returned
+ * order shows only the moments it has. What is reached is what the API dated; the page decides nothing.
+ */
+function OrderProgress({ order }: { order: CustomerOrder }) {
+  const ended = order.cancelledAt !== null || order.returnedAt !== null;
+  const steps = DATES.filter(([field]) => order[field] !== null || (!ended && FLOW.has(field)));
+  const reached = steps.filter(([field]) => order[field] !== null).length;
+  const progress = steps.length > 1 ? Math.max(reached - 1, 0) / (steps.length - 1) : 0;
+
+  return (
+    <div className="relative mt-8">
+      <div aria-hidden style={{ "--stages": steps.length, "--p": progress } as CSSProperties} className="absolute inset-x-0 top-[calc(var(--dot)/2-1.5px)] [--dot:2rem] sm:[--dot:2.5rem]">
+        <div className="mx-[calc(50%/var(--stages))] h-[3px] rounded-xs bg-border">
+          <div className="h-full w-[calc(100%*var(--p))] origin-left rounded-xs bg-primary motion-safe:animate-track-fill" />
+        </div>
+      </div>
+      <ol aria-label="Daty zamówienia" style={{ "--stages": steps.length } as CSSProperties} className="relative grid grid-cols-[repeat(var(--stages),minmax(0,1fr))] text-center [--dot:2rem] sm:[--dot:2.5rem]">
+        {steps.map(([field, label], index) => {
+          const moment = order[field];
+          const Icon = moment === null ? STEP_ICONS[field] : CheckIcon;
+          return (
+            <li key={field} aria-current={index === reached - 1 ? "step" : undefined} className="flex flex-col items-center">
+              <span
+                className={cn(
+                  "grid size-(--dot) place-items-center rounded-full border-2",
+                  moment === null ? "border-border bg-card text-muted-foreground" : "border-primary bg-primary text-primary-foreground",
+                )}
+              >
+                <Icon aria-hidden strokeWidth={moment === null ? 2 : 3} className="size-4 sm:size-[1.125rem]" />
+              </span>
+              <span className={cn("mt-3 block px-1 text-xs leading-[1.3] font-semibold sm:text-sm", moment === null && "text-muted-foreground")}>{label}</span>
+              {moment === null ? (
+                <span className="sr-only">jeszcze nie</span>
+              ) : (
+                <span className="text-xs text-muted-foreground max-sm:text-2xs">{formatOrderMoment(moment)}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
 /**
- * What the account page and the status page of a guest show of an order. An address the retention emptied (only the
- * country stays, docs/features/privacy/spec.md) is told as removed.
+ * What the account page and the status page of a guest show of an order, as an order of the template's track order: the
+ * status with the progress of its dates, then the address and the shipment beside the lines with the totals. An address
+ * the retention emptied (only the country stays, docs/features/privacy/spec.md) is told as removed.
  */
 export function OrderContent({ order }: { order: CustomerOrder }) {
+  const currency = order.totals.currency;
   return (
-    <>
-      <div className="flex flex-col gap-1">
-        <p>
-          Status: <strong data-testid="order-status">{ORDER_STATUS_LABELS[order.status]}</strong>
+    <Panel>
+      <div className="flex flex-col gap-2">
+        <p className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted-foreground">Status</span>
+          <Badge variant={ORDER_STATUS_BADGES[order.status]} data-testid="order-status">
+            {ORDER_STATUS_LABELS[order.status]}
+          </Badge>
         </p>
         <OrderPaymentNote status={order.status} paymentDeadline={order.paymentDeadline} paymentDeadlinePassed={order.paymentDeadlinePassed} />
       </div>
 
-      <ul aria-label="Pozycje zamówienia" className="flex flex-col gap-3">
-        {order.lines.map((line) => (
-          <li key={line.variantId}>
-            <Card>
-              <CardContent className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-col">
-                  <span className="font-semibold">{line.productName}</span>
-                  {line.variantLabel === "" ? null : <span className="text-sm text-muted-foreground">{line.variantLabel}</span>}
+      <OrderProgress order={order} />
+
+      <div className="mt-10 grid gap-8 border-t border-border pt-8 lg:grid-cols-12 lg:gap-12">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1.5">
+            <h3 className={FACT_LABEL}>Adres dostawy</h3>
+            {order.shippingAddress.street === "" && order.shippingAddress.city === "" ? (
+              <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
+            ) : (
+              <address className="not-italic wrap-anywhere">
+                <div>{order.shippingAddress.street}</div>
+                <div>
+                  {order.shippingAddress.postalCode} {order.shippingAddress.city}
+                </div>
+              </address>
+            )}
+          </div>
+
+          {order.shipment === null ? null : (
+            <div role="group" aria-label="Przesyłka" className="flex flex-col gap-1.5">
+              <h3 className={FACT_LABEL}>Przesyłka</h3>
+              <p>
+                Numer przesyłki: <strong data-testid="tracking-number" className="font-semibold break-all">{order.shipment.trackingNumber}</strong>
+              </p>
+              {order.shipment.trackingUrl === null ? null : (
+                <Button asChild variant="outline" size="sm" className="self-start">
+                  <a href={order.shipment.trackingUrl} target="_blank" rel="noopener noreferrer">
+                    <TruckIcon aria-hidden />
+                    Śledź przesyłkę <span className="sr-only">(otwiera się w nowej karcie)</span>
+                  </a>
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-lg bg-background p-6 lg:col-span-5">
+          <h3 className={FACT_LABEL}>W tym zamówieniu</h3>
+          <ul aria-label="Pozycje zamówienia" className="mt-2 text-ui">
+            {order.lines.map((line) => (
+              <li key={line.variantId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border py-3.5">
+                <div className="flex min-w-0 flex-col">
+                  <span className="leading-[1.35] font-semibold wrap-anywhere">{line.productName}</span>
+                  {line.variantLabel === "" ? null : <span className="text-sm text-muted-foreground wrap-anywhere">{line.variantLabel}</span>}
                   <span className="text-sm text-muted-foreground">
-                    {line.quantity} × <span data-testid="unit-price">{formatPrice(line.unitGross, order.totals.currency)}</span>
+                    {line.quantity} × <span data-testid="unit-price">{formatPrice(line.unitGross, currency)}</span>
                   </span>
                   {line.returnedQuantity === null ? null : (
                     <span data-testid="line-returned" className="text-sm text-muted-foreground">
@@ -133,81 +235,45 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
                     </span>
                   )}
                 </div>
-                <span data-testid="line-total" className="font-semibold">
-                  {formatPrice(line.grossBeforeDiscount, order.totals.currency)}
+                <span data-testid="line-total" className="text-right font-semibold tabular-nums">
+                  {formatPrice(line.grossBeforeDiscount, currency)}
                 </span>
-              </CardContent>
-            </Card>
-          </li>
-        ))}
-      </ul>
+              </li>
+            ))}
+          </ul>
 
-      {order.discount === null ? null : (
-        <p data-testid="order-discount" className="flex justify-between gap-6 self-end text-sm">
-          Kod {order.discount.code}: −{formatPrice(order.discount.amountGross, order.totals.currency)}
-        </p>
-      )}
-
-      {order.delivery === null ? null : (
-        <p data-testid="order-delivery" className="flex justify-between gap-6 self-end text-sm">
-          <span className="min-w-0 break-words">Dostawa ({order.delivery.methodName})</span>
-          <span>{order.delivery.gross === 0 ? "Darmowa" : formatPrice(order.delivery.gross, order.totals.currency)}</span>
-        </p>
-      )}
-
-      <dl className="flex flex-col gap-1 self-end text-sm">
-        <div className="flex justify-between gap-6">
-          <dt>Wartość netto</dt>
-          <dd data-testid="total-net">{formatPrice(order.totals.net, order.totals.currency)}</dd>
-        </div>
-        <div className="flex justify-between gap-6">
-          <dt>VAT</dt>
-          <dd data-testid="total-vat">{formatPrice(order.totals.vat, order.totals.currency)}</dd>
-        </div>
-        <div className="flex justify-between gap-6 text-base font-semibold">
-          <dt>Razem brutto</dt>
-          <dd data-testid="total-gross">{formatPrice(order.totals.gross, order.totals.currency)}</dd>
-        </div>
-      </dl>
-
-      <Separator />
-
-      <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">Adres dostawy</h2>
-        {order.shippingAddress.street === "" && order.shippingAddress.city === "" ? (
-          <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
-        ) : (
-          <address className="not-italic">
-            <div>{order.shippingAddress.street}</div>
-            <div>
-              {order.shippingAddress.postalCode} {order.shippingAddress.city}
+          <dl className="mt-2 flex flex-col text-sm">
+            {order.discount === null ? null : (
+              <div data-testid="order-discount" className={SUM_ROW}>
+                <dt className="min-w-0 wrap-anywhere">Kod {order.discount.code}</dt>
+                <dd>−{formatPrice(order.discount.amountGross, currency)}</dd>
+              </div>
+            )}
+            {order.delivery === null ? null : (
+              <div data-testid="order-delivery" className={SUM_ROW}>
+                <dt className="min-w-0 wrap-anywhere">Dostawa ({order.delivery.methodName})</dt>
+                <dd>{order.delivery.gross === 0 ? "Darmowa" : formatPrice(order.delivery.gross, currency)}</dd>
+              </div>
+            )}
+            <div className={SUM_ROW}>
+              <dt>Wartość netto</dt>
+              <dd data-testid="total-net">{formatPrice(order.totals.net, currency)}</dd>
             </div>
-          </address>
-        )}
-      </div>
-
-      {order.shipment === null ? null : (
-        <div role="group" aria-label="Przesyłka" className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">Przesyłka</h2>
-          <p>
-            Numer przesyłki: <strong data-testid="tracking-number" className="break-all">{order.shipment.trackingNumber}</strong>
-          </p>
-          {order.shipment.trackingUrl === null ? null : (
-            <a href={order.shipment.trackingUrl} target="_blank" rel="noopener noreferrer" className="self-start underline">
-              Śledź przesyłkę <span className="sr-only">(otwiera się w nowej karcie)</span>
-            </a>
-          )}
+            <div className={SUM_ROW}>
+              <dt>VAT</dt>
+              <dd data-testid="total-vat">{formatPrice(order.totals.vat, currency)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-6 pt-4 text-base font-semibold">
+              <dt>Razem brutto</dt>
+              <dd data-testid="total-gross" className="text-2xl font-bold tracking-[-0.02em] tabular-nums">
+                {formatPrice(order.totals.gross, currency)}
+              </dd>
+            </div>
+          </dl>
         </div>
-      )}
-
-      <div role="group" aria-label="Daty zamówienia" className="flex flex-col gap-1">
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
-          {DATES.flatMap(([field, label]) => {
-            const moment = order[field];
-            return moment === null ? [] : [<dt key={`${field}-label`}>{label}</dt>, <dd key={field}>{formatOrderMoment(moment)}</dd>];
-          })}
-        </dl>
       </div>
-    </>
+    </Panel>
   );
 }
+
+const SUM_ROW = "flex justify-between gap-6 border-b border-border py-3 tabular-nums";

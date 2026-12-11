@@ -35,7 +35,7 @@ describe("the order detail", () => {
     await act(async () => {});
 
     expect(loadCustomerOrder).toHaveBeenCalledWith(ORDER_ID);
-    expect(screen.getByRole("heading", { level: 1, name: "Zamówienie R-100001" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeTruthy();
     expect(screen.getByTestId("order-status").textContent).toBe("Opłacone");
 
     const lines = within(screen.getByRole("list", { name: "Pozycje zamówienia" })).getAllByRole("listitem");
@@ -78,7 +78,7 @@ describe("the order detail", () => {
     expect(within(lines[0]).getByTestId("line-total").textContent).toMatch(/399,98/);
     expect(within(lines[1]).getByTestId("line-total").textContent).toMatch(/20,00/);
     const code = screen.getByTestId("order-discount");
-    expect(code.textContent).toMatch(/^Kod WITAJ10: −/);
+    expect(code.textContent).toMatch(/^Kod WITAJ10−/);
     expect(code.textContent).toMatch(/40,00/);
     expect(screen.getByTestId("total-net").textContent).toMatch(/292,70/);
     expect(screen.getByTestId("total-vat").textContent).toMatch(/67,28/);
@@ -142,7 +142,7 @@ describe("the order detail", () => {
     );
     await renderPage();
 
-    const dates = screen.getByRole("group", { name: "Daty zamówienia" });
+    const dates = screen.getByRole("list", { name: "Daty zamówienia" });
     expect(dates.textContent).toBe(
       ["Złożone", "5 listopada 2026, 13:00", "Opłacone", "5 listopada 2026, 13:10", "Wysłane", "6 listopada 2026, 10:00", "Dostarczone", "8 listopada 2026, 00:30"].join(""),
     );
@@ -156,7 +156,7 @@ describe("the order detail", () => {
     await renderPage();
 
     expect(screen.getByTestId("order-status").textContent).toBe(label);
-    const dates = within(screen.getByRole("group", { name: "Daty zamówienia" }));
+    const dates = within(screen.getByRole("list", { name: "Daty zamówienia" }));
     expect(dates.getByText(text)).toBeTruthy();
   });
 
@@ -179,8 +179,9 @@ describe("the order detail", () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ status: "new", paidAt: null })));
     await renderPage();
 
-    const dates = screen.getByRole("group", { name: "Daty zamówienia" });
-    expect(dates.textContent).toBe("Złożone5 listopada 2026, 13:00");
+    const dates = screen.getByRole("list", { name: "Daty zamówienia" });
+    expect(dates.textContent).toBe("Złożone5 listopada 2026, 13:00Opłaconejeszcze nieWysłanejeszcze nieDostarczonejeszcze nie");
+    expect(within(dates).getAllByRole("listitem").map((step) => step.getAttribute("aria-current"))).toEqual(["step", null, null, null]);
   });
 
   it("tells until when an unpaid order can be paid, and that the term passed, as the API says", async () => {
@@ -226,7 +227,7 @@ describe("the order detail", () => {
 
     expect(loadCustomerOrder).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(FAILED)).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Zamówienie R-100001" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeTruthy();
   });
 
   it("sends a visitor without a session to the login and back to this order", async () => {

@@ -62,10 +62,15 @@ export async function placeAndPayOrder(
 export async function openOrderHistory(page: Page): Promise<void> {
   await page.getByRole("banner").getByRole("link", { name: "Moje zamówienia" }).click();
   await expect(page).toHaveURL(/\/konto\/zamowienia$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Moje zamówienia" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Moje zamówienia" })).toBeVisible();
 }
 
 /** The entry of an order (by its number) in the history of the customer. */
 export function historyEntry(page: Page, number: string): Locator {
-  return page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("link", { name: number, exact: true }) });
+  return historyRows(page).filter({ has: page.getByRole("link", { name: number, exact: true }) });
+}
+
+/** The rows of the orders in the history, newest first (the head of the table left out). */
+export function historyRows(page: Page): Locator {
+  return page.getByRole("table", { name: "Moje zamówienia" }).getByRole("rowgroup").last().getByRole("row");
 }

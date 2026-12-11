@@ -36,7 +36,7 @@ async function fillBillingDetails(page: Page): Promise<void> {
  */
 async function forgetBillingDetails(page: Page): Promise<void> {
   await page.goto("/konto/dane-do-faktury");
-  await expect(page.getByRole("heading", { level: 1, name: "Dane do faktury" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Dane do faktury" })).toBeVisible();
   const remove = page.getByRole("button", { name: "Usuń dane" });
   await expect(remove.or(page.getByText("Nie masz zapamiętanych danych do faktury."))).toBeVisible();
   if ((await remove.count()) > 0) {
@@ -87,7 +87,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     await expect(page.getByLabel("NIP")).toHaveValue(BUYER.nip);
     await openOrderHistory(page);
     await historyEntry(page, placed.number).getByRole("link", { name: placed.number }).click();
-    await expect(page.getByRole("heading", { level: 1, name: `Zamówienie ${placed.number}` })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${placed.number}` })).toBeVisible();
     await expect(page.getByText("Faktura pojawi się po wysłaniu zamówienia.")).toBeVisible();
     return placed;
   });

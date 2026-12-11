@@ -239,6 +239,13 @@
       opacity: 0;
     }
   }
+  /* The fill of the progress of an order (`.track-progress:after`). */
+  --animate-track-fill: track-fill 1.4s var(--ease-out) 0.4s both;
+  @keyframes track-fill {
+    from {
+      scale: 0 1;
+    }
+  }
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   --default-transition-duration: 250ms;
 
