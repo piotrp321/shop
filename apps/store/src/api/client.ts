@@ -320,6 +320,75 @@ export async function downloadInvoicePdf(invoiceId: string): Promise<InvoicePdfR
 export const loadGuestOrder = (orderId: string, accessToken: string) =>
   callAccount<CustomerOrder>(`/api/orders/${encodeURIComponent(orderId)}`, { "Order-Access-Token": accessToken });
 
+export type ReturnRequest = components["schemas"]["ReturnRequest"];
+export type ReturnRequestKind = ReturnRequest["kind"];
+export type ReturnRequestInput = components["schemas"]["SubmitReturnRequestRequest"];
+
+/** Who submits a return request: the signed-in customer, or a guest by the access token of the link of the order. */
+export type ReturnRequestSubmitter = { orderId: string; accessToken?: string };
+
+/**
+ * How a submission of a return request ended. `detail` and `violations` are the Polish texts of the API; `windowClosed`
+ * is the `type` of a 409 that tells the time of the kind is over (or the order is no longer delivered), any other 409
+ * is a key used by another request. 429 and a failure stored nothing, so a retry goes with the same key.
+ */
+export type SubmitReturnRequestResult =
+  | { status: "ok"; data: ReturnRequest }
+  | { status: "invalid"; detail?: string; violations: OrderViolation[] }
+  | { status: "conflict"; windowClosed: boolean; detail?: string }
+  | { status: "not_found"; detail?: string }
+  | { status: "rate_limited"; detail?: string }
+  | { status: "unauthorized" | "failed" };
+
+const WINDOW_CLOSED = "tag:piotrp321.github.io,2026:shop/problems/return-request-window-closed";
+
+/**
+ * For the browser: submits a return or complaint request through the store's BFF (`/api/account/orders/<id>/return-requests`
+ * for the customer, `/api/orders/<id>/return-requests` with the token of a guest). `idempotencyKey` is chosen when the
+ * form opens and sent again on a retry, so a repeated click never makes a second request. Never rejects.
+ */
+export async function submitReturnRequest(
+  { orderId, accessToken }: ReturnRequestSubmitter,
+  input: ReturnRequestInput,
+  idempotencyKey: string,
+): Promise<SubmitReturnRequestResult> {
+  const path = `${accessToken === undefined ? "/api/account/orders" : "/api/orders"}/${encodeURIComponent(orderId)}/return-requests`;
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+        ...(accessToken === undefined ? {} : { "Order-Access-Token": accessToken }),
+      },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => null)) as { id?: unknown; type?: unknown; detail?: unknown; violations?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    switch (response.status) {
+      case 200:
+      case 201:
+        return typeof body?.id === "string" ? { status: "ok", data: body as ReturnRequest } : { status: "failed" };
+      case 401:
+        return { status: "unauthorized" };
+      case 404:
+        return { status: "not_found", detail };
+      case 409:
+        return { status: "conflict", windowClosed: body?.type === WINDOW_CLOSED, detail };
+      case 422:
+        return { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] };
+      case 429:
+        return { status: "rate_limited", detail };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /** The checkout form as the browser sends it to `/api/checkout`; a signed-in customer has no `email` (the account's). */
 export type PlaceOrderInput = {
   email?: string;

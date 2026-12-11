@@ -6,8 +6,8 @@ Przyjęcie woła istniejący zwrot zamówienia (`docs/features/order-management/
 wycenę, rejestrację zwrotu z płatnością do zwrotu, korektę faktury i osobne przyjęcie na stan. Zamówienie może mieć
 wiele zwrotów (D2): istniejący zwrot rozszerza się z jednego na listę, bez drugiego mechanizmu.
 
-Epik #1357: API, panel i generator danych demo; sklep ma z niego tylko wygenerowany klient API. Ekrany klienta i gościa
-w sklepie to osobny epik POST-SALE-STORE (#1371) po STORE-DESIGN cz. 2 (#777), na tej specyfikacji i API. Specyfikacje
+Epik #1357: API, panel i generator danych demo; epik POST-SALE-STORE (#1371): ekrany klienta i gościa w sklepie
+(sekcja „Sklep”). Specyfikacje
 ORDER-MANAGEMENT (P1, P3, P4, persystencja, API) i INVOICING (reguły dokumentów zamówienia) zmieniają się w commitach
 kodu, który zmienia ich działanie.
 
@@ -157,6 +157,22 @@ Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs
   `canDecide`;
 - szczegół zamówienia: sekcje „Zwroty” i „Zgłoszenia”.
 
+## Sklep (`apps/store`)
+
+- Sekcja „Zwroty i reklamacje” na stronie szczegółów zamówienia klienta (`/konto/zamowienia/<id>`) i statusu gościa
+  (`/zamowienie/<id>#<token>`): terminy z `returnRequestWindow`, lista zgłoszeń od najnowszego (numer i data, rodzaj
+  i powód, produkty z ilościami, status z datą decyzji i powodem odrzucenia), przycisk zgłoszenia tylko gdy API podaje
+  rodzaj (`kinds`) i pozycję z `requestableQuantity > 0`. Wygląd: `docs/features/store-design/spec.md`, „Konto”.
+- Formularz w oknie modalnym: rodzaj (tylko z `kinds`, z terminem), powód (opcjonalny przy zwrocie), ilości pozycji
+  od 0 do `requestableQuantity`, opis. Reguły (wymagany powód, opis reklamacji, długości, sztuki) sprawdza API; 422
+  pokazuje błąd przy polu i przenosi na nie fokus, 409 terminu i 404 zamykają okno z komunikatem i odświeżają
+  zamówienie, 429 podaje komunikat API. Po przyjęciu: komunikat z numerem zgłoszenia (`aria-live`, fokus) i odświeżona
+  lista.
+- BFF: `POST /api/account/orders/<id>/return-requests` (sesja) i `POST /api/orders/<id>/return-requests` (nagłówek
+  `Order-Access-Token`), oba z `Idempotency-Key` z przeglądarki: klucz jest jeden dla tej samej treści, więc ponowienie
+  po błędzie sieci nie tworzy drugiego zgłoszenia; zmiana treści i konflikt klucza dają nowy. BFF przekazuje tylko pola
+  kontraktu i adres klienta dla limitera (D4); 401 API w trasie klienta kończy sesję, w trasie gościa to 503.
+
 ## Dane osobowe
 
 Opis zgłoszenia może zawierać dane osobowe: retencja (`PersonalDataRetention`) czyści opis zgłoszeń z `demo = false`
@@ -185,4 +201,5 @@ zostaje (`docs/features/demo-data/spec.md`, „Zgłoszenia”).
 | R7 | Limiter na obu trasach zgłoszenia, test limit + 1 i obejść. | test limitu |
 | R8 | Kolejka panelu: filtr, keyset, licznik, plan pierwszej strony bez `Sort`; kolejka „Zwroty do wykonania” obejmuje płatności wszystkich zwrotów. | testy funkcjonalne list, testy planów |
 | R9 | Generator tworzy zwroty, korekty i zgłoszenia zgodne ze statusami zamówień. | test generatora (`demo-data-smoke`) |
+| R11 | Sklep: klient i gość zgłaszają zwrot i reklamację z sekcji zamówienia i widzą status i powód odrzucenia; cudze zamówienie i zły token w BFF: 404; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest BFF i komponentu, E2E `post-sale-store.spec.ts`, skill `qa` |
 | R10 | Panel: lista i szczegół zgłoszeń, okna decyzji, zwroty w szczególe zamówienia; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest, skill `qa` na stosie |

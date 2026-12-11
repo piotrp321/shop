@@ -133,6 +133,15 @@ strony logowania realmu `shop`).
   złożone, opłacone, wysłane, dostarczone albo data anulowania i zwrotu; linia wypełnia się animacją
   `animate-track-fill` 1,4 s, kropka z ptaszkiem dla kroku osiągniętego, `aria-current="step"` na ostatnim), adres
   i przesyłka po lewej, pozycje i sumy w szarym polu po prawej (7 + 5 kolumn od `lg`). Faktury w osobnym `Panel`.
+- „Zwroty i reklamacje” (POST-SALE, `docs/features/post-sale/spec.md`, „Sklep”) w osobnym `Panel` między zamówieniem
+  a fakturami. Wzorzec nie ma ekranu zwrotów, więc sekcja składa się z jego komponentów: lista zgłoszeń jak
+  `.shop-table` (poniżej `md` karty z etykietami komórek), status jako `badge-fade-*`, przycisk główny z ikoną.
+  Formularz w oknie jak `.modal.modal--lg` wzorca (szerokość min(92vw, 48rem), promień 24 px, tło strony, cień
+  `modal`, przyciemnienie `backdrop` granat 55% z rozmyciem 8 px, wejście 500 ms; nagłówek i stopka oddzielone linią
+  `border-soft`, okrągły przycisk zamknięcia 40 px jak `.modal-close`, w stopce „Anuluj” i przycisk główny, poniżej
+  `sm` jeden pod drugim na pełną szerokość). Pola: rodzaj jako `RADIO_CARD` (`form-radio-card`), powód jako
+  `.form-select`, ilości licznikiem `.qty--sm` z koszyka (`QuantityStepper`), opis jako `.form-textarea`
+  z `.form-hint`.
 
 ## Strony logowania realmu `shop`
 

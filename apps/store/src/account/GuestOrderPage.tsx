@@ -10,6 +10,7 @@ import { formatOrderMoment } from "./order-format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OrderContent } from "./OrderDetailPage";
+import { OrderReturnRequests } from "./OrderReturnRequests";
 
 type State = { kind: "loading" } | { kind: "ready"; order: CustomerOrder } | { kind: "not_found" } | { kind: "failed" };
 
@@ -52,6 +53,12 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
+  /** Reads the order again after a return request, keeping the page as it is when the read fails. */
+  async function refresh() {
+    const result = await loadGuestOrder(orderId, window.location.hash.slice(1));
+    if (result.status === "ok") setState({ kind: "ready", order: result.data });
+  }
+
   function retry() {
     setState({ kind: "loading" });
     setAttempt((current) => current + 1);
@@ -75,6 +82,7 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
         ) : null}
         {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
         {order ? <OrderContent order={order} /> : null}
+        {order ? <OrderReturnRequests order={order} submitter={{ orderId: order.orderId, accessToken: window.location.hash.slice(1) }} onSubmitted={refresh} /> : null}
         {state.kind !== "loading" ? (
           <Button asChild variant="outline" size="sm" className="self-start">
             <Link href="/">

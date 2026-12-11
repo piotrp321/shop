@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CLOSE_BUTTON, CLOSE_ICON } from "@/components/close-button";
 import { type ComponentProps, type FocusEvent, type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -174,9 +175,9 @@ export function ListingFilters({ mode, facets, total }: { mode: ListingMode; fac
         <button
           type="button"
           onClick={close}
-          className="group/close grid size-10 place-items-center rounded-full border border-border-soft bg-soft text-soft-foreground transition-[background-color,border-color,color,box-shadow] hover:border-border hover:bg-background hover:text-foreground hover:shadow-close"
+          className={CLOSE_BUTTON}
         >
-          <XIcon aria-hidden className="size-4.5 transition-[rotate] duration-500 group-hover/close:rotate-90" />
+          <XIcon aria-hidden className={CLOSE_ICON} />
           <span className="sr-only">Zamknij filtry</span>
         </button>
       </div>
