@@ -2249,7 +2249,7 @@ export interface components {
             linkLabel: string | null;
             image: components["schemas"]["BannerImageResponse"];
         };
-        /** @description A section of the home page, as the store shows it: the products of the section are read from the catalog endpoints by the store. */
+        /** @description A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store. */
         HomeSectionPublicResponse: {
             /** Format: uuid */
             id: string;
@@ -2266,6 +2266,8 @@ export interface components {
              * @description The category of a `category` section; null for the other kinds.
              */
             categoryId: string | null;
+            /** @description The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint. */
+            products: components["schemas"]["ProductListItem"][] | null;
         };
         /** @description What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order. */
         HomeResponse: {

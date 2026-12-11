@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Content\Application\Query\HomeSectionView;
 use App\Content\Application\Query\HomeView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -30,7 +31,7 @@ final readonly class HomeResponse
     {
         return new self(
             array_map(HomeBannerResponse::of(...), $home->banners),
-            array_map(HomeSectionPublicResponse::of(...), $home->sections),
+            array_map(static fn (HomeSectionView $section): HomeSectionPublicResponse => HomeSectionPublicResponse::of($section, $home->products[$section->id] ?? null), $home->sections),
             $home->featuredCategoryIds,
         );
     }

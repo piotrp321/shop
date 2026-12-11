@@ -20,7 +20,7 @@ export function makeBanner(n: number, overrides: Partial<HomeBanner> = {}): Home
 }
 
 export function makeSection(n: number, kind: HomeSection["kind"], overrides: Partial<HomeSection> = {}): HomeSection {
-  return { id: `00000000-0000-4000-b000-${String(n).padStart(12, "0")}`, kind, title: `Sekcja ${n}`, categoryId: null, ...overrides };
+  return { id: `00000000-0000-4000-b000-${String(n).padStart(12, "0")}`, kind, title: `Sekcja ${n}`, categoryId: null, products: null, ...overrides };
 }
 
 export const EMPTY_HOME_CONTENT: HomeContent = { banners: [], sections: [], featuredCategoryIds: [] };

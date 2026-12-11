@@ -13,8 +13,14 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
   banerów (11. to 409, banerów się nie usuwa: ukrywa je `active`). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
 - **Sekcja strony głównej** (`content_home_section`): `kind` ∈ `new` (najnowsze produkty, `sort=newest`), `promotions`
   (produkty w promocji), `category` (produkty wybranej kategorii, `category_id`), `title` (do 80), `position`, `active`,
-  `version`. Najwyżej 8 sekcji (9. to 409). Produkty sekcji sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
-  sekcja `category` bez istniejącej kategorii jest pomijana. Sekcja bez produktów nie jest renderowana.
+  `version`. Najwyżej 8 sekcji (9. to 409). Produkty sekcji `new` i `category` sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
+  sekcja `category` bez istniejącej kategorii jest pomijana. Sekcja bez produktów nie jest renderowana. Produkty sekcji
+  `promotions` dostarcza `GET /api/v1/content/home` w polu `products` sekcji (dla pozostałych rodzajów `null`): do 8
+  kafli w kształcie `ProductListItem` listy, bez Elasticsearch. Pricing zwraca warianty promocji aktywnych teraz
+  (`ListPromotedVariantIds`: do 200, najnowszy start promocji pierwszy, po indeksie `pricing_promotion_starts_at_id_idx`),
+  Catalog z Postgresa opublikowane produkty tych wariantów w tej kolejności, każdy raz (`ListPromotedProducts`; szkic
+  pominięty), a Content łączy oba zapytania adapterem na `query.bus`. Odpowiedź zostaje `no-store`, stronę `/` trzyma
+  Varnish 30 s bez tagu; ceny i promocje kafli sklep dociąga istniejącym `product-offers`.
 - **Wyróżnione kategorie** (`content_featured_category`): uporządkowana lista (do 12) identyfikatorów kategorii,
   zapisywana w całości jednym wierszem (bez zapisu: lista pusta w wersji 0, pierwszy zapis idzie z `version` 0); zastępuje działy zapisane w kodzie (`departments.ts`), brak wpisów = brak sekcji kart działów.
 - **Strona informacyjna** (`content_page`): stały zbiór slugów `kontakt`, `dostawa-i-platnosci`,
@@ -70,8 +76,7 @@ Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
   bez animacji; pierwszy slajd z priorytetem ładowania), kafle boczne i lista działów z wyróżnionych kategorii,
   sekcje produktowe pod tablicą w układzie sekcji Megastore (`SectionHead` + siatka kart, 8 produktów, istniejący odczyt
   listy `sort=newest` albo `category`); 375 px sprawdzone. Brak banerów = sama lista działów i listing. Zdjęcia działów są statyczne
-  w sklepie, wybierane po slugu kategorii (kategoria bez zdjęcia w mapie jest bez zdjęcia), a banery są w Garage. Sekcja `promotions` nie jest renderowana, dopóki odczyt katalogu nie ma filtra
-  promocji. Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
+  w sklepie, wybierane po slugu kategorii (kategoria bez zdjęcia w mapie jest bez zdjęcia), a banery są w Garage. Sekcja `promotions` bierze produkty z pola `products` odpowiedzi treści, nie z odczytu listy. Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
   istniejącym `LegalPage`.
 - Panel: pozycja menu „Treści” z ekranami: banery, sekcje strony głównej (z wyróżnionymi kategoriami), strony
   informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie.

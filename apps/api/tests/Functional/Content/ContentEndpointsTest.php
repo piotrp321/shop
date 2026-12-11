@@ -435,6 +435,33 @@ final class ContentEndpointsTest extends WebTestCase
         self::assertSame([self::CATEGORY], $home['featuredCategoryIds']);
     }
 
+    public function testASectionOfPromotionsCarriesTheTilesOfThePublishedProductsOnPromotionAndTheOthersCarryNone(): void
+    {
+        $this->category(self::CATEGORY, 'turystyka');
+        $this->send('POST', self::ADMIN.'/home-sections', ['kind' => 'new', 'title' => 'Nowości', 'categoryId' => null, 'position' => 1, 'active' => true]);
+        $this->send('POST', self::ADMIN.'/home-sections', ['kind' => 'promotions', 'title' => 'Promocje', 'categoryId' => null, 'position' => 2, 'active' => true]);
+        $this->promotedProduct(1, 'published', '2026-01-01 00:00:00+00', '+1 day');
+        $this->promotedProduct(2, 'draft', '2026-01-02 00:00:00+00', '+1 day');
+        $this->promotedProduct(3, 'published', '2026-01-03 00:00:00+00', '-1 day');
+
+        $home = $this->send('GET', '/api/v1/content/home', null, null);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($home['sections']);
+        [$new, $promotions] = $home['sections'];
+        self::assertIsArray($new);
+        self::assertIsArray($promotions);
+        self::assertNull($new['products']);
+        self::assertIsArray($promotions['products']);
+        self::assertCount(1, $promotions['products']);
+        $tile = $promotions['products'][0];
+        self::assertIsArray($tile);
+        self::assertSame(['id', 'publicId', 'name', 'slug', 'shortDescription', 'image', 'rating'], array_keys($tile));
+        self::assertSame(['Produkt 1', 'produkt-1', null], [$tile['name'], $tile['slug'], $tile['rating']]);
+        self::assertIsArray($tile['image']);
+        self::assertSame('listing', $tile['image']['size']);
+    }
+
     public function testAPublicPageIsReadByItsSlugWithoutTheVersion(): void
     {
         $this->storePage('regulamin');
@@ -480,6 +507,28 @@ final class ContentEndpointsTest extends WebTestCase
         new DoctrineCategoryRepository($entityManager)->save($category);
 
         return $category;
+    }
+
+    /**
+     * A product with one variant in a promotion that starts at $startsAt and ends $endsIn from now (a past modifier: ended).
+     */
+    private function promotedProduct(int $number, string $status, string $startsAt, string $endsIn): void
+    {
+        $product = \sprintf('0192f0c4-7c1a-7c4e-9a6e-7b7b00%06d', $number);
+        $variant = \sprintf('0192f0c4-7c1a-7c4e-9a6e-5a5a00%06d', $number);
+        $promotion = \sprintf('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c%04d', $number);
+        $this->connection->executeStatement(
+            "INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at, public_id)
+             OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, 'standard', CAST(? AS jsonb), ?, 1, '[]'::jsonb, ?, now(), ?)",
+            [$product, 'Produkt '.$number, 'Opis '.$number, '[{"key": "'.self::KEY.'", "alt": "Zdjęcie"}]', self::CATEGORY, $status, $number],
+        );
+        $this->connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values) VALUES (?, ?, 0, '[]'::jsonb)", [$variant, $product]);
+        $endsAt = new \DateTimeImmutable($endsIn)->format('Y-m-d H:i:sP');
+        $this->connection->executeStatement(
+            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 15, ?, ?, '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00', 2)",
+            [$promotion, 'Promocja '.$number, $startsAt, $endsAt],
+        );
+        $this->connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $variant]);
     }
 
     private function storePage(string $slug): void

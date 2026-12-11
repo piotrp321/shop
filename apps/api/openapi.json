@@ -7061,12 +7061,13 @@
                 "type": "object"
             },
             "HomeSectionPublicResponse": {
-                "description": "A section of the home page, as the store shows it: the products of the section are read from the catalog endpoints by the store.",
+                "description": "A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store.",
                 "required": [
                     "id",
                     "kind",
                     "title",
-                    "categoryId"
+                    "categoryId",
+                    "products"
                 ],
                 "properties": {
                     "id": {
@@ -7091,6 +7092,14 @@
                         "description": "The category of a `category` section; null for the other kinds.",
                         "type": "string",
                         "format": "uuid",
+                        "nullable": true
+                    },
+                    "products": {
+                        "description": "The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductListItem"
+                        },
                         "nullable": true
                     }
                 },

@@ -11,11 +11,12 @@ namespace App\Content\Application\Query;
 final readonly class HomeView
 {
     /**
-     * @param list<HomeBannerView>  $banners
-     * @param list<HomeSectionView> $sections
-     * @param list<string>          $featuredCategoryIds
+     * @param list<HomeBannerView>                 $banners
+     * @param list<HomeSectionView>                $sections
+     * @param list<string>                         $featuredCategoryIds
+     * @param array<string, list<HomeProductView>> $products            the products of the sections that carry their own (promotions), by section id
      */
-    public function __construct(public array $banners, public array $sections, public array $featuredCategoryIds)
+    public function __construct(public array $banners, public array $sections, public array $featuredCategoryIds, public array $products = [])
     {
     }
 }

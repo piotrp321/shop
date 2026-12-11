@@ -690,7 +690,7 @@ deptrac:
       - Backoffice_Application
     # Content (docs/features/content/spec.md) depends on no context in Domain and Application: the photos of the banners
     # (the storage of the originals and the signed addresses of imgproxy) and the category tree come through its ports,
-    # with adapters in Infrastructure that use only the Application layer of Catalog (ports and queries on query.bus).
+    # with adapters in Infrastructure that use only the Application layer of Catalog and of Pricing (ports and queries on query.bus).
     # ContentVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
     Content_Domain:
       - Native
@@ -709,6 +709,7 @@ deptrac:
       - Vendor
       - Backoffice_Application
       - Catalog_Application
+      - Pricing_Application
     Content_UI:
       - Native
       - Content_Application
