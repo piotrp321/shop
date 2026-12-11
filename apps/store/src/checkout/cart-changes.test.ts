@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CartView } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
-import { cartChanges } from "./cart-changes";
+import { cartChanges as changesOf } from "./cart-changes";
+
+/** The changes as the message shows them: „subject: change”. */
+const cartChanges = (...args: Parameters<typeof changesOf>) => changesOf(...args).map(({ subject, change }) => `${subject}: ${change}`);
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -93,14 +96,14 @@ describe("cartChanges", () => {
     const shown = view([shoes40(1)], { options: [option(STANDARD, "Kurier standardowy", 0, 54900)] });
     const current = view([shoes40(1)], { options: [option(STANDARD, "Kurier standardowy", 1499, 54900)] });
 
-    expect(cartChanges(shown, current, STANDARD)).toEqual([`Dostawa „Kurier standardowy”: była ${price(0)}, jest ${price(1499)}`]);
+    expect(cartChanges(shown, current, STANDARD)).toEqual([`Dostawa „Kurier standardowy”: była darmowa, jest ${price(1499)}`]);
   });
 
   it("tells that the chosen delivery method is gone", () => {
     const shown = view([shoes40(1)], { options: [option(STANDARD, "Kurier standardowy", 0, 54900), option(EXPRESS, "Kurier ekspresowy", 1999, 56899)] });
     const current = view([shoes40(1)], { options: [option(EXPRESS, "Kurier ekspresowy", 1999, 56899)] });
 
-    expect(cartChanges(shown, current, STANDARD)).toEqual(["Dostawa „Kurier standardowy” nie jest już dostępna. Wybierz sposób dostawy."]);
+    expect(cartChanges(shown, current, STANDARD)).toEqual(["Dostawa „Kurier standardowy”: nie jest już dostępna. Wybierz sposób dostawy."]);
   });
 
   it("tells another total to pay of the chosen delivery, the amounts of its options as the API gave them", () => {
@@ -143,7 +146,7 @@ describe("cartChanges", () => {
       `${SHOES}, czarne, 41: wartość była ${price(54900)}, jest ${price(49900)}`,
       "Skarpety, M: dodano, 2 szt.",
       `Rabat: był ${price(5000)}, jest ${price(0)}`,
-      `Dostawa „Kurier standardowy”: była ${price(0)}, jest ${price(1499)}`,
+      `Dostawa „Kurier standardowy”: była darmowa, jest ${price(1499)}`,
       `Do zapłaty: było ${price(158400)}, jest ${price(110297)}`,
     ]);
   });

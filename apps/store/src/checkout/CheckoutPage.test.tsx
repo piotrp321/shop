@@ -752,7 +752,7 @@ describe("CheckoutPage placing the order", () => {
     expect(within(alert).getByRole("link", { name: "Wróć do sklepu" }).getAttribute("href")).toBe("/");
   });
 
-  it("on a 401 says the session expired, with a login that comes back to the checkout", async () => {
+  it("on a 401 says the session expired, with a login that comes back to the checkout, instead of the form (#902)", async () => {
     await renderCheckout(cart(), JAN);
     fillContact();
     await submit({ status: "unauthorized" });
@@ -760,6 +760,8 @@ describe("CheckoutPage placing the order", () => {
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("Twoja sesja wygasła. Zaloguj się ponownie.");
     expect(within(alert).getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcheckout");
+    expect(screen.queryByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" })).toBeNull();
+    expect(screen.queryByTestId("account-email")).toBeNull();
   });
 
   it("on a 429 says there were too many attempts, keeps the form and orders with the same key on the next click", async () => {
@@ -1215,11 +1217,15 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     expect(second[0]).toMatchObject({ expectedTotalGross: 59997, expectedLines: [{ variantId: A, quantity: 3 }] });
   });
 
-  it("says only that nothing was ordered when the read finds the summary that was shown", async () => {
+  it("says that nothing was ordered and that nothing differs now when the read finds the summary that was shown (#902)", async () => {
     const release = await refuseHeld("cart_changed");
     await release({ status: "ok", data: cart() });
 
-    expect(Array.from(alert().querySelectorAll("p"), (node) => node.textContent)).toEqual([FIRST.cart_changed, `${LAST} Przejdź do koszyka`]);
+    expect(Array.from(alert().querySelectorAll("p"), (node) => node.textContent)).toEqual([
+      FIRST.cart_changed,
+      "Teraz koszyk i kwoty są takie same jak w podsumowaniu, które widziałeś.",
+      `${LAST} Przejdź do koszyka`,
+    ]);
     expect(items()).toEqual([]);
     expect(alert().querySelector("ul")).toBeNull();
   });
@@ -1295,7 +1301,7 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     const release = await refuseHeld("total_changed", twoMethods);
     await release({ status: "ok", data: { ...cart(), delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 1999, 41997)]) } });
 
-    expect(items()).toEqual(["Dostawa „Kurier standardowy” nie jest już dostępna. Wybierz sposób dostawy."]);
+    expect(items()).toEqual(["Dostawa „Kurier standardowy”: nie jest już dostępna. Wybierz sposób dostawy."]);
     expect(deliveryRadio("Kurier ekspresowy").checked).toBe(false);
     expect(screen.getByTestId("checkout-total").textContent).toBe("Wybierz sposób dostawy");
   });
@@ -2572,7 +2578,7 @@ describe("CheckoutPage discount code", () => {
     });
 
     expect(screen.getByTestId("checkout-discount")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć podsumowania. Spróbuj ponownie.");
+    expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć podsumowania: kwoty mogą być nieaktualne. Naciśnij „Usuń kod”, aby spróbować ponownie.");
     expect(total()).toBe(price(35998));
   });
 

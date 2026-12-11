@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { CircleUser, Lock } from "lucide-react";
 import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "./BillingFields";
 import { GUEST_BUYER } from "./buyer";
-import { cartChanges } from "./cart-changes";
+import { type CartChange, cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 import { clearPendingOrder, type PendingOrder, readPendingOrder, savePendingOrder } from "./pending-order";
@@ -57,7 +57,7 @@ type ChangeReason = "cart_changed" | "total_changed";
 /** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
   | { kind: "conflict"; detail: string; offersCart: boolean }
-  | { kind: "changed"; reason: ChangeReason; changes: string[] }
+  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] }
   /** The buyer changed: `email` is the account of the session read, null when it is signed out. */
   | { kind: "buyer"; email: string | null }
   | { kind: "not_found" }
@@ -123,6 +123,8 @@ const CHANGED: Record<ChangeReason, string> = {
   total_changed: "Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
 };
 const CHANGED_LAST = "Sprawdź podsumowanie i zamów ponownie.";
+/** A refusal after which the summary read is the one shown: the change went back before the read. */
+const NO_DIFFERENCE = "Teraz koszyk i kwoty są takie same jak w podsumowaniu, które widziałeś.";
 const SIGNED_IN_AS = (email: string) =>
   `Od wczytania kasy zmieniło się konto: teraz to ${email}. Nie złożyliśmy zamówienia. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
 const SIGNED_OUT = "Od wczytania kasy nastąpiło wylogowanie. Nie złożyliśmy zamówienia. Podaj adres e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.";
@@ -159,7 +161,7 @@ const CODE_BLANK = "Wpisz kod rabatowy.";
 /** The limit of code checks of the API (429 of the preview of a code). */
 const CODE_RATE_LIMITED = "Zbyt wiele prób sprawdzenia kodu. Spróbuj ponownie za kilka minut.";
 const CODE_NOT_CHECKED = "Nie udało się sprawdzić kodu. Spróbuj ponownie.";
-const CODE_NOT_REMOVED = "Nie udało się odświeżyć podsumowania. Spróbuj ponownie.";
+const CODE_NOT_REMOVED = "Nie udało się odświeżyć podsumowania: kwoty mogą być nieaktualne. Naciśnij „Usuń kod”, aby spróbować ponownie.";
 
 /** What the summary of the cart says about the code asked for: applied (the code), or the text of its rejection. */
 type Preview =
@@ -778,7 +780,8 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         ) : failure !== null ? (
           <FailureMessage failure={failure} cartLinkShown={showsForm} />
         ) : null}
-        {loaded.status === "ready" ? (
+        {/* An ended session leaves only its message with the login: the form would answer every order with it (#902). */}
+        {loaded.status === "ready" && !(pending === null && failure?.kind === "unauthorized") ? (
           <CheckoutContent
             cart={loaded.cart}
             session={loaded.session}
@@ -980,11 +983,15 @@ function FailureMessage({ failure, cartLinkShown }: { failure: Failure; cartLink
             {failure.changes.length > 0 ? (
               <ul className="list-disc pl-5 not-last:mb-4">
                 {/* Two lines without a known product can say the same: the position is the key. */}
-                {failure.changes.map((change, index) => (
-                  <li key={index}>{change}</li>
+                {failure.changes.map(({ subject, change }, index) => (
+                  <li key={index}>
+                    <strong className="font-semibold">{subject}</strong>: {change}
+                  </li>
                 ))}
               </ul>
-            ) : null}
+            ) : (
+              <p>{NO_DIFFERENCE}</p>
+            )}
             {/* Without the form the message of the summary has its own link to the cart: no second one. */}
             {cartLinkShown ? (
               <p>
