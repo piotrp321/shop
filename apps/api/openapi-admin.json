@@ -10596,6 +10596,7 @@
                     "fullName",
                     "phone",
                     "shippingAddress",
+                    "pickupPoint",
                     "billingDetails",
                     "lines",
                     "discount",
@@ -10659,7 +10660,22 @@
                         "example": "+48600100200"
                     },
                     "shippingAddress": {
-                        "$ref": "#/components/schemas/BackofficeOrderAddress"
+                        "description": "The shipping address; null for an order to a pickup point.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderAddress"
+                            }
+                        ]
+                    },
+                    "pickupPoint": {
+                        "description": "The copy of the pickup point of the order; null for an order to an address.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderPickupPoint"
+                            }
+                        ]
                     },
                     "billingDetails": {
                         "description": "Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data).",
@@ -11180,6 +11196,44 @@
                     "requestedQuantity": {
                         "type": "integer",
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "OrderPickupPoint": {
+                "description": "A pickup point as it was when the order was placed.",
+                "required": [
+                    "code",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "openingHours"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "example": "WAW001"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Automat paczkowy WAW001"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "openingHours": {
+                        "type": "string",
+                        "example": "ca\u0142odobowo"
                     }
                 },
                 "type": "object"
@@ -13929,7 +13983,8 @@
                     "freeFromGross",
                     "active",
                     "position",
-                    "trackingUrlTemplate"
+                    "trackingUrlTemplate",
+                    "kind"
                 ],
                 "properties": {
                     "name": {
@@ -13978,6 +14033,17 @@
                         "example": "https://tracking.example.com/{numer}",
                         "nullable": true,
                         "maxLength": 500
+                    },
+                    "kind": {
+                        "description": "A courier to the address of the order or a pickup point the customer chooses in the checkout.",
+                        "type": "string",
+                        "example": "courier",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "courier",
+                            "pickup_point"
+                        ]
                     }
                 },
                 "type": "object"
@@ -13992,7 +14058,8 @@
                     "active",
                     "position",
                     "trackingUrlTemplate",
-                    "version"
+                    "version",
+                    "kind"
                 ],
                 "properties": {
                     "name": {
@@ -14048,6 +14115,17 @@
                         "example": 1,
                         "minimum": 0,
                         "exclusiveMinimum": true
+                    },
+                    "kind": {
+                        "description": "A courier to the address of the order or a pickup point the customer chooses in the checkout.",
+                        "type": "string",
+                        "example": "courier",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "courier",
+                            "pickup_point"
+                        ]
                     }
                 },
                 "type": "object"
@@ -17053,7 +17131,8 @@
                     "active",
                     "position",
                     "trackingUrlTemplate",
-                    "version"
+                    "version",
+                    "kind"
                 ],
                 "properties": {
                     "id": {
@@ -17099,6 +17178,14 @@
                         "description": "Version of the method, for the optimistic locking of changes.",
                         "type": "integer",
                         "example": 1
+                    },
+                    "kind": {
+                        "type": "string",
+                        "example": "courier",
+                        "enum": [
+                            "courier",
+                            "pickup_point"
+                        ]
                     }
                 },
                 "type": "object"

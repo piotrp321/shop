@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOutIcon, type LucideIcon, PackageIcon, ReceiptTextIcon, UserCogIcon } from "lucide-react";
+import { LogOutIcon, type LucideIcon, MapPinIcon, PackageIcon, ReceiptTextIcon, UserCogIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { NotFoundView } from "@/components/NotFoundView";
 import { Panel, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { useSiteSwitches } from "@/components/SiteSwitches";
 import { cn } from "@/lib/utils";
+import { ADDRESSES_PATH } from "./AddressesPage";
 import { BILLING_DETAILS_PATH } from "./BillingDetailsPage";
 import { HISTORY_PATH } from "./order-format";
 
@@ -17,6 +18,7 @@ const NAV_ITEM =
 
 const PAGES: { href: string; label: string; icon: LucideIcon }[] = [
   { href: HISTORY_PATH, label: "Zamówienia", icon: PackageIcon },
+  { href: ADDRESSES_PATH, label: "Adresy", icon: MapPinIcon },
   { href: BILLING_DETAILS_PATH, label: "Dane do faktury", icon: ReceiptTextIcon },
 ];
 
@@ -36,7 +38,7 @@ export function AccountLayout({ children }: { children: ReactNode }) {
 
   return (
     <ScreenMain>
-      <ScreenHead crumbs={[{ name: "Moje konto" }]} lead="Zamówienia, dane do faktury i dane konta w jednym miejscu.">
+      <ScreenHead crumbs={[{ name: "Moje konto" }]} lead="Zamówienia, adresy, dane do faktury i dane konta w jednym miejscu.">
         <ScreenTitle>Moje konto</ScreenTitle>
       </ScreenHead>
       <ScreenBody className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">

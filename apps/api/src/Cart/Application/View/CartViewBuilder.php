@@ -135,6 +135,7 @@ final readonly class CartViewBuilder
                     $option->freeFromGross,
                     $option->missingToFreeGross,
                     $goodsGross + $option->costGross,
+                    $option->kind,
                 ),
                 $quote->options,
             ),

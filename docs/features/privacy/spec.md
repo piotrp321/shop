@@ -68,8 +68,9 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
   poza sklepem.
 - Konta klientów (Keycloak) usuwa sam klient w konsoli konta realmu `shop` („Delete account”, link „Dane konta
   i usunięcie konta” na `/konto/zamowienia`; `docs/vision.md`, „Uwierzytelnianie”). API nie trzyma profilu klienta
-  poza zapamiętanymi danymi do faktury, które znikają razem z kontem (`invoicing:forget-deleted-accounts` w CronJobie
-  `order-expiry`, `docs/features/invoicing/spec.md`, F4): zamówienia usuniętego konta i ich kopie w `ordering_customer` tracą dane osobowe tą samą retencją, 30 dni od złożenia
+  poza zapamiętanymi danymi do faktury i zapisanymi adresami, które znikają razem z kontem
+  (`invoicing:forget-deleted-accounts` i `customer:forget-deleted-accounts` w CronJobie `order-expiry`,
+  `docs/features/invoicing/spec.md`, F4, `docs/features/checkout-delivery/spec.md`, D1): zamówienia usuniętego konta i ich kopie w `ordering_customer` tracą dane osobowe tą samą retencją, 30 dni od złożenia
   (P1), a do tego czasu widzi je tylko personel. Zamówienie w toku realizuje się dalej, a jego e-maile przychodzą
   z treścią statusu, ale link w nich prowadzi do historii konta, którego już nie ma (zamówienie klienta nie ma tokenu
   dostępu gościa). Eksport danych i usuwanie na żądanie przed upływem okresu nie są

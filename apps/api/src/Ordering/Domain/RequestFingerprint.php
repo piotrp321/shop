@@ -29,17 +29,17 @@ final readonly class RequestFingerprint
      * @param ExpectedLines|null  $expectedLines    the lines the checkout showed; null for none
      * @param BillingDetails|null $billingDetails   other details for the invoice; null for none
      */
-    public static function of(string $cartReference, Contact $contact, ShippingAddress $address, int $expectedTotalGross, ?string $discountCode = null, ?string $deliveryMethodId = null, ?ExpectedLines $expectedLines = null, ?BillingDetails $billingDetails = null): self
+    public static function of(string $cartReference, Contact $contact, ?ShippingAddress $address, int $expectedTotalGross, ?string $discountCode = null, ?string $deliveryMethodId = null, ?ExpectedLines $expectedLines = null, ?BillingDetails $billingDetails = null, ?string $pickupPointId = null, bool $saveAddress = false): self
     {
         $fields = [
             $cartReference,
             $contact->email()->toString(),
             $contact->fullName(),
             $contact->phone(),
-            $address->street(),
-            $address->postalCode(),
-            $address->city(),
-            $address->country(),
+            $address?->street() ?? '',
+            $address?->postalCode() ?? '',
+            $address?->city() ?? '',
+            $address?->country() ?? '',
             $expectedTotalGross,
         ];
         if (null !== $discountCode) {
@@ -53,6 +53,13 @@ final readonly class RequestFingerprint
         }
         if (null !== $billingDetails) {
             $fields[] = 'billing:'.json_encode([$billingDetails->type(), $billingDetails->name(), $billingDetails->nip(), $billingDetails->street(), $billingDetails->postalCode(), $billingDetails->city()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
+        }
+        // Appended only when present, so the fingerprint of every earlier request stays the same.
+        if (null !== $pickupPointId) {
+            $fields[] = 'pickup:'.$pickupPointId;
+        }
+        if ($saveAddress) {
+            $fields[] = 'save-address';
         }
         $normalised = json_encode($fields, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
 

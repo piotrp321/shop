@@ -10,6 +10,7 @@ namespace App\Tests\Functional\Shared\InputContract;
 final class CartCases
 {
     private const string PRODUCT_OFFERS = 'GET /api/v1/product-offers';
+    private const string PICKUP_POINTS = 'GET /api/v1/pickup-points';
 
     /**
      * @return iterable<InputCase>
@@ -23,6 +24,17 @@ final class CartCases
         ];
         foreach ($offers as $label => [$invalid, $violations]) {
             yield InputCase::query(self::PRODUCT_OFFERS, null, 'product', 'productId', $label, 'productId={productId}', $invalid, $violations);
+        }
+
+        $points = [
+            'no query' => ['', 'Wpisz miejscowość albo kod pocztowy.'],
+            'query[]=x' => ['query[]=x', ValidatorRows::TYPE],
+            'query=%00a' => ['query=%00a', 'Wyszukiwana fraza zawiera niedozwolone znaki.'],
+            'one character' => ['query=K', 'Wpisz co najmniej 2 znaki.'],
+            '61 characters' => ['query='.str_repeat('a', 61), 'Wyszukiwana fraza może mieć najwyżej 60 znaków.'],
+        ];
+        foreach ($points as $label => [$invalid, $title]) {
+            yield InputCase::query(self::PICKUP_POINTS, null, InputContractFixtures::NONE, 'query', $label, 'query=Kra', $invalid, [['query', $title]]);
         }
 
         $discountCode = 'Kod rabatowy musi być tekstem.';

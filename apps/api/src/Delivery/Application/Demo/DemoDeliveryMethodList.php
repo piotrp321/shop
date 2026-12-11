@@ -36,7 +36,7 @@ final readonly class DemoDeliveryMethodList
         $seen = [];
         foreach ($methods as $method) {
             try {
-                $terms = DeliveryMethodTerms::of($method->name, $method->description, $method->priceGross, $method->freeFromGross, $method->position, $method->trackingUrlTemplate);
+                $terms = DeliveryMethodTerms::of($method->name, $method->description, $method->priceGross, $method->freeFromGross, $method->position, $method->trackingUrlTemplate, $method->kind);
             } catch (InvalidDeliveryMethod $e) {
                 throw new \InvalidArgumentException(\sprintf('The demo delivery method "%s" is invalid at %s: %s', $method->name, $e->field, $e->getMessage()), 0, $e);
             }

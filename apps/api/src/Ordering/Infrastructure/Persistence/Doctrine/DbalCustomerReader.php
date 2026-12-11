@@ -129,7 +129,7 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
             throw new \InvalidArgumentException('The numbers of orders and of addresses must be at least 1.');
         }
         // The last orders on the partial index, then each address once with the order that used it last. An anonymized
-        // order (empty email, spec privacy P1) has no address left to show.
+        // order (empty email, spec privacy P1) has no address left to show, an order to a pickup point none at all.
         $rows = $this->connection->fetchAllAssociative(
             "SELECT street, postal_code, city, country FROM (
                  SELECT DISTINCT ON (street, postal_code, city, country) street, postal_code, city, country, placed_at, id FROM (
@@ -137,7 +137,7 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
                      WHERE o.owner_type = 'customer' AND o.customer_id = :customer
                      ORDER BY o.placed_at DESC, o.id DESC LIMIT :orders
                  ) AS recent
-                 WHERE email <> ''
+                 WHERE email <> '' AND street IS NOT NULL
                  ORDER BY street, postal_code, city, country, placed_at DESC, id DESC
              ) AS used ORDER BY placed_at DESC, id DESC LIMIT :limit",
             ['customer' => $customerId, 'orders' => $orders, 'limit' => $limit],

@@ -52,7 +52,7 @@ final readonly class CreateDeliveryMethodController
         // Validated by the payload mapping.
         \assert(\is_string($method->name) && \is_int($method->priceGross) && \is_bool($method->active) && \is_int($method->position));
         \assert((null === $method->description || \is_string($method->description)) && (null === $method->freeFromGross || \is_int($method->freeFromGross)));
-        \assert(null === $method->trackingUrlTemplate || \is_string($method->trackingUrlTemplate));
+        \assert((null === $method->trackingUrlTemplate || \is_string($method->trackingUrlTemplate)) && \is_string($method->kind));
 
         $id = Uuid::v7()->toRfc4122();
         $this->commandBus->dispatch(new CreateDeliveryMethod(
@@ -64,6 +64,7 @@ final readonly class CreateDeliveryMethodController
             $method->active,
             $method->position,
             $method->trackingUrlTemplate,
+            $method->kind,
         ));
 
         $response = $this->responder->respond($id, Response::HTTP_CREATED);

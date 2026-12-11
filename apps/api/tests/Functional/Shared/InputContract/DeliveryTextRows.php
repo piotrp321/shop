@@ -27,6 +27,7 @@ final class DeliveryTextRows
             'active' => true,
             'position' => 10,
             'trackingUrlTemplate' => null,
+            'kind' => 'courier',
         ];
 
         foreach ([self::CREATE => [InputContractFixtures::NONE, $body], self::REVISE => ['newDeliveryMethod', [...$body, 'version' => 1]]] as $operation => [$fixture, $request]) {

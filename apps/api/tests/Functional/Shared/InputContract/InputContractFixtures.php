@@ -13,6 +13,9 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Customer\Application\Command\AddAddress;
+use App\Customer\Application\Command\AddressFields;
+use App\Customer\Application\Query\AddressView;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
@@ -96,6 +99,7 @@ final readonly class InputContractFixtures
             'guestCheckout' => $this->checkout(null),
             'customerCheckout' => $this->checkout(TestTokenFactory::CUSTOMER_ID),
             'guestOrder' => $this->guestOrder(),
+            'customerAddress' => ['addressId' => $this->customerAddress()],
             'customerOrder' => ['orderId' => OrderingFixture::order($this->entityManager->getConnection(), customerId: TestTokenFactory::CUSTOMER_ID)],
             'paidOrder' => $this->paidOrderToShip(),
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
@@ -506,6 +510,17 @@ final readonly class InputContractFixtures
         $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
 
         return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
+    }
+
+    /**
+     * The id of a saved address of the customer of the test token.
+     */
+    private function customerAddress(): string
+    {
+        $book = $this->dispatch(new AddAddress(TestTokenFactory::CUSTOMER_ID, new AddressFields('Jan Kowalski', '600100200', 'ul. Długa 5/3', '00-950', 'Warszawa')));
+        \assert(\is_array($book) && isset($book[0]) && $book[0] instanceof AddressView);
+
+        return $book[0]->id;
     }
 
     private function dispatch(object $command): mixed

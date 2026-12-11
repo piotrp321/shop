@@ -299,6 +299,9 @@ start_background rebuild "$console" ordering:read-models:rebuild --no-debug
 check_background || exit "$?"
 # shellcheck disable=SC2086
 "$console" demo-data:invoices $common
+
+# The saved address of each customer with orders (docs/features/checkout-delivery/spec.md, D10).
+"$console" demo-data:addresses $common
 check_background || exit "$?"
 # shellcheck disable=SC2086
 "$console" demo-data:reviews $common

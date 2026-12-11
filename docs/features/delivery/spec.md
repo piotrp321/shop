@@ -164,8 +164,9 @@ Założenia architektoniczne:
 
 ### Model
 
-- Agregat `DeliveryMethod` (`id` UUID v7, `name`, `description`, `price`, `freeFrom`, `active`, `position`,
-  `trackingUrlTemplate`), value objecty modułu; nazwa i opis stosują regułę tekstu `App\Shared\Domain\Text`
+- Agregat `DeliveryMethod` (`id` UUID v7, `name`, `kind`, `description`, `price`, `freeFrom`, `active`, `position`,
+  `trackingUrlTemplate`); `kind` to `courier` albo `pickup_point` (`docs/features/checkout-delivery/spec.md`, D5),
+  value objecty modułu; nazwa i opis stosują regułę tekstu `App\Shared\Domain\Text`
   (`docs/features/api-input-contract/spec.md`, „Etap 2: reguła tekstu”, T1–T5):
   - `DeliveryMethodName`: 1–100 znaków po przycięciu brzegów (białe znaki Unicode oraz U+200B, U+2060, U+FEFF,
     U+00AD); odrzuca znaki sterujące (także C1), U+2028, U+2029, niepoprawny UTF-8 i nazwę bez znaku widocznego (np.
@@ -379,11 +380,12 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   `apps/admin/src/views/`, wzorzec `DiscountCodeFormView` i `apps/admin/src/prices/parseGross.ts`), pozycja menu
   „Dostawa” z `visible(staff)` tylko dla `admin` (`apps/admin/src/layout/menu.ts`), trasy z kontrolą roli jak inne
   ekrany tylko dla `admin`.
-- Lista bez stronicowania: tabela z kolumnami „Nazwa”, „Cena”, „Darmowa od” („—” bez progu), „Kolejność”, „Status”;
+- Lista bez stronicowania: tabela z kolumnami „Nazwa”, „Rodzaj” („Kurier” albo „Odbiór w punkcie”), „Cena”, „Darmowa od” („—” bez progu), „Kolejność”, „Status”;
   aktywne na górze w kolejności API, pod nimi nieaktywne z etykietą „Nieaktywna” (wyciszony ton). Nad tabelą
   „Aktywne: N z 20” i przycisk „Dodaj metodę”. Stany: ładowanie, błąd z „Spróbuj ponownie”, pusta lista „Brak metod
   dostawy. Dodaj pierwszą, żeby sklep przyjmował zamówienia.”.
-- Formularz (dodanie i zmiana): „Nazwa”, „Opis (czas dostawy)”, „Cena brutto (zł)”, „Darmowa od (zł, opcjonalnie)”,
+- Formularz (dodanie i zmiana): „Nazwa”, „Opis (czas dostawy)”, „Rodzaj dostawy” (radio „Kurier pod adres”,
+  domyślnie, albo „Odbiór w punkcie”), „Cena brutto (zł)”, „Darmowa od (zł, opcjonalnie)”,
   „Aktywna”, „Kolejność”, „Link śledzenia (opcjonalnie)” z podpowiedzią „Adres https:// z {numer} w miejscu numeru
   przesyłki”. Naruszenia API przy polach, 409 nad formularzem z focusem na komunikacie, zapis z komunikatem jak inne
   formularze panelu i powrotem do listy. Kwoty w zł z przecinkiem (`parseGross`); puste „Darmowa od” → `null`.

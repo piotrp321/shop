@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeToSession } from "@/account/session-events";
-import { type CartView, loadAccountSession, loadBillingDetails, loadCart, type PlaceOrderResult, placeOrder } from "@/api/client";
+import { type CartView, loadAccountSession, loadAddresses, loadBillingDetails, loadCart, type PickupPoint, type PlaceOrderResult, placeOrder, searchPickupPoints } from "@/api/client";
 import { runActions } from "@/cart/cart-actions";
 import { subscribeToCartChanges } from "@/cart/events";
 import { formatPrice } from "@/catalog/format-price";
@@ -11,7 +11,14 @@ import { CheckoutPage } from "./CheckoutPage";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 
-vi.mock("@/api/client", () => ({ loadCart: vi.fn(), loadAccountSession: vi.fn(), loadBillingDetails: vi.fn(), placeOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({
+  loadCart: vi.fn(),
+  loadAccountSession: vi.fn(),
+  loadBillingDetails: vi.fn(),
+  loadAddresses: vi.fn(),
+  searchPickupPoints: vi.fn(),
+  placeOrder: vi.fn(),
+}));
 vi.mock("./navigate", () => ({ navigateTo: vi.fn() }));
 // The switches are read by the provider of the layout, which is not rendered here; a test sets what it says.
 vi.mock("@/components/SiteSwitches", () => ({ useSiteSwitches: vi.fn() }));
@@ -43,6 +50,7 @@ const EXPRESS = "00000000-0000-4000-8000-0000000000d2";
 
 /** A delivery option of the API; its `totalGross` is the API's, the page never adds it up. */
 const option = (methodId: string, name: string, costGross: number, totalGross: number, overrides: Partial<DeliveryOption> = {}): DeliveryOption => ({
+  kind: "courier",
   methodId,
   name,
   description: "Dostawa w 2–3 dni robocze",
@@ -91,6 +99,9 @@ beforeEach(() => {
   vi.mocked(loadAccountSession).mockReset();
   vi.mocked(loadBillingDetails).mockReset();
   vi.mocked(loadBillingDetails).mockResolvedValue({ status: "not_found" });
+  vi.mocked(loadAddresses).mockReset();
+  vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [] } });
+  vi.mocked(searchPickupPoints).mockReset();
   vi.mocked(placeOrder).mockReset();
   vi.mocked(navigateTo).mockReset();
   vi.mocked(useSiteSwitches).mockReset();
@@ -3020,5 +3031,236 @@ describe("CheckoutPage other details for the invoice", () => {
 
     expect(document.getElementById("checkout-failure")).toBeNull();
     expect(wanted().checked).toBe(false);
+  });
+});
+
+describe("CheckoutPage delivery to a saved address or a pickup point", () => {
+  const PICKUP = "00000000-0000-4000-8000-0000000000d3";
+  const POINT: PickupPoint = { id: "00000000-0000-4000-8000-0000000000e1", code: "WAW-001", name: "Punkt Centrum", street: "ul. Prosta 1", postalCode: "00-001", city: "Warszawa", openingHours: "pn–pt 8–20" };
+  const withPickup = (): CartView => ({
+    ...cart(),
+    delivery: delivery([option(STANDARD, "Kurier", 0, 39998), option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]),
+  });
+  const SAVED = { id: "00000000-0000-4000-8000-0000000000a1", fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź", country: "PL", isDefault: true };
+
+  async function choosePoint() {
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [POINT] });
+    fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Punkt Centrum/ }));
+  }
+
+  it("fills the default saved address of a customer and sends it without saving it again", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    choose("Szybki przelew (demo)");
+
+    expect(field("Ulica i numer").value).toBe("ul. Zielna 2");
+    expect(screen.getByRole("option", { name: "ul. Zielna 2, Łódź" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Zapisz adres na koncie" })).toBeNull();
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({ fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź" });
+    expect(input).not.toHaveProperty("saveAddress");
+  });
+
+  it("asks to save the address only when the box is checked", async () => {
+    await renderCheckout(cart(), JAN);
+    fillContact();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).toMatchObject({ saveAddress: true, street: "ul. Długa 5/3" });
+  });
+
+  it("offers a guest no saving of the address", async () => {
+    await renderCheckout();
+
+    expect(screen.queryByRole("checkbox", { name: "Zapisz adres na koncie" })).toBeNull();
+  });
+
+  it("sends the chosen pickup point instead of the address, with the details for the invoice filled from the form", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    type("E-mail", "anna.nowak@example.com");
+    type("Imię i nazwisko", "Anna Nowak");
+    type("Telefon", "600 100 200");
+    type("Ulica i numer", "ul. Długa 5/3");
+    type("Kod pocztowy", "00-950");
+    type("Miejscowość", "Warszawa");
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+
+    expect(screen.queryByLabelText("Ulica i numer", { selector: "#checkout-street" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Inne dane do faktury" })).toBeNull();
+    await choosePoint();
+    expect(screen.getByTestId("checkout-pickup-chosen").textContent).toContain("Punkt Centrum");
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({
+      pickupPointId: POINT.id,
+      deliveryMethodId: PICKUP,
+      billingDetails: { type: "person", name: "Anna Nowak", street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa" },
+    });
+    expect(input).not.toHaveProperty("street");
+  });
+
+  describe("the details for the invoice a pickup point fills", () => {
+    const REMEMBERED = { type: "company", name: "Firma Jana", nip: "5260250274", street: "ul. Firmowa 1", postalCode: "90-002", city: "Łódź", country: "PL" } as const;
+    const onlyPickup = (): CartView => ({ ...cart(), delivery: delivery([option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]) });
+
+    async function sent() {
+      choose("Szybki przelew (demo)");
+      await choosePoint();
+      await submit({ status: "failed" });
+      return vi.mocked(placeOrder).mock.calls[0][0];
+    }
+
+    it("give way to the remembered details that come after the point was chosen", async () => {
+      let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
+      vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await renderCheckout(withPickup(), JAN, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("Telefon", "600 100 200");
+      await act(async () => answer({ status: "ok", data: REMEMBERED }));
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "company", name: "Firma Jana", nip: "5260250274", city: "Łódź" } });
+    });
+
+    it("take the name typed after the point was chosen", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "person", name: "Anna Nowak" } });
+    });
+
+    it("are filled when the pickup point is the only method, chosen for the customer", async () => {
+      await renderCheckout(onlyPickup(), JAN, undefined, false);
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ deliveryMethodId: PICKUP, billingDetails: { type: "person", name: "Jan Kowalski" } });
+    });
+
+    it("keep what the customer changed in them", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-billing-name" }), { target: { value: "Anna Faktura" } });
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ fullName: "Anna Nowak", billingDetails: { name: "Anna Faktura" } });
+    });
+  });
+
+  it("offers saving the address again once the form differs from the saved one", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    type("Ulica i numer", "ul. Zielna 4");
+
+    expect((screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("folds the found points into the chosen one, with „Zmień punkt” opening the search again", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    await choosePoint();
+
+    expect(screen.queryByRole("list", { name: "Znalezione punkty odbioru" })).toBeNull();
+    expect(screen.queryByLabelText("Punkt odbioru: kod pocztowy albo miejscowość")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("checkout-pickup-chosen"));
+    fireEvent.click(screen.getByRole("button", { name: "Zmień punkt" }));
+
+    expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
+    expect(within(screen.getByRole("list", { name: "Znalezione punkty odbioru" })).getByRole("button", { name: /^Punkt Centrum \(WAW-001\)/ })).toBeTruthy();
+    expect(screen.getByTestId("checkout-pickup-chosen").textContent).toContain("Punkt Centrum");
+  });
+
+  it("does not repeat the code of a point whose name carries it", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [{ ...POINT, name: "Punkt w kiosku WAW-001" }] });
+    fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+
+    expect(screen.getByRole("button", { name: /^Punkt w kiosku WAW-001 ul\./ })).toBeTruthy();
+  });
+
+  it("stops an order to a pickup point without a chosen point at the search", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    type("Telefon", "600 100 200");
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(screen.getByText("Wybierz punkt odbioru.")).toBeTruthy();
+    expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
+  });
+
+  it("sends no details for the invoice after going back from a pickup point to a courier", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fillContact();
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    fireEvent.click(deliveryRadio("Kurier"));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).not.toHaveProperty("billingDetails");
+  });
+
+  it("moves the focus to the first blank field of the contact before the search of a point", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Telefon"));
+  });
+
+  it("clears the address of a saved one for another address", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    fireEvent.change(field("Zapisany adres"), { target: { value: "" } });
+
+    expect(field("Ulica i numer").value).toBe("");
+    expect(field("Telefon").value).toBe("600 300 400");
+    expect(document.activeElement).toBe(field("Ulica i numer"));
+  });
+
+  it("does not fill a saved address over a contact typed before the addresses came", async () => {
+    let answer: (value: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+    type("Telefon", "600 999 999");
+    await act(async () => {
+      answer({ status: "ok", data: { items: [SAVED] } });
+    });
+
+    expect(field("Telefon").value).toBe("600 999 999");
+    expect(field("Ulica i numer").value).toBe("");
+  });
+
+  it("shows the message of a search the API refuses", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "invalid", message: "Wpisz co najmniej 2 znaki." });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+
+    expect(screen.getByText("Wpisz co najmniej 2 znaki.")).toBeTruthy();
   });
 });

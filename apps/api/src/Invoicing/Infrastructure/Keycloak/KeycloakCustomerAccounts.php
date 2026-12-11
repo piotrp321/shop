@@ -5,50 +5,19 @@ declare(strict_types=1);
 namespace App\Invoicing\Infrastructure\Keycloak;
 
 use App\Invoicing\Application\Port\CustomerAccounts;
-use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use App\Shared\Infrastructure\Keycloak\KeycloakShopAccounts;
 
 /**
- * GET /admin/realms/shop/users/{id} of the admin REST API: 200 is an account, 404 a deleted one, anything else (and a
- * Keycloak that does not answer) is no answer. It logs in as the administrator of the master realm with
- * KC_BOOTSTRAP_ADMIN_PASSWORD (the secret of the stack that the steps of the demo data accounts use too); the session is
- * opened on the first question.
+ * Whether the account of a customer still exists, asked of Keycloak (KeycloakShopAccounts).
  */
-final class KeycloakCustomerAccounts implements CustomerAccounts
+final readonly class KeycloakCustomerAccounts implements CustomerAccounts
 {
-    private const string REALM = 'shop';
-
-    private ?KeycloakAdminSession $admin = null;
-
-    public function __construct(
-        private readonly HttpClientInterface $http,
-        #[Autowire('%env(KEYCLOAK_INTERNAL_URL)%')]
-        private readonly string $url,
-        #[Autowire('%env(default::KC_BOOTSTRAP_ADMIN_PASSWORD)%')]
-        #[\SensitiveParameter]
-        private readonly ?string $password,
-    ) {
+    public function __construct(private KeycloakShopAccounts $accounts)
+    {
     }
 
     public function exists(string $customerId): bool
     {
-        if (null === $this->password || '' === $this->password) {
-            throw new \RuntimeException('No password of the Keycloak administrator: set KC_BOOTSTRAP_ADMIN_PASSWORD.');
-        }
-        $this->admin ??= KeycloakAdminSession::administrator($this->http, $this->url, 'admin', $this->password);
-
-        try {
-            $status = $this->admin->request('GET', '/'.self::REALM.'/users/'.rawurlencode($customerId))->getStatusCode();
-        } catch (ExceptionInterface $e) {
-            throw new \RuntimeException(\sprintf('Keycloak does not answer about the account %s: %s', $customerId, $e->getMessage()), 0, $e);
-        }
-
-        return match ($status) {
-            200 => true,
-            404 => false,
-            default => throw new \RuntimeException(\sprintf('Keycloak answered HTTP %d about the account %s.', $status, $customerId)),
-        };
+        return $this->accounts->exists($customerId);
     }
 }

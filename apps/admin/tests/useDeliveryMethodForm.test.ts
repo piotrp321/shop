@@ -23,6 +23,7 @@ const TAKEN = "Metoda dostawy o tej nazwie już istnieje.";
 function method(overrides: Partial<Method> = {}): Method {
   return {
     id: "method-1",
+    kind: "courier",
     name: "Kurier",
     description: "Dostawa w 2–3 dni robocze",
     priceGross: 1999,

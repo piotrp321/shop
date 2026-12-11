@@ -1852,7 +1852,10 @@ export interface components {
              * @example +48600100200
              */
             phone: string;
-            shippingAddress: components["schemas"]["BackofficeOrderAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["BackofficeOrderAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             /** @description Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data). */
             billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | null;
             lines: components["schemas"]["BackofficeOrderLine"][];
@@ -2020,6 +2023,21 @@ export interface components {
             /** @description The pieces of the line returned so far by all the returns of the order. */
             returnedQuantity: number;
             requestedQuantity: number;
+        };
+        /** @description A pickup point as it was when the order was placed. */
+        OrderPickupPoint: {
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -3231,6 +3249,13 @@ export interface components {
              * @example https://tracking.example.com/{numer}
              */
             trackingUrlTemplate: string | null;
+            /**
+             * @description A courier to the address of the order or a pickup point the customer chooses in the checkout.
+             * @default null
+             * @example courier
+             * @enum {string|null}
+             */
+            kind: "courier" | "pickup_point" | null;
         };
         /** @description A delivery method as it should be. */
         ReviseDeliveryMethodRequest: {
@@ -3274,6 +3299,13 @@ export interface components {
              * @example 1
              */
             version: number;
+            /**
+             * @description A courier to the address of the order or a pickup point the customer chooses in the checkout.
+             * @default null
+             * @example courier
+             * @enum {string|null}
+             */
+            kind: "courier" | "pickup_point" | null;
         };
         BackofficeStockQuery: {
             /** @default null */
@@ -4705,6 +4737,11 @@ export interface components {
              * @example 1
              */
             version: number;
+            /**
+             * @example courier
+             * @enum {string}
+             */
+            kind: "courier" | "pickup_point";
         };
         /** @description Every delivery method, without pages: the active ones by position, then by name; then the inactive ones by name. */
         DeliveryMethodListResponse: {

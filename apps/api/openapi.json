@@ -1569,6 +1569,387 @@
                 }
             }
         },
+        "/api/v1/me/addresses": {
+            "get": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Saved addresses of the customer",
+                "operationId": "listAddresses",
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Save a new address",
+                "description": "The first address becomes the default.",
+                "operationId": "addAddress",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddressRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The book with the new address.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer already has 20 addresses (`type` address-limit-reached, Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rule (problem details with `violations` at the keys).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/addresses/{addressId}": {
+            "put": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Change a saved address",
+                "operationId": "changeAddress",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddressRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rule (problem details with `violations` at the keys).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Remove a saved address",
+                "description": "Removing the default leaves the book without one.",
+                "operationId": "removeAddress",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/addresses/{addressId}/default": {
+            "put": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Make a saved address the default",
+                "operationId": "makeAddressDefault",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "tags": [
@@ -1614,6 +1995,63 @@
                         "shop": []
                     }
                 ]
+            }
+        },
+        "/api/v1/pickup-points": {
+            "get": {
+                "tags": [
+                    "Delivery"
+                ],
+                "summary": "Search pickup points",
+                "description": "The pickup points whose postal code or city (without letter case) begins with `query`, by city and code, at most 20.",
+                "operationId": "searchPickupPoints",
+                "parameters": [
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "description": "The beginning of a postal code or a city, 2 to 60 characters once trimmed.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "minLength": 2
+                        },
+                        "example": "Kra"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The points, maybe none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "items"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PickupPointResponse"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/me/billing-details": {
@@ -4350,9 +4788,18 @@
                     "costGross",
                     "freeFromGross",
                     "missingToFreeGross",
-                    "totalGross"
+                    "totalGross",
+                    "kind"
                 ],
                 "properties": {
+                    "kind": {
+                        "description": "`courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).",
+                        "type": "string",
+                        "enum": [
+                            "courier",
+                            "pickup_point"
+                        ]
+                    },
                     "methodId": {
                         "type": "string",
                         "format": "uuid"
@@ -4680,6 +5127,7 @@
                     "fullName",
                     "phone",
                     "shippingAddress",
+                    "pickupPoint",
                     "lines",
                     "discount",
                     "delivery",
@@ -4717,7 +5165,22 @@
                         "example": "+48600100200"
                     },
                     "shippingAddress": {
-                        "$ref": "#/components/schemas/OrderShippingAddress"
+                        "description": "The shipping address; null for an order to a pickup point.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderShippingAddress"
+                            }
+                        ]
+                    },
+                    "pickupPoint": {
+                        "description": "The copy of the pickup point of the order; null for an order to an address.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderPickupPoint"
+                            }
+                        ]
                     },
                     "lines": {
                         "description": "The lines of the cart, in its order.",
@@ -4776,6 +5239,44 @@
                         "nullable": true,
                         "maxLength": 43,
                         "minLength": 43
+                    }
+                },
+                "type": "object"
+            },
+            "OrderPickupPoint": {
+                "description": "A pickup point as it was when the order was placed.",
+                "required": [
+                    "code",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "openingHours"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "example": "WAW001"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Automat paczkowy WAW001"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "openingHours": {
+                        "type": "string",
+                        "example": "ca\u0142odobowo"
                     }
                 },
                 "type": "object"
@@ -5196,6 +5697,7 @@
                     "number",
                     "status",
                     "shippingAddress",
+                    "pickupPoint",
                     "lines",
                     "discount",
                     "delivery",
@@ -5225,7 +5727,22 @@
                         "$ref": "#/components/schemas/CustomerOrderStatus"
                     },
                     "shippingAddress": {
-                        "$ref": "#/components/schemas/OrderShippingAddress"
+                        "description": "The shipping address; null for an order to a pickup point.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderShippingAddress"
+                            }
+                        ]
+                    },
+                    "pickupPoint": {
+                        "description": "The copy of the pickup point of the order; null for an order to an address.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderPickupPoint"
+                            }
+                        ]
                     },
                     "lines": {
                         "type": "array",
@@ -6105,6 +6622,66 @@
                 },
                 "type": "object"
             },
+            "AddressRequest": {
+                "description": "A saved address of the customer.",
+                "required": [
+                    "fullName",
+                    "phone",
+                    "street",
+                    "postalCode",
+                    "city"
+                ],
+                "properties": {
+                    "fullName": {
+                        "description": "Full name, 1 to 100 characters by the rule of texts.",
+                        "type": "string",
+                        "example": "Jan Kowalski",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100
+                    },
+                    "phone": {
+                        "description": "A Polish phone number: 9 digits, optionally after +48; spaces and hyphens are dropped. Kept as +48 and the 9 digits.",
+                        "type": "string",
+                        "example": "600 100 200",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "street": {
+                        "description": "Street and number, 1 to 100 characters by the rule of texts.",
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100
+                    },
+                    "postalCode": {
+                        "description": "Polish postal code NN-NNN.",
+                        "type": "string",
+                        "example": "00-950",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "city": {
+                        "description": "City, 1 to 60 characters by the rule of texts. The country is always Poland.",
+                        "type": "string",
+                        "example": "Warszawa",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 60
+                    }
+                },
+                "type": "object"
+            },
+            "PickupPointsQuery": {
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "default": ""
+                    }
+                },
+                "type": "object"
+            },
             "BillingDetailsRequest": {
                 "description": "Billing details to remember: a company with a NIP or a person without one, in Poland.",
                 "required": [
@@ -6171,9 +6748,6 @@
                 "required": [
                     "fullName",
                     "phone",
-                    "street",
-                    "postalCode",
-                    "city",
                     "expectedTotalGross",
                     "deliveryMethodId",
                     "expectedLines"
@@ -6191,20 +6765,23 @@
                         "example": "600 100 200"
                     },
                     "street": {
-                        "description": "Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
                         "maxLength": 100
                     },
                     "postalCode": {
-                        "description": "Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
+                        "description": "Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
                         "type": "string",
-                        "example": "00-950"
+                        "example": "00-950",
+                        "nullable": true
                     },
                     "city": {
-                        "description": "City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
+                        "description": "Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
                         "type": "string",
                         "example": "Warszawa",
+                        "nullable": true,
                         "maxLength": 60
                     },
                     "expectedTotalGross": {
@@ -6303,6 +6880,18 @@
                         "type": "object",
                         "nullable": true,
                         "default": null
+                    },
+                    "pickupPointId": {
+                        "description": "The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "saveAddress": {
+                        "description": "Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "type": "object"
@@ -6332,9 +6921,6 @@
                     "email",
                     "fullName",
                     "phone",
-                    "street",
-                    "postalCode",
-                    "city",
                     "expectedTotalGross",
                     "deliveryMethodId",
                     "expectedLines"
@@ -6364,20 +6950,23 @@
                         "example": "600 100 200"
                     },
                     "street": {
-                        "description": "Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
                         "maxLength": 100
                     },
                     "postalCode": {
-                        "description": "Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
+                        "description": "Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
                         "type": "string",
-                        "example": "00-950"
+                        "example": "00-950",
+                        "nullable": true
                     },
                     "city": {
-                        "description": "City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
+                        "description": "Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
                         "type": "string",
                         "example": "Warszawa",
+                        "nullable": true,
                         "maxLength": 60
                     },
                     "expectedTotalGross": {
@@ -6474,6 +7063,13 @@
                             }
                         },
                         "type": "object",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "pickupPointId": {
+                        "description": "The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
                         "default": null
                     }
@@ -6850,6 +7446,70 @@
                 },
                 "type": "object"
             },
+            "AddressResponse": {
+                "description": "A saved address of the customer.",
+                "required": [
+                    "id",
+                    "fullName",
+                    "phone",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country",
+                    "isDefault"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "fullName": {
+                        "type": "string",
+                        "example": "Jan Kowalski"
+                    },
+                    "phone": {
+                        "description": "+48 and 9 digits.",
+                        "type": "string",
+                        "example": "+48600100200"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "country": {
+                        "description": "Always PL.",
+                        "type": "string",
+                        "example": "PL"
+                    },
+                    "isDefault": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "AddressBookResponse": {
+                "description": "The saved addresses of the customer, the default first, then the oldest first; at most 20.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AddressResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "MeResponse": {
                 "description": "The customer identified by the access token.",
                 "required": [
@@ -6871,6 +7531,49 @@
                         "description": "Full name, empty when the account has none.",
                         "type": "string",
                         "example": "Jan Kowalski"
+                    }
+                },
+                "type": "object"
+            },
+            "PickupPointResponse": {
+                "description": "A pickup point.",
+                "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "openingHours"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "WAW001"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Automat paczkowy WAW001"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "openingHours": {
+                        "type": "string",
+                        "example": "ca\u0142odobowo"
                     }
                 },
                 "type": "object"
@@ -6947,6 +7650,10 @@
         {
             "name": "Customer",
             "description": "Customer"
+        },
+        {
+            "name": "Delivery",
+            "description": "Delivery"
         },
         {
             "name": "Invoicing",
