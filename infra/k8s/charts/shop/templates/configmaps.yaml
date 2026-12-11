@@ -79,9 +79,9 @@ data:
   {{- include "shop.keycloak.realmsData" . | trim | nindent 2 }}
 ---
 {{/*
-The login theme of the realm backoffice (infra/keycloak/themes/worf-panel, files/keycloak-themes is a symlink to it): the text files
-under data, the fonts under binaryData. The key of a file is its path under the theme with "/" as "__" (a key has no slash); the
-volume of the Keycloak pod puts each file back at its path (keycloak.yaml).
+The login themes of the realms (infra/keycloak/themes: worf-store of shop, worf-panel of backoffice; files/keycloak-themes is a
+symlink to it): the text files under data, the fonts under binaryData. The key of a file is its path under the themes with "/" as
+"__" (a key has no slash); the volume of the Keycloak pod puts each file back at its path (keycloak.yaml).
 */}}
 apiVersion: v1
 kind: ConfigMap
@@ -94,13 +94,13 @@ metadata:
 data:
   {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
   {{- if not (hasSuffix ".woff2" $path) }}
-  {{ replace "/" "__" $path }}: {{ $.Files.Get (printf "files/keycloak-themes/worf-panel/%s" $path) | toJson }}
+  {{ replace "/" "__" $path }}: {{ $.Files.Get (printf "files/keycloak-themes/%s" $path) | toJson }}
   {{- end }}
   {{- end }}
 binaryData:
   {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
   {{- if hasSuffix ".woff2" $path }}
-  {{ replace "/" "__" $path }}: {{ $.Files.GetBytes (printf "files/keycloak-themes/worf-panel/%s" $path) | toString | b64enc }}
+  {{ replace "/" "__" $path }}: {{ $.Files.GetBytes (printf "files/keycloak-themes/%s" $path) | toString | b64enc }}
   {{- end }}
   {{- end }}
 ---

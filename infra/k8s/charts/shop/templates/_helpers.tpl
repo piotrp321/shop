@@ -420,11 +420,11 @@ up the tracing of every request), nothing when the DSN is empty: without a DSN t
 {{- $paths | sortAlpha | toJson -}}
 {{- end }}
 
-{{- /* The paths under the theme worf-panel of the files of the ConfigMap keycloak-theme and of the volume of the Keycloak pod (configmaps.yaml, keycloak.yaml), as a JSON list. The argument is the root context. */ -}}
+{{- /* The paths under infra/keycloak/themes (<theme>/login/...) of the files of the ConfigMap keycloak-theme and of the volume of the Keycloak pod (configmaps.yaml, keycloak.yaml), as a JSON list. The argument is the root context. */ -}}
 {{- define "shop.keycloak.themeFiles" -}}
 {{- $paths := list -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/worf-panel/login/theme.properties" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/worf-panel/" $path) }}{{ end -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/worf-panel/login/resources/*/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/worf-panel/" $path) }}{{ end -}}
+{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/theme.properties" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
+{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/resources/*/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
 {{- $paths | sortAlpha | toJson -}}
 {{- end }}
 
