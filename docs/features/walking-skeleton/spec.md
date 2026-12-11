@@ -795,7 +795,8 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
     `eslint-plugin-better-tailwindcss`), więc `bg-black` czy `text-red-500` nie przejdą.
 - Wygląd sklepu odtwarza wzorzec Framo, Megastore 1: opis i odstępstwa w
   `docs/features/store-design/spec.md`, tokeny w `src/styles/tokens.css`. `/` w stanie domyślnym ma nad listą hero
-  (banery z API) i działy z wyróżnionych kategorii (`docs/features/content/spec.md`).
+  (banery z API) i działy z wyróżnionych kategorii (`docs/features/content/spec.md`; zdjęcia działów to statyczne
+  pliki sklepu, patrz tamże).
 - Komponenty i układy przenoszone później z vercel/shop podlegają zasadom z `apps/store/CLAUDE.md`
   (informacja o licencji MIT, dane tylko z naszego API, obrazy przez `ProductPhoto`).
 
@@ -820,6 +821,8 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
   atrybutem `sizes` zgodnym z siatką oraz `width`/`height` z proporcji rozmiaru. Nie ma `<picture>`, bo API
   zwraca jeden format.
 - Front niczego nie podpisuje ani nie dobiera rozmiarów spoza odpowiedzi API.
+- Wyjątek: zdjęcia działów strony głównej to statyczne pliki WebP sklepu renderowane zwykłym `<img srcset>` (opis:
+  `docs/features/store-design/spec.md`, „Zdjęcia strony głównej”).
 - Globalny loader obrazów Next.js (`images.loader: 'custom'`) rzuca błąd, więc użycie `<Image>` jest niemożliwe, a wbudowana optymalizacja nigdy nie przetwarza obrazów.
 
 ### Logowanie (BFF)

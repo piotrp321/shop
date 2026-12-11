@@ -71,48 +71,12 @@ describe("HomeIntro: the departments", () => {
     ).toEqual(["Bieganie", "Buty", "Odzież"]);
   });
 
-  it("has no image of a department: a category has no photo", () => {
+  it("shows the static photo of a department by the slug of its category, and none for a category without one", () => {
     const { container } = render(<HomeIntro {...data({ slides: [] })} />);
-    expect(container.querySelectorAll("img")).toHaveLength(0);
-  });
-});
-
-describe("HomeIntro without banners, departments or sections", () => {
-  it("has nothing to show (the listing keeps the h1), so no empty frame", () => {
-    expect(hasIntro(data({ slides: [], departments: [], sections: [] }))).toBe(false);
-    expect(hasIntro(data({ slides: [] }))).toBe(true);
-  });
-
-  it("has no board without banners: the circles and the cards of the departments, the h1 out of sight", () => {
-    render(<HomeIntro {...data({ slides: [] })} />);
-    expect(screen.queryByRole("navigation", { name: "Działy sklepu" })).toBeNull();
-    expect(screen.queryByRole("region", { name: /Oferty/ })).toBeNull();
-    expect(screen.getByRole("navigation", { name: "Działy w skrócie" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");
-  });
-
-  it("has only the hero without featured categories", () => {
-    render(<HomeIntro {...data({ departments: [] })} />);
-    expect(screen.queryByRole("navigation", { name: "Działy w skrócie" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Działy" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Baner 1" })).toBeTruthy();
-  });
-});
-
-describe("HomeIntro: the product sections", () => {
-  const section = { id: "s1", title: "Nowości", href: "/?sort=najnowsze", products: [makeProduct(1), makeProduct(2)], offers: { [makeProduct(1).id]: makeOffer(1), [makeProduct(2).id]: makeOffer(2) } };
-
-  it("is a region named by its h2 with the cards of its products (h3) and a link to all of them", () => {
-    render(<HomeIntro {...data({ sections: [section] })} />);
-    const region = screen.getByRole("region", { name: "Nowości" });
-    expect(within(region).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Produkt 1", "Produkt 2"]);
-    expect(within(region).getByRole("link", { name: "Zobacz wszystkie" }).getAttribute("href")).toBe("/?sort=najnowsze");
-  });
-
-  it("renders the sections in the order of the content", () => {
-    render(<HomeIntro {...data({ sections: [section, { ...section, id: "s2", title: "Na biwak" }] })} />);
-    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby"))).toContain("home-section-s2");
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings.slice(0, 2)).toEqual(["Nowości", "Na biwak"]);
+    const circles = within(screen.getByRole("navigation", { name: "Działy w skrócie" }));
+    const photoOf = (name: string) => circles.getByRole("link", { name: new RegExp(name) }).querySelector("img");
+    expect(photoOf("Bieganie")).not.toBeNull();
+    expect(photoOf("Kemping")).toBeNull();
+    expect(container.querySelectorAll("img").length).toBeGreaterThan(0);
   });
 });

@@ -142,8 +142,14 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
   adresów i nie dodaje rozmiarów; nowy rozmiar dopisuje się do listy w API. `<Image>` z `next/image` bez loadera
   wariantów nie zadziała (globalny loader celowo rzuca błąd).
 - Banery strony głównej to zdjęcia z API (`content/home`, rozmiar `banner`, 4:5): `<img>` z `srcset` z wariantów,
-  `width` i `height` z `aspectRatio`; pierwszy slajd `fetchpriority="high"`. Kategorie nie mają zdjęć, więc działy na
-  stronie głównej są bez zdjęć.
+  `width` i `height` z `aspectRatio`; pierwszy slajd `fetchpriority="high"`.
+- Wyjątek: zdjęcia działów strony głównej (kafelki, kółka, karty) to statyczne WebP w `src/home/images/`
+  (`images.generated.ts`, nie edytuj ręcznie) wybierane po slugu kategorii (`DEPARTMENT_IMAGE_IDS` w
+  `src/home/departments.ts`), renderowane `<img>` z `srcset`, `sizes`, `width` i `height`, `loading="lazy"`, `alt=""`.
+  Kategoria spoza mapy jest bez zdjęcia.
+- Lista `src/home/marketing-images.ts` jest jedynym miejscem rozmiarów tych zdjęć (kadr, szerokości, budżet KB).
+  Dodanie zdjęcia: wpis w liście, w kontenerze `store` `node scripts/marketing-images.mjs`, commit listy, plików
+  i `images.generated.ts`. Błąd skryptu przed zapisem niczego nie zapisuje; kody wyjścia w nagłówku skryptu.
 
 ## Testy
 

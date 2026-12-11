@@ -213,8 +213,9 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   hero, wyróżnione kategorie (`featuredCategoryIds`, kolejność z treści, id spoza drzewa pomijane) to lista działów,
   kafle boczne (dwa pierwsze działy, tekst to ich pierwsze kategorie), kółka i karty działów, a sekcje to sekcje
   produktowe pod kółkami. Odczyt jest ścisły (błąd = błąd strony, Varnish trzyma starą kopię); `/` w stanie
-  domyślnym czyta treść raz na żądanie, inne stany `/` jej nie czytają. Kategorie nie mają zdjęć w API, więc działy
-  są bez zdjęć (kółka z pierwszą literą nazwy, karty i kafle sam tekst).
+  domyślnym czyta treść raz na żądanie, inne stany `/` jej nie czytają. Zdjęcia działów są statyczne w sklepie i
+  wybierane po slugu kategorii (patrz „Zdjęcia strony głównej”); kategoria bez zdjęcia w mapie jest bez zdjęcia
+  (pusty kadr w kolorze tła produktu).
 - **Tablica** (`.custom-board` wzorca): od `xl` siatka 280 | 1fr | clamp(304, 21vw, 384) z odstępem 20; od `lg` lista
   działów (264) obok slajdu, a kafle boczne w drugim rzędzie (192 px) pod slajdem, odstęp 16; wysokość rzędu
   clamp(480, 100svh − 380, 608) px. Lista działów: karta `Surface`, wiersze 42 px z ikoną strzałki. Slajd hero
@@ -234,14 +235,26 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   sterowania. Pierwszy slajd ma h1 i zdjęcie z `fetchpriority="high"` (pozostałe lazy); zdjęcia z `image.variants.webp`
   (rozmiar `banner`, 4:5, `width` i `height` z proporcji). Brak banerów to brak tablicy (bez pustej ramki): lista
   działów w kółkach i kartach, a h1 (nazwa sklepu) jest poza widokiem.
-- **Działy w kółkach:** rząd okrągłych plakietek z pierwszą literą działu i nazwą (przewijany poziomo na telefonie).
+- **Działy w kółkach:** rząd okrągłych zdjęć działów z nazwami (przewijany poziomo na telefonie).
 - **Sekcje produktowe:** `SectionHead` z tytułem z treści i linkiem „Zobacz wszystkie” (`new`: `/?sort=najnowsze`,
   `category`: strona kategorii) nad siatką kart listingu (8 produktów, jedno żądanie listy i jedno ofert na sekcję,
   przez ten sam loader co listing); sekcja bez produktów albo z kategorią spoza drzewa nie jest renderowana.
   Sekcja `promotions` nie jest renderowana, dopóki API nie ma filtra promocji.
-- **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą i trzema podkategoriami.
+- **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
 - Nagłówki: h1 pierwszego slajdu, h2 sekcji, h3 produktów; priorytet ładowania ma tylko zdjęcie pierwszego slajdu. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.
+
+### Zdjęcia strony głównej
+
+- Zdjęcia działów (kafle boczne, kółka, karty) to statyczne pliki sklepu, nie obrazy z API (kategorie nie mają zdjęć);
+  wybiera je mapa slug kategorii → id zdjęcia (`DEPARTMENT_IMAGE_IDS` w `src/home/departments.ts`). Banery hero są
+  zdjęciami z API (Garage, imgproxy).
+- Lista `src/home/marketing-images.ts` (źródło z `apps/api/fixtures/images/`, kadr, `alt`, szerokości, budżet) jest
+  jedynym miejscem rozmiarów; skrypt `scripts/marketing-images.mjs` (kontener `store`, `sharp` z Next.js) generuje
+  WebP w `src/home/images/` i `images.generated.ts` (commitowane, test zgodności z listą). Skrypt sprawdza wszystko
+  przed zapisem; błąd to komunikat na stderr i kod różny od 0.
+- Zdjęcie działu: kadr 3:4 w trzech szerokościach (`srcset`, `sizes`), `loading="lazy"`, `alt=""` (nazwa jest
+  tekstem linku).
 
 ## Listing
 

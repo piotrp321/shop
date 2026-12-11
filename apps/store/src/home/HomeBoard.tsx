@@ -2,11 +2,13 @@ import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { Surface } from "@/components/Surface";
 import type { DepartmentTile } from "./departments";
+import { DepartmentPhoto } from "./DepartmentPhoto";
 import type { Slide } from "./home-data";
 import { HeroCarousel } from "./HeroCarousel";
 
 // The tiles beside the hero are the first departments of the content: as many as the template has.
 const SIDE_TILES = 2;
+const TILE_SIZES = "(min-width: 1280px) clamp(304px, 21vw, 384px), (min-width: 1024px) 340px, 50vw";
 
 /** The list of the departments beside the hero (from `lg`; on a phone it is in the menu). */
 function DepartmentList({ departments }: { departments: DepartmentTile[] }) {
@@ -30,10 +32,7 @@ function DepartmentList({ departments }: { departments: DepartmentTile[] }) {
   );
 }
 
-/**
- * A tile beside the hero: a link to a department with its name and, as the short text, its first categories. The
- * categories have no photo in the API, so the tile is the card of the template without its picture.
- */
+/** A tile beside the hero: a link to a department with its photo, its name and, as the short text, its first categories. */
 function SideTile({ department, tone }: { department: DepartmentTile; tone: "card" | "hero" }) {
   const text = department.categories.map((category) => category.name).join(", ");
   return (
@@ -42,10 +41,11 @@ function SideTile({ department, tone }: { department: DepartmentTile; tone: "car
       prefetch={false}
       className={
         tone === "card"
-          ? "group flex min-h-40 flex-col overflow-hidden rounded-xl bg-card p-2 shadow-card lg:min-h-0"
-          : "group flex min-h-40 flex-col overflow-hidden rounded-xl bg-hero bg-radial from-hero-light to-hero to-70% p-2 lg:min-h-0"
+          ? "group flex min-h-60 flex-col overflow-hidden rounded-xl bg-card p-2 shadow-card lg:min-h-0"
+          : "group flex min-h-60 flex-col overflow-hidden rounded-xl bg-hero bg-radial from-hero-light to-hero to-70% p-2 lg:min-h-0"
       }
     >
+      <DepartmentPhoto imageId={department.imageId} sizes={TILE_SIZES} className="h-34 w-full shrink-0 rounded-lg max-lg:h-31.5 max-sm:h-auto max-sm:flex-1" />
       <span className="relative mt-auto flex items-end justify-between gap-3 px-3 pt-4 pb-3 max-sm:block max-sm:px-1.5">
         <span className="block min-w-0 max-sm:pr-12">
           <span className="block text-xl leading-[1.15] font-semibold tracking-[-0.02em] wrap-anywhere max-sm:text-[1.0625rem]">{department.name}</span>
