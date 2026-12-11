@@ -149,7 +149,7 @@ describe("the pages of the list of all products /<n>", () => {
     const markup = await html(["2"]);
     expect(loadCatalog).toHaveBeenCalledWith({ page: "2" });
     expect(markup).toMatch(/<h1[^>]*>Wszystkie produkty<\/h1>/);
-    expect(markup).not.toContain("Sprzęt na każdy szlak");
+    expect(markup).not.toContain("home-hero");
     expect(markup).toContain('href="/3"');
     expect(markup).toContain('href="/"');
   });

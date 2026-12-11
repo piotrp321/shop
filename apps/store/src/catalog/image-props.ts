@@ -3,7 +3,7 @@ import type { components } from "@/api/schema";
 export type ImageProps = { src: string; srcSet: string; sizes: string; alt: string; width: number; height: number };
 
 /** Attributes of an `<img srcset>` built only from the WebP variants the API returned. */
-export function buildImageProps(image: components["schemas"]["ProductImage"], sizes: string): ImageProps {
+export function buildImageProps(image: Pick<components["schemas"]["ProductImage"], "alt" | "aspectRatio" | "variants">, sizes: string): ImageProps {
   const variants = [...(image.variants.webp ?? [])].sort((a, b) => a.width - b.width);
   const largest = variants.at(-1);
   if (!largest) {

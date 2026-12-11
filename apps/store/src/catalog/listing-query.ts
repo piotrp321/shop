@@ -42,6 +42,8 @@ export type ApiListQuery = {
   available?: true;
   sort?: ProductSort;
   page?: string;
+  /** Only the sections of the home page set it; the listings use the default size of the API. */
+  perPage?: number;
 };
 
 export type ProductFacets = components["schemas"]["ProductFacets"];

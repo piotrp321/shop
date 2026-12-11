@@ -66,9 +66,6 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   ponad oryginał) i służy do powiększenia na karcie produktu.
 - API w odpowiedziach zwraca gotowe, podpisane adresy imgproxy dla każdego rozmiaru, szerokości i formatu.
   Podpisuje jeden serwis po stronie API, klucz podpisu nigdy nie trafia do frontów.
-- Wyjątek od imgproxy: zdjęcia marketingowe strony głównej (hero i kafelki działów) to statyczne, zoptymalizowane
-  pliki WebP w repozytorium sklepu, responsywne (osobny kadr i szerokości dla telefonu, budżet rozmiaru na plik,
-  telefon nie pobiera pliku szerokiego ekranu); generuje je skrypt sklepu z jednej listy rozmiarów, nie panel ani API.
 - Zdjęcia wychodzą w WebP. AVIF nie jest generowany, bo jego kodowanie na żądanie mocno obciąża CPU małego
   serwera; można go dodać później jako kolejny format w liście rozmiarów.
 - Format jest częścią podpisanego adresu. imgproxy nie wybiera go po nagłówku `Accept`, bo przed

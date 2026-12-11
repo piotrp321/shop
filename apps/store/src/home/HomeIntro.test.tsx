@@ -1,114 +1,118 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { node, TREE } from "@/catalog/fixtures";
-import { HomeIntro } from "./HomeIntro";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeOffer, makeProduct, node } from "@/catalog/fixtures";
+import { makeBanner } from "@/content/fixtures";
+import { departmentTiles } from "./departments";
+import { type HomeIntroData, slidesOf } from "./home-data";
+import { hasIntro, HomeIntro } from "./HomeIntro";
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-const FULL_TREE = [node("bieganie", "Bieganie"), node("turystyka", "Turystyka"), node("kemping", "Kemping")];
-const images = (container: HTMLElement) => [...container.querySelectorAll("img")];
+const TREE = [node("bieganie", "Bieganie", [node("buty", "Buty"), node("odziez", "Odzież")]), node("turystyka", "Turystyka"), node("kemping", "Kemping")];
+const data = (overrides: Partial<HomeIntroData> = {}): HomeIntroData => ({
+  slides: slidesOf([makeBanner(1)]),
+  departments: departmentTiles(TREE, ["bieganie", "turystyka", "kemping"]),
+  sections: [],
+  ...overrides,
+});
 
 describe("HomeIntro: the hero", () => {
-  it("has the one h1 of the page with the text of the mockup and a short text", () => {
-    render(<HomeIntro categories={FULL_TREE} />);
-    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Sprzęt na każdy szlak"]);
-    expect(screen.getByText("Bieganie, rower, góry i woda. Wszystko, czego potrzebujesz poza miastem, w jednym sklepie.")).toBeTruthy();
-  });
-
-  it("links to the department Turystyka by its slug, with the address of the category page", () => {
-    render(<HomeIntro categories={[node("turystyka", "Turystyka", [node("plecaki", "Plecaki")])]} />);
-    expect(screen.getByRole("link", { name: "Zobacz Turystykę" }).getAttribute("href")).toBe("/turystyka");
-  });
-
-  it("has no link when the department is not in the tree", () => {
-    render(<HomeIntro categories={TREE} />);
-    expect(screen.queryByRole("link", { name: "Zobacz Turystykę" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Sprzęt na każdy szlak" })).toBeTruthy();
-  });
-
-  it("is one portrait photo (4:5) in three widths, the widest 828, sized for the frame of the hero", () => {
-    const { container } = render(<HomeIntro categories={[]} />);
-    expect(container.querySelector("picture")).toBeNull();
-    const hero = container.querySelector('img[fetchpriority="high"]')!;
-    expect(hero.getAttribute("srcset")).toBe(
-      "/_next/static/media/hero-portrait-480.webp 480w, /_next/static/media/hero-portrait-640.webp 640w, /_next/static/media/hero-portrait-828.webp 828w",
-    );
-    expect(hero.getAttribute("src")).toBe("/_next/static/media/hero-portrait-828.webp");
-    expect(hero.getAttribute("sizes")).toBe("(min-width: 768px) 320px, 170px");
-    expect([hero.getAttribute("width"), hero.getAttribute("height")]).toEqual(["828", "1035"]);
-  });
-
-  it("describes the photo with the text of the list and loads it with priority (the only image that does)", () => {
-    const { container } = render(<HomeIntro categories={FULL_TREE} />);
-    const hero = container.querySelector('img[fetchpriority="high"]')!;
-    expect(hero.getAttribute("alt")).toBe("Turyści z plecakami idący szlakiem w stronę szczytów");
-    expect(hero.getAttribute("loading")).not.toBe("lazy");
-    expect(images(container).filter((image) => image.getAttribute("fetchpriority") === "high")).toHaveLength(1);
+  it("has the one h1 of the page: the title of the first banner, with its text and its link", () => {
+    render(<HomeIntro {...data({ slides: slidesOf([makeBanner(1), makeBanner(2)]) })} />);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Baner 1"]);
+    expect(screen.getByText("Tekst banera 1")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Zobacz 1" }).getAttribute("href")).toBe("/baner-1");
   });
 
   it("links „Wszystkie produkty” to the listing under the board", () => {
-    render(<HomeIntro categories={[]} />);
+    render(<HomeIntro {...data()} />);
     expect(screen.getByRole("link", { name: "Wszystkie produkty" }).getAttribute("href")).toBe("#wszystkie-produkty");
+  });
+
+  it("gives the loading priority to the photo of the first banner only", () => {
+    const { container } = render(<HomeIntro {...data({ slides: slidesOf([makeBanner(1), makeBanner(2)]) })} />);
+    expect(container.querySelectorAll('img[fetchpriority="high"]')).toHaveLength(1);
   });
 });
 
 describe("HomeIntro: the departments", () => {
-  it("lists every root category beside the hero and in the circles, in the order of the tree", () => {
-    render(<HomeIntro categories={FULL_TREE} />);
+  it("lists the featured categories beside the hero and in the circles, in the order of the content", () => {
+    render(<HomeIntro {...data()} />);
     for (const label of ["Działy sklepu", "Działy w skrócie"]) {
       const links = within(screen.getByRole("navigation", { name: label })).getAllByRole("link");
-      expect(
-        links.map((link) => [link.textContent, link.getAttribute("href")]),
-        label,
-      ).toEqual([
-        ["Bieganie", "/bieganie"],
-        ["Turystyka", "/turystyka"],
-        ["Kemping", "/kemping"],
-      ]);
+      expect(links.map((link) => link.getAttribute("href")), label).toEqual(["/bieganie", "/turystyka", "/kemping"]);
     }
   });
 
-  it("has a card for every root category: the name in an h3 that links to it, under the h2 „Działy”, with up to three categories", () => {
-    const tree = [
-      node("bieganie", "Bieganie", [node("buty", "Buty"), node("odziez", "Odzież"), node("zegarki", "Zegarki"), node("zele", "Żele")]),
-      node("kemping", "Kemping"),
-    ];
-    render(<HomeIntro categories={tree} />);
+  it("makes the two first departments the tiles beside the hero, with their categories as the text", () => {
+    const { container } = render(<HomeIntro {...data()} />);
+    const tiles = [...container.querySelectorAll("a.group")].filter((link) => link.closest("nav") === null && link.closest("section") === null);
+    expect(tiles.map((tile) => tile.getAttribute("href"))).toEqual(["/bieganie", "/turystyka"]);
+    expect(tiles[0]!.textContent).toContain("Buty, Odzież");
+  });
+
+  it("has a card for every featured category: the name in an h3 that links to it, under the h2 „Działy”, with up to three categories", () => {
+    render(<HomeIntro {...data()} />);
     const section = screen.getByRole("region", { name: "Działy" });
     const names = within(section).getAllByRole("heading", { level: 3 });
-    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/bieganie", "/kemping"]);
+    expect(names.map((heading) => within(heading).getByRole("link").getAttribute("href"))).toEqual(["/bieganie", "/turystyka", "/kemping"]);
     const card = names[0]!.closest("article")!;
     expect(
       within(card)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Bieganie", "Buty", "Odzież", "Zegarki"]);
+    ).toEqual(["Bieganie", "Buty", "Odzież"]);
   });
 
-  it("has no departments when the tree is empty, only the hero", () => {
-    render(<HomeIntro categories={[]} />);
+  it("has no image of a department: a category has no photo", () => {
+    const { container } = render(<HomeIntro {...data({ slides: [] })} />);
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+  });
+});
+
+describe("HomeIntro without banners, departments or sections", () => {
+  it("has nothing to show (the listing keeps the h1), so no empty frame", () => {
+    expect(hasIntro(data({ slides: [], departments: [], sections: [] }))).toBe(false);
+    expect(hasIntro(data({ slides: [] }))).toBe(true);
+  });
+
+  it("has no board without banners: the circles and the cards of the departments, the h1 out of sight", () => {
+    render(<HomeIntro {...data({ slides: [] })} />);
+    expect(screen.queryByRole("navigation", { name: "Działy sklepu" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Oferty/ })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Działy w skrócie" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("sr-only");
+  });
+
+  it("has only the hero without featured categories", () => {
+    render(<HomeIntro {...data({ departments: [] })} />);
     expect(screen.queryByRole("navigation", { name: "Działy w skrócie" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Działy" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Baner 1" })).toBeTruthy();
+  });
+});
+
+describe("HomeIntro: the product sections", () => {
+  const section = { id: "s1", title: "Nowości", href: "/?sort=najnowsze", products: [makeProduct(1), makeProduct(2)], offers: { [makeProduct(1).id]: makeOffer(1), [makeProduct(2).id]: makeOffer(2) } };
+
+  it("is a region named by its h2 with the cards of its products (h3) and a link to all of them", () => {
+    render(<HomeIntro {...data({ sections: [section] })} />);
+    const region = screen.getByRole("region", { name: "Nowości" });
+    expect(within(region).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Produkt 1", "Produkt 2"]);
+    expect(within(region).getByRole("link", { name: "Zobacz wszystkie" }).getAttribute("href")).toBe("/?sort=najnowsze");
   });
 
-  it('gives every department photo alt="" (the name is the text of the link), lazy loading and async decoding', () => {
-    const { container } = render(<HomeIntro categories={[node("bieganie", "Bieganie")]} />);
-    const photos = images(container).filter((image) => image.getAttribute("alt") === "");
-    expect(photos.length).toBeGreaterThan(0);
-    for (const photo of photos) {
-      expect(photo.getAttribute("loading")).toBe("lazy");
-      expect(photo.getAttribute("decoding")).toBe("async");
-      expect(photo.hasAttribute("fetchpriority")).toBe(false);
-      expect(photo.getAttribute("srcset")).toContain("/_next/static/media/dept-bieganie-tile-320.webp 320w");
-      expect([photo.getAttribute("width"), photo.getAttribute("height")]).toEqual(["768", "1024"]);
-    }
-  });
-
-  it("shows a department without a photo with its name and link and no image", () => {
-    const { container } = render(<HomeIntro categories={[node("kemping", "Kemping")]} />);
-    expect(screen.getAllByRole("link", { name: "Kemping" }).every((link) => link.getAttribute("href") === "/kemping")).toBe(true);
-    expect(images(container).filter((image) => image.getAttribute("alt") === "")).toHaveLength(0);
+  it("renders the sections in the order of the content", () => {
+    render(<HomeIntro {...data({ sections: [section, { ...section, id: "s2", title: "Na biwak" }] })} />);
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby"))).toContain("home-section-s2");
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings.slice(0, 2)).toEqual(["Nowości", "Na biwak"]);
   });
 });

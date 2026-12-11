@@ -209,6 +209,12 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 
 ## Strona główna `/` (stan domyślny)
 
+- **Treść z API** (`GET /api/v1/content/home`, edytowana w panelu; `docs/features/content/spec.md`): banery to slajdy
+  hero, wyróżnione kategorie (`featuredCategoryIds`, kolejność z treści, id spoza drzewa pomijane) to lista działów,
+  kafle boczne (dwa pierwsze działy, tekst to ich pierwsze kategorie), kółka i karty działów, a sekcje to sekcje
+  produktowe pod kółkami. Odczyt jest ścisły (błąd = błąd strony, Varnish trzyma starą kopię); `/` w stanie
+  domyślnym czyta treść raz na żądanie, inne stany `/` jej nie czytają. Kategorie nie mają zdjęć w API, więc działy
+  są bez zdjęć (kółka z pierwszą literą nazwy, karty i kafle sam tekst).
 - **Tablica** (`.custom-board` wzorca): od `xl` siatka 280 | 1fr | clamp(304, 21vw, 384) z odstępem 20; od `lg` lista
   działów (264) obok slajdu, a kafle boczne w drugim rzędzie (192 px) pod slajdem, odstęp 16; wysokość rzędu
   clamp(480, 100svh − 380, 608) px. Lista działów: karta `Surface`, wiersze 42 px z ikoną strzałki. Slajd hero
@@ -218,20 +224,24 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   76% wysokości kolumny, 12% od dołu i 9% od prawej, nad miękkim cieniem podłogi. Poniżej `lg` slajd na całą
   szerokość (od `md` 4:3) i dwa kafle (240 px) obok siebie pod nim; na telefonie zdjęcie (84% rzędu 240 px,
   wyśrodkowane) nad tekstem (odstęp 0 24 84). Lista działów jest wtedy w menu.
-- **Działy w kółkach:** rząd okrągłych zdjęć działów z nazwami (przewijany poziomo na telefonie).
-- **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
+- **Karuzela hero** (`.custom-deals`, `HeroCarousel`): slajdy to banery w kolejności z API, przejście przez zanikanie
+  700 ms, przyciski „Poprzednia oferta” i „Następna oferta” (40 px, kółko z obwódką, po najechaniu ciemne) oraz kreski
+  slajdów (32 × 4 px, aktywna wypełnia się przez 6,5 s: ten czas jest zegarem autoodtwarzania) w lewym dolnym rogu
+  slajdu (odstęp od dołu clamp(20, 8 + 1,6cqw, 32), od lewej clamp(32, 16 + 2,4cqw, 56); na telefonie 24). Region
+  `aria-roledescription="carousel"`, slajdy `group` „n z m: tytuł”, nieaktywne `inert` i `aria-hidden`; `aria-live`
+  „off” w trakcie autoodtwarzania, „polite” przy pauzie. Pauza przy najechaniu i fokusie wewnątrz; z
+  `prefers-reduced-motion` karuzela sama się nie przewija (przyciski i kreski działają). Jeden baner to karta bez
+  sterowania. Pierwszy slajd ma h1 i zdjęcie z `fetchpriority="high"` (pozostałe lazy); zdjęcia z `image.variants.webp`
+  (rozmiar `banner`, 4:5, `width` i `height` z proporcji). Brak banerów to brak tablicy (bez pustej ramki): lista
+  działów w kółkach i kartach, a h1 (nazwa sklepu) jest poza widokiem.
+- **Działy w kółkach:** rząd okrągłych plakietek z pierwszą literą działu i nazwą (przewijany poziomo na telefonie).
+- **Sekcje produktowe:** `SectionHead` z tytułem z treści i linkiem „Zobacz wszystkie” (`new`: `/?sort=najnowsze`,
+  `category`: strona kategorii) nad siatką kart listingu (8 produktów, jedno żądanie listy i jedno ofert na sekcję,
+  przez ten sam loader co listing); sekcja bez produktów albo z kategorią spoza drzewa nie jest renderowana.
+  Sekcja `promotions` nie jest renderowana, dopóki API nie ma filtra promocji.
+- **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
-- Treść jest statyczna w `src/home/home-content.ts`; teksty i dział hero bez CMS. Nagłówki: h1 slajdu, h2 sekcji, h3
-  produktów; priorytet ładowania ma tylko zdjęcie hero. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.
-
-### Zdjęcia strony głównej
-
-- Lista `src/home/marketing-images.ts` (źródło z `apps/api/fixtures/images/`, kadr, `alt`, szerokości, budżet) jest
-  jedynym miejscem rozmiarów; skrypt `scripts/marketing-images.mjs` (kontener `store`, `sharp` z Next.js) generuje
-  WebP w `src/home/images/` i `images.generated.ts` (commitowane, test zgodności z listą). Skrypt sprawdza wszystko
-  przed zapisem; błąd to komunikat na stderr i kod różny od 0.
-- Hero: jeden kadr pionowy 4:5 w trzech szerokościach (`srcset`, `sizes`), `fetchpriority="high"`. Zdjęcia działów:
-  `loading="lazy"`, `alt=""` (nazwa jest tekstem linku).
+- Nagłówki: h1 pierwszego slajdu, h2 sekcji, h3 produktów; priorytet ładowania ma tylko zdjęcie pierwszego slajdu. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.
 
 ## Listing
 
@@ -290,12 +300,15 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 
 - Wszystkie w layoucie sklepu, z `PageHero` (karta 24 px, odstęp `clamp(1.5rem, 0.75rem + 2.4vw, 3rem)`: okruszki,
   etykieta z ikoną 20 px 40 px niżej, h1 600 bez ograniczenia szerokości, lead do 40rem) i treścią w karcie `p-panel`
-  (`LegalPage`, sekcje 20/600, tekst 16/1,7), z jednym h1, treścią w `src/legal/`, bez odczytu API. Karty linków:
+  (`LegalPage`, sekcje 20/600, tekst 16/1,7), z jednym h1. Treść (tytuł, lead, sekcje) czyta sklep z API przy każdym żądaniu (`GET /api/v1/content/pages/{slug}`;
+  bez ISR i cache Next; 404 API to 404 strony, inny błąd to błąd strony); akapity oddziela pusta linia, adresy
+  `http(s)://` i e-maile są linkami (`rel="noopener"`), reszta jest tekstem, bez HTML-a (`InfoPageView`,
+  `FormattedText`). `title` i `description` metadanych pochodzą z treści (lead albo pierwszy akapit). Ikony, etykiety i
+  karty linków zostają w kodzie. Karty linków:
   promień 16, ikona 22 px, opis 15 px `muted`, trzy kolumny od `xl`.
 - Trasy: `/kontakt`, `/dostawa-i-platnosci`, `/zwroty-i-reklamacje`, `/regulamin` (regulamin demo), `/o-demo`
   („O demo”, strona „o nas”), `/polityka-prywatnosci`. Treść jest zgodna z demo: zamówienia nie są realizowane,
-  płatności symulowane, koszty i sposoby dostawy pokazuje kasa (bez wymyślonych cen i progów), kontakt z
-  `src/legal/operator.ts`. Strona kontaktu ma karty linków (ikona w kółku, tytuł, opis, strzałka) do pozostałych stron.
+  płatności symulowane, koszty i sposoby dostawy pokazuje kasa (bez wymyślonych cen i progów). Strona kontaktu ma karty linków (ikona w kółku, tytuł, opis, strzałka) do pozostałych stron.
 - Nowe trasy w korzeniu są slugami zarezerwowanymi (`CategorySlug::RESERVED_AT_ROOT` w API) i wyjątkami listingu
   w VCL (`infra/varnish/default.vcl`, test VTC).
 - 404 („Nie znaleźliśmy tej strony.”, „Wróć do sklepu” i „Wszystkie produkty”) i błąd katalogu („Nie udało się wczytać

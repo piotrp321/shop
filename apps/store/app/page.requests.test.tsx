@@ -24,6 +24,7 @@ vi.mock("react", async (importOriginal) => ({ ...(await importOriginal<typeof im
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 
 import { loadMenuCategories } from "@/catalog/category-tree";
+import { makeBanner } from "@/content/fixtures";
 import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeReviews } from "@/catalog/fixtures";
 import CatalogPage, { generateMetadata as catalogMetadata } from "./[...path]/page";
 import RootLayout from "./layout";
@@ -46,6 +47,7 @@ beforeEach(() => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       requested.push(url.pathname);
       if (url.pathname === "/api/v1/categories") return json(TREE);
+      if (url.pathname === "/api/v1/content/home") return json({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie"] });
       if (url.pathname.endsWith("/reviews")) return json(makeReviews());
       if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
       if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 })] });
@@ -70,12 +72,12 @@ const THREE = ["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products
 
 // The root layout reads the tree through `loadMenuCategories`, in parallel with the page.
 describe("catalogue page requests", () => {
-  it("makes one request per endpoint for the home page, which shows the hero and the tiles from the tree the layout reads", async () => {
+  it("makes one request per endpoint for the home page, which shows the hero and the tiles from the content and the tree the layout reads", async () => {
     const request = props({});
     const [, , page] = await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
-    expect(requested.sort()).toEqual(THREE);
+    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/content/home", "/api/v1/product-offers", "/api/v1/products"]);
     const markup = renderToStaticMarkup(page);
-    expect(markup).toContain("Sprzęt na każdy szlak");
+    expect(markup).toContain("Baner 1");
     expect(markup).toContain('href="/bieganie"');
   });
 

@@ -1,12 +1,5 @@
 # Third-party notices (apps/store)
 
-## Marketing photos of the home page
-
-The WebP files in `src/home/images/` (the hero and the department tiles) are crops of the demo photos in
-`apps/api/fixtures/images/`, made by `scripts/marketing-images.mjs`. The photos come from Unsplash (Unsplash License);
-the source of each file, its author and its licence are in `apps/api/fixtures/images/CREDITS.md`. The sources used are
-listed in `src/home/marketing-images.ts`.
-
 ## Inter (font)
 
 The store serves the Inter variable font (axes `wght` and `opsz`) from files in the repository (`src/styles/fonts/`,

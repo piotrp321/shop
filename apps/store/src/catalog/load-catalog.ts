@@ -100,6 +100,7 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           available: params.available,
           sort: params.sort,
           page: params.page as unknown as number,
+          perPage: params.perPage,
         },
       },
     });

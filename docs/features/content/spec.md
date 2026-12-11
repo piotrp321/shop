@@ -68,8 +68,10 @@ Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
 
 - Sklep: hero to karuzela banerów (dostępna z klawiatury, pauza przy najechaniu i fokusie, `prefers-reduced-motion`
   bez animacji; pierwszy slajd z priorytetem ładowania), kafle boczne i lista działów z wyróżnionych kategorii,
-  sekcje produktowe pod tablicą w układzie sekcji Megastore (`SectionHead` + siatka kart); 375 px sprawdzone.
-  Brak banerów = sama lista działów i listing (stan „W innym stanie `/`”). Strony informacyjne renderują treść z API w
+  sekcje produktowe pod tablicą w układzie sekcji Megastore (`SectionHead` + siatka kart, 8 produktów, istniejący odczyt
+  listy `sort=newest` albo `category`); 375 px sprawdzone. Brak banerów = sama lista działów i listing. Kategorie nie mają
+  zdjęć w API, więc działy są bez zdjęć. Sekcja `promotions` nie jest renderowana, dopóki odczyt katalogu nie ma filtra
+  promocji. Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
   istniejącym `LegalPage`.
 - Panel: pozycja menu „Treści” z ekranami: banery, sekcje strony głównej (z wyróżnionymi kategoriami), strony
   informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie.
