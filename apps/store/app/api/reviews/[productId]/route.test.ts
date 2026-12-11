@@ -112,6 +112,16 @@ describe("PUT /api/reviews/[productId]", () => {
     expect(await response.json()).toEqual({ type: "about:blank", detail: "rating: Wybierz ocenę.", violations });
   });
 
+  it("answers 400 with the detail of the API, not the 503 of an unknown answer", async () => {
+    const cookie = await signedIn();
+    setup.answer(API, () => Response.json({ type: "about:blank", title: "Bad Request", status: 400, detail: "Żądanie jest nieprawidłowe." }, { status: 400 }), "PUT");
+
+    const response = await write(JSON.stringify({ rating: 5, body: "" }), cookie);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ type: "about:blank", detail: "Żądanie jest nieprawidłowe." });
+  });
+
   it("answers 429 with the detail and the Retry-After of the API", async () => {
     const cookie = await signedIn();
     setup.answer(API, () => Response.json({ title: "Too Many Requests", status: 429, detail: "Za dużo zapisów opinii." }, { status: 429, headers: { "Retry-After": "120" } }), "PUT");

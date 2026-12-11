@@ -35,6 +35,7 @@ function outcomeOf(status: number, body: unknown, headers: Headers, isExpected: 
       return { kind: "unauthorized" };
     case 404:
       return { kind: "not_found", detail: PRODUCT_NOT_FOUND };
+    case 400:
     case 409:
     case 422:
       return { kind: "answer", status, body: problemOf(body) };
@@ -72,7 +73,7 @@ export function runOwnReviewRead(request: NextRequest, deps: AccountDeps, produc
  * `PUT /api/reviews/<productId>`: writes the review of the signed-in customer. Only a same-origin JSON request is taken
  * (403 otherwise) and only the rating and the text go on, with the address of the client (`forwardingClientIp`). 201
  * for the first review and 200 for a change, with the review as the API stored it; 409 with the `type` and `detail` of
- * the API (no right to review, the first review written twice at once), 422 with the `detail` and `violations` (or the
+ * the API (no right to review, the first review written twice at once), 400 and 422 with the `detail` and `violations` (or the
  * generic 422 for a body that is no JSON object), 429 with `Retry-After` over the limit of writes, 401 without
  * a session, 503 for the rest.
  */

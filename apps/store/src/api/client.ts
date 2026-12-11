@@ -484,6 +484,7 @@ export async function saveOwnReview(productId: string, input: { rating: number |
         return { status: "unauthorized" };
       case 409:
         return { status: "refused", detail };
+      case 400:
       case 422:
         return { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] };
       case 429:
