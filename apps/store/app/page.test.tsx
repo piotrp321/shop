@@ -122,8 +122,8 @@ describe("Home page", () => {
 
     it.each(DEFAULT_STATES)("shows the hero of the banner and a tile of every featured category for %j", async (query) => {
       const markup = renderToStaticMarkup(await Home(props(query)));
-      expect(headings(markup, 1)).toEqual(["Baner 1"]);
-      expect(headings(markup, 2)).toEqual(["Działy", "Wszystkie produkty"]);
+      expect(headings(markup, 1)).toEqual(["Worf"]);
+      expect(headings(markup, 2)).toEqual(["Baner 1", "Działy", "Wszystkie produkty"]);
       expect(headings(markup, 3)).toEqual(["Bieganie", "Rower", "Produkt 1"]);
       expect(markup).toContain('href="/bieganie"');
       expect(markup).toContain('href="/rower"');
@@ -165,7 +165,7 @@ describe("Home page", () => {
     it("shows the sections of the content as h2 with their products as h3, under the departments' circles", async () => {
       vi.mocked(loadContent).mockResolvedValue({ banners: [makeBanner(1)], sections: [makeSection(1, "new", { title: "Nowości" })], featuredCategoryIds: ["bieganie"] });
       const markup = renderToStaticMarkup(await Home(props()));
-      expect(headings(markup, 2)).toEqual(["Nowości", "Działy", "Wszystkie produkty"]);
+      expect(headings(markup, 2)).toEqual(["Baner 1", "Nowości", "Działy", "Wszystkie produkty"]);
       expect(markup).toContain('href="/?sort=najnowsze">Zobacz wszystkie');
       expect(loadCatalog).toHaveBeenCalledWith({ sort: "newest", perPage: 8 });
     });
@@ -247,7 +247,8 @@ describe("Home page", () => {
   it("does not know `?category=<id>` any more: the parameter is dropped, the home page is listed", async () => {
     const markup = renderToStaticMarkup(await Home(props({ category: "buty" })));
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({});
-    expect(markup).toMatch(/<h1[^>]*>Baner 1<\/h1>/);
+    expect(markup).toMatch(/<h1[^>]*>Worf<\/h1>/);
+    expect(markup).toMatch(/<h2[^>]*>Baner 1<\/h2>/);
   });
 
   describe("generateMetadata", () => {

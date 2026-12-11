@@ -31,9 +31,7 @@ const NAV_BUTTON =
   "grid size-10 place-items-center rounded-full border border-line bg-card text-foreground transition-colors hover:border-inverse hover:bg-inverse hover:text-inverse-foreground active:scale-95";
 
 /** The copy and the photo of one banner, in the two columns of the template's slide (the photo above the copy on a phone). */
-function SlideView({ slide, index }: { slide: Slide; index: number }) {
-  const first = index === 0;
-  const Title = first ? "h1" : "h2";
+function SlideView({ slide, first }: { slide: Slide; first: boolean }) {
   return (
     <div className="grid h-full grid-cols-1 grid-rows-[15rem_auto] bg-hero bg-radial-[44%_56%_at_72%_50%] from-hero-light from-46% to-hero to-72% md:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] md:grid-rows-1">
       {/* The stage of the template: the photo stands at the bottom right over a soft floor shadow (centred on a phone). */}
@@ -59,9 +57,7 @@ function SlideView({ slide, index }: { slide: Slide; index: number }) {
             {slide.eyebrow}
           </p>
         )}
-        <Title className="max-w-[14ch] text-[clamp(2rem,0.85rem+1.75cqw,3rem)] leading-[1.04] font-semibold tracking-tight wrap-anywhere" id={first ? "home-hero" : undefined}>
-          {slide.title}
-        </Title>
+        <h2 className="max-w-[14ch] text-[clamp(2rem,0.85rem+1.75cqw,3rem)] leading-[1.04] font-semibold tracking-tight wrap-anywhere">{slide.title}</h2>
         {slide.text !== null && <p className="mt-4 max-w-[30ch] text-lg leading-normal text-soft-foreground wrap-anywhere max-md:text-base">{slide.text}</p>}
         <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
           {slide.link !== null && (
@@ -86,14 +82,17 @@ function SlideView({ slide, index }: { slide: Slide; index: number }) {
  * previous and next buttons and a dash per slide sit at the bottom left, and the active dash fills over the 6.5 s of
  * the autoplay. The carousel pauses while the pointer or the focus is inside it and does not advance by itself with
  * reduced motion; the buttons and the dashes are the keyboard's way. One banner is a plain card without controls. The
- * first banner has the h1 of the page and the one photo of the page that loads with priority.
+ * titles of the slides are h2 (the h1 of the page is the one outside the carousel); the first banner has the one photo
+ * of the page that loads with priority.
  */
 export function HeroCarousel({ slides }: { slides: Slide[] }) {
-  const [active, setActive] = useState(0);
+  const [requested, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const autoplayAllowed = useAutoplayAllowed();
   const count = slides.length;
+  // The banners may be fewer than when the index was set: the hero never shows no slide.
+  const active = Math.min(requested, count - 1);
   const several = count > 1;
   const running = several && autoplayAllowed;
   const paused = hovered || focused;
@@ -102,8 +101,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
   return (
     <section
       aria-roledescription={several ? "carousel" : undefined}
-      aria-label={several ? "Oferty sklepu" : undefined}
-      aria-labelledby={several ? undefined : "home-hero"}
+      aria-label="Oferty sklepu"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -126,7 +124,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
               inert={!shown}
               className={cn("col-start-1 row-start-1 transition-opacity duration-700", shown ? "opacity-100" : "pointer-events-none opacity-0")}
             >
-              <SlideView slide={slide} index={index} />
+              <SlideView slide={slide} first={index === 0} />
             </div>
           );
         })}

@@ -24,9 +24,10 @@ const data = (overrides: Partial<HomeIntroData> = {}): HomeIntroData => ({
 });
 
 describe("HomeIntro: the hero", () => {
-  it("has the one h1 of the page: the title of the first banner, with its text and its link", () => {
+  it("has the one h1 of the page, the name of the store outside the carousel, and the titles of the banners as h2, with the text and the link of the first", () => {
     render(<HomeIntro {...data({ slides: slidesOf([makeBanner(1), makeBanner(2)]) })} />);
-    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Baner 1"]);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Worf"]);
+    expect(within(screen.getByRole("region", { name: "Oferty sklepu" })).getAllByRole("heading", { level: 2, hidden: true }).map((heading) => heading.textContent)).toEqual(["Baner 1", "Baner 2"]);
     expect(screen.getByText("Tekst banera 1")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Zobacz 1" }).getAttribute("href")).toBe("/baner-1");
   });

@@ -26,14 +26,15 @@ const dash = (n: number) => screen.getByRole("button", { name: `Oferta ${n} z 3`
 const titleShown = () => screen.getByRole("heading").textContent;
 
 describe("HeroCarousel with several banners", () => {
-  it("is a carousel region of slides named „n z m: title”, with the first banner as the h1 and the rest hidden from the tree", () => {
+  it("is a carousel region of slides named „n z m: title”, with every title an h2 (the h1 is outside the carousel) and the rest hidden from the tree", () => {
     const { container } = render(<HeroCarousel slides={slides(3)} />);
     expect(screen.getByRole("region", { name: "Oferty sklepu" }).getAttribute("aria-roledescription")).toBe("carousel");
     const all = [...container.querySelectorAll('[aria-roledescription="slide"]')];
     expect(all.map((slide) => slide.getAttribute("aria-label"))).toEqual(["1 z 3: Baner 1", "2 z 3: Baner 2", "3 z 3: Baner 3"]);
     expect(all.map((slide) => slide.getAttribute("aria-hidden"))).toEqual([null, "true", "true"]);
     expect(all.map((slide) => slide.hasAttribute("inert"))).toEqual([false, true, true]);
-    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelectorAll("h1")).toHaveLength(0);
+    expect(container.querySelectorAll("h2")).toHaveLength(3);
     expect(titleShown()).toBe("Baner 1");
   });
 
@@ -116,14 +117,26 @@ describe("HeroCarousel with several banners", () => {
   });
 });
 
+describe("HeroCarousel when the banners get fewer", () => {
+  it("shows the last slide that is left, never none, when the active index is past the new count", () => {
+    const { rerender } = render(<HeroCarousel slides={slides(3)} />);
+    fireEvent.click(dash(3));
+    expect(titleShown()).toBe("Baner 3");
+    rerender(<HeroCarousel slides={slides(2)} />);
+    expect(titleShown()).toBe("Baner 2");
+    rerender(<HeroCarousel slides={slides(1)} />);
+    expect(titleShown()).toBe("Baner 1");
+  });
+});
+
 describe("HeroCarousel with one banner", () => {
-  it("is a card without the controls, the roles of a carousel or an autoplay, named by its h1", () => {
+  it("is a card without the controls, the roles of a carousel or an autoplay, with its title as an h2", () => {
     const { container } = render(<HeroCarousel slides={slides(1)} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(container.querySelector("[aria-roledescription]")).toBeNull();
     expect(container.querySelector(".animate-hero-dash")).toBeNull();
-    expect(screen.getByRole("region", { name: "Baner 1" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Baner 1");
+    expect(screen.getByRole("region", { name: "Oferty sklepu" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Baner 1");
   });
 
   it("leaves out the label, the text and the link a banner does not have, and keeps the link to the listing", () => {

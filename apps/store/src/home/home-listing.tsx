@@ -47,6 +47,12 @@ function isDefaultState(state: ListingState): boolean {
   return !isRefined(withoutDefaultSort) && state.page === undefined;
 }
 
+/** Whether a query is the default state of `/` that gets the content, decided before the listing is read (so both reads can start together). */
+export function isDefaultQuery(query: SearchParams): boolean {
+  const state = readListingState(query, "list", {});
+  return toApiQuery(state) !== null && isDefaultState(state);
+}
+
 /**
  * The content above the listing (the banners, the featured departments, the product sections) in the default state of
  * a listing that has results; `null` in any other state, so those pages do not read the content. A failed read throws.

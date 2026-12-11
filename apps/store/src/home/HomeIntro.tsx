@@ -13,13 +13,15 @@ export function hasIntro({ slides, departments, sections }: HomeIntroData): bool
 /**
  * What the home page shows above the listing in the default state, from the content of the panel: the board (the
  * departments, the hero of the banners, two tiles), the departments in circles, the product sections and the cards of
- * the departments. Without banners there is no board (no empty frame) and the page keeps its one h1 out of sight.
+ * the departments. The page has its one h1, the name of the store, out of sight; without banners there is no board (no empty frame).
  */
 export function HomeIntro({ slides, departments, sections }: HomeIntroData) {
   const hasBoard = slides.length > 0;
   return (
     <div className="flex flex-col">
-      {hasBoard ? <HomeBoard slides={slides} departments={departments} /> : <h1 className="sr-only">{STORE_NAME}</h1>}
+      {/* The h1 stays outside the carousel, so a screen reader always finds it (the titles of the slides are h2). */}
+      <h1 className="sr-only">{STORE_NAME}</h1>
+      {hasBoard && <HomeBoard slides={slides} departments={departments} />}
       {departments.length > 0 && (
         <div className={hasBoard ? "mt-9" : undefined}>
           <DepartmentCircles departments={departments} />

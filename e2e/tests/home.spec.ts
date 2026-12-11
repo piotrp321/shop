@@ -11,7 +11,7 @@ const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
 const HERO_TITLE = "Ruszaj w góry z lekkim plecakiem";
 const HERO_LINK = "Zobacz ofertę";
-// The hero is a carousel: the h1 belongs to the first slide, which may be hidden while another one shows.
+// The h1 is the name of the store, out of sight; the titles of the slides of the hero carousel are h2.
 const h1 = (page: Page) => page.getByRole("heading", { level: 1, includeHidden: true });
 const hero = (page: Page) => page.getByRole("region", { name: "Oferty sklepu" });
 
@@ -22,8 +22,9 @@ test.describe("the default state of /", () => {
   for (const path of ["/", "/?utm_source=x", "/1", "/?sort=nazwa"]) {
     test(`${path} has the hero with one h1 and a card of every department, the listing under them`, async ({ page }) => {
       await page.goto(path);
-      await expect(h1(page)).toHaveText(HERO_TITLE);
+      await expect(h1(page)).toHaveText("Worf");
       await expect(h1(page)).toHaveCount(1);
+      await expect(hero(page).getByRole("heading", { level: 2, name: HERO_TITLE, includeHidden: true })).toHaveCount(1);
       await expect(hero(page).getByRole("link", { name: HERO_LINK, includeHidden: true }).first()).toHaveAttribute("href", "/turystyka");
       await expect(tiles(page).getByRole("heading", { level: 3 })).toHaveText(DEPARTMENTS);
       await expect(tiles(page).getByRole("heading", { name: "Rower" }).getByRole("link")).toHaveAttribute("href", "/rower");

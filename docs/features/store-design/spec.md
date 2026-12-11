@@ -232,9 +232,10 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   `aria-roledescription="carousel"`, slajdy `group` „n z m: tytuł”, nieaktywne `inert` i `aria-hidden`; `aria-live`
   „off” w trakcie autoodtwarzania, „polite” przy pauzie. Pauza przy najechaniu i fokusie wewnątrz; z
   `prefers-reduced-motion` karuzela sama się nie przewija (przyciski i kreski działają). Jeden baner to karta bez
-  sterowania. Pierwszy slajd ma h1 i zdjęcie z `fetchpriority="high"` (pozostałe lazy); zdjęcia z `image.variants.webp`
+  sterowania. Tytuły slajdów to h2; zdjęcie pierwszego slajdu ma `fetchpriority="high"` (pozostałe lazy); zdjęcia z `image.variants.webp`
   (rozmiar `banner`, 4:5, `width` i `height` z proporcji). Brak banerów to brak tablicy (bez pustej ramki): lista
-  działów w kółkach i kartach, a h1 (nazwa sklepu) jest poza widokiem.
+  działów w kółkach i kartach. Jedyny h1 strony (nazwa sklepu) jest zawsze poza karuzelą i poza widokiem (`sr-only`); region
+  hero nazywa się „Oferty sklepu” także przy jednym banerze.
 - **Działy w kółkach:** rząd okrągłych zdjęć działów z nazwami (przewijany poziomo na telefonie).
 - **Sekcje produktowe:** `SectionHead` z tytułem z treści i linkiem „Zobacz wszystkie” (`new`: `/?sort=najnowsze`,
   `category`: strona kategorii) nad siatką kart listingu (8 produktów, jedno żądanie listy i jedno ofert na sekcję,
@@ -243,7 +244,7 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   `product-offers`; nie ma listingu tych produktów, więc nagłówek jest bez linku „Zobacz wszystkie”.
 - **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
-- Nagłówki: h1 pierwszego slajdu, h2 sekcji, h3 produktów; priorytet ładowania ma tylko zdjęcie pierwszego slajdu. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.
+- Nagłówki: h1 nazwa sklepu (poza widokiem), h2 tytuły slajdów i sekcji, h3 produktów; priorytet ładowania ma tylko zdjęcie pierwszego slajdu. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.
 
 ### Zdjęcia strony głównej
 
