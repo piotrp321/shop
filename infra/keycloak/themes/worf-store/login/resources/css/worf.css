@@ -59,17 +59,26 @@ html.login-pf body {
   padding: 1.5rem 1rem;
 }
 
-/* The name of the store above the panel, as the wordmark of the header: ink on the grey page (the stock page has white
-   text on a photo). */
+/* The brand of the store header above the panel: the sign in a blue tile (40 px, radius 0.625rem) and the name of the
+   realm as the wordmark, ink on the grey page (the stock page has white text on a photo). */
 #kc-header-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.625rem;
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   text-transform: none;
   color: var(--worf-ink) !important; /* the stock rule is !important (white on the photo) */
+}
+
+#kc-header-wrapper::before {
+  content: "";
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  background: var(--worf-blue) url("../img/logo.svg") center / auto 1.375rem no-repeat;
 }
 
 /* The panel of the template: white, radius 1.5rem, the hairline and the soft shadow of a card. */
@@ -138,6 +147,12 @@ html.login-pf body {
 .pf-v5-c-form-control:focus-within {
   outline: 2px solid var(--worf-blue);
   outline-offset: 2px;
+}
+
+/* The ring of the wrapper above is the one focus indicator of a field: the stock outline of the input inside it would
+   draw a second one. */
+.pf-v5-c-form-control > :is(input, textarea, select):focus {
+  outline: 0;
 }
 
 .pf-v5-c-form-control.pf-m-error,

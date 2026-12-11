@@ -126,7 +126,7 @@ strony logowania realmu `shop`).
   i usunięcie konta (konsola Keycloaka), Wyloguj się. Bez kont klientów (`customerAccounts=false`) każda strona
   `/konto/*` pokazuje widok 404 (#848).
 - Każda strona konta ma h2 (`AccountTitle`, `text-section`) z opcjonalnym dopiskiem po prawej.
-- Lista zamówień: tabela jak `.shop-table` wzorca (numer, data, status jako pigułka `fade-*`, kwota z liczbą sztuk,
+- Lista zamówień: tabela jak `.shop-table` wzorca (numer, data, status jako pigułka `fade-*`, kwota z liczbą sztuk w osobnej, przygaszonej linii pod nią,
   przycisk „Szczegóły”); poniżej `md` każdy wiersz jest kartą z etykietami komórek. „Pokaż więcej” i „Spróbuj
   ponownie” przenoszą fokus na link pierwszego nowego zamówienia (#262).
 - Szczegóły zamówienia i status gościa: `Panel` ze statusem, postępem zamówienia jak `.track-progress` wzorca (kroki
@@ -139,7 +139,10 @@ strony logowania realmu `shop`).
 - Motyw Keycloaka `worf-store` (`infra/keycloak/themes/worf-store`): domyślny motyw `keycloak.v2` z własnym CSS na
   wartościach tokenów sklepu i czcionką Inter (kopie plików `src/styles/fonts/`), bez nadpisanych szablonów, więc
   identyfikatory i nazwy pól zostają tymi, od których zależą E2E i `kc_login.py`. Panel formularza jak wzorca (biała
-  karta 24 px z cieniem karty na tle strony), pola 44 px, przycisk główny 56 px. Compose montuje katalog motywów,
+  karta 24 px z cieniem karty na tle strony), pola 44 px z jednym obrysem fokusu (pierścień pola, bez obrysu
+  samego `input`), przycisk główny 56 px. Nad panelem marka nagłówka sklepu: znak w niebieskim kafelku 40 px
+  (`resources/img/logo.svg`, rysunek `LogoMark`) i nazwa realmu `Worf` jako słowo; `displayName` ustawia plik realmu
+  i Job. Compose montuje katalog motywów,
   chart ConfigMapę `keycloak-theme` (wszystkie motywy katalogu); `loginTheme` ustawia plik realmu i Job.
 
 ## Nagłówek

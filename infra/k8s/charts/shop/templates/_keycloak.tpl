@@ -49,6 +49,7 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{- if eq $realm "shop" }}
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}
+{{- $_ := set $settings "displayName" $document.displayName }}
 {{- end }}
 {{ $realm }}.settings.json: |
   {{- toPrettyJson $settings | nindent 2 }}
