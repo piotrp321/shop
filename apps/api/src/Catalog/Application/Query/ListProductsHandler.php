@@ -131,6 +131,7 @@ final readonly class ListProductsHandler
             ProductSlug::of($document->name),
             $document->shortDescription,
             null === $document->mainImage ? null : $this->image($document->mainImage['key'], $document->mainImage['alt']),
+            ProductRatingView::of($document->rating),
         );
     }
 

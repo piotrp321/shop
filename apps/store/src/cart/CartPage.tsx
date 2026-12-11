@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BadgeCheck, Minus, Plus, ShoppingCart, Truck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, ShoppingCart, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CartResult, type CartView, changeCartItemQuantity, loadCart, removeCartItem } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
 import { ProductPhoto } from "@/catalog/ProductPhoto";
+import { QuantityBox } from "@/components/QuantityBox";
 import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -810,63 +811,29 @@ function QuantityField({
     commitValue(base + by);
   }
 
-  const minusInactive = locked || quantity <= MIN_QUANTITY;
-  const plusInactive = locked || quantity >= MAX_QUANTITY;
-  const stepClass =
-    "grid h-full w-8 place-items-center rounded-full text-soft-foreground transition-colors hover:bg-muted hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:text-border";
   return (
-    <div
-      className={cn(
-        "inline-flex h-10 items-center rounded-full border-[1.5px] border-border bg-background p-1 transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15",
-        locked && "bg-muted",
-      )}
-    >
-      <button
-        type="button"
-        aria-label={name ? `Zmniejsz ilość: ${name}` : "Zmniejsz ilość"}
-        aria-disabled={minusInactive || undefined}
-        className={stepClass}
-        onClick={() => {
-          if (!minusInactive) step(-1);
-        }}
-      >
-        <Minus aria-hidden className="size-3.5" strokeWidth={1.75} />
-      </button>
-      <input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={MIN_QUANTITY}
-        max={MAX_QUANTITY}
-        aria-label={name ? `Ilość: ${name}` : "Ilość"}
-        aria-disabled={locked || undefined}
-        readOnly={locked}
-        className="w-8 appearance-none bg-transparent p-0 text-center text-sm font-semibold tabular-nums text-foreground [appearance:textfield] aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={draft}
-        onChange={(event) => {
-          if (locked) return;
-          setDraft(event.target.value);
-          onEdit();
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commit();
-          }
-        }}
-      />
-      <button
-        type="button"
-        aria-label={name ? `Zwiększ ilość: ${name}` : "Zwiększ ilość"}
-        aria-disabled={plusInactive || undefined}
-        className={stepClass}
-        onClick={() => {
-          if (!plusInactive) step(1);
-        }}
-      >
-        <Plus aria-hidden className="size-3.5" strokeWidth={1.75} />
-      </button>
-    </div>
+    <QuantityBox
+      id={id}
+      name={name}
+      locked={locked}
+      minusInactive={quantity <= MIN_QUANTITY}
+      plusInactive={quantity >= MAX_QUANTITY}
+      onStep={step}
+      min={MIN_QUANTITY}
+      max={MAX_QUANTITY}
+      value={draft}
+      onChange={(event) => {
+        if (locked) return;
+        setDraft(event.target.value);
+        onEdit();
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
   );
 }

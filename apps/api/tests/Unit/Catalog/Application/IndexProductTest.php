@@ -20,6 +20,7 @@ use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -228,6 +229,7 @@ final class IndexProductTest extends TestCase
             $this->indexer,
             new ProductDocumentBuilder(),
             new FixedCatalogClock(),
+            new InMemoryProductRatings(),
         ), $this->storefront);
     }
 

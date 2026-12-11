@@ -147,7 +147,7 @@ nelmio_api_doc:
                                     example: 49900
                         ProductListItem:
                             type: object
-                            required: [id, publicId, name, slug, shortDescription, image]
+                            required: [id, publicId, name, slug, shortDescription, image, rating]
                             properties:
                                 id:
                                     type: string
@@ -173,6 +173,26 @@ nelmio_api_doc:
                                     description: The main image, null when the product has no images.
                                     allOf:
                                         - $ref: '#/components/schemas/ProductImage'
+                                rating:
+                                    nullable: true
+                                    description: The published ratings of the product, null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/ProductRatingBrief'
+                        ProductRatingBrief:
+                            type: object
+                            required: [average, count]
+                            properties:
+                                average:
+                                    type: number
+                                    format: float
+                                    minimum: 1
+                                    maximum: 5
+                                    description: The average rating with one decimal, rounded half up.
+                                    example: 4.7
+                                count:
+                                    type: integer
+                                    minimum: 1
+                                    example: 128
                         ProductImage:
                             type: object
                             description: A product image of one predefined size, with signed URLs of its variants grouped by output format.
@@ -1273,6 +1293,135 @@ nelmio_api_doc:
                                     type: integer
                                     description: Only for `discount-code-below-minimum`, the smallest subtotal in grosze the code works from.
                                     example: 30000
+                        # Response schemas of the reviews (Review\UI\Http\ReviewJson), checked against real responses by the
+                        # functional tests of the review endpoints.
+                        ProductReviews:
+                            type: object
+                            description: A page of the published reviews of a product with the summary of its ratings.
+                            required: [summary, items, nextPage]
+                            properties:
+                                summary:
+                                    $ref: '#/components/schemas/RatingSummary'
+                                items:
+                                    type: array
+                                    maxItems: 10
+                                    items:
+                                        $ref: '#/components/schemas/PublishedReview'
+                                nextPage:
+                                    type: integer
+                                    nullable: true
+                                    description: The number of the next page; null on the last one (at most page 100).
+                                    example: 2
+                        RatingSummary:
+                            type: object
+                            required: [average, count, stars]
+                            properties:
+                                average:
+                                    type: number
+                                    format: float
+                                    nullable: true
+                                    description: The average of the published ratings with one decimal, rounded half up; null without ratings.
+                                    example: 4.7
+                                count:
+                                    type: integer
+                                    minimum: 0
+                                    example: 128
+                                stars:
+                                    type: array
+                                    description: The ratings 5 to 1, each with its number and its share in whole per cent.
+                                    minItems: 5
+                                    maxItems: 5
+                                    items:
+                                        type: object
+                                        required: [rating, count, percent]
+                                        properties:
+                                            rating:
+                                                type: integer
+                                                minimum: 1
+                                                maximum: 5
+                                            count:
+                                                type: integer
+                                                minimum: 0
+                                            percent:
+                                                type: integer
+                                                minimum: 0
+                                                maximum: 100
+                        PublishedReview:
+                            type: object
+                            required: [id, authorName, rating, body, publishedAt, verifiedPurchase]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                authorName:
+                                    type: string
+                                    description: The first name and the initial of the last name of the customer, or `Klient`.
+                                    example: Jan K.
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                    description: The text of the review; null for a rating without text.
+                                publishedAt:
+                                    type: string
+                                    format: date-time
+                                verifiedPurchase:
+                                    type: boolean
+                                    description: Always true, only a customer who received the product reviews it.
+                        OwnReviewState:
+                            type: object
+                            required: [eligible, review]
+                            properties:
+                                eligible:
+                                    type: boolean
+                                    description: Whether the customer may write or change a review of the product (a delivered order with it, or a review already).
+                                review:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/OwnReview'
+                        OwnReview:
+                            type: object
+                            required: [rating, body, status, submittedAt]
+                            properties:
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                status:
+                                    type: string
+                                    enum: [pending, approved, rejected]
+                                    description: '`pending` waits for moderation after every write, `approved` is shown in the store, `rejected` is hidden.'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                        ReviewConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change):
+                                the customer has no delivered order with the product (`review-not-allowed`) or the first review was written
+                                twice at once (`review-modified-concurrently`). Nothing is stored.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-not-allowed'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the customer.
                     securitySchemes:
                         shop:
                             type: http
@@ -2811,6 +2960,83 @@ nelmio_api_doc:
                                         correctBuyer:
                                             type: boolean
                                             description: The current invoice of its order, with the personal data of its buyer.
+                        # Response schemas of the moderation of reviews (Review\UI\Http\ReviewJson), checked against real
+                        # responses by the functional tests of the review endpoints of the panel.
+                        BackofficeReviewList:
+                            type: object
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeReview'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: The `cursor` of the next page; null on the last one.
+                                total:
+                                    nullable: true
+                                    description: How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        BackofficeReview:
+                            type: object
+                            required: [id, version, productId, productName, authorName, rating, body, status, submittedAt]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                version:
+                                    type: integer
+                                    minimum: 1
+                                    description: The `expectedVersion` of a decision.
+                                productId:
+                                    type: string
+                                    format: uuid
+                                productName:
+                                    type: string
+                                    nullable: true
+                                    description: The current name of the product; null when the catalog no longer has it.
+                                authorName:
+                                    type: string
+                                    example: Jan K.
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                status:
+                                    $ref: '#/components/schemas/BackofficeReviewStatus'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                    description: The last write of the customer.
+                        BackofficeReviewStatus:
+                            type: string
+                            enum: [pending, approved, rejected]
+                        ReviewModerationConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of a decision on a review. `type` names the cause (the `detail` is Polish text for people and may change):
+                                the review changed since `expectedVersion` (`review-modified-concurrently`) or the decision does not change it
+                                (`review-transition-not-allowed`). Nothing is stored.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-transition-not-allowed'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
                     securitySchemes:
                         backoffice:
                             type: http

@@ -42,6 +42,7 @@ function createTestRouter() {
       { path: "/stock-transfers", name: "stock-transfers", component: empty },
       { path: "/stock-transfers/new", name: "stock-transfer-new", component: empty },
       { path: "/stock-transfers/:id", name: "stock-transfer", component: empty },
+      { path: "/reviews", name: "reviews", component: empty },
       { path: "/system", name: "system", component: empty },
       { path: "/reports/sales", name: "reports-sales", component: empty },
       { path: "/settings", name: "shop-settings", component: empty },
@@ -137,6 +138,7 @@ const ADMIN_LINKS = [
   ["Stany magazynowe", "/inventory"],
   ["Magazyny", "/warehouses"],
   ["Przesunięcia", "/stock-transfers"],
+  ["Opinie", "/reviews"],
   ["Lista zamówień", "/orders"],
   ["Zgłoszenia", "/return-requests"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
@@ -157,8 +159,8 @@ const ADMIN_LINKS = [
 // What only the administrators see: the system status, the delivery methods, the sales report, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
 const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Sprzedaż", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
-// What only admin and marketing see: the promotions and the discount codes.
-const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
+// What only admin and marketing see: the reviews, the promotions and the discount codes.
+const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Opinie" && label !== "Promocje" && label !== "Kody rabatowe");
 
 describe("AppMenu: structure and roles", () => {
   it("is the navigation „Menu główne” with the sections Główne, Sklep, Marketing and System", async () => {
@@ -291,6 +293,20 @@ describe("AppMenu: structure and roles", () => {
       expect(menu.text()).not.toContain("Promocje");
       expect(menu.text()).not.toContain("Kody rabatowe");
       expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("Marketing");
+      menu.unmount();
+    }
+  });
+
+  it("links Opinie for admin and marketing, also among other roles, marks it current on its page, and for no other role", async () => {
+    for (const roles of [["admin"], ["marketing"], ["warehouse", "marketing"]] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/reviews?status=all", roles);
+      expect(links(menu)).toContainEqual(["Opinie", "/reviews"]);
+      expect(current(menu)).toEqual(["Opinie|page"]);
+      menu.unmount();
+    }
+    for (const roles of [["support"], ["warehouse"], ["support", "warehouse"], []] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Opinie");
       menu.unmount();
     }
   });

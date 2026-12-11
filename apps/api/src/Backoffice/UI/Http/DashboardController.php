@@ -26,13 +26,14 @@ final class DashboardController
 
     /** Attribute of DashboardVoter (Infrastructure): the controller only knows its name. */
     private const string VIEW_SYSTEM_STATUS = 'VIEW_SYSTEM_STATUS';
-    /** Attributes of the voters of the modules that own the queues (Ordering, Inventory, Catalog, Payment): the controller only knows their names. */
+    /** Attributes of the voters of the modules that own the queues (Ordering, Inventory, Catalog, Payment, Review): the controller only knows their names. */
     private const string VIEW_ORDERS = 'VIEW_ORDERS';
     private const string VIEW_PENDING_PAYMENTS = 'VIEW_PENDING_PAYMENTS';
     private const string COMPLETE_REFUND = 'COMPLETE_REFUND';
     private const string MANAGE_STOCK = 'MANAGE_STOCK';
     private const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
     private const string MANAGE_PAYMENT_REFUNDS = 'MANAGE_PAYMENT_REFUNDS';
+    private const string MODERATE_REVIEWS = 'MODERATE_REVIEWS';
     /** Attribute of OrderVoter (Ordering): the sales only for administrators. */
     private const string VIEW_SALES = 'VIEW_SALES';
 
@@ -89,6 +90,7 @@ final class DashboardController
             $this->authorization->isGranted(self::MANAGE_STOCK),
             $this->authorization->isGranted(self::MANAGE_PRODUCTS),
             $this->authorization->isGranted(self::MANAGE_PAYMENT_REFUNDS),
+            $this->authorization->isGranted(self::MODERATE_REVIEWS),
         );
     }
 }

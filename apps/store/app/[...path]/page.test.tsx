@@ -15,7 +15,7 @@ vi.mock("@/catalog/category-redirect", async (importOriginal) => ({
 
 import { loadCategoryRedirectForRequest as loadRedirect } from "@/catalog/category-redirect";
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
-import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeVariant } from "@/catalog/fixtures";
+import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeReviews, makeVariant } from "@/catalog/fixtures";
 import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
 import { loadProductForRequest as loadProduct } from "@/catalog/load-product";
 import CatalogPage, { generateMetadata } from "./page";
@@ -48,7 +48,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer });
+const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer, reviews: makeReviews() });
 
 describe("the product page /p<id>-<slug>", () => {
   it("loads the product by the public id of the address", async () => {

@@ -49,6 +49,7 @@ strony logowania realmu `shop`).
   - linie: `border` oklch(0.885 0.0073 258.6), `border-soft` oklch(0.925 0.0064 258.6), obrys kart `line` (granat 8%);
   - `badge-sale` oklch(0.767 0.138 80.9) z tekstem oklch(0.256 0 0), `accent` bursztyn #e0a93b;
   - tła komunikatów `destructive-tint` #fef2f2 i `success-tint` #f0fdf4 (jak `alert` wzorca);
+  - `star` #d97706: gwiazdki ocen (`rating-stars`, jak `.product-rating` wzorca; kontrast 3,2:1 wystarcza grafice);
   - `destructive` #c81e1e (czerwień szablonu #dc2626 przyciemniona: na tle strony miała kontrast poniżej 4,5:1), `success` #16a34a (tekst dostępności w ciemniejszych odcieniach o kontraście 4,5:1).
 - **Cienie:** karta `0 0 0 1px line, 0 12px 32px -22px` granat 16%; warstwa (panel działów)
   `0 0 0 1px line, 0 28px 56px -28px` granat 26%.
@@ -133,6 +134,15 @@ strony logowania realmu `shop`).
   złożone, opłacone, wysłane, dostarczone albo data anulowania i zwrotu; linia wypełnia się animacją
   `animate-track-fill` 1,4 s, kropka z ptaszkiem dla kroku osiągniętego, `aria-current="step"` na ostatnim), adres
   i przesyłka po lewej, pozycje i sumy w szarym polu po prawej (7 + 5 kolumn od `lg`). Faktury w osobnym `Panel`.
+- „Zwroty i reklamacje” (POST-SALE, `docs/features/post-sale/spec.md`, „Sklep”) w osobnym `Panel` między zamówieniem
+  a fakturami. Wzorzec nie ma ekranu zwrotów, więc sekcja składa się z jego komponentów: lista zgłoszeń jak
+  `.shop-table` (poniżej `md` karty z etykietami komórek), status jako `badge-fade-*`, przycisk główny z ikoną.
+  Formularz w oknie jak `.modal.modal--lg` wzorca (szerokość min(92vw, 48rem), promień 24 px, tło strony, cień
+  `modal`, przyciemnienie `backdrop` granat 55% z rozmyciem 8 px, wejście 500 ms; nagłówek i stopka oddzielone linią
+  `border-soft`, okrągły przycisk zamknięcia 40 px jak `.modal-close`, w stopce „Anuluj” i przycisk główny, poniżej
+  `sm` jeden pod drugim na pełną szerokość). Pola: rodzaj jako `RADIO_CARD` (`form-radio-card`), powód jako
+  `.form-select`, ilości licznikiem `.qty--sm` z koszyka (`QuantityBox`, wspólny z koszykiem), opis jako `.form-textarea`
+  z `.form-hint`; tło pól jak we wzorcu (`background`, kolor tła strony).
 
 ## Strony logowania realmu `shop`
 
@@ -266,11 +276,11 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   powiększenia 44 px), dane (marka 11/600 wielkimi literami w primary, h1 produktu 700, krótki opis, cena 24/700
   z linią pod spodem, „Promocja” i Omnibus, dostępność, warianty jako pigułki 44 px (wybrana wypełniona kolorem
   tekstu), przycisk „Do koszyka” 56 px z ikoną koszyka, pod nim kod i EAN jako lista „nazwa – wartość”). Galeria
-  zostaje w widoku podczas przewijania danych (80 px od góry). Pod spodem jeden biały panel z zakładkami „Opis”
-  i „Parametry” jak `.tabs-underline.tabs-justified` wzorca: zakładki 16 px (wybrana 600 primary, pozostałe 500
+  zostaje w widoku podczas przewijania danych (80 px od góry). Pod spodem jeden biały panel z zakładkami „Opis”,
+  „Parametry” i „Opinie (n)” (`docs/features/reviews/spec.md`) jak `.tabs-underline.tabs-justified` wzorca: zakładki 16 px (wybrana 600 primary, pozostałe 500
   `text-soft`, po najechaniu kolor tekstu) na całą szerokość od `md`, kreska primary 2 px przesuwa się pod wybraną
   (480 ms), panel pojawia się w 300 ms, 40 px pod zakładkami. Zakładki WAI-ARIA (strzałki, Home, End); bez JavaScriptu
-  oba panele jeden pod drugim. Parametry: wiersze 15 px z linią, wartość 600 do prawej; nazwa nie zwęża się poniżej
+  panele jeden pod drugim. Parametry: wiersze 15 px z linią, wartość 600 do prawej; nazwa nie zwęża się poniżej
   najdłuższego słowa (najwyżej do połowy wiersza), zawija się wartość; słowo dłuższe niż wiersz łamie się na końcu.
 - Na telefonie galeria z miniaturami pod zdjęciem; strzałki nie przechwytują gestu na ekranie dotykowym, a zmiana
   szerokości okna zostawia bieżące zdjęcie (#372).
@@ -302,7 +312,9 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | fokus | pierścień szablonu | globalny pierścień 2 px primary, także na nieaktywnych | WCAG 2.4.7, 2.4.11 |
 | ikony | Phosphor | lucide-react o podobnym kształcie | bez nowej zależności |
 | koszyk w nagłówku | kwota koszyka | sam licznik | `/api/cart/summary` nie ma sumy; bez zmian API |
-| oceny, opinie, ulubione, porównanie, raty | są | brak | funkcji nie ma w sklepie |
+| ulubione, porównanie, raty | są | brak | funkcji nie ma w sklepie |
+| awatar, tytuł, lokalizacja autora i „Pomocna” w opiniach | są | brak | API opinii nie ma tych danych (`docs/features/reviews/spec.md`) |
+| formularz opinii klienta w zakładce „Opinie” | brak | „Twoja opinia” pod podsumowaniem ocen | funkcja: opinie klientów |
 | newsletter, aplikacje, ikony płatności i społecznościowe w stopce | są | brak | funkcji nie ma; demo bez płatności |
 | przełącznik widoku listingu (siatka/lista) | jest | sama siatka | funkcja poza zakresem |
 | pasek górny | adres i godziny placówki | informacja o demo | sklep demo bez placówek |
@@ -321,7 +333,7 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | napis „Clear All” w stopce szuflady filtrów | „Clear All” | „Wyczyść” (czytnik ekranu: „Wyczyść wszystko”) | „Wyczyść wszystko” nie mieści się obok „Pokaż N produktów” na 375 px |
 | kafel produktu po najechaniu | szybkie akcje i podmiana zdjęcia na drugie | samo powiększenie zdjęcia | funkcji nie ma w sklepie; lista nie ma drugiego zdjęcia |
 | podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
-| szybki podgląd, ulubione, ilość przy koszyku, zakładki „Opinie” i „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
+| szybki podgląd, ulubione, ilość przy koszyku, zakładka „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
 | usuwanie pozycji koszyka na telefonie | przycisk w rogu wiersza | w rzędzie ilości | cel dotyku 44 px bez nakładania na nazwę |
 | pasek do darmowej dostawy, link do produktu, kupon i „Update cart” w koszyku | są | brak | koszyk nie zna progu przed wyborem dostawy; kod rabatowy jest w kasie |
 | osobna sekcja adresu dostawy i wiersz „Subtotal” w kasie | są | adres jeden, dostawa w podsumowaniu, sumy netto/VAT/brutto z API | bez nowej funkcji; sumy liczy API |

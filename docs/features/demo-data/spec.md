@@ -300,6 +300,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      statystyk `catalog_product`). Rekordy stanów robi krok 6.
   9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
      „Dokumenty”).
+  10. opinie o produktach z dostarczonych zamówień klientów i oceny produktów z opublikowanych opinii: jedno przejście
+     SQL po zamówieniach (`demo-data:reviews`, `docs/features/reviews/spec.md`, „Dane demo”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
@@ -307,7 +309,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
   (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
-  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), czekanie na zdjęcia, `ANALYZE`
+  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), opinie (krok 10), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
@@ -340,7 +342,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`,
   `pricing_discount_code_usage`, `ordering_order_return` i `ordering_return_request` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
-  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
+  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL), `review_product_review` i `review_product_rating` (krok 10, SQL) i sekwencję
   `ordering_order_number_seq` (krok 7, `setval`). Nie pisze tabel znaczników e-maili (`ordering_*_notification`, `invoicing_invoice_notification`), `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 

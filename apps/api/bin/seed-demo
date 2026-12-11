@@ -29,9 +29,9 @@ done
 
 # Resets the catalog and loads the demo products; waits (60 s) until the worker has indexed every product.
 # Then the prices, the delivery methods, the payment simulator transactions and the payments; the seeds of the orders
-# (before the stocks: the reservations they hold go with the stocks) and of the invoices only remove them (the demo
-# orders and their documents come from bin/generate-demo); then the stocks. Each seed fails when a product has no price or stock pattern.
-for seed in catalog pricing delivery payment-simulator payment ordering invoicing inventory; do
+# (before the stocks: the reservations they hold go with the stocks), of the invoices and of the reviews only remove them
+# (the demo orders, their documents and reviews come from bin/generate-demo); then the stocks. Each seed fails when a product has no price or stock pattern.
+for seed in catalog pricing delivery payment-simulator payment ordering invoicing review inventory; do
   extra=""
   if [ "$seed" = "catalog" ]; then
     extra="$generator"

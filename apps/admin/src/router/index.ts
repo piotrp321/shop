@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canChangeStock, canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canChangeStock, canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
@@ -26,6 +26,7 @@ import OrdersView from "@/views/OrdersView.vue";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
+import ReviewsView from "@/views/ReviewsView.vue";
 import PricesView from "@/views/PricesView.vue";
 import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
@@ -245,6 +246,20 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               { path: "", name: "return-requests", component: ReturnRequestsView },
               { path: ":requestId", name: "return-request", component: ReturnRequestDetailView },
             ],
+          },
+          {
+            path: "reviews",
+            name: "reviews",
+            component: ReviewsView,
+            // Only admin and marketing moderate the reviews; the others land on the dashboard with a message. When /me
+            // cannot be read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canModerateReviews(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
           },
           {
             path: "payment-refunds",

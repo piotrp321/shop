@@ -24,7 +24,7 @@ vi.mock("react", async (importOriginal) => ({ ...(await importOriginal<typeof im
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 
 import { loadMenuCategories } from "@/catalog/category-tree";
-import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct } from "@/catalog/fixtures";
+import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeReviews } from "@/catalog/fixtures";
 import CatalogPage, { generateMetadata as catalogMetadata } from "./[...path]/page";
 import RootLayout from "./layout";
 import Home, { generateMetadata } from "./page";
@@ -46,6 +46,7 @@ beforeEach(() => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       requested.push(url.pathname);
       if (url.pathname === "/api/v1/categories") return json(TREE);
+      if (url.pathname.endsWith("/reviews")) return json(makeReviews());
       if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
       if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 })] });
       return json(PAGE);
@@ -96,10 +97,10 @@ describe("catalogue page requests", () => {
     expect(requested.sort()).toEqual(THREE);
   });
 
-  it("makes one details, one offers and one categories request for a product page", async () => {
+  it("makes one details, one offers, one reviews and one categories request for a product page", async () => {
     const request = catalogProps(["p1-produkt-1"]);
     await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products/1"]);
+    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", `/api/v1/products/${makeDetails(1).id}/reviews`, "/api/v1/products/1"]);
   });
 
   it("makes one request per endpoint for the search page, with filters, also a later one", async () => {

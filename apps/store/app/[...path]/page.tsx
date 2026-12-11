@@ -94,10 +94,10 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
   const storeUrl = readStoreUrl();
 
   if (found.kind === "product") {
-    const { details, offer } = found.product;
+    const { details, offer, reviews } = found.product;
     return (
       <>
-        <ProductDetailsView details={details} offer={offer} />
+        <ProductDetailsView details={details} offer={offer} reviews={reviews} />
         {[buildProductJsonLd(details, offer, storeUrl), buildBreadcrumbJsonLd(details, storeUrl)].map((data) => (
           <script key={data["@type"]} type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />
         ))}

@@ -7,6 +7,7 @@ namespace App\Catalog\Application\Search;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductIndexer;
 use App\Catalog\Application\Port\ProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Application\Port\ProductSearchSource;
 
 /**
@@ -29,6 +30,7 @@ final readonly class ProductIndexing
         private ProductIndexer $indexer,
         private ProductDocumentBuilder $documents,
         private Clock $clock,
+        private ProductRatingSource $ratings,
     ) {
     }
 
@@ -48,8 +50,9 @@ final readonly class ProductIndexing
             return ReindexOutcome::ProductNotFound;
         }
         $facts = $this->offers->of([$snapshot->id])[$snapshot->id] ?? null;
+        $rating = $this->ratings->of([$snapshot->id])[$snapshot->id] ?? null;
 
-        return match ($this->indexer->index($this->documents->build($snapshot, $facts, $version))) {
+        return match ($this->indexer->index($this->documents->build($snapshot, $facts, $version, $rating))) {
             IndexOutcome::Indexed => ReindexOutcome::Indexed,
             IndexOutcome::Stale => ReindexOutcome::Stale,
         };
@@ -73,9 +76,11 @@ final readonly class ProductIndexing
         if ([] === $snapshots) {
             return;
         }
-        $facts = $this->offers->of(array_map(static fn (ProductSearchSnapshot $snapshot): string => $snapshot->id, $snapshots));
+        $ids = array_map(static fn (ProductSearchSnapshot $snapshot): string => $snapshot->id, $snapshots);
+        $facts = $this->offers->of($ids);
+        $ratings = $this->ratings->of($ids);
         $this->indexer->indexMany(array_map(
-            fn (ProductSearchSnapshot $snapshot): ProductDocument => $this->documents->build($snapshot, $facts[$snapshot->id] ?? null, $version),
+            fn (ProductSearchSnapshot $snapshot): ProductDocument => $this->documents->build($snapshot, $facts[$snapshot->id] ?? null, $version, $ratings[$snapshot->id] ?? null),
             $snapshots,
         ));
     }

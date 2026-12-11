@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Cart\Infrastructure\Catalog\QueryBusProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductIndexing;
@@ -110,6 +111,8 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         StockFixture::stock($entityManager->getConnection(), 3, variantId: self::BLACK_42);
         VariantPriceRecordFactory::store($entityManager, ['variantId' => self::BLACK_43, 'gross' => 24_900]);
         StockFixture::stock($entityManager->getConnection(), 0, variantId: self::BLACK_43);
+        // Published ratings: two of 5 stars and one of 4, an average of 4.7.
+        $entityManager->getConnection()->executeStatement('INSERT INTO review_product_rating (product_id, stars_4, stars_5) VALUES (?, 1, 2)', [self::PRODUCT]);
     }
 
     private function indexing(): ProductIndexing
@@ -118,6 +121,8 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         $source = $container->get(ProductSearchSource::class);
         self::assertInstanceOf(ProductSearchSource::class, $source);
         $queryBus = $container->get('query.bus');
+        $ratings = $container->get(ProductRatingSource::class);
+        self::assertInstanceOf(ProductRatingSource::class, $ratings);
         self::assertInstanceOf(MessageBusInterface::class, $queryBus);
 
         return new ProductIndexing(
@@ -127,6 +132,7 @@ final class ProductDocumentGoldenTest extends KernelTestCase
             new ProductDocumentBuilder(),
             // The version of the golden document: 1_762_400_000_123_456 microseconds.
             new FixedCatalogClock(new \DateTimeImmutable('@1762400000.123456')),
+            $ratings,
         );
     }
 

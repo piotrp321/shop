@@ -14,6 +14,7 @@ import {
   canExportSalesReport,
   canExportStock,
   canExportWarehouses,
+  canModerateReviews,
 } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
@@ -29,6 +30,7 @@ export type ExportType =
   | "customers"
   | "payment_refunds"
   | "return_requests"
+  | "reviews"
   | "promotions"
   | "discount_codes"
   | "delivery_methods"
@@ -46,6 +48,7 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   customers: { label: "Klienci", allowed: canExportCustomers },
   payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
   return_requests: { label: "Zgłoszenia", allowed: canExportReturnRequests },
+  reviews: { label: "Opinie", allowed: canModerateReviews },
   promotions: { label: "Promocje", allowed: canExportPromotions },
   discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
   delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },

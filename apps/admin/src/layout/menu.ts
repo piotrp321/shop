@@ -1,7 +1,7 @@
 import { Activity, ChartLine, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -88,6 +88,7 @@ export const MENU: MenuSection[] = [
             to: { name: "stock-transfers" },
             matches: named("stock-transfers", "stock-transfer-new", "stock-transfer"),
           },
+          { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: canModerateReviews },
         ],
       },
       {

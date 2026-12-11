@@ -28,7 +28,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
 
-    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds'];
+    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews'];
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -46,6 +46,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         StoredPaymentFixture::noPayments($this->connection);
         $this->connection->executeStatement('DELETE FROM inventory_stock_movement');
         $this->connection->executeStatement('DELETE FROM inventory_stock_item');
+        $this->connection->executeStatement('DELETE FROM review_product_review');
     }
 
     /**
@@ -57,7 +58,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 
         yield 'admin' => [['admin'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
-            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
+            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
         ]];
         yield 'support' => [['support'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2),
@@ -65,9 +66,9 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         yield 'warehouse' => [['warehouse'], [
             'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2),
         ]];
-        yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2)]];
+        yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
         yield 'support and marketing' => [['support', 'marketing'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
         ]];
     }
 
@@ -198,6 +199,14 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         $products->save(ProductFactory::createOne(['mainCategory' => $shoes]), null, null, new \DateTimeImmutable());
         $products->save(ProductFactory::createOne(['mainCategory' => $sport]), null, null, new \DateTimeImmutable());
         $this->connection->executeStatement('ANALYZE catalog_product');
+
+        // Two reviews waiting for moderation and one published.
+        foreach (['pending', 'pending', 'approved'] as $status) {
+            $this->connection->executeStatement(
+                "INSERT INTO review_product_review (id, product_id, customer_id, author_name, rating, status, submitted_at, moderated_at, moderated_by) VALUES (?, ?, 'kc-customer', 'Jan K.', 5, ?, now(), ?, ?)",
+                [(string) Uuid::v7(), (string) Uuid::v7(), $status, 'pending' === $status ? null : self::at('now'), 'pending' === $status ? null : 'kc-staff'],
+            );
+        }
     }
 
     private static function at(string $relative): string

@@ -15,6 +15,7 @@ import { navigateTo } from "@/checkout/navigate";
 import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_BADGES, ORDER_STATUS_LABELS } from "./order-format";
 import { OrderInvoices } from "./OrderInvoices";
 import { OrderPaymentNote } from "./OrderPaymentNote";
+import { OrderReturnRequests } from "./OrderReturnRequests";
 import { SignedOut } from "./SignedOut";
 
 type State = { kind: "loading" } | { kind: "ready"; order: CustomerOrder } | { kind: "not_found" } | { kind: "failed" } | { kind: "signed_out" };
@@ -72,6 +73,20 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
+  /** Reads the order again after a return request, with the answers of the first read. */
+  async function refresh() {
+    const result = await loadCustomerOrder(orderId);
+    if (result.status === "unauthorized") {
+      navigateTo(loginHref(here));
+    }
+    setState(stateOf(result));
+  }
+
+  function signOut() {
+    navigateTo(loginHref(here));
+    setState({ kind: "signed_out" });
+  }
+
   function retry() {
     setState({ kind: "loading" });
     setAttempt((current) => current + 1);
@@ -91,6 +106,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       ) : null}
       {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
       {order ? <OrderContent order={order} /> : null}
+      {order ? <OrderReturnRequests order={order} submitter={{ orderId: order.orderId }} onSubmitted={refresh} onSignedOut={signOut} /> : null}
       {order ? <OrderInvoices orderId={order.orderId} returnTo={here} /> : null}
       {state.kind !== "loading" && state.kind !== "signed_out" ? (
         <Button asChild variant="outline" size="sm" className="self-start">

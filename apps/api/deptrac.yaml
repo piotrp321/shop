@@ -149,6 +149,22 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\Delivery\\UI\\#'
+    - name: Review_Domain
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Review\\Domain\\#'
+    - name: Review_Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Review\\Application\\#'
+    - name: Review_Infrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Review\\Infrastructure\\#'
+    - name: Review_UI
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Review\\UI\\#'
     - name: Configuration_Domain
       collectors:
         - type: classNameRegex
@@ -623,6 +639,39 @@ deptrac:
       - Catalog_Domain
       - Pricing_Domain
       - Ordering_Domain
+    # Review (docs/features/reviews/spec.md) depends on no context in Domain and Application: the purchases (Ordering) and
+    # the names of the products (Catalog) come through its ports, with adapters on query.bus in Infrastructure, which
+    # also implements ProductRatingSource of Catalog (the ratings in the search index). ReviewVoter decides on the staff
+    # roles of AuthenticatedStaffMember, the security contract of Backoffice; the store's controllers take the customer
+    # from the security contract of Customer, as Ordering_UI.
+    Review_Domain:
+      - Native
+      - Shared_Domain
+    Review_Application:
+      - Native
+      - Review_Domain
+      - Shared_Domain
+      - Vendor
+    Review_Infrastructure:
+      - Native
+      - Review_Application
+      - Review_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Vendor
+      - Backoffice_Application
+      - Catalog_Application
+      - Ordering_Application
+    Review_UI:
+      - Native
+      - Review_Application
+      - Review_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Shared_UI
+      - Vendor
+      - Customer_Application
+      - Backoffice_Application
     Shared_Domain:
       - Native
     Shared_Application:

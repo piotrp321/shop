@@ -14,6 +14,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\Monotonic;
 
 /**
@@ -171,6 +172,7 @@ final class ParallelSearchWriter
                 new ElasticsearchProductIndexer(new ElasticsearchClientFactory($this->url, 1.0)->create(2.0), $this->alias),
                 new ProductDocumentBuilder(),
                 new SystemClock(),
+                new InMemoryProductRatings(),
             );
             for ($change = 0; !$this->exists($this->file('stop')); ++$change) {
                 if ($this->exists($this->file('pause'))) {

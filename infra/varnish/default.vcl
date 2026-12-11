@@ -79,7 +79,7 @@ sub vcl_recv {
     # pass Authorization, Cookie and methods other than GET and HEAD.
     if (req.url ~ "^/api/v1/") {
         set req.backend_hint = api;
-        if (req.url !~ "^/api/v1/(products(/[^/?]+)?|categories(/redirect)?|product-offers)(\?|$)") {
+        if (req.url !~ "^/api/v1/(products(/[^/?]+(/reviews)?)?|categories(/redirect)?|product-offers)(\?|$)") {
             return (pass);
         }
         call vcl_builtin_recv;
