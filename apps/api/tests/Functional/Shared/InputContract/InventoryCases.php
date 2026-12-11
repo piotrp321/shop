@@ -66,10 +66,11 @@ final class InventoryCases
         foreach ([...iterator_to_array(InputValues::uuidsOutsideTheVersions()), 'braces' => ['{'.Warehouse::MAIN_ID.'}'], 'not a UUID' => ['abc']] as $label => [$uuid]) {
             yield InputCase::query(self::TRANSFERS, $staff, $none, 'warehouseId', $label, 'warehouseId='.Warehouse::MAIN_ID, 'warehouseId='.rawurlencode($uuid), [['warehouseId', 'Identyfikator magazynu musi być poprawnym UUID.']]);
         }
+        yield InputCase::query(self::TRANSFERS, $staff, $none, 'warehouseId', 'warehouseId=', 'warehouseId='.Warehouse::MAIN_ID, 'warehouseId=', [['warehouseId', ValidatorRows::BLANK]]);
         yield InputCase::query(self::TRANSFERS, $staff, $none, 'warehouseId', 'warehouseId[]=x', 'warehouseId='.Warehouse::MAIN_ID, 'warehouseId[]=x', [['warehouseId', ValidatorRows::TYPE]]);
         yield from ValidatorRows::perPage(self::TRANSFERS, $staff, $none, 100);
-        foreach (['after=abc' => 'after=abc', 'after=0' => 'after=0', 'after[]=x' => 'after[]=x'] as $label => $invalid) {
-            yield InputCase::query(self::TRANSFERS, $staff, $none, 'after', $label, 'after=12', $invalid, [['after', 'after[]=x' === $label ? ValidatorRows::TYPE : self::BAD_CURSOR]]);
+        foreach (['after=abc' => self::BAD_CURSOR, 'after=0' => self::BAD_CURSOR, 'after=' => ValidatorRows::BLANK, 'after[]=x' => ValidatorRows::TYPE] as $invalid => $title) {
+            yield InputCase::query(self::TRANSFERS, $staff, $none, 'after', $invalid, 'after=12', $invalid, [['after', $title]]);
         }
 
         yield from IdempotencyKeyRows::of('POST /api/v1/admin/stock-transfers', $staff, 'transfer',
