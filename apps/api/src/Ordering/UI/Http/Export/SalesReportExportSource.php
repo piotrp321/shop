@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The export of the sales report (docs/features/sales-reports/spec.md, "Eksport CSV"): a row per day of the range, also
- * one without sales, with the metrics of the report. The cursor is the last day written. The read models have no
+ * one without sales, with the metrics of the report (the average is empty on a day without orders). The cursor is the last day written. The read models have no
  * moment of creation, so there is no bound of the start of the job (E4): a day read later may hold newer payments.
  *
  * @implements ExportSource<SalesReportQuery>
@@ -48,7 +48,7 @@ final class SalesReportExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['dzien', 'zamowienia', 'sztuki', 'sprzedaz_netto', 'sprzedaz_brutto', 'zwroty_netto', 'zwroty_brutto', 'po_zwrotach_netto', 'po_zwrotach_brutto'];
+        return ['dzien', 'zamowienia', 'sztuki', 'sprzedaz_netto', 'sprzedaz_brutto', 'srednia_wartosc_zamowienia_brutto', 'zwroty_netto', 'zwroty_brutto', 'po_zwrotach_netto', 'po_zwrotach_brutto'];
     }
 
     public function filtersClass(): string
@@ -95,6 +95,7 @@ final class SalesReportExportSource implements ExportSource
             $totals->quantity,
             CsvFormat::amount($totals->net),
             CsvFormat::amount($totals->gross),
+            null === $totals->averageOrderGross ? null : CsvFormat::amount($totals->averageOrderGross),
             CsvFormat::amount($totals->refundNet),
             CsvFormat::amount($totals->refundGross),
             CsvFormat::amount($totals->netAfterRefunds),

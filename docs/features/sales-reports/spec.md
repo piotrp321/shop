@@ -72,8 +72,8 @@ i eksportuje dzienne metryki do CSV.
 
 Typ `sales_report`, uprawnienie `VIEW_SALES`, plik `raport-sprzedazy`, filtry `from`, `to` (reguły endpointu). Wiersz
 na dzień zakresu (także bez sprzedaży), kolumny:
-`dzien;zamowienia;sztuki;sprzedaz_netto;sprzedaz_brutto;zwroty_netto;zwroty_brutto;po_zwrotach_netto;po_zwrotach_brutto`.
-Kursor to ostatni dzień; bez granicy czasu E4 (agregaty nie mają chwili utworzenia; dzień czytany później może
+`dzien;zamowienia;sztuki;sprzedaz_netto;sprzedaz_brutto;srednia_wartosc_zamowienia_brutto;zwroty_netto;zwroty_brutto;po_zwrotach_netto;po_zwrotach_brutto`.
+Średnia jest pusta w dniu bez zamówień. Kursor to ostatni dzień; bez granicy czasu E4 (agregaty nie mają chwili utworzenia; dzień czytany później może
 zawierać nowsze płatności).
 
 ## Panel

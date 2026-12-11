@@ -42,12 +42,12 @@ final class SalesReportExportSourceTest extends KernelTestCase
         $last = $this->source->page($filters, $first->cursor, new \DateTimeImmutable(), 3);
 
         self::assertSame([
-            ['2031-05-03', 2, 3, '20,00', '24,60', '0,00', '0,00', '20,00', '24,60'],
-            ['2031-05-04', 0, 0, '0,00', '0,00', '0,00', '0,00', '0,00', '0,00'],
-            ['2031-05-05', 1, 1, '10,00', '12,30', '20,00', '24,60', '-10,00', '-12,30'],
+            ['2031-05-03', 2, 3, '20,00', '24,60', '12,30', '0,00', '0,00', '20,00', '24,60'],
+            ['2031-05-04', 0, 0, '0,00', '0,00', null, '0,00', '0,00', '0,00', '0,00'],
+            ['2031-05-05', 1, 1, '10,00', '12,30', '12,30', '20,00', '24,60', '-10,00', '-12,30'],
         ], $first->rows);
         self::assertFalse($first->ended);
-        self::assertSame([['2031-05-06', 0, 0, '0,00', '0,00', '0,00', '0,00', '0,00', '0,00']], $last->rows);
+        self::assertSame([['2031-05-06', 0, 0, '0,00', '0,00', null, '0,00', '0,00', '0,00', '0,00']], $last->rows);
         self::assertTrue($last->ended);
         self::assertSame(['Od: 2031-05-03', 'Do: 2031-05-06'], $this->source->describe($filters));
         self::assertSame(['sales_report', 'raport-sprzedazy', 'VIEW_SALES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
