@@ -83,7 +83,8 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   z ostatnich 90 dni przed chwilą odniesienia; wariant z ruchami zaczyna okno ruchem bilansu otwarcia, starsze
   zamówienia nie mają ruchów (jak po archiwizacji). Aktywne rezerwacje zawsze. Stan leży w 100 magazynach
   (`MAG-001`…`MAG-100`), każdy wariant ze stanem w 1, 2 albo 3 z nich, z osobnym bilansem otwarcia w każdym
-  (`docs/features/warehouses/spec.md`, X2).
+  (`docs/features/warehouses/spec.md`, X2). Po ruchach zamówień ten sam krok dodaje 1000 przesunięć między magazynami
+  z ich ruchami (`docs/features/stock-transfers/spec.md`, „Dane demo”).
 - **P5. Konta wyłączone.** Wygenerowani klienci i pracownicy są w Keycloaku wyłączeni (`enabled: false`) i bez
   poświadczeń: nie da się na nie zalogować ani zamówić dla nich resetu hasła (realm `shop` ma
   `resetPasswordAllowed`, a poczta Keycloaka w `prod` idzie przez Brevo). Istnieją jako tożsamości, na które wskazują

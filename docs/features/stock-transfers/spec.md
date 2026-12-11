@@ -86,10 +86,13 @@ Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 
 ## Dane demo
 
-Generator tworzy 1000 przesunięć między magazynami wariantów: 70% przyjętych, 10% w drodze, 10% utworzonych, 10%
-anulowanych (połowa po wydaniu), 1–20 pozycji, różne ilości, magazyny i daty z okna generatora. Ruchy wydania
-i przyjęcia są zapisane jak przez API, a bilans otwarcia je pokrywa, więc `demo-data:verify` (suma magazynów
-i historia) przechodzi.
+Krok `demo-data:stock` po stanach i ruchach zamówień tworzy 1000 przesunięć między magazynami wariantów: 70%
+przyjętych, 10% w drodze, 10% utworzonych, 10% anulowanych (połowa po wydaniu), 1–20 pozycji po 1–3 sztuki, różne
+magazyny i daty z pierwszych 80 dni okna generatora. Wariant bierze udział z jednego swojego magazynu, a jego pozycje
+razem nie przekraczają ani udziału tego magazynu, ani najmniejszej dostępnej ilości w całej historii wariantu, więc
+żaden stan historii nie ma fizycznego poniżej zarezerwowanego. Ruchy wydania i przyjęcia (źródło `seed`, odniesienie
+`MM-…`) zmieniają magazyny i stany, a wartości po ruchach są przeliczone, więc `demo-data:verify` (suma magazynów
+i historia) przechodzi; sprawdza to `OrderStepsTest`.
 
 ## Persystencja
 
