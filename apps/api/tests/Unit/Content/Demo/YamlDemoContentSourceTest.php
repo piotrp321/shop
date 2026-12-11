@@ -38,6 +38,26 @@ final class YamlDemoContentSourceTest extends TestCase
     }
 
     /**
+     * The store declares every cookie as a `*_COOKIE` constant under apps/store/src (the container of the API does not see
+     * that code): `apps/store/src/legal/cookies.test.ts` pins the same list, so a new cookie fails both tests until the
+     * policy names it.
+     */
+    private const array STORE_COOKIES = ['store_cart', 'store_cart_notice', 'store_order_confirmation', 'store_login', 'store_session'];
+
+    public function testThePrivacyPolicyNamesEveryCookieOfTheStore(): void
+    {
+        $content = new YamlDemoContentSource(self::root().'/fixtures/content.yaml', self::root().'/fixtures/images')->load();
+
+        $policy = $content->pages['polityka-prywatnosci'] ?? null;
+        self::assertNotNull($policy);
+        $text = $policy->title.' '.$policy->lead.' '.implode(' ', array_map(static fn (array $section): string => $section['heading'].' '.$section['body'], $policy->sections));
+        foreach (self::STORE_COOKIES as $cookie) {
+            self::assertStringContainsString($cookie.':', $text, 'The privacy policy must name the cookie '.$cookie.'.');
+        }
+        self::assertStringContainsString('wyłącznie ciasteczek niezbędnych', $text);
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function brokenFiles(): iterable
