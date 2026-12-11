@@ -239,7 +239,8 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 - **Sekcje produktowe:** `SectionHead` z tytułem z treści i linkiem „Zobacz wszystkie” (`new`: `/?sort=najnowsze`,
   `category`: strona kategorii) nad siatką kart listingu (8 produktów, jedno żądanie listy i jedno ofert na sekcję,
   przez ten sam loader co listing); sekcja bez produktów albo z kategorią spoza drzewa nie jest renderowana.
-  Sekcja `promotions` nie jest renderowana, dopóki API nie ma filtra promocji.
+  Sekcja `promotions` bierze produkty z pola `products` treści (do 8), a ich oferty z jednego żądania
+  `product-offers`; nie ma listingu tych produktów, więc nagłówek jest bez linku „Zobacz wszystkie”.
 - **Karty działów:** `SectionHead` „Działy”, karty (3 kolumny) z nazwą, zdjęciem i trzema podkategoriami.
 - **Wszystkie produkty:** listing (jak niżej) z `SectionHead` zamiast h1.
 - Nagłówki: h1 pierwszego slajdu, h2 sekcji, h3 produktów; priorytet ładowania ma tylko zdjęcie pierwszego slajdu. W innym stanie `/` to sam listing z h1 „Wszystkie produkty”.

@@ -76,7 +76,7 @@ Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
   bez animacji; pierwszy slajd z priorytetem ładowania), kafle boczne i lista działów z wyróżnionych kategorii,
   sekcje produktowe pod tablicą w układzie sekcji Megastore (`SectionHead` + siatka kart, 8 produktów, istniejący odczyt
   listy `sort=newest` albo `category`); 375 px sprawdzone. Brak banerów = sama lista działów i listing. Zdjęcia działów są statyczne
-  w sklepie, wybierane po slugu kategorii (kategoria bez zdjęcia w mapie jest bez zdjęcia), a banery są w Garage. Sekcja `promotions` bierze produkty z pola `products` odpowiedzi treści, nie z odczytu listy. Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
+  w sklepie, wybierane po slugu kategorii (kategoria bez zdjęcia w mapie jest bez zdjęcia), a banery są w Garage. Sekcja `promotions` bierze produkty z pola `products` odpowiedzi treści, nie z odczytu listy (oferty: jedno żądanie `product-offers`; sekcja bez linku „Zobacz wszystkie”). Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
   istniejącym `LegalPage`.
 - Panel: pozycja menu „Treści” z ekranami: banery, sekcje strony głównej (z wyróżnionymi kategoriami), strony
   informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie.

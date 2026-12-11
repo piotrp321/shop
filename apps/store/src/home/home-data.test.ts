@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadOffersOf: vi.fn() }));
 vi.mock("@/content/load-content", () => ({ loadHomeContentForRequest: vi.fn() }));
 
 import { EMPTY_FACETS, makeOffer, makeProduct, node } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
+import { loadCatalogForRequest as loadCatalog, loadOffersOf } from "@/catalog/load-catalog";
 import { makeBanner, makeSection } from "@/content/fixtures";
 import { loadHomeContentForRequest as loadContent } from "@/content/load-content";
 import { loadHomeIntro, slidesOf } from "./home-data";
@@ -16,6 +16,7 @@ const EMPTY = { kind: "ok" as const, products: { items: [], page: 1, perPage: 8,
 beforeEach(() => {
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage(1));
   vi.mocked(loadContent).mockReset();
+  vi.mocked(loadOffersOf).mockReset();
 });
 
 describe("slidesOf", () => {
@@ -48,7 +49,7 @@ describe("loadHomeIntro", () => {
     ]);
   });
 
-  it("leaves out a section without products, one of a category that is not in the tree, one without a category and the promotions", async () => {
+  it("leaves out a section without products, one of a category that is not in the tree and one without a category", async () => {
     vi.mocked(loadCatalog).mockResolvedValueOnce(EMPTY);
     vi.mocked(loadContent).mockResolvedValue({
       banners: [],
@@ -56,7 +57,6 @@ describe("loadHomeIntro", () => {
         makeSection(1, "new"),
         makeSection(2, "category", { categoryId: "nie-ma" }),
         makeSection(3, "category", { categoryId: null }),
-        makeSection(4, "promotions"),
         makeSection(5, "category", { title: "Buty", categoryId: "buty" }),
       ],
       featuredCategoryIds: [],
@@ -64,6 +64,23 @@ describe("loadHomeIntro", () => {
     const intro = await loadHomeIntro(TREE);
     expect(intro.sections.map((section) => section.title)).toEqual(["Buty"]);
     expect(loadCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the promotions from the products of the content, with their offers in one request and no link, and leaves out an empty one", async () => {
+    vi.mocked(loadOffersOf).mockResolvedValue({ [makeProduct(3).id]: makeOffer(3), [makeProduct(4).id]: makeOffer(4) });
+    vi.mocked(loadContent).mockResolvedValue({
+      banners: [],
+      sections: [
+        makeSection(1, "promotions", { title: "Promocje", products: [makeProduct(3), makeProduct(4)] }),
+        makeSection(2, "promotions", { title: "Pusta", products: [] }),
+        makeSection(3, "promotions", { title: "Bez pola", products: null }),
+      ],
+      featuredCategoryIds: [],
+    });
+    const intro = await loadHomeIntro(TREE);
+    expect(intro.sections.map((section) => [section.title, section.href, section.products.length, Object.keys(section.offers).length])).toEqual([["Promocje", null, 2, 2]]);
+    expect(loadOffersOf).toHaveBeenCalledTimes(1);
+    expect(loadCatalog).not.toHaveBeenCalled();
   });
 
   it("gives the departments of the featured categories that the tree has, the banners as slides and nothing else without content", async () => {

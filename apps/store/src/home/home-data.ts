@@ -2,7 +2,7 @@ import type { components } from "@/api/schema";
 import { categoryHref } from "@/catalog/catalog-href";
 import { buildImageProps, type ImageProps } from "@/catalog/image-props";
 import { listingHref } from "@/catalog/listing-query";
-import { loadCatalogForRequest } from "@/catalog/load-catalog";
+import { loadCatalogForRequest, loadOffersOf } from "@/catalog/load-catalog";
 import { type HomeBanner, type HomeSection, loadHomeContentForRequest } from "@/content/load-content";
 import { categoriesById, type DepartmentTile, departmentTiles } from "./departments";
 
@@ -30,7 +30,8 @@ export type Slide = {
 export type ProductSection = {
   id: string;
   title: string;
-  href: string;
+  /** Where „Zobacz wszystkie” leads; null when there is no listing of the same products (the promotions). */
+  href: string | null;
   products: ProductListItem[];
   offers: Record<string, ProductOffer>;
 };
@@ -49,11 +50,17 @@ export function slidesOf(banners: HomeBanner[]): Slide[] {
 /**
  * The products of one section, read by the listing loader (cached per request by its query): `new` is the newest
  * products, `category` the products of that category (a section whose category is not in the tree is left out). A
- * failed read throws like the listing's. `promotions` is not read: the API has no filter of the promotions yet.
+ * failed read throws like the listing's. `promotions` has its products in the content (`products`, up to 8, no list
+ * read); only their offers are read, in one request. There is no listing of them, so the section has no link.
  */
 async function readSection(section: HomeSection, byId: Map<string, CategoryNode>): Promise<ProductSection | null> {
   let query;
   let href;
+  if (section.kind === "promotions") {
+    const products = section.products ?? [];
+    if (products.length === 0) return null;
+    return { id: section.id, title: section.title, href: null, products, offers: await loadOffersOf(products) };
+  }
   if (section.kind === "new") {
     query = { sort: "newest", perPage: PRODUCTS_PER_SECTION } as const;
     href = listingHref("/", { options: [], sort: "najnowsze" });

@@ -80,3 +80,14 @@ describe("HomeIntro: the departments", () => {
     expect(container.querySelectorAll("img").length).toBeGreaterThan(0);
   });
 });
+
+describe("HomeIntro: the product sections", () => {
+  const section = (id: string, title: string, href: string | null) => ({ id, title, href, products: [makeProduct(1)], offers: { [makeProduct(1).id]: makeOffer(1) } });
+
+  it("has a link „Zobacz wszystkie” in a section that has a listing, and none in one without (the promotions)", () => {
+    render(<HomeIntro {...data({ sections: [section("a", "Nowości", "/?sort=najnowsze"), section("b", "Promocje", null)] })} />);
+    const links = (name: string) => within(screen.getByRole("region", { name })).queryAllByRole("link", { name: "Zobacz wszystkie" });
+    expect(links("Nowości").map((link) => link.getAttribute("href"))).toEqual(["/?sort=najnowsze"]);
+    expect(links("Promocje")).toHaveLength(0);
+  });
+});
