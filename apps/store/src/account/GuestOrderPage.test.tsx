@@ -37,7 +37,7 @@ describe("the status page of an order of a guest", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Zamówienie R-100001" })).toBeTruthy();
     expect(screen.getByTestId("order-status").textContent).toBe("Wysłane");
     expect(screen.getByTestId("tracking-number").textContent).toBe("JJD0002");
-    expect(screen.getByRole("group", { name: "Daty zamówienia" }).textContent).toContain("Wysłane");
+    expect(screen.getByRole("list", { name: "Daty zamówienia" }).textContent).toContain("Wysłane");
     // A guest has no history of orders to go back to.
     expect(screen.queryByRole("link", { name: "Wróć do zamówień" })).toBeNull();
     expect(screen.getByRole("link", { name: "Wróć do sklepu" }).getAttribute("href")).toBe("/");

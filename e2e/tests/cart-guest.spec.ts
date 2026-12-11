@@ -48,14 +48,15 @@ test("a guest adds a product from the list, changes its quantity on the cart pag
   await expect(quantity).toHaveValue("1");
 
   // Changing the quantity does not take the keyboard focus (#391): ArrowUp and Tab save quantity 2 and the focus is on
-  // "Usuń" while the change is saved and after it.
+  // the next control, the "+" stepper, while the change is saved and after it.
   const remove = line.getByRole("button", { name: /^Usuń/ });
+  const increase = line.getByRole("button", { name: /^Zwiększ ilość/ });
   await quantity.focus();
   await quantity.press("ArrowUp");
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("cart-count")).toHaveText("2");
   await expect(quantity).toHaveValue("2");
-  await expect(remove).toBeFocused();
+  await expect(increase).toBeFocused();
 
   await quantity.fill("3");
   await quantity.press("Enter");

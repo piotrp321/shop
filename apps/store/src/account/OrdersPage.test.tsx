@@ -33,7 +33,10 @@ async function renderPage() {
 }
 
 const click = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
-const numbers = () => within(screen.getByRole("list")).getAllByRole("link").map((link) => link.textContent);
+// The rows of the orders, without the head of the table.
+const rows = () => within(screen.getByRole("table", { name: "Moje zamówienia" })).getAllByRole("row").slice(1);
+const numberLink = (row: HTMLElement) => within(row).getAllByRole("link")[0];
+const numbers = () => rows().map((row) => numberLink(row).textContent);
 
 describe("the order history", () => {
   it("shows what is loading and then every order with its number, date, status, amount and units", async () => {
@@ -42,9 +45,10 @@ describe("the order history", () => {
     expect(screen.getByText("Wczytywanie…")).toBeTruthy();
     await act(async () => {});
 
-    expect(screen.getByRole("heading", { level: 1, name: "Moje zamówienia" })).toBeTruthy();
-    const row = screen.getByRole("listitem");
+    expect(screen.getByRole("heading", { level: 2, name: "Moje zamówienia" })).toBeTruthy();
+    const [row] = rows();
     expect(within(row).getByRole("link", { name: "R-100002" }).getAttribute("href")).toBe(`/konto/zamowienia/${FIRST}`);
+    expect(within(row).getByRole("link", { name: "Szczegóły zamówienia R-100002" }).getAttribute("href")).toBe(`/konto/zamowienia/${FIRST}`);
     expect(within(row).getByText("6 listopada 2026, 00:30")).toBeTruthy();
     expect(within(row).getByText("Wysłane")).toBeTruthy();
     expect(within(row).getByText(/1234,56/)).toBeTruthy();
@@ -53,20 +57,12 @@ describe("the order history", () => {
     expect(screen.queryByRole("button", { name: "Pokaż więcej" })).toBeNull();
   });
 
-  it("links the account console of Keycloak, where the customer changes the data of the account and deletes it", async () => {
-    vi.mocked(loadCustomerOrders).mockResolvedValue(ok(page([])));
-    await renderPage();
-
-    expect(screen.getByRole("link", { name: "Dane konta i usunięcie konta" }).getAttribute("href")).toBe("/auth/account");
-    expect(screen.getByRole("link", { name: "Dane do faktury" }).getAttribute("href")).toBe("/konto/dane-do-faktury");
-  });
-
   it("says there are no orders yet", async () => {
     vi.mocked(loadCustomerOrders).mockResolvedValue(ok(page([])));
     await renderPage();
 
     expect(screen.getByText(EMPTY)).toBeTruthy();
-    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 
@@ -82,7 +78,7 @@ describe("the order history", () => {
     );
     await renderPage();
 
-    const [waiting, late, paid] = screen.getAllByRole("listitem");
+    const [waiting, late, paid] = rows();
     expect(within(waiting).getByText("Czeka na płatność")).toBeTruthy();
     expect(within(waiting).getByText("Czeka na płatność do 13:30")).toBeTruthy();
     expect(within(late).getByText("Termin płatności minął")).toBeTruthy();
@@ -112,8 +108,8 @@ describe("the order history", () => {
     await renderPage();
 
     await click("Pokaż więcej");
-    const button = screen.getByRole("button", { name: "Pokaż więcej" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    const button = screen.getByRole("button", { name: "Pokaż więcej" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button);
     expect(loadCustomerOrders).toHaveBeenCalledTimes(2);
 
@@ -177,4 +173,46 @@ describe("the order history", () => {
     expect(numbers()).toContain("R-100003");
   });
 
+  describe("the focus after a next page (#262)", () => {
+    it("goes from „Pokaż więcej” to the first order of the new page", async () => {
+      vi.mocked(loadCustomerOrders)
+        .mockResolvedValueOnce(ok(page([listItem({ orderId: FIRST, number: "R-100003" })], "cursor-1")))
+        .mockResolvedValueOnce(ok(page([listItem({ orderId: SECOND, number: "R-100002" }), listItem({ orderId: THIRD, number: "R-100001" })], null)));
+      await renderPage();
+      screen.getByRole("button", { name: "Pokaż więcej" }).focus();
+
+      await click("Pokaż więcej");
+
+      expect(document.activeElement).toBe(screen.getByRole("link", { name: "R-100002" }));
+    });
+
+    it("goes from the retry of a failed page to the first order of that page", async () => {
+      vi.mocked(loadCustomerOrders)
+        .mockResolvedValueOnce(ok(page([listItem({ orderId: FIRST, number: "R-100003" })], "cursor-1")))
+        .mockResolvedValueOnce({ status: "failed" })
+        .mockResolvedValueOnce(ok(page([listItem({ orderId: SECOND, number: "R-100002" })], null)));
+      await renderPage();
+      await click("Pokaż więcej");
+      screen.getByRole("button", { name: "Spróbuj ponownie" }).focus();
+
+      await click("Spróbuj ponownie");
+
+      expect(document.activeElement).toBe(screen.getByRole("link", { name: "R-100002" }));
+    });
+
+    it("stays where the customer moved it while the page was loading", async () => {
+      let resolve: (value: ReturnType<typeof ok>) => void = () => {};
+      vi.mocked(loadCustomerOrders)
+        .mockResolvedValueOnce(ok(page([listItem({ orderId: FIRST, number: "R-100003" })], "cursor-1")))
+        .mockReturnValueOnce(new Promise((done) => (resolve = done)));
+      await renderPage();
+      await click("Pokaż więcej");
+      const elsewhere = screen.getByRole("link", { name: "R-100003" });
+      elsewhere.focus();
+
+      await act(async () => resolve(ok(page([listItem({ orderId: SECOND, number: "R-100002" })]))));
+
+      expect(document.activeElement).toBe(elsewhere);
+    });
+  });
 });

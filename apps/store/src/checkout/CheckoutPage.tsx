@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type AccountSession,
   type BillingDetailsInput,
@@ -19,19 +19,19 @@ import { actionsFinished } from "@/cart/cart-actions";
 import { announceCartChange } from "@/cart/events";
 import { SessionExpired } from "@/cart/messages";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { ProductPhoto } from "@/catalog/ProductPhoto";
+import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { useSiteSwitches } from "@/components/SiteSwitches";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, TextField } from "@/components/LockableFields";
+import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, RADIO, RADIO_CARD, TextField } from "@/components/LockableFields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { CircleUser, Lock } from "lucide-react";
 import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "./BillingFields";
 import { GUEST_BUYER } from "./buyer";
-import { cartChanges } from "./cart-changes";
+import { type CartChange, cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 import { clearPendingOrder, type PendingOrder, readPendingOrder, savePendingOrder } from "./pending-order";
@@ -57,7 +57,7 @@ type ChangeReason = "cart_changed" | "total_changed";
 /** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
   | { kind: "conflict"; detail: string; offersCart: boolean }
-  | { kind: "changed"; reason: ChangeReason; changes: string[] }
+  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] }
   /** The buyer changed: `email` is the account of the session read, null when it is signed out. */
   | { kind: "buyer"; email: string | null }
   | { kind: "not_found" }
@@ -72,6 +72,26 @@ const FIELDS: { name: FieldName; label: string; type: string; autoComplete: stri
   { name: "postalCode", label: "Kod pocztowy", type: "text", autoComplete: "postal-code" },
   { name: "city", label: "Miejscowość", type: "text", autoComplete: "address-level2" },
 ];
+
+/** The messages of the API for an empty field (`PlaceGuestOrderRequest`), told before it when the order stops at a choice. */
+const REQUIRED: Record<FieldName, string> = {
+  email: "Adres e-mail jest wymagany.",
+  fullName: "Imię i nazwisko są wymagane.",
+  phone: "Numer telefonu jest wymagany.",
+  street: "Ulica i numer są wymagane.",
+  postalCode: "Kod pocztowy jest wymagany.",
+  city: "Miejscowość jest wymagana.",
+};
+
+/** The fields left empty (only white space counts as empty), with the message of the API; the e-mail only of a guest. */
+function blankFields(form: Form, guest: boolean): Partial<Record<FieldName, string>> {
+  const blank: Partial<Record<FieldName, string>> = {};
+  for (const field of FIELDS) {
+    if (field.name === "email" && !guest) continue;
+    if (form[field.name].trim() === "") blank[field.name] = REQUIRED[field.name];
+  }
+  return blank;
+}
 
 const BILLING_ID_PREFIX = "checkout-billing-";
 const BILLING_WANTED_ID = "checkout-billing-wanted";
@@ -103,10 +123,25 @@ const CHANGED: Record<ChangeReason, string> = {
   total_changed: "Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
 };
 const CHANGED_LAST = "Sprawdź podsumowanie i zamów ponownie.";
+/** A refusal after which the summary read is the one shown: the change went back before the read. */
+const NO_DIFFERENCE = "Teraz koszyk i kwoty są takie same jak w podsumowaniu, które widziałeś.";
 const SIGNED_IN_AS = (email: string) =>
   `Od wczytania kasy zmieniło się konto: teraz to ${email}. Nie złożyliśmy zamówienia. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
 const SIGNED_OUT = "Od wczytania kasy nastąpiło wylogowanie. Nie złożyliśmy zamówienia. Podaj adres e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.";
 const FIELD_ID_PREFIX = "checkout-";
+/** The form of the contact; the radios and the button of the order in the summary belong to it through `form`. */
+const FORM_ID = "checkout-form";
+const PHOTO_SIZES = "64px";
+
+/** The width of each field in the six columns of the template's contact form. */
+const FIELD_SPANS: Record<FieldName, string> = {
+  email: "sm:col-span-6",
+  fullName: "sm:col-span-3",
+  phone: "sm:col-span-3",
+  street: "sm:col-span-6",
+  postalCode: "sm:col-span-2",
+  city: "sm:col-span-4",
+};
 const FAILURE_ID = "checkout-failure";
 const TITLE_ID = "checkout-title";
 const RETRY_ID = "checkout-retry";
@@ -126,7 +161,7 @@ const CODE_BLANK = "Wpisz kod rabatowy.";
 /** The limit of code checks of the API (429 of the preview of a code). */
 const CODE_RATE_LIMITED = "Zbyt wiele prób sprawdzenia kodu. Spróbuj ponownie za kilka minut.";
 const CODE_NOT_CHECKED = "Nie udało się sprawdzić kodu. Spróbuj ponownie.";
-const CODE_NOT_REMOVED = "Nie udało się odświeżyć podsumowania. Spróbuj ponownie.";
+const CODE_NOT_REMOVED = "Nie udało się odświeżyć podsumowania: kwoty mogą być nieaktualne. Naciśnij „Usuń kod”, aby spróbować ponownie.";
 
 /** What the summary of the cart says about the code asked for: applied (the code), or the text of its rejection. */
 type Preview =
@@ -253,7 +288,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 
@@ -466,12 +501,17 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (loaded.status !== "ready" || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
     if (offersNoMethods(loaded.cart)) return;
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
-    // Both missing choices are told at once; the focus goes to the first group with a message.
+    // A missing choice stops the order before the API, so the empty fields are told with it (#345), all at once; the
+    // focus goes to the first message in the order of the screen: a field, the delivery, the payment.
     if (delivery === null || provider === null) {
+      const blank = blankFields(form, loaded.session === null);
+      setFieldErrors(blank);
       if (delivery === null) setDeliveryError(CHOOSE_DELIVERY);
       if (provider === null) setProviderError(CHOOSE_PROVIDER);
+      const firstBlank = FIELDS.find((field) => blank[field.name] !== undefined);
       const first = loaded.cart.delivery?.options[0];
-      if (delivery !== null) moveFocusTo(`${PROVIDER_ID_PREFIX}${providers[0].code}`);
+      if (firstBlank !== undefined) moveFocusTo(`${FIELD_ID_PREFIX}${firstBlank.name}`);
+      else if (delivery !== null) moveFocusTo(`${PROVIDER_ID_PREFIX}${providers[0].code}`);
       else moveFocusTo(first === undefined ? DELIVERY_ERROR_ID : `${DELIVERY_ID_PREFIX}${first.methodId}`);
       return;
     }
@@ -572,12 +612,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /**
    * Shows why the order was not placed; answers the id of the element that gets the focus. `shown` is the summary the
-   * order was sent with (none when the page has none) and `chosenId` its delivery method.
+   * order was sent with and `chosenId` its delivery method.
    */
   async function showFailure(
     result: Exclude<PlaceOrderResult, { status: "ok" | "failed" }>,
     session: AccountSession,
-    shown: CartView | null,
+    shown: CartView,
     chosenId: string,
   ): Promise<string> {
     switch (result.status) {
@@ -661,7 +701,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setFailure(
             result.reason === "buyer_changed"
               ? { kind: "buyer", email: read.session?.email ?? null }
-              : { kind: "changed", reason: result.reason, changes: shown === null ? [] : cartChanges(shown, read.preview.cart, chosenId) },
+              : { kind: "changed", reason: result.reason, changes: cartChanges(shown, read.preview.cart, chosenId) },
           );
           return FAILURE_ID;
         }
@@ -699,72 +739,77 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   return (
     <ScreenMain>
-      <ScreenTitle id={TITLE_ID} tabIndex={-1}>
-        Kasa
-      </ScreenTitle>
-      {/* An empty region takes no room: the negative margin cancels the gap above it. */}
-      <p role="status" data-testid="checkout-status" className="text-muted-foreground empty:-mt-6">
-        {operation}
-      </p>
-      {loaded.status === "unauthorized" ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <SessionExpired returnTo="/checkout" />
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {loaded.status === "error" ? (
-        <div className="flex flex-col items-start gap-3">
-          {retrying ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{LOAD_FAILED}</AlertDescription>
-            </Alert>
-          )}
-          {/* A running read blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus. */}
-          <Button
-            id={RETRY_ID}
-            type="button"
-            variant="outline"
-            aria-disabled={retrying ? true : undefined}
-            onClick={() => void retry()}
-          >
-            Spróbuj ponownie
-          </Button>
-        </div>
-      ) : null}
-      {pending !== null ? (
-        <PendingOrderMessage busy={submitting} note={pendingNote} onRetry={() => void retryPending()} onStartOver={startOver} />
-      ) : failure !== null ? (
-        <FailureMessage failure={failure} cartLinkShown={showsForm} />
-      ) : null}
-      {loaded.status === "ready" ? (
-        <CheckoutContent
-          cart={loaded.cart}
-          session={loaded.session}
-          form={form}
-          fieldErrors={fieldErrors}
-          billing={billing}
-          billingErrors={billingErrors}
-          onBillingChange={changeBilling}
-          providers={providers}
-          provider={provider}
-          providerError={providerError}
-          deliveryMethodId={deliveryMethodId}
-          deliveryError={deliveryError}
-          summaryStatus={summaryStatus}
-          offersLogin={switchesLoaded && customerAccounts}
-          onDeliveryChange={chooseDelivery}
-          pendingOrderNumber={pendingOrderNumber}
-          locked={locked}
-          code={{ input: codeInput, applied: appliedCode !== null, error: codeError, status: codeStatus, busy: codeBusy }}
-          onCodeInput={typeCode}
-          onApplyCode={(event) => void applyCode(event)}
-          onRemoveCode={() => void removeCode()}
-          onChange={change}
-          onProviderChange={chooseProvider}
-          onSubmit={(event) => void submit(event)}
-        />
-      ) : null}
+      <ScreenHead crumbs={[{ name: "Koszyk", href: "/cart" }, { name: "Kasa" }]} step={2}>
+        <ScreenTitle id={TITLE_ID} tabIndex={-1}>
+          Kasa
+        </ScreenTitle>
+      </ScreenHead>
+      <ScreenBody className="flex flex-col gap-6">
+        {/* An empty region takes no room: the negative margin cancels the gap below it. */}
+        <p role="status" data-testid="checkout-status" className="text-muted-foreground empty:-mb-6">
+          {operation}
+        </p>
+        {loaded.status === "unauthorized" ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <SessionExpired returnTo="/checkout" />
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {loaded.status === "error" ? (
+          <div className="flex flex-col items-start gap-3">
+            {retrying ? null : (
+              <Alert variant="destructive">
+                <AlertDescription>{LOAD_FAILED}</AlertDescription>
+              </Alert>
+            )}
+            {/* A running read blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus. */}
+            <Button
+              id={RETRY_ID}
+              type="button"
+              variant="outline"
+              aria-disabled={retrying ? true : undefined}
+              onClick={() => void retry()}
+            >
+              Spróbuj ponownie
+            </Button>
+          </div>
+        ) : null}
+        {pending !== null ? (
+          <PendingOrderMessage busy={submitting} note={pendingNote} onRetry={() => void retryPending()} onStartOver={startOver} />
+        ) : failure !== null ? (
+          <FailureMessage failure={failure} cartLinkShown={showsForm} />
+        ) : null}
+        {/* An ended session leaves only its message with the login: the form would answer every order with it (#902). */}
+        {loaded.status === "ready" && !(pending === null && failure?.kind === "unauthorized") ? (
+          <CheckoutContent
+            cart={loaded.cart}
+            session={loaded.session}
+            form={form}
+            fieldErrors={fieldErrors}
+            billing={billing}
+            billingErrors={billingErrors}
+            onBillingChange={changeBilling}
+            providers={providers}
+            provider={provider}
+            providerError={providerError}
+            deliveryMethodId={deliveryMethodId}
+            deliveryError={deliveryError}
+            summaryStatus={summaryStatus}
+            offersLogin={switchesLoaded && customerAccounts}
+            onDeliveryChange={chooseDelivery}
+            pendingOrderNumber={pendingOrderNumber}
+            locked={locked}
+            code={{ input: codeInput, applied: appliedCode !== null, error: codeError, status: codeStatus, busy: codeBusy }}
+            onCodeInput={typeCode}
+            onApplyCode={(event) => void applyCode(event)}
+            onRemoveCode={() => void removeCode()}
+            onChange={change}
+            onProviderChange={chooseProvider}
+            onSubmit={(event) => void submit(event)}
+          />
+        ) : null}
+      </ScreenBody>
     </ScreenMain>
   );
 }
@@ -938,11 +983,15 @@ function FailureMessage({ failure, cartLinkShown }: { failure: Failure; cartLink
             {failure.changes.length > 0 ? (
               <ul className="list-disc pl-5 not-last:mb-4">
                 {/* Two lines without a known product can say the same: the position is the key. */}
-                {failure.changes.map((change, index) => (
-                  <li key={index}>{change}</li>
+                {failure.changes.map(({ subject, change }, index) => (
+                  <li key={index}>
+                    <strong className="font-semibold">{subject}</strong>: {change}
+                  </li>
                 ))}
               </ul>
-            ) : null}
+            ) : (
+              <p>{NO_DIFFERENCE}</p>
+            )}
             {/* Without the form the message of the summary has its own link to the cart: no second one. */}
             {cartLinkShown ? (
               <p>
@@ -1024,109 +1073,155 @@ function CheckoutContent({
 }) {
   if (cart.lines.length === 0 || cart.hasExcludedLines) {
     return (
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-lg">
+      <div className="rounded-xl bg-card px-6 py-14 text-center shadow-card">
+        <p className="mx-auto max-w-md text-lg">
           {cart.lines.length === 0
             ? "Twój koszyk jest pusty."
             : "Część pozycji w koszyku nie może zostać kupiona. Usuń albo popraw oznaczone pozycje."}
         </p>
-        <Button asChild variant="link" className="px-0 underline">
-          <Link href="/cart">Przejdź do koszyka</Link>
-        </Button>
-        {cart.lines.length === 0 && pendingOrderNumber !== null ? (
-          <Button asChild variant="link" className="px-0 underline">
-            <Link href="/checkout/confirmation">Opłać zamówienie {pendingOrderNumber}</Link>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button asChild>
+            <Link href="/cart">Przejdź do koszyka</Link>
           </Button>
-        ) : null}
+          {cart.lines.length === 0 && pendingOrderNumber !== null ? (
+            <Button asChild variant="outline">
+              <Link href="/checkout/confirmation">Opłać zamówienie {pendingOrderNumber}</Link>
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
 
+  const noProviders = providers === null || providers.length === 0;
   return (
-    <>
-      <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus} />
-      <DiscountCode
-        state={code}
-        locked={locked}
-        onInput={onCodeInput}
-        onApply={onApplyCode}
-        onRemove={onRemoveCode}
-      />
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
-        {session === null ? (
-          offersLogin ? (
-            <p className="text-sm text-muted-foreground">
-              Masz konto?{" "}
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
-              <a href={LOGIN_HREF} className="text-link underline underline-offset-4">
-                Zaloguj się
-              </a>
+    <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+        <Panel className="flex flex-col gap-2 py-5 text-ui">
+          {session === null ? (
+            offersLogin ? (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <CircleUser aria-hidden className="size-5 text-primary" strokeWidth={1.75} />
+                <span>Masz konto?</span>
+                {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
+                <a href={LOGIN_HREF} className="font-semibold text-link underline underline-offset-4">
+                  Zaloguj się
+                </a>
+              </p>
+            ) : null
+          ) : (
+            <p className="flex items-center gap-2 wrap-anywhere">
+              <CircleUser aria-hidden className="size-5 shrink-0 text-primary" strokeWidth={1.75} />
+              <span>
+                Potwierdzenie wyślemy na adres <span data-testid="account-email">{session.email}</span>
+              </span>
             </p>
-          ) : null
-        ) : (
-          <p className="text-sm wrap-anywhere">
-            Potwierdzenie wyślemy na adres <span data-testid="account-email">{session.email}</span>
+          )}
+          <p data-testid="checkout-privacy-notice" className="text-sm text-muted-foreground">
+            To demo: nie podawaj prawdziwych danych.{" "}
+            {/* A new tab, so what was typed into the form stays here. */}
+            <a href="/polityka-prywatnosci" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
+              Polityka prywatności<span className="sr-only"> (otwiera się w nowej karcie)</span>
+            </a>
           </p>
-        )}
-        <p data-testid="checkout-privacy-notice" className="text-sm text-muted-foreground">
-          To demo: nie podawaj prawdziwych danych.{" "}
-          {/* A new tab, so what was typed into the form stays here. */}
-          <a href="/polityka-prywatnosci" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
-            Polityka prywatności<span className="sr-only"> (otwiera się w nowej karcie)</span>
-          </a>
-        </p>
-        {FIELDS.filter((field) => field.name !== "email" || session === null).map((field) => (
-          <FormField
-            key={field.name}
-            {...field}
-            value={form[field.name]}
-            error={fieldErrors[field.name]}
-            locked={locked}
-            onChange={onChange}
-          />
-        ))}
-        <BillingDetails billing={billing} errors={billingErrors} locked={locked} onChange={onBillingChange} />
-        {offersNoMethods(cart) ? (
-          <Alert role="status">
-            <AlertDescription>{NO_METHODS}</AlertDescription>
-          </Alert>
-        ) : cart.delivery ? (
-          <DeliveryChoice
-            options={cart.delivery.options}
-            value={chosenOption(cart, deliveryMethodId)?.methodId ?? null}
-            error={deliveryError}
-            currency={cart.totals.currency}
-            locked={locked}
-            onChange={onDeliveryChange}
-          />
-        ) : null}
-        {providers === null || providers.length === 0 ? (
-          <Alert role="status">
-            <AlertDescription>Płatności są chwilowo niedostępne. Spróbuj za chwilę.</AlertDescription>
-          </Alert>
-        ) : (
-          <>
-            <ProviderChoice
-              providers={providers}
-              value={provider}
-              error={providerError}
-              locked={locked}
-              onChange={onProviderChange}
-            />
-            {/* A running request blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus.
-                No delivery method to choose is a lasting state, not a request, and keeps `disabled`. */}
-            <Button
-              type="submit"
-              className="self-end"
-              disabled={offersNoMethods(cart)}
-              aria-disabled={locked || code.busy ? true : undefined}
-            >
-              Zamawiam z obowiązkiem zapłaty
-            </Button>
-          </>
-        )}
-      </form>
-    </>
+        </Panel>
+        <form id={FORM_ID} noValidate onSubmit={onSubmit} className="flex flex-col gap-11 rounded-xl bg-card p-panel shadow-card">
+          <fieldset aria-labelledby="checkout-contact-title" className="min-w-0">
+            <SectionTitle id="checkout-contact-title" number={1}>
+              Dane kontaktowe i adres
+            </SectionTitle>
+            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-6">
+              {FIELDS.filter((field) => field.name !== "email" || session === null).map((field) => (
+                <div key={field.name} className={FIELD_SPANS[field.name]}>
+                  <FormField
+                    {...field}
+                    value={form[field.name]}
+                    error={fieldErrors[field.name]}
+                    locked={locked}
+                    onChange={onChange}
+                  />
+                </div>
+              ))}
+            </div>
+          </fieldset>
+          <div className="min-w-0">
+            <SectionTitle id="checkout-billing-title" number={2}>
+              Faktura
+            </SectionTitle>
+            <BillingDetails billing={billing} errors={billingErrors} locked={locked} onChange={onBillingChange} />
+          </div>
+        </form>
+      </div>
+      <aside aria-labelledby="checkout-review-title" className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+        <Panel>
+          <div className="flex items-baseline justify-between gap-4">
+            <PanelTitle id="checkout-review-title">Twoje zamówienie</PanelTitle>
+            <Link href="/cart" className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">
+              Edytuj koszyk
+            </Link>
+          </div>
+          <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus}>
+            <DiscountCode state={code} locked={locked} onInput={onCodeInput} onApply={onApplyCode} onRemove={onRemoveCode} />
+            {offersNoMethods(cart) ? (
+              <Alert role="status" className="mt-5">
+                <AlertDescription>{NO_METHODS}</AlertDescription>
+              </Alert>
+            ) : cart.delivery ? (
+              <DeliveryChoice
+                options={cart.delivery.options}
+                value={chosenOption(cart, deliveryMethodId)?.methodId ?? null}
+                error={deliveryError}
+                currency={cart.totals.currency}
+                locked={locked}
+                onChange={onDeliveryChange}
+              />
+            ) : null}
+          </OrderSummary>
+        </Panel>
+        <Panel>
+          <SectionTitle id="checkout-payment-title" number={3}>
+            Płatność
+          </SectionTitle>
+          {noProviders ? (
+            <Alert role="status">
+              <AlertDescription>Płatności są chwilowo niedostępne. Spróbuj za chwilę.</AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              <ProviderChoice providers={providers} value={provider} error={providerError} locked={locked} onChange={onProviderChange} />
+              {/* A running request blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus.
+                  No delivery method to choose is a lasting state, not a request, and keeps `disabled`. The button submits
+                  the form of the contact through `form`, after the summary and the payment like in the template. */}
+              <Button
+                type="submit"
+                form={FORM_ID}
+                size="lg"
+                className="mt-6 w-full"
+                disabled={offersNoMethods(cart)}
+                aria-disabled={locked || code.busy ? true : undefined}
+              >
+                <Lock aria-hidden strokeWidth={1.75} />
+                Zamawiam z obowiązkiem zapłaty
+              </Button>
+            </>
+          )}
+        </Panel>
+      </aside>
+    </div>
+  );
+}
+
+/** The title of a step of the checkout as the template: the number in a marker, then the title (22/600). */
+function SectionTitle({ id, number, children }: { id: string; number: number; children: ReactNode }) {
+  return (
+    <div className="mb-5 flex items-center gap-3">
+      <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm leading-none font-bold text-soft-foreground">
+        {number}
+      </span>
+      <h2 id={id} className="text-[1.375rem] leading-[1.25] font-semibold tracking-[-0.02em]">
+        {children}
+      </h2>
+    </div>
   );
 }
 
@@ -1151,24 +1246,25 @@ function ProviderChoice({
       aria-required="true"
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? PROVIDER_ERROR_ID : undefined}
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-2.5"
     >
-      <span id="checkout-provider-label" className="mb-1 text-ui font-semibold">
+      <span id="checkout-provider-label" className="sr-only">
         Sposób płatności
       </span>
       {providers.map(({ code, name }) => (
-        <Label key={code} htmlFor={`${PROVIDER_ID_PREFIX}${code}`} className={cn("min-h-11 gap-3 text-ui font-normal", locked && BLOCKED_CHOICE)}>
+        <Label key={code} htmlFor={`${PROVIDER_ID_PREFIX}${code}`} className={cn(RADIO_CARD, locked && BLOCKED_CHOICE)}>
           <input
             id={`${PROVIDER_ID_PREFIX}${code}`}
             type="radio"
+            form={FORM_ID}
             name="provider"
             value={code}
             checked={value === code}
             onChange={() => onChange(code)}
             {...blockedRadio(locked)}
-            className="size-5 accent-foreground"
+            className={RADIO}
           />
-          {name}
+          <span className="flex-1 font-semibold">{name}</span>
         </Label>
       ))}
       {error ? (
@@ -1204,30 +1300,31 @@ function DeliveryChoice({
     <fieldset
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? DELIVERY_ERROR_ID : undefined}
-      className="flex min-w-0 flex-col gap-1"
+      className="flex min-w-0 flex-col gap-3 border-b border-border py-4"
     >
-      <legend className="mb-1 text-ui font-semibold">Sposób dostawy</legend>
+      <legend className="float-left mb-3 w-full text-soft-foreground">Sposób dostawy</legend>
       {options.map((option) => (
         <Label
           key={option.methodId}
           htmlFor={`${DELIVERY_ID_PREFIX}${option.methodId}`}
-          className={cn("min-h-11 items-start gap-3 py-1 text-ui font-normal", locked && BLOCKED_CHOICE)}
+          className={cn("clear-both min-h-11 cursor-pointer items-start gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}
         >
           <input
             id={`${DELIVERY_ID_PREFIX}${option.methodId}`}
             type="radio"
+            form={FORM_ID}
             name="deliveryMethod"
             required
             value={option.methodId}
             checked={value === option.methodId}
             onChange={() => onChange(option.methodId)}
             {...blockedRadio(locked)}
-            className="mt-0.5 size-5 shrink-0 accent-foreground"
+            className={cn(RADIO, "mt-0.5")}
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap justify-between gap-x-4">
-              <span className="font-semibold wrap-anywhere">{option.name}</span>
-              <span>{option.costGross === 0 ? "Darmowa" : formatPrice(option.costGross, currency)}</span>
+              <span className="wrap-anywhere">{option.name}</span>
+              <span className="font-medium tabular-nums">{option.costGross === 0 ? "Darmowa" : formatPrice(option.costGross, currency)}</span>
             </span>
             {option.description ? <span className="text-sm text-muted-foreground wrap-anywhere">{option.description}</span> : null}
             {option.costGross !== 0 && option.missingToFreeGross !== null ? (
@@ -1262,7 +1359,7 @@ function BillingDetails({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <Label htmlFor={BILLING_WANTED_ID} className={cn("min-h-11 gap-3 text-ui font-normal", locked && BLOCKED_CHOICE)}>
+      <Label htmlFor={BILLING_WANTED_ID} className={cn("min-h-11 cursor-pointer gap-2.5 text-ui font-normal", locked && BLOCKED_CHOICE)}>
         <input
           id={BILLING_WANTED_ID}
           type="checkbox"
@@ -1270,7 +1367,7 @@ function BillingDetails({
           onChange={(event) => onChange({ wanted: event.target.checked })}
           // Locked: `aria-disabled` keeps the focus; the change is ignored, so the controlled box stays as it was.
           aria-disabled={locked ? true : undefined}
-          className="size-5 accent-foreground"
+          className="size-[1.125rem] shrink-0 accent-primary"
         />
         Inne dane do faktury
       </Label>
@@ -1358,7 +1455,7 @@ function DiscountCode({
   // would drop the keyboard focus; the handlers send nothing meanwhile.
   const buttonsBlocked = locked || state.busy ? true : undefined;
   return (
-    <div id={CODE_SECTION_ID} className="flex flex-col gap-2">
+    <div id={CODE_SECTION_ID} className="mt-5 flex flex-col gap-2">
       <div data-testid="checkout-code-status" role="status" className="sr-only">
         {state.status}
       </div>
@@ -1367,9 +1464,12 @@ function DiscountCode({
           Usuń kod
         </Button>
       ) : (
-        <form noValidate onSubmit={onApply} className="flex flex-col gap-1.5">
-          <Label htmlFor={CODE_INPUT_ID}>Kod rabatowy</Label>
-          <div className="flex gap-2">
+        <form noValidate onSubmit={onApply} className="flex flex-col">
+          <Label htmlFor={CODE_INPUT_ID} className="mb-2 text-sm font-normal text-muted-foreground">
+            Kod rabatowy
+          </Label>
+          {/* The template's `input-group`: the field and the dark button joined. */}
+          <div className="flex items-stretch">
             <Input
               id={CODE_INPUT_ID}
               name="discountCode"
@@ -1382,10 +1482,10 @@ function DiscountCode({
               aria-disabled={locked ? true : undefined}
               aria-invalid={state.error ? true : undefined}
               aria-describedby={state.error ? CODE_ERROR_ID : undefined}
-              className={BLOCKED_FIELD}
+              className={cn("h-10 min-w-0 flex-1 rounded-r-none focus-visible:relative focus-visible:z-10", BLOCKED_FIELD)}
               onChange={(event) => onInput(event.target.value)}
             />
-            <Button type="submit" variant="outline" aria-disabled={buttonsBlocked} aria-busy={state.busy || undefined}>
+            <Button type="submit" variant="dark" size="sm" className="rounded-l-none" aria-disabled={buttonsBlocked} aria-busy={state.busy || undefined}>
               Zastosuj
             </Button>
           </div>
@@ -1404,64 +1504,81 @@ function DiscountCode({
  * Lines, the delivery and the total exactly as the API gave them; nothing is computed here. With delivery methods the
  * total to pay is `totalGross` of the chosen option, and without a choice the summary asks for one instead.
  */
-function OrderSummary({ cart, delivery, status }: { cart: CartView; delivery: DeliveryOption | null; status: string }) {
+function OrderSummary({
+  cart,
+  delivery,
+  status,
+  children,
+}: {
+  cart: CartView;
+  delivery: DeliveryOption | null;
+  status: string;
+  /** The code and the choice of the delivery, between the lines and the rows of the totals as in the template. */
+  children: ReactNode;
+}) {
   const offersDelivery = (cart.delivery?.options.length ?? 0) > 0;
   return (
     <section aria-label="Podsumowanie zamówienia">
       <div data-testid="checkout-summary-status" role="status" className="sr-only">
         {status}
       </div>
-      <Card>
-        <CardContent className="flex flex-col gap-3">
-          <ul className="flex flex-col divide-y divide-border">
-            {cart.lines.map((line) => (
-              <li key={line.variantId} className="flex justify-between gap-4 py-2 first:pt-0">
-                {/* A name or a label of the data can be one word longer than the screen: `wrap-anywhere` breaks it. */}
-                <div className="flex min-w-0 flex-col wrap-anywhere">
-                  <span className="font-semibold">{line.product?.name}</span>
-                  {line.product?.variantLabel ? (
-                    <span data-testid="checkout-line-variant" className="text-sm text-muted-foreground">
-                      {line.product.variantLabel}
-                    </span>
-                  ) : null}
-                  <span data-testid="checkout-line-quantity" className="text-sm text-muted-foreground">
-                    {line.quantity} szt.
-                  </span>
-                </div>
-                {line.lineTotal ? (
-                  <span data-testid="checkout-line-total" className="shrink-0 font-semibold">
-                    {formatPrice(line.lineTotal.gross, line.lineTotal.currency)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {cart.discount?.status === "applied" ? (
-            <p data-testid="checkout-discount" className="flex justify-between text-sm wrap-anywhere">
-              Kod {cart.discount.code}: −{formatPrice(cart.discount.amountGross, cart.totals.currency)}
-            </p>
-          ) : null}
-          {offersDelivery ? (
-            <p className="flex justify-between gap-4 text-sm">
-              <span>Dostawa</span>
-              <span data-testid="checkout-delivery">
-                {delivery === null ? CHOOSE_DELIVERY_SHORT : delivery.costGross === 0 ? "Darmowa" : formatPrice(delivery.costGross, cart.totals.currency)}
+      <ul className="mt-5 flex flex-col">
+        {cart.lines.map((line) => (
+          <li key={line.variantId} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-4 py-3.5 first:pt-0">
+            <span className="relative block aspect-square rounded-md bg-product">
+              {line.product ? <ProductPhoto image={line.product.image} sizes={PHOTO_SIZES} className="rounded-[inherit] mix-blend-multiply" /> : null}
+              <span
+                data-testid="checkout-line-quantity"
+                className="absolute -top-1.5 -right-1.5 grid h-[1.375rem] min-w-[1.375rem] place-items-center rounded-full bg-foreground px-[0.3125rem] text-xs font-semibold text-primary-foreground ring-2 ring-soft"
+              >
+                {line.quantity}
+                <span className="sr-only"> szt.</span>
               </span>
-            </p>
-          ) : null}
-          <Separator />
-          <p className="flex justify-between gap-4 text-lg font-semibold">
-            <span>Do zapłaty (brutto)</span>
-            <span data-testid="checkout-total">
-              {!offersDelivery
-                ? formatPrice(cart.totals.gross, cart.totals.currency)
-                : delivery === null
-                  ? CHOOSE_DELIVERY_SHORT
-                  : formatPrice(delivery.totalGross, cart.totals.currency)}
+            </span>
+            {/* A name or a label of the data can be one word longer than the screen: `wrap-anywhere` breaks it. */}
+            <div className="flex min-w-0 flex-col wrap-anywhere">
+              <span className="leading-[1.35] font-semibold">{line.product?.name}</span>
+              {line.product?.variantLabel ? (
+                <span data-testid="checkout-line-variant" className="text-sm text-muted-foreground">
+                  {line.product.variantLabel}
+                </span>
+              ) : null}
+            </div>
+            {line.lineTotal ? (
+              <span data-testid="checkout-line-total" className="shrink-0 font-semibold tabular-nums">
+                {formatPrice(line.lineTotal.gross, line.lineTotal.currency)}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {children}
+      <div className="mt-3 text-[0.9375rem]">
+        {cart.discount?.status === "applied" ? (
+          <p data-testid="checkout-discount" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
+            Kod {cart.discount.code}: −{formatPrice(cart.discount.amountGross, cart.totals.currency)}
+          </p>
+        ) : null}
+        {offersDelivery ? (
+          <p className="flex justify-between gap-4 border-b border-border py-3.5">
+            <span>Dostawa</span>
+            <span data-testid="checkout-delivery" className="font-semibold">
+              {delivery === null ? CHOOSE_DELIVERY_SHORT : delivery.costGross === 0 ? "Darmowa" : formatPrice(delivery.costGross, cart.totals.currency)}
             </span>
           </p>
-        </CardContent>
-      </Card>
+        ) : null}
+        <p className="flex items-baseline justify-between gap-4 pt-3.5 text-ui">
+          <span className="font-semibold">Do zapłaty (brutto)</span>
+          {/* Until a method is chosen the total is a request, in the size of the rows, not an amount. */}
+          <span data-testid="checkout-total" className={cn("text-right text-2xl font-bold tracking-[-0.03em] tabular-nums", offersDelivery && delivery === null && "text-[0.9375rem] font-semibold text-muted-foreground")}>
+            {!offersDelivery
+              ? formatPrice(cart.totals.gross, cart.totals.currency)
+              : delivery === null
+                ? CHOOSE_DELIVERY_SHORT
+                : formatPrice(delivery.totalGross, cart.totals.currency)}
+          </span>
+        </p>
+      </div>
     </section>
   );
 }

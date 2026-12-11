@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { customers, staff } from "../support/accounts";
 import { waitForOrderEmail } from "../support/mailpit";
-import { historyEntry, openOrderHistory, placeAndPayOrder } from "../support/orders";
+import { historyEntry, historyRows, openOrderHistory, placeAndPayOrder } from "../support/orders";
 import { openMenuItem } from "../support/panel-menu";
 import { backToOrders, confirmWithNote, openOrderDetail, openOrderList, openPanelAs, searchOrder } from "../support/panel-orders";
 import { WEBHOOK_TIMEOUT_MS } from "../support/payment";
@@ -31,17 +31,17 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
   await expect(entry.getByText("Opłacone", { exact: true })).toBeVisible();
   await expect(entry.getByText("1 szt.")).toBeVisible();
   await expect(entry.getByText(total)).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem").first(), "the newest order is the first one").toContainText(number);
-  await entry.getByRole("link", { name: number }).click();
+  await expect(historyRows(page).first(), "the newest order is the first one").toContainText(number);
+  await entry.getByRole("link", { name: number, exact: true }).click();
   await expect(page).toHaveURL(/\/konto\/zamowienia\/[0-9a-f-]+$/);
-  await expect(page.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${number}` })).toBeVisible();
   await expect(page.getByTestId("order-status")).toHaveText("Opłacone");
   await expect(page.getByRole("list", { name: "Pozycje zamówienia" }).getByText(SHIPPED_PRODUCT)).toBeVisible();
   await expect(page.getByTestId("total-gross")).toHaveText(total);
-  const dates = page.getByRole("group", { name: "Daty zamówienia" });
+  const dates = page.getByRole("list", { name: "Daty zamówienia" });
   await expect(dates.getByText("Złożone", { exact: true })).toBeVisible();
   await expect(dates.getByText("Opłacone", { exact: true })).toBeVisible();
-  await expect(dates.getByText("Wysłane", { exact: true })).toHaveCount(0);
+  await expect(dates.getByRole("listitem").filter({ hasText: "Wysłane" }), "not shipped yet").toContainText("jeszcze nie");
 
   // warehouse finds the order by its number and marks it as shipped.
   const panel = await openPanelAs(browser, staff.warehouse);
@@ -70,9 +70,9 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
   // The history of the customer shows the new status, in the list and in the detail.
   await openOrderHistory(page);
   await expect(historyEntry(page, number).getByText("Wysłane", { exact: true })).toBeVisible();
-  await historyEntry(page, number).getByRole("link", { name: number }).click();
+  await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
   await expect(page.getByTestId("order-status")).toHaveText("Wysłane");
-  await expect(page.getByRole("group", { name: "Daty zamówienia" }).getByText("Wysłane", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Daty zamówienia" }).getByRole("listitem").filter({ hasText: "Wysłane" }), "shipped, with its date").not.toContainText("jeszcze nie");
   await expect(page.getByTestId("order-delivery")).toContainText("Dostawa (Kurier standardowy)");
   await expect(page.getByRole("group", { name: "Przesyłka" }), "shipped without a number has no shipment").toHaveCount(0);
 

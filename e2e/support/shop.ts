@@ -6,7 +6,7 @@ import { chooseFirstVariant } from "./variants";
 export const tileNamed = (page: Page, name: string): Locator =>
   page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
-const cartLines = (page: Page) => page.getByRole("main").getByRole("listitem");
+const cartLines = (page: Page) => page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem");
 
 type CustomerAccount = (typeof customers)[keyof typeof customers];
 

@@ -43,7 +43,7 @@ ports:
     containerPort: 9000
 volumeMounts:
   - name: theme
-    mountPath: /opt/keycloak/themes/worf-panel
+    mountPath: /opt/keycloak/themes
     readOnly: true
 readinessProbe:
   httpGet:
@@ -59,10 +59,10 @@ readinessProbe:
 Recreate: Keycloak migrates the schema of its database at the start and does not support two versions on one database,
 so the old pod stops before the new one starts. Login does not work until the new pod is ready.
 */}}
-{{- /* The pod restarts when a file of the theme changes: Keycloak reads the themes at the start. */ -}}
+{{- /* The pod restarts when a file of a theme changes: Keycloak reads the themes at the start. */ -}}
 {{- define "shop.keycloak.themeChecksum" -}}
 {{- $text := "" -}}
-{{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}{{ $text = printf "%s%s" $text ($.Files.Get (printf "files/keycloak-themes/worf-panel/%s" $path)) }}{{ end -}}
+{{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}{{ $text = printf "%s%s" $text ($.Files.Get (printf "files/keycloak-themes/%s" $path)) }}{{ end -}}
 {{- sha256sum $text -}}
 {{- end }}
 {{- define "shop.keycloak.themeVolume" -}}

@@ -110,6 +110,8 @@ class RealmSettingsTest(unittest.TestCase):
                     "registrationAllowed": accounts,
                     "verifyEmail": True,
                     "passwordPolicy": json.loads((REALMS / "shop.json").read_text())["passwordPolicy"],
+                    "loginTheme": "worf-store",
+                    "displayName": "Worf",
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
                 },
                 settings,

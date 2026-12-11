@@ -75,7 +75,7 @@ test("a guest orders two units of a variant chosen on the tile, pays with the fa
   await expect(statusPage.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
   await expect(statusPage.getByTestId("order-status")).toHaveText("Opłacone");
   await expect(statusPage.getByTestId("total-gross")).toHaveText(checkoutTotal);
-  await expect(statusPage.getByRole("group", { name: "Daty zamówienia" })).toContainText("Opłacone");
+  await expect(statusPage.getByRole("list", { name: "Daty zamówienia" }).getByRole("listitem").filter({ hasText: "Opłacone" })).not.toContainText("jeszcze nie");
   // Another token shows nothing of the order.
   await statusPage.goto(fromEmail!.replace(/#.*/, `#${"A".repeat(43)}`));
   await statusPage.reload();

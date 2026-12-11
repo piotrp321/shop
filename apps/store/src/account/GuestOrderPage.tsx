@@ -1,10 +1,12 @@
 "use client";
 
+import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type AccountResult, type CustomerOrder, loadGuestOrder } from "@/api/client";
-import { ScreenMain } from "@/components/ScreenLayout";
-import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
+import { ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { ACCOUNT_TITLE_ID, LoadFailedAlert } from "./AccountScreen";
+import { formatOrderMoment } from "./order-format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OrderContent } from "./OrderDetailPage";
@@ -59,22 +61,29 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
 
   return (
     <ScreenMain>
-      <AccountTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
-      {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
-      {state.kind === "not_found" ? (
-        <Alert variant="destructive">
-          <AlertDescription>{NOT_FOUND}</AlertDescription>
-        </Alert>
-      ) : null}
-      {state.kind === "failed" ? (
-        <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
-      ) : null}
-      {order ? <OrderContent order={order} /> : null}
-      {state.kind !== "loading" ? (
-        <Button asChild variant="link" className="self-start px-0 underline">
-          <Link href="/">Wróć do sklepu</Link>
-        </Button>
-      ) : null}
+      <ScreenHead crumbs={[{ name: "Status zamówienia" }]} lead={order ? `Złożone ${formatOrderMoment(order.placedAt)}` : undefined}>
+        <ScreenTitle id={ACCOUNT_TITLE_ID} tabIndex={-1}>
+          {order ? `Zamówienie ${order.number}` : "Zamówienie"}
+        </ScreenTitle>
+      </ScreenHead>
+      <ScreenBody className="flex flex-col gap-6">
+        {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
+        {state.kind === "not_found" ? (
+          <Alert variant="destructive">
+            <AlertDescription>{NOT_FOUND}</AlertDescription>
+          </Alert>
+        ) : null}
+        {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
+        {order ? <OrderContent order={order} /> : null}
+        {state.kind !== "loading" ? (
+          <Button asChild variant="outline" size="sm" className="self-start">
+            <Link href="/">
+              <ArrowLeftIcon aria-hidden />
+              Wróć do sklepu
+            </Link>
+          </Button>
+        ) : null}
+      </ScreenBody>
     </ScreenMain>
   );
 }

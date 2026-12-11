@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { type CustomerInvoice, downloadInvoicePdf, loadOrderInvoices } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
 import { navigateTo } from "@/checkout/navigate";
+import { Panel, PanelTitle } from "@/components/ScreenLayout";
 import { Button } from "@/components/ui/button";
 import { LoadFailedAlert } from "./AccountScreen";
 import { formatOrderMoment, loginHref } from "./order-format";
@@ -74,10 +75,8 @@ export function OrderInvoices({ orderId, returnTo }: { orderId: string; returnTo
   }
 
   return (
-    <section aria-labelledby="order-invoices" className="flex flex-col gap-2">
-      <h2 id="order-invoices" className="text-lg font-semibold">
-        Faktury
-      </h2>
+    <Panel as="section" aria-labelledby="order-invoices" className="flex flex-col gap-3">
+      <PanelTitle id="order-invoices">Faktury</PanelTitle>
       {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.kind === "failed" ? (
         <LoadFailedAlert
@@ -92,9 +91,9 @@ export function OrderInvoices({ orderId, returnTo }: { orderId: string; returnTo
         <p className="text-muted-foreground">Faktura pojawi się po wysłaniu zamówienia.</p>
       ) : null}
       {state.kind === "ready" && state.invoices.length > 0 ? (
-        <ul aria-label="Dokumenty zamówienia" className="flex flex-col gap-2">
+        <ul aria-label="Dokumenty zamówienia" className="flex flex-col">
           {state.invoices.map((invoice) => (
-            <li key={invoice.invoiceId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+            <li key={invoice.invoiceId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-3.5 text-sm last:border-b-0">
               <span className="flex min-w-0 flex-col">
                 <span className="font-semibold break-words">
                   {KIND_LABELS[invoice.kind]} {invoice.number}
@@ -120,6 +119,6 @@ export function OrderInvoices({ orderId, returnTo }: { orderId: string; returnTo
       <p role="alert" aria-live="assertive" className="text-sm text-destructive empty:hidden">
         {downloadError}
       </p>
-    </section>
+    </Panel>
   );
 }

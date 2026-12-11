@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { components } from "@/api/schema";
 import { AddToCartButton } from "@/cart/AddToCartButton";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export function TileOffer({ offer, children }: { offer: TileOfferData; children:
   const available = offer.variants.filter((variant) => variant.purchasable).length;
 
   // „Wybierz wariant” is gone after the click, so the focus cannot stay on it: it goes to the first variant that can be chosen.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (expanded) {
       options.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
     }

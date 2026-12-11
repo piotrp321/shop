@@ -1,10 +1,10 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadBillingDetails, removeBillingDetails, saveBillingDetails } from "@/api/client";
 import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "@/checkout/BillingFields";
 import { navigateTo } from "@/checkout/navigate";
-import { ScreenMain } from "@/components/ScreenLayout";
+import { Panel } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
@@ -63,7 +63,7 @@ export function BillingDetailsPage() {
     };
   }, [attempt]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (focusTarget.current === null) return;
     document.getElementById(focusTarget.current)?.focus();
     focusTarget.current = null;
@@ -146,7 +146,7 @@ export function BillingDetailsPage() {
   }
 
   return (
-    <ScreenMain>
+    <>
       <AccountTitle>Dane do faktury</AccountTitle>
       {phase === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {phase === "signed_out" ? <SignedOut returnTo={BILLING_DETAILS_PATH} /> : null}
@@ -160,7 +160,7 @@ export function BillingDetailsPage() {
         />
       ) : null}
       {phase === "ready" ? (
-        <>
+        <Panel className="flex flex-col gap-6">
           <p className="text-muted-foreground">
             Zapamiętujemy inne dane do faktury z Twojego ostatniego zamówienia i podpowiadamy je w kasie. Tutaj możesz je zmienić albo usunąć.
           </p>
@@ -190,8 +190,8 @@ export function BillingDetailsPage() {
               ) : null}
             </div>
           </form>
-        </>
+        </Panel>
       ) : null}
-    </ScreenMain>
+    </>
   );
 }

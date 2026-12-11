@@ -6,9 +6,8 @@ tokenach (`apps/store/src/styles/tokens.css`) i komponentach (Tailwind CSS 4, sh
 kodu i zależności szablonu. Adresy, odczyty danych, API i logika sklepu się nie zmieniają; wyjątkiem są nowe strony
 informacyjne (statyczna treść w repozytorium).
 
-Issues: #777 (część 1: powłoka i katalog). Część 2 (koszyk, kasa, potwierdzenie, konto, status zamówienia gościa,
-ekrany logowania realmu `shop`) jest osobną gałęzią epiku; do tego czasu te ekrany używają nowych tokenów i wspólnych
-komponentów bez zmiany układu.
+Issues: #777 (część 1: powłoka i katalog; część 2: koszyk, kasa, potwierdzenie, konto, status zamówienia gościa,
+strony logowania realmu `shop`).
 
 ## Zasady
 
@@ -33,6 +32,12 @@ komponentów bez zmiany układu.
 | listing (`/`, `/<ścieżka>`, `/szukaj/<fraza>`), karta produktu na liście | `demo-megastore-1-shop.html` |
 | strona produktu `/p<publicId>-<slug>` | `demo-megastore-1-product.html` |
 | strony informacyjne, 404, błąd | `demo-megastore-1-help.html`, `demo-megastore-1-about.html` (karta nagłówka strony i karty linków) |
+| koszyk `/cart` (także pusty) | `demo-megastore-1-cart.html`, `demo-megastore-1-cart-empty.html` |
+| kasa `/checkout` | `demo-megastore-1-checkout.html` |
+| potwierdzenie i płatność `/checkout/confirmation` | `demo-megastore-1-order-complete.html` |
+| konto `/konto/*` (zamówienia, szczegóły zamówienia, dane do faktury) | `demo-megastore-1-account.html` (widoki `#orders`) |
+| status zamówienia gościa `/zamowienie/<id>` | `demo-megastore-1-track-order.html` |
+| strony logowania realmu `shop` (Keycloak) | panel formularza `demo-megastore-1-track-order.html` („Find your order”) |
 
 ## Tokeny i typografia
 
@@ -43,6 +48,7 @@ komponentów bez zmiany układu.
     `muted` oklch(0.928 0.0073 258.6), `card` biały, tło zdjęcia produktu `product` (mieszanka #e9edf3 45% z białym);
   - linie: `border` oklch(0.885 0.0073 258.6), `border-soft` oklch(0.925 0.0064 258.6), obrys kart `line` (granat 8%);
   - `badge-sale` oklch(0.767 0.138 80.9) z tekstem oklch(0.256 0 0), `accent` bursztyn #e0a93b;
+  - tła komunikatów `destructive-tint` #fef2f2 i `success-tint` #f0fdf4 (jak `alert` wzorca);
   - `destructive` #c81e1e (czerwień szablonu #dc2626 przyciemniona: na tle strony miała kontrast poniżej 4,5:1), `success` #16a34a (tekst dostępności w ciemniejszych odcieniach o kontraście 4,5:1).
 - **Cienie:** karta `0 0 0 1px line, 0 12px 32px -22px` granat 16%; warstwa (panel działów)
   `0 0 0 1px line, 0 28px 56px -28px` granat 26%.
@@ -79,7 +85,65 @@ komponentów bez zmiany układu.
 - `Surface` (`src/components/Surface.tsx`): biała karta, promień 24 px, cień karty; warianty odstępu.
 - `SectionHead`: etykieta z ikoną 20 px (15/500, `text-soft`), h2 sekcji i link „… →” (16/600) po prawej.
 - `PageHero`: karta nagłówka strony informacyjnej, 404 i błędu: okruszki, etykieta, h1, lead, akcje.
-- `Badge` `sale`: pigułka bursztynowa 23 px („Promocja”, 12/600, cień 0 1px 2px granat 8%).
+- `Badge` `sale`: pigułka bursztynowa 23 px („Promocja”, 12/600, cień 0 1px 2px granat 8%); `fade-primary`,
+  `fade-success`, `fade-dark`: pigułki statusu zamówienia (`.badge-fade-*` wzorca, tło rozjaśnione od lewej, 12 px).
+- `ScreenLayout` (koszyk, kasa, potwierdzenie, konto, status gościa): `ScreenHead` jak nagłówek strony sklepu wzorca
+  (`.custom-ph--shop`: okruszki, h1 `text-page` i lead po prawej od `lg`, pod nimi etapy zamówienia
+  `CheckoutSteps` 1–3 z romboidalnym separatorem; etap miniony jest linkiem z ptaszkiem), `ScreenBody` (kontener
+  z dolnym odstępem sekcji), `Panel` (biała karta `p-panel`, promień 24 px, cień karty) i `PanelTitle` (22/600).
+- Pola i wybory formularzy (`LockableFields`): pole 44 px z promieniem 10 px; `RADIO_CARD` jak `form-radio-card`
+  wzorca (karta z obrysem 1,5 px, zaznaczona: obrys primary, tło `chip` i pierścień primary 10%). Na czas własnego
+  żądania formularz blokuje pola i wybory jednym mechanizmem (`aria-disabled`), więc fokus zostaje na kontrolce.
+
+## Koszyk
+
+- Siatka 12 kolumn od `lg`: pozycje w `Panel` (8 kolumn) i podsumowanie (4 kolumny, przyklejone pod nagłówkiem).
+  Wiersz pozycji jak `cart-item` wzorca: zdjęcie 88 px z promieniem 10 px na tle `product`, nazwa 15/600 i wariant (zawijają się
+  w dowolnym miejscu, `wrap-anywhere`, także przy 320 px), cena jednostkowa, licznik ilości (pigułka z − i +), suma
+  pozycji, przycisk usuwania (ikona ×). Pod listą „Kontynuuj zakupy” ze strzałką.
+- Podsumowanie: liczba sztuk, wartość, rabat, dostawa „od”, „Do zapłaty” 20/700 i przycisk główny `lg` do kasy.
+- Pusty koszyk jak `.custom-empty` wzorca: biała karta, ikona koszyka w kółku, tytuł, opis i przycisk „Zobacz produkty”.
+
+## Kasa
+
+- Etap 2 w `ScreenHead`; siatka 12 kolumn od `lg`: formularz (7 kolumn) z sekcjami w `Panel` (dane kontaktowe,
+  adres, faktura, płatność jako `RADIO_CARD`), podsumowanie (5 kolumn) z pozycjami, kodem rabatowym, wyborem dostawy
+  (`RADIO_CARD`) i sumami (wartość netto, VAT, „Razem brutto”), przycisk zamówienia pod podsumowaniem.
+- Komunikaty kasy (`role="alert"`) w ramce `destructive-tint`; lista zmian po 409 rozdziela przedmiot zmiany
+  (pogrubiony) od samej zmiany i używa słów podsumowania („Darmowa”).
+
+## Potwierdzenie i płatność
+
+- Etap 3 w `ScreenHead`; siatka 12 kolumn od `lg`: stan płatności (7 kolumn: numer zamówienia, kwota, metoda,
+  ponowienie płatności jako `RADIO_CARD`) i panel „Co dalej” (5 kolumn). „Zapłać” w trakcie żądania ma
+  `aria-disabled` i zachowuje fokus (#861).
+
+## Konto
+
+- `app/konto/layout.tsx` (`AccountLayout`): `ScreenHead` „Moje konto” (h1), od `lg` nawigacja konta w `Panel`
+  (3 kolumny, przyklejona) jak `.account-nav` wzorca (ikona, nazwa, bieżąca strona na tle `chip`), poniżej `lg` ten sam
+  panel jako przewijany poziomo rząd; treść w 9 kolumnach. Nawigacja: Zamówienia, Dane do faktury, Dane konta
+  i usunięcie konta (konsola Keycloaka), Wyloguj się. Bez kont klientów (`customerAccounts=false`) każda strona
+  `/konto/*` pokazuje widok 404 (#848).
+- Każda strona konta ma h2 (`AccountTitle`, `text-section`) z opcjonalnym dopiskiem po prawej.
+- Lista zamówień: tabela jak `.shop-table` wzorca (numer, data, status jako pigułka `fade-*`, kwota z liczbą sztuk w osobnej, przygaszonej linii pod nią,
+  przycisk „Szczegóły”); poniżej `md` każdy wiersz jest kartą z etykietami komórek. „Pokaż więcej” i „Spróbuj
+  ponownie” przenoszą fokus na link pierwszego nowego zamówienia (#262).
+- Szczegóły zamówienia i status gościa: `Panel` ze statusem, postępem zamówienia jak `.track-progress` wzorca (kroki
+  złożone, opłacone, wysłane, dostarczone albo data anulowania i zwrotu; linia wypełnia się animacją
+  `animate-track-fill` 1,4 s, kropka z ptaszkiem dla kroku osiągniętego, `aria-current="step"` na ostatnim), adres
+  i przesyłka po lewej, pozycje i sumy w szarym polu po prawej (7 + 5 kolumn od `lg`). Faktury w osobnym `Panel`.
+
+## Strony logowania realmu `shop`
+
+- Motyw Keycloaka `worf-store` (`infra/keycloak/themes/worf-store`): domyślny motyw `keycloak.v2` z własnym CSS na
+  wartościach tokenów sklepu i czcionką Inter (kopie plików `src/styles/fonts/`), bez nadpisanych szablonów, więc
+  identyfikatory i nazwy pól zostają tymi, od których zależą E2E i `kc_login.py`. Panel formularza jak wzorca (biała
+  karta 24 px z cieniem karty na tle strony), pola 44 px z jednym obrysem fokusu (pierścień pola, bez obrysu
+  samego `input`), przycisk główny 56 px. Nad panelem marka nagłówka sklepu: znak w niebieskim kafelku 40 px
+  (`resources/img/logo.svg`, rysunek `LogoMark`) i nazwa realmu `Worf` jako słowo; `displayName` ustawia plik realmu
+  i Job. Compose montuje katalog motywów,
+  chart ConfigMapę `keycloak-theme` (wszystkie motywy katalogu); `loginTheme` ustawia plik realmu i Job.
 
 ## Nagłówek
 
@@ -258,6 +322,15 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | kafel produktu po najechaniu | szybkie akcje i podmiana zdjęcia na drugie | samo powiększenie zdjęcia | funkcji nie ma w sklepie; lista nie ma drugiego zdjęcia |
 | podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
 | szybki podgląd, ulubione, ilość przy koszyku, zakładki „Opinie” i „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
+| usuwanie pozycji koszyka na telefonie | przycisk w rogu wiersza | w rzędzie ilości | cel dotyku 44 px bez nakładania na nazwę |
+| pasek do darmowej dostawy, link do produktu, kupon i „Update cart” w koszyku | są | brak | koszyk nie zna progu przed wyborem dostawy; kod rabatowy jest w kasie |
+| osobna sekcja adresu dostawy i wiersz „Subtotal” w kasie | są | adres jeden, dostawa w podsumowaniu, sumy netto/VAT/brutto z API | bez nowej funkcji; sumy liczy API |
+| pozycje, data i oś czasu na potwierdzeniu | są | stan płatności i panel „Co dalej” | potwierdzenie nie czyta pozycji; płatność jest na tej stronie |
+| awatar, imię, pulpit, ulubione i inne sekcje konta | są | nawigacja: zamówienia, faktura, dane konta | funkcji nie ma; imię wymagałoby nowego żądania |
+| miniatury pozycji w zamówieniach i szczegółach | są | brak | API zamówień nie zwraca zdjęć |
+| „Track” w wierszu zamówienia | jest | „Szczegóły” | status i przesyłka są na stronie szczegółów |
+| formularz wyszukiwania zamówienia i opisy osi czasu na stronie statusu | są | brak; daty w postępie zamówienia | gość wchodzi linkiem z tokenem; API nie ma opisów zdarzeń |
+| strona logowania | brak we wzorcu | panel formularza „Find your order” na tle strony | najbliższy ekran wzorca |
 | pigułka „Promocja” na zdjęciu strony produktu | jest | przy cenie | galeria nie zna oferty; promocja dotyczy wariantu |
 | podpowiedzi „Popularne” w wyszukiwarce telefonu, kafel „plus” strony głównej, naklejki i liczniki działów, półka powiązanych | są | brak | brak danych i funkcji |
 
@@ -280,7 +353,19 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | #860 | naprawione: wygląd nieaktywny bez `opacity` |
 | #630 | poza sklepem (panel), zostaje otwarte |
 
-Zgłoszenia koszyka, kasy i konta (#262, #345, #848, #861, #865, #879, #887, #901, #902) należą do części 2.
+## Zgłoszenia #777 w części 2
+
+| Zgłoszenie | Rozstrzygnięcie |
+|---|---|
+| #262 | naprawione: fokus na pierwszym nowym zamówieniu po „Pokaż więcej” i „Spróbuj ponownie” |
+| #345 | naprawione: puste pola kasy z komunikatami brakującego wyboru |
+| #848 | naprawione: `/konto/*` bez kont klientów to 404 |
+| #861 | naprawione: „Zapłać” z `aria-disabled`, fokus zostaje |
+| #879 | naprawione: fokus przenoszony w `useLayoutEffect` (ten sam wzorzec w koszyku, kasie, potwierdzeniu, danych do faktury i kafelku) |
+| #901 | naprawione: długie nazwy i warianty zawijają się przy 320 px |
+| #902 | punkty 1–4 (wygląd i komunikaty) naprawione; punkty 5–7 (zachowanie) zostają otwarte |
+| #1368 | naprawione w części 1 (#1367): `visual-foundation.spec.ts` zgodny z nowym nagłówkiem |
+| #865, #887 | poza epikiem |
 
 ## Weryfikacja
 

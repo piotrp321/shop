@@ -1,6 +1,7 @@
 {
   "realm": "shop",
-  "displayName": "Sklep",
+  "displayName": "Worf",
+  "loginTheme": "worf-store",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": true,

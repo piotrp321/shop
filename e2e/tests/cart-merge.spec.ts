@@ -16,7 +16,7 @@ const inStockTiles = (page: Page) =>
 const tileNamed = (page: Page, name: string) =>
   page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
-const cartLines = (page: Page) => page.getByRole("main").getByRole("listitem");
+const cartLines = (page: Page) => page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem");
 
 /** Adds the first purchasable variant of the tile (its only variant without a choice) and returns its label. */
 async function addToCart(tile: Locator, page: Page, expectedCount: string): Promise<string> {

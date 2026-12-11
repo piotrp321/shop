@@ -18,6 +18,9 @@ loaded by `next/font/local`); nothing is fetched from a font host. The files com
 | `src/styles/fonts/inter-latin-opsz-wght.woff2` | `latin` | Basic Latin and punctuation (including „ó”) |
 | `src/styles/fonts/inter-latin-ext-opsz-wght.woff2` | `latin-ext` | Polish letters „ąćęłńśźż” and other Latin Extended |
 
+The login theme of Keycloak (`infra/keycloak/themes/worf-store/login/resources/fonts/`) carries byte-identical copies of the
+same two files.
+
 Licence: SIL Open Font License 1.1, full text below.
 
 ```text
