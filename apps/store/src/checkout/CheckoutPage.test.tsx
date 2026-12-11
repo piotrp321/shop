@@ -1897,8 +1897,63 @@ describe("CheckoutPage while the order is being placed", () => {
     const CHOOSE_PROVIDER = "Wybierz sposób płatności.";
     const providerGroup = () => screen.getByRole("radiogroup", { name: "Sposób płatności" });
 
+    /** Every field of a guest, with no choice of the delivery or the payment. */
+    const typeFields = () => {
+      type("E-mail", "anna.nowak@example.com");
+      type("Imię i nazwisko", "Anna Nowak");
+      type("Telefon", "600 100 200");
+      type("Ulica i numer", "ul. Długa 5/3");
+      type("Kod pocztowy", "00-950");
+      type("Miejscowość", "Warszawa");
+    };
+
+    it("with an empty form marks every empty field and both choices at once, with the focus on the first field; nothing is ordered", async () => {
+      await renderCheckout(twoMethods(), null, undefined, false);
+      type("Telefon", "   ");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      expect(placeOrder).not.toHaveBeenCalled();
+      const messages: [string, string][] = [
+        ["E-mail", "Adres e-mail jest wymagany."],
+        ["Imię i nazwisko", "Imię i nazwisko są wymagane."],
+        ["Telefon", "Numer telefonu jest wymagany."],
+        ["Ulica i numer", "Ulica i numer są wymagane."],
+        ["Kod pocztowy", "Kod pocztowy jest wymagany."],
+        ["Miejscowość", "Miejscowość jest wymagana."],
+      ];
+      for (const [label, message] of messages) {
+        expect(field(label).getAttribute("aria-invalid")).toBe("true");
+        expect(document.getElementById(field(label).getAttribute("aria-describedby") ?? "")?.textContent).toBe(message);
+      }
+      expect(within(deliveryGroup()).getByText(CHOOSE_DELIVERY)).toBeTruthy();
+      expect(within(providerGroup()).getByText(CHOOSE_PROVIDER)).toBeTruthy();
+      expect(document.activeElement).toBe(field("E-mail"));
+    });
+
+    it("marks only the empty fields of a signed-in customer, who has no e-mail field, with the focus on the first of them", async () => {
+      await renderCheckout(twoMethods(), { name: "Anna", email: "anna@example.com", buyer: "b" });
+      type("Imię i nazwisko", "Anna Nowak");
+      type("Telefon", "600 100 200");
+      type("Ulica i numer", "");
+      type("Kod pocztowy", "00-950");
+      type("Miejscowość", "Warszawa");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      expect(placeOrder).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("E-mail")).toBeNull();
+      const invalid = Array.from(document.querySelectorAll("main input[aria-invalid=true]"), (input) => input.id);
+      expect(invalid).toEqual(["checkout-street"]);
+      expect(document.activeElement).toBe(field("Ulica i numer"));
+      expect(within(providerGroup()).getByText(CHOOSE_PROVIDER)).toBeTruthy();
+    });
+
     it("shows both messages with one click, marks both groups and puts the focus on the first method; nothing is ordered", async () => {
       await renderCheckout(twoMethods(), null, undefined, false);
+      typeFields();
       await act(async () => {
         fireEvent.click(submitButton());
       });
@@ -1915,6 +1970,7 @@ describe("CheckoutPage while the order is being placed", () => {
 
     it("with only the provider missing asks for it alone, with the focus on its first option", async () => {
       await renderCheckout(twoMethods());
+      typeFields();
       await act(async () => {
         fireEvent.click(submitButton());
       });
