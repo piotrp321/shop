@@ -17,7 +17,7 @@ final readonly class StockTransferListQuery
     public function __construct(
         #[Assert\Choice(choices: self::STATUSES, message: 'Status musi być jednym z: created, in_transit, received, cancelled.')]
         public ?string $status = null,
-        #[Assert\Uuid(message: 'Identyfikator magazynu musi być poprawnym UUID.', strict: false)]
+        #[Assert\Uuid(message: 'Identyfikator magazynu musi być poprawnym UUID.')]
         public ?string $warehouseId = null,
         #[Assert\Regex(pattern: '/^[1-9][0-9]{0,15}$/D', message: 'Kursor stronicowania jest nieprawidłowy.')]
         public ?string $after = null,

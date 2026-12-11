@@ -13,7 +13,7 @@ Pracownik magazynu przesuwa towar z magazynu A do magazynu B. Stany i historia r
 drodze nie jest dostępny do sprzedaży.
 
 Poza zakresem: częściowe przyjęcie i rozbieżności przy przyjęciu, rezerwacja towaru na etapie utworzenia, dokumenty
-WZ i PZ, edycja przesunięcia po utworzeniu.
+WZ i PZ, edycja przesunięcia po utworzeniu, eksport listy przesunięć.
 
 ## Decyzje (przyjęte 2026-12-11)
 
@@ -35,7 +35,10 @@ Stan dalej prowadzi `StockItem` per wariant (D1 magazynów).
 - Niezmienniki stanu bez wyjątków: suma magazynów = `physical`, `0 ≤ reserved ≤ physical`, magazyn `≥ 0`.
 - Wydanie każdej pozycji wymaga `q ≤ physical źródła` i `q ≤ physical − reserved` (dostępność z rezerwacjami). Gdy
   choć jedna pozycja nie spełnia warunku, nic się nie zmienia, a odpowiedź (409) wymienia wszystkie braki.
-- Utworzenie nie sprawdza stanu: formularz pokazuje stan źródła, a regułę egzekwuje wydanie pod blokadą.
+- Utworzenie nie sprawdza stanu: formularz pokazuje stan fizyczny źródła, a regułę egzekwuje wydanie pod blokadą.
+- Przyjęcie i anulowanie w drodze podlegają limitowi stanu wariantu (1 000 000 szt.) jak każde przyjęcie: gdy
+  przyjęcia w czasie drogi wyczerpały limit, przejście daje 422, a przesunięcie czeka w drodze na zmniejszenie stanu
+  korektą (bez rezerwowania limitu na sztuki w drodze).
 - Ruchy mają referencję numeru przesunięcia i autora przejścia. Rezerwacje, sklep, oferta i plan pobrania bez zmian.
 
 **T3. Współbieżność.** Przejście blokuje wiersz przesunięcia (`FOR UPDATE`), potem stany wariantów
@@ -50,6 +53,10 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 
 **T6. Usunięcie wariantu.** Wariant z pozycją przesunięcia `created` albo `in_transit` jest „w użyciu” dla Catalog
 (jak wariant ze stanem), więc nie da się go usunąć, dopóki przesunięcie się nie zakończy (`QueryBusVariantStockFactsTest`).
+Catalog czyta najpierw otwarte przesunięcia, potem stany: przesunięcie zakończone między odczytami jest już w stanie.
+Utworzenie sprawdza wariant bez blokady Catalogu, więc przesunięcie utworzone w chwili usunięcia wariantu może
+wskazywać wariant bez stanu: wydanie odmawia go jako braku (409), a przesunięcie da się anulować; stany się nie
+zmieniają.
 
 ## API
 
@@ -80,7 +87,7 @@ Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 - **Lista** `/stock-transfers` (menu Katalog, po „Magazyny”): numer, trasa źródło → cel, liczba pozycji i sztuk,
   status, data; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
 - **Formularz** `/stock-transfers/new`: comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
-  stanów, A6), pozycje z ilością i stanem w źródle.
+  stanów, A6), pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).
 - **Szczegół** `/stock-transfers/:id`: dane, pozycje, przebieg (utworzone, wydane, przyjęte, anulowane: kto i kiedy),
   akcje „Wydaj”, „Przyjmij”, „Anuluj” w oknie potwierdzenia; 409 braków pokazuje listę braków.
 

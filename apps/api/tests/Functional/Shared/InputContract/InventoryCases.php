@@ -18,6 +18,7 @@ final class InventoryCases
     private const string STOCK = 'GET /api/v1/admin/stock';
     private const string HISTORY = 'GET /api/v1/admin/variants/{variantId}/stock-history';
     private const string BAD_CURSOR = 'Kursor stronicowania jest nieprawidłowy.';
+    private const string TRANSFERS = 'GET /api/v1/admin/stock-transfers';
 
     /**
      * @return iterable<InputCase>
@@ -46,6 +47,32 @@ final class InventoryCases
         yield from ValidatorRows::after(self::HISTORY, $staff, 'variant', $cursor);
         yield InputCase::query(self::HISTORY, $staff, 'variant', 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', self::BAD_CURSOR]]);
 
+        yield from self::transfers();
+
         yield from IdempotencyKeyRows::of('POST /api/v1/admin/variants/{variantId}/stock/receipts', $staff, 'variant', '{"warehouseId":"'.Warehouse::MAIN_ID.'","quantity":5,"note":null}');
+    }
+
+    /**
+     * The list of the transfers (its cursor is the number of the last transfer) and the key of a new transfer.
+     *
+     * @return iterable<InputCase>
+     */
+    private static function transfers(): iterable
+    {
+        $staff = InputCase::STAFF;
+        $none = InputContractFixtures::NONE;
+        yield InputCase::query(self::TRANSFERS, $staff, $none, 'status', 'an unknown status', 'status=in_transit', 'status=lost', [['status', 'Status musi być jednym z: created, in_transit, received, cancelled.']]);
+        yield InputCase::query(self::TRANSFERS, $staff, $none, 'status', 'status[]=x', 'status=in_transit', 'status[]=x', [['status', ValidatorRows::TYPE]]);
+        foreach ([...iterator_to_array(InputValues::uuidsOutsideTheVersions()), 'braces' => ['{'.Warehouse::MAIN_ID.'}'], 'not a UUID' => ['abc']] as $label => [$uuid]) {
+            yield InputCase::query(self::TRANSFERS, $staff, $none, 'warehouseId', $label, 'warehouseId='.Warehouse::MAIN_ID, 'warehouseId='.rawurlencode($uuid), [['warehouseId', 'Identyfikator magazynu musi być poprawnym UUID.']]);
+        }
+        yield InputCase::query(self::TRANSFERS, $staff, $none, 'warehouseId', 'warehouseId[]=x', 'warehouseId='.Warehouse::MAIN_ID, 'warehouseId[]=x', [['warehouseId', ValidatorRows::TYPE]]);
+        yield from ValidatorRows::perPage(self::TRANSFERS, $staff, $none, 100);
+        foreach (['after=abc' => 'after=abc', 'after=0' => 'after=0', 'after[]=x' => 'after[]=x'] as $label => $invalid) {
+            yield InputCase::query(self::TRANSFERS, $staff, $none, 'after', $label, 'after=12', $invalid, [['after', 'after[]=x' === $label ? ValidatorRows::TYPE : self::BAD_CURSOR]]);
+        }
+
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/stock-transfers', $staff, 'transfer',
+            '{"sourceWarehouseId":"'.Warehouse::MAIN_ID.'","destinationWarehouseId":"{warehouseId}","note":null,"lines":[{"variantId":"{variantId}","quantity":1}]}');
     }
 }

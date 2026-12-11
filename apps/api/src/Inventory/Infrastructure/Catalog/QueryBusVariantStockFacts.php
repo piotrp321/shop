@@ -36,6 +36,17 @@ final class QueryBusVariantStockFacts implements VariantStockFacts
             return [];
         }
 
+        // The open transfers first: a transfer that ends between the two reads (received or cancelled in transit) has
+        // already put its units back on the stock the second read sees, so a variant is never missed by both.
+        $ids = [];
+        foreach ($variantIds as $id) {
+            try {
+                $ids[] = VariantId::fromString($id);
+            } catch (\InvalidArgumentException) {
+                // The stock query below refuses a malformed id with its own error.
+            }
+        }
+        $inTransfers = $this->transfers->variantsInOpenTransfers($ids);
         $levels = $this->handle(new GetStockLevels($variantIds));
         \assert(\is_array($levels));
 
@@ -46,8 +57,6 @@ final class QueryBusVariantStockFacts implements VariantStockFacts
                 $inUse[] = $level->variantId;
             }
         }
-
-        $inTransfers = $this->transfers->variantsInOpenTransfers(array_map(static fn (string $id): VariantId => VariantId::fromString($id), $variantIds));
 
         return array_values(array_unique([...$inUse, ...$inTransfers]));
     }

@@ -297,11 +297,13 @@ final readonly class StockLoader
         );
         $this->connection->executeStatement('DELETE FROM demo_transfer_line l WHERE NOT EXISTS (SELECT 1 FROM demo_transfer t WHERE t.id = l.transfer_id)');
 
-        // The numbers follow the moments of the creation.
+        // The numbers follow the moments of the creation after the last number there is (none after the reset), not the
+        // identity, whose next value depends on the runs before; the identity then goes past them.
         $transfers = (int) $this->connection->executeStatement(
-            "INSERT INTO inventory_stock_transfer (id, idempotency_key, source_warehouse_id, destination_warehouse_id, status, note, line_count, total_quantity, version,
+            "INSERT INTO inventory_stock_transfer (id, number, idempotency_key, source_warehouse_id, destination_warehouse_id, status, note, line_count, total_quantity, version,
                                                    created_at, created_by, dispatched_at, dispatched_by, received_at, received_by, cancelled_at, cancelled_by)
-             SELECT t.id, 'demo:' || t.id::text, ".\sprintf(self::WAREHOUSE_ID, 't.n').', '.\sprintf(self::WAREHOUSE_ID, 't.destination').", t.status, NULL, q.lines, q.units,
+             OVERRIDING SYSTEM VALUE
+             SELECT t.id, (SELECT coalesce(max(number), 0) FROM inventory_stock_transfer) + row_number() OVER (ORDER BY t.created_at, t.id), 'demo:' || t.id::text, ".\sprintf(self::WAREHOUSE_ID, 't.n').', '.\sprintf(self::WAREHOUSE_ID, 't.destination').", t.status, NULL, q.lines, q.units,
                     1 + CASE WHEN t.dispatched THEN 1 ELSE 0 END + CASE WHEN t.status IN ('received', 'cancelled') THEN 1 ELSE 0 END,
                     t.created_at, NULL, CASE WHEN t.dispatched THEN t.created_at + t.to_dispatch END, NULL,
                     CASE WHEN t.status = 'received' THEN t.created_at + t.to_dispatch + t.to_end END, NULL,
@@ -309,6 +311,9 @@ final readonly class StockLoader
              FROM demo_transfer t
              JOIN (SELECT transfer_id, count(*) AS lines, sum(quantity) AS units FROM demo_transfer_line GROUP BY transfer_id) q ON q.transfer_id = t.id
              ORDER BY t.created_at, t.id",
+        );
+        $this->connection->executeStatement(
+            "SELECT setval(pg_get_serial_sequence('inventory_stock_transfer', 'number'), max(number)) FROM inventory_stock_transfer HAVING count(*) > 0",
         );
         $this->connection->executeStatement(
             "INSERT INTO inventory_stock_transfer_line (transfer_id, variant_id, quantity, sku, product_id, product_name, variant_label)

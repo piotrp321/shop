@@ -16,7 +16,8 @@ use Doctrine\DBAL\ParameterType;
 
 /**
  * The transfers of the panel with plain statements. A page is read by the unique number (newest first); within a
- * status by (status, number), within a warehouse by the indexes of the source and the destination.
+ * status by (status, number), within a warehouse by the indexes of the source and the destination, merged; the page is
+ * limited before the warehouses are joined (StockTransferListPlanTest).
  */
 final readonly class DbalStockTransferReader implements StockTransferReader
 {
@@ -37,24 +38,34 @@ final readonly class DbalStockTransferReader implements StockTransferReader
         $parameters = ['limit' => $limit];
         $types = ['limit' => ParameterType::INTEGER];
         if (null !== $status) {
-            $where[] = 't.status = :status';
+            $where[] = 'status = :status';
             $parameters['status'] = $status;
         }
-        if (null !== $warehouseId) {
-            $where[] = '(t.source_warehouse_id = :warehouse OR t.destination_warehouse_id = :warehouse)';
-            $parameters['warehouse'] = $warehouseId;
-        }
         if (null !== $after) {
-            $where[] = 't.number < :after';
+            $where[] = 'number < :after';
             $parameters['after'] = $after;
             $types['after'] = ParameterType::INTEGER;
         }
+        $condition = static fn (string ...$where): string => [] === $where ? '' : ' WHERE '.implode(' AND ', $where);
+        if (null === $warehouseId) {
+            $from = 'inventory_stock_transfer'.$condition(...$where);
+            $transfers = '(SELECT * FROM '.$from.' ORDER BY number DESC LIMIT :limit)';
+        } else {
+            // The transfers out of and into the warehouse, each in the order of its index and merged (a source is never
+            // the destination, so no transfer is in both), instead of an OR the planner would sort.
+            $parameters['warehouse'] = $warehouseId;
+            $transfers = '(SELECT * FROM inventory_stock_transfer'.$condition(...[...$where, 'source_warehouse_id = :warehouse'])
+                .' UNION ALL SELECT * FROM inventory_stock_transfer'.$condition(...[...$where, 'destination_warehouse_id = :warehouse'])
+                .' ORDER BY number DESC LIMIT :limit)';
+        }
 
         $rows = $this->connection->fetchAllAssociative(
-            self::SELECT.([] === $where ? '' : ' WHERE '.implode(' AND ', $where)).' ORDER BY t.number DESC LIMIT :limit',
+            str_replace('FROM inventory_stock_transfer t', 'FROM '.$transfers.' t', self::SELECT),
             $parameters,
             $types,
         );
+        // The join with the warehouses may give the page in any order: the page is ordered here, not sorted in the query.
+        usort($rows, static fn (array $a, array $b): int => $b['number'] <=> $a['number']);
 
         return array_map(static function (array $row): array {
             \assert(\is_int($row['number']));

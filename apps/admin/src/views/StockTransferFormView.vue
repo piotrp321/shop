@@ -249,7 +249,7 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
                   scope="col"
                   :class="[HEAD, 'hidden text-right sm:table-cell']"
                 >
-                  W źródle
+                  Fizycznie w źródle
                 </TableHead>
                 <TableHead
                   scope="col"
@@ -279,7 +279,7 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
                   >{{ line.productName }}</span>
                   <span class="block text-xs text-muted-foreground">{{ line.label === "" ? "Wariant domyślny" : line.label }}</span>
                   <!-- Below 640 px the units in the source are a line of the product, not a column of their own. -->
-                  <span class="block text-xs text-muted-foreground sm:hidden">W źródle: {{ stockText(sourceStock(line.variantId)) }}</span>
+                  <span class="block text-xs text-muted-foreground sm:hidden">Fizycznie w źródle: {{ stockText(sourceStock(line.variantId)) }}</span>
                   <p
                     v-for="text in errorsAt(`lines[${index}].variantId`)"
                     :key="text"

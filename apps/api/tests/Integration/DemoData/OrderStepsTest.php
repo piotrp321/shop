@@ -450,13 +450,15 @@ final class OrderStepsTest extends KernelTestCase
         $this->generatedSteps();
         $this->orderSteps();
         $connection = $this->connection();
-
-        $quiet = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type <> 'receipt')"));
-        $empty = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type <> 'receipt')"));
+        // Without orders: no movement but receipts and transfers. Without stock: not even a receipt (an empty record).
+        $quiet = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type NOT IN ('receipt', 'transfer_out', 'transfer_in'))"));
+        $empty = $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)'));
         self::assertGreaterThan(1_000, $quiet);
         self::assertEqualsWithDelta(0.08, $empty / $quiet, 0.02);
-        // A variant without stock has no movement (an empty record), one with stock its opening receipt.
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)')));
+        // A variant without stock has no movement (an empty record), one with stock its opening receipt; only all the
+        // units of a variant in transit leave it with movements and no stock.
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id) AND NOT EXISTS (SELECT 1 FROM inventory_stock_transfer_line l WHERE l.variant_id = s.variant_id)')));
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical > 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)')));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE s.physical > 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'receipt')")));
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s JOIN catalog_product_variant v ON v.id = s.variant_id WHERE s.product_id IS DISTINCT FROM v.product_id')));
     }

@@ -9,7 +9,7 @@ use App\Inventory\UI\Http\WarehouseBodyRules;
 
 /**
  * Rows of the contract of texts of the operations of Inventory (TextRow): the note of a correction of the stock and of
- * a receipt, a text of lines (a tab, a line feed and a carriage return are allowed), the name of a warehouse, and the
+ * a receipt and of a stock transfer, a text of lines (a tab, a line feed and a carriage return are allowed), the name of a warehouse, and the
  * phrase of the list of stocks.
  */
 final class InventoryTextRows
@@ -54,6 +54,15 @@ final class InventoryTextRows
             forbidden: self::NOTE,
             wrongType: self::NOTE_TYPE,
             stored: TextRow::column(self::RECEIPT_NOTE, $variant),
+            allowed: self::ALLOWED,
+            headers: ['Idempotency-Key' => '{idempotencyKey}']);
+
+        yield TextRow::optional('POST /api/v1/admin/stock-transfers', $staff, 'transfer', 'note', 'Uzupełnienie Gdańska',
+            ['sourceWarehouseId' => Warehouse::MAIN_ID, 'destinationWarehouseId' => '{warehouseId}', 'note' => 'Uzupełnienie Gdańska', 'lines' => [['variantId' => '{variantId}', 'quantity' => 1]]],
+            noValue: null,
+            forbidden: self::NOTE,
+            wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT note FROM inventory_stock_transfer WHERE id = :id', ['id' => '{response.transferId}']),
             allowed: self::ALLOWED,
             headers: ['Idempotency-Key' => '{idempotencyKey}']);
 
