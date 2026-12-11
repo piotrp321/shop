@@ -11,7 +11,7 @@ liczony jako suma magazynów. Magazyny, stan fizyczny w każdym z nich, plan pob
 i zatwierdzenie z kluczem idempotencji przez port aplikacyjny dla Ordering, poziom dostępności w sklepie.
 Sprzedaż ponad stan jest niemożliwa także przy równoległych operacjach.
 
-Poza zakresem: lokalizacje w magazynie i przesunięcia między magazynami. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
+Poza zakresem: lokalizacje w magazynie. Przesunięcia między magazynami: `docs/features/stock-transfers/spec.md`. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
 
 ## Bounded contexty i zależności
 
