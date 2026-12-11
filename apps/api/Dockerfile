@@ -61,9 +61,9 @@ WORKDIR /app
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 
 # Composer is a tool here, not a project dependency. It is a FROM stage (not COPY --from=image) because Dependabot
-# updates only FROM lines. Pinned: Composer 2.10.3, digest of the multi-arch index
-# (`docker buildx imagetools inspect composer:2.10.3`, line "Digest"); change the tag and the digest together.
-FROM composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b AS composer
+# updates only FROM lines. Pinned: Composer 2.11.3, digest of the multi-arch index
+# (`docker buildx imagetools inspect composer:2.11.3`, line "Digest"); change the tag and the digest together.
+FROM composer:2.11.3@sha256:faffbcaa22e8687143d4d26d474105f78a9ab13cd2835e3292b52d2768d75e50 AS composer
 
 # Tools for installing dependencies: the development image and the build stage. Never in production.
 FROM runtime AS base

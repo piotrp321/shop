@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Pinned: Node 24.22.3 (npm 11.19.1) on Alpine, by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect node:24.22.3-alpine`, line "Digest"); change the tag and the digest together.
-FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS node
+# Pinned: Node 26.15.0 (npm 11.21.3) on Alpine, by the digest of the multi-arch index of the tag
+# (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
 
 WORKDIR /app
 
@@ -34,15 +34,13 @@ RUN --mount=type=secret,id=sentry_auth_token \
 
 # Production image: nginx (unprivileged, port 8080) serving dist. /config.js is generated at container start from
 # VITE_API_URL, VITE_KEYCLOAK_URL, VITE_ADMIN_URL and VITE_STORE_URL; a missing variable stops the start with its name.
-# Pinned: nginx 1.30.6 (unprivileged) on Alpine, by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect nginxinc/nginx-unprivileged:1.30.6-alpine`, line "Digest").
+# Pinned: nginx 1.31.7 (unprivileged) on Alpine, by the digest of the multi-arch index of the tag
+# (`docker buildx imagetools inspect nginxinc/nginx-unprivileged:1.31.7-alpine`, line "Digest").
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS prod
 
-# The tag is the newest of the 1.30 line, but its Alpine layer is older than the fixes of brotli, libxml2, libxslt, expat,
-# curl, OpenSSL, musl, zlib and busybox. `apk upgrade` brings them to the current Alpine 3.24. nginx itself stays
-# 1.30.6-r1 (the package is pinned by the image to its own repository, whose 1.30.7 is not published yet); the CVEs
-# Trivy reports for it are in HTTP/2, TLS and the resolver, which the panel does not use (`listen 8080;` over
-# plain HTTP/1.1, TLS ends at Cloudflare and Traefik). Drop the upgrade when a tag of the line carries the fixes.
+# The tag is the newest one, but its Alpine layer is older than the fixes of brotli, libxml2, libxslt, expat, curl, musl,
+# zstd and others. `apk upgrade` brings them to the current Alpine 3.24; nginx itself is already the newest package of
+# its repository (1.31.7-r1). Drop the upgrade when `apk upgrade --simulate` in the tag has nothing to upgrade.
 USER root
 RUN apk upgrade --no-cache
 USER nginx
