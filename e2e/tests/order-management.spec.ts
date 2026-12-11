@@ -32,7 +32,7 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
   await expect(entry.getByText("1 szt.")).toBeVisible();
   await expect(entry.getByText(total)).toBeVisible();
   await expect(historyRows(page).first(), "the newest order is the first one").toContainText(number);
-  await entry.getByRole("link", { name: number }).click();
+  await entry.getByRole("link", { name: number, exact: true }).click();
   await expect(page).toHaveURL(/\/konto\/zamowienia\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${number}` })).toBeVisible();
   await expect(page.getByTestId("order-status")).toHaveText("Opłacone");
@@ -70,7 +70,7 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
   // The history of the customer shows the new status, in the list and in the detail.
   await openOrderHistory(page);
   await expect(historyEntry(page, number).getByText("Wysłane", { exact: true })).toBeVisible();
-  await historyEntry(page, number).getByRole("link", { name: number }).click();
+  await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
   await expect(page.getByTestId("order-status")).toHaveText("Wysłane");
   await expect(page.getByRole("list", { name: "Daty zamówienia" }).getByRole("listitem").filter({ hasText: "Wysłane" }), "shipped, with its date").not.toContainText("jeszcze nie");
   await expect(page.getByTestId("order-delivery")).toContainText("Dostawa (Kurier standardowy)");
@@ -132,7 +132,7 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
 
     // The refund is made by hand outside the system; the staff member marks it done.
     await row.getByTestId("number").click();
-    await expect(admin.getByRole("heading", { level: 2, name: `Zamówienie ${number}` })).toBeVisible();
+    await expect(admin.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
     await admin.getByTestId("complete-refund").click();
     await confirmWithNote(admin, "E2E: przelew zwrotny wykonany");
     await expect(admin.getByTestId("refund-state")).toHaveText("Wykonany");

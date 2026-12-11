@@ -385,7 +385,8 @@ test.describe("a change given in the cart while the checkout it opened after the
     const lineA = summary.getByRole("listitem").filter({ hasText: a.name });
     const shown = lineA.getByTestId("checkout-line-quantity");
     await expect(shown).toBeVisible({ timeout: SECOND_HOLD_MS + 15_000 });
-    const shownQuantity = await shown.innerText();
+    // textContent: the unit is a visually hidden part of the pill, which innerText puts on a line of its own.
+    const shownQuantity = await shown.textContent();
 
     const email = `e2e-kasa-po-zmianie+${Date.now()}@example.com`;
     await page.getByLabel("E-mail").fill(email);

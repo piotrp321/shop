@@ -86,7 +86,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     await expect(page.getByLabel("Nazwa firmy")).toHaveValue(BUYER.name);
     await expect(page.getByLabel("NIP")).toHaveValue(BUYER.nip);
     await openOrderHistory(page);
-    await historyEntry(page, placed.number).getByRole("link", { name: placed.number }).click();
+    await historyEntry(page, placed.number).getByRole("link", { name: placed.number, exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${placed.number}` })).toBeVisible();
     await expect(page.getByText("Faktura pojawi się po wysłaniu zamówienia.")).toBeVisible();
     return placed;
@@ -117,7 +117,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
 
     await test.step("Jan downloads the invoice in his account", async () => {
       await openOrderHistory(page);
-      await historyEntry(page, number).getByRole("link", { name: number }).click();
+      await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
       await expect(page.getByTestId("order-status")).toHaveText("Wysłane");
       const documents = page.getByRole("list", { name: "Dokumenty zamówienia" });
       await expect(documents.getByRole("listitem")).toHaveCount(1);

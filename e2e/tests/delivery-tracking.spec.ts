@@ -23,8 +23,8 @@ const uniqueNumber = (suffix: string): string => `E2E-${Date.now()}-${suffix}`;
 /** Opens the detail of the order in "Moje zamówienia" of the customer (the page is logged in and shows the history). */
 async function openCustomerOrder(page: Page, number: string): Promise<void> {
   await openOrderHistory(page);
-  await historyEntry(page, number).getByRole("link", { name: number }).click();
-  await expect(page.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
+  await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${number}` })).toBeVisible();
 }
 
 test("the warehouse ships with a number, the customer sees it with its link in the store and in the e-mail, and a correction and a removal reach the store", async ({
