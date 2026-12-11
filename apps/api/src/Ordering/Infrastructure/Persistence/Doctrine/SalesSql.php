@@ -91,16 +91,32 @@ final class SalesSql
     }
 
     /**
-     * The net of a refunded gross $gross of the goods of the order aliased $o: in the proportion of the net to the gross
-     * of its goods, rounded half up (0 for goods without a value).
+     * The net of the goods part of the refund of the cancellation of the order aliased $o: the cancellation refunds
+     * every line, so it is the net of its goods.
      */
-    public static function refundNet(string $gross, string $o): string
+    public static function cancellationRefundNet(string $o): string
+    {
+        return \sprintf('CASE WHEN %s > 0 THEN %s ELSE 0 END', self::cancellationRefundGross($o), self::goodsNet($o));
+    }
+
+    /**
+     * The net of the goods of the return aliased $r of the order aliased $o: for every line it returns, the net of the
+     * line × pieces returned up to it / ordered less the same before it, rounded half up, as Order::returnRefund takes
+     * the gross (so each line keeps its own VAT rate).
+     */
+    public static function returnRefundNet(string $r, string $o): string
     {
         return \sprintf(
-            'CASE WHEN %2$s > 0 THEN (2 * (%1$s) * %3$s + %2$s) / (2 * %2$s) ELSE 0 END',
-            $gross,
-            self::goodsGross($o),
-            self::goodsNet($o),
+            "(SELECT COALESCE(SUM((2 * l.line_net * (b.pieces + CAST(e->>'quantity' AS int)) + l.quantity) / (2 * l.quantity) - (2 * l.line_net * b.pieces + l.quantity) / (2 * l.quantity)), 0)
+              FROM jsonb_array_elements(%1\$s.lines) AS e
+              JOIN ordering_order_line l ON l.order_id = %2\$s.id AND l.variant_id = CAST(e->>'variantId' AS uuid)
+              CROSS JOIN LATERAL (
+                  SELECT COALESCE(SUM(CAST(x_e->>'quantity' AS int)), 0) AS pieces
+                  FROM ordering_order_return x CROSS JOIN jsonb_array_elements(x.lines) AS x_e
+                  WHERE x.order_id = %2\$s.id AND x.sequence < %1\$s.sequence AND x_e->>'variantId' = e->>'variantId'
+              ) AS b)",
+            $r,
+            $o,
         );
     }
 }

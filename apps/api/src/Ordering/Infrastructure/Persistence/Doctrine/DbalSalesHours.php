@@ -84,14 +84,14 @@ final readonly class DbalSalesHours implements SalesHours, SalesHoursRebuild
                 'SELECT o.id, o.refund_completed_at AS completed_at, %1$s AS gross, %2$s AS net
                  FROM ordering_order o WHERE o.id = :order AND o.refund_completed_at IS NOT NULL',
                 SalesSql::cancellationRefundGross('o'),
-                SalesSql::refundNet(SalesSql::cancellationRefundGross('o'), 'o'),
+                SalesSql::cancellationRefundNet('o'),
             )
             : \sprintf(
                 'SELECT o.id, r.refund_completed_at AS completed_at, %1$s AS gross, %2$s AS net
                  FROM ordering_order_return r JOIN ordering_order o ON o.id = r.order_id
                  WHERE r.id = :return AND r.order_id = :order AND r.refund_completed_at IS NOT NULL',
                 SalesSql::returnRefundGross('r', 'o'),
-                SalesSql::refundNet(SalesSql::returnRefundGross('r', 'o'), 'o'),
+                SalesSql::returnRefundNet('r', 'o'),
             );
         $this->connection->executeStatement(
             \sprintf(
@@ -186,9 +186,9 @@ final readonly class DbalSalesHours implements SalesHours, SalesHoursRebuild
                     SalesSql::goodsNet('o'),
                     SalesSql::pieces('o'),
                     SalesSql::cancellationRefundGross('o'),
-                    SalesSql::refundNet(SalesSql::cancellationRefundGross('o'), 'o'),
+                    SalesSql::cancellationRefundNet('o'),
                     SalesSql::returnRefundGross('r', 'o'),
-                    SalesSql::refundNet(SalesSql::returnRefundGross('r', 'o'), 'o'),
+                    SalesSql::returnRefundNet('r', 'o'),
                 ),
                 $parameters,
                 $types,

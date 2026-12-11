@@ -31,6 +31,9 @@ final class SalesRebuildPlanTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
+        // Empty and never vacuumed, like on a fresh database: the rows that other tests rolled back leave a page in the
+        // shared table, on which a scan costs less than its index.
+        $this->connection->executeStatement('CREATE TEMP TABLE ordering_order_return (LIKE public.ordering_order_return INCLUDING ALL)');
         $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO ordering_order (

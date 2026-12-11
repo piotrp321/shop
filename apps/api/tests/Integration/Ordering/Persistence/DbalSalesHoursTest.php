@@ -73,27 +73,39 @@ final class DbalSalesHoursTest extends KernelTestCase
     {
         $whole = $this->pay('01', '2031-05-04 10:00:00+00:00', deliveryGross: 1_230);
         $this->cancel($whole, 2_460, '2031-05-06 09:15:00+00:00');
-        $part = $this->pay('11', '2031-05-04 10:00:00+00:00');
-        // Half of 12,30 zł: the net in the proportion of the goods, 5,00 zł (500,5 down: half up of 615 × 1000 / 1230).
-        $this->cancel($part, 615, '2031-05-06 09:45:00+00:00');
 
         self::assertSame(
-            [['hour_start' => '2031-05-06 09:00:00+00', 'shard' => 1, 'order_count' => 0, 'quantity' => 0, 'net' => 0, 'gross' => 0, 'refund_net' => 1_500, 'refund_gross' => 1_845]],
+            [['hour_start' => '2031-05-06 09:00:00+00', 'shard' => 1, 'order_count' => 0, 'quantity' => 0, 'net' => 0, 'gross' => 0, 'refund_net' => 1_000, 'refund_gross' => 1_230]],
             array_values(array_filter($this->hours(), static fn (array $row): bool => '2031-05-06 09:00:00+00' === $row['hour_start'])),
         );
     }
 
-    public function testTheRefundOfAReturnLeavesOutTheDeliveryOfTheLastReturnOfAReturnedOrder(): void
+    public function testTheNetOfAReturnIsTheNetOfItsLinesAtTheirOwnRatesAndLeavesOutTheDeliveryOfTheLastReturn(): void
     {
         $order = $this->pay('01', '2031-05-04 10:00:00+00:00', deliveryGross: 1_230);
-        $first = $this->return($order, 1, 615, '2031-05-07 10:00:00+00:00');
+        // Two lines: 3 pieces at 23 % (10,00 zł net, 12,30 zł gross in all) and 1 piece at 8 % (10,00 zł net, 10,80 zł).
+        $standard = $this->variantOf($order);
+        $this->connection->executeStatement('UPDATE ordering_order_line SET quantity = 3 WHERE order_id = ?', [$order]);
+        $reduced = Uuid::v7()->toRfc4122();
+        $this->connection->executeStatement(
+            "INSERT INTO ordering_order_line (id, order_id, position, variant_id, product_id, product_name, variant_label, quantity, unit_net, unit_vat, unit_gross, vat_rate_bp, tax_class, line_net, line_vat, line_gross)
+             VALUES (?, ?, 1, ?, ?, 'Książka', 'Standard', 1, 1000, 80, 1080, 800, 'reduced', 1000, 80, 1080)",
+            [Uuid::v7()->toRfc4122(), $order, $reduced, Uuid::v7()->toRfc4122()],
+        );
+
+        // One of the three pieces (gross 4,10 zł, net 3,33 zł, half up of a third) and the line at 8 %.
+        $first = $this->return($order, 1, 410 + 1_080, '2031-05-07 10:00:00+00:00', [$standard => 1, $reduced => 1]);
         $this->connection->executeStatement("UPDATE ordering_order SET status = 'returned', shipped_at = paid_at, delivered_at = paid_at, returned_at = paid_at WHERE id = ?", [$order]);
-        $last = $this->return($order, 2, 615 + 1_230, '2031-05-07 10:30:00+00:00');
+        // The other two (gross 8,20 zł, net 6,67 zł: the rest of the line) with the delivery.
+        $last = $this->return($order, 2, 820 + 1_230, '2031-05-07 11:00:00+00:00', [$standard => 2]);
 
         self::assertSame(
-            [['hour_start' => '2031-05-07 10:00:00+00', 'shard' => 1, 'order_count' => 0, 'quantity' => 0, 'net' => 0, 'gross' => 0, 'refund_net' => 1_000, 'refund_gross' => 1_230]],
-            array_values(array_filter($this->hours(), static fn (array $row): bool => '2031-05-07 10:00:00+00' === $row['hour_start'])),
-            'both halves of the goods, without the delivery of the last return',
+            [
+                ['hour_start' => '2031-05-07 10:00:00+00', 'shard' => 1, 'order_count' => 0, 'quantity' => 0, 'net' => 0, 'gross' => 0, 'refund_net' => 1_333, 'refund_gross' => 1_490],
+                ['hour_start' => '2031-05-07 11:00:00+00', 'shard' => 1, 'order_count' => 0, 'quantity' => 0, 'net' => 0, 'gross' => 0, 'refund_net' => 667, 'refund_gross' => 820],
+            ],
+            array_values(array_filter($this->hours(), static fn (array $row): bool => \is_string($row['hour_start']) && str_starts_with($row['hour_start'], '2031-05-07'))),
+            'the net of the lines returned, not the proportion of the order (1 290 for the first): the goods come back whole, 20,00 zł net',
         );
         self::assertNotSame($first, $last);
     }
@@ -145,15 +157,27 @@ final class DbalSalesHoursTest extends KernelTestCase
         $this->sales->addRefund(OrderId::fromString($orderId), null);
     }
 
-    private function return(string $orderId, int $sequence, int $refund, string $completedAt): string
+    /**
+     * @param array<string, int> $pieces the returned pieces by variant id
+     */
+    private function return(string $orderId, int $sequence, int $refund, string $completedAt, array $pieces): string
     {
         $id = Uuid::v7()->toRfc4122();
+        $lines = json_encode(array_map(static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity], array_keys($pieces), $pieces), \JSON_THROW_ON_ERROR);
         $this->connection->executeStatement(
             "INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, refund_completed_at, refund_completed_by_staff_id, refund_completed_by_username)
-             VALUES (?, ?, ?, ?, 'kc-staff', 'anna', 'Zwrot', '[{\"variantId\": \"x\", \"quantity\": 1}]', ?, ?, ?, 'kc-staff', 'anna')",
-            [$id, $orderId, $sequence, $completedAt, $refund, $completedAt, $completedAt],
+             VALUES (?, ?, ?, ?, 'kc-staff', 'anna', 'Zwrot', ?, ?, ?, ?, 'kc-staff', 'anna')",
+            [$id, $orderId, $sequence, $completedAt, $lines, $refund, $completedAt, $completedAt],
         );
         $this->sales->addRefund(OrderId::fromString($orderId), OrderReturnId::fromString($id));
+
+        return $id;
+    }
+
+    private function variantOf(string $orderId): string
+    {
+        $id = $this->connection->fetchOne('SELECT CAST(variant_id AS text) FROM ordering_order_line WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($id));
 
         return $id;
     }

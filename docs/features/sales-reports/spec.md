@@ -27,7 +27,9 @@ i eksportuje dzienne metryki do CSV.
 - **Zwrot** to wykonana płatność zwrotu (`refund_completed_at`): zwrotu towarów (`ordering_order_return`) i zwrotu po
   anulowaniu opłaconego zamówienia (`ordering_order`). Liczy się część za towary: kwota zwrotu minus dostawa, gdy zwrot
   ją obejmuje (anulowanie zawsze; zwrot towarów, gdy jest ostatnim zwrotem zamówienia w statusie `returned`). Netto
-  zwrotu to brutto zwrotu razy netto/brutto towarów zamówienia, zaokrąglone połówkami w górę. Zwroty płatności
+  zwrotu anulowania to netto towarów zamówienia; netto zwrotu towarów to suma po zwracanych pozycjach: netto pozycji
+  razy sztuki zwrócone łącznie do tego zwrotu przez zamówione, minus to samo przed nim, zaokrąglone połówkami w górę
+  (jak brutto w `Order::returnRefund`), więc każda pozycja zachowuje swoją stawkę VAT. Zwroty płatności
   modułu Payment (podwójne, po terminie) nie są sprzedażą i nie wchodzą do raportu.
 - **Po zwrotach** = sprzedaż minus zwroty okresu. **Średnia** = brutto / liczba zamówień, zaokrąglona połówkami od
   zera, `null` bez zamówień. **Zmiana** każdej metryki w punktach bazowych wobec poprzedniego okresu (`null`, gdy
