@@ -24,7 +24,7 @@ import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } fr
 import { useSiteSwitches } from "@/components/SiteSwitches";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, TextField } from "@/components/LockableFields";
+import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, RADIO, RADIO_CARD, TextField } from "@/components/LockableFields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -1217,11 +1217,6 @@ function SectionTitle({ id, number, children }: { id: string; number: number; ch
     </div>
   );
 }
-
-/** A radio as the template's `form-radio-card`: a bordered card, tinted with a ring while checked. */
-const RADIO_CARD =
-  "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border-[1.5px] border-border px-[1.125rem] py-4 text-ui font-normal transition-colors hover:border-chip-border hover:bg-soft has-checked:border-primary has-checked:bg-chip has-checked:ring-4 has-checked:ring-primary/10";
-const RADIO = "size-[1.125rem] shrink-0 accent-primary";
 
 function ProviderChoice({
   providers,

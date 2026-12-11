@@ -9,6 +9,12 @@ import { Label } from "@/components/ui/label";
 export const BLOCKED_FIELD = "aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground";
 export const BLOCKED_CHOICE = "cursor-not-allowed text-muted-foreground";
 
+/** A radio as the template's `form-radio-card`: a bordered card, tinted with a ring while checked. */
+export const RADIO_CARD =
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border-[1.5px] border-border px-[1.125rem] py-4 text-ui font-normal transition-colors hover:border-chip-border hover:bg-soft has-checked:border-primary has-checked:bg-chip has-checked:ring-4 has-checked:ring-primary/10";
+export const RADIO = "size-[1.125rem] shrink-0 accent-primary";
+
+
 /** The keys that change the choice of a radio of a group: the arrows move it, Space chooses the focused one. */
 const CHOICE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
 

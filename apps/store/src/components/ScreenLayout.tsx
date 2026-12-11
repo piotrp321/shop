@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { type BreadcrumbItem, Breadcrumbs } from "@/catalog/Breadcrumbs";
@@ -72,7 +73,7 @@ const STEPS = [
 
 /**
  * The checkout steps of the template (`.shop-steps .stepper`): a marker and a label per step with a chevron between
- * them; the current step is filled primary, a done step tinted and a link back. A later step is text: going forward
+ * them; the current step is filled primary, a done step tinted with a check and a link back. A later step is text: going forward
  * belongs to the buttons of the screen. Below 640 px only the label of the current step shows.
  */
 export function CheckoutSteps({ current }: { current: CheckoutStep }) {
@@ -92,7 +93,7 @@ export function CheckoutSteps({ current }: { current: CheckoutStep }) {
                   state === "next" && "bg-muted text-soft-foreground",
                 )}
               >
-                {number}
+                {state === "done" ? <Check aria-hidden strokeWidth={3} className="size-3.5" /> : number}
               </span>
               <span
                 className={cn(

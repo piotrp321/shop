@@ -455,7 +455,7 @@ export function CartPage() {
                 </div>
               </Panel>
               <aside aria-labelledby="cart-summary-title" className="lg:col-span-4">
-                <Panel className="lg:sticky lg:top-[calc(var(--header-sticky)+1.5rem)]">
+                <Panel className="lg:sticky lg:top-[calc(3.5rem+1.5rem)]">
                   <CartSummary cart={loaded.cart} />
                   <CheckoutButton cart={loaded.cart} checkout={shownCheckout} onActivate={goToCheckout} />
                 </Panel>
