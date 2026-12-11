@@ -94,9 +94,10 @@ export function ProductReviews({ productId, reviews }: { productId: string; revi
         ) : (
           <ol data-testid="review-list" className="divide-y divide-border">
             {items.map((review) => (
-              <li key={review.id} id={`review-${review.id}`} tabIndex={-1} data-testid="review" className="py-8 first:pt-0">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <div>
+              <li key={review.id} id={`review-${review.id}`} tabIndex={-1} data-testid="review" className={`${review.body === null ? "py-5" : "py-8"} first:pt-0`}>
+                {/* The stars stay on the right of the author at every width, however the signature and the badge wrap. */}
+                <div className="flex items-start gap-x-4">
+                  <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-ui leading-[1.7] font-semibold">
                       {review.authorName}
                       {review.verifiedPurchase && (
@@ -108,7 +109,7 @@ export function ProductReviews({ productId, reviews }: { productId: string; revi
                     </p>
                     <p className="text-ui leading-[1.7] text-soft-foreground">{formatReviewDay(review.publishedAt)}</p>
                   </div>
-                  <span className="ml-auto inline-flex">
+                  <span className="inline-flex shrink-0 pt-[0.4rem]">
                     <RatingStars rating={review.rating} className="text-xs" />
                     <span className="sr-only">{ratingLabel(review.rating)}</span>
                   </span>
