@@ -43,6 +43,9 @@ final readonly class DemoContent
         if (\count($banners) > Banner::MAX || \count($sections) > HomeSection::MAX || \count($featuredSlugPaths) > FeaturedCategories::MAX) {
             throw new \InvalidArgumentException('The demo content has more banners, sections or featured categories than the shop allows.');
         }
+        if (\count(array_unique($featuredSlugPaths)) !== \count($featuredSlugPaths)) {
+            throw new \InvalidArgumentException('The demo content features a category more than once.');
+        }
         if ([] !== array_diff(InfoPageSlug::values(), array_keys($pages))) {
             throw new \InvalidArgumentException('The demo content must have every information page: '.implode(', ', InfoPageSlug::values()).'.');
         }

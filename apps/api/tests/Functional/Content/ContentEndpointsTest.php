@@ -107,6 +107,23 @@ final class ContentEndpointsTest extends WebTestCase
         self::assertSame([], $this->cache->calls, 'a refused write does not purge');
     }
 
+    public function testAStaleVersionIsAConflictAndOnlyANewPhotoNeedsTheStorage(): void
+    {
+        $banner = $this->send('POST', self::ADMIN.'/banners', $this->banner());
+        $path = self::ADMIN.'/banners/'.$this->idOf($banner);
+        $this->storage->unavailable = true;
+
+        $this->send('PUT', $path, $this->banner(['version' => 5]));
+        $this->assertProblem(409);
+
+        $this->send('PUT', $path, $this->banner(['imageKey' => 'originals/'.str_repeat('b', 64).'.jpg', 'version' => 1]));
+        $this->assertProblem(503);
+
+        $hidden = $this->send('PUT', $path, $this->banner(['active' => false, 'version' => 1]));
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([false, 2], [$hidden['active'], $hidden['version']]);
+    }
+
     public function testAnUnknownBannerIs404ForReadAndRevise(): void
     {
         $this->send('GET', self::ADMIN.'/banners/'.self::UNKNOWN);
@@ -276,6 +293,21 @@ final class ContentEndpointsTest extends WebTestCase
         $this->send('PUT', self::ADMIN.'/featured-categories', ['categoryIds' => [], 'version' => 1]);
         $this->assertProblem(409);
         self::assertSame($second, $this->send('GET', self::ADMIN.'/featured-categories'));
+    }
+
+    public function testACategoryIdInUpperCaseIsStoredInLowerCase(): void
+    {
+        $this->category(self::CATEGORY, 'turystyka');
+
+        $list = $this->send('PUT', self::ADMIN.'/featured-categories', ['categoryIds' => [strtoupper(self::CATEGORY)], 'version' => 0]);
+        self::assertSame([self::CATEGORY], $list['categoryIds']);
+
+        $section = $this->send('POST', self::ADMIN.'/home-sections', ['kind' => 'category', 'title' => 'Na biwak', 'categoryId' => strtoupper(self::CATEGORY), 'position' => 1, 'active' => true]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(self::CATEGORY, $section['categoryId']);
+
+        $this->send('PUT', self::ADMIN.'/featured-categories', ['categoryIds' => [self::CATEGORY, strtoupper(self::CATEGORY)], 'version' => 1]);
+        $this->assertViolationAt('categoryIds');
     }
 
     public function testFeaturedCategoriesRefuseARepeatAndAnUnknownCategory(): void

@@ -36,7 +36,7 @@ final readonly class HomeSectionContent
         return new self(
             $kind,
             ContentRules::required('title', 'Tytuł', $title, self::TITLE_MAX),
-            $categoryId,
+            null === $categoryId ? null : ContentRules::categoryId('categoryId', $categoryId),
             ContentRules::position($position),
             $active,
         );

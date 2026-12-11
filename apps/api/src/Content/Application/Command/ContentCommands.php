@@ -64,10 +64,12 @@ final readonly class ContentCommands
     public function reviseBanner(ReviseBanner $command): void
     {
         $banner = $this->banners->find($command->id) ?? throw ContentNotFound::banner();
-        $content = $this->bannerContent($command->banner);
+        // The version first: a stale write is a conflict whatever the state of the storage. The photo is looked up only
+        // when the banner changes it, so hiding a banner works while the storage is unavailable.
         if ($banner->version() !== $command->expectedVersion) {
             throw new ContentModifiedConcurrently();
         }
+        $content = $this->bannerContent($command->banner, $banner->content()->imageKey);
         $banner->revise($content, $this->clock->now());
         $this->banners->save($banner);
     }
@@ -110,9 +112,11 @@ final readonly class ContentCommands
         $list = $this->featured->get();
         $storedVersion = $list->version();
         $list->replace($command->categoryIds);
-        $missing = $this->categories->missing($command->categoryIds);
+        // The ids in the one form the list keeps (lower case), in the order of the request.
+        $ids = $list->categoryIds();
+        $missing = $this->categories->missing($ids);
         if ([] !== $missing) {
-            $index = array_search($missing[0], $command->categoryIds, true);
+            $index = array_search($missing[0], $ids, true);
             throw new InvalidContent(\sprintf('categoryIds[%d]', $index), 'Kategoria nie istnieje.');
         }
         if ($storedVersion !== $command->expectedVersion) {
@@ -148,7 +152,10 @@ final readonly class ContentCommands
         $this->pages->save(InfoPage::create($slug, $this->pageContent($command->page), $this->clock->now()));
     }
 
-    private function bannerContent(BannerData $data): BannerContent
+    /**
+     * @param string|null $storedKey the photo the banner already has: not looked up again when the data keeps it
+     */
+    private function bannerContent(BannerData $data, ?string $storedKey = null): BannerContent
     {
         $content = BannerContent::of(
             $data->position,
@@ -163,7 +170,7 @@ final readonly class ContentCommands
             $data->visibleFrom,
             $data->visibleUntil,
         );
-        if (!$this->images->exists($content->imageKey)) {
+        if ($content->imageKey !== $storedKey && !$this->images->exists($content->imageKey)) {
             throw new InvalidContent('imageKey', 'Nie znaleziono zdjęcia o tym kluczu. Wgraj zdjęcie ponownie.');
         }
 

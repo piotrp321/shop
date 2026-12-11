@@ -53,6 +53,9 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
   Wartość odrzucona przez domenę (reguła tekstu, limit, link, okno wyświetlania, nieistniejące zdjęcie albo kategoria) to
   422 przy swoim polu (`sections[i].heading`, `categoryIds[i]`); zły kształt treści to 422 przed domeną. Zapis ze starą
   `version` to 409 (`ContentModifiedConcurrently`), nieznany identyfikator 404.
+  Wersja jest sprawdzana przed zdjęciem: przy zmianie baneru istnienie zdjęcia w Garage jest sprawdzane tylko dla
+  nowego klucza (wyłączenie baneru działa przy niedostępnym Garage). Identyfikator kategorii (wyróżnione kategorie i
+  sekcja) to UUID w dowolnej wielkości liter, zapisywany małymi literami (`ContentRules::categoryId`).
 
 ## Cache (wariant B)
 
@@ -68,6 +71,8 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
 `content:seed-demo` (w `bin/seed-demo`, po katalogu) wgrywa zdjęcia z `apps/api/fixtures/images/` do Garage i tworzy z
 `fixtures/content.yaml`: trzy banery hero (jak slajdy Megastore 1), kilka sekcji (nowości, promocje, wybrana kategoria),
 wyróżnione kategorie (działy z drzewa po slugach) i komplet sześciu stron informacyjnych o treści zgodnej z demo.
+Cały plik (treść, kategorie, zdjęcia, powtórzone wyróżnione kategorie) jest sprawdzany i zdjęcia są wgrane przed
+kasowaniem treści: błąd kończy polecenie komunikatem bez zmian w danych.
 Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
 
 ## Sklep i panel

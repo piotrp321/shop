@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Console;
 
+use App\Content\Application\ContentImagesUnavailable;
 use App\Content\Application\Demo\DemoContentSeeder;
 use App\Content\Application\Port\ContentReset;
 use App\Content\Application\Port\DemoContentSource;
@@ -45,14 +46,15 @@ final readonly class SeedDemoContentCommand
         try {
             $content = $this->source->load();
             $categoryIds = $this->seeder->categoryIds($content);
-        } catch (\InvalidArgumentException $e) {
+            $photos = $this->seeder->storePhotos($content);
+        } catch (\InvalidArgumentException|ContentImagesUnavailable $e) {
             $io->error($e->getMessage().' Nothing was changed.');
 
             return Command::FAILURE;
         }
 
         $this->reset->reset();
-        $created = $this->seeder->seed($content, $categoryIds);
+        $created = $this->seeder->seed($content, $categoryIds, $photos);
 
         $io->success(\sprintf('banners: %d, sections: %d, featured categories: %d, pages: %d', $created['banners'], $created['sections'], $created['featuredCategories'], $created['pages']));
 

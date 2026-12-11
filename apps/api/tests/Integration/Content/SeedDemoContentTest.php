@@ -84,6 +84,20 @@ final class SeedDemoContentTest extends KernelTestCase
         self::assertSame([['Stara', 4]], array_map(array_values(...), $this->connection->fetchAllAssociative('SELECT title, version FROM content_page')));
     }
 
+    public function testAnUnavailablePhotoStorageFailsBeforeAnyChange(): void
+    {
+        $this->categories();
+        $this->connection->insert('content_page', ['slug' => 'kontakt', 'title' => 'Stara', 'lead' => '', 'sections' => '[]', 'updated_at' => '2026-12-01 10:00:00+00', 'version' => 4]);
+        $this->storage->unavailable = true;
+
+        $tester = $this->tester();
+
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+        self::assertStringContainsString('Nothing was changed', $tester->getDisplay());
+        self::assertSame([['Stara', 4]], array_map(array_values(...), $this->connection->fetchAllAssociative('SELECT title, version FROM content_page')));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+    }
+
     public function testProdWithoutForceResetRefusesAndChangesNothing(): void
     {
         $this->categories();

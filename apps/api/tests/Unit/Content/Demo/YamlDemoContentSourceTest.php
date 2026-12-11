@@ -99,6 +99,16 @@ final class YamlDemoContentSourceTest extends TestCase
         $this->load(preg_replace('/^(\s+)title: .*$/m', '$1title: '.$title, $real, 1) ?? '');
     }
 
+    public function testARepeatedFeaturedCategoryIsRefused(): void
+    {
+        $real = (string) file_get_contents(self::root().'/fixtures/content.yaml');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('more than once');
+
+        $this->load(str_replace('  - "rower"', '  - "bieganie"', $real));
+    }
+
     private function load(string $yaml): \App\Content\Application\Demo\DemoContent
     {
         $this->file = tempnam(sys_get_temp_dir(), 'content').'.yaml';

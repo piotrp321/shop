@@ -54,6 +54,21 @@ final class ContentRules
     /**
      * @throws InvalidContent
      */
+    /**
+     * The id of a category, the one rule of the featured categories and of the sections: a UUID in either case, kept in
+     * lower case (the form of the ids of the catalog), so the same category is the same text everywhere.
+     *
+     * @throws InvalidContent
+     */
+    public static function categoryId(string $field, string $value): string
+    {
+        if (1 !== preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/D', $value)) {
+            throw new InvalidContent($field, 'Identyfikator kategorii jest nieprawidłowy.');
+        }
+
+        return strtolower($value);
+    }
+
     public static function position(int $value): int
     {
         if ($value < 0 || $value > self::MAX_POSITION) {

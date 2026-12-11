@@ -65,11 +65,20 @@ final class ContentValuesTest extends TestCase
         self::assertSame(1, $featured->version());
     }
 
+    public function testACategoryIdIsKeptInLowerCaseByTheFeaturedCategoriesAndTheSection(): void
+    {
+        $featured = FeaturedCategories::none();
+        $featured->replace([strtoupper(self::OTHER), self::CATEGORY]);
+        self::assertSame([self::OTHER, self::CATEGORY], $featured->categoryIds());
+
+        self::assertSame(self::CATEGORY, HomeSectionContent::of(HomeSectionKind::Category, 'Na biwak', strtoupper(self::CATEGORY), 1, true)->categoryId);
+    }
+
     public function testFeaturedCategoriesRefuseARepeatABadIdAndTooMany(): void
     {
         $tooMany = array_map(static fn (int $i): string => \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), range(1, FeaturedCategories::MAX + 1));
 
-        foreach ([[self::CATEGORY, self::CATEGORY], ['not-a-uuid'], [strtoupper(self::CATEGORY)], $tooMany] as $ids) {
+        foreach ([[self::CATEGORY, self::CATEGORY], ['not-a-uuid'], [self::CATEGORY, strtoupper(self::CATEGORY)], $tooMany] as $ids) {
             $featured = FeaturedCategories::none();
             try {
                 $featured->replace($ids);

@@ -44,17 +44,17 @@ final class FeaturedCategories
             throw new InvalidContent('categoryIds', \sprintf('Wyróżnionych kategorii może być najwyżej %d.', self::MAX));
         }
         $seen = [];
+        $normalized = [];
         foreach ($categoryIds as $id) {
-            if (1 !== preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $id)) {
-                throw new InvalidContent('categoryIds', 'Identyfikator kategorii jest nieprawidłowy.');
-            }
+            $id = ContentRules::categoryId('categoryIds', $id);
             if (isset($seen[$id])) {
                 throw new InvalidContent('categoryIds', 'Kategoria może być wyróżniona tylko raz.');
             }
             $seen[$id] = true;
+            $normalized[] = $id;
         }
 
-        $this->categoryIds = $categoryIds;
+        $this->categoryIds = $normalized;
         ++$this->version;
     }
 
