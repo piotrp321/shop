@@ -50,6 +50,8 @@
   /* The amber of the sale badge. */
   --palette-amber: oklch(0.767 0.138 80.9);
   --palette-on-amber: oklch(0.256 0 0);
+  /* The stars of a rating (the template's #d97706, 3.2:1 on white, enough for a graphic). */
+  --palette-star: #d97706;
 
   /* States: the text tones are darker than the template's #16a34a and amber to keep 4.5:1. */
   --palette-red: #c81e1e;
@@ -100,6 +102,7 @@
   --chip-foreground: var(--palette-blue-700);
   --success: var(--palette-green-text);
   --warning: var(--palette-amber-text);
+  --star: var(--palette-star);
   --destructive-tint: var(--palette-red-tint);
   --success-tint: var(--palette-green-tint);
   /* The ink surfaces: the chosen variant, the counter of the gallery, the enlargement. */
@@ -180,6 +183,7 @@
   --color-chip-foreground: var(--chip-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-star: var(--star);
   --color-destructive-tint: var(--destructive-tint);
   --color-success-tint: var(--success-tint);
   --color-inverse: var(--inverse);
@@ -333,6 +337,18 @@
 @utility scrim-below {
   box-shadow: var(--shadow-pop-value), 0 0 0 100vmax var(--scrim);
   clip-path: inset(0 -100vmax -100vmax);
+}
+
+/* The stars of a rating, the template's `.product-rating`: five stars of a mask over a bar filled to `--rating` of 5 in
+   the amber of the stars, the rest in the border colour; 1 em high, so the font size sets the size. */
+@utility rating-stars {
+  display: inline-block;
+  flex: none;
+  width: 5.5em;
+  height: 1em;
+  background: linear-gradient(90deg, var(--color-star) calc(var(--rating, 0) / 5 * 100%), var(--color-border) 0);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M10 1.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L1.4 7.5l6-.8z'/%3E%3C/svg%3E")
+    0 0 / 1.1em 1em repeat-x;
 }
 
 @layer base {

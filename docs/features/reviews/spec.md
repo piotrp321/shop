@@ -97,16 +97,27 @@ Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketin
 
 ## Sklep
 
-- Karta produktu: przy tytule gwiazdki ze średnią i liczbą ocen (link do zakładki), zakładka „Opinie (n)”
-  w `ProductTabs`: panel podsumowania (średnia, gwiazdki, „Na podstawie n opinii”, rozkład 5–1 z paskami i procentem
-  podanym przez API) i lista opinii (podpis, „Potwierdzony zakup”, data w Europe/Warsaw, gwiazdki, tekst),
-  „Pokaż więcej opinii” dociąga kolejną stronę przez BFF.
-- Pierwsza strona i podsumowanie są w HTML strony (Varnish, bez sesji). Formularz klienta ładuje Client Component
-  przez BFF (`GET`/`PUT /api/reviews/{productId}`): niezalogowany widzi zaproszenie do logowania, bez prawa
-  — informację, że opinię wystawia kupujący po dostarczeniu, uprawniony — formularz (wybór gwiazdek jako grupa
-  radio, tekst, licznik znaków), z istniejącą opinią — jej status („Oczekuje na moderację”, „Opublikowana”,
-  „Odrzucona”) i edycję.
-- Kafelek listingu: gwiazdki i liczba ocen z dokumentu wyszukiwarki, tylko gdy produkt ma oceny.
+- Karta produktu: pod nazwą gwiazdki ze średnią i liczbą ocen (tylko z opublikowanymi ocenami), link `#opinie`, który
+  otwiera zakładkę „Opinie (n)” w `ProductTabs` i przewija do niej (jak `open-reviews` wzorca; bez JavaScriptu adres
+  prowadzi do panelu, a strona otwarta z `#opinie`, np. po powrocie z logowania, otwiera tę zakładkę). Zakładka jest
+  zawsze, także z „(0)”. Układ panelu Framo: po lewej (4 z 12 kolumn) karta podsumowania (średnia, „na 5”, gwiazdki,
+  „Na podstawie n opinii”, rozkład 5–1 z paskami i procentem podanym przez API; bez ocen „Ten produkt nie ma jeszcze
+  opinii.”) i pod nią „Twoja opinia”; po prawej lista opinii (podpis, „Potwierdzony zakup”, dzień w Europe/Warsaw,
+  gwiazdki, tekst z zachowaniem linii). „Pokaż więcej opinii” dociąga kolejną stronę przez BFF
+  (`GET /api/products/{productId}/reviews?page=`, odczyt przez Varnish), pomija opinie już widoczne (przesunięcie
+  stron po nowej publikacji) i przenosi fokus na pierwszą dodaną; błąd to komunikat w `aria-live`.
+- Podsumowanie i pierwsza strona są w HTML strony: `loadProduct` czyta je razem z ofertą (jedno żądanie przez Varnish na
+  wejście), a nieudany odczyt rzuca wyjątek jak pozostałe odczyty katalogu.
+- „Twoja opinia” ładuje Client Component przez BFF `GET`/`PUT /api/reviews/{productId}` (sesja klienta, `pickFields`
+  `rating`, `body`, adres klienta dla limitera, `Origin` jak inne zapisy BFF): gość widzi zaproszenie do logowania
+  z powrotem do `#opinie`, klient bez prawa informację, kto wystawia opinię, uprawniony formularz (grupa radio pięciu
+  gwiazdek, pole „Treść (opcjonalnie)” z licznikiem znaków do 2000, „Wystaw opinię” albo „Zapisz zmiany”), z opinią
+  także jej status. Pola są zablokowane na czas zapisu; po zapisie fokus na podziękowaniu, po 422 na pierwszym błędnym
+  polu, 409 i 429 to komunikat z API z fokusem. Bez kont klientów (przełącznik wdrożenia) sekcji nie ma.
+- Kafelek listingu: gwiazdki i „(n)” z dokumentu wyszukiwarki między nazwą a ceną (dla czytników „Ocena x na 5.
+  Opinie: n”); wiersz ma stałą wysokość także bez oceny, żeby ceny w rzędzie były na jednej linii.
+- Pominięte elementy wzorca bez danych w API: awatar, tytuł opinii, lokalizacja autora i „Pomocna”
+  (`docs/features/store-design/spec.md`, odstępstwa).
 
 ## Panel
 

@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 import { productHref } from "./catalog-href";
 import { AvailabilityLabel } from "./availability-label";
 import { formatPrice } from "./format-price";
+import { formatCount, ratingLabel } from "@/reviews/format";
+import { RatingStars } from "@/reviews/RatingStars";
 import { ProductPhoto } from "./ProductPhoto";
 import { hasOmnibus, PromotionNotice, SaleBadge } from "./PromotionNotice";
 import { TileOffer, type TileOfferData } from "./TileOffer";
@@ -59,6 +61,14 @@ export function ProductTile({
         </Heading>
       </div>
       <div className="flex flex-1 flex-col gap-1.5 px-3 pt-1.5">
+        {/* The rating of the template between the name and the price; a line high in every tile, so the prices line up. */}
+        <div className="flex h-4 items-center gap-1 text-xs leading-none text-soft-foreground">
+          {product.rating !== null && (
+            <span data-testid="tile-rating" role="img" aria-label={`${ratingLabel(product.rating.average)}. Opinie: ${formatCount(product.rating.count)}`} className="inline-flex items-center gap-1">
+              <RatingStars rating={product.rating.average} />({formatCount(product.rating.count)})
+            </span>
+          )}
+        </div>
         {offer === undefined ? (
           <p data-testid="price" className="text-sm text-muted-foreground">
             Cena niedostępna

@@ -420,6 +420,65 @@ export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthor
   }
 }
 
+/** A page of the published reviews of a product with the summary of its ratings, as the API gives it. */
+export type ProductReviews = components["schemas"]["ProductReviews"];
+export type PublishedReview = components["schemas"]["PublishedReview"];
+/** Whether the customer may review a product and their review with its status. */
+export type OwnReviewState = components["schemas"]["OwnReviewState"];
+export type OwnReview = components["schemas"]["OwnReview"];
+
+/** For the browser: a further page of the published reviews of a product from the store's BFF. Never rejects. */
+export async function loadReviewsPage(productId: string, page: number): Promise<{ status: "ok"; data: ProductReviews } | { status: "failed" }> {
+  try {
+    const response = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews?page=${page}`, { method: "GET", cache: "no-store" });
+    return response.status === 200 ? { status: "ok", data: (await response.json()) as ProductReviews } : { status: "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** For the browser: the right of the signed-in customer to review a product and their review. Never rejects. */
+export const loadOwnReview = (productId: string) => callAccount<OwnReviewState>(`/api/reviews/${encodeURIComponent(productId)}`);
+
+/** How a write of a review ended; `detail` and `violations` are the Polish texts of the API. */
+export type SaveReviewResult =
+  | { status: "ok"; data: OwnReview }
+  | { status: "invalid"; detail?: string; violations: OrderViolation[] }
+  | { status: "refused" | "rate_limited"; detail?: string }
+  | { status: "unauthorized" | "failed" };
+
+/** For the browser: writes the review of a product through the store's `/api/reviews/<productId>`. Never rejects. */
+export async function saveOwnReview(productId: string, input: { rating: number | null; body: string }): Promise<SaveReviewResult> {
+  try {
+    const response = await fetch(`/api/reviews/${encodeURIComponent(productId)}`, {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => null)) as { detail?: unknown; violations?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    switch (response.status) {
+      case 200:
+      case 201:
+        return body === null ? { status: "failed" } : { status: "ok", data: body as OwnReview };
+      case 401:
+        return { status: "unauthorized" };
+      case 409:
+        return { status: "refused", detail };
+      case 422:
+        return { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] };
+      case 429:
+        return { status: "rate_limited", detail };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /**
  * How a call to the store's `/api/checkout` ended. `detail` and `violations` are the Polish texts of the API. The cause
  * of a conflict is told by the `type` of the problem (`reason`), never by its text.
