@@ -23,7 +23,7 @@ final readonly class AnalyzeCommand
         'pricing_variant_price', 'pricing_price_history', 'pricing_promotion', 'pricing_promotion_variant', 'pricing_discount_code',
         'ordering_order', 'ordering_order_line', 'ordering_order_status_change', 'ordering_order_return', 'ordering_return_request', 'payment_payment', 'pricing_discount_code_usage',
         'inventory_stock_item', 'inventory_warehouse_stock', 'inventory_reservation', 'inventory_reservation_line', 'inventory_stock_movement',
-        'invoicing_invoice',
+        'invoicing_invoice', 'review_product_review', 'review_product_rating',
     ];
 
     public function __construct(private Connection $connection)

@@ -20,6 +20,7 @@ final class SeedDemoScriptTest extends TestCase
         'payment:seed-demo',
         'ordering:seed-demo',
         'invoicing:seed-demo',
+        'review:seed-demo',
         'inventory:seed-demo',
     ];
 
