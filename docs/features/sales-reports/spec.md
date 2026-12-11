@@ -85,4 +85,19 @@ brutto/sztuki. Stany loading, empty i error.
 
 ## Pomiar
 
-Plan zapytania raportu na danych w skali: wynik i warunki w opisie PR (skill `perf`, szczebel 2).
+Szczebel 2 (skill `perf`), 2026-12-11: syntetyczny PostgreSQL 18 z ustawieniami compose (`work_mem` 4 MB) obok
+stosu dev na hoście z ponad 100 kontenerami, więc czasy są porównawcze. Dane: 10 mln produktów, 2000 kategorii,
+`ordering_sales_hour` za 3 lata (16 shardów) i `ordering_sales_product_day` za rok: ok. 50 tys. różnych produktów
+dziennie, 18,1 mln wierszy (2,2 GB). Trzy przebiegi, czas wykonania:
+
+| Zapytanie | Czas | Plan |
+|---|---|---|
+| Sumy, 30 dni, dni | 4–5 ms | indeks PK `ordering_sales_hour` |
+| Sumy, 10 lat, miesiące | ok. 90 ms | indeks PK, 420 tys. wierszy |
+| Ranking, 30 dni | 3,5–3,9 s | skan 1,5 mln wierszy dni, 1,2 mln produktów, złączenie z 10 mln produktów (kategorie) |
+| Ranking, 365 dni | 15,4–16,4 s | 18,1 mln wierszy, 6,8 mln produktów, złączenie jak wyżej |
+
+Sumy i wykres nie zależą od liczby produktów. Koszt rankingu rośnie z liczbą różnych produktów sprzedanych w zakresie:
+zliczenie ich wszystkich jest konieczne dla dokładnego TOP 10, a ranking kategorii według bieżącego przypisania (D4)
+łączy każdy z nich z katalogiem (ok. połowy czasu). Większy `work_mem` (64 i 256 MB) nie skrócił zapytania. Trasa ma
+profil `http_long` (90 s), więc zakres roczny się mieści; zakres kilkuletni przy tej sprzedaży dziennej przekroczy limit.
