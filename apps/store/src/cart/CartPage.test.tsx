@@ -1336,9 +1336,8 @@ describe("CartPage status region", () => {
 });
 
 describe("CartPage focus after removing a line (criterion 12)", () => {
-  // The focus moves in an effect, a task after the commit that takes the row out of the page: a check that polls for the
-  // row (vi.waitFor) can run between the two on a busy machine and find the focus on the body (#869). The operations
-  // are given and answered inside act, which ends only after the renders and the effects of every answer.
+  // The focus moves in a layout effect, in the commit that takes the row out of the page (#879). The operations are given
+  // and answered inside act, which ends only after the renders and the effects of every answer.
   const untilAnswered = (start: () => void) =>
     act(async () => {
       start();
@@ -1358,6 +1357,32 @@ describe("CartPage focus after removing a line (criterion 12)", () => {
     await removeAndWait("Produkt A", without("Produkt A"));
 
     expect(document.activeElement).toBe(removeOf("Produkt B"));
+  });
+
+  it("never leaves the focus on the body between the commit that removes the row and the move (#879)", async () => {
+    await renderWith(threeLines());
+    hold();
+    removeOf("Produkt A").focus();
+    fireEvent.click(removeOf("Produkt A"));
+    // Outside act, as in a browser: React commits the answer in a task of its scheduler and runs passive effects in a
+    // later one. A mutation observer runs in a microtask right after the commit, before any task a key press could take.
+    const actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    const seen: (Element | null)[] = [];
+    const observer = new MutationObserver(() => seen.push(document.activeElement));
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      held[0].answered = true;
+      held[0].resolve(ok(without("Produkt A")));
+      await vi.waitFor(() => expect(screen.queryByText("Produkt A")).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(removeOf("Produkt B")));
+    } finally {
+      observer.disconnect();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    }
+
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((element) => element === document.body || element === null)).toEqual([]);
   });
 
   it("goes to Usuń of the previous line after the last line of the list is removed", async () => {

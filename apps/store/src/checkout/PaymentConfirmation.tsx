@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getPaymentStatus, type PaymentStatusReadResult, type PaymentStatusView, startPayment } from "@/api/client";
 import { SessionExpired } from "@/cart/messages";
 import { formatPrice } from "@/catalog/format-price";
@@ -144,18 +144,18 @@ export function PaymentConfirmation({
     };
   }, [awaited, windowOpen, windowId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 
   // The refresh by itself never moves the focus, except off an element that it removed: that goes to the heading.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (polled && !polled.active.isConnected && document.activeElement === document.body) document.getElementById(HEADING_ID)?.focus();
   }, [polled]);
 
   // After a check on request the focus was where the customer left it (on the button, or lost with it): it stays on the
   // button when that is still on the screen, and goes to the heading when it is not.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (checked > 0) (checkRef.current ?? document.getElementById(HEADING_ID))?.focus();
   }, [checked]);
 

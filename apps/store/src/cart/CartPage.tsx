@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, BadgeCheck, Minus, Plus, ShoppingCart, Truck, X } from "lucide-react";
 import Link from "next/link";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CartResult, type CartView, changeCartItemQuantity, loadCart, removeCartItem } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
 import { ProductPhoto } from "@/catalog/ProductPhoto";
@@ -147,7 +147,7 @@ export function CartPage() {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 

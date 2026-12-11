@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadBillingDetails, removeBillingDetails, saveBillingDetails } from "@/api/client";
 import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "@/checkout/BillingFields";
 import { navigateTo } from "@/checkout/navigate";
@@ -63,7 +63,7 @@ export function BillingDetailsPage() {
     };
   }, [attempt]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (focusTarget.current === null) return;
     document.getElementById(focusTarget.current)?.focus();
     focusTarget.current = null;

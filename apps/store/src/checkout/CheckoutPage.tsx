@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type AccountSession,
   type BillingDetailsInput,
@@ -288,7 +288,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 
