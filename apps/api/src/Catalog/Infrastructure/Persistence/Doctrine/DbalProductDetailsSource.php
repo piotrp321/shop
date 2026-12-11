@@ -8,12 +8,12 @@ use App\Catalog\Application\Port\ProductDetailsSource;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Product\ProductStatus;
-use App\Catalog\Domain\Product\Slug;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 
 /**
  * Reads the product page with DBAL, three statements on indexed columns: the product with the path of its main
- * category (unique slug), the names along the path (primary keys), the variants (index of the product).
+ * category (unique public number), the names along the path (primary keys), the variants (index of the product).
  */
 final readonly class DbalProductDetailsSource implements ProductDetailsSource
 {
@@ -21,19 +21,20 @@ final readonly class DbalProductDetailsSource implements ProductDetailsSource
     {
     }
 
-    public function bySlug(Slug $slug): ?array
+    public function byPublicId(int $publicId): ?array
     {
         $product = $this->connection->fetchAssociative(
-            'SELECT p.id, p.slug, p.name, p.short_description, p.brand, p.description, p.parameters, p.images, p.variant_axes, main.path, p.status = :published AS published
+            'SELECT p.id, p.public_id, p.name, p.short_description, p.brand, p.description, p.parameters, p.images, p.variant_axes, main.path, p.status = :published AS published
              FROM catalog_product p
              JOIN catalog_category main ON main.id = p.primary_category_id
-             WHERE p.slug = :slug',
-            ['slug' => $slug->value(), 'published' => ProductStatus::Published->value],
+             WHERE p.public_id = :public_id',
+            ['public_id' => $publicId, 'published' => ProductStatus::Published->value],
+            ['public_id' => ParameterType::INTEGER],
         );
         if (false === $product) {
             return null;
         }
-        \assert(\is_string($product['id']) && \is_string($product['slug']) && \is_string($product['name']));
+        \assert(\is_string($product['id']) && \is_int($product['public_id']) && \is_string($product['name']));
         \assert(\is_string($product['short_description']) && \is_string($product['path']) && \is_bool($product['published']));
         \assert(\is_string($product['brand']) && \is_string($product['description']));
 
@@ -44,7 +45,7 @@ final readonly class DbalProductDetailsSource implements ProductDetailsSource
 
         return [
             'id' => $product['id'],
-            'slug' => $product['slug'],
+            'publicId' => $product['public_id'],
             'name' => $product['name'],
             'shortDescription' => $product['short_description'],
             'brand' => $product['brand'],

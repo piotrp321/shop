@@ -32,6 +32,15 @@ w `docs/vision.md` i specyfikacjach funkcji.
    obejmuje (`docs/features/admin-totp/spec.md`, „Konta testowe”).
 10. Celem jest wydajny i poprawnie działający sklep, nie platforma pomiarowa ani realizacja planu.
 
+## Stan
+
+Program jest wstrzymany do zmiany VPS-a (decyzja właściciela, 2026-12-06). Do tego czasu bez testów wydajnościowych,
+optymalizacji i wdrożeń z powodu PERF. Po zmianie VPS-a: pełna weryfikacja W13 (dane profilu `server` muszą zgadzać się
+z profilem; dziś zamówień jest 5 mln, a profil oczekuje 10 mln, więc wymaga to zgody na `generate`) i W14 (`soak`
+z `ADMIN_REFRESH_TOKEN`, żeby przebieg miał zapisy i sondę świeżości). Ostatni przebieg `soak` na worf.pl:
+`docs/reports/perf-soak-worf-2026-12-05.md` (W14 niespełnione: próg k6 padł na starcie, tempo wynosiło 0,126 wymaganego,
+bez zapisów). Metryki Varnisha z #1192 działają dopiero po wdrożeniu poprawki #1224; ich weryfikacja jest w #1194.
+
 ## Proces
 
 1. Wspólny przebieg na lokalnym stosie `perf-server` (`load/`, profil obciążenia z „Scenariusz”; zasada 3).

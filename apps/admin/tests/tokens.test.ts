@@ -55,6 +55,8 @@ const PAIRS: Pair[] = [
   pair("muted-foreground", "background", TEXT),
   pair("muted-foreground", "card", TEXT),
   pair("muted-foreground", "table-head", TEXT),
+  pair("foreground", "search", TEXT),
+  pair("muted-foreground", "search", TEXT),
   // The grey bar of the page title: the H1, the breadcrumbs and their links.
   pair("heading", "page-title", TEXT),
   pair("foreground", "page-title", TEXT),
@@ -74,6 +76,13 @@ const PAIRS: Pair[] = [
   pair("destructive-foreground", "destructive", TEXT),
   pair("destructive", "card", TEXT),
   pair("destructive", "background", TEXT),
+  // The sign of the logo, on the card and the page (light) and on the sidebar (inverted).
+  pair("logo", "card", GRAPHIC),
+  pair("logo", "background", GRAPHIC),
+  pair("logo-shade", "card", GRAPHIC),
+  pair("logo-shade", "background", GRAPHIC),
+  pair("logo-inverse", "sidebar", GRAPHIC),
+  pair("logo-inverse-shade", "sidebar", GRAPHIC),
   // The sidebar.
   pair("sidebar-foreground", "sidebar", TEXT),
   pair("sidebar-foreground", "sidebar-accent", TEXT),
@@ -88,6 +97,7 @@ const PAIRS: Pair[] = [
   pair("status-neutral", "status-neutral-soft", TEXT),
   // Borders of fields, selects and checkboxes (WCAG 1.4.11) and the focus rings.
   pair("input-border", "card", GRAPHIC),
+  pair("input-border", "search", GRAPHIC),
   pair("focus-ring", "card", GRAPHIC),
   pair("focus-ring", "background", GRAPHIC),
   pair("focus-ring", "table-head", GRAPHIC),

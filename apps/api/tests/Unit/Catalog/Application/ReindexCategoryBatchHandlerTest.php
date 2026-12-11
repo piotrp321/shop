@@ -269,6 +269,6 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
     private static function snapshot(string $id): ProductSearchSnapshot
     {
-        return new ProductSearchSnapshot($id, 'Buty biegowe', 'buty-'.substr($id, -2), 'Lekkie', self::CATEGORY, [], [[self::CATEGORY]], null, ['Buty'], [], [], ProductStatus::Published, 0, 1);
+        return new ProductSearchSnapshot($id, 'Buty biegowe', crc32($id), 'Lekkie', self::CATEGORY, [], [[self::CATEGORY]], null, ['Buty'], [], [], ProductStatus::Published, 0, 1);
     }
 }

@@ -149,19 +149,21 @@ final class Invoice
     }
 
     /**
-     * The gross of each rate of the returned lines that stays on this invoice after the return: what the VAT after the
-     * return is computed from (D7).
+     * The gross of each rate of the returned lines that stays on this invoice after the return and the earlier returns
+     * corrected before it: what the VAT after the return is computed from (D7).
      *
-     * @param list<InvoiceLine> $returned the returned pieces as positive lines, with the delivery when it comes back
+     * @param list<InvoiceLine> $returned    the returned pieces as positive lines, with the delivery when it comes back
+     * @param list<self>        $corrections the corrections of the earlier returns of this invoice
      *
      * @return array<int, int> gross by rate, in the order the rates first appear in the returned lines
      *
-     * @throws InvalidInvoice when a rate is not on this invoice or more of it comes back than it has
+     * @throws InvalidInvoice when a rate is not on this invoice, more of it comes back than stays, or a correction is
+     *                        not of a return of this invoice
      */
-    public function grossAfterReturn(array $returned): array
+    public function grossAfterReturn(array $returned, array $corrections = []): array
     {
         $before = [];
-        foreach ($this->rates as $rate) {
+        foreach ($this->ratesAfter($corrections) as $rate) {
             $before[$rate->rateBp] = $rate->gross;
         }
         $after = [];
@@ -176,18 +178,20 @@ final class Invoice
     }
 
     /**
-     * The correction of the return of an order (D7): the returned lines with the opposite sign, the sum minus the
-     * refund of the order to the grosz, and per rate the VAT after the return less the VAT of this invoice, so this
-     * invoice and the correction together are one computation from the gross that stays. Also for an invoice whose
-     * personal data are removed: every return gets its correction.
+     * The correction of a return of an order (D7): the returned lines with the opposite sign, the sum minus the refund
+     * of the return to the grosz, and per rate the VAT after the return less the VAT before it (this invoice with the
+     * corrections of the earlier returns), so this invoice and its corrections together are one computation from the
+     * gross that stays. Also for an invoice whose personal data are removed: every return gets its correction.
      *
-     * @param list<InvoiceLine> $returned the returned pieces as positive lines, with the delivery when it comes back
-     * @param list<RateSummary> $after    the sums of the rates of the returned lines after the return (grossAfterReturn())
+     * @param list<self>        $corrections the corrections of the earlier returns of this invoice
+     * @param list<InvoiceLine> $returned    the returned pieces as positive lines, with the delivery when it comes back
+     * @param list<RateSummary> $after       the sums of the rates of the returned lines after the return (grossAfterReturn())
      *
      * @throws InvalidInvoice when this is no invoice, nothing comes back, the sums after do not follow the returned
-     *                        lines or the correction is not minus the refund
+     *                        lines, the correction is not minus the refund or an earlier one is not of a return of this
+     *                        invoice
      */
-    public function correctReturn(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, array $returned, array $after, int $refund, \DateTimeImmutable $issuedAt, bool $ksef): self
+    public function correctReturn(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, array $corrections, array $returned, array $after, int $refund, \DateTimeImmutable $issuedAt, bool $ksef): self
     {
         if (InvoiceKind::Vat !== $this->kind) {
             throw new InvalidInvoice('Only an invoice is corrected.');
@@ -198,7 +202,7 @@ final class Invoice
         if ([] === $returned) {
             throw new InvalidInvoice('A correction of a return has the returned lines.');
         }
-        $grossAfter = $this->grossAfterReturn($returned);
+        $grossAfter = $this->grossAfterReturn($returned, $corrections);
         $given = [];
         foreach ($after as $rate) {
             $given[$rate->rateBp] = $rate;
@@ -207,7 +211,7 @@ final class Invoice
             throw new InvalidInvoice('The sums after a return are the gross that stays of each returned rate.');
         }
         $vatBefore = [];
-        foreach ($this->rates as $rate) {
+        foreach ($this->ratesAfter($corrections) as $rate) {
             $vatBefore[$rate->rateBp] = $rate->vat;
         }
         $rates = [];
@@ -503,6 +507,34 @@ final class Invoice
         if ($this->buyer->isRemoved() || $buyer->isRemoved()) {
             throw new InvalidInvoice('The data of a removed buyer are not corrected.');
         }
+    }
+
+    /**
+     * The sums of the rates of this invoice with the corrections of its earlier returns.
+     *
+     * @param list<self> $corrections
+     *
+     * @return list<RateSummary>
+     *
+     * @throws InvalidInvoice when a correction is not of a return of this invoice or has a rate it does not have
+     */
+    private function ratesAfter(array $corrections): array
+    {
+        $rates = [];
+        foreach ($this->rates as $rate) {
+            $rates[$rate->rateBp] = $rate;
+        }
+        foreach ($corrections as $correction) {
+            if (CorrectionKind::Return !== $correction->correctionKind || null === $correction->correctedInvoiceId || !$correction->correctedInvoiceId->equals($this->id)) {
+                throw new InvalidInvoice('Only the corrections of the returns of this invoice come before a return.');
+            }
+            foreach ($correction->rates as $rate) {
+                $sum = $rates[$rate->rateBp] ?? throw new InvalidInvoice('A correction of a return has the rates of its invoice.');
+                $rates[$rate->rateBp] = new RateSummary($rate->rateBp, $sum->gross + $rate->gross, $sum->net + $rate->net, $sum->vat + $rate->vat);
+            }
+        }
+
+        return array_values($rates);
     }
 
     /**

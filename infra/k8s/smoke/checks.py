@@ -43,7 +43,7 @@ def raw_get(path, sub):
     connection = http.client.HTTPConnection(TRAEFIK.split("//", 1)[1], timeout=60)
     try:
         connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
-        connection.putheader("Host", f"{sub}.{DOMAIN}")
+        connection.putheader("Host", f"{sub}.{DOMAIN}" if sub else DOMAIN)
         connection.endheaders()
         response = connection.getresponse()
         return response.status, response.read().decode(errors="replace")
@@ -84,7 +84,7 @@ def check_api_and_store():
     # The page is rendered on the first request (then kept by Varnish) from the catalog the job `initialize` loaded.
     def home():
         status, headers, text = through_ingress("/")
-        return (status, headers, text) if status == 200 and 'href="/p/' in text else None
+        return (status, headers, text) if status == 200 and re.search(r'href="/p[0-9]+-', text) else None
 
     status, headers, text = retry("the home page of the store lists products", home)
     expect(True, "the home page of the store lists products")
@@ -98,6 +98,11 @@ def check_api_and_store():
         status, _, _ = through_ingress(path)
         expect(status == 200, f"the store serves {path} (status {status})")
     expect("noindex" in headers.get("X-Robots-Tag", ""), "the store sends X-Robots-Tag with noindex")
+    # A search phrase is one path segment in the spelling of encodeURIComponent: an encoded slash or backslash must
+    # reach the store through the ingress (docs/features/storefront-urls/spec.md).
+    for path in ("/szukaj/a%2Fb", "/szukaj/a%5Cb"):
+        status, _ = raw_get(path, "")
+        expect(status == 200, f"the ingress passes the search {path} to the store (status {status})")
     status, headers, _ = through_ingress("/", "admin")
     expect(status == 200 and "noindex" in headers.get("X-Robots-Tag", ""), "the panel answers with X-Robots-Tag noindex")
 

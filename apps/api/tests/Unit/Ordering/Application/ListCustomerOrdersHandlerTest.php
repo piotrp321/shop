@@ -167,7 +167,6 @@ final class ListCustomerOrdersHandlerTest extends TestCase
             3,
             26_600,
             new \DateTimeImmutable('2026-11-19 12:00:00+00:00'),
-            null,
         );
     }
 }

@@ -22,6 +22,7 @@ const ALLOWED = {
   exportOrders: ["admin", "support"],
   exportCustomers: ["admin", "support"],
   exportPaymentRefunds: ["admin", "support"],
+  exportReturnRequests: ["admin", "support"],
   exportPromotions: ["admin", "marketing"],
   exportDiscountCodes: ["admin", "marketing"],
   exportDeliveryMethods: ["admin"],
@@ -64,6 +65,7 @@ export const canExportStock = (staff: StaffMe | null): boolean => allows(staff, 
 export const canExportOrders = (staff: StaffMe | null): boolean => allows(staff, "exportOrders");
 export const canExportCustomers = (staff: StaffMe | null): boolean => allows(staff, "exportCustomers");
 export const canExportPaymentRefunds = (staff: StaffMe | null): boolean => allows(staff, "exportPaymentRefunds");
+export const canExportReturnRequests = (staff: StaffMe | null): boolean => allows(staff, "exportReturnRequests");
 export const canExportPromotions = (staff: StaffMe | null): boolean => allows(staff, "exportPromotions");
 export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "exportDiscountCodes");
 export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");

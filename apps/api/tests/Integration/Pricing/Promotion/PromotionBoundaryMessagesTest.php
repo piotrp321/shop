@@ -68,7 +68,7 @@ final class PromotionBoundaryMessagesTest extends MessagingKernelTestCase
         $this->consume('outbox');
         $this->consume('events');
         self::assertCount(1, $this->cache->calls);
-        self::assertStringStartsWith('tags:product-'.$productId.' product-slug-', $this->cache->calls[0]);
+        self::assertStringStartsWith('tags:product-'.$productId.' product-page-', $this->cache->calls[0]);
         self::assertSame(0, $this->eventsInQueue());
         self::assertSame(0, $this->rows('failed'), 'promotion '.$promotionId);
     }

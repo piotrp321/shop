@@ -84,7 +84,6 @@ final class EventsRetryTest extends MessagingKernelTestCase
         $bus->dispatch(new CreateProduct(
             self::PRODUCT_ID,
             'Buty biegowe',
-            'buty-biegowe',
             'Lekkie',
             '',
             '',

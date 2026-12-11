@@ -291,16 +291,16 @@ describe("filterEvent: query strings (path 2)", () => {
   it("filters the root span of a transaction in its trace context: no query, no headers, no client", () => {
     const event: Event = {
       type: "transaction",
-      transaction: "GET /p/[slug]",
+      transaction: "GET /[...path]",
       contexts: {
         trace: {
           trace_id: "771a43a4192642f0b136d5159a501700",
           span_id: "9c2a6db8c79068a2",
           op: "http.server",
           data: {
-            "http.target": `/p/buty?${QUERY}`,
-            "url.full": `http://localhost:3000/p/buty?${QUERY}`,
-            "http.route": "/p/[slug]",
+            "http.target": `/p12-buty?${QUERY}`,
+            "url.full": `http://localhost:3000/p12-buty?${QUERY}`,
+            "http.route": "/[...path]",
             "http.request.header.cookie": "store_session=v-session-cookie",
             "http.request.header.user_agent": "Mozilla/5.0",
             "http.client_ip": "203.0.113.45",
@@ -314,7 +314,7 @@ describe("filterEvent: query strings (path 2)", () => {
       trace_id: "771a43a4192642f0b136d5159a501700",
       span_id: "9c2a6db8c79068a2",
       op: "http.server",
-      data: { "http.target": "/p/buty", "url.full": "http://localhost:3000/p/buty", "http.route": "/p/[slug]" },
+      data: { "http.target": "/p12-buty", "url.full": "http://localhost:3000/p12-buty", "http.route": "/[...path]" },
     });
   });
 

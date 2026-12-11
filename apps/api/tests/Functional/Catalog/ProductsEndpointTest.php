@@ -84,8 +84,9 @@ final class ProductsEndpointTest extends WebTestCase
 
         $items = $this->items($body);
         self::assertSame(['Buty', 'Czapka'], array_column($items, 'name'));
-        self::assertSame(['id', 'name', 'slug', 'shortDescription', 'image'], array_keys($items[0]));
-        self::assertSame('slug-buty', $items[0]['slug']);
+        self::assertSame(['id', 'publicId', 'name', 'slug', 'shortDescription', 'image'], array_keys($items[0]));
+        // The slug is worked out from the name, the number comes from the document.
+        self::assertSame(['buty', crc32('Buty')], [$items[0]['slug'], $items[0]['publicId']]);
         self::assertNull($items[1]['image']);
         $this->assertKeysMatchSchema($body, 'ProductPage');
         $this->assertKeysMatchSchema($items[0], 'ProductListItem');
@@ -354,7 +355,6 @@ final class ProductsEndpointTest extends WebTestCase
 
         return ProductDocumentFactory::createOne([
             'name' => $name,
-            'slug' => 'slug-'.strtolower(str_replace(' ', '-', $name)),
             'shortDescription' => $description,
             'mainCategoryId' => end($categories),
             'categoryIds' => [end($categories)],
@@ -632,7 +632,7 @@ final class ProductsEndpointTest extends WebTestCase
     {
         return ProductDocumentFactory::createOne([
             'name' => $name,
-            'slug' => 'slug-'.strtolower($name),
+            'publicId' => crc32($name),
             'mainCategoryId' => $main,
             'categoryIds' => [$main],
             'categoryAncestorIds' => $ancestors,

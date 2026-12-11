@@ -178,7 +178,7 @@ async function save() {
             />
           </template>
           <template #hint>
-            Adres kategorii w sklepie: małe litery bez polskich znaków, cyfry i pojedyncze myślniki, do 60 znaków, np. namioty-turystyczne.
+            Adres kategorii w sklepie: małe litery bez polskich znaków, cyfry (nie same cyfry) i pojedyncze myślniki, do 60 znaków, np. namioty-turystyczne.
           </template>
         </FormField>
         <DialogFooter>

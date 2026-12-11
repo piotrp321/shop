@@ -27,7 +27,7 @@ final readonly class CatalogVerifier
     {
         return [
             ...$this->publishedWithoutVariant(),
-            ...$this->counts($context, array_keys($this->seed->products())),
+            ...$this->counts($context, $this->seed->ids()),
         ];
     }
 
@@ -36,22 +36,22 @@ final readonly class CatalogVerifier
      */
     private function publishedWithoutVariant(): array
     {
-        /** @var list<string> $slugs */
-        $slugs = $this->connection->fetchFirstColumn(
-            "SELECT p.slug FROM catalog_product p WHERE p.status = 'published' AND NOT EXISTS (SELECT 1 FROM catalog_product_variant v WHERE v.product_id = p.id) ORDER BY p.slug LIMIT ".(Listing::SHOWN + 1),
+        /** @var list<string> $names */
+        $names = $this->connection->fetchFirstColumn(
+            "SELECT p.name FROM catalog_product p WHERE p.status = 'published' AND NOT EXISTS (SELECT 1 FROM catalog_product_variant v WHERE v.product_id = p.id) ORDER BY p.name LIMIT ".(Listing::SHOWN + 1),
         );
 
-        return Listing::of('A published product has no variant', $slugs);
+        return Listing::of('A published product has no variant', $names);
     }
 
     /**
-     * @param list<string> $seedSlugs
+     * @param list<string> $seedIds
      *
      * @return list<string>
      */
-    private function counts(RunContext $context, array $seedSlugs): array
+    private function counts(RunContext $context, array $seedIds): array
     {
-        $generated = Sql::int($this->connection->fetchOne('SELECT count(*) FROM catalog_product WHERE NOT (slug = ANY(?::text[]))', [Sql::textArray($seedSlugs)]));
+        $generated = Sql::int($this->connection->fetchOne('SELECT count(*) FROM catalog_product WHERE NOT (id = ANY(?::uuid[]))', [Sql::textArray($seedIds)]));
         if ($generated === $context->profile->products) {
             return [];
         }

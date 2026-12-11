@@ -22,8 +22,8 @@ Zakres: `apps/api/src/Shared`, `apps/api/src/Catalog`, `apps/api/src/Cart`, `app
 - **D1.** Etap 1 to kontrakt odpowiedzi na błędne wejście poza treścią JSON; reguły tekstów (białe i niewidoczne znaki)
   są etapem 2.
 - **D2.** Nowa zależność `symfony/translation` z domyślnym językiem `pl`.
-- **D3.** Z #583 w etapie 1 są tylko polskie `detail` obu konfliktów wersji; osobne `type` problemów i zmiana panelu
-  zostają na później.
+- **D3.** Oba konflikty korekty stanu (#583) mają polskie `detail` i osobne `type` (`stock-modified`,
+  `correction-below-reserved`); panel rozróżnia je po `type`.
 - **D4.** Angielskie `detail` wyjątków projektu, których nie wymienia sekcja D, zostają poza etapem 1.
 - Identyczne duplikaty naruszeń są usuwane; różnych naruszeń jednego pola etap nie ogranicza do jednego.
 - #440 zostaje otwarte do sprawdzenia warunków opisanych w zgłoszeniu.
@@ -231,11 +231,10 @@ stanu zgodnego z tabelą: ich RED pokazuje próba obejścia w teście (zmieniona
   etap 2.
 - #632 F3: dwa różne naruszenia `q` przy `productId` zostają, oba po polsku.
 - Pozostałe angielskie `detail` wyjątków projektu (około 77 komunikatów w klasach wyjątków).
-- Osobne `type` problemów obu konfliktów korekty stanu i zmiana panelu (#583).
 - `title` problemu, opisy OpenAPI i komunikaty komend konsoli zostają po angielsku.
 - Upload zdjęcia, weryfikacja podpisu webhooka, `Order-Access-Token` (zły token to celowo 404), `page` ponad zakres
   liczby całkowitej.
-- #440 (odczyt wierszy zapisanych przed ostrzejszymi regułami): etap 2. Fala 2 z #779 (#642, #643, #662, #702, #760).
+- #440 (odczyt wierszy zapisanych przed ostrzejszymi regułami): etap 2. Fala 2 z #779 (#662, #702, #760).
 
 ## Ryzyka i założenia
 
@@ -263,6 +262,27 @@ klucza jest angielskim tekstem serializera). Kluczami są parametry konstruktora
 - Wyjątki od kolejności: kod rabatowy czyta treść sam (`DiscountCodeBodyReader`), żeby nieznany kod dał 404 przed
   naruszeniami treści, a zmiana metody dostawy sprawdza istnienie metody (`#[ExistingDeliveryMethod]`) przed treścią.
 - OpenAPI oznacza wszystkie klucze jako `required`.
+
+### Identyfikatory UUID spoza wersji i inny zapis
+
+Nil UUID i max UUID nie są UUID żadnej wersji, a UUID zapisany wielkimi literami to ten sam identyfikator:
+- parametr zapytania z UUID (`category` list sklepu i panelu, `productId`): nil i max to 400 „Ta wartość nie jest
+  prawidłowym UUID.” przy parametrze;
+- pole treści wskazujące istniejący obiekt (`parentId` kategorii, `variantIds` promocji): nil i max to naruszenie
+  nieistniejącego obiektu przy polu (422, np. „Kategoria nadrzędna nie istnieje.”);
+- identyfikator w ścieżce (`{id}` kategorii): nil i max to 404 jak nieznany obiekt;
+- wielkie litery: ten sam obiekt, w odpowiedzi identyfikator małymi literami.
+
+### Obiekt o kluczach listy
+
+Obiekt JSON o kluczach „0”, „1”, … „n” w tej kolejności po zdekodowaniu jest tą samą tablicą co lista, więc klasa
+żądania nie odróżni go od listy. Odrzuca go `ListShapedObjectGuard` (`Shared\UI\Http`, `kernel.controller_arguments`
+przed odczytem treści `#[MapRequestPayload]` i `#[RequiredKeysBody]`, po `#[IsGranted]`): 422 z jednym naruszeniem
+„Obiekt o kluczach 0, 1, … nie jest dozwolony: listę podaj jako tablicę JSON.” przy ścieżce pierwszego takiego obiektu
+(`expectedLines`, `expectedLines[0]`, `variantIds`), także tam, gdzie oczekiwany jest obiekt. Pusty obiekt `{}` zostaje
+(ta sama tablica co pusta lista; ocenia go klasa żądania). Żadna treść żądania API nie ma mapy o takich kluczach
+(jedyna mapa, `filters` eksportu, ma klucze nazw filtrów). Treść, która nie jest JSON-em albo się nie parsuje, ocenia
+czytnik treści (415, 400).
 
 ## Etap 2: reguła tekstu
 
@@ -449,7 +469,7 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 
 | Pole | Operacje | Powód |
 |---|---|---|
-| `slug` | `POST /admin/categories`, `PUT /admin/categories/{id}`, `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
+| `slug` | `POST /admin/categories`, `PUT /admin/categories/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `taxClass` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `images[n].key` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet albo zamknięta lista wartości |
 | `variants[n].sku` | `POST /admin/products`, `PUT /admin/products/{id}` | zamknięty alfabet (`A–Z0–9-_./`, litery ASCII zapisane wielkimi) z własnym przycinaniem: T1 na wartości, jak przyszła (tabulator albo U+2028 na brzegu to naruszenie formatu, nie cicho przycięty kod), potem T2, potem format; tekst bez znaku widocznego to brak kodu (`product-data`) |
@@ -676,15 +696,11 @@ tabeli albo listy wyjątków).
 
 ### Poza etapem 2
 
-- Lista albo mapa wysłana jako obiekt JSON o kluczach „0”…„n” jest przyjmowana jak lista (#903). Odtworzone szerzej,
-  niż opisuje zgłoszenie: `expectedLines` zamówienia, `variantIds` promocji i wszystkie listy produktu dają 201.
-  Skutek jest taki sam jak dla listy; naprawa dotyczy dekodowania treści, nie reguły tekstu.
 - Znaki kierunku tekstu (U+202A–U+202E, U+2066–U+2069) w środku tekstu zostają; nie zaobserwowano skutku w sklepie
   ani w panelu.
 - Znaki, które Unicode klasyfikuje jako widoczne, a czcionki rysują pusto (np. U+2800).
-- Pozostałe wejścia z #644 (`category`, `parentId`, `{id}` kategorii dla nil UUID), dwa różne naruszenia `q` przy
-  `productId` (#632 F3), osobne `type` konfliktów korekty stanu (#583), angielskie `detail` pozostałych wyjątków
-  projektu, fala 2 z #779 (#642, #643, #662, #702, #760).
+- Dwa różne naruszenia `q` przy `productId` (#632 F3), angielskie `detail` pozostałych wyjątków projektu, fala 2
+  z #779 (#662, #702, #760).
 - Niezgodność przycinania między frontem a API (#198, #336) i walidacja pustych pól w sklepie (#345): po tym etapie
   o tym, co jest puste, rozstrzyga reguła T3.
 

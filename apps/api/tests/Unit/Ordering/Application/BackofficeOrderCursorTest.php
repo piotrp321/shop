@@ -169,7 +169,6 @@ final class BackofficeOrderCursorTest extends TestCase
             3,
             null === $refundDueAt ? null : 26_600,
             null === $refundDueAt ? null : new \DateTimeImmutable($refundDueAt),
-            null,
         );
     }
 }

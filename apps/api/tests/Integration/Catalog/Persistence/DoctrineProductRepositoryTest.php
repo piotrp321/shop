@@ -10,7 +10,7 @@ use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductNotFound;
 use App\Catalog\Domain\Product\ProductVariant;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
+use App\Catalog\Domain\Product\SkuAlreadyTaken;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
@@ -65,7 +65,6 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
 
         self::assertSame([], $loaded->releaseEvents());
         self::assertSame($product->name()->value(), $loaded->name()->value());
-        self::assertSame($product->slug()->value(), $loaded->slug()->value());
         self::assertSame(TaxClassCode::FreezeDriedMeal, $loaded->taxClass());
         self::assertSame($main->id()->toString(), $loaded->categories()->main()->toString());
         $expectedAdditional = [$a->id()->toString(), $b->id()->toString()];
@@ -131,7 +130,6 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
 
         $this->products->save(ProductFactory::createOne([
             'id' => $product->id()->toString(),
-            'slug' => $product->slug()->value(),
             'mainCategory' => $main,
             'additionalCategories' => [$kept, $added],
         ]), null, null, new \DateTimeImmutable());
@@ -164,20 +162,26 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
         self::assertSame(3, $this->connection->fetchOne('SELECT count(*) FROM catalog_product'));
     }
 
-    public function testDuplicateSlugThrowsSlugAlreadyTakenAndLeavesNoRows(): void
+    public function testTheDatabaseNumbersEveryNewProductAndTheNumberNeverChanges(): void
     {
-        [$main, $additional] = $this->savedCategories(2);
-        $this->products->save(ProductFactory::createOne(['mainCategory' => $main, 'slug' => 'same-slug']), null, null, new \DateTimeImmutable());
-        $duplicate = ProductFactory::createOne(['mainCategory' => $main, 'additionalCategories' => [$additional], 'slug' => 'same-slug']);
+        [$main] = $this->savedCategories(1);
+        $first = ProductFactory::createOne(['mainCategory' => $main]);
+        $second = ProductFactory::createOne(['mainCategory' => $main]);
+        $this->products->save($first, null, null, new \DateTimeImmutable());
+        $this->products->save($second, null, null, new \DateTimeImmutable());
+        $number = $this->publicId($first);
 
-        try {
-            $this->products->save($duplicate, null, null, new \DateTimeImmutable());
-            self::fail('Expected SlugAlreadyTaken.');
-        } catch (SlugAlreadyTaken) {
-        }
+        self::assertGreaterThanOrEqual(1, $number);
+        self::assertGreaterThan($number, $this->publicId($second));
 
-        self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM catalog_product WHERE id = ?', [$duplicate->id()->toString()]));
-        self::assertSame([], $this->assignedCategoryIds($duplicate));
+        $this->entityManager->clear();
+        $this->products->save(ProductFactory::createOne(['id' => $first->id()->toString(), 'name' => 'Nowa nazwa', 'mainCategory' => $main]), null, null, new \DateTimeImmutable());
+        self::assertSame($number, $this->publicId($first));
+
+        // GENERATED ALWAYS: a statement cannot give the number either.
+        $this->expectException(\Doctrine\DBAL\Exception::class);
+        $this->expectExceptionMessage('public_id');
+        $this->connection->executeStatement('UPDATE catalog_product SET public_id = public_id + 1000 WHERE id = ?', [$first->id()->toString()]);
     }
 
     public function testPrimaryKeyViolationOnInsertThrowsProductAlreadyExistsAndLeavesTheCompetingRow(): void
@@ -189,11 +193,10 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
             'slug' => $category->slug()->value(),
             'path' => $category->path()->toString(),
         ]);
-        $product = ProductFactory::createOne(['mainCategory' => $category, 'slug' => 'new-slug']);
+        $product = ProductFactory::createOne(['mainCategory' => $category]);
         // The competing request commits the same id after this repository read the id and found nothing.
         $this->commitRowBeforeNextInsert($this->entityManager, 'catalog_product', [
             'id' => $product->id()->toString(),
-            'slug' => 'competing-slug',
             'name' => 'Competing',
             'short_description' => '',
             'primary_category_id' => $category->id()->toString(),
@@ -214,14 +217,14 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
         self::assertSame('Competing', $this->committedValue($this->entityManager, 'SELECT name FROM catalog_product WHERE id = ?', $product->id()->toString()));
     }
 
-    public function testRepositoryWorksAgainAfterSlugAlreadyTakenOnceServicesAreReset(): void
+    public function testRepositoryWorksAgainAfterSkuAlreadyTakenOnceServicesAreReset(): void
     {
         [$main] = $this->savedCategories(1);
-        $this->products->save(ProductFactory::createOne(['mainCategory' => $main, 'slug' => 'same-slug']), null, null, new \DateTimeImmutable());
+        $this->products->save(ProductFactory::createOne(['mainCategory' => $main, 'variants' => [['id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'values' => [], 'sku' => 'TA-SAMA']]]), null, null, new \DateTimeImmutable());
         try {
-            $this->products->save(ProductFactory::createOne(['mainCategory' => $main, 'slug' => 'same-slug']), null, null, new \DateTimeImmutable());
-            self::fail('Expected SlugAlreadyTaken.');
-        } catch (SlugAlreadyTaken) {
+            $this->products->save(ProductFactory::createOne(['mainCategory' => $main, 'variants' => [['id' => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'values' => [], 'sku' => 'TA-SAMA']]]), null, null, new \DateTimeImmutable());
+            self::fail('Expected SkuAlreadyTaken.');
+        } catch (SkuAlreadyTaken) {
         }
         self::assertFalse($this->entityManager->isOpen());
 
@@ -232,7 +235,7 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
 
         $next = ProductFactory::createOne(['mainCategory' => $main]);
         $this->products->save($next, null, null, new \DateTimeImmutable());
-        self::assertSame($next->slug()->value(), $this->products->get($next->id())->slug()->value());
+        self::assertSame($next->name()->value(), $this->products->get($next->id())->name()->value());
     }
 
     public function testMissingMainCategoryViolatesForeignKey(): void
@@ -382,7 +385,6 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
 
         $this->products->save(ProductFactory::createOne([
             'id' => $product->id()->toString(),
-            'slug' => $product->slug()->value(),
             'mainCategory' => $main,
             'variantAxes' => ['Kolor'],
             'variants' => [
@@ -426,10 +428,9 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
             'slug' => $category->slug()->value(),
             'path' => $category->path()->toString(),
         ]);
-        $competing = ProductFactory::createOne(['mainCategory' => $category, 'slug' => 'competing-slug']);
+        $competing = ProductFactory::createOne(['mainCategory' => $category]);
         $this->commitRow($this->entityManager, 'catalog_product', [
             'id' => $competing->id()->toString(),
-            'slug' => 'competing-slug',
             'name' => 'Competing',
             'short_description' => '',
             'primary_category_id' => $category->id()->toString(),
@@ -492,7 +493,6 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
 
         $this->products->save(ProductFactory::createOne([
             'id' => $product->id()->toString(),
-            'slug' => $product->slug()->value(),
             'mainCategory' => $main,
             'variantAxes' => ['Wzór'],
             'variants' => [
@@ -600,5 +600,13 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
             'SELECT category_id FROM catalog_product_category WHERE product_id = ? ORDER BY category_id',
             [$product->id()->toString()],
         );
+    }
+
+    private function publicId(Product $product): int
+    {
+        $number = $this->connection->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$product->id()->toString()]);
+        self::assertIsInt($number);
+
+        return $number;
     }
 }

@@ -479,7 +479,7 @@ final class ProductFacetTokensTest extends TestCase
             id: self::ID,
             version: 1_762_400_000_123_456,
             name: 'Kurtka puchowa',
-            slug: 'kurtka-puchowa',
+            publicId: 7,
             shortDescription: 'Ciepła kurtka na zimę',
             mainCategoryId: 'c',
             mainCategoryPath: 'p/c',

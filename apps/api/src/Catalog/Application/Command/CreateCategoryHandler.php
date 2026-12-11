@@ -13,6 +13,7 @@ use App\Catalog\Domain\Category\CategoryName;
 use App\Catalog\Domain\Category\CategoryRedirectRepository;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategorySlug;
+use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Domain\Category\CategoryTooDeep;
 use App\Catalog\Domain\Category\ParentCategoryNotFound;
@@ -41,6 +42,7 @@ final readonly class CreateCategoryHandler
      * @throws CategoryAlreadyExists
      * @throws ParentCategoryNotFound
      * @throws CategoryTooDeep
+     * @throws CategorySlugReserved   when a root would take an address of the store
      * @throws CategorySlugTaken      when a sibling (another root for a root) already has the slug
      */
     public function __invoke(CreateCategory $command): void

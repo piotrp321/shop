@@ -51,15 +51,15 @@ describe("SortSelect", () => {
   });
 
   it("navigates at once on a change, keeping the filters and the phrase and dropping the page", () => {
-    setup("/szukaj", { q: "kurtka", options: ["Kolor:czarne"], available: "1", page: "3" });
+    setup("/szukaj/kurtka", { q: "kurtka", options: ["Kolor:czarne"], available: "1", page: "3" });
     fireEvent.change(select(), { target: { value: "cena-rosnaco" } });
-    expect(push).toHaveBeenCalledExactlyOnceWith("/szukaj?q=kurtka&sort=cena-rosnaco&dostepne=1&o=Kolor%3Aczarne");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/szukaj/kurtka?sort=cena-rosnaco&dostepne=1&o=Kolor%3Aczarne");
   });
 
   it("leaves `sort` out when the default sort is chosen", () => {
-    setup("/c/bieganie", { sort: "cena-rosnaco", options: [] });
+    setup("/bieganie", { sort: "cena-rosnaco", options: [] });
     fireEvent.change(select(), { target: { value: "nazwa" } });
-    expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie");
   });
 
   it("shows the chosen sort at once, while the navigation has not finished", () => {
@@ -69,7 +69,7 @@ describe("SortSelect", () => {
         await new Promise(() => {});
       });
     });
-    setup("/c/bieganie", {});
+    setup("/bieganie", {});
     expect(select().value).toBe("nazwa");
     fireEvent.change(select(), { target: { value: "cena-malejaco" } });
     expect(select().value).toBe("cena-malejaco");

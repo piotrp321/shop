@@ -34,3 +34,6 @@ export const totpAccounts = {
   setup: { username: "totp-setup", password: testAccountPassword },
   target: { username: "totp-target", password: testAccountPassword },
 } as const;
+
+// The account of the password reminder test: it sets a new password on every run, so nothing else may log in as it.
+export const resetAccount = { username: "password-reset", email: "password-reset@test.invalid" } as const;

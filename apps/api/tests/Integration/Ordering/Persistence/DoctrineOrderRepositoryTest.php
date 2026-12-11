@@ -25,6 +25,7 @@ use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderNumber;
 use App\Ordering\Domain\OrderOwner;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderStatusChange;
 use App\Ordering\Domain\PaymentId;
@@ -59,6 +60,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class DoctrineOrderRepositoryTest extends KernelTestCase
 {
+    private const string RETURN = '0192f0c4-7c1a-7c4e-9a6e-0000000000e1';
     private const string TOKEN = 'dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM';
 
     private EntityManagerInterface $entityManager;
@@ -369,15 +371,16 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $this->change($id, static fn (Order $o) => $o->markPaid(PaymentId::fromString($paymentId), 77_800, 'PLN', $placedAt, $at(1)));
         $this->change($id, static fn (Order $o) => $o->ship($anna, null, null, $at(60)));
         $this->change($id, static fn (Order $o) => $o->deliver($anna, 'Odebrane', $at(120)));
-        $this->change($id, static fn (Order $o) => $o->registerReturn($bartek, 'Paczka wróciła', $at(180)));
-        $this->change($id, static fn (Order $o) => $o->completeRefund($bartek, 'Przelew', $at(240)));
+        $this->change($id, static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $bartek, 'Paczka wróciła', $at(180)));
+        $this->change($id, static fn (Order $o) => $o->completeRefund($bartek, 'Przelew', $at(240), OrderReturnId::fromString(self::RETURN)));
         $this->entityManager->clear();
 
         $stored = $this->orders->get($id);
         self::assertSame(OrderStatus::Returned, $stored->status());
         self::assertEquals([$at(60), $at(120), $at(180)], [$stored->shippedAt(), $stored->deliveredAt(), $stored->returnedAt()]);
         self::assertSame(6, $stored->version());
-        $refund = $stored->refund();
+        self::assertNull($stored->refund(), 'the refund of a return is the one of the return');
+        $refund = $stored->returnOf(OrderReturnId::fromString(self::RETURN))?->refund();
         self::assertNotNull($refund);
         self::assertSame([77_800, 'PLN', 'Przelew'], [$refund->amount()->amount(), $refund->amount()->currency()->value, $refund->note()]);
         self::assertEquals([$at(180)->modify('+14 days'), $at(240), $bartek], [$refund->dueAt(), $refund->completedAt(), $refund->completedBy()]);
@@ -430,19 +433,19 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         );
     }
 
-    public function testTheReturnRestockIsStoredInTheRowOfTheOrderAndReadBack(): void
+    public function testTheReturnRestockIsStoredInTheRowOfTheReturnAndReadBack(): void
     {
         $order = $this->returnedOrder();
         $lines = $order->lines();
         $at = $order->placedAt()->modify('+1 day');
         $anna = StaffActor::of('kc-staff-1', 'anna');
 
-        $this->change($order->id(), static fn (Order $o) => $o->restockReturn($anna, [new ReturnedQuantity($lines[2]->variantId(), 1), new ReturnedQuantity($lines[0]->variantId(), 2)], 'Mapa zniszczona', $at));
+        $this->change($order->id(), static fn (Order $o) => $o->restockReturn($anna, OrderReturnId::fromString(self::RETURN), [new ReturnedQuantity($lines[2]->variantId(), 1), new ReturnedQuantity($lines[0]->variantId(), 2)], 'Mapa zniszczona', $at));
         $this->entityManager->clear();
 
-        $restock = $this->orders->get($order->id())->restock();
+        $restock = $this->orders->get($order->id())->returnOf(OrderReturnId::fromString(self::RETURN))?->restock();
         self::assertEquals(ReturnRestock::of($at, $anna, 'Mapa zniszczona', [$lines[0]->variantId()->toString() => 2, $lines[2]->variantId()->toString() => 1]), $restock);
-        $stored = $this->connection->fetchNumeric('SELECT restock_lines, restocked_by_staff_id, restocked_by_username FROM ordering_order WHERE id = ?', [$order->id()->toString()]);
+        $stored = $this->connection->fetchNumeric('SELECT restock_lines, restocked_by_staff_id, restocked_by_username FROM ordering_order_return WHERE id = ?', [self::RETURN]);
         self::assertIsArray($stored);
         self::assertIsString($stored[0]);
         self::assertSame(
@@ -451,7 +454,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         );
     }
 
-    public function testThePiecesOfAPartialReturnAreStoredInTheRowOfTheOrderAndReadBack(): void
+    public function testThePiecesAndTheRefundOfAPartialReturnAreStoredInTheRowOfTheReturnAndReadBack(): void
     {
         $order = $this->order('key-1');
         $this->orders->add($order);
@@ -459,39 +462,56 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $anna = StaffActor::of('kc-staff-1', 'anna');
         $this->change($order->id(), static fn (Order $o) => $o->markPaid(PaymentId::fromString(Uuid::v7()->toRfc4122()), 77_800, 'PLN', $o->placedAt(), $o->placedAt()));
         $this->change($order->id(), static fn (Order $o) => $o->ship($anna, null, null, $o->placedAt()->modify('+1 hour')));
+        $this->change($order->id(), static fn (Order $o) => $o->deliver($anna, null, $o->placedAt()->modify('+90 minutes')));
 
-        $this->change($order->id(), static fn (Order $o) => $o->registerReturn($anna, 'Wróciła mapa', $o->placedAt()->modify('+2 hours'), [new ReturnedQuantity($lines[2]->variantId(), 1)]));
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $anna, 'Wróciła mapa', $o->placedAt()->modify('+2 hours'), [new ReturnedQuantity($lines[2]->variantId(), 1)]));
         $this->entityManager->clear();
 
-        $stored = $this->orders->get($order->id());
-        self::assertSame([$lines[2]->variantId()->toString() => 1], $stored->returnedQuantities());
+        $return = $this->orders->get($order->id())->returnOf(OrderReturnId::fromString(self::RETURN));
+        \assert(null !== $return);
+        self::assertSame([$lines[2]->variantId()->toString() => 1], $return->quantities());
         $line = $lines[2];
-        self::assertSame(intdiv(2 * $line->lineGross()->amount() + $line->quantity(), 2 * $line->quantity()), $stored->refund()?->amount()->amount(), 'one piece of the line, half up');
-        $json = $this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$order->id()->toString()]);
-        self::assertIsString($json);
-        self::assertSame([['quantity' => 1, 'variantId' => $lines[2]->variantId()->toString()]], json_decode($json, true));
+        self::assertSame(intdiv(2 * $line->lineGross()->amount() + $line->quantity(), 2 * $line->quantity()), $return->refund()->amount()->amount(), 'one piece of the line, half up');
+        $row = $this->connection->fetchNumeric('SELECT lines, refund_amount, sequence FROM ordering_order_return WHERE id = ?', [self::RETURN]);
+        self::assertIsArray($row);
+        self::assertIsString($row[0]);
+        self::assertSame([[['quantity' => 1, 'variantId' => $lines[2]->variantId()->toString()]], $return->refund()->amount()->amount(), 1], [json_decode($row[0], true), $row[1], $row[2]]);
     }
 
-    public function testAReturnStoredWithoutItsPiecesIsReadAsTheWholeOrder(): void
+    public function testTheReturnsOfAnOrderAreStoredEachInItsRowAndTheRefundOfTheCancellationStaysEmpty(): void
     {
-        $order = $this->returnedOrder();
-        $this->connection->executeStatement('UPDATE ordering_order SET return_lines = NULL WHERE id = ?', [$order->id()->toString()]);
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+        $lines = $order->lines();
+        $anna = StaffActor::of('kc-staff-1', 'anna');
+        $this->change($order->id(), static fn (Order $o) => $o->markPaid(PaymentId::fromString(Uuid::v7()->toRfc4122()), 77_800, 'PLN', $o->placedAt(), $o->placedAt()));
+        $this->change($order->id(), static fn (Order $o) => $o->ship($anna, null, null, $o->placedAt()->modify('+1 hour')));
+        $this->change($order->id(), static fn (Order $o) => $o->deliver($anna, null, $o->placedAt()->modify('+2 hours')));
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $anna, 'Pierwszy', $o->placedAt()->modify('+3 hours'), [new ReturnedQuantity($lines[2]->variantId(), 1)]));
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000e2'), $anna, 'Drugi', $o->placedAt()->modify('+4 hours'), [new ReturnedQuantity($lines[0]->variantId(), 1)]));
         $this->entityManager->clear();
 
         $stored = $this->orders->get($order->id());
 
-        self::assertTrue($stored->isReturnedInFull());
+        self::assertSame(OrderStatus::Delivered, $stored->status());
+        self::assertSame([1, 2], array_map(static fn ($return): int => $return->sequence(), $stored->returns()));
+        self::assertNull($stored->refund());
+        self::assertNull($this->connection->fetchOne('SELECT refund_amount FROM ordering_order WHERE id = ?', [$order->id()->toString()]));
+        self::assertSame(2, $this->connection->fetchOne('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$order->id()->toString()]));
+        $summary = $this->connection->fetchNumeric('SELECT pending_refund_amount FROM ordering_order WHERE id = ?', [$order->id()->toString()]);
+        self::assertIsArray($summary);
+        self::assertSame(array_sum(array_map(static fn ($return): int => $return->refund()->amount()->amount(), $stored->returns())), $summary[0], 'the summary of the pending refunds adds the refunds of the returns up');
     }
 
     public function testARestockOfNothingIsStoredAsAnEmptyListAndReadBack(): void
     {
         $order = $this->returnedOrder();
 
-        $this->change($order->id(), static fn (Order $o) => $o->restockReturn(StaffActor::of('kc-staff-1', 'anna'), [], null, $o->placedAt()->modify('+1 day')));
+        $this->change($order->id(), static fn (Order $o) => $o->restockReturn(StaffActor::of('kc-staff-1', 'anna'), OrderReturnId::fromString(self::RETURN), [], null, $o->placedAt()->modify('+1 day')));
         $this->entityManager->clear();
 
-        self::assertSame([], $this->orders->get($order->id())->restock()?->quantities());
-        self::assertSame(['[]', null], $this->connection->fetchNumeric('SELECT restock_lines, restock_note FROM ordering_order WHERE id = ?', [$order->id()->toString()]));
+        self::assertSame([], $this->orders->get($order->id())->returnOf(OrderReturnId::fromString(self::RETURN))?->restock()?->quantities());
+        self::assertSame(['[]', null], $this->connection->fetchNumeric('SELECT restock_lines, restock_note FROM ordering_order_return WHERE id = ?', [self::RETURN]));
     }
 
     public function testLockReadsTheOrderAsCommittedAlsoWhenItsRecordIsInTheIdentityMap(): void
@@ -509,6 +529,21 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertSame([OrderStatus::New, 1], [$read->status(), $read->version()]);
         self::assertSame([OrderStatus::Paid, 2], [$locked->status(), $locked->version()]);
         self::assertCount(2, $locked->history());
+    }
+
+    public function testGetReadsTheOrderAsCommittedAlsoWhenItsRecordIsInTheIdentityMap(): void
+    {
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+        $id = $order->id()->toString();
+        $read = $this->orders->get($order->id());
+        // Another transaction pays the order meanwhile (direct SQL, the record stays in the identity map).
+        $this->connection->executeStatement("UPDATE ordering_order SET status = 'paid', paid_at = now(), payment_id = gen_random_uuid(), version = version + 1 WHERE id = ?", [$id]);
+
+        $again = $this->orders->get($order->id());
+
+        self::assertSame([OrderStatus::New, 1], [$read->status(), $read->version()]);
+        self::assertSame([OrderStatus::Paid, 2], [$again->status(), $again->version()]);
     }
 
     public function testLockOfAnOrderNotInTheIdentityMapReadsIt(): void
@@ -602,8 +637,8 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'shipped without shipped_at' => ["UPDATE ordering_order SET status = 'shipped', paid_at = now(), payment_id = gen_random_uuid() WHERE id = :id", '23514'];
         yield 'paid with shipped_at' => ["UPDATE ordering_order SET status = 'paid', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now() WHERE id = :id", '23514'];
         yield 'shipped with delivered_at' => ["UPDATE ordering_order SET status = 'shipped', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), delivered_at = now() WHERE id = :id", '23514'];
-        yield 'returned without returned_at' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), refund_amount = 1230, refund_due_at = now() WHERE id = :id", '23514'];
-        yield 'returned without a refund' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now() WHERE id = :id", '23514'];
+        yield 'returned without returned_at' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now() WHERE id = :id", '23514'];
+        yield 'a refund in the row of a returned order' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now() WHERE id = :id", '23514'];
         yield 'a refund without its reason' => ['UPDATE ordering_order SET refund_amount = 1230, refund_due_at = now() WHERE id = :id', '23514'];
         yield 'a refund without its due date' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230 WHERE id = :id", '23514'];
         yield 'a cancellation by staff after the payment without its refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid() WHERE id = :id", '23514'];
@@ -637,13 +672,14 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'a promotion without its name' => ['UPDATE ordering_order_line SET promotion_id = gen_random_uuid(), promotion_percent_off = 20, regular_unit_gross = 100 WHERE order_id = :id', '23514'];
         yield 'a promotion name without the promotion' => ["UPDATE ordering_order_line SET promotion_name = 'Jesień' WHERE order_id = :id", '23514'];
         yield 'paid with a refund' => ["UPDATE ordering_order SET status = 'paid', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230, refund_due_at = now() WHERE id = :id", '23514'];
-        yield 'a restock of an order that is not returned' => ["UPDATE ordering_order SET restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_lines = '[]' WHERE id = :id", '23514'];
-        yield 'a restock without its staff member' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restock_lines = '[]' WHERE id = :id", '23514'];
-        yield 'a restock without its lines' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna' WHERE id = :id", '23514'];
-        yield 'restock lines that are not a list' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_lines = '{}' WHERE id = :id", '23514'];
-        yield 'a restock note without a restock' => ["UPDATE ordering_order SET restock_note = 'x' WHERE id = :id", '23514'];
-        yield 'returned pieces of an order that is not returned' => ["UPDATE ordering_order SET return_lines = '[]' WHERE id = :id", '23514'];
-        yield 'returned pieces that are not a list' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), return_lines = '{}' WHERE id = :id", '23514'];
+        yield 'a return of no order' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at) VALUES (gen_random_uuid(), gen_random_uuid(), 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now())", '23503'];
+        yield 'a return without its pieces' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[]', 100, now())", '23514'];
+        yield 'a return sequence of 0' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at) VALUES (gen_random_uuid(), :id, 0, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now())", '23514'];
+        yield 'a return refund completed without the staff member' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, refund_completed_at) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), now())", '23514'];
+        yield 'a return refund note while pending' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, refund_note) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), 'x')", '23514'];
+        yield 'a return restock without its staff member' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, restocked_at, restock_lines) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), now(), '[]')", '23514'];
+        yield 'a return restock note without a restock' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, restock_note) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), 'x')", '23514'];
+        yield 'restock lines of a return that are not a list' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, restocked_at, restocked_by_staff_id, restocked_by_username, restock_lines) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), now(), 'kc', 'anna', '{}')", '23514'];
     }
 
     /**
@@ -652,11 +688,11 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
     public static function rowsOfTheLifecycle(): iterable
     {
         yield 'cancelled by staff after the payment, with its refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230, refund_due_at = now() + interval '14 days' WHERE id = :id"];
-        yield 'returned from shipped with a completed refund' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), refund_completed_at = now(), refund_completed_by_staff_id = 'kc', refund_completed_by_username = 'anna', refund_note = 'Przelew' WHERE id = :id"];
         yield 'cancelled by staff before the payment, without a refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff' WHERE id = :id"];
         yield 'delivered' => ["UPDATE ordering_order SET status = 'delivered', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), delivered_at = now() WHERE id = :id"];
-        yield 'returned with its goods restocked' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_note = 'Ok', restock_lines = '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]' WHERE id = :id"];
-        yield 'returned with its pieces' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), return_lines = '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]' WHERE id = :id"];
+        yield 'delivered with a pending return' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now())"];
+        yield 'a return with its refund completed and its goods restocked' => ["INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, refund_completed_at, refund_completed_by_staff_id, refund_completed_by_username, refund_note, restocked_at, restocked_by_staff_id, restocked_by_username, restock_note, restock_lines) VALUES (gen_random_uuid(), :id, 1, now(), 'kc', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', 100, now(), now(), 'kc', 'anna', 'Przelew', now(), 'kc', 'anna', 'Ok', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]')"];
+        yield 'returned without a refund in the row of the order' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now() WHERE id = :id"];
         yield 'a copy of a discount code' => ["UPDATE ordering_order SET discount_code = 'MINUS50', discount_kind = 'amount', discount_value = 5000, discount_gross = 5000 WHERE id = :id"];
     }
 
@@ -694,7 +730,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $anna = StaffActor::of('kc-staff-1', 'anna');
         $this->change($order->id(), static fn (Order $o) => $o->markPaid(PaymentId::fromString(Uuid::v7()->toRfc4122()), 77_800, 'PLN', $o->placedAt(), $o->placedAt()));
         $this->change($order->id(), static fn (Order $o) => $o->ship($anna, null, null, $o->placedAt()->modify('+1 hour')));
-        $this->change($order->id(), static fn (Order $o) => $o->registerReturn($anna, 'Paczka wróciła', $o->placedAt()->modify('+2 hours')));
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $anna, 'Paczka wróciła', $o->placedAt()->modify('+2 hours')));
 
         return $order;
     }

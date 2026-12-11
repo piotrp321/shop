@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Ordering\Application\Query\ListOrderNotes;
+use App\Ordering\Application\Query\ListOrderReturnRequests;
 use App\Ordering\Application\View\BackofficeOrderTimeline;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\OrderNoteView;
+use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\StaffTransition;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,7 +23,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * the refund may be completed when it is to do and the voter grants it, the tracking number may be changed while the
  * order is shipped or delivered and the voter grants it, the goods of a return may be put back on the stock while
  * they wait for it and the voter grants it; the rule of the roles stays in the voter. The timeline merges the history
- * with the internal notes of the order, read after the order (docs/features/admin-tools/spec.md, N5).
+ * with the internal notes of the order, read after the order (docs/features/admin-tools/spec.md, N5), as are
+ * the return and complaint requests of the customer (docs/features/post-sale/spec.md).
  */
 final readonly class BackofficeOrderResponder
 {
@@ -36,19 +39,22 @@ final readonly class BackofficeOrderResponder
         /** @var list<OrderNoteView> $notes */
         $notes = $this->queryBus->dispatch(new ListOrderNotes($order->orderId))->last(HandledStamp::class)?->getResult()
             ?? throw new \LogicException('ListOrderNotes was not handled.');
+        /** @var list<ReturnRequestView> $requests */
+        $requests = $this->queryBus->dispatch(new ListOrderReturnRequests($order->orderId, $order->number))->last(HandledStamp::class)?->getResult()
+            ?? throw new \LogicException('ListOrderReturnRequests was not handled.');
         $allowed = array_values(array_filter(
             $order->statusTransitions,
             fn (string $transition): bool => $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_ORDER_STATUS, StaffTransition::from($transition)),
         ));
-        $canCompleteRefund = null !== $order->refund && null === $order->refund->completedAt
+        $canCompleteRefund = $order->hasPendingRefund()
             && $this->authorization->isGranted(BackofficeOrderAttributes::COMPLETE_REFUND);
 
         $canChangeTrackingNumber = $order->trackingNumberChangeable
             && $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_TRACKING_NUMBER);
 
-        $canRestockReturn = $order->restockPending
+        $canRestockReturn = $order->hasPendingRestock()
             && $this->authorization->isGranted(BackofficeOrderAttributes::RESTOCK_RETURN);
 
-        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->restock), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn), $status);
+        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->returns), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn, $requests), $status);
     }
 }

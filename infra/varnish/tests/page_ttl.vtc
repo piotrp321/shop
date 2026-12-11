@@ -28,15 +28,15 @@ logexpect l1 -v v1 -g raw {
 } -start
 
 client c1 {
-	txreq -url "/p/a"
+	txreq -url "/p1-a"
 	rxresp
-	txreq -url "/c/a/b"
+	txreq -url "/a/b"
 	rxresp
 	txreq -url "/"
 	rxresp
-	txreq -url "/szukaj?q=a"
+	txreq -url "/szukaj/a"
 	rxresp
-	txreq -url "/p/brak"
+	txreq -url "/p2"
 	rxresp
 	expect resp.status == 404
 } -run
@@ -44,7 +44,7 @@ client c1 {
 # A failed render closes the connection of the store; Varnish opens a new one for the next fetch.
 client c2 {
 	# No copy and a failed render: the page of Varnish, not the error of the store.
-	txreq -url "/p/b"
+	txreq -url "/p3-b"
 	rxresp
 	expect resp.status == 503
 	expect resp.http.Retry-After == "30"

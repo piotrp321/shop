@@ -15,7 +15,7 @@ function paragraphsOf(description: string): string[][] {
 }
 
 /**
- * The „Opis” section: the long description of the API as plain text, a paragraph for each part separated by an empty
+ * The „Opis” tab: the long description of the API as plain text, a paragraph for each part separated by an empty
  * line and a line break for a single line end. Markup is shown as typed (React escapes the text), never interpreted.
  * Nothing for a product without a description.
  */
@@ -25,11 +25,7 @@ export function ProductDescription({ description }: { description: string }) {
     return null;
   }
   return (
-    <section data-testid="product-description" aria-labelledby="product-description-heading" className="mt-4 flex min-w-0 flex-col gap-3 lg:mt-0">
-      <h2 id="product-description-heading" className="text-2xl font-semibold tracking-tight">
-        Opis
-      </h2>
-      <div className="flex max-w-[70ch] flex-col gap-4 text-base [overflow-wrap:anywhere]">
+    <div data-testid="product-description" className="flex max-w-prose flex-col gap-4 text-base leading-[1.7] text-soft-foreground break-words">
         {paragraphs.map((lines, index) => (
           <p key={index}>
             {lines.map((line, lineIndex) => (
@@ -40,13 +36,12 @@ export function ProductDescription({ description }: { description: string }) {
             ))}
           </p>
         ))}
-      </div>
-    </section>
+    </div>
   );
 }
 
 /**
- * The „Parametry” section: a description list (name, value) in the order of the API. Nothing for a product without
+ * The „Parametry” tab: a description list (name, value) in the order of the API. Nothing for a product without
  * parameters.
  */
 export function ProductParameters({ parameters }: { parameters: ProductParameter[] }) {
@@ -54,18 +49,14 @@ export function ProductParameters({ parameters }: { parameters: ProductParameter
     return null;
   }
   return (
-    <section aria-labelledby="product-parameters-heading" className="mt-4 flex min-w-0 flex-col gap-3 lg:mt-0">
-      <h2 id="product-parameters-heading" className="text-2xl font-semibold tracking-tight">
-        Parametry
-      </h2>
-      <dl data-testid="product-parameters" className="max-w-[70ch] text-base">
+    <dl data-testid="product-parameters" className="max-w-3xl border-y border-border text-ui leading-6">
         {parameters.map((parameter, index) => (
-          <div key={index} className="grid grid-cols-1 gap-x-6 gap-y-0.5 border-b border-border py-2 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <dt className="text-muted-foreground">{parameter.name}</dt>
-            <dd>{parameter.value}</dd>
+          <div key={index} className="flex justify-between gap-6 border-b border-border py-4 break-words last:border-b-0">
+            {/* The name keeps its longest word whole (up to half the row), the value wraps: as the template. */}
+            <dt className="max-w-1/2 text-soft-foreground">{parameter.name}</dt>
+            <dd className="min-w-0 text-right font-semibold">{parameter.value}</dd>
           </div>
         ))}
-      </dl>
-    </section>
+    </dl>
   );
 }

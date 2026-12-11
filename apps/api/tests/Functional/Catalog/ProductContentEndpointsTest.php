@@ -57,7 +57,7 @@ final class ProductContentEndpointsTest extends WebTestCase
         );
 
         $this->publish($view);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($view['id']);
         self::assertResponseStatusCodeSame(200);
         self::assertSame(self::TRIMMED['brand'], $page['brand']);
         self::assertSame(self::TRIMMED['description'], $page['description']);
@@ -136,7 +136,7 @@ final class ProductContentEndpointsTest extends WebTestCase
         $this->api('PUT', self::PRODUCTS.'/'.self::string($published['id']), $this->editBody($published, ['brand' => 'Nowa', 'parameters' => [['name' => 'Waga', 'value' => '1 kg']]]));
 
         self::assertResponseStatusCodeSame(200);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($published['id']);
         self::assertSame(['Nowa', [['name' => 'Waga', 'value' => '1 kg']]], [$page['brand'], $page['parameters']]);
     }
 
@@ -152,7 +152,7 @@ final class ProductContentEndpointsTest extends WebTestCase
 
         $view = $this->api('GET', self::PRODUCTS.'/'.$id);
         self::assertSame(['', '', []], [$view['brand'], $view['description'], $view['parameters']]);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($id);
         self::assertSame(['', '', []], [$page['brand'], $page['description'], $page['parameters']]);
 
         $saved = $this->api('PUT', self::PRODUCTS.'/'.$id, $this->editBody($view, ['brand' => 'Hallen']));
@@ -178,7 +178,7 @@ final class ProductContentEndpointsTest extends WebTestCase
 
         $view = $this->api('GET', self::PRODUCTS.'/'.$id);
         self::assertResponseStatusCodeSame(200);
-        $page = $this->api('GET', '/api/v1/products/buty-biegowe', token: null);
+        $page = $this->storePage($id);
         self::assertResponseStatusCodeSame(200);
         $expected = 'parameters' === $column ? json_decode($stored, true, flags: \JSON_THROW_ON_ERROR) : $stored;
         self::assertSame($expected, $view[$column]);

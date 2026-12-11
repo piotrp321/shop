@@ -47,8 +47,9 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         'inventory_warehouse_stock' => 't.variant_id, t.warehouse_id',
         'invoicing_invoice' => 't.id',
     ];
-    /** The random columns, left out of the checksum: the guest tokens and the idempotency keys. */
+    /** The columns left out of the checksum: the guest tokens, the idempotency keys and the public id of a product (the next number of the identity). */
     private const array RANDOM_COLUMNS = [
+        'catalog_product' => ['public_id'],
         'ordering_order' => ['access_token', 'idempotency_key'],
         'payment_payment' => ['idempotency_key'],
     ];
@@ -145,7 +146,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
      */
     private function start(array $arguments): array
     {
-        $command = [\PHP_BINARY, \dirname(__DIR__, 3).'/bin/console', ...$arguments, '--demo-profile=small', '--anchor='.self::ANCHOR, '--env=test', '--no-interaction'];
+        $command = [\PHP_BINARY, \dirname(__DIR__, 3).'/bin/console', ...$arguments, '--demo-profile=small', ...(str_starts_with($arguments[0], 'demo-data:products') ? ['--local-photos'] : []), '--anchor='.self::ANCHOR, '--env=test', '--no-interaction'];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
 
@@ -155,7 +156,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
     private function empty(): void
     {
         $this->control->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code,
-            ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
+            ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice');
         // The processes commit the warehouses of the generator; the main one belongs to the migration and stays.
         $this->control->executeStatement('DELETE FROM inventory_warehouse WHERE id <> ?', [Warehouse::MAIN_ID]);
     }

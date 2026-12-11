@@ -26,8 +26,8 @@ export type TileOfferData = Pick<ProductOffer, "currency" | "variantAxes"> & {
  * The interactive part of a tile of a product with a purchasable variant. With one variant only, „Do koszyka” adds it.
  * With more, the tile has one action, „Wybierz wariant”; it gives way to the variants of the offer in the order of the
  * offer, without a default choice (the first available one gets the focus; a variant that cannot be bought says
- * „niedostępny” and cannot be chosen). One axis shows them as buttons (one under another on a phone, in a row from `lg`), two or more as a list of whole labels
- * one under another (the offer has the label only, so it is not split into axes). The choice is a group of radio
+ * „niedostępny” and cannot be chosen). One axis shows them as pills that wrap (more than four rows scroll inside the card), two or more as a list of
+ * whole labels one under another (the offer has the label only, so it is not split into axes). The choice is a group of radio
  * buttons: one stop of the Tab key, arrows move the choice, and it can be changed. Until a choice the tile shows `children`
  * (the price and the level of the product, rendered on the server); after it the price, the promotion notice (if any)
  * and the level of the chosen variant, and „Do koszyka”. A visually hidden live region announces the expansion and every
@@ -61,44 +61,46 @@ export function TileOffer({ offer, children }: { offer: TileOfferData; children:
   return (
     <>
       {single === undefined && chosen !== undefined && chosen.gross !== null ? (
-        <>
-          <p data-testid="price" className="text-lg leading-snug font-semibold">
+        // The marker hides the badge of the „od” price on the photo of the tile (`ProductTile`).
+        <div data-variant-chosen className="contents">
+          <p data-testid="price" className="text-ui leading-[1.7] font-semibold tabular-nums">
             {formatPrice(chosen.gross, offer.currency)}
           </p>
           <PromotionNotice lowestPriorGross={chosen.lowestPriorGross} currency={offer.currency} />
           <AvailabilityLabel level={chosen.level} />
-        </>
+        </div>
       ) : (
         children
       )}
       <p role="status" aria-live="polite" aria-atomic="true" data-testid="tile-live" className="sr-only">
         {announcement}
       </p>
-      <div className="mt-auto flex flex-col gap-2 pt-1.5">
+      <div className="mt-auto flex flex-col gap-2 pt-3">
         {single === undefined && !expanded ? (
-          <Button type="button" variant="outline" className="w-full gap-1.5 px-3" onClick={() => setExpanded(true)}>
+          <Button type="button" variant="outline-primary" className="h-auto min-h-11 w-full gap-1 px-2 py-1.5 whitespace-normal max-sm:text-sm" onClick={() => setExpanded(true)}>
             Wybierz wariant
-            <ChevronDown aria-hidden="true" className="size-4" />
+            <ChevronDown aria-hidden="true" className="size-4 max-sm:hidden" />
           </Button>
         ) : null}
         {single === undefined && expanded ? (
-          <fieldset className="flex min-w-0 flex-col gap-1.5">
-            <legend className="mb-1.5 text-xs text-muted-foreground">{axes}</legend>
+          <fieldset className="flex min-w-0 flex-col">
+            <legend className="mb-2 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">{axes}</legend>
+            {/* Pills that wrap; more than four rows scroll inside the card (#850). */}
             <div
               ref={options}
               data-testid="variant-options"
               data-form={offer.variantAxes.length > 1 ? "list" : "buttons"}
-              className={cn("flex gap-2", offer.variantAxes.length > 1 ? "flex-col" : "flex-col lg:flex-row lg:flex-wrap")}
+              className="-m-1 flex max-h-45 flex-wrap gap-2 overflow-y-auto p-1"
             >
               {offer.variants.map((variant) => (
                 <label
                   key={variant.variantId}
                   className={cn(
-                    "relative flex min-h-11 min-w-0 flex-auto cursor-pointer flex-col justify-center rounded-md border border-input bg-card px-3 py-1 text-center text-ui leading-tight",
-                    offer.variantAxes.length > 1 && "lg:flex-none",
-                    "has-checked:border-inverse has-checked:bg-inverse has-checked:text-inverse-foreground",
-                    "has-disabled:cursor-not-allowed has-disabled:border-dashed has-disabled:bg-transparent has-disabled:text-muted-foreground",
-                    "has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring has-focus-visible:outline-solid",
+                    "relative flex min-h-10 max-w-full min-w-11 cursor-pointer flex-col justify-center rounded-full border border-input bg-card px-3.5 py-1 text-center text-sm leading-tight font-medium",
+                    offer.variantAxes.length > 1 && "w-full rounded-lg",
+                    "hover:border-foreground has-checked:border-foreground has-checked:bg-foreground has-checked:text-background",
+                    "has-disabled:cursor-not-allowed has-disabled:border-dashed has-disabled:bg-transparent has-disabled:text-muted-foreground has-disabled:hover:border-input",
+                    "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-focus-visible:outline-solid",
                   )}
                 >
                   <input

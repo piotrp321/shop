@@ -54,7 +54,7 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
   i mechanizmów.
 - **D3.** Zamówienia biegną równolegle z produktami i cenami tylko wtedy, gdy pomiar lokalny potwierdza korzyść.
 - **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 171 GB (z dokumentami zamówień i magazynami),
-  próg miejsca 1,25 × `diskPeakGb` to 213,75 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
+  próg miejsca 1,25 × `diskPeakGb` to 213,75 GB.
 
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
@@ -67,7 +67,7 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 - **P1a. Reguły z warstw Domain zamiast kopii.** Warstwa `DemoData` może dodatkowo zależeć od `Catalog_Domain`,
   `Pricing_Domain` i `Ordering_Domain` (czysty PHP bez infrastruktury; `DemoData` jest ujściem, od którego nic nie
   zależy). Generator woła istniejące reguły i value objecty dla wartości (`PriceBreakdown`, `PromotionalPrice`,
-  `LineAmounts`, `OrderNumber`, `Slug`), nigdy agregatów ani repozytoriów. Testy kontraktu zostają tylko dla reguł
+  `LineAmounts`, `OrderNumber`), nigdy agregatów ani repozytoriów. Testy kontraktu zostają tylko dla reguł
   spoza Domain (klucz zdjęcia, `values_key`, ścieżka kategorii).
 - **P2. Kolejność prac** (decyzja użytkownika z 2026-11-19, DEMO-SCALE U1).
   1. Ten epik (części 1 i 2, P11): generator, pomiar `medium` na k3d i przebudowa indeksu odporna na błędy.
@@ -94,8 +94,8 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   do 1600 px; każdy wariant to osobny plik, więc osobny oryginał dla imgproxy i Varnisha. Commons zamiast Unsplash i Pexels: Pexels wstrzymał nowe klucze API, a regulamin API Unsplash wymaga
   hotlinkingu, więc ich zdjęć nie wolno pobrać do własnej puli. Pula ma tyle plików, żeby na stronie listy jednego typu (24 produkty)
   zdjęcia rzadko się powtarzały, a pomiar obejmował realną liczbę różnych oryginałów w imgproxy i Varnishu; archiwum w prywatnym magazynie
-  (P10), w repo manifest z autorami, licencjami i sumami kontrolnymi. Testy i profil `small` używają 37 obecnych zdjęć
-  z `apps/api/fixtures/images`.
+  (P10), w repo manifest z autorami, licencjami i sumami kontrolnymi. Testy (opcja `--local-photos` kroków produktów i zdjęć) używają 37 obecnych zdjęć
+  z `apps/api/fixtures/images`, bez puli i bez sieci; każdy profil, także `small`, bierze zdjęcia z puli.
 - **P7. Okres historii zamówień.** 3 lata przed chwilą odniesienia, z rosnącym ruchem i sezonowością.
 - **P8. Bez danych „w toku”.** Generator nie tworzy zamówień nieopłaconych (`new`) ani aktywnych promocji: zamówienie
   `new` wygasa przez zaplanowaną wiadomość `ExpireUnpaidOrder` (bez niej dopiero przez siatkę bezpieczeństwa
@@ -218,9 +218,10 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - **Katalog.** Obecne ~200 produktów z seeda zostają bez zmian (E2E, `catalog.yaml`). Ogon powstaje ze słowników
   w `apps/api/fixtures/demo-data/`: drzewo kategorii rozszerzone do około 100 kategorii końcowych w tych samych
   działach, około 120 typów produktów (osie wariantów, klasa podatkowa, przedział cen, grupa zdjęć), około 300
-  fikcyjnych marek, nazwy modeli i fragmenty opisów po polsku. Nazwa jak dziś: „<typ> <marka> <model>”, slug ze
-  slugify nazwy z sufiksem z globalnego indeksu produktu, więc unikalny z konstrukcji, niezależnie od części i liczby
-  procesów, i rozłączny ze slugami `catalog.yaml` (sprawdza to `verify`). Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Kolor (oś „Kolor”) ma w słownikach i w `catalog.yaml` jedną formę, zgodną z nazwą osi („czarny”, nie „czarne” ani „czarna”), więc faseta koloru ma jedną wartość na kolor. Około
+  fikcyjnych marek, nazwy modeli i fragmenty opisów po polsku. Nazwa jak dziś: „<typ> <marka> <model>”, produkt
+  nie ma zapisanego sluga (adres liczy API z nazwy), a jego id (`product:<i>`) jest unikalne z konstrukcji, niezależnie
+  od części i liczby procesów, i rozłączne z id produktów `catalog.yaml` (`verify` odróżnia nimi produkty wygenerowane
+  od seedowych); `public_id` nadaje PostgreSQL. Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Kolor (oś „Kolor”) ma w słownikach i w `catalog.yaml` jedną formę, zgodną z nazwą osi („czarny”, nie „czarne” ani „czarna”), więc faseta koloru ma jedną wartość na kolor. Około
   2% produktów to szkice, co 50. produkt bez zdjęcia (jak dziś), pozostałe 1–3 zdjęcia z grupy typu.
 - **Ceny.** Przedział brutto per typ, z drabinki cen detalicznych (końcówki ,99 i ,00), warianty jednego produktu
   w tej samej cenie albo z dopłatą za rozmiar; netto i VAT według reguły Pricing (`PriceBreakdown`), stawka z klasy
@@ -256,6 +257,15 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
   (`LineAmounts`, `CHECK` w tabeli). Opłacone zamówienie ma płatność (`demo-transfer` albo `demo-card`, `succeeded`,
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
+  Zwrot jest całkowity, wierszem `ordering_order_return` (numer 1, pracownik zwrotu), a płatność do zwrotu po anulowaniu
+  zostaje w zamówieniu; podsumowanie oczekujących płatności (`pending_refund_*`) to kwota i termin nierozliczonej.
+- **Zgłoszenia** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny strumień `Prng` (`return-request`),
+  więc zamówienia są takie same jak bez nich. Każde zwrócone zamówienie ma przyjęte zgłoszenie wszystkich sztuk,
+  zgłoszone 1–5 dni przed zwrotem (nie wcześniej niż godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`;
+  około 4% pozostałych dostarczonych w oknie samoobsługi względem chwili odniesienia ma zgłoszenie jednej sztuki,
+  około 40% z nich odrzucone przez pracownika (jeśli przed chwilą odniesienia), reszta otwarta. Około 30% to reklamacje
+  (z powodem i opisem), poza oknem 14 dni zawsze reklamacja. Zgłoszenie ma `demo = true` (retencja pomija opis),
+  stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora, bo nikt go nie powtórzy.
 - **Historia działań.** Zmiany statusów z aktorem (`customer` przy złożeniu, `system` przy opłaceniu i wygaśnięciu, `staff`
   przy wysyłce, dostarczeniu, anulowaniu i zwrocie), w kolejności i czasie zgodnym z kolumnami zamówienia.
 
@@ -266,8 +276,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - Płaski moduł `apps/api/src/DemoData` (warstwa Deptrac `DemoData`: `Native`, `Vendor`, `Shared_Infrastructure`,
   `Catalog_Domain`, `Pricing_Domain`, `Ordering_Domain`; P1a).
   Żaden context od niego nie zależy, on od żadnego contextu.
-- Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i, dla profilu
-  innego niż `small`, puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
+- Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
   kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
   `storefront:cache:purge-all`. Skrypt niczego nie weryfikuje: `demo-data:verify` to osobne polecenie (niżej). Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
   procesów (`--processes`) z argumentów; w `prod` wymaga `--force-reset` jak seedy. Błąd kroku przerywa skrypt
@@ -328,10 +337,10 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   generator wypełnia: `catalog_category`, `catalog_product`, `catalog_product_variant`, `catalog_product_category`
   (krok 1), `pricing_variant_price`,
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
-  (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
-  i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
+  (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`,
+  `pricing_discount_code_usage`, `ordering_order_return` i `ordering_return_request` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
   `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
-  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze `ordering_order_notification`, `payment_webhook_event`, tabel symulatora płatności,
+  `ordering_order_number_seq` (krok 7, `setval`). Nie pisze tabel znaczników e-maili (`ordering_*_notification`, `invoicing_invoice_notification`), `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
 ### Treść produktów i kody wariantów (krok 1)
@@ -354,7 +363,7 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
   bierze losowo od 3 do 6 parametrów zestawu (w kolejności zestawu) i jedną wartość każdego. Nazwa parametru nie jest nazwą
   osi wariantów typu (bez względu na wielkość liter): sprawdza to ładowanie słownika (błąd z nazwą typu i parametru)
   i `DictionariesTest`.
-- **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1, ten sam, którym kończy się slug) dopełniony zerami do 8
+- **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1) dopełniony zerami do 8
   cyfr, `-` i numer wariantu (pozycja + 1), np. `00001235-3`. Zaczyna się cyfrą (SKU z seeda literą, więc zbiory są
   rozłączne), ma do 40 znaków alfabetu SKU i jest unikalny z konstrukcji, bez odczytów z bazy. Wiersze jednej części
   trafiają do sąsiednich stron indeksu unikalnego `catalog_product_variant_sku_key`, który zostaje na czas ładowania.
@@ -430,7 +439,7 @@ wystawienia z bitami z md5 ziarna, rodzaju i zamówienia.
 
 `demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) sprawdza kompletność danych i spójność między
 tabelami; nie powtarza tego, co dowodzą testy generatora i ograniczenia PostgreSQL (treść produktów i kody wariantów,
-unikalność sluga, drzewo kategorii, rozbicie ceny na netto i VAT, plan promocji i kodów rabatowych, historia zamówienia,
+unikalność identyfikatorów, drzewo kategorii, rozbicie ceny na netto i VAT, plan promocji i kodów rabatowych, historia zamówienia,
 sumy zamówienia z ograniczeń `CHECK`), ani nie pyta Keycloaka (konta uzgadnia i sprawdza `demo-data:accounts`). Kończy się
 kodem 1 i listą naruszeń, gdy:
 - liczba wygenerowanych produktów różni się od profilu (produkty z `catalog.yaml` nie są liczone), opublikowany produkt
@@ -479,8 +488,8 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
 ### Konta w Keycloak
 
 - Konta uzgadnia osobne polecenie `demo-data:accounts` (lokalnie `make seed-accounts [PROFILE=…]`, na klastrze `make -C
-  infra/k8s accounts PROFILE=<profil CronJoba>` po zgodzie użytkownika: Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`,
-  ten sam próg wolnego miejsca co generator, bez zmian w danych sklepu). Skrypt `bin/generate-demo` ani `make seed-scale`
+  infra/k8s accounts PROFILE=<profil z profiles.yaml>` po zgodzie użytkownika: Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`
+  i `DEMO_DATA_PROFILE`, bez zmian w danych sklepu). Skrypt `bin/generate-demo` ani `make seed-scale`
   go nie uruchamiają. Uruchamia się je, gdy zmienia się zbiór kont: inna liczba kont profilu, inne ziarno, wersja
   generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
   nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
@@ -540,9 +549,9 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   danych dostępu.
 - **Dostęp.** Dwa tokeny API R2 ograniczone do tego bucketu: zapis i odczyt dla wysyłki puli, tylko odczyt dla
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie
-  `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. W CI
-  i profilu `small` dostęp nie jest potrzebny.
-- **Pobieranie.** Krok zdjęć dla profili innych niż `small` pobiera archiwum przez osobny filesystem Flysystem
+  `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. Testy i CI
+  biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
+- **Pobieranie.** Krok zdjęć każdego profilu pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest
@@ -556,9 +565,9 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   usuwa oryginałów (`catalog:seed-demo --generator`), a klucze to skróty zawartości. Oryginały, do których nie odwołuje
   się żaden produkt (pliki poprzedniego katalogu seeda albo starszej wersji puli), zostają w buckecie; nic ich nie
   serwuje, bo adresy imgproxy powstają tylko z obrazów produktów.
-  Bez zmiennych `DEMO_PHOTOS_*` profil inny niż `small` kończy się błędem przed pierwszym krokiem.
-  Profil `small` bierze 37 plików z `apps/api/fixtures/images` bez pobierania; krok produktów liczy ich klucze z tych
-  plików.
+  Bez zmiennych `DEMO_PHOTOS_*` każdy profil kończy się błędem przed pierwszym krokiem.
+  Z opcją `--local-photos` (testy i CI) kroki produktów i zdjęć biorą 37 plików z `apps/api/fixtures/images` bez
+  pobierania; krok produktów liczy ich klucze z tych plików.
 - **Wysyłka.** Pulę (zdjęcia z Wikimedia Commons, przeskalowane, z wariantami, bez duplikatów: ta sama para `sourceId`
   i `variant` raz w puli) wysyła na R2 skrypt `apps/api/bin/upload-demo-photos` (`make upload-demo-photos DIR=…`; obraz
   `rclone` przypięty digestem w chartcie, `images.rclone`, `copyto --immutable`, więc istniejąca wersja nie zostanie nadpisana)
@@ -586,7 +595,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 ### Testy i lokalnie
 
 - Testy API (`make -C apps/api test`; testy integracyjne generatora to suity `demo-data` i `demo-data-orders` (testy zamówień),
-  pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
+  pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small` i zdjęciami lokalnymi (`--local-photos`)
   osobno, na bazie `shop_test`, bez `bin/seed-demo` i bez czyszczenia cache sklepu (worker i Varnish nie obsługują
   `shop_test`): w procesie testu, w transakcji testu, a test determinizmu przy innej liczbie procesów w osobnej grupie
   z czyszczeniem tabel po sobie. Polecenie kont w testach pracuje na tymczasowych realmach zakładanych i usuwanych przez
@@ -596,7 +605,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   PROFILE=small` na stosie, w części 2 test dymny k3d.
 - Stos E2E nie uruchamia generatora.
 - Cel `make seed-scale [PROFILE=small]` (fragment `make/demo-data.mk`) uruchamia `bin/generate-demo` w kontenerze
-  `api`, z (dla profili innych niż `small`) zmiennymi `DEMO_PHOTOS_*` z pliku użytkownika przekazanymi do procesu,
+  `api`, ze zmiennymi `DEMO_PHOTOS_*` z pliku użytkownika przekazanymi do procesu,
   a po nim `demo-data:verify` jako osobny krok (Keycloaka cel nie rusza; naruszenia albo błąd weryfikacji
   kończą cel błędem i niczego nie cofają). Po nim `make seed` przywraca dane, na których działają testy E2E. Cel
   `make seed-accounts [PROFILE=small]` uruchamia osobno `demo-data:accounts` z danymi administratora Keycloaka stosu
@@ -608,29 +617,25 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 - Zawieszony CronJob `demo-data` tylko gdy `demoData.enabled` (profile `ci`, `load` i
   `prod`; na serwerze Job powstaje wyłącznie z celów `make -C infra/k8s generate` i `accounts`, które nie zmieniają stanu sklepu (zamyka go
   `close`, otwiera `open`): `docs/features/demo-scale/spec.md`): obraz api, skrypt chartu `files/scripts/demo-data.sh`, który
-  uruchamia `bin/generate-demo` z profilem i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) (dla `DEMO_DATA_CONFIRM=accounts` samo `demo-data:accounts`) i odmawia
-  (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej profilowi, `seed` albo `accounts` (ustawiają ją tylko `generate`,
-  `accounts`, `load` i test dymny, więc Job utworzony ręcznie niczego nie kasuje), z strażnikiem wolnego miejsca (`demoData.minFreeGb`:
-  kod 74 przed startem, 75 po zatrzymaniu generatora; `seed` bez progu), sekret stosu,
-  login administratora Keycloaka jak w Jobie `keycloak-config`, zasoby `resources.demoData`, limit czasu z wartości
-  per profil (`small` 30 min, `medium` 1 h, `server` 9 h, `full` 20 h: około dwukrotność czasu generatora, w górę do
-  pełnej godziny; `medium` z pomiaru, `server` i `full` z ekstrapolacji, niezweryfikowanej; w `prod` `medium` 6 h
-  i `server` 24 h, bez pomiaru na tym serwerze), bez ponowień.
-- `make -C infra/k8s load`: opcja `LOAD_DATA=seed|medium|server|full` (domyślnie `seed`, jak dziś). Dla pozostałych
-  po `initialize` uruchamia Job generatora i czeka na niego (osobny limit czasu), potem pomiar jak dziś. Zamiast
+  uruchamia `bin/generate-demo` z profilem z `DEMO_DATA_PROFILE` (nazwa z `profiles.yaml`, podana przez tworzącego Job: chart nie ma
+  wartości profilu) i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) (dla `DEMO_DATA_CONFIRM=accounts` samo
+  `demo-data:accounts`) i odmawia (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej `generate`, `seed` albo `accounts`
+  (ustawiają ją tylko `generate`, `accounts`, `load` i test dymny, więc Job utworzony ręcznie niczego nie kasuje),
+  (po sygnale TERM zatrzymuje grupę procesów generatora: kod 75), sekret stosu, login administratora Keycloaka jak w Jobie `keycloak-config`, zasoby `resources.demoData`, jeden limit czasu
+  `demoData.activeDeadlineSeconds` (24 h) dla każdego profilu, bez ponowień.
+- `make -C infra/k8s load`: opcja `LOAD_DATA=seed|<profil z profiles.yaml>` (domyślnie `seed`, jak dziś). Dla pozostałych
+  po `initialize` uruchamia Job generatora (profil przekazany w `DEMO_DATA_PROFILE`, bez progu miejsca) i czeka na niego (osobny limit czasu), potem pomiar jak dziś. Zamiast
   podnoszenia stanu wszystkich wariantów (dziś jedno `UPDATE` na każdym wariancie ze stanem, około 30 mln wierszy
   po generatorze) cel losuje porcje mapy strony, podnosi stan tylko wariantów produktów z tych porcji i przekazuje
-  ich klucze k6. Dla profili innych niż `small` cel tworzy w klastrze sekret odczytu puli zdjęć z pliku
+  ich klucze k6. Cel tworzy w klastrze sekret odczytu puli zdjęć z pliku
   użytkownika (brak pliku: kod 2 przed utworzeniem klastra).
 - **Zapas miejsca (W2).** `profiles.yaml` podaje dla profilu przewidywane szczytowe zużycie dysku (`diskPeakGb`:
   dane Postgresa, Elasticsearcha i Keycloaka, WAL, obrazy i klaster). Przed utworzeniem klastra cel sprawdza wolne
   miejsce w VM Dockera i na dysku hosta, na którym leży dysk VM (ścieżka z opcji, domyślnie katalog domowy; dysk VM
   Dockera Desktop rośnie w miarę zapisu, więc granicą jest host). Oba muszą mieć co najmniej 1,25 × `diskPeakGb`;
-  inaczej cel kończy się kodem 2 bez startu, z wymaganym i dostępnym miejscem w komunikacie. W trakcie cel co 30 s
-  sprawdza oba miejsca i przy spadku poniżej 10% `diskPeakGb` zatrzymuje Job generatora i k6, usuwa klaster i kończy
-  się kodem 2. Każdy odczyt trafia do `space.log` w wynikach (pierwszy wiersz to odczyt sprzed startu), a na końcu
-  przebiegu plik dostaje podsumowanie z najmniejszym wolnym miejscem i zużyciem względem pierwszego odczytu (szczytowe
-  zużycie dysku, z którego uaktualnia się `diskPeakGb`). Próbniki pamięci i CPU (`top.log`, `node-stats.log`) działają
+  inaczej cel kończy się kodem 2 bez startu, z wymaganym i dostępnym miejscem w komunikacie. W trakcie przebiegu miejsca nikt nie
+  pilnuje. Szczytowe zużycie dysku, z którego uaktualnia się `diskPeakGb`, odczytuje się z metryk węzła (`node-stats.log`)
+  po przebiegu. Próbniki pamięci i CPU (`top.log`, `node-stats.log`) działają
   od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 28 GB, `server` 171 GB i `full` 366 GB. Każda to suma szczytu przebiegu `medium`
   z 2026-11-19 bez pól treści produktów (20,52 GB zmierzone; `server` i `full` jego ekstrapolacja, rachunek w „Wyniki
   przebiegu `medium`”), szacunku przyrostu od tych pól i indeksu SKU i dokumentów zamówień zmierzonych na `medium`
@@ -640,10 +645,8 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   bezwartościowe, choć nic w wynikach tego nie pokazuje. Dlatego na macOS cel przez cały przebieg blokuje uśpienie
   z bezczynności, a na zasilaniu sieciowym także systemowe (`caffeinate -ims -w <pid skryptu>`); nie chroni przed
   zamkniętą klapą ani uśpieniem ręcznym, więc przy pomiarze klapa ma być otwarta, a komputer podłączony do prądu.
-  Na innych systemach cel nic nie blokuje i bez błędu, a `environment.txt` w linii `sleep lock:` mówi, co zrobiono. Na końcu cel szuka przerw w odczytach, które sam zbiera (`space.log`
-  przy generatorze, `node-stats.log` od chwili, gdy klaster jest gotowy, oraz koniec przebiegu): odstęp dłuższy niż
-  trzykrotność `LOAD_SPACE_POLL` i co najmniej 120 s to uśpienie. Przerwy trafiają do `space.log` (linia `#`: liczba,
-  łączny i najdłuższy czas), do `environment.txt` (linia `host sleep:`, także gdy ich nie było) i jako ostrzeżenie na
+  Na innych systemach cel nic nie blokuje i bez błędu, a `environment.txt` w linii `sleep lock:` mówi, co zrobiono. Na końcu cel szuka przerw w odczytach, które sam zbiera (`node-stats.log` od chwili, gdy klaster jest gotowy,
+  oraz koniec przebiegu): odstęp dłuższy niż 120 s to uśpienie. Przerwy trafiają do `environment.txt` (linia `host sleep:`, także gdy ich nie było) i jako ostrzeżenie na
   standardowe wyjście błędów, a przebieg doprowadzony do końca kończy się kodem 1, nie 0: wyniki zostają w `LOAD_OUT`,
   ale czasów nie wolno używać. Przebieg, który i tak padł (kod 2), zachowuje swój kod i tylko nazywa przerwę.
   INT kończy przebieg kodem 130, a TERM kodem 143 (klaster usunięty w obu przypadkach).
@@ -662,7 +665,7 @@ Pomiar `make -C infra/k8s load LOAD_DATA=medium` (1 mln produktów, 1 mln zamów
 użytkownika) opisuje raport `docs/reports/demo-load-medium-2026-11-19.md`: czasy kroków i tempo generatora, rozmiary tabel
 i indeksów, dysk, pamięć i CPU podów oraz wyniki k6. Z pomiaru wynikają:
 
-- **`diskPeakGb`.** Szczyt zużycia dysku w VM Dockera względem odczytu sprzed startu (`space.log`), zaokrąglony w górę
+- **`diskPeakGb`.** Szczyt zużycia dysku w VM Dockera względem odczytu sprzed startu, zaokrąglony w górę
   do pełnego GB: `medium` 21 GB (generator bez pól treści produktów; `diskPeakGb` `medium` w `profiles.yaml` to ta liczba
   plus szacowany przyrost od tych pól, niżej). Zmierzono go przy obrazach z cache, więc zimna budowa dodaje warstwy obrazów.
 - **Limit Joba.** Około dwukrotność czasu Joba generatora (`medium`: 1731 s), w górę do pełnej godziny: `medium` 1 h.
@@ -774,8 +777,8 @@ powstały z rachunku, który liczył jeszcze drugą kopię przyrostu wiersza pro
 0,78 GB dla `medium`, 7,79 GB dla `server` i `full`). Generator już jej nie zostawia (zdjęcia są w wierszu od zapisu
 produktu), więc te wartości są teraz górną granicą; nie przeliczono ich po zmianie. Założenie o WAL
 (przyrost 0): `max_wal_size` jest limitem miękkim, więc przy zapisie większym o 21% WAL może go chwilowo przekroczyć;
-nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25 strażnika miejsca. Strażnik wolnego
-miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 35 GB, dla `server` 213,75 GB, dla `full` 457,5 GB.
+nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25. Sprawdzenie wolnego
+miejsca przed startem (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 35 GB, dla `server` 213,75 GB, dla `full` 457,5 GB.
 
 **Przyrost od magazynów (pomiar 2026-12-07).** Generator kładzie stan wariantu w 1, 2 albo 3 ze 100 magazynów (średnio
 1,5; `docs/features/warehouses/spec.md`, D7). Pomiar: PostgreSQL 18 projektu, po 1 mln wierszy w kopiach tabel
@@ -896,7 +899,7 @@ powtórzy DEMO-SCALE).
    e-mail zajęte przez konto spoza grupy kończą polecenie błędem z listą.
 8. Przebudowa indeksu ponawia przejściowe błędy (pozycje partii i całe żądanie) i kończy się sukcesem po kilku
    nieudanych próbach; trwały błąd i wyczerpane próby kończą przebudowę błędem (nowy indeks usunięty, alias bez zmian).
-9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości; profil
+9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości (bez profilu); profil
    `load` bez kopii; `make -C infra/k8s check` przechodzi, a test renderu łapie brak `suspend` (CronJob w `prod`:
    DEMO-SCALE, kryterium 1).
 10. (część 2) `make -C infra/k8s load` z `LOAD_DATA`: ścieżki błędu (nieznany profil, Job generatora zakończony błędem albo
@@ -914,7 +917,7 @@ powtórzy DEMO-SCALE).
     skala jest zweryfikowana, W3), runbook `infra/k8s/README.md`
     i komentarz przy celu make (opis `LOAD_DATA` i CronJoba `demo-data`), `infra/k8s/CLAUDE.md` (tylko zasada, np.
     wymóg zgody użytkownika), `docs/features/hardening/spec.md` (opis `load`), `load/README.md`.
-14. `make seed-scale PROFILE=small` na stosie kończy się kodem 0 (cały skrypt na prawdziwych usługach), a `make seed`
+14. `make seed-scale PROFILE=small` na stosie (z plikiem puli zdjęć) kończy się kodem 0 (cały skrypt na prawdziwych usługach), a `make seed`
     po nim przywraca dane E2E.
 15. Pula zdjęć (P10): obiekt archiwum w prywatnym buckecie istnieje pod kluczem z manifestu, sumy plików zgadzają
     się z manifestem, pula ma 4317 plików (1142 zdjęcia i ich warianty) bez powtórzonej pary `sourceId` i `variant` i 100–300

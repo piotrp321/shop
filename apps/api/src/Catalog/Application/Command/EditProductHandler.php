@@ -31,9 +31,6 @@ use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugLocked;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\UnknownVariant;
@@ -69,9 +66,6 @@ final readonly class EditProductHandler
      * @throws ProductNotFound
      * @throws ProductModifiedConcurrently                                                           when the expected version is not the stored one (checked again on write)
      * @throws UnknownCategory                                                                       when the main or an additional category does not exist
-     * @throws SlugRequired
-     * @throws SlugLocked
-     * @throws SlugAlreadyTaken
      * @throws UnknownVariant                                                                        when a row names a variant of another product or none
      * @throws InvalidVariantAxes|InvalidVariantValues|InvalidProductVariants|DuplicateVariantValues
      * @throws SkuRepeated                                                                           at the later of two rows with the same SKU
@@ -89,7 +83,6 @@ final readonly class EditProductHandler
             throw new ProductModifiedConcurrently();
         }
 
-        $slug = '' === $command->slug && $product->isSlugLocked() ? $product->slug() : ProductInput::slug($command->slug, $command->name);
         $categories = $this->input->categories($command->mainCategoryId, $command->additionalCategoryIds);
         $variants = $this->variants($product, $command);
         ProductInput::refuseSkusOfOtherProducts($this->products, $product->id(), $variants);
@@ -98,7 +91,6 @@ final readonly class EditProductHandler
         $now = $this->clock->now();
         $product->edit(
             ProductName::of($command->name),
-            $slug,
             ShortDescription::of($command->shortDescription),
             ProductBrand::of($command->brand),
             ProductDescription::of($command->description),

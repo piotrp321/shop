@@ -14,7 +14,7 @@ const delegatedProps = reactiveOmit(props, "class")
   <AlertDialogTitle
     data-slot="alert-dialog-title"
     v-bind="delegatedProps"
-    :class="cn('text-heading text-lg font-bold', props.class)"
+    :class="cn('text-heading min-w-0 text-lg font-bold wrap-anywhere', props.class)"
   >
     <slot />
   </AlertDialogTitle>

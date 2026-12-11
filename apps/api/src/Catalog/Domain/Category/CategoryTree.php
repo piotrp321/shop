@@ -94,6 +94,7 @@ final class CategoryTree
      * @throws CategoryAlreadyExists
      * @throws ParentCategoryNotFound
      * @throws CategoryTooDeep        when the parent is on the last level
+     * @throws CategorySlugReserved
      * @throws CategorySlugTaken
      */
     public function add(CategoryId $id, CategoryName $name, CategorySlug $slug, ?CategoryId $parentId, bool $append = true): CategoryTreeChange
@@ -124,6 +125,7 @@ final class CategoryTree
      *
      * @throws CategoryNotFound
      * @throws CategoryModifiedConcurrently
+     * @throws CategorySlugReserved
      * @throws CategorySlugTaken
      */
     public function revise(CategoryId $id, int $expectedVersion, CategoryName $name, CategorySlug $slug): CategoryTreeChange
@@ -148,6 +150,7 @@ final class CategoryTree
      * @throws ParentCategoryNotFound
      * @throws CategoryCycle                when the parent is the category or one of its descendants
      * @throws CategoryTooDeep              when the deepest descendant would end below the last level
+     * @throws CategorySlugReserved         when the category becomes a root with a slug the store uses
      * @throws CategorySlugTaken            when a child of the new parent has the slug
      */
     public function move(CategoryId $id, int $expectedVersion, ?CategoryId $parentId, int $position): CategoryTreeChange
@@ -215,10 +218,14 @@ final class CategoryTree
     }
 
     /**
+     * @throws CategorySlugReserved when a root would take an address of the store
      * @throws CategorySlugTaken
      */
     private function assertSlugFree(?CategoryId $parentId, CategorySlug $slug, ?CategoryId $except): void
     {
+        if (null === $parentId && $slug->isReservedAtRoot()) {
+            throw new CategorySlugReserved();
+        }
         foreach ($this->children($parentId) as $sibling) {
             if ($sibling->slug()->equals($slug) && (null === $except || !$sibling->id()->equals($except))) {
                 throw new CategorySlugTaken();

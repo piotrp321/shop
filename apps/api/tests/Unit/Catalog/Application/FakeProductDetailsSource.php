@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application;
 
 use App\Catalog\Application\Port\ProductDetailsSource;
-use App\Catalog\Domain\Product\Slug;
 
 /**
  * Returns one published product with the given images and counts the reads.
@@ -21,13 +20,13 @@ final class FakeProductDetailsSource implements ProductDetailsSource
     {
     }
 
-    public function bySlug(Slug $slug): array
+    public function byPublicId(int $publicId): array
     {
         ++$this->reads;
 
         return [
             'id' => '0192f0c4-7c1a-7c4e-9a6e-000000000010',
-            'slug' => 'buty',
+            'publicId' => $publicId,
             'name' => 'Buty',
             'shortDescription' => '',
             'brand' => '',

@@ -1,11 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectTabOrderIsVisualOrder, focusablesInDomOrder } from "../support/focus-order";
+import { productPath } from "../support/product-path";
 import { urls } from "../support/urls";
+
 
 // The gallery and the enlargement of the product page (VISUAL-DESIGN-8). Demo data (apps/api/fixtures): the skis have
 // three photos (VISUAL-DESIGN-11), the shoes one and the bottle none.
-const SKIS = { name: "Narty skiturowe Stavro Grań 95", path: "/p/narty-skiturowe-stavro-gran-95" };
+const SKIS = { name: "Narty skiturowe Stavro Grań 95" };
 
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -14,14 +16,15 @@ const strip = (page: Page) => page.getByRole("group", { name: "Zdjęcia produktu
 const dialog = (page: Page) => page.getByRole("dialog", { name: SKIS.name });
 const scrollWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
-/** The page is hydrated when the buttons that only JavaScript adds are there. */
-async function openProduct(page: Page, path = SKIS.path): Promise<void> {
-  await page.goto(path);
+/** Opens the product page of the skis (its address has the public id the database gave the product, read from the API). */
+async function openProduct(page: Page): Promise<void> {
+  await page.goto(await productPath(page.context().request, SKIS.name));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
+// The current thumbnail is marked only after hydration (the arrows are not shown on a touch screen).
 async function waitForHydration(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: "Następne zdjęcie" }).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Miniatury zdjęć" }).first().locator('[aria-current="true"]')).toHaveCount(1);
 }
 
 
@@ -84,7 +87,7 @@ test.describe("on a desktop", () => {
 
     const plain = await browser.newContext({ viewport: DESKTOP, javaScriptEnabled: false, locale: "pl-PL" });
     const plainPage = await plain.newPage();
-    await plainPage.goto(`${urls.store}${SKIS.path}`);
+    await plainPage.goto(`${urls.store}${await productPath(plain.request, SKIS.name)}`);
     const boxes = async (target: Page) => ({
       heading: await target.getByRole("heading", { level: 1 }).boundingBox(),
       buy: await target.getByRole("button", { name: "Do koszyka" }).boundingBox(),
@@ -124,7 +127,7 @@ test.describe("on a phone", () => {
   // A touch device at 375 px with the densest screen (DPR 3): the largest file the page may ask for is the widest it needs.
   test.use({ viewport: PHONE, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
 
-  test("a swipe in the strip changes the photo; no horizontal scroll; the target of every control is at least 44 px", async ({ page }) => {
+  test("a swipe in the strip changes the photo; no arrows over it; no horizontal scroll; the target of every control is at least 44 px", async ({ page }) => {
     await openProduct(page);
     await waitForHydration(page);
     const counter = page.getByText(/^\d \/ 3$/).first();
@@ -137,10 +140,10 @@ test.describe("on a phone", () => {
     await expect(counter).toHaveText("1 / 3");
 
     expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
+    // The arrows would take the swipe of the finger that starts on them (#372): a touch screen changes the photo by a swipe or a thumbnail.
+    await expect(page.getByRole("button", { name: "Następne zdjęcie" })).toHaveCount(0);
     const targets = [
       ...(await page.getByRole("list", { name: "Miniatury zdjęć" }).getByRole("link").all()),
-      page.getByRole("button", { name: "Poprzednie zdjęcie" }),
-      page.getByRole("button", { name: "Następne zdjęcie" }),
       page.getByRole("button", { name: /^Powiększ zdjęcie 1 z 3/ }),
       page.getByRole("button", { name: "Do koszyka" }),
     ];

@@ -118,7 +118,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $snapshot = $page[0];
         self::assertSame($product->id()->toString(), $snapshot->id);
         self::assertSame($product->name()->value(), $snapshot->name);
-        self::assertSame($product->slug()->value(), $snapshot->slug);
+        self::assertSame($this->connection->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$product->id()->toString()]), $snapshot->publicId);
         self::assertSame('Short text', $snapshot->shortDescription);
         self::assertSame($main->id()->toString(), $snapshot->mainCategoryId);
 
@@ -538,8 +538,8 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         );
         $this->connection->executeStatement(
             <<<'SQL'
-                INSERT INTO catalog_product (id, slug, name, short_description, primary_category_id, tax_class, images, variant_axes, version, status, updated_at)
-                SELECT gen_random_uuid(), 'bulk-'||n, 'Bulk product '||n, repeat('x', 200), '00000000-0000-4000-8000-000000000001',
+                INSERT INTO catalog_product (id, name, short_description, primary_category_id, tax_class, images, variant_axes, version, status, updated_at)
+                SELECT gen_random_uuid(), 'Bulk product '||n, repeat('x', 200), '00000000-0000-4000-8000-000000000001',
                        'standard', '[{"key": "originals/a.jpg", "alt": "front"}]'::jsonb, '[]'::jsonb, 1, 'published', now()
                 FROM generate_series(1, 5000) AS n
                 SQL,

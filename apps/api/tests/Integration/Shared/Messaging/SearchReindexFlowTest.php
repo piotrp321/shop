@@ -100,7 +100,6 @@ final class SearchReindexFlowTest extends MessagingKernelTestCase
         $this->commandBus()->dispatch(new CreateProduct(
             $productId,
             'Kurtka puchowa',
-            'kurtka-puchowa-'.substr($productId, -12),
             '',
             '',
             '',

@@ -1,18 +1,19 @@
 import localFont from "next/font/local";
 
-// Outfit (SIL OFL, see THIRD_PARTY_NOTICES.md): one variable font in two files from the repository, the `latin` and
-// the `latin-ext` subset (Polish letters). Both declare the family `Outfit`, and `unicode-range` makes the browser
-// fetch only the file that holds a character the page uses. Nothing is requested from a font host.
-// The loader wants literals, so the options are written out in both calls. The CSS variable `--font-outfit` names the
-// family after the first export (`Outfit`), so that export is the one with the variable and the same family name is
+// Inter (SIL OFL, see THIRD_PARTY_NOTICES.md): one variable font with the `wght` and `opsz` axes in two files from the
+// repository, the `latin` and the `latin-ext` subset (Polish letters). Both declare the family `Inter`, and
+// `unicode-range` makes the browser fetch only the file that holds a character the page uses. The optical size follows
+// the font size (`font-optical-sizing: auto`), as in the template. Nothing is requested from a font host.
+// The loader wants literals, so the options are written out in both calls. The CSS variable `--font-inter` names the
+// family after the first export (`Inter`), so that export is the one with the variable and the same family name is
 // declared for the second file.
-export const Outfit = localFont({
-  src: "./fonts/outfit-latin-wght.woff2",
+export const Inter = localFont({
+  src: "./fonts/inter-latin-opsz-wght.woff2",
   weight: "100 900",
   display: "swap",
-  variable: "--font-outfit",
+  variable: "--font-inter",
   declarations: [
-    { prop: "font-family", value: "Outfit" },
+    { prop: "font-family", value: "Inter" },
     {
       prop: "unicode-range",
       value:
@@ -21,13 +22,13 @@ export const Outfit = localFont({
   ],
 });
 
-export const OutfitLatinExt = localFont({
-  src: "./fonts/outfit-latin-ext-wght.woff2",
+export const InterLatinExt = localFont({
+  src: "./fonts/inter-latin-ext-opsz-wght.woff2",
   weight: "100 900",
   display: "swap",
-  variable: "--font-outfit-ext",
+  variable: "--font-inter-ext",
   declarations: [
-    { prop: "font-family", value: "Outfit" },
+    { prop: "font-family", value: "Inter" },
     {
       prop: "unicode-range",
       value:
@@ -36,5 +37,5 @@ export const OutfitLatinExt = localFont({
   ],
 });
 
-/** Class names that put the font variables on `<html>`; the tokens reference `--font-outfit`. */
-export const fontVariables = `${Outfit.variable} ${OutfitLatinExt.variable}`;
+/** Class names that put the font variables on `<html>`; the tokens reference `--font-inter`. */
+export const fontVariables = `${Inter.variable} ${InterLatinExt.variable}`;

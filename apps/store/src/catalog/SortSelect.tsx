@@ -25,16 +25,18 @@ export function SortSelect() {
   const selected = state.sort ?? defaultSort(state);
   const choose = (value: string) => go({ ...state, sort: value === defaultSort(state) ? undefined : value, page: undefined });
   return (
-    <div className="flex items-center gap-2.5 text-sm">
-      <label htmlFor="listing-sort">Sortuj</label>
-      <div className="relative min-w-47.5">
+    <div className="flex items-center gap-2.5 text-ui text-soft-foreground">
+      <label htmlFor="listing-sort" className="max-md:sr-only">
+        Sortuj
+      </label>
+      <div className="relative min-w-43">
         <select
           id="listing-sort"
           name="sort"
           form={FILTER_FORM_ID}
           value={selected}
           onChange={(event) => choose(event.target.value)}
-          className="h-11 w-full appearance-none rounded-md border border-input bg-card pr-10 pl-3.5 text-ui text-foreground hover:border-foreground"
+          className="h-11 w-full appearance-none rounded-xs border border-input bg-background py-2 pr-8 pl-3 text-sm leading-[1.6] text-foreground transition-[border-color,box-shadow] hover:border-foreground"
         >
           {SORTS.filter((sort) => sort.value !== "trafnosc" || state.q !== undefined).map((sort) => (
             <option key={sort.value} value={sort.value}>
@@ -42,7 +44,7 @@ export function SortSelect() {
             </option>
           ))}
         </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2" />
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-soft-foreground" />
       </div>
     </div>
   );

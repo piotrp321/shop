@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Port;
 
 use App\Ordering\Application\View\OrderView;
+use App\Ordering\Application\View\ReturnRequestView;
 
 /**
  * The emails about a change of the status of an order, to its email address. Each returns once the mail transport
@@ -37,7 +38,19 @@ interface OrderStatusMailer
     public function sendOrderShipped(OrderView $order): void;
 
     /**
+     * @param array<string, int> $quantities the pieces of the return by variant id
+     *
      * @throws \Throwable the mail transport refused or could not be reached
      */
-    public function sendReturnReceived(OrderView $order): void;
+    public function sendReturnReceived(OrderView $order, array $quantities): void;
+
+    /**
+     * @throws \Throwable the mail transport refused or could not be reached
+     */
+    public function sendReturnRequestReceived(OrderView $order, ReturnRequestView $request): void;
+
+    /**
+     * @throws \Throwable the mail transport refused or could not be reached
+     */
+    public function sendReturnRequestRejected(OrderView $order, ReturnRequestView $request): void;
 }

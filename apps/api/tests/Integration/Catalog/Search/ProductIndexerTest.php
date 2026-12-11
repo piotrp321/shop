@@ -248,8 +248,8 @@ final class ProductIndexerTest extends TestCase
         $this->maintenance()->setup();
         $index = $this->maintenance()->activeIndex();
         $good = [self::document('0198a1f0-0000-7000-8000-00000000000a', 1), self::document('0198a1f0-0000-7000-8000-00000000000c', 1)];
-        // A keyword term longer than Lucene's 32766-byte limit: rejected for this document only.
-        $bad = self::document('0198a1f0-0000-7000-8000-00000000000b', 1, slug: str_repeat('a', 40_000));
+        // A keyword term (name.sort) longer than Lucene's 32766-byte limit: rejected for this document only.
+        $bad = self::document('0198a1f0-0000-7000-8000-00000000000b', 1, name: str_repeat('a', 40_000));
 
         $result = $this->maintenance()->write($index, [$good[0], $bad, $good[1]]);
 
@@ -323,8 +323,8 @@ final class ProductIndexerTest extends TestCase
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
     }
 
-    private static function document(string $id, int $version, string $name = 'Name', ?string $slug = null): ProductDocument
+    private static function document(string $id, int $version, string $name = 'Name'): ProductDocument
     {
-        return new ProductDocument($id, $version, $name, $slug ?? 'slug-'.$id, '', 'c', 'c', ['c'], ['c'], ['key' => 'originals/x.jpg', 'alt' => 'Alt'], [], [], null, ProductStatus::Published);
+        return new ProductDocument($id, $version, $name, crc32($id), '', 'c', 'c', ['c'], ['c'], ['key' => 'originals/x.jpg', 'alt' => 'Alt'], [], [], null, ProductStatus::Published);
     }
 }

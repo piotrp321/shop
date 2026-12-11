@@ -321,15 +321,15 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 
 ### Przekierowania
 
-- Zmiana sluga albo przeniesienie zmienia adres `/c/<ścieżka>` kategorii i potomków. Catalog zapisuje stare ścieżki
+- Zmiana sluga albo przeniesienie zmienia adres `/<ścieżka>` kategorii i potomków. Catalog zapisuje stare ścieżki
   slugów w `catalog_category_redirect (old_path PK, category_id FK ON DELETE CASCADE)`; publiczne
   `GET /api/v1/categories/redirect?path=<ścieżka>` (ścieżka: 1–4 slugi w formacie `CategorySlug` rozdzielone `/`,
   inaczej 400) zwraca `{path}` bieżącej ścieżki albo 404 (`PUBLIC_ACCESS`
   w `security.yaml`, `Cache-Control: public, max-age=60`, tag `catalog`; reguła cache w `infra/varnish/default.vcl`
   z testem `.vtc`). Ścieżka istniejącej kategorii wygrywa: utworzenie albo zmiana, która przywraca starą ścieżkę,
   usuwa jej przekierowanie. Kolejna zmiana prowadzi stare adresy do bieżącej ścieżki (wpis wskazuje kategorię).
-- Sklep: `/c/[...path]` spoza drzewa pyta o przekierowanie i odpowiada `permanentRedirect` (308) z zachowaniem
-  parametrów; 404 i 400 przekierowania to 404 strony (`notFound()`), inny błąd API to błąd strony, jak przy drzewie.
+- Sklep: ścieżka kategorii (`app/[...path]`) spoza drzewa pyta o przekierowanie i odpowiada `permanentRedirect` (308)
+  z zachowaniem numeru strony i parametrów; 404 i 400 przekierowania to 404 strony (`notFound()`), inny błąd API to błąd strony, jak przy drzewie.
 
 ### Odświeżenie sklepu i reindeksacja
 
@@ -371,7 +371,9 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   (`ConfirmDialog`). Przeciąganie węzła (natywne HTML5 drag and drop) zmienia rodzica albo kolejność; klawiatura
   i czytnik ekranu używają menu, przeciąganie jest skrótem.
 - „Dodaj kategorię” nad drzewem (korzeń). Okno dodania i edycji ma pola „Nazwa” i „Slug” (oba wymagane; slug wpisuje
-  pracownik, format i unikalność sprawdza API, podpowiedź z formatem pod polem). Błędy: 409 sluga przy polu, 409 wersji („Kategoria została w międzyczasie
+  pracownik, format i unikalność sprawdza API, podpowiedź z formatem pod polem; slug złożony z samych cyfr to 422).
+  Błędy: 409 sluga przy polu (zajęty, a w korzeniu `category-slug-reserved`: trasa sklepu albo wzorzec adresu produktu,
+  `docs/features/storefront-urls/spec.md`), 409 wersji („Kategoria została w międzyczasie
   zmieniona – odśwież”, z odświeżeniem drzewa), 409 głębokości, cyklu i niepustej kategorii z `detail` w oknie.
 - Toast po zmianie; po zmianie sluga albo przeniesieniu „Stary adres przekierowuje na nowy.”.
 
@@ -468,7 +470,7 @@ części 2 (ADMIN-TOOLS).
    to 400; licznik pierwszej strony „z N” / „z ponad 10 000”.
 7. Zamówienia da się znaleźć po fragmencie numeru, e-maila i nazwiska (od 3 znaków) i zawęzić zakresem dat.
 8. Kategorie: utworzenie, edycja, przeniesienie (także przeciąganiem), kolejność i usunięcie pustej według sekcji 4;
-   równoległe przeniesienia nie tworzą cyklu (test współbieżności); stary adres `/c/…` przekierowuje 308 na nowy,
+   równoległe przeniesienia nie tworzą cyklu (test współbieżności); stary adres kategorii przekierowuje 308 na nowy,
    także po kolejnej zmianie; po zmianie drzewa sklep pokazuje nowe menu, a produkty poddrzewa są przeindeksowane.
 9. Łańcuch partii: dwie równoległe dostawy tej samej wiadomości partii przetwarzają ją raz i wysyłają jedną wiadomość
    następnej partii (test współbieżności z dwoma procesami); ponowna dostawa po zakończeniu nic nie zmienia.

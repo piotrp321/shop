@@ -34,7 +34,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | Plik | Rola |
 |---|---|
 | `smoke.js` | jedna iteracja każdego scenariusza, progi: wszystkie sprawdzenia, brak błędów, 1 zamówienie z rozpoczętą płatnością |
-| `pool.js` | pula stron pomiaru (slugi, frazy i fasety listingów) z mapy strony i API do pliku `/out/pool.json`, raz przed rozgrzewką („Pula i powtarzalność”) |
+| `pool.js` | pula stron pomiaru (adresy produktów, frazy i fasety listingów) z mapy strony i API do pliku `/out/pool.json`, raz przed rozgrzewką („Pula i powtarzalność”) |
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem, na puli i modelu ruchu pomiaru |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
@@ -48,12 +48,12 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 
 ## Scenariusze i dane
 
-- Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/c/<ścieżka>` 20%, strona produktu
-  `/p/<slug>` 35%, wyszukiwarka `/szukaj?q=…` 25% (część listingów z filtrami albo sortowaniem, przepływy `category_filtered`
-  i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
-  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/c/…`,
-  `/p/…`, `/szukaj`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
-  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`CartBadge`). Iteracja to
+- Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/<ścieżka>` 20%, strona produktu
+  `/p<id>-<slug>` 35%, wyszukiwarka `/szukaj/<fraza>` 25% (część listingów z filtrami albo sortowaniem, przepływy `category_filtered`
+  i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”; numer strony listingu jest częścią adresu, `/<ścieżka>/<n>` i `/szukaj/<fraza>/<n>`, a filtry i sortowanie zostają w query), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
+  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/<ścieżka>`,
+  `/p<id>-<slug>`, `/szukaj/<fraza>`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
+  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`HeaderSession`). Iteracja to
   nowa przeglądarka z jedną stroną, więc wysyła też `/api/site`, który przeglądarka trzyma 5 minut dla kolejnych stron.
   Mają tag `kind=page` i `flow=page_site|page_cart_summary`, więc `kind=read` i przepływy stron zostają
   takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
@@ -73,11 +73,11 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   naruszeń.
 - Dane wejściowe czyta `setup()` (`lib/data.js`) z publicznego API; pusty katalog przerywa przebieg. Katalog nie jest
   nigdy listowany w całości, więc liczba żądań w `setup()` nie zależy od jego rozmiaru:
-  - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/c/<ścieżka>`) i dostawcy płatności;
+  - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/<ścieżka>`) i dostawcy płatności;
   - strony produktów i frazy wyszukiwania: pula stron („Pula i powtarzalność”);
   - produkty koszyka i checkoutu: z porcji mapy strony wybranych losowo (`LOAD_SEED`). Klucze porcji są w indeksie `/sitemap.xml` sklepu (`STORE_URL`, nagłówek
-    `STORE_HOST`), a produkty porcji w pliku `/sitemaps/products/<klucz>.xml` (adresy `/p/<slug>`, tylko opublikowane); k6 sam rozpakowuje gzip. Z każdej wybranej porcji losowana jest równa część
-    produktów; dla każdego `setup()` czyta `GET /api/v1/products/<slug>` (identyfikator i nazwa) i `product-offers`
+    `STORE_HOST`), a produkty porcji w pliku `/sitemaps/products/<klucz>.xml` (adresy `/p<id>-<slug>`, tylko opublikowane); k6 sam rozpakowuje gzip. Z każdej wybranej porcji losowana jest równa część
+    produktów; dla każdego `setup()` czyta `GET /api/v1/products/<publicId>` (publicId z adresu; identyfikator i nazwa) i `product-offers`
     (warianty możliwe do kupienia, używane przez koszyk i checkout);
   - filtry listingów: fasety (`lib/facets.js`) wyszukiwania pierwszych fraz i listingu każdej kategorii, z pliku puli albo,
     bez `POOL_FILE`, czytane przez `setup()` (100 pierwszych fraz i każda kategoria, `GET /api/v1/products?…&perPage=1`).
@@ -150,9 +150,9 @@ modelu, parametrów, ziarna i puli.
   samym katalogu daje tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu na użytkownika
   wirtualnego i przeplot iteracji. Inne ziarno to inna próbka tych samych rozkładów. Powtarzalne nie są: kolejność żądań
   w czasie, stany (warianty do kupienia po wcześniejszych zakupach) i adresy klienta.
-- Pula stron to adresy `/p/<slug>` z mapy strony w losowej kolejności (miejsce w puli to ranga popularności) i frazy ze
-  słów slugów, uporządkowane od występujących w największej liczbie nazw. `pool.js` czyta ją raz do pliku (`POOL_OUT`,
-  `/out/pool.json`): `POOL_PRODUCTS` (1 000 000) slugów, równo z najwyżej `POOL_CHUNKS` (200) porcji mapy strony
+- Pula stron to adresy `/p<id>-<slug>` z mapy strony w losowej kolejności (miejsce w puli to ranga popularności) i frazy ze
+  słów slugów z tych adresów, uporządkowane od występujących w największej liczbie nazw. `pool.js` czyta ją raz do pliku (`POOL_OUT`,
+  `/out/pool.json`): `POOL_PRODUCTS` (1 000 000) adresów produktów, równo z najwyżej `POOL_CHUNKS` (200) porcji mapy strony
   wylosowanych z `LOAD_SEED`, najwyżej `POOL_PHRASES` (100 000) fraz i fasety listingów: wyszukiwania 2000 pierwszych fraz
   (przy Zipfie 0,9 po 100 000 frazach ok. połowa wyszukiwań) i każdej kategorii. Skrypty, które przeglądają sklep, wczytują plik
   z `POOL_FILE` do `SharedArray`: jedna kopia w procesie k6, nie w każdym użytkowniku wirtualnym. Plik zapisany z innym
@@ -170,7 +170,7 @@ modelu, parametrów, ziarna i puli.
   tysięcy stron, każdą odwiedzaną co kilka minut, i podnosiła trafienia w cache. Cały katalog 10 mln to ok. 1,2 GB map
   strony do pobrania i parsowania w k6 i kilkaset MB puli w pamięci procesu, bez wpływu na rozkład odsłon w wynikach.
 - Koszt generatora: `pool.js` czyta najwyżej 200 porcji (ok. 240 MB XML przy 10 000 produktów w porcji) raz przed
-  przebiegiem; plik puli z milionem slugów ma kilkadziesiąt MB, a `SharedArray` trzyma go raz w procesie k6. Losowanie
+  przebiegiem; plik puli z milionem adresów produktów ma kilkadziesiąt MB, a `SharedArray` trzyma go raz w procesie k6. Losowanie
   rangi Zipfa (rejection-inversion) ma stały koszt i pamięć niezależnie od wielkości katalogu.
 - Fasety to 2000 zapytań wyszukiwania i po jednym na kategorię (`perPage=1`, po 8 naraz), raz przed rozgrzewką, więc
   wybór filtrów w trakcie pomiaru nie wysyła do sklepu żadnego zapytania. Adres z `perPage=1` nie jest adresem, o który

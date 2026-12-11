@@ -20,7 +20,6 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ProductVariants;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\Sku;
-use App\Catalog\Domain\Product\Slug;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
@@ -50,8 +49,7 @@ final readonly class SaveProductWithoutTheSkuCheckHandler
             Product::create(
                 ProductId::fromString($message->productId),
                 null,
-                ProductName::of('Produkt '.$message->slug),
-                new Slug($message->slug),
+                ProductName::of('Produkt '.$message->name),
                 ShortDescription::of(''),
                 ProductBrand::of(''),
                 ProductDescription::of(''),

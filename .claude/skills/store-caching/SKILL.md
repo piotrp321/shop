@@ -11,8 +11,8 @@ VCL `infra/varnish/default.vcl`, testy `infra/varnish/tests/*.vtc` (`make varnis
 ## Pułapki cache
 
 - Sklep nie trzyma niczego: stara strona to zawsze obiekt Varnisha (nagłówek `X-Cache`: `HIT`, `STALE`, `MISS`).
-  W compose Varnish nie ma portu na hoście: `docker compose exec varnish varnishlog -g request -q 'ReqURL ~ "^/p/"'`,
-  z sieci compose `curl -sI http://varnish/p/<slug>`. `STORE_PORT` to sklep bez cache.
+  W compose Varnish nie ma portu na hoście: `docker compose exec varnish varnishlog -g request -q 'ReqURL ~ "^/p[0-9]"'`,
+  z sieci compose `curl -sI http://varnish/p<publicId>-<slug>`. `STORE_PORT` to sklep bez cache.
 - Strona katalogu nigdy nie łapie błędu odczytu, żeby pokazać stronę „bez ceny”, „bez listy” albo „bez menu”: 200
   zostałoby w Varnishu na 24 h. Błąd ma dać 5xx (Varnish poda starą kopię z grace albo 503). Puste wyniki to 200.
 - Drzewo kategorii: strony katalogu czekają na `loadCategoryTreeForRequest()` (ścisły), layout używa łagodnego
@@ -21,7 +21,10 @@ VCL `infra/varnish/default.vcl`, testy `infra/varnish/tests/*.vtc` (`make varnis
   czytać ciasteczek, nagłówków ani zmiennych wdrożenia (`/api/site` czyta przeglądarka).
 - „Stara strona” po zmianie produktu: najpierw `failed` i kolejki `scheduled`/`events` (skill `messaging`), potem
   log `storefront cache` workera; listing odświeża się dopiero w następnym oknie (30 s) po zapisie w indeksie,
-  `/` i `/szukaj` tylko po TTL 30 s.
+  lista wszystkich produktów i wyszukiwarka tylko po TTL 30 s.
+- Trasy katalogu: `app/page.tsx` (`/`), `app/[...path]` (produkt, strony listy, kategoria i jej strony, stare adresy
+  kategorii), `app/szukaj/[phrase]/[[...page]]`. Statyczne trasy `app/` mają pierwszeństwo przed `[...path]`, więc
+  kategoria główna nie może mieć ich nazwy (`CategorySlug::RESERVED_AT_ROOT`).
 - Po wdrożeniu Job `purge-caches` (`storefront:cache:purge-all --pages`) usuwa cały HTML; strony z grace sprzed
   wdrożenia odwołują się do starych plików `/_next/static`.
 

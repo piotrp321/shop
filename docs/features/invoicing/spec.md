@@ -184,12 +184,15 @@ Zwrot częściowy w Ordering (decyzja właściciela):
 - zwrot pieniędzy to wartość zwróconych pozycji (wartość brutto pozycji po rabacie × zwrócone / zamówione,
   zaokrąglona połówkowo w górę, pełna ilość = pełna wartość);
 - koszt dostawy wraca tylko przy zwrocie wszystkiego;
-- zamówienie ma jeden zwrot, jak dziś (status `returned`);
+- zamówienie ma wiele zwrotów pozostałych sztuk (`docs/features/post-sale/spec.md`), status `returned` po ostatnich;
 - przyjęcie na stan jest ograniczone do zwróconych ilości.
 
 Zmienia to P1, P3 i P4 w `docs/features/order-management/spec.md`.
 
-Korekta zwrotu obejmuje zwrócone ilości. Jej suma brutto to minus kwota zwrotu pieniędzy z Ordering, co do grosza.
+Korekta zwrotu obejmuje ilości jednego zwrotu. Jej suma brutto to minus kwota zwrotu pieniędzy tego zwrotu z Ordering,
+co do grosza. Każdy zwrot ma swoją korektę faktury bieżącej; VAT przed zwrotem to faktura z korektami wcześniejszych
+zwrotów. Dokument nie wskazuje zwrotu: n-ta korekta zwrotu odpowiada n-temu zwrotowi zamówienia, bo korekty powstają po
+kolei pod blokadą zamówienia.
 
 Korekta danych nabywcy:
 - **ten sam NIP albo osoba bez NIP:** korekta `KOR` z poprawionymi danymi (w FA(3) `Podmiot2K`), z zerową różnicą
@@ -400,11 +403,11 @@ faktura `VAT` zamówienia, której żadna korekta nie zeruje. Każde zamówienie
 |---|---|---|
 | wysyłka | zamówienie nie ma żadnej faktury | faktura `VAT` |
 | wysyłka | zamówienie ma fakturę | nic (ponowienie) |
-| zwrot | jest faktura bieżąca bez korekty zwrotu | korekta zwrotu faktury bieżącej (całkowita albo częściowa) |
+| zwrot | jest faktura bieżąca, zwrot bez korekty | korekta każdego zwrotu bez korekty, w kolejności zwrotów (całkowita albo częściowa) |
 | zwrot | zamówienie nie ma faktury | faktura `VAT` i korekta zwrotu |
-| zwrot | korekta zwrotu już jest | nic (ponowienie) |
+| zwrot | każdy zwrot ma korektę | nic (ponowienie) |
 | dane nabywcy, ten sam NIP | jest faktura bieżąca, dane osobowe obecne | korekta danych (`Podmiot2K`) |
-| dane nabywcy, zmiana NIP | faktura bieżąca bez korekty zwrotu, status inny niż `returned`, dane obecne | korekta do zera i nowa faktura |
+| dane nabywcy, zmiana NIP | faktura bieżąca bez korekty zwrotu, zamówienie bez zwrotu, dane obecne | korekta do zera i nowa faktura |
 | dane nabywcy | dokument nie jest fakturą bieżącą | 409 |
 | dane nabywcy | dane usunięte albo zmiana NIP po zwrocie | 422 z polskim komunikatem |
 

@@ -31,8 +31,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
     billingDetails: null,
     lines: [
-      { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: null },
-      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: null },
+      { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
+      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
     ],
     discount: null,
     // An order placed before the delivery; the totals are those of its lines.
@@ -56,15 +56,20 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
-    restock: null,
+    returns: [],
+    returnRequests: [],
     canRestockReturn: false,
     timeline: [],
     ...overrides,
   };
-  // The timeline of the API is the history of the statuses, the restock and the notes; a test that gives no notes gets
-  // the history and the restock.
+  // The timeline of the API is the history of the statuses, the returns with their restocks and the notes; a test that
+  // gives no timeline gets the history and the returns (a return, then its restock when it has one).
   const history = built.history.map((change) => ({ type: "status" as const, ...change }));
-  return { ...built, timeline: overrides.timeline ?? (built.restock === null ? history : [...history, { type: "restock" as const, ...built.restock }]) };
+  const returned = built.returns.flatMap((item) => [
+    { type: "return" as const, returnId: item.returnId, sequence: item.sequence, occurredAt: item.registeredAt, staffId: item.staffId, staffUsername: item.staffUsername, note: item.note },
+    ...(item.restock === null ? [] : [{ type: "restock" as const, returnId: item.returnId, sequence: item.sequence, ...item.restock }]),
+  ]);
+  return { ...built, timeline: overrides.timeline ?? [...history, ...returned] };
 }
 
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
@@ -81,6 +86,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
       { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       { path: "/invoices/:invoiceId", name: "invoice", component: empty },
+      { path: "/return-requests/:requestId", name: "return-request", component: empty },
     ],
   });
   await router.push(`/orders/${orderId}`);
@@ -184,6 +190,28 @@ const paymentReads = () => mocks.get.mock.calls.filter(([path]) => path === PAYM
 
 function refundOf(overrides: Partial<NonNullable<BackofficeOrder["refund"]>> = {}): NonNullable<BackofficeOrder["refund"]> {
   return { amount: 39998, currency: "PLN", dueAt: "2026-11-19T12:30:00+00:00", overdue: false, completedAt: null, completedByStaffId: null, completedByUsername: null, note: null, ...overrides };
+}
+
+type OrderReturn = BackofficeOrder["returns"][number];
+
+/** A return of 2 pairs and a bottle, as the API gives it: its own refund to do and its goods not restocked yet. */
+function returnOf(overrides: Partial<OrderReturn> = {}): OrderReturn {
+  return {
+    returnId: "r-1",
+    sequence: 1,
+    registeredAt: "2026-11-10T09:00:00+00:00",
+    staffId: "s1",
+    staffUsername: "anna",
+    note: "Telefon wrócił kurierem",
+    lines: [
+      { variantId: "v-1", quantity: 2, restockedQuantity: null },
+      { variantId: "v-2", quantity: 1, restockedQuantity: null },
+    ],
+    refund: refundOf({ amount: 44497 }),
+    restock: null,
+    requestId: null,
+    ...overrides,
+  };
 }
 
 describe("OrderDetailView", () => {
@@ -391,8 +419,8 @@ describe("OrderDetailView", () => {
     function discounted(): BackofficeOrder {
       return order({
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null },
-          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null, returnedQuantity: null },
+          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
+          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
         ],
         discount: { code: "MINUS50", kind: "amount", value: 5000, amountGross: 5000 },
         totals: { net: 30486, vat: 7012, gross: 37498, currency: "PLN" },
@@ -877,7 +905,7 @@ describe("OrderDetailView", () => {
       serve(order({ status: "cancelled", allowedTransitions: [], canCompleteRefund: true, refund: refundOf({ overdue: true }) }));
       wrapper = await mountView();
 
-      expect(wrapper.get("[data-testid=refund] h2").text()).toBe("Zwrot pieniędzy");
+      expect(wrapper.get("[data-testid=refund] h2").text()).toBe("Zwrot pieniędzy za anulowanie");
       expect(text("refund-amount")).toBe("399,98 zł");
       expect(text("refund-due")).toBe("19.11.2026, 13:30:00");
       expect(text("refund-overdue")).toBe("Po terminie");
@@ -1038,7 +1066,7 @@ describe("OrderDetailView", () => {
       await dialog("change-submit").trigger("click");
       await flushPromises();
 
-      expect(mocks.post).toHaveBeenCalledWith(REFUND_COMPLETION, { params: { path: { orderId: "o-1" } }, body: { version: 3, note: null } });
+      expect(mocks.post).toHaveBeenCalledWith(REFUND_COMPLETION, { params: { path: { orderId: "o-1" } }, body: { returnId: null, version: 3, note: null } });
       expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
       expect(successToast).toHaveBeenCalledWith("Zwrot oznaczony jako wykonany.");
       expect(document.activeElement).toBe(heading("Historia"));
@@ -1718,22 +1746,31 @@ describe("OrderDetailView", () => {
   });
 
   describe("the restock of a returned order", () => {
+    // An order with one return (2 pairs and a bottle) whose goods wait for the restock.
     const returned = (overrides: Partial<BackofficeOrder> = {}) =>
-      order({ status: "returned", version: 4, allowedTransitions: [], returnedAt: "2026-11-10T09:00:00+00:00", canRestockReturn: true, ...overrides });
+      order({ status: "returned", version: 4, allowedTransitions: [], returnedAt: "2026-11-10T09:00:00+00:00", canRestockReturn: true, returns: [returnOf()], ...overrides });
+    const restockedReturn = () =>
+      returnOf({
+        lines: [
+          { variantId: "v-1", quantity: 2, restockedQuantity: 1 },
+          { variantId: "v-2", quantity: 1, restockedQuantity: 0 },
+        ],
+        restock: { restockedAt: "2026-11-11T08:00:00+00:00", staffId: "u1", staffUsername: "anna", note: "Jedna para zniszczona" },
+      });
     const restocked = () =>
       returned({
         version: 5,
         canRestockReturn: false,
-        restock: { restockedAt: "2026-11-11T08:00:00+00:00", staffId: "u1", staffUsername: "anna", note: "Jedna para zniszczona" },
+        returns: [restockedReturn()],
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: 1, returnedQuantity: null },
-          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: 0, returnedQuantity: null },
+          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 0 },
+          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
         ],
       });
     const quantities = () => page().findAll("[data-testid=change-dialog] [data-testid=restock-quantity]");
 
     async function openRestock() {
-      await wrapper!.get("[data-testid=restock-return]").trigger("click");
+      await wrapper!.get("[data-testid=restock-return-1]").trigger("click");
       await flushPromises();
     }
 
@@ -1785,16 +1822,21 @@ describe("OrderDetailView", () => {
       expect(document.activeElement).toBe(page().get("[data-testid=change-dialog] #restock-warehouse").element);
     });
 
-    it("offers „Przyjmij towar na stan” only when the API allows it, also as the only action", async () => {
+    it("offers the restock of a return only when the API allows it and the return is not restocked, also as the only action", async () => {
       serve(returned());
       wrapper = await mountView();
-      expect(text("restock-return")).toBe("Przyjmij towar na stan");
+      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
       expect(heading("Akcje")).toBeDefined();
       wrapper.unmount();
 
       serve(returned({ canRestockReturn: false }));
       wrapper = await mountView();
-      expect(wrapper.find("[data-testid=restock-return]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=restock-return-1]").exists()).toBe(false);
+      wrapper.unmount();
+
+      serve(returned({ returns: [restockedReturn()] }));
+      wrapper = await mountView();
+      expect(wrapper.find("[data-testid=restock-return-1]").exists()).toBe(false);
     });
 
     it("lists the lines with their quantity, each field at 0, and puts the focus on the first", async () => {
@@ -1803,14 +1845,14 @@ describe("OrderDetailView", () => {
 
       await openRestock();
 
-      expect(page().get("[role=dialog] h2").text()).toBe("Przyjąć towar zamówienia R-100001 na stan?");
+      expect(page().get("[role=dialog] h2").text()).toBe("Przyjąć na stan towar zwrotu 1 zamówienia R-100001?");
       expect(dialog("change-submit").text()).toBe("Przyjmij na stan");
       expect(dialog("change-submit").classes().join(" ")).toContain("bg-interface");
       expect(quantities()).toHaveLength(2);
       const labels = page().findAll("[data-testid=change-dialog] [data-testid=restock-label]").map((label) => label.text());
       expect(labels).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42)", "Bidon"]);
       const hints = page().findAll("[data-testid=change-dialog] [data-testid=restock-hint]").map((hint) => hint.text());
-      expect(hints).toEqual(["z 2 szt.", "z 1 szt."]);
+      expect(hints).toEqual(["z 2 zwróconych szt.", "z 1 zwróconych szt."]);
       expect(quantities().map((field) => (field.element as HTMLInputElement).value)).toEqual(["0", "0"]);
       expect(quantities()[0]!.attributes("max")).toBe("2");
       expect(quantities()[0]!.attributes("min")).toBe("0");
@@ -1832,13 +1874,13 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RETURN_RESTOCK, {
         params: { path: { orderId: "o-1" } },
-        body: { version: 4, warehouseId: "w-main", note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
+        body: { returnId: "r-1", version: 4, warehouseId: "w-main", note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
       });
       expect(successToast).toHaveBeenCalledWith("Towar przyjęty na stan.");
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);
       expect(wrapper.findAll("[data-testid=line-restocked]").map((line) => line.text())).toEqual(["Przyjęto na stan: 1 z 2", "Przyjęto na stan: 0 z 1"]);
       const entry = wrapper.get("[data-testid=history-restock]");
-      expect(entry.get("[data-testid=history-restock-title]").text()).toBe("Przyjęto na stan");
+      expect(entry.get("[data-testid=history-restock-title]").text()).toBe("Przyjęto na stan towar zwrotu 1");
       expect(entry.get("[data-testid=history-at]").text()).toMatch(/^11\.11\.2026.*09:00:00$/);
       expect(entry.get("[data-testid=history-actor]").text()).toBe("anna");
       expect(entry.get("[data-testid=history-note]").text()).toBe("Jedna para zniszczona");
@@ -1952,7 +1994,7 @@ describe("OrderDetailView", () => {
     let returnAnswer: unknown;
 
     beforeEach(() => {
-      returnAnswer = { data: order({ status: "returned", version: 4, allowedTransitions: [], refund: refundOf({ amount: 19999 }) }), response: { status: 200 } };
+      returnAnswer = { data: order({ status: "returned", version: 4, allowedTransitions: [], returns: [returnOf({ refund: refundOf({ amount: 19999 }) })] }), response: { status: 200 } };
       mocks.post.mockImplementation(async (path: string, options: { body: { lines: { variantId: string; quantity: number }[] } }) =>
         path === RETURN_QUOTE ? { data: { amount: quoteOf(options.body.lines), currency: "PLN" }, response: { status: 200 } } : returnAnswer,
       );
@@ -2090,15 +2132,16 @@ describe("OrderDetailView", () => {
       expect(dialog("change-error").text()).toBe("Zwróć co najmniej jedną sztukę.");
     });
 
-    it("shows the returned pieces of each line of a returned order", async () => {
+    it("shows the returned pieces of each line of a returned order and asks for the restock only the pieces of the return", async () => {
       serve(
         shipped({
           status: "returned",
           allowedTransitions: [],
           lines: [
-            { variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1 },
-            { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 0 },
+            { variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
+            { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 0, returnableQuantity: 1 },
           ],
+          returns: [returnOf({ lines: [{ variantId: "v-1", quantity: 1, restockedQuantity: null }] })],
           canRestockReturn: true,
         }),
       );
@@ -2106,11 +2149,155 @@ describe("OrderDetailView", () => {
 
       expect(wrapper.findAll("[data-testid=line-returned]").map((line) => line.text())).toEqual(["Zwrócono: 1 z 2", "Zwrócono: 0 z 1"]);
 
-      await wrapper.get("[data-testid=restock-return]").trigger("click");
+      await wrapper.get("[data-testid=restock-return-1]").trigger("click");
       await settle();
       const restock = page().findAll("[data-testid=change-dialog] [data-testid=restock-quantity]");
-      expect(restock.map((field) => field.attributes("max"))).toEqual(["1", "0"]);
-      expect(page().findAll("[data-testid=change-dialog] [data-testid=restock-hint]").map((hint) => hint.text())).toEqual(["z 1 zwróconych szt.", "z 0 zwróconych szt."]);
+      expect(restock.map((field) => field.attributes("max"))).toEqual(["1"]);
+      expect(page().findAll("[data-testid=change-dialog] [data-testid=restock-hint]").map((hint) => hint.text())).toEqual(["z 1 zwróconych szt."]);
+    });
+
+    it("asks only for the pieces that may still come back, with the most each takes", async () => {
+      serve(
+        shipped({
+          lines: [
+            { variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
+            { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 0 },
+          ],
+        }),
+      );
+      wrapper = await mountView();
+
+      await openReturn();
+
+      expect(quantities().map((field) => (field.element as HTMLInputElement).value)).toEqual(["1"]);
+      expect(quantities().map((field) => field.attributes("max"))).toEqual(["1"]);
+      expect(page().findAll("[data-testid=change-dialog] [data-testid=return-hint]").map((hint) => hint.text())).toEqual(["z 1 szt. do zwrotu"]);
+      expect(mocks.post).toHaveBeenCalledWith(RETURN_QUOTE, { params: { path: { orderId: "o-1" } }, body: { lines: [{ variantId: "v-1", quantity: 1 }] } });
+    });
+  });
+
+  describe("the returns of an order", () => {
+    const delivered = (overrides: Partial<BackofficeOrder> = {}) => order({ status: "delivered", version: 6, allowedTransitions: [], ...overrides });
+    // The first return is refunded and waits for its goods, the second has its refund to do and its goods are on the stock.
+    const two = () => [
+      returnOf({ refund: refundOf({ amount: 19999, completedAt: "2026-11-12T08:00:00+00:00", completedByStaffId: "s2", completedByUsername: "celina" }) }),
+      returnOf({
+        returnId: "r-2",
+        sequence: 2,
+        lines: [{ variantId: "v-2", quantity: 1, restockedQuantity: 1 }],
+        refund: refundOf({ amount: 2500, overdue: true }),
+        restock: { restockedAt: "2026-11-13T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: null },
+      }),
+    ];
+
+    it("lists the returns with their pieces, refunds and restocks, and the payment while a refund is to do", async () => {
+      serve(delivered({ returns: two(), canCompleteRefund: true }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=order-returns] h2").text()).toBe("Zwroty");
+      const items = wrapper.findAll("[data-testid=order-return]");
+      expect(items.map((item) => item.get("[data-testid=order-return-title]").text())).toEqual(["Zwrot 1", "Zwrot 2"]);
+      expect(items[0]!.findAll("[data-testid=order-return-line]").map((line) => line.text())).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42): 2 szt.", "Bidon: 1 szt."]);
+      expect(items[0]!.get("[data-testid=order-return-refund-state]").text()).toMatch(/^Wykonany 12\.11\.2026.*, celina$/);
+      expect(items[0]!.get("[data-testid=order-return-restock]").text()).toBe("Czeka na przyjęcie na stan");
+      expect(items[1]!.get("[data-testid=order-return-refund-amount]").text().replace(/\s/g, " ")).toBe("25,00 zł");
+      expect(items[1]!.get("[data-testid=order-return-refund-state]").text()).toBe("Do wykonania");
+      expect(items[1]!.get("[data-testid=order-return-refund-overdue]").text()).toBe("Po terminie");
+      expect(items[1]!.get("[data-testid=order-return-restock]").text()).toMatch(/^Przyjęty na stan 13\.11\.2026.*, marek$/);
+      expect(text("order-returns-payment-id")).toBe(PAYMENT_ID);
+    });
+
+    it("has no section of returns for an order without one", async () => {
+      serve(order());
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=order-returns]").exists()).toBe(false);
+    });
+
+    it("has an action for each refund to do and each return to restock, and none for the ones done", async () => {
+      serve(delivered({ returns: two(), canCompleteRefund: true, canRestockReturn: true }));
+      wrapper = await mountView();
+
+      expect(text("complete-return-refund-2")).toBe("Zwrot 2: oznacz zwrot pieniędzy jako wykonany");
+      expect(wrapper.find("[data-testid=complete-return-refund-1]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
+      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
+      expect(wrapper.find("[data-testid=restock-return-2]").exists()).toBe(false);
+    });
+
+    it("has no refund or restock actions when the API does not allow them", async () => {
+      serve(delivered({ returns: two(), canCompleteRefund: false, canRestockReturn: false }));
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=complete-return-refund-2]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=restock-return-1]").exists()).toBe(false);
+    });
+
+    it("completes the refund of the return it names, with the title of that return", async () => {
+      serve(delivered({ returns: two(), canCompleteRefund: true }));
+      wrapper = await mountView();
+      mocks.post.mockResolvedValue({ data: delivered({ version: 7, returns: two().map((item) => ({ ...item, refund: { ...item.refund, completedAt: "2026-11-14T08:00:00+00:00" } })) }), response: { status: 200 } });
+
+      await wrapper.get("[data-testid=complete-return-refund-2]").trigger("click");
+      await flushPromises();
+      expect(page().get("[role=dialog] h2").text()).toBe("Oznaczyć zwrot pieniędzy za zwrot 2 zamówienia R-100001 jako wykonany?");
+      await dialog("change-submit").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith(REFUND_COMPLETION, { params: { path: { orderId: "o-1" } }, body: { returnId: "r-2", version: 6, note: null } });
+      expect(successToast).toHaveBeenCalledWith("Zwrot oznaczony jako wykonany.");
+      expect(wrapper.find("[data-testid=complete-return-refund-2]").exists()).toBe(false);
+    });
+
+    it("restocks the return it names with only the pieces of that return", async () => {
+      serve(delivered({ returns: [returnOf({ lines: [{ variantId: "v-1", quantity: 1, restockedQuantity: null }] }), returnOf({ returnId: "r-2", sequence: 2, lines: [{ variantId: "v-2", quantity: 1, restockedQuantity: null }] })], canRestockReturn: true }));
+      wrapper = await mountView();
+      mocks.post.mockResolvedValue({ data: delivered({ version: 7 }), response: { status: 200 } });
+
+      await wrapper.get("[data-testid=restock-return-2]").trigger("click");
+      await flushPromises();
+      expect(page().findAll("[data-testid=change-dialog] [data-testid=restock-label]").map((label) => label.text())).toEqual(["Bidon"]);
+      await page().get("[data-testid=change-dialog] [data-testid=restock-quantity]").setValue("1");
+      await dialog("change-submit").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith(RETURN_RESTOCK, {
+        params: { path: { orderId: "o-1" } },
+        body: { returnId: "r-2", version: 6, warehouseId: "w-main", note: null, lines: [{ variantId: "v-2", quantity: 1 }] },
+      });
+    });
+  });
+
+  describe("the requests of the customer", () => {
+    const request = (overrides: Partial<BackofficeOrder["returnRequests"][number]> = {}): BackofficeOrder["returnRequests"][number] => ({
+      id: "q-1",
+      number: "R-100001/1",
+      kind: "withdrawal",
+      reason: null,
+      status: "submitted",
+      submittedAt: "2026-11-12T10:00:00+00:00",
+      lines: [{ variantId: "v-1", quantity: 1 }],
+      ...overrides,
+    });
+
+    it("lists them with the number as a link to the card, the kind, the reason and the status, in the section „Zgłoszenia”", async () => {
+      serve(order({ returnRequests: [request(), request({ id: "q-2", number: "R-100001/2", kind: "complaint", reason: "defective", status: "rejected" })] }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=order-return-requests] h2").text()).toBe("Zgłoszenia");
+      const items = wrapper.findAll("[data-testid=order-return-request]");
+      expect(items.map((item) => item.get("[data-testid=order-return-request-link]").text())).toEqual(["R-100001/1", "R-100001/2"]);
+      expect(items.map((item) => item.get("[data-testid=order-return-request-link]").attributes("href"))).toEqual(["/return-requests/q-1", "/return-requests/q-2"]);
+      expect(items[0]!.text()).toContain("Zwrot");
+      expect(items[1]!.text()).toContain("Reklamacja, Produkt wadliwy");
+      expect(items.map((item) => item.get("[data-testid=order-return-request-status]").text())).toEqual(["Zgłoszone", "Odrzucone"]);
+    });
+
+    it("has no section „Zgłoszenia” for an order without requests", async () => {
+      serve(order());
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=order-return-requests]").exists()).toBe(false);
     });
   });
 

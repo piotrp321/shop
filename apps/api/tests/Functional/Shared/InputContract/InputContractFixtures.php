@@ -19,6 +19,10 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
+use App\Ordering\Application\Command\ReturnLine;
+use App\Ordering\Application\Command\SubmitReturnRequest;
+use App\Ordering\Application\Command\SubmittedReturnRequest;
+use App\Ordering\Application\OrderAccess;
 use App\Ordering\Domain\StaffTransition;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
@@ -94,7 +98,10 @@ final readonly class InputContractFixtures
             'paidOrder' => $this->paidOrderToShip(),
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
-            'returnedOrder' => ['orderId' => $this->returnedOrder()],
+            'returnedOrder' => $this->returnedOrder(),
+            'deliveredGuestOrder' => $this->deliveredOrder(null),
+            'deliveredCustomerOrder' => $this->deliveredOrder(TestTokenFactory::CUSTOMER_ID),
+            'returnRequest' => $this->returnRequest(),
             'searchedOrder' => $this->searchedOrder(),
             'invoice' => $this->invoice(),
             'searchedCustomer' => $this->searchedCustomer(),
@@ -134,7 +141,7 @@ final readonly class InputContractFixtures
 
     /**
      * A draft product (never published, so the values of its variants may change) at version 1 named „Buty biegowe”,
-     * slug `buty-biegowe`, along the axis Rozmiar with the variants M and L, and the original of productWrite() it is
+     * along the axis Rozmiar with the variants M and L, and the original of productWrite() it is
      * changed to.
      *
      * @return array{id: string, categoryId: string, imageKey: string, variantM: string, variantL: string}
@@ -147,7 +154,6 @@ final readonly class InputContractFixtures
         $variantL = Uuid::v7()->toRfc4122();
         $product = ProductFactory::createOne([
             'name' => 'Buty biegowe',
-            'slug' => 'buty-biegowe',
             'mainCategory' => $category,
             'variantAxes' => ['Rozmiar'],
             'variants' => [['id' => $variantM, 'values' => ['M']], ['id' => $variantL, 'values' => ['L']]],
@@ -174,7 +180,7 @@ final readonly class InputContractFixtures
     private function indexedProduct(): array
     {
         $name = 'Namiot Zefir';
-        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'slug' => 'namiot-zefir', 'mainCategory' => $this->category()]);
+        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $this->category()]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         $container = $this->container();
@@ -363,15 +369,61 @@ final readonly class InputContractFixtures
     }
 
     /**
-     * A shipped order returned by a staff member (version 4), its goods waiting to be restocked.
+     * A shipped order returned by a staff member (version 4) and its return, the goods waiting to be restocked and the
+     * refund to be made.
+     *
+     * @return array{orderId: string, returnId: string}
      */
-    private function returnedOrder(): string
+    private function returnedOrder(): array
     {
         $orderId = $this->shippedOrder();
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Paczka wróciła', 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
+        $returnId = $this->entityManager->getConnection()->fetchOne('SELECT id FROM ordering_order_return WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($returnId));
 
-        return $orderId;
+        return ['orderId' => $orderId, 'returnId' => $returnId];
+    }
+
+    /**
+     * An order of a guest, or of the customer of the tokens, placed through the checkout (one unit of 12,30 zł), paid,
+     * shipped and delivered now (version 4): the order a return or complaint request is submitted for. The access token
+     * is the one of the guest, empty for the customer.
+     *
+     * @return array{orderId: string, accessToken: string, variantId: string}
+     */
+    private function deliveredOrder(?string $customerId): array
+    {
+        ['cartId' => $cartId, 'deliveryMethodId' => $deliveryMethodId, 'variantId' => $variantId] = $this->checkout($customerId);
+        $cart = null === $customerId ? CartReference::guest($cartId) : CartReference::customer($customerId);
+        $placed = $this->dispatch(new PlaceOrder($cart, 'jan@example.com', 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa',
+            $deliveryMethodId, 1230, [['variantId' => $variantId, 'quantity' => 1]], 'fixture-'.$cartId));
+        \assert($placed instanceof PlacedOrder);
+        $orderId = $placed->order->orderId;
+        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), 1230, 'PLN', new \DateTimeImmutable()));
+        $this->entityManager->clear();
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna', null, PickingPlans::of($this->container(), $orderId)));
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'anna'));
+        $this->entityManager->clear();
+        $accessToken = $this->entityManager->getConnection()->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+
+        return ['orderId' => $orderId, 'accessToken' => \is_string($accessToken) ? $accessToken : '', 'variantId' => $variantId];
+    }
+
+    /**
+     * A return request of a guest for the one unit of a delivered order, waiting for the decision of the staff
+     * (version 1).
+     *
+     * @return array{requestId: string, variantId: string}
+     */
+    private function returnRequest(): array
+    {
+        ['orderId' => $orderId, 'accessToken' => $accessToken, 'variantId' => $variantId] = $this->deliveredOrder(null);
+        $submitted = $this->dispatch(new SubmitReturnRequest($orderId, OrderAccess::guest($accessToken), Uuid::v4()->toRfc4122(), 'withdrawal', null, null, [new ReturnLine($variantId, 1)]));
+        \assert($submitted instanceof SubmittedReturnRequest);
+        $this->entityManager->clear();
+
+        return ['requestId' => $submitted->request->id, 'variantId' => $variantId];
     }
 
     /**

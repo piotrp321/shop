@@ -166,7 +166,7 @@ describe("InvoicesView", () => {
     await flushPromises();
     expect(queries().at(-1)).toEqual({ kind: "correction", ksefStatus: "rejected" });
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices?kind=correction&ksefStatus=rejected");
-    expect(wrapper.get("[data-testid=ksef-filter]").text()).toBe("Odrzucony");
+    expect(wrapper.get("[data-testid=ksef-filter]").text()).toBe("Status KSeF: Odrzucony");
 
     kindSelect().vm.$emit("update:modelValue", "all");
     await flushPromises();

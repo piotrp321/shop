@@ -18,7 +18,6 @@ interface ProductRepository
      * @param string|null        $actorId         the staff member of the change (`sub` of the token); null for the seed
      * @param \DateTimeImmutable $at              the time of the change
      *
-     * @throws SlugAlreadyTaken
      * @throws SkuAlreadyTaken             when a variant of another product has a SKU of the product (the unique index decides a race)
      * @throws VariantAlreadyExists        when a variant id is already used by another product
      * @throws ProductAlreadyExists        when a concurrent insert of the same id wins the race
@@ -40,9 +39,4 @@ interface ProductRepository
      * @return list<Sku> the taken ones, in the order given
      */
     public function skusOfOtherProducts(ProductId $product, array $skus): array;
-
-    /**
-     * Whether another product has the slug: the rule the unique index enforces at save, for a check that saves nothing.
-     */
-    public function slugTakenByAnotherProduct(ProductId $product, Slug $slug): bool;
 }

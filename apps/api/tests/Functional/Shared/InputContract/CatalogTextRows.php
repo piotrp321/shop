@@ -49,7 +49,6 @@ final class CatalogTextRows
     {
         $body = [
             'name' => 'Buty biegowe',
-            'slug' => 'buty-biegowe',
             'shortDescription' => 'Lekkie buty na szlak.',
             'brand' => 'Hallen',
             'description' => "Lekkie buty na szlak.\n\nDrugi akapit.",

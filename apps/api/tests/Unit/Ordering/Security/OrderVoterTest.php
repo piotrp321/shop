@@ -49,6 +49,15 @@ final class OrderVoterTest extends TestCase
     }
 
     /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('viewers')]
+    public function testWhoSeesOrdersSeesReturnRequests(array $roles, int $expected): void
+    {
+        self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::VIEW_RETURN_REQUESTS));
+    }
+
+    /**
      * @return iterable<string, array{list<string>, StaffTransition, int}>
      */
     public static function transitions(): iterable
@@ -100,6 +109,18 @@ final class OrderVoterTest extends TestCase
     public function testAdminAndSupportCompleteRefunds(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::COMPLETE_REFUND));
+    }
+
+    /**
+     * D10 of docs/features/post-sale/spec.md: who registers a return decides a request.
+     *
+     * @param list<string> $roles
+     */
+    #[DataProvider('refunders')]
+    public function testAdminAndSupportDecideReturnRequests(array $roles, int $expected): void
+    {
+        self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::DECIDE_RETURN_REQUEST));
+        self::assertSame($expected, $this->vote($this->staff($roles), OrderVoter::EXPORT_RETURN_REQUESTS));
     }
 
     /**

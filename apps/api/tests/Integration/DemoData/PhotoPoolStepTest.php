@@ -350,13 +350,13 @@ final class PhotoPoolStepTest extends KernelTestCase
         self::assertSame(0, $this->source->reads);
     }
 
-    public function testTheSmallProfileNeedsNeitherTheVariablesNorTheArchive(): void
+    public function testLocalPhotosNeedNeitherTheVariablesNorTheArchive(): void
     {
         $this->access = new PhotoSourceAccess('', '', '', '');
         $this->succeeds('demo-data:categories');
         $this->succeeds('demo-data:products');
 
-        $tester = $this->photos(['--demo-profile' => 'small', '--products' => null]);
+        $tester = $this->photos(['--demo-profile' => 'small', '--local-photos' => true, '--products' => null]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         self::assertSame(0, $this->source->reads);

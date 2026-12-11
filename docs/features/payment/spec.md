@@ -273,13 +273,15 @@ Komenda `StartPayment(orderId, access, provider, idempotencyKey)` (`access` jak 
    jest sprawdzany przed powtórzeniem: sam klucz nigdy nie zwraca płatności (jak w CHECKOUT).
 2. `PaymentRepository::findByIdempotencyKey`: płatność istnieje i `isReplayOf` → wynik z `replayed = true`;
    istnieje z innym odciskiem → `PaymentIdempotencyKeyReused` (409).
-3. Port `PaymentStartLock`: blokada doradcza transakcji na zamówienie (`pg_try_advisory_xact_lock(int, int)`: stała
-   przestrzeń Payment i skrót identyfikatora zamówienia), bez czekania. Trzyma ją równoległe rozpoczęcie tego
-   zamówienia (u dostawcy albo przed zatwierdzeniem swojej płatności, także z tym samym kluczem) →
+3. Port `PaymentStartLock`: dwie blokady doradcze transakcji, na zamówienie i na klucz idempotencji
+   (`pg_try_advisory_xact_lock(int, int)`: stała przestrzeń Payment, osobna dla zamówień i kluczy, i skrót
+   identyfikatora zamówienia albo klucza), bez czekania. Trzyma je równoległe rozpoczęcie tego zamówienia albo
+   rozpoczęcie innego zamówienia z tym samym kluczem (u dostawcy albo przed zatwierdzeniem swojej płatności) →
    `PaymentInProgress` (409, „Płatność za to zamówienie jest w toku. Spróbuj za chwilę.”) od razu, bez czekania na
-   unikalnym indeksie z wątkiem i połączeniem. Zwalnia ją koniec transakcji. Jawny wyjątek DBAL od persystencji przez
-   rekordy (tylko blokada, jak `PostgresPromotionWriteLock` w Pricing). Rozpoczęcia różnych zamówień nie czekają na
-   siebie; dwa zamówienia o tym samym skrócie dzielą blokadę (409, ponowienie przechodzi).
+   unikalnym indeksie z wątkiem i połączeniem i zanim krok 6 anuluje u dostawcy sesję, której płatności unikalny
+   indeks klucza nie dałby zastąpić. Zwalnia je koniec transakcji. Jawny wyjątek DBAL od persystencji przez rekordy
+   (tylko blokada, jak `PostgresPromotionWriteLock` w Pricing). Rozpoczęcia różnych zamówień z różnymi kluczami nie
+   czekają na siebie; dwa zamówienia albo klucze o tym samym skrócie dzielą blokadę (409, ponowienie przechodzi).
 4. Powtórzenie jeszcze raz, pod blokadą, tymi samymi regułami co krok 2: rozpoczęcie z tym samym kluczem mogło
    zatwierdzić płatność i zwolnić blokadę między krokiem 2 a 3, a krok 6 anulowałby wtedy u dostawcy sesję tej
    płatności (anulowania nie cofa żaden rollback, a unikalny indeks klucza odrzuciłby dopiero zapis kroku 8). Powtórzenie
@@ -471,7 +473,8 @@ liczy oczekujące.
   wartości escapowane): nazwa dostawcy, „To symulacja: żadne pieniądze nie zostaną pobrane.”, numer zamówienia,
   kwota, przyciski „Zapłać” i „Odrzuć płatność” oraz link „Wróć do sklepu” na adres powrotu (bez decyzji). Nieznane `transactionId`: strona HTML 404 „Nie znaleźliśmy tej płatności.”.
   Formularz `POST` z tokenem CSRF w ukrytym polu
-  (HMAC-SHA256 id transakcji sekretem webhooków tego dostawcy). Transakcja zamknięta (opłacona, odrzucona,
+  (HMAC-SHA256 id transakcji sekretem webhooków tego dostawcy). Bez sekretu webhooków dostawcy token dałoby się
+  policzyć, więc strona płatności pokazuje wtedy HTML 503 „Płatność jest teraz niedostępna.” bez formularza, a decyzja jest odrzucona jak zły token (403), tak jak webhooki bez sekretu. Transakcja zamknięta (opłacona, odrzucona,
   anulowana) albo po `expiresAt`: komunikat „Ta płatność jest już zamknięta.” bez przycisków i link powrotu.
 - `POST` decyzji: pod blokadą wiersza transakcji status (raz, tylko z `open` i przed `expiresAt`; inaczej tylko
   przekierowanie), `decided_at`, wiadomość `DeliverSimulatedWebhook` na transport `payment_simulator` w tej samej

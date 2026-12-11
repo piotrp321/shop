@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, provide, reactive, useId, watch } from "vue";
+import { computed, provide, reactive, toRef, useId, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import AppMenuItem from "./AppMenuItem.vue";
 import { currentLeaf, menuFor } from "./menu";
 import { MENU_CONTEXT } from "./menuContext";
 
+/** `compact`: the sidebar is collapsed to icons (docs/features/admin-design/spec.md, „Sidebar zwinięty”). */
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 const emit = defineEmits<{ navigate: [] }>();
 
 const auth = useAuthStore();
@@ -31,6 +33,7 @@ watch(
 
 provide(MENU_CONTEXT, {
   currentId: computed(() => current.value?.leaf.id ?? null),
+  compact: toRef(props, "compact"),
   isOpen: (groupId) => open.has(groupId),
   regionId: (groupId) => `${instance}-group-${groupId}`,
   toggle: (groupId) => {
@@ -46,7 +49,7 @@ provide(MENU_CONTEXT, {
 
 <template>
   <nav
-    class="flex flex-col gap-5 px-3 py-4"
+    :class="['flex flex-col py-4', compact ? 'gap-2 px-2.5' : 'gap-5 px-3']"
     aria-label="Menu główne"
   >
     <div
@@ -55,8 +58,9 @@ provide(MENU_CONTEXT, {
       class="flex flex-col gap-1"
     >
       <p
+        v-show="!compact"
         data-testid="menu-section"
-        class="px-3.5 pb-1 text-2xs font-bold tracking-widest text-sidebar-section uppercase"
+        class="px-3 pb-1 text-2xs font-bold tracking-widest text-sidebar-section uppercase"
       >
         {{ section.title }}
       </p>

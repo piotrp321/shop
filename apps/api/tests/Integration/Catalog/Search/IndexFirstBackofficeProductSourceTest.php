@@ -338,9 +338,9 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
         $this->connection->executeStatement("INSERT INTO catalog_category (id, name, slug, path, parent_id, position, version) VALUES ('00000000-0000-4000-8000-0000000000a1', 'Root', 'root', '/00000000-0000-4000-8000-0000000000a1/', NULL, 0, 1)");
         foreach ($names as $position => $name) {
             $this->connection->executeStatement(
-                "INSERT INTO catalog_product (id, slug, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
-                 VALUES (?, ?, ?, '', 'standard', '[]'::jsonb, '00000000-0000-4000-8000-0000000000a1', 1, '[]'::jsonb, ?, '2026-11-01 10:00:00+00')",
-                [\sprintf('00000000-0000-4000-8000-%012d', $position + 1), 'p-'.$position, $name, ProductStatus::Published->value],
+                "INSERT INTO catalog_product (id, name, short_description, tax_class, images, primary_category_id, version, variant_axes, status, updated_at)
+                 VALUES (?, ?, '', 'standard', '[]'::jsonb, '00000000-0000-4000-8000-0000000000a1', 1, '[]'::jsonb, ?, '2026-11-01 10:00:00+00')",
+                [\sprintf('00000000-0000-4000-8000-%012d', $position + 1), $name, ProductStatus::Published->value],
             );
         }
         $this->connection->executeStatement('ANALYZE catalog_product');

@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX, RSC_NAVIGATION_SHARE } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { categoryVisit, productSlug, searchVisit } from './mix.js';
+import { categoryVisit, productPath, searchVisit } from './mix.js';
 import { storeGet, storeGetAll, storeGetRsc, storePost } from './http.js';
 import { seeded } from './random.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
@@ -17,11 +17,11 @@ function ok(res, flow, kind, expected) {
 
 // What the browser asks for on its own after the HTML of any page of the store, without a click (the layout of apps/store:
 // app/layout.tsx): the switches of the deployment (SiteSwitchesProvider, src/components/SiteSwitches.tsx) and the counter of the
-// cart with the session of the account (CartBadge, src/cart/CartBadge.tsx). An iteration is a new browser with one page, so it
+// cart with the session of the account (HeaderSession, src/cart/HeaderSession.tsx). An iteration is a new browser with one page, so it
 // asks for the switches too, which a browser keeps for five minutes of its later pages. They are
 // routes of the store, not of the API, and they bypass the caches of the pages. Tagged kind `page` and the flows `page_*`, so
 // the numbers of the pages (kind `read`) stay what they were and these can be told apart. The menu (/api/menu) is read only when
-// a department is opened (MegaMenu), the static files and the images belong to other layers of cache: none of them is asked for.
+// a menu is opened (DepartmentsMenu, MobileMenu), the static files and the images belong to other layers of cache: none of them is asked for.
 const PAGE_LOAD = [
   ['page_site', '/api/site'],
   ['page_cart_summary', '/api/cart/summary'],
@@ -53,17 +53,17 @@ export function home(ctx) {
 // `filter` true or false decides that instead of the model.
 export function category(ctx, data, filter = undefined) {
   const { path, query, filtered } = categoryVisit(data, ctx.random, filter);
-  visit(ctx, `/c/${path}${query}`, filtered ? 'category_filtered' : 'category');
+  visit(ctx, `${path}${query}`, filtered ? 'category_filtered' : 'category');
 }
 
 export function product(ctx, data) {
-  visit(ctx, `/p/${productSlug(data, ctx.random)}`, 'product');
+  visit(ctx, productPath(data, ctx.random), 'product');
 }
 
 // The search with a phrase, filtered or sorted now and then, from the model of the traffic (lib/mix.js); `filter` as in category.
 export function search(ctx, data, filter = undefined) {
-  const { query, filtered } = searchVisit(data, ctx.random, filter);
-  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
+  const { path, query, filtered } = searchVisit(data, ctx.random, filter);
+  visit(ctx, `${path}${query}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {

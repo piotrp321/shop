@@ -14,14 +14,6 @@ export interface ProcessMetrics {
   close(): Promise<void>;
 }
 
-/** The port of the metrics, or null (off) for a missing or invalid value. */
-export function readMetricsPort(env: Record<string, string | undefined>): number | null {
-  const written = env.STORE_METRICS_PORT?.trim() ?? "";
-  if (!/^[0-9]{1,5}$/.test(written)) return null;
-  const port = Number(written);
-  return port >= 1 && port <= 65535 ? port : null;
-}
-
 const GC_KINDS: ReadonlyArray<readonly [number, string]> = [
   [constants.NODE_PERFORMANCE_GC_MINOR, "minor"],
   [constants.NODE_PERFORMANCE_GC_MAJOR, "major"],

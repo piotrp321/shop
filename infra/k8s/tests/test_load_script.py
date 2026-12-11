@@ -27,12 +27,8 @@ SCRIPT = REPO / "infra/k8s/scripts/load.sh"
 # succeeds silently. The standard input of `kubectl create -f -` is kept in $STUB_STDIN_DIR (create.<n>); the dry run of the Job of
 # the generator answers with a Job and `kubectl set env --local` gives its input back. The Job of the
 # generator is in the state STUB_DATA_JOB (Complete by default) with the log STUB_DATA_LOG; curl answers the chunks of the
-# sitemap with STUB_CHUNKS (exit STUB_CHUNKS_STATUS); k6 writes its results to STUB_K6_OUT when it is set, and with
-# STUB_K6_SLEEP its container runs that many seconds (the pid of the client of docker run in $STUB_SPACE_DIR/k6-client.pid, that
-# of the container in k6.pid; `docker rm -f k6-...` ends the container); with STUB_K6_MADE_AFTER_RM Docker makes the container
-# only once the script has called `docker rm -f k6-...` (a stop that came while Docker was still making it). With STUB_SPACE_HOLD
-# k6 starts only once the reading of the guard that the df of the host holds has begun (see DF). The free space
-# of the disks (the checks of W2) comes from STUBSPACE (see there); `df -Pk` of the host is the stub DF. A `docker run` that
+# sitemap with STUB_CHUNKS (exit STUB_CHUNKS_STATUS); k6 writes its results to STUB_K6_OUT when it is set.
+# The free space of the disks (the checks of W2) comes from STUBSPACE (see there); `df -Pk` of the host is the stub DF. A `docker run` that
 # mounts the directory STUB_MOUNT_DENIED (-v <directory>:...) is refused as Docker Desktop refuses a path that is not shared
 # (exit 125, "mounts denied"); k6 ends with <code> when STUB_K6_FAIL is <script>:<code> (125: the docker run itself failed).
 # With STUB_DATA_JOB_AFTER=<n> the Job of the generator is Complete from the poll n + 1 on (the polls are counted in
@@ -56,22 +52,6 @@ case "$1" in
     [ -z "${STUB_NO_DOCKER:-}" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
     echo "${STUB_NCPU:-16} ${STUB_MEM_BYTES:-34359738368}" ;;
   stats) printf '1.00%% 100MiB / 1GiB\n' ;;
-  rm)
-    case "$*" in
-      *k6-ld-loadtest*)
-        # The container of k6 is removed: its process ends, and as the real `docker rm -f`, the stub returns once it is gone
-        # (a zombie that no parent reaps is gone).
-        if [ -f "$STUB_SPACE_DIR/k6.pid" ]; then
-          container="$(cat "$STUB_SPACE_DIR/k6.pid")"
-          kill "$container" 2>/dev/null || true
-          i=0
-          while [ "$i" -lt 100 ] && state="$(sed -n 's/.*) \(.\) .*/\1/p' "/proc/$container/stat" 2>/dev/null)" \
-            && [ -n "$state" ] && [ "$state" != Z ]; do
-            sleep 0.1
-            i=$((i + 1))
-          done
-        fi ;;
-    esac ;;
   run)
     case "$*" in
       *" -v ${STUB_MOUNT_DENIED:-/nonexistent-stub-path}:"*)
@@ -121,30 +101,10 @@ case "$1" in
         printf '%s' "${STUB_CHUNKS:-}"
         exit "${STUB_CHUNKS_STATUS:-0}" ;;
       *grafana/k6*)
-        if [ -n "${STUB_SPACE_HOLD:-}" ]; then
-          i=0
-          until [ -f "$STUB_SPACE_DIR/held" ] || [ "$i" -ge 300 ]; do sleep 0.1; i=$((i + 1)); done
-        fi
-        [ -n "${STUB_K6_SLEEP:-}" ] || stubdrop k6
+        stubdrop k6
         case "${STUB_K6_FAIL:-}" in
           ?*:*) case "$*" in *"${STUB_K6_FAIL%:*}"*) echo "stub k6 failed" >&2; exit "${STUB_K6_FAIL#*:}" ;; esac ;;
         esac
-        if [ -n "${STUB_K6_SLEEP:-}" ]; then
-          # The client of docker run (this process) and the container of k6 (a sleep, its pid in k6.pid) are two processes, as
-          # with Docker: a client that is killed leaves its container running, and `docker rm -f` ends the container and with it
-          # the client. The pid files are written whole (a rename), so that no reader sees one half written.
-          echo $$ > "$STUB_SPACE_DIR/k6-client.pid.tmp" && mv "$STUB_SPACE_DIR/k6-client.pid.tmp" "$STUB_SPACE_DIR/k6-client.pid"
-          stubdrop k6-client
-          if [ -n "${STUB_K6_MADE_AFTER_RM:-}" ]; then
-            i=0
-            until grep -q "rm -f k6-" "$STUB_LOG" || [ "$i" -ge 300 ]; do sleep 0.1; i=$((i + 1)); done
-          fi
-          sleep "$STUB_K6_SLEEP" &
-          echo $! > "$STUB_SPACE_DIR/k6.pid.tmp" && mv "$STUB_SPACE_DIR/k6.pid.tmp" "$STUB_SPACE_DIR/k6.pid"
-          stubdrop k6
-          wait "$!"
-          exit "$?"
-        fi
         [ -n "${STUB_K6_OUT:-}" ] || exit 0
         case "$*" in
           *saturate.js*) echo '{}' > "$STUB_K6_OUT/ramp.json"; echo 5 > "$STUB_K6_OUT/steady-rate" ;;
@@ -156,36 +116,13 @@ exit 0
 """
 
 # The free space of the disk `vm` (the Docker VM: `docker run --entrypoint df <image> -Pk /`) or `host` (`df -Pk <path>`) as the
-# line of df, in KiB: STUB_VM_FREE_KB or STUB_HOST_FREE_KB (plenty by default), or the content of $STUB_SPACE_DIR/<disk> once
-# STUBDROP wrote it (the space that falls during the run). The value `fail` is a failing df, `none` a df that prints nothing,
-# any other text is printed as it is in the column of the free space. STUB_VM_FREE_SEQ or STUB_HOST_FREE_SEQ (values separated with
-# spaces) is a space that falls: each reading takes the next value, the last one stays.
+# line of df, in KiB: STUB_VM_FREE_KB or STUB_HOST_FREE_KB (plenty by default). The value `fail` is a failing df, `none` a df that
+# prints nothing, any other text is printed as it is in the column of the free space.
 STUBSPACE = r"""#!/bin/sh
-sequence=""
 case "$1" in
-  vm) sequence="${STUB_VM_FREE_SEQ:-}" ;;
-  host) sequence="${STUB_HOST_FREE_SEQ:-}" ;;
+  vm) value="${STUB_VM_FREE_KB-900000000}" ;;
+  host) value="${STUB_HOST_FREE_KB-900000000}" ;;
 esac
-if [ -f "$STUB_SPACE_DIR/$1" ]; then
-  value="$(cat "$STUB_SPACE_DIR/$1")"
-elif [ -n "$sequence" ]; then
-  n=0
-  [ ! -f "$STUB_SPACE_DIR/$1.read" ] || n="$(cat "$STUB_SPACE_DIR/$1.read")"
-  n=$((n + 1))
-  echo "$n" > "$STUB_SPACE_DIR/$1.read"
-  value=""
-  i=0
-  for item in $sequence; do
-    i=$((i + 1))
-    value="$item"
-    [ "$i" -lt "$n" ] || break
-  done
-else
-  case "$1" in
-    vm) value="${STUB_VM_FREE_KB-900000000}" ;;
-    host) value="${STUB_HOST_FREE_KB-900000000}" ;;
-  esac
-fi
 case "$value" in
   fail) exit 1 ;;
   none) exit 0 ;;
@@ -194,9 +131,8 @@ printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
 printf 'stub 1000000000 1 %s 1%% /stub mount\n' "$value"
 """
 
-# STUBDROP <phase>: when STUB_SPACE_DROP is <phase>:<vm|host>:<value> the free space of that disk is that value from now on
-# (the phase is `job`, a poll of the Job of the generator, `k6`, a start of k6 (with STUB_K6_SLEEP: its container runs), or
-# `k6-client`, the start of the client of docker run of k6 with STUB_K6_SLEEP, before its container is made).
+# STUBDROP <phase>: when STUB_SPACE_DROP is <phase>:skew:<seconds> the clock of the host (DATE) is that many seconds ahead from now on
+# (the phase is `job`, a poll of the Job of the generator, or `k6`, a start of k6 (with STUB_K6_SLEEP: its container runs)).
 STUBDROP = r"""#!/bin/sh
 case "${STUB_SPACE_DROP:-}" in
   "$1":*)
@@ -205,18 +141,9 @@ case "${STUB_SPACE_DROP:-}" in
 esac
 """
 
-# The stub of the df of the host: the call is kept in $STUB_SPACE_DIR/host.calls. With STUB_SPACE_HOLD=<KiB> the second call (the
-# first reading of the guard; the first call is the reading before the start) answers <KiB> only once the summary of space.log is
-# written or 5 s have passed: it marks the hold with $STUB_SPACE_DIR/held, and k6 waits for that mark, so the run ends while the guard
-# is in the middle of a reading.
+# The stub of the df of the host: the call is kept in $STUB_SPACE_DIR/host.calls.
 DF = r"""#!/bin/sh
 echo "$*" >> "$STUB_SPACE_DIR/host.calls"
-if [ -n "${STUB_SPACE_HOLD:-}" ] && [ "$(wc -l < "$STUB_SPACE_DIR/host.calls")" -eq 2 ]; then
-  : > "$STUB_SPACE_DIR/held"
-  i=0
-  until grep -q '^# .*least' "$LOAD_OUT/space.log" 2>/dev/null || [ "$i" -ge 50 ]; do sleep 0.1; i=$((i + 1)); done
-  printf '%s' "$STUB_SPACE_HOLD" > "$STUB_SPACE_DIR/host"
-fi
 exec stubspace host
 """
 
@@ -548,11 +475,11 @@ class LoadScript(unittest.TestCase):
         self.assertIn("ld-loadtest", self.cluster_calls("delete")[-1])
 
     def test_an_unknown_load_data_ends_with_2_before_any_docker_call(self):
-        for value in ("small", "bogus", "Medium", "medium full", "seed;x"):
+        for value in ("bogus", "Medium", "medium full", "seed;x", ".*"):
             with self.subTest(value=value):
                 self.log.write_text("")
                 result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", LOAD_BUILD="0", LOAD_DATA=value)
-                self.assert_no_docker_call(result, "LOAD_DATA", "seed, medium, server or full")
+                self.assert_no_docker_call(result, "LOAD_DATA", "is not in", "the profiles: small, medium, server, full")
 
     def test_without_the_photo_file_a_generated_profile_ends_with_2_before_any_docker_call(self):
         missing = str(pathlib.Path(self.tmp.name) / "missing.env")
@@ -613,15 +540,16 @@ class LoadScript(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         helm = [call for call in self.calls() if "alpine/helm" in call]
         self.assertEqual(1, len(helm))
-        self.assertIn("demoData.profile=server", helm[0])
+        self.assertNotIn("demoData.profile", helm[0])
         self.assertIn("demoData.photosSecretName=demo-photos", helm[0])
         jobs = [call for call in self.calls() if "create job" in call]
         self.assertEqual(1, len(jobs), jobs)
         self.assertIn("create job demo-data-load --from=cronjob/demo-data --dry-run=client -o json", jobs[0])
-        # The Job confirms the profile (the script of the Job refuses without DEMO_DATA_CONFIRM) and is created from that manifest.
+        # The Job confirms the run and names the profile (the script of the Job refuses without DEMO_DATA_CONFIRM) and is created from that manifest.
         confirmations = [call for call in self.calls() if "set env --local" in call]
         self.assertEqual(1, len(confirmations), self.calls())
-        self.assertIn("DEMO_DATA_CONFIRM=server", confirmations[0].split())
+        self.assertIn("DEMO_DATA_CONFIRM=generate", confirmations[0].split())
+        self.assertIn("DEMO_DATA_PROFILE=server", confirmations[0].split())
         manifests = [json.loads(path.read_text()) for path in sorted(self.stdin.iterdir())]
         self.assertEqual(["Secret", "Job"], [manifest["kind"] for manifest in manifests])
         self.assertLess(self.index_of("create job demo-data-load"), self.index_of("set env --local"))
@@ -846,8 +774,8 @@ class LoadScript(unittest.TestCase):
     # The room on the disks (docs/features/demo-data/spec.md, W2): before the cluster is made and while it runs
     # -----------------------------------------------------------------------------------------------------------------
     def run_space(self, profile="medium", **env):
-        """A run of a generated profile whose Job of the generator never ends (STUB_DATA_JOB is empty): the guard ends it."""
-        env = {"STUB_DATA_JOB": "", "LOAD_DATA_TIMEOUT": "60", "LOAD_SPACE_POLL": "1", **env}
+        """A run of a generated profile whose Job of the generator never ends (STUB_DATA_JOB is empty): LOAD_DATA_TIMEOUT ends it."""
+        env = {"STUB_DATA_JOB": "", "LOAD_DATA_TIMEOUT": "60", **env}
         return self.run_data(profile, **env)
 
     def host_calls(self):
@@ -926,7 +854,6 @@ class LoadScript(unittest.TestCase):
     def test_a_peak_that_cannot_be_read_from_the_profiles_ends_with_2_before_any_docker_call(self):
         cases = {
             "no file": None,
-            "no such profile": "profiles:\n  small:\n    diskPeakGb: 5\n",
             "no peak": "profiles:\n  medium:\n    staff: 50\n",
             "text": "profiles:\n  medium:\n    diskPeakGb: many\n",
             "with a unit": "profiles:\n  medium:\n    diskPeakGb: 25GB\n",
@@ -954,129 +881,19 @@ class LoadScript(unittest.TestCase):
                 result = self.run_data(profile, LOAD_PROFILES_FILE=str(path), STUB_VM_FREE_KB="1000")
                 self.assert_refused_before_the_cluster(result, required)
 
-    def drop(self, disk, value):
-        """STUB_SPACE_DROP of the free space of a disk (vm or host) to value from the first poll of the Job on."""
-        for name in ("vm", "host", "k6.pid", "k6-client.pid"):
-            (self.space / name).unlink(missing_ok=True)
-        self.log.write_text("")
-        return f"job:{disk}:{value}"
-
-    def test_a_fall_of_the_space_while_the_generator_runs_stops_the_job_and_deletes_the_cluster(self):
-        peak = disk_peak_gb("medium")
-        for disk, word, other in (("vm", "the Docker VM", "the disk of the host"), ("host", "the disk of the host", "the Docker VM")):
-            with self.subTest(disk=disk):
-                result = self.run_space("medium", STUB_SPACE_DROP=self.drop(disk, kib(peak * 0.1) - 1))
-                self.assertEqual(2, result.returncode, result.stderr)
-                for text in ("10%", f"{peak * 0.1:.2f} GB", word):
-                    self.assertIn(text, result.stderr)
-                self.assertNotIn(other, result.stderr)
-                self.assertEqual(1, len(self.cluster_calls("create")))
-                self.assertEqual([], self.k6_calls())
-                self.assertEqual([], self.update_calls())
-                self.assertEqual(1, len([call for call in self.calls() if "delete job demo-data-load" in call]), self.calls())
-                # The Job is stopped before the cluster is deleted, and the cluster is deleted last of all.
-                last_delete = max(i for i, call in enumerate(self.calls()) if "k3d-io/k3d" in call and "cluster delete" in call)
-                self.assertLess(self.index_of("delete job demo-data-load"), last_delete)
-                self.assertIn("cluster delete", [call for call in self.calls() if "k3d-io/k3d" in call][-1])
-                self.assertIn("ld-loadtest", self.cluster_calls("delete")[-1])
-
-    def k6_alive(self):
-        """The processes of k6 that still run: the client of docker run and the container it made (the pids the stub keeps)."""
-        pids = [int(path.read_text()) for path in (self.space / "k6-client.pid", self.space / "k6.pid") if path.exists()]
-        return [pid for pid in pids if process_alive(pid)]
-
-    def test_a_fall_of_the_space_while_k6_runs_stops_k6_and_deletes_the_cluster(self):
-        peak = disk_peak_gb("medium")
-        for disk, word, other in (("vm", "the Docker VM", "the disk of the host"), ("host", "the disk of the host", "the Docker VM")):
-            with self.subTest(disk=disk):
-                self.drop(disk, 0)
-                result = self.run_data("medium", LOAD_SPACE_POLL="1", STUB_K6_SLEEP="120", STUB_SPACE_DROP=f"k6:{disk}:0")
-                self.assertEqual(2, result.returncode, result.stderr)
-                for text in ("10%", f"{peak * 0.1:.2f} GB", word):
-                    self.assertIn(text, result.stderr)
-                self.assertNotIn(other, result.stderr)
-                self.assertEqual(1, len(self.k6_calls()))
-                self.assertEqual(1, len([call for call in self.calls() if "rm -f k6-ld-loadtest" in call]), self.calls())
-                # The space fell while the container ran (the stub drops it once the container is made).
-                self.assertTrue((self.space / "k6.pid").exists(), "the container of k6 was not made")
-                self.assertEqual([], self.k6_alive(), "k6 still runs")
-                self.assertIn("cluster delete", [call for call in self.calls() if "k3d-io/k3d" in call][-1])
-                self.assertEqual(1, len(self.cluster_calls("create")))
-
-    def test_a_fall_of_the_space_while_docker_still_makes_the_container_of_k6_leaves_no_k6_behind(self):
-        """The guard can stop the run after `docker run` of k6 started and before Docker made its container: `docker rm -f`
-        finds no container then, so the client of docker run must be ended first, or it makes the container afterwards and k6
-        runs against a deleted cluster."""
-        for disk, word in (("vm", "the Docker VM"), ("host", "the disk of the host")):
-            with self.subTest(disk=disk):
-                self.drop(disk, 0)
-                result = self.run_data("medium", LOAD_SPACE_POLL="1", STUB_K6_SLEEP="120", STUB_K6_MADE_AFTER_RM="1",
-                                       STUB_SPACE_DROP=f"k6-client:{disk}:0")
-                self.assertEqual(2, result.returncode, result.stderr)
-                self.assertIn(word, result.stderr)
-                self.assertEqual(1, len(self.k6_calls()))
-                self.assertEqual(1, len([call for call in self.calls() if "rm -f k6-ld-loadtest" in call]), self.calls())
-                self.assertEqual([], self.k6_alive(), "k6 still runs")
-                self.assertIn("cluster delete", [call for call in self.calls() if "k3d-io/k3d" in call][-1])
-
-    def test_the_space_at_the_threshold_does_not_stop_the_run_and_a_kib_below_it_does(self):
-        threshold_kib = kib(disk_peak_gb("medium") * 0.1)
-        self.drop("vm", 0)
-        result = self.run_space("medium", LOAD_DATA_TIMEOUT="3", STUB_SPACE_DROP=f"job:vm:{threshold_kib}")
-        self.assertEqual(2, result.returncode, result.stderr)
-        self.assertIn("did not finish", result.stderr)
-        self.assertNotIn("10%", result.stderr)
-        self.drop("vm", 0)
-        result = self.run_space("medium", LOAD_DATA_TIMEOUT="30", STUB_SPACE_DROP=f"job:vm:{threshold_kib - 1}")
-        self.assertEqual(2, result.returncode, result.stderr)
-        self.assertIn("10%", result.stderr)
-        self.assertNotIn("did not finish", result.stderr)
-
-    def test_a_reading_of_the_space_that_fails_while_the_cluster_runs_ends_with_2(self):
-        for disk, word, other in (("vm", "the Docker VM", "the disk of the host"), ("host", "the disk of the host", "the Docker VM")):
-            for answer in ("fail", "none", "many"):
-                with self.subTest(disk=disk, answer=answer):
-                    result = self.run_space("medium", STUB_SPACE_DROP=self.drop(disk, answer))
-                    self.assertEqual(2, result.returncode, result.stderr)
-                    self.assertIn("cannot read", result.stderr)
-                    self.assertIn(word, result.stderr)
-                    self.assertNotIn(other, result.stderr)
-                    self.assertNotIn("did not finish", result.stderr)
-                    self.assertEqual(1, len(self.cluster_calls("create")))
-                    self.assertEqual([], self.k6_calls())
-                    self.assertIn("cluster delete", [call for call in self.calls() if "k3d-io/k3d" in call][-1])
-
-    def test_the_guard_checks_the_space_again_and_again_and_ends_with_the_run(self):
-        """A run that ends by itself leaves no guard behind (the run returns only when every holder of its output is gone)."""
-        self.drop("vm", 0)
-        result = self.run_space("medium", LOAD_DATA_TIMEOUT="4")
-        self.assertEqual(2, result.returncode, result.stderr)
-        self.assertGreaterEqual(len([call for call in self.calls() if "--entrypoint df" in call]), 3)
-        self.assertGreaterEqual(len(self.host_calls()), 3)
-        self.log.write_text("")
-        result = self.run_data("medium", LOAD_SPACE_POLL="1")
-        self.assertEqual(0, result.returncode, result.stderr)
-
     def test_seed_checks_no_space(self):
         for env in ({}, {"LOAD_DATA": "seed"}):
             with self.subTest(env=env):
                 self.log.write_text("")
                 (self.space / "host.calls").unlink(missing_ok=True)
                 result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
-                                       STUB_K6_OUT=str(self.out), STUB_VM_FREE_KB="1", STUB_HOST_FREE_KB="fail", LOAD_SPACE_POLL="1",
+                                       STUB_K6_OUT=str(self.out), STUB_VM_FREE_KB="1", STUB_HOST_FREE_KB="fail",
                                        LOAD_PROFILES_FILE="/missing/profiles.yaml", **env)
                 self.assertEqual(0, result.returncode, result.stderr)
                 self.assertEqual([], self.df_calls())
 
-    def test_a_wrong_interval_of_the_check_ends_with_2_before_any_docker_call(self):
-        for value in ("x", "-1", "0", "1.5"):
-            with self.subTest(value=value):
-                self.log.write_text("")
-                result = self.run_data("medium", LOAD_SPACE_POLL=value)
-                self.assert_no_docker_call(result, "LOAD_SPACE_POLL")
-
     # -----------------------------------------------------------------------------------------------------------------
-    # The samplers cover the generator, and space.log records the free space (docs/features/demo-data/spec.md, criterion 12)
+    # The samplers cover the generator (docs/features/demo-data/spec.md, criterion 12)
     # -----------------------------------------------------------------------------------------------------------------
     def test_the_samplers_start_before_the_generator_job_so_that_top_log_and_node_stats_cover_it(self):
         result = self.run_data("medium")
@@ -1096,114 +913,20 @@ class LoadScript(unittest.TestCase):
         self.assertLess(self.index_of("top pods"), self.index_of("UPDATE "))
         self.assertLess(self.index_of("stats --no-stream"), self.index_of("UPDATE "))
 
-    def space_rows(self):
-        """The readings of space.log: (epoch, vm KiB, host KiB), the comment lines apart."""
-        lines = (self.out / "space.log").read_text().splitlines()
-        rows = [tuple(int(word) for word in line.split()) for line in lines if line.strip() and not line.startswith("#")]
-        return rows, [line for line in lines if line.startswith("#")]
-
-    def test_space_log_has_the_reading_before_the_start_the_readings_of_the_guard_and_the_summary(self):
-        vm = [900_000_000, 880_000_000, 860_000_000]
-        host = [950_000_000, 940_000_000, 600_000_000]
-        result = self.run_space("medium", LOAD_DATA_TIMEOUT="6", STUB_VM_FREE_SEQ=" ".join(map(str, vm)),
-                                STUB_HOST_FREE_SEQ=" ".join(map(str, host)))
-        # The run did not finish (the Job never ends): the summary is there all the same.
-        self.assertEqual(2, result.returncode, result.stderr)
-        rows, comments = self.space_rows()
-        self.assertGreaterEqual(len(rows), 4, rows)
-        # The first row is the reading before the start, then the ones of the guard, which fall as the stub does.
-        self.assertEqual((vm[0], host[0]), rows[0][1:])
-        self.assertEqual((vm[1], host[1]), rows[1][1:])
-        self.assertEqual((vm[2], host[2]), rows[2][1:])
-        self.assertEqual(sorted(row[0] for row in rows), [row[0] for row in rows])
-        self.assertGreater(rows[-1][0], 1_700_000_000)
-        summary = " ".join(comments[-2:])
-        # The least free space and the use against the first reading, in GB of 10^9 bytes.
-        for text in (f"{vm[2] * 1024 / 1e9:.2f}", f"{host[2] * 1024 / 1e9:.2f}",
-                     f"{(vm[0] - vm[2]) * 1024 / 1e9:.2f}", f"{(host[0] - host[2]) * 1024 / 1e9:.2f}"):
-            self.assertIn(text, summary)
-        self.assertIn("VM", summary)
-        self.assertIn("host", summary)
-
-    def test_the_summary_of_space_log_is_the_last_thing_in_it_and_comes_once(self):
-        result = self.run_data("medium", LOAD_SPACE_POLL="1", STUB_VM_FREE_SEQ="900000000 899000000", STUB_HOST_FREE_SEQ="950000000")
-        self.assertEqual(0, result.returncode, result.stderr)
-        text = (self.out / "space.log").read_text()
-        rows, comments = self.space_rows()
-        self.assertEqual((900_000_000, 950_000_000), rows[0][1:])
-        self.assertEqual(1, len(re.findall(r"(?m)^# .*least", text)), text)
-        self.assertFalse(text.splitlines()[-1][0].isdigit(), "a reading follows the summary")
-
-    def test_a_reading_of_the_guard_that_is_under_way_when_the_run_ends_comes_before_the_summary(self):
-        """The guard can be in the middle of a reading when the run ends: the reading goes to its end (a shell runs the trap of
-        TERM only after the command it is in), so the cleanup waits for the guard before the summary. Also when that last reading
-        found the space fallen: the cleanup goes to its end (the cluster is deleted)."""
-        low = kib(disk_peak_gb("medium") * 0.1) - 1
-        for held in (800_000_000, low):
-            with self.subTest(held=held):
-                for name in ("held", "host", "host.calls"):
-                    (self.space / name).unlink(missing_ok=True)
-                self.log.write_text("")
-                result = self.run_data("medium", LOAD_SPACE_POLL="1", STUB_SPACE_HOLD=str(held))
-                self.assertEqual(0, result.returncode, result.stderr)
-                text = (self.out / "space.log").read_text()
-                rows, comments = self.space_rows()
-                self.assertIn(held, [row[2] for row in rows], text)
-                self.assertFalse(text.splitlines()[-1][0].isdigit(), "a reading follows the summary\n" + text)
-                self.assertEqual(1, len(re.findall(r"(?m)^# .*least", text)), text)
-                self.assertIn(f"{held * 1024 / 1e9:.2f} GB on the disk of the host", text)
-                self.assertIn("cluster delete", [call for call in self.calls() if "k3d-io/k3d" in call][-1])
-
-    def test_space_log_after_a_fall_of_the_space_has_the_fallen_value_as_the_least(self):
-        peak = disk_peak_gb("medium")
-        low = kib(peak * 0.1) - 1
-        result = self.run_space("medium", STUB_SPACE_DROP=self.drop("vm", low))
-        self.assertEqual(2, result.returncode, result.stderr)
-        rows, comments = self.space_rows()
-        self.assertEqual(900_000_000, rows[0][1])
-        self.assertEqual(low, rows[-1][1])
-        self.assertIn(f"{low * 1024 / 1e9:.2f}", " ".join(comments))
-
-    def test_a_space_log_that_cannot_be_written_is_a_warning_and_the_run_goes_on(self):
-        (self.out / "space.log").mkdir()
-        result = self.run_data("medium", LOAD_SPACE_POLL="1")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("space.log", result.stderr)
-
-    def test_seed_writes_no_space_log_and_leaves_an_old_one_alone(self):
-        (self.out / "space.log").write_text("old\n")
-        result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
-                               STUB_K6_OUT=str(self.out))
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual("old\n", (self.out / "space.log").read_text())
-        self.out.joinpath("space.log").unlink()
-        result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
-                               STUB_K6_OUT=str(self.out))
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertFalse((self.out / "space.log").exists())
-
-    def test_a_new_run_starts_a_new_space_log(self):
-        (self.out / "space.log").write_text("1 111 222\n# old summary\n")
-        result = self.run_data("medium", LOAD_SPACE_POLL="1")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertNotIn("old summary", (self.out / "space.log").read_text())
-        self.assertEqual((900_000_000, 900_000_000), self.space_rows()[0][0][1:])
-
-
     # -----------------------------------------------------------------------------------------------------------------
-    # A host that slept: the times of the run are not reliable (docs/features/demo-data/spec.md, W2, space.log)
+    # A host that slept: the times of the run are not reliable (docs/features/demo-data/spec.md, W2)
     # -----------------------------------------------------------------------------------------------------------------
     def sleep_run(self, skew, profile="medium", **env):
         """A run of a generated profile whose clock jumps by `skew` seconds at the first poll of the Job (the host slept)."""
-        env = {"LOAD_SPACE_POLL": "1", "STUB_DATA_JOB_AFTER": "4", "STUB_SPACE_DROP": f"job:skew:{skew}", **env}
+        env = {"STUB_DATA_JOB_AFTER": "4", "STUB_SPACE_DROP": f"job:skew:{skew}", **env}
         return self.run_data(profile, **env)
 
     def pause_line(self):
-        """The `#` line of space.log about the pauses: (the number, the limit in seconds, the total in seconds), or None."""
-        match = re.search(r"(?m)^# .*slept.* (\d+) pause.* more than (\d+) s.* (\d+) s in total", (self.out / "space.log").read_text())
+        """The line `host sleep:` of environment.txt about the pauses: (the number, the limit in seconds, the total in seconds), or None."""
+        match = re.search(r"(?m)^host sleep: .*slept.* (\d+) pause.* more than (\d+) s.* (\d+) s in total", (self.out / "environment.txt").read_text())
         return tuple(int(group) for group in match.groups()) if match else None
 
-    def test_a_pause_of_the_host_is_written_in_space_log_warned_about_and_the_run_does_not_pass(self):
+    def test_a_pause_of_the_host_is_written_in_environment_warned_about_and_the_run_does_not_pass(self):
         result = self.sleep_run(600)
         # The measurement is there, but its times are not: not the exit 0 of a run that was done.
         self.assertEqual(1, result.returncode, result.stderr)
@@ -1216,8 +939,6 @@ class LoadScript(unittest.TestCase):
         environment = (self.out / "environment.txt").read_text()
         self.assertRegex(environment, r"(?m)^host sleep: .*slept.*not reliable")
         self.assertIn(f"{total} s", environment)
-        # The summary of the space stays the last lines of the file.
-        self.assertRegex((self.out / "space.log").read_text().splitlines()[-1], r"^# the peak use")
 
     def test_a_pause_that_is_not_longer_than_the_limit_is_not_a_sleep(self):
         # 60 s, well below the limit of 120 s: the real time that a loaded machine adds to the skew of the stub does not make it a sleep.
@@ -1225,29 +946,14 @@ class LoadScript(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIsNone(self.pause_line())
         self.assertNotIn("slept", result.stderr)
-        self.assertNotIn("slept", (self.out / "space.log").read_text())
         self.assertRegex((self.out / "environment.txt").read_text(), r"(?m)^host sleep: none .*120 s")
 
-    def test_the_limit_of_a_pause_is_three_intervals_of_the_check_and_at_least_120_seconds(self):
-        # LOAD_SPACE_POLL=100: the limit is 300 s, so 140 s is no sleep (it is above the 120 s of the default limit, so only the
-        # three intervals keep it from being one) and 600 s is. The margins are wide, as the stub adds the real time of a loaded
-        # machine to its skew.
-        result = self.sleep_run(140, LOAD_SPACE_POLL="100")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertRegex((self.out / "environment.txt").read_text(), r"(?m)^host sleep: none .*300 s")
-        (self.space / "skew").unlink(missing_ok=True)
-        (self.space / "job.polls").unlink(missing_ok=True)
-        result = self.sleep_run(600, LOAD_SPACE_POLL="100")
-        self.assertEqual(1, result.returncode, result.stderr)
-        self.assertEqual(300, self.pause_line()[1])
-
     def test_a_pause_is_found_in_a_run_of_seed_too_from_the_samplers(self):
-        """seed has no guard and no space.log: the readings of the samplers (every 10 s) and the end of the run tell."""
+        """The readings of the samplers (every 10 s) and the end of the run tell."""
         result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
                                STUB_K6_OUT=str(self.out), STUB_SPACE_DROP="k6:skew:600")
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("slept", result.stderr)
-        self.assertFalse((self.out / "space.log").exists())
         self.assertRegex((self.out / "environment.txt").read_text(), r"(?m)^host sleep: .*slept.*not reliable")
 
     def test_a_run_that_failed_keeps_its_exit_code_and_still_names_the_pause(self):

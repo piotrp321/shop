@@ -37,13 +37,13 @@ afterEach(cleanup);
 
 describe("ProductTile", () => {
   describe("links to the product page", () => {
-    it("has one link to /p/<slug>, named after the product, whose area covers the photo", () => {
+    it("has one link to /p<id>-<slug>, named after the product, whose area covers the photo", () => {
       const { container } = render(<ProductTile product={product} offer={makeOffer(1)} sizes={SIZES} />);
 
       const links = [...container.querySelectorAll("a")];
       expect(links).toHaveLength(1);
       expect(screen.getByRole("link", { name: product.name })).toBe(links[0]);
-      expect(links[0].getAttribute("href")).toBe("/p/produkt-1");
+      expect(links[0].getAttribute("href")).toBe("/p1-produkt-1");
       // The link stretches over the photo (a pseudo-element over the box positioned around the photo and the name).
       const box = links[0].closest(".relative");
       expect(box?.contains(container.querySelector("img"))).toBe(true);
@@ -204,7 +204,11 @@ describe("ProductTile", () => {
 
 describe("ProductTile promotion", () => {
   const OMNIBUS = /^Najniższa cena z 30 dni przed obniżką: /;
-  const badge = () => screen.queryByTestId("promotion-badge");
+  // The badge of the „od” price on the photo; the badge of a chosen variant is in its price.
+  const photoBadge = () => screen.queryAllByTestId("promotion-badge").find((badge) => badge.closest('[aria-hidden="true"]') !== null) ?? null;
+  const priceBadge = () => screen.queryAllByTestId("promotion-badge").find((badge) => badge.closest('[aria-hidden="true"]') === null) ?? null;
+  // Vitest does not see CSS: the photo badge hides by `:has()` once the tile has the marker of a chosen variant.
+  const photoBadgeHidden = () => document.querySelector("[data-variant-chosen]") !== null && photoBadge()!.className.includes("group-has-[[data-variant-chosen]]/tile:hidden");
   const omnibus = () => screen.queryByTestId("omnibus");
   const PROMOTION = { endsAt: "2026-12-01T00:00:00+01:00", lowestPriorGross: 29900 };
 
@@ -224,7 +228,8 @@ describe("ProductTile promotion", () => {
     render(<ProductTile product={product} offer={PROMOTED} sizes={SIZES} />);
 
     expect(screen.getByTestId("price").textContent).toBe("od 240,00\u00a0zł");
-    expect(badge()?.textContent).toBe("Promocja");
+    expect(photoBadge()?.textContent).toBe("Promocja");
+    expect(priceBadge()).toBeNull();
     expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 299,00\u00a0zł");
     expect(screen.queryByText(/300,00/)).toBeNull();
   });
@@ -239,7 +244,8 @@ describe("ProductTile promotion", () => {
     fireEvent.click(variantRadio("42"));
 
     expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
-    expect(badge()?.textContent).toBe("Promocja");
+    expect(priceBadge()?.textContent).toBe("Promocja");
+    expect(photoBadgeHidden()).toBe(true);
     expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 270,00\u00a0zł");
     expect(screen.getAllByText(OMNIBUS)).toHaveLength(1);
   });
@@ -251,7 +257,8 @@ describe("ProductTile promotion", () => {
     fireEvent.click(variantRadio("44"));
 
     expect(screen.getByTestId("price").textContent).toBe("320,00\u00a0zł");
-    expect(badge()).toBeNull();
+    expect(priceBadge()).toBeNull();
+    expect(photoBadgeHidden()).toBe(true);
     expect(omnibus()).toBeNull();
   });
 

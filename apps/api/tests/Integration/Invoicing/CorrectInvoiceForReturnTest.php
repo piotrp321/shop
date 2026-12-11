@@ -96,7 +96,7 @@ final class CorrectInvoiceForReturnTest extends KernelTestCase
 
     private function refund(string $orderId): int
     {
-        return OrderingFixture::count($this->connection(), 'SELECT refund_amount FROM ordering_order WHERE id = ?', [$orderId]);
+        return OrderingFixture::count($this->connection(), 'SELECT CAST(COALESCE(SUM(refund_amount), 0) AS bigint) FROM ordering_order_return WHERE order_id = ?', [$orderId]);
     }
 
     private function dispatch(object $command): void

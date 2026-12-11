@@ -5,7 +5,6 @@ import { loadBillingDetails, removeBillingDetails, saveBillingDetails } from "@/
 import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm, errorsAfterChange } from "@/checkout/BillingFields";
 import { navigateTo } from "@/checkout/navigate";
 import { ScreenMain } from "@/components/ScreenLayout";
-import { BLOCKED_BUTTON } from "@/components/LockableFields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
@@ -181,11 +180,11 @@ export function BillingDetailsPage() {
           <form noValidate onSubmit={save} aria-busy={busy || undefined} className="flex flex-col gap-6">
             <BillingFields idPrefix={ID_PREFIX} billing={billing} errors={errors} locked={busy} onChange={change} />
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" className={BLOCKED_BUTTON} aria-disabled={busy || undefined}>
+              <Button type="submit" aria-disabled={busy || undefined}>
                 Zapisz
               </Button>
               {saved ? (
-                <Button type="button" variant="outline" className={BLOCKED_BUTTON} aria-disabled={busy || undefined} onClick={remove}>
+                <Button type="button" variant="outline" aria-disabled={busy || undefined} onClick={remove}>
                   Usuń dane
                 </Button>
               ) : null}

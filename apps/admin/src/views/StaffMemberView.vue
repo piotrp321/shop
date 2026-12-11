@@ -25,9 +25,6 @@ const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 const totpSection = ref<InstanceType<typeof FormSection> | null>(null);
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
-
 const title = computed(() => {
   if (account.value) {
     return account.value.username;
@@ -122,7 +119,7 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       ref="header"
       :title="title"
@@ -133,7 +130,6 @@ async function confirm(): Promise<void> {
       v-if="notFound"
       data-testid="not-found"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ NOT_FOUND_MESSAGE }}</span>
@@ -156,7 +152,6 @@ async function confirm(): Promise<void> {
       v-if="error"
       data-testid="staff-member-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>
@@ -182,7 +177,7 @@ async function confirm(): Promise<void> {
 
     <div
       v-if="account"
-      class="grid gap-6 xl:grid-cols-2 xl:items-start"
+      class="grid gap-3 xl:grid-cols-2 xl:items-start"
     >
       <FormSection title="Konto">
         <dl
@@ -254,27 +249,7 @@ async function confirm(): Promise<void> {
         ref="totpSection"
         title="Logowanie dwuetapowe"
       >
-        <div
-          data-testid="totp-state"
-          class="flex flex-wrap gap-1"
-        >
-          <Badge
-            v-for="badge in totpBadges(account)"
-            :key="badge.key"
-            :data-testid="`badge-${badge.key}`"
-            :variant="badge.variant"
-          >
-            {{ badge.label }}
-          </Badge>
-        </div>
-        <p class="text-sm text-muted-foreground">
-          {{
-            account.totpExempt
-              ? "Pracownik loguje się samym hasłem, także gdy TOTP jest wymagane."
-              : "Pracownik podlega obowiązkowi TOTP z ustawień logowania."
-          }}
-        </p>
-        <div class="flex flex-wrap gap-2">
+        <template #actions>
           <Button
             v-if="account.totpExempt"
             type="button"
@@ -302,7 +277,28 @@ async function confirm(): Promise<void> {
           >
             Resetuj TOTP
           </Button>
+        </template>
+
+        <div
+          data-testid="totp-state"
+          class="flex flex-wrap gap-1"
+        >
+          <Badge
+            v-for="badge in totpBadges(account)"
+            :key="badge.key"
+            :data-testid="`badge-${badge.key}`"
+            :variant="badge.variant"
+          >
+            {{ badge.label }}
+          </Badge>
         </div>
+        <p class="text-sm text-muted-foreground">
+          {{
+            account.totpExempt
+              ? "Pracownik loguje się samym hasłem, także gdy TOTP jest wymagane."
+              : "Pracownik podlega obowiązkowi TOTP z ustawień logowania."
+          }}
+        </p>
       </FormSection>
     </div>
 

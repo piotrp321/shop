@@ -8,7 +8,7 @@
 #   --processes  processes that write the parts of the products and the orders at the same time (default 4); the rows do not depend on it
 #   --force-reset  required in prod, where the run starts with bin/seed-demo, which deletes the data of every module
 #
-# A profile other than small takes its photos from the private bucket of the photo pool, so it needs the read variables
+# Every profile takes its photos from the private bucket of the photo pool, so it needs the read variables
 # DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID and DEMO_PHOTOS_SECRET_ACCESS_KEY in the environment
 # (`make seed-scale` takes them from the file of the user, ~/.config/shop/demo-photos.env). Without them the script stops
 # first, naming the empty ones (never a value); with them, it asks the photos step what it needs (`demo-data:photos --preflight`:
@@ -78,19 +78,17 @@ if [ "${APP_ENV:-}" = "prod" ] && [ -z "$force_reset" ]; then
   exit 1
 fi
 
-if [ "$profile" != "small" ]; then
-  missing=""
-  for name in DEMO_PHOTOS_ENDPOINT DEMO_PHOTOS_BUCKET DEMO_PHOTOS_ACCESS_KEY_ID DEMO_PHOTOS_SECRET_ACCESS_KEY; do
-    value="$(printenv "$name" || true)"
-    case "$value" in
-      *[![:space:]]*) ;;
-      *) missing="$missing $name" ;;
-    esac
-  done
-  if [ -n "$missing" ]; then
-    echo "The profile $profile takes its photos from the private bucket of the photo pool, and these variables are empty:$missing. Nothing was changed." >&2
-    exit 1
-  fi
+missing=""
+for name in DEMO_PHOTOS_ENDPOINT DEMO_PHOTOS_BUCKET DEMO_PHOTOS_ACCESS_KEY_ID DEMO_PHOTOS_SECRET_ACCESS_KEY; do
+  value="$(printenv "$name" || true)"
+  case "$value" in
+    *[![:space:]]*) ;;
+    *) missing="$missing $name" ;;
+  esac
+done
+if [ -n "$missing" ]; then
+  echo "The profile $profile takes its photos from the private bucket of the photo pool, and these variables are empty:$missing. Nothing was changed." >&2
+  exit 1
 fi
 
 if [ -z "$anchor" ]; then
@@ -252,10 +250,8 @@ run_parts() {
 "$console" demo-data:products $common --list-parts
 
 # The photo pool must be loadable (variables, manifest, archive in the bucket) before the reset deletes the data.
-if [ "$profile" != "small" ]; then
-  # shellcheck disable=SC2086
-  "$console" demo-data:photos $common --preflight
-fi
+# shellcheck disable=SC2086
+"$console" demo-data:photos $common --preflight
 
 # The number sequence goes past the whole range of the generator's orders at once, before the reset (which leaves the sequence
 # where it is): the shop may take an order while the script runs, and the generator writes its numbers explicitly. The command

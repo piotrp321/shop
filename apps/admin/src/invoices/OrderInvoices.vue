@@ -17,8 +17,6 @@ const { invoices, loading, error, forbidden, retry } = useOrderInvoices(
   () => props.version,
 );
 
-// The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
-const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger";
 </script>
 
 <template>
@@ -26,6 +24,21 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
     title="Faktury"
     data-testid="order-invoices"
   >
+    <template
+      v-if="!error && invoices !== null && invoices.length === 0"
+      #actions
+    >
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="order-invoices-refresh"
+        :aria-disabled="loading"
+        @click="loading || retry()"
+      >
+        Odśwież
+      </Button>
+    </template>
     <Skeleton
       v-if="invoices === null && loading"
       data-testid="order-invoices-loading"
@@ -35,7 +48,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       v-else-if="error"
       data-testid="order-invoices-error"
       variant="destructive"
-      :class="ERROR_ALERT"
     >
       <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span>{{ error }}</span>
@@ -58,16 +70,6 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
       class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground"
     >
       <span>Zamówienie nie ma jeszcze dokumentów.</span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        data-testid="order-invoices-refresh"
-        :aria-disabled="loading"
-        @click="loading || retry()"
-      >
-        Odśwież
-      </Button>
     </div>
     <ul
       v-else-if="invoices !== null"

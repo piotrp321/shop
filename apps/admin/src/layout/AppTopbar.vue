@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ChevronDown, ExternalLink, LogOut, Menu, Search } from "lucide-vue-next";
+import { ChevronDown, LogOut, Menu, Search, Store } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { readUrl } from "@/config";
 import { useAuthStore } from "@/stores/auth";
@@ -53,13 +54,13 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-card px-4 lg:px-5">
+  <!-- The topbar of the pattern (docs/features/admin-design/spec.md, „Wzorzec wyglądu”): the background colour, flat. -->
+  <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-background px-4 lg:px-5">
     <Button
       v-if="menu"
       ref="menuButton"
-      variant="outline"
       size="icon"
-      class="lg:hidden"
+      class="rounded-full lg:hidden"
       aria-label="Menu"
       @click="emit('open-menu')"
     >
@@ -68,17 +69,17 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
 
     <form
       role="search"
-      class="relative min-w-0 max-w-md flex-1"
+      class="relative min-w-0 flex-1 sm:w-57.5 sm:flex-none"
       @submit.prevent="search"
     >
       <Search
-        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
       <Input
         v-model="phrase"
         type="search"
-        class="rounded-full bg-background pl-9"
+        class="rounded-full bg-search pl-10"
         placeholder="Szukaj produktu…"
         aria-label="Szukaj produktu"
         :aria-describedby="hinted ? HINT_ID : undefined"
@@ -94,60 +95,78 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       </p>
     </form>
 
-    <div class="ml-auto flex items-center gap-1 sm:gap-3">
-      <a
-        :href="storeUrl"
-        target="_blank"
-        rel="noopener"
-        aria-label="Sklep (otwiera się w nowej karcie)"
-        class="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-      >
-        Sklep
-        <ExternalLink
-          class="size-4"
-          aria-hidden="true"
-        />
-      </a>
+    <div class="ml-auto flex items-center gap-1 sm:gap-2">
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <a
+              :href="storeUrl"
+              target="_blank"
+              rel="noopener"
+              data-testid="store-link"
+              aria-label="Sklep (otwiera się w nowej karcie)"
+              class="flex size-10 items-center justify-center rounded-full text-foreground transition-colors hover:text-interface"
+            >
+              <Store
+                class="size-5.5"
+                aria-hidden="true"
+              />
+            </a>
+          </TooltipTrigger>
+          <TooltipContent>Sklep (otwiera się w nowej karcie)</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+
+      <span
+        class="mx-1 hidden h-8 w-px bg-input-border/40 sm:block"
+        aria-hidden="true"
+      />
 
       <!-- Not modal: a modal menu hides the rest of the page with aria-hidden while its links and fields still take the focus
            (axe aria-hidden-focus); the menu keeps the focus anyway and closes on Escape and on a click outside. -->
       <DropdownMenu :modal="false">
-        <!-- The name comes from the content, so it holds every word the button shows (WCAG 2.5.3): below 640 px the login and
+        <!-- The name comes from the content, so it holds every word the button shows (WCAG 2.5.3): below 1024 px the login and
              the roles are only visually hidden (sr-only), not removed. -->
         <DropdownMenuTrigger
           data-testid="account"
-          class="flex items-center gap-3 rounded-md p-1 text-left transition-colors hover:bg-accent"
+          class="group flex items-center gap-2.5 rounded-md p-1 text-left"
         >
           <span
             data-testid="initials"
-            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-interface-soft text-sm font-bold text-interface-hover"
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-interface-soft text-xs font-bold text-interface-hover"
             aria-hidden="true"
           >
             {{ auth.staff ? initialsOf(auth.staff.username) : "?" }}
           </span>
-          <span class="sr-only leading-tight sm:not-sr-only sm:flex sm:flex-col">
+          <span class="sr-only leading-tight lg:not-sr-only lg:flex lg:flex-col">
             <template v-if="auth.staff">
               <span class="sr-only">Konto: </span>
               <span
                 data-testid="username"
-                class="block text-sm font-bold text-heading"
+                class="block text-xs font-medium text-heading transition-colors group-hover:text-interface"
               >{{ auth.staff.username }}</span>
               <span
                 data-testid="roles"
-                class="block text-xs text-muted-foreground"
+                class="block text-2xs text-muted-foreground"
               >{{ roles }}</span>
             </template>
             <span
               v-else
-              class="block text-sm font-bold text-heading"
+              class="block text-xs font-medium text-heading"
             >Konto</span>
           </span>
           <ChevronDown
-            class="hidden size-4 text-muted-foreground sm:block"
+            class="hidden size-4 text-muted-foreground transition-colors group-hover:text-interface lg:block"
             aria-hidden="true"
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          class="min-w-48"
+        >
+          <DropdownMenuLabel class="text-2xs font-medium text-muted-foreground">
+            Witaj ponownie!
+          </DropdownMenuLabel>
           <DropdownMenuItem @select="auth.logout()">
             <LogOut aria-hidden="true" />
             Wyloguj

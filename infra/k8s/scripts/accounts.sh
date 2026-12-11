@@ -1,19 +1,20 @@
 #!/bin/sh
-# Reconciles the generated accounts in Keycloak with the profile of the CronJob demo-data (demo-data:accounts), a Job of its own:
+# Reconciles the generated accounts in Keycloak with a profile of profiles.yaml (demo-data:accounts), a Job of its own:
 # make -C infra/k8s accounts PROFILE=<profile>. make generate leaves Keycloak untouched, so this is the only way the
 # accounts get there; run it when the account set changes (another profile, seed or version of the generator, a new Keycloak).
 # It changes only the accounts of the group demo-data-generated of the realms shop and backoffice (no data of the shop), so it runs only after the consent of the user in the conversation that names the operation, the host
 # and the profile. The run: docs/features/demo-data/spec.md, "Konta w Keycloak".
 #
 # Environment:
-#   PROFILE                 the profile of the CronJob demo-data (demoData.profile of the deployed values)
+#   PROFILE                 a profile of apps/api/fixtures/demo-data/profiles.yaml
+#   GENERATE_PROFILES_FILE  the profiles file (apps/api/fixtures/demo-data/profiles.yaml)
 #   KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop)
 #   GENERATE_POLL (30)      seconds between two readings of the Job
 #
-# Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is its profile, no Job demo-data-run is active (a finished
-# one is deleted and replaced: the name protects against two generators, and against an accounts run beside a generator) and no other Job
-# runs. Then it reads the active Jobs again, runs the Job demo-data-run with DEMO_DATA_CONFIRM=accounts (scripts/demo-data.sh
-# of the chart: the same floor of the free space of the node as a profile, the time limit of the profile) and waits for it.
+# Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is a profile of the profiles file, no Job demo-data-run
+# is active (a finished one is deleted and replaced: the name protects against two generators, and against an accounts run beside a
+# generator) and no other Job runs. Then it reads the active Jobs again, runs the Job demo-data-run with DEMO_DATA_CONFIRM=accounts and
+# DEMO_DATA_PROFILE (scripts/demo-data.sh of the chart) and waits for it.
 #
 # Exit codes: 0 the Job completed; 1 refused or failed (the message says which step); 2 wrong arguments or environment.
 set -eu
@@ -31,7 +32,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
   printf 'accounts: %s\n' "$1" >&2
-  echo "accounts: usage: make -C infra/k8s accounts PROFILE=<the profile of the CronJob demo-data>" >&2
+  echo "accounts: usage: make -C infra/k8s accounts PROFILE=<a profile of apps/api/fixtures/demo-data/profiles.yaml>" >&2
   echo "accounts: nothing was changed" >&2
   exit 2
 }
@@ -42,9 +43,11 @@ refuse() {
 }
 
 profile="${PROFILE:-}"
-printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || usage "PROFILE '$profile' is not the name of a profile"
-[ "$profile" != seed ] || usage "PROFILE=seed has no accounts: name the profile of the CronJob demo-data"
+printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9_-]{0,30}' || usage "PROFILE '$profile' is not the name of a profile"
+[ "$profile" != seed ] || usage "PROFILE=seed has no accounts: name a profile of the profiles file"
 read_environment
+profiles_file="${GENERATE_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"
+read_disk_peak "$profile" "$profiles_file" || usage "$demo_data_error"
 # No command reads the standard input of the script (docker run -i would take it).
 exec < /dev/null
 job=demo-data-run
@@ -52,18 +55,9 @@ job=demo-data-run
 # 1. Checks, without changes.
 cron_json="$(kc get cronjob demo-data --ignore-not-found -o json)" || refuse "cannot read the CronJob demo-data"
 [ -n "$cron_json" ] || refuse "there is no CronJob demo-data in the namespace $namespace (demoData.enabled of the deployed values)"
-cron_fields="$(printf '%s' "$cron_json" | py -c '
-import json, sys
-spec = json.load(sys.stdin)["spec"]
-container = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
-argument = lambda name: next((a.split("=", 1)[1] for a in container.get("command") or [] if a.startswith(name + "=")), "-")
-print(str(spec.get("suspend") is True).lower(), argument("--profile"))')" || refuse "cannot read the CronJob demo-data"
-# shellcheck disable=SC2086 # two words
-set -- $cron_fields
-cron_suspend="$1" cron_profile="$2"
+cron_suspend="$(printf '%s' "$cron_json" | py -c 'import json, sys; print(str(json.load(sys.stdin)["spec"].get("suspend") is True).lower())')" ||
+  refuse "cannot read the CronJob demo-data"
 [ "$cron_suspend" = true ] || refuse "the CronJob demo-data is not suspended (the chart has it suspended)"
-[ "$profile" = "$cron_profile" ] ||
-  refuse "PROFILE=$profile is not the profile $cron_profile of the CronJob demo-data (another one needs demoData.profile and a deployment)"
 
 previous="$(kc get job "$job" --ignore-not-found -o json)" || refuse "cannot read the Job $job"
 if [ -n "$previous" ]; then
@@ -88,7 +82,7 @@ EOT
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace now: $active; nothing was started"
 kc delete job "$job" --cascade=foreground --wait=true --ignore-not-found > /dev/null || refuse "the Job $job of the run before could not be deleted"
-cronjob_job demo-data "$job" "DEMO_DATA_CONFIRM=accounts" || refuse "the Job $job could not be created from the CronJob demo-data"
+cronjob_job demo-data "$job" "DEMO_DATA_CONFIRM=accounts" "DEMO_DATA_PROFILE=$profile" || refuse "the Job $job could not be created from the CronJob demo-data"
 echo "accounts: the Job $job runs (its log and the metrics go to Grafana Cloud); this target only waits"
 if ! JOB_POLL_SECONDS="$poll" wait_job "$job"; then
   reason="$(kc get pods -l "batch.kubernetes.io/job-name=$job" -o 'jsonpath={.items[*].status.containerStatuses[*].state.terminated.message}' 2>/dev/null)" || reason=""

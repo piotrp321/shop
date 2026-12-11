@@ -72,7 +72,7 @@ function submit(draft: { code: string; name: string; priority: number }) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-3">
     <PageHeader
       ref="header"
       title="Magazyny"

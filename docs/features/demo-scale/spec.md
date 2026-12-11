@@ -17,12 +17,12 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
 
 - Generator danych demo działa na serwerze jako Job `demo-data-run` z zawieszonego CronJoba `demo-data`, uruchamiany
   wyłącznie celem `make -C infra/k8s generate` po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil.
-- Konta generatora w Keycloaku uzgadnia osobny cel `make -C infra/k8s accounts PROFILE=<profil CronJoba>`
+- Konta generatora w Keycloaku uzgadnia osobny cel `make -C infra/k8s accounts PROFILE=<profil z profiles.yaml>`
   (po zgodzie użytkownika, która nazywa operację, host i profil). Ten sam Job `demo-data-run` z zawieszonego
-  CronJoba, ze zmienną `DEMO_DATA_CONFIRM=accounts` (skrypt chartu uruchamia wtedy `bin/console demo-data:accounts
-  --demo-profile=<profil>` z tym samym progiem wolnego miejsca co generator), więc nazwa Joba chroni też przed
+  CronJoba, ze zmiennymi `DEMO_DATA_CONFIRM=accounts` i `DEMO_DATA_PROFILE=<profil>` (skrypt chartu uruchamia wtedy
+  `bin/console demo-data:accounts --demo-profile=<profil>`), więc nazwa Joba chroni też przed
   równoczesnym generatorem. Nie zmienia danych sklepu ani reguły `shop-closed` i nie sprawdza dysku ani puli zdjęć;
-  odmawia, gdy CronJob nie jest zawieszony, profil nie jest profilem CronJoba albo działa jakiś Job. Uruchamia się go,
+  odmawia, gdy CronJob nie jest zawieszony, profilu nie ma w `profiles.yaml` albo działa jakiś Job. Uruchamia się go,
   gdy zmienia się zbiór kont (`docs/features/demo-data/spec.md`, W1); przebieg powtórzony po błędzie robi to samo.
 - `generate` nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`: sklep zostaje taki, jaki był. Zamyka go
   `close`, otwiera `open`; oba zmieniają tylko regułę i sprawdzają ją sondą, bez warunków wstępnych.
@@ -73,7 +73,7 @@ Z Grafana Cloud (node-exporter, kubelet) i `make -C infra/k8s status`:
 | Wolumeny | `local-path` na tym samym dysku; rozmiary z `storage.*` nie są egzekwowane |
 
 Szacunek szczytu dysku dla `server` (171 GB, `profiles.yaml`; rachunek w `docs/features/demo-data/spec.md`) jest ekstrapolacją z `medium` na innym sprzęcie. Miejsce
-wystarcza z zapasem, ale bezpieczeństwo przebiegu zapewnia strażnik miejsca (niżej), nie ten szacunek.
+wystarcza z zapasem; przebieg sprawdza miejsce wyłącznie przed startem (niżej), w jego trakcie dysku nikt nie pilnuje.
 
 ## Założenia techniczne i eksperymenty
 
@@ -161,15 +161,16 @@ przed uruchomieniem.
 
 ### Cel `make -C infra/k8s generate`
 
-`make -C infra/k8s generate PROFILE=<seed|medium|server>`. Łączy się z klastrem przez `KUBECONFIG` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
+`make -C infra/k8s generate PROFILE=<seed|profil z profiles.yaml>`. Profil to parametr polecenia: operator wybiera
+dowolny profil z `apps/api/fixtures/demo-data/profiles.yaml` (jedyne źródło definicji profili), bez zmiany wartości
+chartu, PR-a, CI ani wdrożenia; chart i CronJob nie znają profilu. Łączy się z klastrem przez `KUBECONFIG` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
 użytkownika w rozmowie, która nazywa operację, host i profil. Nie zamyka ani nie otwiera
 sklepu, nie rusza reguły `shop-closed` i nie potrzebuje adresów sondy.
 
 Przebieg:
 
 1. **Sprawdzenia bez zmian** (odmowa kodem 1 albo 2, nic nie jest zmienione):
-   - `PROFILE` to `seed` albo profil wpisany w CronJobie `demo-data` wdrożonej rewizji (`demoData.profile`); inny
-     profil wymaga zmiany wartości i wdrożenia;
+   - `PROFILE` to `seed` albo nazwa profilu z `profiles.yaml` (nieznany: kod 2, komunikat wymienia profile z pliku);
    - CronJob `demo-data` istnieje i jest zawieszony; Job `demo-data-run` nie jest aktywny ani nie działa żaden inny Job
      (`active_jobs` z `scripts/shop-closed.sh`: przebudowa indeksu, migracja albo Job ręczny nie może biec
      pod generatorem; Joby krótkich kontroli się nie liczą);
@@ -181,16 +182,14 @@ Przebieg:
      (z indeksami i TOAST), i indeks (indeksy) wskazywany przez alias `products` wyszukiwarki, bo tylko ten reset usuwa
      (`ProductSearchIndexRebuilder::reset`); indeks osierocony albo poprzedni, którego usunięcie się nie udało, zostaje
      i się nie liczy, a bez aliasu wyszukiwarka zwalnia 0; nic innego się nie liczy. `seed` nie ma wymogu miejsca.
-     Poza tym profil jest odrzucany, gdy samo wolne miejsce węzła (bez tego, co zwalnia reset) jest poniżej
-     `--min-free-gb` (`demoData.minFreeGb`) z poleceniem CronJoba: Job odmówiłby startu (kod 74), a odmowa tutaj
-     następuje przed usunięciem poprzedniego Joba. Dolny próg miejsca w czasie przebiegu ma sam Job (niżej).
+     Wszystkie sprawdzenia dotyczą wybranego profilu i następują przed usunięciem poprzedniego Joba i danych.
 2. **Zapowiedź.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
-   zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest.
+   zwalnia reset, wolne miejsce węzłów, że sklep zostaje taki, jaki jest.
 3. **Generowanie.** Czyta aktywne Joby jeszcze raz (`active_jobs`; Job uruchomiony od sprawdzeń, także `demo-data-run`:
    odmowa, nic nie zmienione), potem dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych
    odczytu (przez stdin, bez wartości w linii poleceń i wyjściu), usuwa Job poprzedniego przebiegu razem z podem (`--cascade=foreground --wait`) i tworzy nowy Job
-   `demo-data-run` z CronJoba ze zmienną `DEMO_DATA_CONFIRM=<PROFILE>` (także dla `seed`: ten sam Job uruchamia wtedy
-   `bin/seed-demo`) i czeka na jego koniec (`GENERATE_POLL` sekund, 30; do `activeDeadlineSeconds` Joba). Skrypt tylko
+   `demo-data-run` z CronJoba ze zmiennymi `DEMO_DATA_CONFIRM=generate` i `DEMO_DATA_PROFILE=<PROFILE>`
+   (dla `seed`: `DEMO_DATA_CONFIRM=seed`, ten sam Job uruchamia wtedy `bin/seed-demo`) i czeka na jego koniec (`GENERATE_POLL` sekund, 30; do `activeDeadlineSeconds` Joba). Skrypt tylko
    czeka: niczego, co ma zostać po przebiegu, nie zbiera (zapis logów i metryk nie zależy od komputera operatora,
    „Logi i metryki”).
 4. **Wynik.** Job `Complete`: kod 0. Job nieudany albo po czasie: kod 1 i komunikat z powodem z logu zakończenia poda
@@ -230,54 +229,45 @@ zakładają zamówienia próbnego. Oba są idempotentne.
 
 ### Job generatora na serwerze (chart)
 
-- Profil `prod` włącza zawieszony CronJob `demo-data`: `demoData.profile` (`server`, drugi krok po przebiegu
-  `medium`), stała chwila odniesienia `demoData.anchor` (ta sama dla obu profili, żeby ponowne generowanie dawało te
-  same dane), `demoData.photosSecretName: demo-photos` (odwołania do sekretu są opcjonalne, żeby Job `seed` ruszył
-  bez niego; brak zmiennych przy profilu ze zdjęciami wykrywa `bin/generate-demo` przed kasowaniem),
-  `demoData.minFreeGb: 32`, limity czasu `medium` 6 h i `server` 24 h (U6), `terminationGracePeriodSeconds: 120`,
-  zasoby `resources.demoData` (żądanie 500 m CPU i 1 GiB, limit 4 GiB; poza budżetem stanu ustalonego, bo to Job).
-  Profile `ci` i `load` mają `minFreeGb: 2`.
+- Profil `prod` włącza zawieszony CronJob `demo-data`: stała chwila odniesienia `demoData.anchor` (ta sama dla
+  każdego profilu, żeby ponowne generowanie dawało te same dane), `demoData.photosSecretName: demo-photos` (odwołania do
+  sekretu są opcjonalne, żeby Job `seed` ruszył bez niego; brak zmiennych przy profilu ze zdjęciami wykrywa
+  `bin/generate-demo` przed kasowaniem), jeden limit czasu `demoData.activeDeadlineSeconds: 86400` (24 h) dla każdego
+  profilu (U6), `terminationGracePeriodSeconds: 120`, zasoby `resources.demoData` (żądanie 500 m CPU i 1 GiB, limit
+  4 GiB; poza budżetem stanu ustalonego, bo to Job). Chart nie ma wartości profilu ani progu wolnego miejsca.
 - Kontener ma `PGOPTIONS=-c client_connection_check_interval=10s`: sesje bazy generatora same się kończą kilka
   sekund po zniknięciu klienta (Z11), także gdy kontener zostanie zabity bez sygnału (brak pamięci, eksmisja).
   Zapytanie kroku stanów ani `ANALYZE` nie piszą więc dalej po śmierci generatora.
 - Schemat wartości przestaje odrzucać `demoData.enabled` z `image.requireDigests`. W zamian przy `requireDigests`
-  wymaga niepustych `anchor` i `photosSecretName`, profilu `medium` albo `server` i `minFreeGb` co najmniej 10.
+  wymaga niepustych `anchor` i `photosSecretName`.
 - Kontener uruchamia skrypt chartu `files/scripts/demo-data.sh` (obraz api), który:
-  1. odmawia bez zmian (kod 64), gdy `DEMO_DATA_CONFIRM` nie jest nazwą profilu CronJoba ani słowem `seed`. Zmienną
-     ustawia tylko cel `generate` (oraz `load` i test dymny na k3d), więc Job utworzony ręcznie z CronJoba
-     (`kubectl create job --from`) niczego nie kasuje;
-  2. odmawia bez zmian (kod 74), gdy wolne miejsce (`df -Pk /`, Z3) jest poniżej `minFreeGb` albo odczyt się nie udał
-     albo nie jest liczbą; dla `seed` nie ma progu, tylko wymóg liczbowego odczytu (nieczytelny odczyt to kod 74);
-  3. uruchamia w osobnej grupie procesów `bin/generate-demo --profile=… --anchor=… --force-reset` (dla `seed`:
-     `bin/seed-demo`) i co `DEMO_DATA_SPACE_POLL` sekund (30) czyta wolne miejsce; co dziesiąty odczyt wypisuje;
-  4. przy wolnym miejscu poniżej `minFreeGb` (nie dla `seed`), trzech nieudanych odczytach z rzędu albo odczycie
-     nieliczbowym zatrzymuje wyłącznie grupę procesów generatora (także polecenie działające właśnie na pierwszym planie)
-     i kończy się kodem 75. Sesje bazy generatora kończą się same (`PGOPTIONS`); sesji `api` i `worker`, innych
-     podów ani usług skrypt nie rusza;
-  5. to samo zatrzymanie wykonuje po sygnale TERM (limit czasu Joba, usunięcie poda);
-  6. na końcu każdej ścieżki zapisuje jedną linię powodu (`exit <kod>: <powód>`) do `/dev/termination-log`, którą
+  1. odmawia bez zmian (kod 64), gdy `DEMO_DATA_CONFIRM` nie jest słowem `generate`, `seed` albo `accounts` albo gdy przy
+     `generate` i `accounts` brak poprawnej nazwy w `DEMO_DATA_PROFILE`. Zmienne ustawia tylko cel `generate` (oraz
+     `accounts`, `load` i test dymny na k3d), więc Job utworzony ręcznie z CronJoba (`kubectl create job --from`)
+     niczego nie kasuje;
+  2. odmawia bez zmian (kod 74), gdy katalog roboczy nie jest dostępny. Miejsce na profil sprawdza przed kasowaniem
+     `generate`; Job go nie czyta;
+  3. uruchamia w osobnej grupie procesów `bin/generate-demo --profile=$DEMO_DATA_PROFILE [--anchor=…] --force-reset`
+     (dla `seed`: `bin/seed-demo`) i czeka na jej koniec;
+  4. po sygnale TERM (limit czasu Joba, usunięcie poda) zatrzymuje całą grupę procesów generatora (także polecenie
+     działające właśnie na pierwszym planie) i kończy się kodem 75. Sesje bazy generatora kończą się same
+     (`PGOPTIONS`); sesji `api` i `worker`, innych podów ani usług skrypt nie rusza;
+  5. na końcu każdej ścieżki zapisuje jedną linię powodu (`exit <kod>: <powód>`) do `/dev/termination-log`, którą
      `generate` pokazuje w komunikacie błędu.
 - **Generator na otwartym sklepie.** Kolejność kroków opisuje nagłówek `apps/api/bin/generate-demo`. Zamówienie
   złożone w trakcie nie przerywa generatora: sekwencja numerów zamówień jest przesunięta za zakres generatora zaraz po
   resecie, więc numer klienta nie koliduje z numerem generatora. Dane są w trakcie niepełne (przyjęte); weryfikacja
   traktuje zamówienia spoza zakresu generatora jako cudze, ale sprawdza ich spójność (`docs/features/demo-data/spec.md`,
   W13).
-- **Zapas po zatrzymaniu.** Strażnik zatrzymuje zapis przy 32 GB wolnego (29,8 GiB): tuż powyżej progu alertu
-  `NodeDiskFull` (15% z 192,9 GiB, czyli 28,9 GiB) i powyżej progów, przy których Elasticsearch przestaje
-  przydzielać shardy (10% wolnego, 19,3 GiB) i blokuje zapis (5%), oraz progu eksmisji kubeleta. Między dwoma
-  odczytami (30 s) generator dopisuje co najwyżej kilka GB (tempo `medium`: około 10 GB danych w pół godziny), a WAL
-  Postgresa do 1 GB, więc zostaje ponad 20 GiB. Działania naprawcze potrzebują mniej niż 2 GiB i same zwalniają
-  miejsce: seed zaczyna od `TRUNCATE` (pliki tabel znikają od razu), a przebudowa indeksu najpierw usuwa indeksy bez
-  aliasu (Z5). `generate` liczy wolne miejsce razem z tym, co zwalnia reset, więc ponowny przebieg tego samego
-  profilu rusza tylko wtedy, gdy się zmieści; decyzję (inny profil, zwolnienie miejsca) podejmuje użytkownik.
-- **Seed bez progu miejsca.** Seed zaczyna od `TRUNCATE` i potrzebuje mniej niż 2 GiB, więc ani `generate`, ani Job nie
-  stosują do `PROFILE=seed` progu miejsca (`minFreeGb`, `diskPeakGb`; wymagany jest tylko liczbowy odczyt miejsca),
-  a strażnik w Jobie seeda nie zatrzymuje go z powodu progu (zatrzymują go nieudane i nieliczbowe odczyty oraz TERM).
-  Ryzyko: poniżej górnej granicy (high watermark) Elasticsearcha (zajęte 90%, na serwerze około 20,7 GB wolnego) nowy
-  indeks seeda może nie dostać shardu, dopóki Elasticsearch nie odświeży informacji o dysku
-  (`cluster.info.update.interval`, 30 s): taka próba kończy się błędem, a ponowienie przechodzi.
-- Wdrożony profil to deklaracja w repo: zmiana profilu to PR z wartościami i zwykłe wdrożenie. Sama zmiana nie rusza
-  danych: zastępuje je dopiero `generate` po zgodzie.
+- **Miejsce.** Generator nie ma strażnika dysku: miejsce sprawdza tylko `generate` przed kasowaniem (wolne miejsce
+  węzłów plus to, co zwalnia reset, co najmniej 1,1 × `diskPeakGb`). Pełny dysk w trakcie przebiegu kończy go błędem
+  generatora, a dane są wtedy niepełne; decyzję (inny profil, zwolnienie miejsca, ponowny przebieg) podejmuje
+  użytkownik. `seed` nie ma wymogu miejsca: zaczyna od `TRUNCATE` i potrzebuje mniej niż 2 GiB. Ryzyko: poniżej górnej
+  granicy (high watermark) Elasticsearcha (zajęte 90%, na serwerze około 20,7 GB wolnego) nowy indeks seeda może nie
+  dostać shardu, dopóki Elasticsearch nie odświeży informacji o dysku (`cluster.info.update.interval`, 30 s): taka próba
+  kończy się błędem, a ponowienie przechodzi.
+- Profil nie jest deklaracją w repo ani wdrożeniu: wybiera go operator w poleceniu, a dane zastępuje dopiero `generate`
+  po zgodzie.
 
 CronJob `load` (chart, wszystkie profile: `prod`, `ci` i `load`): zawieszony, obraz k6 przypięty digestem w `images.k6`
 (ten sam co w `load/k6.sh`; pilnuje tego `check`), skrypty z ConfigMapy renderowanej z `load/` (dowiązanie w `files/`,
@@ -294,7 +284,7 @@ każde nieopłacone.
   zdjęć i bez wymogu miejsca. `TRUNCATE` seedów zwalnia miejsce tabel od razu, przebudowa indeksu usuwa stary indeks.
   Konta generatora w Keycloaku zostają (wyłączone, bez poświadczeń; reset seedów ich nie rusza) do następnego
   `accounts`, które je uzgadnia.
-- **Do `medium` z `server`:** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. `make -C
+- **Do innego profilu (np. `medium` z `server`):** `generate PROFILE=medium`, bez PR-a i wdrożenia. `make -C
   infra/k8s accounts PROFILE=medium` usuwa wtedy do 900 tys. kont pojedynczymi wywołaniami; czas jest niezmierzony.
 
 ### Logi i metryki
@@ -305,8 +295,7 @@ Zapis powstaje w klastrze i poza serwerem, bez udziału komputera operatora i be
   z node-exportera, pamięć i CPU kontenerów, restarty). Ta kopia nie zależy od rotacji logu kontenera (10 MiB na
   plik; przebudowa indeksu przy 10 mln produktów loguje postęp co partię i przekracza ją wielokrotnie), od istnienia
   poda ani od restartu serwera (Z10). Retencja planu to 14 dni.
-- **Linia powodu** w stanie poda (`/dev/termination-log`) i odczyty strażnika (wolne miejsce co 5 minut) w logu Joba:
-  czytelne z klastra, dopóki istnieje pod Joba; `generate` niczego z Jobów poza poprzednim `demo-data-run` nie usuwa.
+- **Linia powodu** w stanie poda (`/dev/termination-log`) i log Joba: czytelne z klastra, dopóki istnieje pod Joba; `generate` niczego z Jobów poza poprzednim `demo-data-run` nie usuwa.
 
 Raport z przebiegu powstaje z Grafana Cloud po przebiegu, w dowolnej chwili w czasie retencji: sesja prowadząca
 eksportuje pełny log i szczyty metryk i zapisuje raport w `docs/reports/` (czasy kroków z linii `[OK]` generatora,
@@ -322,7 +311,7 @@ Funkcje odczytu pliku puli zdjęć, tworzenia sekretu, rozmiarów i miejsca, kt�
 
 - CronJob `demo-data` jest zawieszony; zawieszenie wynika z chartu i wraca przy synchronizacji.
 - Job bez `DEMO_DATA_CONFIRM` kończy się kodem 64 bez zmian (także utworzony ręcznie albo z interfejsu Argo CD).
-- Cel `generate` wymaga zgody użytkownika w rozmowie; profil musi być tym z wdrożonych wartości.
+- Cel `generate` wymaga zgody użytkownika w rozmowie, która nazywa profil.
 - Jedyną ochroną przed dwoma generatorami naraz jest stała nazwa Joba `demo-data-run` („Stan sklepu”).
 
 ### Kolejne wdrożenia
@@ -352,7 +341,7 @@ Odzyskiwanie jest ręczne (U8): `make status`, potem decyzja użytkownika. `gene
 
 | Zdarzenie | Co się dzieje | Dalsze kroki |
 |---|---|---|
-| Przerwany skrypt, utrata połączenia albo uśpienie komputera operatora | Job działa dalej, strażnik i zbieranie logów działają w klastrze | `make status`; do końca Joba kolejny `generate` odmawia |
+| Przerwany skrypt, utrata połączenia albo uśpienie komputera operatora | Job działa dalej, zbieranie logów działa w klastrze | `make status`; do końca Joba kolejny `generate` odmawia |
 | Drugi `generate` w trakcie przebiegu | Odmowa bez zmian (Job `demo-data-run` aktywny) | Poczekać na koniec przebiegu (`make status`) |
 | `generate` przerwany przed usunięciem Joba poprzedniego przebiegu | Dane nietknięte, Job poprzedniego przebiegu zostaje | Decyzja użytkownika |
 | `generate` przerwany po usunięciu Joba poprzedniego przebiegu | Dane mogą być zastąpione w części | `make status`, log z Grafana Cloud, decyzja użytkownika |
@@ -376,10 +365,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 4. Analiza przed `server`: czas `medium` na serwerze × 10 wobec limitu 24 h, rozmiary `medium` × 10 (produkty)
    i × 5 (zamówienia) wobec wolnego miejsca, szczyty pamięci Postgresa i Elasticsearcha wobec limitów, restarty
    kontenerów. To projekcja do decyzji użytkownika, nie weryfikacja.
-5. PR z `demoData.profile: server`; jego wdrożenie jest pierwszym wdrożeniem po generowaniu `medium` (sprawdzenie
-   z „Kolejne wdrożenia”).
-6. `generate PROFILE=server` (zgoda). Eksport logu i metryk z Grafana Cloud, raport `server` na serwerze.
-7. Następne zwykłe wdrożenie (np. PR raportu): sprawdzenie na danych `server`.
+5. `generate PROFILE=server` (zgoda). Eksport logu i metryk z Grafana Cloud, raport `server` na serwerze.
+6. Następne zwykłe wdrożenie (np. PR raportu): sprawdzenie na danych `server`.
 
 ## Model zagrożeń
 
@@ -392,9 +379,9 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
     użytkownik poleceniami `close` i `open` (zwykłe polecenie, bez warunków wstępnych), a reguła jest poza chartem i bez
     śledzenia Argo CD; testy: `generate` nie tworzy ani nie usuwa reguły (także po błędzie Joba), `open` i `close` bez
     warunków wstępnych, test dymny z ciągłym ruchem przez ingress w trakcie generowania;
-  - zapełnienie dysku: strażnik w podzie niezależny od komputera operatora, zatrzymanie całej grupy procesów,
-    sesje bazy kończone przez serwer po zniknięciu klienta; testy skryptu z podstawionym `df` (próg, odczyt nieudany,
-    odczyt nieliczbowy), z poleceniem generatora na pierwszym planie i z sygnałem TERM;
+  - zapełnienie dysku: miejsce sprawdzane tylko przed kasowaniem (`generate`); przerwanie Joba (TERM) zatrzymuje całą
+    grupę procesów, sesje bazy kończone przez serwer po zniknięciu klienta; testy skryptu z poleceniem generatora na
+    pierwszym planie i z sygnałem TERM;
   - wyciek danych dostępu do puli zdjęć: tylko cztery zmienne odczytu, sekret na czas przebiegu, usuwany przy każdym
     wyjściu `generate` (także INT i TERM); testy jak w `load` (brak wartości w wyjściu i linii poleceń);
   - Job k6 bez sekretów i tokenu; ruch tylko do usług przestrzeni.
@@ -412,29 +399,27 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 
 ## Kryteria akceptacji
 
-1. Render `prod` zawiera zawieszony CronJob `demo-data` (`backoffLimit: 0`, limity czasu `medium` 6 h i `server`
-   24 h, `terminationGracePeriodSeconds: 120`, zasoby `resources.demoData`, sekret puli tylko w jego kontenerze
+1. Render `prod` zawiera zawieszony CronJob `demo-data` (`backoffLimit: 0`, jeden limit czasu 24 h,
+   `terminationGracePeriodSeconds: 120`, zasoby `resources.demoData`, sekret puli tylko w jego kontenerze
    i opcjonalny) i zawieszony CronJob `load` (obraz z digestem, bez sekretów, `automountServiceAccountToken: false`);
-   CronJob `load` renderuje się we wszystkich profilach (`prod`, `ci`, `load`). Schemat odrzuca `prod` bez `anchor`,
-   bez `photosSecretName`, z profilem innym niż `medium` i `server` albo z `minFreeGb` poniżej 10. Selftest łapie
-   CronJob `demo-data` i `load` bez `suspend` oraz skrypt Joba bez sprawdzenia `DEMO_DATA_CONFIRM` i bez strażnika
-   miejsca.
-2. Skrypt `demo-data.sh` (testy z podstawionymi poleceniami): `DEMO_DATA_CONFIRM` puste albo inne niż profil i `seed`
-   daje kod 64 i nic się nie uruchamia; `seed` uruchamia `bin/seed-demo`, profil `bin/generate-demo`; za mało miejsca
-   (profil; `seed` nie ma progu) albo nieudany albo nieliczbowy odczyt przed startem (także `seed`) kod 74; spadek
-   poniżej progu w trakcie (profil, nie `seed`), trzy nieudane odczyty z rzędu i odczyt nieliczbowy zatrzymują grupę
-   procesów generatora razem z poleceniem działającym na pierwszym planie i niczego poza nią, kod 75; sygnał TERM robi
-   to samo; kod generatora przechodzi na wyjście; linia powodu trafia do `/dev/termination-log` na każdej z tych
+   CronJob `load` renderuje się we wszystkich profilach (`prod`, `ci`, `load`). Schemat odrzuca `prod` bez `anchor`
+   i bez `photosSecretName` oraz każdą wartość `demoData.profile`. Selftest łapie
+   CronJob `demo-data` i `load` bez `suspend` oraz skrypt Joba bez sprawdzenia `DEMO_DATA_CONFIRM`.
+2. Skrypt `demo-data.sh` (testy z podstawionymi poleceniami): `DEMO_DATA_CONFIRM` puste albo inne niż `generate`,
+   `seed` i `accounts`, brak albo zła nazwa profilu dają kod 64 i nic się nie uruchamia; `seed` uruchamia
+   `bin/seed-demo`, `generate` `bin/generate-demo` dla dowolnego profilu; brak katalogu roboczego przed startem
+   (także `seed`) kod 74; sygnał TERM zatrzymuje grupę procesów generatora razem z poleceniem działającym na pierwszym
+   planie i niczego poza nią, kod 75; kod generatora przechodzi na wyjście; linia powodu trafia do `/dev/termination-log` na każdej z tych
    ścieżek. Kontener CronJoba ma `PGOPTIONS` z `client_connection_check_interval`; na działającym stosie sesja procesu
    PHP z tą zmienną kończy się po zabiciu klienta sygnałem KILL w trakcie długiego zapytania (Z11).
-3. `generate` odmawia bez zmian (testy skryptu na atrapach `kubectl`): brak albo zły `PROFILE`, profil inny niż
-   w CronJobie, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
+3. `generate` odmawia bez zmian (testy skryptu na atrapach `kubectl`): brak albo zły `PROFILE`, profil spoza
+   `profiles.yaml`, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
    nie jest usuwany), brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest
-   `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`, albo samo wolne
-   miejsce poniżej `minFreeGb` CronJoba; `seed` bez wymogu; nieczytelny `--min-free-gb`), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
+   `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`
+   wybranego profilu; `seed` bez wymogu), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
    `KUBECONFIG`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
 4. `generate` na ścieżce poprawnej (profil i `seed`): tworzy sekret (gdy wymagany), usuwa zakończony Job
-   `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
+   `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM` i `DEMO_DATA_PROFILE`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
    nie zastępuje ani nie usuwa reguły `shop-closed`, nie restartuje Traefika i nie woła `open` ani `close`. Job
    nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1, sekret usunięty, komunikat z powodem, że reguła nie
    została ruszona, i czy dane są nietknięte. Sekret jest usunięty także po HUP, INT i TERM.
@@ -448,7 +433,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 7. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
    zdjęć i linię `initialize`.
 8. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
-    przechodzą bez zmiany asercji poza utworzeniem Joba z `DEMO_DATA_CONFIRM`).
+    przechodzą bez zmiany asercji poza utworzeniem Joba z `DEMO_DATA_CONFIRM` i `DEMO_DATA_PROFILE` oraz brakiem `demoData.profile` w wartościach).
 9. `make -C infra/k8s check` przechodzi (wynik w raporcie zadania).
 10. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
     `generate` wymaga zgody użytkownika w rozmowie, która nazywa operację, host
@@ -462,7 +447,7 @@ Kroki z „Przebieg na serwerze” nie są kryteriami epiku: wykonuje je sesja p
 Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasady:
 
 - `docs/features/demo-data/spec.md`: P2 i W3 według U1, „Po epiku”, „Poza zakresem”, „Model zagrożeń” (CronJob
-  także w `prod`), opis CronJoba (skrypt, `DEMO_DATA_CONFIRM`, strażnik miejsca).
+  także w `prod`), opis CronJoba (skrypt, `DEMO_DATA_CONFIRM`).
 - `docs/vision.md`: „Skala docelowa” (dane w skali na serwerze demo, pomiar `full` odłożony, brak weryfikacji pełnej
   skali) i „Dane demo”.
 - `infra/k8s/README.md`: sekcja 11 (CronJoby, `generate`, `open` i `close` na serwerze: przygotowanie, polecenia, błędy
@@ -514,8 +499,8 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   nie wymaga zakończenia ASH-V1 ani ABUSE-LIMITS, a zgoda na `generate` go nie zastępuje. Weryfikacja po wdrożeniu,
   wynik w komentarzu w #181:
   - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z cache i pod sklepu bez restartów;
-  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p/<slug>`
-    z unikalnymi, nieistniejącymi slugami w formacie sluga produktu, najwyżej 10 na sekundę;
+  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p<numer>-<slug>`
+    z unikalnymi, nieistniejącymi numerami produktów (w zakresie ID), najwyżej 10 na sekundę;
   - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: wolne miejsce węzła
     (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB; pamięć kontenera `store`
     (`container_memory_working_set_bytes`) przestaje rosnąć; liczba restartów podów sklepu i Varnisha

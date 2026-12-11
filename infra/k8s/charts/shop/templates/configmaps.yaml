@@ -79,6 +79,32 @@ data:
   {{- include "shop.keycloak.realmsData" . | trim | nindent 2 }}
 ---
 {{/*
+The login theme of the realm backoffice (infra/keycloak/themes/worf-panel, files/keycloak-themes is a symlink to it): the text files
+under data, the fonts under binaryData. The key of a file is its path under the theme with "/" as "__" (a key has no slash); the
+volume of the Keycloak pod puts each file back at its path (keycloak.yaml).
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-theme
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "keycloak") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-2" | nindent 4 }}
+data:
+  {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
+  {{- if not (hasSuffix ".woff2" $path) }}
+  {{ replace "/" "__" $path }}: {{ $.Files.Get (printf "files/keycloak-themes/worf-panel/%s" $path) | toJson }}
+  {{- end }}
+  {{- end }}
+binaryData:
+  {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
+  {{- if hasSuffix ".woff2" $path }}
+  {{ replace "/" "__" $path }}: {{ $.Files.GetBytes (printf "files/keycloak-themes/worf-panel/%s" $path) | toString | b64enc }}
+  {{- end }}
+  {{- end }}
+---
+{{/*
 The scripts of load/ for the CronJob load: every .js file of load/ and load/lib/ (files/load is a symlink to the directory). The key
 of a file is its path under load/ with "/" as "__" (a key has no slash); the volume of the CronJob puts each file back at its path, so
 the imports of smoke.js ('./lib/data.js') resolve in the container as they do in the repository.

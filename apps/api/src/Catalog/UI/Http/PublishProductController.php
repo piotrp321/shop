@@ -38,7 +38,7 @@ final class PublishProductController
     #[OA\Post(
         operationId: 'publishProduct',
         summary: 'Publish a product',
-        description: 'Makes a draft visible in the store; a draft needs at least one image. The first publication fixes the slug for good. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).',
+        description: 'Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).',
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),

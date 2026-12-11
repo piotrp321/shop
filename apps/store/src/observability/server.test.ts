@@ -111,9 +111,9 @@ describe("register", () => {
 describe("onRequestError", () => {
   const renderError = () =>
     onRequestError(
-      new Error("Rendering /p/buty failed for jan.kowalski@example.pl"),
+      new Error("Rendering /p12-buty failed for jan.kowalski@example.pl"),
       {
-        path: `/p/buty?${QUERY}`,
+        path: `/p12-buty?${QUERY}`,
         method: "GET",
         headers: {
           cookie: "store_session=v-session-cookie; store_cart=v-cart-cookie",
@@ -125,7 +125,7 @@ describe("onRequestError", () => {
           accept: "text/html",
         },
       },
-      { routerKind: "App Router", routePath: "/p/[slug]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined },
+      { routerKind: "App Router", routePath: "/[...path]", routeType: "render", renderSource: "server-rendering", revalidateReason: undefined },
     );
 
   it("sends exactly one event for an error of rendering a page, without the query, the cookies, the user and the IP", async () => {
@@ -137,10 +137,10 @@ describe("onRequestError", () => {
     const event = events[0]!.payload as Sentry.Event;
     expect(event.release).toBe("test-release");
     expect(event.environment).toBe("test-environment");
-    expect(event.exception?.values?.[0]?.value).toBe("Rendering /p/buty failed for [REDACTED]");
+    expect(event.exception?.values?.[0]?.value).toBe("Rendering /p12-buty failed for [REDACTED]");
     expect(event.request?.headers).toEqual({ "user-agent": "Mozilla/5.0", accept: "text/html" });
     expect(event.request?.cookies).toBeUndefined();
-    expect(event.contexts?.nextjs).toMatchObject({ request_path: "/p/buty", router_path: "/p/[slug]" });
+    expect(event.contexts?.nextjs).toMatchObject({ request_path: "/p12-buty", router_path: "/[...path]" });
     expect(event.user).toBeUndefined();
     const sent = JSON.stringify(envelopes);
     for (const value of [...PLANTED, "203.0.113.45"]) {
@@ -175,7 +175,7 @@ describe("an incoming trace (path 9)", () => {
     const store = await listen((_request, response) => {
       seen = Sentry.getTraceData()["sentry-trace"];
       seenByNext = getTracer().withPropagatedContext(_request.headers, () =>
-        Sentry.startSpan({ name: "GET /p/[slug]", op: "http.server" }, () => Sentry.getTraceData()["sentry-trace"]),
+        Sentry.startSpan({ name: "GET /[...path]", op: "http.server" }, () => Sentry.getTraceData()["sentry-trace"]),
       );
       response.writeHead(200, { "content-type": "application/json" }).end("{}");
     });

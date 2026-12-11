@@ -39,7 +39,7 @@ Poza zakresem:
   `docs/features/payment/spec.md`, „Zwroty płatności w panelu”; tu tylko zwroty Ordering;
 - edycja pozycji, adresu albo danych kontaktowych zamówienia;
 - anulowanie zamówienia przez klienta w sklepie;
-- przyjęcie na stan w kilku częściach (jedno przyjęcie na zamówienie) i zwrot towaru bez rejestracji zwrotu;
+- przyjęcie na stan w kilku częściach (jedno przyjęcie na zwrot) i zwrot towaru bez rejestracji zwrotu;
 - historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10);
   status zamówienia gościa pod trwałym linkiem: CUSTOMER-ACCOUNT (#776);
 - płatność zamówienia z historii (P8);
@@ -51,10 +51,10 @@ Decyzje użytkownika:
 
 | # | Decyzja |
 |---|---|
-| P1 | Zwrot to zwrot towaru, rejestrowany przez pracownika po odebraniu paczki: z `delivered` i z `shipped` (paczka wróciła niedoręczona). Pracownik podaje, ile sztuk każdej pozycji wróciło (0 do ilości z zamówienia, co najmniej jedna sztuka w sumie); bez listy wraca całe zamówienie (`docs/features/invoicing/spec.md`, F8). Zamówienie ma jeden zwrot. |
+| P1 | Zwrot to zwrot towaru, rejestrowany przez pracownika po odebraniu paczki: z `delivered` i z `shipped` (paczka wróciła niedoręczona). Pracownik podaje, ile sztuk każdej pozycji wróciło (0 do ilości z zamówienia, co najmniej jedna sztuka w sumie); bez listy wraca całe zamówienie (`docs/features/invoicing/spec.md`, F8). Zamówienie ma wiele zwrotów (`docs/features/post-sale/spec.md`, „Zwroty zamówienia”): z `shipped` jeden, całego zamówienia; z `delivered` kolejne zwroty sztuk jeszcze niezwróconych, a status `returned` dopiero, gdy wróciły wszystkie. |
 | P2 | Pracownik anuluje zamówienie `new` i `paid` (przed wysyłką), z notatką (P7). Anulowanie `new` robi to samo co wygaśnięcie (zwolnienie rezerwacji i użycia kodu rabatowego, usunięcie roszczenia limitu nieopłaconych zamówień), ale z aktorem `staff`, przyczyną `staff` i e-mailem „anulowane” bez obietnicy zwrotu; zwrotu pieniędzy w Ordering nie zakłada (nic nie zapłacono). Otwartą sesję płatności zamyka `payment:close-abandoned` (CronJob `order-expiry`, `docs/features/async-reliability/spec.md`, W6), a płatność wykonana po anulowaniu jest oznaczona do zwrotu w Payment (`order_cancelled`) i widoczna w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Wysłanego nie da się anulować; wraca jako zwrot (P1). |
 | P3 | Anulowanie przez pracownika i zwrot zakładają zwrot pieniędzy w zamówieniu: kwota (przy anulowaniu pełne brutto zamówienia z kosztem dostawy; przy zwrocie wartość zwróconych sztuk po rabacie, a koszt dostawy tylko przy zwrocie wszystkich sztuk; `docs/features/invoicing/spec.md`, D7), status „do wykonania” → „wykonany”, termin (chwila przejścia + 14 dni), data wykonania, pracownik i opcjonalna notatka. Pracownik oznacza zwrot jako wykonany; samo przekazanie pieniędzy jest ręczne, poza systemem. Lista zamówień ma filtr „Zwroty do wykonania” (od najbliższego terminu, z oznaczeniem „Po terminie”). Właścicielem zwrotów wywołanych przez pracownika (anulowanie opłaconego zamówienia, zwrot towaru) jest Ordering; Payment jest właścicielem zwrotów płatności, których Ordering nie zna (po terminie, po anulowaniu, podwójne), z własnym ekranem w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Trzeciego rejestru nie ma. |
-| P4 | Ani rejestracja zwrotu (`returned`), ani wykonanie zwrotu pieniędzy nie zmieniają stanów. Po odbiorze paczki magazyn (`admin`, `warehouse`) zapisuje w szczegółach zwróconego zamówienia, ile sztuk każdej pozycji nadaje się do sprzedaży (0 do zwróconej ilości pozycji); tylko te sztuki trafiają na stan przyjęciem Inventory (`ReceiveStock`). Jedno przyjęcie na zamówienie; widać je w historii zamówienia i w historii ruchów stanu wariantu. Przyjęcie na stan nie oznacza zwrotu pieniędzy i odwrotnie. |
+| P4 | Ani rejestracja zwrotu (`returned`), ani wykonanie zwrotu pieniędzy nie zmieniają stanów. Po odbiorze paczki magazyn (`admin`, `warehouse`) zapisuje w szczegółach zwróconego zamówienia, ile sztuk każdej pozycji nadaje się do sprzedaży (0 do zwróconej ilości pozycji); tylko te sztuki trafiają na stan przyjęciem Inventory (`ReceiveStock`). Jedno przyjęcie na zwrot; widać je w historii zamówienia i w historii ruchów stanu wariantu. Przyjęcie na stan nie oznacza zwrotu pieniędzy i odwrotnie. |
 | P5 | E-mail do klienta: wysłane, anulowane przez pracownika, zwrot przyjęty. Dostarczone i wykonanie zwrotu pieniędzy bez e-maila. E-maile nie podają terminu zwrotu pieniędzy (termin pilnuje panel). |
 | P6 | Podgląd zamówień: `admin`, `support`, `warehouse`. Wysłane, dostarczone i przyjęcie zwrotu na stan: `admin`, `warehouse`. Anulowanie, zwrot i wykonanie zwrotu pieniędzy: `admin`, `support`. `marketing` nie ma dostępu do zamówień. |
 | P7 | Notatka przy zmianie: wymagana przy anulowaniu i zwrocie (1–500 znaków, jedna linia, tylko w panelu), opcjonalna przy wysyłce, dostarczeniu, wykonaniu zwrotu pieniędzy i przyjęciu zwrotu na stan. |
@@ -108,12 +108,13 @@ Decyzje użytkownika:
 - `markPaid` traktuje `shipped`, `delivered` i `returned` jak `paid`: ten sam `paymentId` → `alreadyPaid`, inny →
   `paidByAnotherPayment`. `expireUnpaid` dla każdego statusu poza `new` → `notApplicable`.
 - `CancellationReason`: `payment_timeout`, `staff`.
-- Nowe pola: `shippedAt`, `deliveredAt`, `returnedAt` (null do przejścia; zwrot z `shipped` zostawia `deliveredAt`
-  null), `refund` (P3, niżej). `paidAt` i `paymentId` zostają po anulowaniu i zwrocie. Kto wykonał przejście, mówi
+- Nowe pola: `shippedAt`, `deliveredAt`, `returnedAt` (null do przejścia, `returnedAt` do zwrotu ostatnich sztuk;
+  zwrot z `shipped` zostawia `deliveredAt` null), `refund` płatności po anulowaniu i lista zwrotów `returns` (P3, niżej). `paidAt` i `paymentId` zostają po anulowaniu i zwrocie. Kto wykonał przejście, mówi
   historia (bez osobnych pól).
 - Agregat nie ma pól znaczników e-maili: są w tabeli powiadomień (A4, „E-maile”).
 - Metody pracownika: `ship(StaffActor, ?note, now)`, `deliver(StaffActor, ?note, now)`, `cancel(StaffActor, note,
-  now)`, `registerReturn(StaffActor, note, now, ?quantities)`, `completeRefund(StaffActor, ?note, now)`. Notatka (`StaffNote`):
+  now)`, `registerReturn(StaffActor, note, now, ?quantities, ?requestId)`, `completeRefund(StaffActor, ?note, now,
+  ?returnId)`, `restockReturn(StaffActor, returnId, quantities, ?note, now)`. Notatka (`StaffNote`):
   tekst według reguły tekstu (`App\Shared\Domain\Text`, `docs/features/api-input-contract/spec.md`, „Etap 2: reguła
   tekstu”), jedna linia: bez znaków niedozwolonych (wszystkie znaki sterujące, także nowa linia, tabulator i C1,
   U+2028, U+2029 i tekst, który nie jest poprawnym UTF-8), szukanych w notatce w takiej postaci, w jakiej przyszła;
@@ -128,20 +129,24 @@ Decyzje użytkownika:
 
 - Value object `Refund {amount: Money, dueAt, completedAt: ?, completedBy: ?StaffActor, note: ?string}`; status
   „do wykonania” (`completedAt` null) albo „wykonany”.
-- `cancel` opłaconego zamówienia zakłada `Refund` z `amount = totals.gross`, a `registerReturn` z `amount =
-  returnRefund(quantities)`; oba z `dueAt = now + 14 dni` (`Order::REFUND_TIME = '+14 days'`). Zamówienie ma najwyżej
-  jeden zwrot (każde z tych przejść kończy cykl).
-- Zwrócone ilości (`quantities`, lista `ReturnedQuantity {variantId, quantity}` albo `null` = wszystkie sztuki): każdy
-  wariant zamówienia najwyżej raz, 0 do ilości z linii, pominięty wariant to 0, w sumie co najmniej jedna sztuka.
+- `cancel` opłaconego zamówienia zakłada `Refund` zamówienia z `amount = totals.gross`, a `registerReturn` dokłada
+  `OrderReturn` (numer kolejny, sztuki, pracownik, notatka, zgłoszenie) z własnym `Refund` o `amount =
+  returnRefund(quantities)`; oba z `dueAt = now + 14 dni` (`Order::REFUND_TIME = '+14 days'`). Anulowanie kończy cykl;
+  zwrotów może być kilka (P1).
+- Zwrócone ilości (`quantities`, lista `ReturnedQuantity {variantId, quantity}` albo `null` = wszystkie pozostałe sztuki):
+  każdy wariant zamówienia najwyżej raz, 0 do pozostałych do zwrotu (zamówione minus zwrócone), pominięty wariant to 0,
+  w sumie co najmniej jedna sztuka.
   Naruszenie to `InvalidReturnQuantities` (`InvalidInput`, 422 przy `lines[i].variantId`, `lines[i].quantity` albo
   `lines`): „Ten wariant nie należy do zamówienia.”, „Wariant może wystąpić na liście tylko raz.”, „Podaj liczbę sztuk
   od 0 do ilości z zamówienia.”, „Zwróć co najmniej jedną sztukę.”. Agregat zapisuje ilości każdej linii
   (`returnedQuantities()`, `null` przed zwrotem i przy zwrocie sprzed zapisu ilości, który oznacza całe zamówienie).
-- `returnRefund(quantities)`: suma po liniach `intdiv(2 × brutto linii × zwrócone + ilość, 2 × ilość)` (brutto linii po
-  rabacie, zaokrąglenie połówkowe w górę na linię), plus brutto dostawy, gdy wróciły wszystkie sztuki
+- `returnRefund(quantities)`: suma po liniach wartości (zwrócone wcześniej + teraz) minus wartości (zwrócone
+  wcześniej), wartość `intdiv(2 × brutto linii × sztuki + ilość, 2 × ilość)` (brutto linii po rabacie, zaokrąglenie
+  połówkowe w górę na linię), więc suma zwrotów pozycji nie przekracza jej wartości; plus brutto dostawy, gdy po tym
+  zwrocie wróciły wszystkie sztuki
   (`docs/features/invoicing/spec.md`, D7). Liczy ją tylko agregat: zwrot i podgląd kwoty w panelu.
-- `completeRefund`: zwrot do wykonania → wykonany (`completedAt = now`, pracownik, notatka); brak zwrotu albo już
-  wykonany: `RefundNotPending` (409, `TypedProblem` `refund-not-pending`, „To zamówienie nie ma zwrotu do
+- `completeRefund`: płatność do zwrotu wskazanego zwrotu (`returnId`) albo po anulowaniu (`null`) → wykonana
+  (`completedAt = now`, pracownik, notatka); brak takiej płatności albo już wykonana: `RefundNotPending` (409, `TypedProblem` `refund-not-pending`, „To zamówienie nie ma zwrotu do
   wykonania.”). Wykonanie nie zmienia statusu zamówienia i nie dopisuje wpisu historii statusów.
 - `refundOverdue(now)`: zwrot do wykonania i `now > dueAt`; liczy API.
 
@@ -201,10 +206,12 @@ Decyzje użytkownika:
     dacie;
   - bez `refund`: sort z `sort` (zamknięta lista kluczy, `-` to malejąco): `-placedAt` (domyślny: `placed_at DESC,
     id DESC`), `placedAt`, `-total` i `total` (`total_gross`, potem `id` w tym samym kierunku); `refund=pending`: tylko
-    zwroty do wykonania, własny sort `refund_due_at ASC, id ASC`, bez `sort` (łączy się ze `status` i `q`);
-    `refund=overdue`: podzbiór `refund=pending` ze zwrotami po terminie (`refund_due_at` < chwila odczytu, ścisło), ten
+    zwroty do wykonania (zamówienia z niewykonaną płatnością po anulowaniu albo któregoś zwrotu: podsumowanie
+    `pending_refund_amount` i `pending_refund_due_at` w `ordering_order`, zapisywane razem z zamówieniem), własny sort
+    `pending_refund_due_at ASC, id ASC`, bez `sort` (łączy się ze `status` i `q`);
+    `refund=overdue`: podzbiór `refund=pending` ze zwrotami po terminie (`pending_refund_due_at` < chwila odczytu, ścisło), ten
     sam sort i ten sam kursor (kursor strony `pending` prowadzi dalej `overdue` i odwrotnie), te same łączenia i
-    odrzucenia; czyta ten sam częściowy indeks `(refund_due_at, id)` jako zakres, licznik `total` jak przy `pending`;
+    odrzucenia; czyta ten sam częściowy indeks `(pending_refund_due_at, id)` jako zakres, licznik `total` jak przy `pending`;
   - połączenia, których nie obsługuje żaden indeks, to 400 z naruszeniem pola `sort`: `sort` z `refund=pending`
     albo `refund=overdue` i kwota (`-total`, `total`) z `q` albo zakresem dni; `refund=pending` i `refund=overdue`
     z zakresem dni to 400 przy polach dat; `refund` inny niż `pending` i `overdue` to 400 przy `refund`; klucz
@@ -216,12 +223,14 @@ Decyzje użytkownika:
   - kursor keyset (base64url JSON `{s: klucz sortu, v: chwila albo kwota, i: id}`), `perPage` 1–100 (domyślnie 25), zły
     kursor albo kursor innego sortu 400 przy `after`;
   - element: `orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund:
-    {amount, dueAt, completedAt, overdue} | null`.
+    {amount, dueAt, overdue} | null` (suma i najbliższy termin niewykonanych płatności do zwrotu).
 - `GetBackofficeOrder(orderId)` → `BackofficeOrderView`: `customerId` (`sub` konta, `null` dla gościa), kontakt, adres, pozycje (z `grossBeforeDiscount`,
   `discountGross`, wartością po rabacie i kopią promocji `promotion {name, percentOff, regularUnitGross} | null`),
   kopia kodu `discount {code, kind, value, amountGross} | null`, sumy po rabacie, daty statusów,
-  `paymentDeadline`, `cancellationReason`, `paidAt`, `paymentId` (P13), `version`, `history` (od najstarszego), `refund` (kwota, termin,
-  `overdue`, wykonanie: data, pracownik, notatka), `statusTransitions` (`allowedStaffTransitions()` statusu).
+  `paymentDeadline`, `cancellationReason`, `paidAt`, `paymentId` (P13), `version`, `history` (od najstarszego), `refund` płatności po anulowaniu (kwota, termin,
+  `overdue`, wykonanie: data, pracownik, notatka), `returns` (każdy zwrot: numer, chwila, pracownik, notatka, sztuki,
+  płatność jak `refund`, przyjęcie na stan, zgłoszenie), `returnRequests` (`docs/features/post-sale/spec.md`), przy
+  pozycjach `returnedQuantity` i `returnableQuantity`, `statusTransitions` (`allowedStaffTransitions()` statusu).
 - Reguła ról (P6) jest tylko w voterze `OrderVoter` (Ordering Infrastructure, wzorzec `StockVoter`). Kontrolery
   szczegółów, zmiany statusu i wykonania zwrotu zwracają `allowedTransitions` = `statusTransitions` przefiltrowane
   przez `isGranted(CHANGE_ORDER_STATUS, transition)` oraz `canCompleteRefund` = zwrot do wykonania
@@ -313,22 +322,23 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 
 ## Przyjęcie zwrotu na stan (P4)
 
-- Metoda agregatu `restockReturn(StaffActor, quantities, ?note, now)`: tylko zamówienie `returned` bez wcześniejszego
-  przyjęcia, inaczej `ReturnNotRestockable` (409, `TypedProblem` `return-not-restockable`, „Towar tego zamówienia nie
-  czeka na przyjęcie na stan.”). `quantities` to liczba sztuk do sprzedaży dla wariantów zamówienia: każdy wariant
-  najwyżej raz, liczba całkowita od 0 do zwróconej ilości linii; wariant pominięty to 0; wariant spoza zamówienia,
+- Metoda agregatu `restockReturn(StaffActor, returnId, quantities, ?note, now)`: tylko zwrot tego zamówienia bez
+  wcześniejszego przyjęcia (status zamówienia bez znaczenia: zwrot części zostawia `delivered`), inaczej
+  `ReturnNotRestockable` (409, `TypedProblem` `return-not-restockable`, „Towar tego zamówienia nie czeka na przyjęcie
+  na stan.”). `quantities` to liczba sztuk do sprzedaży dla wariantów zamówienia: każdy wariant najwyżej raz, liczba
+  całkowita od 0 do ilości linii zwróconej w tym zwrocie; wariant pominięty to 0; wariant spoza zamówienia,
   powtórzony albo liczba poza zakresem: `InvalidOrderInput` (422, „Podaj liczbę sztuk od 0 do zwróconej ilości.” albo „Ten
   wariant nie należy do zamówienia.”). Same zera są dozwolone: przyjęcie zapisuje, że nic nie nadaje się do sprzedaży,
   i zamyka proces. Notatka opcjonalna (`StaffNote`).
-- Skutek: `ReturnRestock {restockedAt, staff, note, quantities}` w zamówieniu (liczba przyjętych sztuk każdej linii,
+- Skutek: `ReturnRestock {restockedAt, staff, note, quantities}` w zwrocie (liczba przyjętych sztuk każdej linii,
   pominięta linia to 0); linie zamówienia się nie zmieniają; wersja rośnie, status i historia statusów bez zmian, bez
   zdarzenia i e-maila.
-- Komenda `RestockReturn(orderId, expectedVersion, lines: list<{variantId, quantity}>, note, staffId, staffUsername)`
+- Komenda `RestockReturn(orderId, returnId, expectedVersion, lines: list<{variantId, quantity}>, note, staffId, staffUsername)`
   (`command.bus`, jedna transakcja): `StaffOrderLock` (blokada, wersja), metoda agregatu, potem port
   `ReturnedStock::receive(orderId, orderNumber, lines z liczbą > 0, staff)` przed zapisem zamówienia. Adapter
   `CommandBusReturnedStock` wysyła dla każdej linii, rosnąco po `variantId` (kolejność blokad Inventory), zagnieżdżone
-  `ReceiveStock::byStaff(variantId, quantity, "return:<orderId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
-  username)`. Klucz przyjęcia z zamówienia i wariantu wiąże ruch stanu z zamówieniem; przed drugim przyjęciem chronią
+  `ReceiveStock::byStaff(variantId, quantity, "return:<returnId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
+  username)`. Klucz przyjęcia ze zwrotu i wariantu wiąże ruch stanu ze zwrotem; przed drugim przyjęciem chronią
   blokada, wersja i reguła agregatu. Klucze z przedrostkiem `return:` zakłada tylko serwer (panel nie może go użyć,
   `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
   z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
@@ -343,9 +353,12 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 
 ## Persystencja
 
-- `ordering_order`: `shipped_at`, `delivered_at`, `returned_at`, `return_lines jsonb NULL`, `refund_amount bigint NULL`, `refund_due_at NULL`,
-  `refund_completed_at NULL`, `refund_completed_by_staff_id NULL`, `refund_completed_by_username NULL`,
-  `refund_note varchar(500) NULL`; `cancellation_reason` przyjmuje `staff`; bez kolumn znaczników e-maili (A4).
+- `ordering_order`: `shipped_at`, `delivered_at`, `returned_at`, płatność po anulowaniu `refund_amount bigint NULL`,
+  `refund_due_at NULL`, `refund_completed_at NULL`, `refund_completed_by_staff_id NULL`, `refund_completed_by_username
+  NULL`, `refund_note varchar(500) NULL`, podsumowanie niewykonanych płatności `pending_refund_amount`,
+  `pending_refund_due_at` (lista „Zwroty do wykonania”); `cancellation_reason` przyjmuje `staff`; bez kolumn znaczników
+  e-maili (A4). Zwroty, ich płatności i przyjęcia na stan są w `ordering_order_return` (jeden wiersz na zwrot,
+  `docs/features/post-sale/spec.md`), z CHECK płatności i przyjęcia jak niżej.
 - Ograniczenia CHECK na `ordering_order` (opłacone zamówienie może być wysłane, zwrócone albo anulowane przez
   pracownika, a `paid_at` i `payment_id` zostają):
   - `(paid_at IS NULL) = (payment_id IS NULL)`;
@@ -354,13 +367,13 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
     anulowania i przepuściła wiersz): anulowane przez pracownika może być opłacone albo nie (P2);
   - `shipped_at IS NOT NULL` ⇔ `status IN ('shipped','delivered','returned')`; `delivered_at IS NOT NULL` ⇒ `status
     IN ('delivered','returned')`; `returned_at IS NOT NULL` ⇔ `status = 'returned'`;
-  - `refund_amount IS NOT NULL` ⇔ `refund_due_at IS NOT NULL` ⇔ (`status = 'returned'` albo
-    (`cancellation_reason IS NOT DISTINCT FROM 'staff'` i `paid_at IS NOT NULL`));
-  - przyjęcie zwrotu na stan: `restocked_at`, `restocked_by_staff_id`, `restocked_by_username`, `restock_lines`
-    razem null albo razem ustawione, tylko przy `status = 'returned'`; `restock_note` tylko przy przyjęciu.
-    `restock_lines jsonb` to lista `[{variantId, quantity > 0}]` (pusta, gdy nic nie nadaje się do sprzedaży) w wierszu zamówienia, nie kolumna linii: linie zostają
-    niezmienne (blokada odświeża pod blokadą tylko wiersz zamówienia, `DoctrineOrderRepository::lock()`), a przyjęcie
-    zapisuje się jednym wersjonowanym `UPDATE`. Zakres liczb względem linii pilnuje agregat; `refund_completed_at`, `refund_completed_by_staff_id`,
+  - `refund_amount IS NOT NULL` ⇔ `refund_due_at IS NOT NULL` ⇔ (`cancellation_reason IS NOT DISTINCT FROM 'staff'`
+    i `paid_at IS NOT NULL`);
+  - przyjęcie zwrotu na stan (w `ordering_order_return`): `restocked_at`, `restocked_by_staff_id`,
+    `restocked_by_username`, `restock_lines` razem null albo razem ustawione; `restock_note` tylko przy przyjęciu.
+    `restock_lines jsonb` to lista `[{variantId, quantity > 0}]` (pusta, gdy nic nie nadaje się do sprzedaży) w wierszu
+    zwrotu, nie kolumna linii: linie zostają niezmienne, a przyjęcie zapisuje się razem z wersjonowanym `UPDATE`
+    zamówienia. Zakres liczb względem linii pilnuje agregat; `refund_completed_at`, `refund_completed_by_staff_id`,
     `refund_completed_by_username` razem null albo razem ustawione, tylko przy `refund_amount`; `refund_note` tylko
     przy wykonanym zwrocie.
 - Indeksy: `(placed_at DESC, id DESC)`, `(status, placed_at DESC, id DESC)`, `(total_gross, id)`,
@@ -388,8 +401,8 @@ sklepu się nie zmienia.
 | `GET /api/v1/admin/orders/{orderId}` | `VIEW_ORDERS` | 200 `BackofficeOrder` | 401, 403, 404, 503 |
 | `POST /api/v1/admin/orders/{orderId}/status-changes`, body `{transition, version, note, trackingNumber, picking, lines}` (wszystkie klucze wymagane; `picking` to plan kompletacji wysyłki, `null` przy innych przejściach: `docs/features/warehouses/spec.md`, R6; `lines` to zwracane sztuki zwrotu, `null` dla całego zamówienia i przy innych przejściach: `docs/features/invoicing/spec.md`, F8) | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla przejścia | 200 `BackofficeOrder` | 400 zły JSON, 401, 403, 404, 409 (przejście, wersja, `picking-plan-changed`), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/return-quote`, body `{lines}` | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla `return` | 200 `ReturnQuote {amount, currency}` | 400, 401, 403, 404, 409 (`order-transition-not-allowed`), 415, 422, 503 |
-| `POST /api/v1/admin/orders/{orderId}/refund-completion`, body `{version, note}` | `COMPLETE_REFUND` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`refund-not-pending`, wersja), 415, 422, 503 |
-| `POST /api/v1/admin/orders/{orderId}/return-restock`, body `{version, note, lines: [{variantId, quantity}]}` | `RESTOCK_RETURN` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`return-not-restockable`, wersja), 415, 422, 503 |
+| `POST /api/v1/admin/orders/{orderId}/refund-completion`, body `{returnId, version, note}` (`returnId` `null` przy płatności po anulowaniu) | `COMPLETE_REFUND` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`refund-not-pending`, wersja), 415, 422, 503 |
+| `POST /api/v1/admin/orders/{orderId}/return-restock`, body `{returnId, version, warehouseId, note, lines: [{variantId, quantity}]}` | `RESTOCK_RETURN` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`return-not-restockable`, wersja), 415, 422, 503 |
 
 - Typy ścisłe (jak korekta stanu): `transition` spoza enum, `version` nie liczba całkowita ≥ 1, `note` nie string
   ani null: 422.
@@ -402,8 +415,10 @@ sklepu się nie zmienia.
   `null` (całe zamówienie) przyjmuje tylko `return`, przy innych przejściach wartość różna od `null` to 422 „Pozycje
   zwrotu można podać tylko przy zwrocie.”. Podgląd kwoty zwrotu (`return-quote`) przyjmuje tę samą treść `lines`,
   liczy kwotę metodą agregatu i niczego nie zmienia; panel pokazuje ją w oknie zwrotu.
-- `BackofficeOrder` ma przy każdej pozycji `returnedQuantity` (`null` przed zwrotem) i `restockedQuantity` (`null` przed przyjęciem), pole `restock:
-  {restockedAt, staffUsername, note} | null` i `canRestockReturn` (`returned` bez przyjęcia i `isGranted(RESTOCK_RETURN)`).
+- `BackofficeOrder` ma przy każdej pozycji `returnedQuantity` (`null` przed zwrotem) i `restockedQuantity` (`null`
+  przed przyjęciem), przy każdym zwrocie (`returns`) jego sztuki z przyjętą liczbą, płatność i `restock:
+  {restockedAt, staffUsername, note} | null`, oraz `canCompleteRefund` (jest niewykonana płatność i
+  `isGranted(COMPLETE_REFUND)`) i `canRestockReturn` (jest zwrot bez przyjęcia i `isGranted(RESTOCK_RETURN)`).
 - Deptrac: `Ordering_UI → Backoffice_Application` (`AuthenticatedStaffMember`) i
   `Ordering_Infrastructure → Backoffice_Application` (voter), jak Inventory.
 
@@ -448,7 +463,7 @@ sklepu się nie zmienia.
   zmiana, aktor, notatka) i sekcja „Zwrot pieniędzy” (kwota, termin z „Po terminie”, wykonanie: data, pracownik,
   notatka). Boczna: karta „Akcje” z przyciskami z `allowedTransitions` („Oznacz jako wysłane”, „Oznacz jako dostarczone”,
   „Anuluj zamówienie” także dla `new`, „Przyjmij zwrot”), „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i
-  „Przyjmij towar na stan” przy `canRestockReturn`, „Klient” (z linkiem
+  „Przyjmij towar na stan” przy `canRestockReturn` (okna wybierają zwrot, gdy jest ich kilka), „Klient” (z linkiem
   „Inne zamówienia klienta”), „Adres dostawy” i „Płatność” (daty, termin płatności dla `new`, `paymentId` z kopiowaniem).
   Okno zmiany na `Dialog` z jednowierszowym polem notatki (wymagane przy anulowaniu i zwrocie); po zmianie toast ze
   statusem z odpowiedzi API i fokus na karcie „Akcje” (a gdy zniknęła, na „Historii”). Wysyła `version` widoku.
@@ -522,7 +537,7 @@ sklepu się nie zmienia.
     (`order_cancelled`). Równoległe anulowanie `new` i opłacenie (test na prawdziwej bazie): jeden status końcowy,
     rezerwacja zwolniona wtedy i tylko wtedy, gdy `cancelled`, płatność do zwrotu wtedy i tylko wtedy, gdy `cancelled`.
 16. `warehouse` przyjmuje na stan zwrócone zamówienie (2 z 3 sztuk jednej pozycji, 0 drugiej): `physical` pierwszego
-    wariantu +2, drugiego bez zmian, ruch `receipt` z kluczem `return:<orderId>:<variantId>` i notatką, przyjęcie
+    wariantu +2, drugiego bez zmian, ruch `receipt` z kluczem `return:<returnId>:<variantId>` i notatką, przyjęcie
     w szczegółach zamówienia; drugie przyjęcie 409 `return-not-restockable`, przyjęcie zamówienia innego niż
     `returned` 409, ilość ponad zamówioną albo wariant spoza zamówienia 422, `support` 403. Rejestracja zwrotu
     i wykonanie zwrotu pieniędzy nie zmieniają stanów.

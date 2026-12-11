@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Sitemap;
 
+use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\SitemapCache;
 use App\Catalog\Application\Port\SitemapFiles;
@@ -85,9 +86,10 @@ final readonly class SitemapGenerator
     }
 
     /**
-     * The file of the chunk from `$from` (inclusive) to `$to` (exclusive; null: open end) with its published products.
+     * The file of the chunk from `$from` (inclusive) to `$to` (exclusive; null: open end) with its published products,
+     * each at the address of its page `/p<publicId>-<slug>` (docs/features/storefront-urls/spec.md).
      *
-     * @param list<array{id: string, slug: string, published: bool, updatedAt: \DateTimeImmutable}> $chunk
+     * @param list<array{id: string, publicId: int, name: string, published: bool, updatedAt: \DateTimeImmutable}> $chunk
      */
     private function writeChunk(?string $from, ?string $to, array $chunk): string
     {
@@ -95,7 +97,7 @@ final readonly class SitemapGenerator
         $entries = [];
         foreach ($chunk as $product) {
             if ($product['published']) {
-                $entries[] = ['loc' => $this->storeUrl.'/p/'.rawurlencode($product['slug']), 'lastmod' => $product['updatedAt']];
+                $entries[] = ['loc' => $this->storeUrl.'/p'.$product['publicId'].'-'.ProductSlug::of($product['name']), 'lastmod' => $product['updatedAt']];
             }
         }
         $this->files->write($path, SitemapXml::urlSet($entries));
@@ -120,7 +122,7 @@ final readonly class SitemapGenerator
     private function categoryEntries(array $nodes): \Generator
     {
         foreach ($nodes as $node) {
-            yield ['loc' => $this->storeUrl.'/c/'.implode('/', array_map(rawurlencode(...), explode('/', $node->path)))];
+            yield ['loc' => $this->storeUrl.'/'.implode('/', array_map(rawurlencode(...), explode('/', $node->path)))];
             yield from $this->categoryEntries($node->children);
         }
     }

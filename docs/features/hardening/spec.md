@@ -172,9 +172,9 @@ niezweryfikowana próba ominięcia Cloudflare) i propozycje zgłoszeń.
 
 ## Testy obciążeniowe
 
-- Skrypty k6 w `load/`: scenariusze przez sklep (HTTP, jak przeglądarka): lista `/` i kategoria `/c/<ścieżka>`,
-  strona produktu `/p/<slug>`, wyszukiwarka `/szukaj?q=…` z filtrami, koszyk (dodanie przez `/api/cart/*`, strona
-  `/cart`), checkout gościa (`POST /api/checkout`). Dane wejściowe (slugi, ścieżki, frazy, warianty) pobierane na
+- Skrypty k6 w `load/`: scenariusze przez sklep (HTTP, jak przeglądarka): lista `/` i kategoria `/<ścieżka>`,
+  strona produktu `/p<publicId>-<slug>`, wyszukiwarka `/szukaj/<fraza>` z filtrami, koszyk (dodanie przez `/api/cart/*`, strona
+  `/cart`), checkout gościa (`POST /api/checkout`). Dane wejściowe (numery i slugi produktów, ścieżki, frazy, warianty) pobierane na
   początku przebiegu z publicznego API, bez list wpisanych na sztywno.
 - Każda iteracja wirtualnego użytkownika ma nowy adres w `CF-Connecting-IP` (kolejne adresy z puli testowej), więc
   limity działają na adres klienta jak w produkcji, a pomiar nie trafia w limit jednego adresu. 429 jest liczony

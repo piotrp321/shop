@@ -60,7 +60,7 @@ final readonly class CorrectInvoiceBuyerHandler
         $order = $this->orders->get($orderId);
         $documents = new OrderDocuments($this->invoices->ofOrder($orderId));
         $invoice = $documents
-            ->forBuyerCorrection($invoiceId, $command->expectedVersion, $buyer, null !== $order?->returnedAt);
+            ->forBuyerCorrection($invoiceId, $command->expectedVersion, $buyer, null !== $order && [] !== $order->returns);
         $ksef = $this->settings->forIssue()->ksefEnabled;
         $now = $this->clock->now();
         $correctionSeries = InvoiceNumber::seriesOf(InvoiceKind::Correction, $now);

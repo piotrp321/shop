@@ -19,16 +19,21 @@ closed or answers with an error, Grafana is down or answers with an error, there
 the point is not there in time (the line says which address and what does not answer).
 
 session: the command a session runs before it is archived. The session is CLAUDE_CODE_SESSION_ID (or --session), its
-transcript is ~/.claude/projects/*/<id>.jsonl, the epic is the worktree name without its hash (or --epic). Writes
-sessions/<id>.json in the shop-metrics state directory (epic, and the tokens by model and source and the first and last
-message time counted from the transcript and its subagent transcripts; the epics-exporter of the stack shows them as
-ash_session_epic and ash_session_transcript_*, so the dashboard "ASH: sesje" has the session under its epic even when
-the telemetry lacks it), writes the same file for the sessions of the last 45 days that have none (epic from the
-worktree name), and checks the session in Grafana until --timeout: the epic is there; tokens of the main session and of
-the subagents agree with the transcript (+-10%); the last telemetry sample is not older than 10 minutes before the last
-message; a model, a cost and an effort are present. Prometheus data cannot be filled in afterwards, so a gap is
-reported (exit 1) and the dashboard shows the transcript tokens of that session. The cost in USD and the active time have
-no independent source: they are reported as present or absent and the closing line says they are not verified.
+transcript is ~/.claude/projects/*/<id>.jsonl. The epic is --epic, else the last working branch of the transcript
+(gitBranch: `claude/<name>-<hash>` and `epic/<name>` give <name>; main, develop, promote/* and a detached HEAD are not
+working branches), else the worktree name without its hash: the app may start a session in the worktree of another
+task, so the directory name comes last. Writes sessions/<id>.json in the shop-metrics state directory (epic, and counted
+from the transcript and its subagent transcripts: the tokens by model and source, the first and last message time and
+the active time, the sum of the gaps between consecutive entries not longer than 10 minutes; the exporter of the stack
+shows them as ash_session_epic and ash_session_transcript_*, so the dashboard "ASH: sesje" has the session under its
+epic even when the telemetry lacks it), writes the same file for the sessions of the last 45 days that have none, and
+checks the session in Grafana until --timeout: the epic is there; tokens of the main session and of the subagents agree
+with the transcript (+-10%); the last telemetry sample is not older than 10 minutes before the last message; a model, a
+cost and an effort are present. Prometheus data cannot be filled in afterwards, so a gap is reported (exit 1) and the
+dashboard shows the transcript tokens of that session. The cost in USD comes from the counters of Prometheus (the only
+complete source: events in Loki sent while the computer sleeps are lost) and has no independent source, so it is
+reported as present or absent and the closing line says it is not verified. The active-time counter of the client is
+not read: it adds the time the computer slept.
 
 Exit codes: 0 success, 1 the check failed (the reason is one line on stderr), 2 a usage error.
 """
@@ -39,6 +44,7 @@ import math
 import os
 import random
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -175,6 +181,8 @@ WORKTREE_DIR = '--claude-worktrees-'   # in the name of a transcript directory o
 BACKFILL_DAYS = 45
 TOLERANCE = 0.10        # telemetry tokens may differ from the transcript by this share (rounding, auxiliary calls)
 FRESH_SECONDS = 600     # telemetry may end this long before the last message of the transcript
+IDLE_GAP = 600          # a longer gap between transcript entries is a wait, not work (a foreground command ends by then)
+TRUNK_BRANCHES = ('main', 'develop', 'HEAD')   # with promote/*: not the working branch of an epic
 TOKEN_TYPES = (('input', 'input_tokens'), ('output', 'output_tokens'), ('cache_read', 'cache_read_input_tokens'),
                ('cache_write', 'cache_creation_input_tokens'))
 
@@ -187,9 +195,35 @@ def projects_dir():
     return os.path.expanduser('~/.claude/projects')
 
 
+def repo_project():
+    """The transcript directory of this repository in ~/.claude/projects: the path of its main checkout with every
+    character but letters and digits as `-`. The directories of its worktrees and of the checkouts beside it
+    (`<repository>-<name>`) start with it. Git names the main checkout (the parent of the common directory), so the
+    script gives the same name from every worktree; without git it is the checkout of the script."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    try:
+        root = os.path.dirname(subprocess.run(
+            ['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            capture_output=True, text=True, check=True, timeout=10).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        root = ''
+    root = root or os.path.dirname(os.path.dirname(here)).split('/.claude/worktrees/', 1)[0]
+    return re.sub(r'[^A-Za-z0-9]', '-', root)
+
+
 def worktree_epic(name):
     """The epic of a worktree: its name without the trailing hash (`invoicing-admin-panel-b8c8a1` -> `invoicing-admin-panel`)."""
     return re.sub(r'-[0-9a-f]{6}$', '', name)
+
+
+def branch_epic(branch):
+    """The epic of a working branch: its last segment without the hash of a session branch
+    (`claude/storefront-cache-a1b2c3` and `epic/storefront-cache` -> `storefront-cache`); None for main, develop,
+    promote/*, a detached HEAD and a name that is not an epic name."""
+    if not isinstance(branch, str) or branch in TRUNK_BRANCHES or branch.startswith('promote/'):
+        return None
+    epic = worktree_epic(branch.rsplit('/', 1)[-1])
+    return epic if EPIC_NAME.match(epic) else None
 
 
 def cwd_epic(cwd):
@@ -208,10 +242,11 @@ def _parse_time(text):
 
 
 def summarize(path):
-    """What the transcript (and its subagent transcripts) say about the session: first and last message time and the
-    tokens by model and source (main, subagent). A message is counted once (a streamed message is written several
-    times with the same id)."""
-    seen, first, last = {}, None, None
+    """What the transcript (and its subagent transcripts) say about the session: first and last message time, the
+    active time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the last
+    working branch of the main transcript and the tokens by model and source (main, subagent). A message is counted
+    once (a streamed message is written several times with the same id)."""
+    seen, first, last, times, branch = {}, None, None, [], None
     files = [(path, 'main')] + [(f, 'subagent') for f in sorted(glob.glob(path[:-len('.jsonl')] + '/subagents/*.jsonl'))]
     for file, source in files:
         with open(file, encoding='utf-8', errors='replace') as handle:
@@ -227,6 +262,12 @@ def summarize(path):
                 stamp = entry.get('timestamp')
                 if isinstance(stamp, str) and len(stamp) >= 19:
                     first, last = min(first or stamp, stamp), max(last or stamp, stamp)
+                    try:
+                        times.append(_parse_time(stamp))
+                    except ValueError:
+                        pass
+                if source == 'main' and branch_epic(entry.get('gitBranch')):
+                    branch = entry['gitBranch']
                 message = entry.get('message')
                 if entry.get('type') == 'assistant' and isinstance(message, dict) and isinstance(message.get('usage'), dict):
                     seen[(source, message.get('id') or entry.get('uuid'))] = (message.get('model') or 'unknown', message['usage'])
@@ -236,14 +277,17 @@ def summarize(path):
         for key, field in TOKEN_TYPES:
             value = usage.get(field)
             cell[key] += value if isinstance(value, int) and value > 0 else 0
-    return {'first': first, 'last': last, 'messages': len(seen), 'tokens': tokens}
+    times.sort()
+    active = sum(later - earlier for earlier, later in zip(times, times[1:]) if later - earlier <= IDLE_GAP)
+    return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch, 'messages': len(seen),
+            'tokens': tokens}
 
 
-def write_session(session_id, epic, path):
+def write_session(session_id, epic, summary):
     """sessions/<session_id>.json in the state directory: epic (may be None) and the transcript summary."""
     directory = os.path.join(state_dir(), 'sessions')
     os.makedirs(directory, exist_ok=True)
-    document = {'session_id': session_id, 'epic': epic, 'transcript': summarize(path) if path else None}
+    document = {'session_id': session_id, 'epic': epic, 'transcript': summary}
     target = os.path.join(directory, session_id + '.json')
     handle, temporary = tempfile.mkstemp(dir=directory, prefix='.' + session_id, suffix='.tmp')   # unique: parallel sessions
     with os.fdopen(handle, 'w', encoding='utf-8') as stream:
@@ -256,26 +300,32 @@ def write_session(session_id, epic, path):
 
 
 def backfill(days=BACKFILL_DAYS):
-    """Write the file of every session of the last `days` days that has none or whose transcript changed since (epic
-    from the worktree name, None outside a worktree); number of files written. Time = last message, not the
-    modification time of the file (an update of the app may touch old transcripts)."""
-    count, since = 0, time.time() - days * 86400
+    """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
+    file has no active time yet. An epic already written is kept; a new one goes only to a session of this
+    repository (from the working branch of the transcript, else from the worktree name, None when neither gives one):
+    a branch or a worktree of another project is no epic of the shop. Number of files written. Time = last message, not the modification time of the file (an
+    update of the app may touch old transcripts)."""
+    count, since, repo = 0, time.time() - days * 86400, repo_project()
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
         session_id = os.path.basename(path)[:-len('.jsonl')]
         if not SESSION_ID.match(session_id) or os.path.getmtime(path) < since:
             continue
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
-        if os.path.exists(target) and os.path.getmtime(target) >= os.path.getmtime(path):
-            continue
         project = os.path.basename(os.path.dirname(path))
-        epic = worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None
-        previous = None
+        ours, previous = project.startswith(repo), None
         try:
             with open(target, encoding='utf-8') as handle:
-                previous = json.load(handle).get('epic')
-        except (OSError, ValueError, AttributeError):
+                written = json.load(handle)
+            previous = written.get('epic')
+            if 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+                continue
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
-        write_session(session_id, previous or (epic if epic and EPIC_NAME.match(epic) else None), path)
+        summary, epic = summarize(path), previous
+        if ours and not epic:
+            epic = branch_epic(summary['branch']) or (
+                worktree_epic(project.split(WORKTREE_DIR, 1)[1]) if WORKTREE_DIR in project else None)
+        write_session(session_id, epic if epic and EPIC_NAME.match(epic) else None, summary)
         count += 1
     return count
 
@@ -291,15 +341,14 @@ def _query(grafana, expr, request_timeout=REQUEST_TIMEOUT):
 
 def check_session(grafana, session_id, summary, epic):
     """[(name, verdict, detail)] with verdict ok / fail / info. What is compared with the transcript (tokens by model
-    and source, last message time) is checked; what has no independent source (the cost in USD, the active time) is
-    only present or absent and says so."""
+    and source, last message time) is checked; the cost in USD comes from the counters of Prometheus and has no
+    independent source, so it is only present or absent and says so. The time is the transcript's."""
     selector = '{session_id="%s"}' % session_id
     # increase(... anchored), not last_over_time: a counter that restarts (the stack or the app restarted) is summed
     # over its parts, which matches the transcript, while the last value is only the last part.
     rows = lambda metric, by: _query(grafana, 'sum by (%s)(increase(%s%s[60d] anchored))' % (by, metric, selector))
     tokens = rows('claude_code_token_usage_tokens_total', 'model, query_source')
     cost = rows('claude_code_cost_usage_USD_total', 'model, query_source, effort')
-    active = rows('claude_code_active_time_seconds_total', 'type')
     mapped = _query(grafana, 'max by (epic)(ash_session_epic%s)' % selector)
     number = lambda rs, **m: sum(float(r['value'][1]) for r in rs if all(r['metric'].get(k) == v for k, v in m.items()))
     checks = []
@@ -332,8 +381,8 @@ def check_session(grafana, session_id, summary, epic):
         checks.append(('aktualność', 'ok' if gap is not None and gap <= FRESH_SECONDS else 'fail',
                        'telemetria kończy się %d s przed ostatnią wiadomością' % gap if gap is not None else 'brak próbek'))
     seconds = _parse_time(summary['last']) - _parse_time(summary['first']) if summary['first'] else 0
-    checks.append(('czas', 'info', 'transkrypt: %d min od pierwszej do ostatniej wiadomości; czas aktywny telemetrii: %s' % (
-        seconds / 60, '%d s' % number(active) if active else 'brak (sesje startowane przez inną sesję go nie mają)')))
+    checks.append(('czas', 'info', 'transkrypt: %d min od pierwszej do ostatniej wiadomości, w tym %d min pracy (odstępy '
+                   'między wpisami do %d min)' % (seconds / 60, summary['active_seconds'] / 60, IDLE_GAP / 60)))
     return checks
 
 
@@ -348,11 +397,13 @@ def session_command(args, cwd):
     if not path:
         print('telemetry: brak transkryptu sesji %s w %s' % (session_id, projects_dir()), file=sys.stderr)
         return 1
-    epic = args.epic or cwd_epic(cwd)
+    summary = summarize(path)
+    epic = args.epic or branch_epic(summary['branch']) or cwd_epic(cwd)
     if not epic or not EPIC_NAME.match(epic):
-        print('telemetry: nie ustalono epiku (poza worktree podaj --epic NAZWA)', file=sys.stderr)
+        print('telemetry: nie ustalono epiku (brak gałęzi roboczej w transkrypcie i worktree; podaj --epic NAZWA)',
+              file=sys.stderr)
         return 1
-    document = write_session(session_id, epic, path)
+    document = write_session(session_id, epic, summary)
     filled = backfill()
     deadline, checks = time.time() + args.timeout, []
     while time.time() < deadline:
@@ -366,14 +417,15 @@ def session_command(args, cwd):
     for name, verdict, detail in checks:
         print('%-4s %s: %s' % (verdict.upper(), name, detail))
     failed = [name for name, verdict, _ in checks if verdict == 'fail']
-    print('telemetry: sesja %s, epik %s; uzupełniono pliki %d sesji (epik z nazwy worktree, tokeny z transkryptu)' % (
-        session_id[:8], epic, filled))
+    print('telemetry: sesja %s, epik %s; uzupełniono pliki %d sesji (epik z gałęzi transkryptu, tokeny i czas z '
+          'transkryptu)' % (session_id[:8], epic, filled))
     if failed:
         print('telemetry: BRAKI lub rozbieżności: %s. Telemetrii Prometheusa nie da się uzupełnić wstecz; tokeny sesji są na '
               'dashboardzie z transkryptu, wartości USD brak.' % ', '.join(failed), file=sys.stderr)
         return 1
     print('telemetry: sprawdzono zgodność tokenów z transkryptem (±%d%%), aktualność, epik i obecność modelu, wartości i '
-          'effortu; wartość USD i czas aktywny nie mają niezależnego źródła, więc nie są zweryfikowane.' % (100 * TOLERANCE))
+          'effortu; wartość USD pochodzi z liczników Prometheusa i nie ma niezależnego źródła, więc nie jest '
+          'zweryfikowana; czas pracy jest liczony z transkryptu.' % (100 * TOLERANCE))
     return 0
 
 
@@ -398,7 +450,7 @@ def build_parser():
     check_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
     session_parser = commands.add_parser('session', help='assign this session to its epic and check its metrics in Grafana')
     session_parser.add_argument('--grafana', default=DEFAULT_GRAFANA)
-    session_parser.add_argument('--epic', help='default: the worktree name without its hash')
+    session_parser.add_argument('--epic', help='default: the last working branch of the transcript, else the worktree name')
     session_parser.add_argument('--session', help='default: CLAUDE_CODE_SESSION_ID of the running session')
     session_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
     return parser

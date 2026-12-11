@@ -26,12 +26,14 @@ const props = withDefaults(
     warehouses: Warehouse[];
     modelValue: string | null;
     label?: string;
+    /** A list toolbar: the label is visually hidden (still the accessible name) and shown as a muted prefix inside the field. */
+    inlineLabel?: boolean;
     disabled?: boolean;
     id?: string;
     invalid?: boolean;
     describedBy?: string;
   }>(),
-  { label: "Magazyn", disabled: false, id: undefined, invalid: false, describedBy: undefined },
+  { label: "Magazyn", inlineLabel: false, disabled: false, id: undefined, invalid: false, describedBy: undefined },
 );
 
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
@@ -73,7 +75,12 @@ function keepFocusInField(event: MouseEvent) {
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <Label :for="inputId">{{ label }}</Label>
+    <Label
+      :for="inputId"
+      :class="inlineLabel ? 'sr-only' : undefined"
+    >
+      {{ label }}
+    </Label>
     <Combobox
       :model-value="modelValue ?? undefined"
       :disabled="disabled"
@@ -85,11 +92,16 @@ function keepFocusInField(event: MouseEvent) {
       <ComboboxAnchor
         :class="
           cn(
-            'flex min-h-10 items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
+            'flex min-h-9.25 items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring',
             disabled && 'opacity-50',
           )
         "
       >
+        <span
+          v-if="inlineLabel"
+          class="shrink-0 text-sm text-muted-foreground"
+          aria-hidden="true"
+        >{{ label }}:</span>
         <ComboboxInput
           :id="inputId"
           :key="warehouses.length"

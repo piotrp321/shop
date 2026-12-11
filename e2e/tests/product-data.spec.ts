@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { staff } from "../support/accounts";
 import { createDraftInPanel, newProduct, publishInPanel, unpublishInPanel } from "../support/catalog-admin";
 import { documentWidths } from "../support/panel-layout";
+import { productHref } from "../support/product-path";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -57,12 +58,13 @@ async function priceAndStock(page: Page, request: APIRequestContext, productId: 
 test("a product created in the panel shows its brand, description, parameters, codes and structured data on the card", async ({ page, request, browser }) => {
   test.setTimeout(6 * 60_000);
   const product = newProduct("Dane produktu");
-  const skuOf = (index: number) => `ZZ-E2E-${product.slug.split("-").at(-1)!.toUpperCase()}-${index}`;
-  const path = `/p/${product.slug}`;
+  const skuOf = (index: number) => `ZZ-E2E-${product.suffix.toUpperCase()}-${index}`;
 
   // marketing: the draft with the data of the product, two variants with their codes, then the publication.
   await loginStaff(page, staff.marketing);
-  const productId = await createDraftInPanel(page, product);
+  const saved = await createDraftInPanel(page, product);
+  const productId = saved.id;
+  const path = productHref(saved);
   await page.getByTestId("brand").fill(BRAND);
   await page.getByTestId("description").fill(DESCRIPTION);
   for (const [index, parameter] of PARAMETERS.entries()) {
@@ -117,14 +119,15 @@ test("a product created in the panel shows its brand, description, parameters, c
   await expect(store.getByTestId("brand")).toHaveText(BRAND);
   expect(await store.getByTestId("brand").evaluate((brand) => brand.compareDocumentPosition(document.querySelector("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
   const description = store.getByTestId("product-description");
-  await expect(store.getByRole("heading", { level: 2, name: "Opis" })).toBeVisible();
+  await expect(store.getByRole("tab", { name: "Opis", selected: true })).toBeVisible();
   await expect(description.locator("p")).toHaveCount(3);
   await expect(description.locator("p").nth(0)).toHaveText("Pierwszy akapit opisu.");
   await expect(description.locator("p").nth(1), "markup is shown as text").toHaveText(`${SCRIPT_LINE}Druga linia tego samego akapitu.`);
   await expect(description.locator("p").nth(1).locator("br"), "a single line end is a line break").toHaveCount(1);
   await expect(description.locator("script, b")).toHaveCount(0);
   await expect(description.locator("p").nth(2)).toHaveText("Trzeci akapit.");
-  await expect(store.getByRole("heading", { level: 2, name: "Parametry" })).toBeVisible();
+  await store.getByRole("tab", { name: "Parametry" }).click();
+  await expect(store.getByRole("tabpanel", { name: "Parametry" })).toBeVisible();
   const parameters = store.getByTestId("product-parameters");
   await expect(parameters.locator("dt")).toHaveText(PARAMETERS.map((parameter) => parameter.name));
   await expect(parameters.locator("dd")).toHaveText(PARAMETERS.map((parameter) => parameter.value));
@@ -132,13 +135,14 @@ test("a product created in the panel shows its brand, description, parameters, c
   // The codes follow the variant that is chosen (after the hydration), none before.
   await expect(store.getByTestId("variant-codes")).toHaveCount(0);
   await store.getByRole("button", { name: "czarny", exact: true }).click();
-  await expect(store.getByTestId("variant-codes")).toHaveText(`Kod produktu: ${skuOf(1)}EAN: ${GLOBAL_EAN}`);
+  await expect(store.getByTestId("variant-codes")).toHaveText(`Kod produktu${skuOf(1)}EAN${GLOBAL_EAN}`);
   await store.getByRole("button", { name: "biały", exact: true }).click();
-  await expect(store.getByTestId("variant-codes"), "the EAN of restricted circulation is on the card").toHaveText(`Kod produktu: ${skuOf(2)}EAN: ${RESTRICTED_EAN}`);
+  await expect(store.getByTestId("variant-codes"), "the EAN of restricted circulation is on the card").toHaveText(`Kod produktu${skuOf(2)}EAN${RESTRICTED_EAN}`);
 
   // 375 px: the page does not scroll sideways.
   await store.setViewportSize({ width: 375, height: 812 });
   await store.goto(path);
+  await store.getByRole("tab", { name: "Parametry" }).click();
   await expect(store.getByTestId("product-parameters")).toBeVisible();
   const widths = await documentWidths(store);
   expect(widths.scrollWidth, `the card scrolls sideways at 375 px (${widths.scrollWidth} px of ${widths.clientWidth} px)`).toBeLessThanOrEqual(widths.clientWidth);

@@ -49,6 +49,9 @@ final readonly class OrderSpec
         public ?\DateTimeImmutable $refundCompletedAt,
         public ?string $refundCompletedById,
         public ?string $refundCompletedByUsername,
+        public ?string $returnId,
+        public ?string $returnStaffId,
+        public ?string $returnStaffUsername,
         public ?string $discountCode,
         public ?string $discountKind,
         public ?int $discountValue,
@@ -58,6 +61,7 @@ final readonly class OrderSpec
         public array $history,
         public ?PaymentSpec $payment,
         public ?CodeUsageSpec $codeUsage,
+        public ?ReturnRequestSpec $request = null,
     ) {
     }
 }

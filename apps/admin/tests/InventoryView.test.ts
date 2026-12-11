@@ -276,7 +276,7 @@ describe("InventoryView", () => {
 
       expect(stockQueries()).toEqual([{ q: "bidon", category: "c-run", perPage: 25 }]);
       expect(page().get<HTMLInputElement>("[data-testid=search]").element.value).toBe("bidon");
-      expect(page().get("[data-testid=per-page]").text()).toBe("25");
+      expect(page().get("[data-testid=per-page]").text()).toBe("Na stronie: 25");
       expect(wrapper.getComponent(CategoryCombobox).props("modelValue")).toBe("c-run");
       expect(page().findAll("[data-testid=stock-row]")).toHaveLength(1);
       expect(page().find("[data-testid=clear-filters]").exists()).toBe(true);
@@ -353,7 +353,7 @@ describe("InventoryView", () => {
 
       const trigger = page().get<HTMLButtonElement>("[data-testid=level-filter]");
       expect(trigger.element.labels?.[0]?.textContent?.trim()).toBe("Poziom");
-      expect(trigger.text()).toBe("Wszystkie");
+      expect(trigger.text()).toBe("Poziom: Wszystkie");
       trigger.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
       const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
@@ -383,14 +383,14 @@ describe("InventoryView", () => {
       expect(page().get("[data-testid=search-hint]").text(), "the description is read once, from the one region").toBe("");
       expect(search.attributes("aria-describedby")?.split(" ")).toContain(hint.attributes("id"));
       expect(category.attributes("aria-describedby")?.split(" ")).toContain(hint.attributes("id"));
-      expect(page().get("[data-testid=level-filter]").text()).toBe("Bez stanu");
+      expect(page().get("[data-testid=level-filter]").text()).toBe("Poziom: Bez stanu");
     });
 
     it("enables the search and the category again when the level is dropped", async () => {
       serve({ pages: { "": { items: [item("A")], next: null } } });
       wrapper = await mountView(["support"], "/inventory?level=low_stock");
       expect(page().get<HTMLInputElement>("[data-testid=search]").element.disabled).toBe(true);
-      expect(page().get("[data-testid=level-filter]").text()).toBe("Niski stan");
+      expect(page().get("[data-testid=level-filter]").text()).toBe("Poziom: Niski stan");
 
       wrapper.findAllComponents(Select)[0]!.vm.$emit("update:modelValue", "all");
       await settle();
@@ -417,7 +417,7 @@ describe("InventoryView", () => {
       serve({ pages: { "": { items: [item("A")], next: null } } });
       wrapper = await mountView(["support"], "/inventory?level=low_stock");
 
-      expect(page().get("[data-testid=sort]").text()).toBe("Wg produktu");
+      expect(page().get("[data-testid=sort]").text()).toBe("Sortuj: Wg produktu");
       expect(page().get("[data-testid=sort-hint]").text()).toBe("Filtr poziomu ma własną kolejność.");
     });
 
@@ -450,7 +450,7 @@ describe("InventoryView", () => {
       wrapper = await mountView();
       const trigger = page().get<HTMLButtonElement>("[data-testid=sort]");
       expect(trigger.element.labels?.[0]?.textContent?.trim()).toBe("Sortuj");
-      expect(trigger.text()).toBe("Nazwa A–Z");
+      expect(trigger.text()).toBe("Sortuj: Nazwa A–Z");
       await page().get("[data-testid=next-page]").trigger("click");
       await settle();
 
@@ -461,7 +461,7 @@ describe("InventoryView", () => {
       expect(stockQueries().filter((query) => query.sort === "-updatedAt")).toHaveLength(1);
       expect(page().get("[data-testid=page-number]").text()).toBe("Strona 1");
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/inventory?sort=-updatedAt");
-      expect(page().get("[data-testid=sort]").text()).toBe("Ostatnio zmienione");
+      expect(page().get("[data-testid=sort]").text()).toBe("Sortuj: Ostatnio zmienione");
       expect(page().findAll("th[aria-sort]"), "the name is in the row of the group, not in a column").toHaveLength(0);
     });
 

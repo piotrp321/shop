@@ -36,9 +36,11 @@ use Symfony\Component\Uid\Uuid;
  *
  * 1. the access to the order (Ordering GetOrderForPayment), before the replay, so a key alone never gives a payment;
  * 2. the replay: the payment of the key, when it was started for the same order and provider; another one is a 409;
- * 3. the lock of the starts of the order, without waiting: a concurrent start holds it (it is at the provider, or
- *    its payment is not committed yet, also one with the same key) → 409 at once, instead of waiting on the unique
- *    indexes of step 8 with the thread and the connection; the end of the transaction releases it;
+ * 3. the lock of the starts of the order and of the key, without waiting: a concurrent start of the order, or one
+ *    with the same key for another order, holds it (it is at the provider, or its payment is not committed yet) → 409
+ *    at once, instead of waiting on the unique indexes of step 8 with the thread and the connection, and before step 6
+ *    cancels a session that the unique index of the key would leave without a payment; the end of the transaction
+ *    releases it;
  * 4. the replay again, under the lock: a start with the same key may have committed and released the lock between
  *    step 2 and step 3, and step 6 would cancel its session at the provider (no rollback undoes that over HTTP); the
  *    same rules as in step 2;
@@ -94,7 +96,7 @@ final readonly class StartPaymentHandler
         if (null !== $replay) {
             return $replay;
         }
-        if (!$this->startLock->tryAcquire($order->orderId)) {
+        if (!$this->startLock->tryAcquire($order->orderId, $key)) {
             throw PaymentInProgress::concurrentStart();
         }
         // A start with this key may have committed between the lookup above and the lock: it must not be cancelled at

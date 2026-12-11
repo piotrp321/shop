@@ -3,6 +3,7 @@ import { staff } from "../support/accounts";
 import { gridTiles } from "../support/listing";
 import { openMenuItem } from "../support/panel-menu";
 import { formatPln, normalize } from "../support/price-change";
+import { productPath } from "../support/product-path";
 import { endActivePromotionsOf, offerOf, PanelToken, promotionDetails, toasts, warsawLocal } from "../support/promotions";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
@@ -13,8 +14,7 @@ const STORE_PROMOTION_WAIT_MS = 70_000;
 // A demo product that no other test uses and no promotion of the demo data covers (apps/api/fixtures/promotions.yaml,
 // apps/api/tests/Unit/Pricing/Demo/RealDemoPromotionsTest.php): two variants of one price, in Fitness > Odżywki > Suplementy.
 const PRODUCT_NAME = "Elektrolity w tabletkach Lumora Nawodnienie 20";
-const PRODUCT_PATH = "/p/elektrolity-w-tabletkach-lumora-nawodnienie-20";
-const LIST_PATH = "/c/fitness/odzywki/suplementy";
+const LIST_PATH = "/fitness/odzywki/suplementy";
 const PROMOTION_NAME = "E2E promocja elektrolitów";
 const DAY_MS = 86_400_000;
 
@@ -31,8 +31,8 @@ async function noticeOf(scope: ReturnType<Page["locator"]>) {
   };
 }
 
-const productPageNotice = async (store: Page) => {
-  await store.goto(PRODUCT_PATH);
+const productPageNotice = async (store: Page, path: string) => {
+  await store.goto(path);
   return noticeOf(store.getByRole("main"));
 };
 
@@ -43,6 +43,7 @@ const listNotice = async (store: Page) => {
 
 test("a promotion created in the panel shows on the product page and on the list with the Omnibus price", async ({ page, context, request }) => {
   test.setTimeout(STORE_PROMOTION_WAIT_MS + 180_000);
+  const productAddress = await productPath(request, PRODUCT_NAME);
 
   const pendingToken = waitForBearerToken(page);
   await loginStaff(page, staff.marketing);
@@ -55,7 +56,7 @@ test("a promotion created in the panel shows on the product page and on the list
     // The store before the promotion: the earlier one (if it was ended just now) has gone from the page and the list.
     const store = await context.newPage();
     await expect
-      .poll(async () => (await productPageNotice(store)).badge, { message: `the product page still showed a promotion (${ended} ended) after 70 s`, timeout: STORE_PROMOTION_WAIT_MS, intervals: [1_000] })
+      .poll(async () => (await productPageNotice(store, productAddress)).badge, { message: `the product page still showed a promotion (${ended} ended) after 70 s`, timeout: STORE_PROMOTION_WAIT_MS, intervals: [1_000] })
       .toBe(false);
     await store.goto(LIST_PATH);
     await expect(store.getByRole("heading", { level: 1, name: "Suplementy" })).toBeVisible();
@@ -104,7 +105,7 @@ test("a promotion created in the panel shows on the product page and on the list
 
     const remaining = () => Math.max(1, STORE_PROMOTION_WAIT_MS - (Date.now() - savedAt));
     await expect
-      .poll(() => productPageNotice(store), { message: `the product page did not show the promotion ${JSON.stringify(expected)} within 70 s`, timeout: remaining(), intervals: [1_000] })
+      .poll(() => productPageNotice(store, productAddress), { message: `the product page did not show the promotion ${JSON.stringify(expected)} within 70 s`, timeout: remaining(), intervals: [1_000] })
       .toEqual(expected);
     await store.goto(LIST_PATH);
     await expect

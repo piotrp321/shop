@@ -502,7 +502,7 @@ describe("InventoryView: receipts and corrections", () => {
     it("on a 409 below the reserved units shows the detail of the API and keeps the row", async () => {
       serve(one);
       wrapper = await mountView();
-      answer(409, { type: "about:blank", status: 409, detail: "Nie można ustawić stanu poniżej zarezerwowanych: 4 szt." });
+      answer(409, { type: "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved", status: 409, detail: "Nie można ustawić stanu poniżej zarezerwowanych: 4 szt." });
 
       await open("correct-stock");
       await fillCorrection("2");
@@ -734,13 +734,13 @@ describe("InventoryView: receipts and corrections", () => {
     it("puts the focus on the conflict message of a correction, and on its error message otherwise", async () => {
       serve(one);
       wrapper = await mountView();
-      answer(409, { type: "about:blank", status: 409, detail: "x" });
+      answer(409, { type: "tag:piotrp321.github.io,2026:shop/problems/correction-below-reserved", status: 409, detail: "x" });
       await open("correct-stock");
       await fillCorrection("15");
       await submitCorrection();
-      // The reload brought the same version: the correction was refused for another reason.
       expect(document.activeElement).toBe(dialog("correct-error").element);
 
+      answer(409, { type: "tag:piotrp321.github.io,2026:shop/problems/stock-modified", status: 409, detail: "x" });
       serve(() => ({ items: [item("A", { stock: stock({ version: 4 }) })], next: null }));
       await submitCorrection();
       expect(document.activeElement).toBe(dialog("correct-conflict").element);

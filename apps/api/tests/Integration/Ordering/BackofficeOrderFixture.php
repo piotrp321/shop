@@ -19,6 +19,10 @@ final class BackofficeOrderFixture
      */
     public static function noOrders(Connection $connection): void
     {
+        $connection->executeStatement('DELETE FROM ordering_return_request_notification');
+        $connection->executeStatement('DELETE FROM ordering_return_request');
+        $connection->executeStatement('DELETE FROM ordering_order_return_notification');
+        $connection->executeStatement('DELETE FROM ordering_order_return');
         $connection->executeStatement('DELETE FROM ordering_order_notification');
         $connection->executeStatement('DELETE FROM ordering_order_note');
         $connection->executeStatement('DELETE FROM ordering_order_status_change');
@@ -28,8 +32,10 @@ final class BackofficeOrderFixture
 
     /**
      * An order of a guest, or of the customer $customerId, of one line per quantity (1 000 grosze gross a unit). `cancelled_by_staff` and `cancelled` (for
-     * want of a payment) are the two cancellations. A refund exists exactly for `returned` and `cancelled_by_staff`;
-     * it is due at $refundDueAt (placement + 14 days by default) and completed at $refundCompletedAt.
+     * want of a payment) are the two cancellations. A refund exists exactly for `returned` (the one of its single
+     * return, in ordering_order_return) and `cancelled_by_staff` (in the row of the order); it is due at $refundDueAt
+     * (placement + 14 days by default) and completed at $refundCompletedAt. A pending one is in the summary of the row of the
+     * order (pending_refund_*).
      *
      * @param 'new'|'paid'|'shipped'|'delivered'|'cancelled'|'cancelled_by_staff'|'returned' $status
      * @param list<int>                                                                      $quantities
@@ -56,6 +62,8 @@ final class BackofficeOrderFixture
         $paid = 'new' !== $status && 'cancelled' !== $status;
         $hasRefund = 'returned' === $status || 'cancelled_by_staff' === $status;
         $completed = $hasRefund && null !== $refundCompletedAt;
+        $dueAt = $refundDueAt ?? $at('+14 days');
+        $cancelledByStaff = 'cancelled_by_staff' === $status;
 
         $connection->insert('ordering_order', [
             'id' => $orderId,
@@ -94,19 +102,24 @@ final class BackofficeOrderFixture
                 'cancelled_by_staff' => 'staff',
                 default => null,
             },
-            'refund_amount' => $hasRefund ? $total : null,
-            'refund_due_at' => $hasRefund ? ($refundDueAt ?? $at('+14 days')) : null,
-            'refund_completed_at' => $completed ? $refundCompletedAt : null,
-            'refund_completed_by_staff_id' => $completed ? 'kc-staff-2' : null,
-            'refund_completed_by_username' => $completed ? 'bartek' : null,
+            'refund_amount' => $cancelledByStaff ? $total : null,
+            'refund_due_at' => $cancelledByStaff ? $dueAt : null,
+            'refund_completed_at' => $cancelledByStaff && $completed ? $refundCompletedAt : null,
+            'refund_completed_by_staff_id' => $cancelledByStaff && $completed ? 'kc-staff-2' : null,
+            'refund_completed_by_username' => $cancelledByStaff && $completed ? 'bartek' : null,
+            'pending_refund_amount' => $hasRefund && !$completed ? $total : null,
+            'pending_refund_due_at' => $hasRefund && !$completed ? $dueAt : null,
             'version' => 1,
         ]);
+        $returned = [];
         foreach ($quantities as $position => $quantity) {
+            $variantId = Uuid::v7()->toRfc4122();
+            $returned[] = ['variantId' => $variantId, 'quantity' => $quantity];
             $connection->insert('ordering_order_line', [
                 'id' => Uuid::v7()->toRfc4122(),
                 'order_id' => $orderId,
                 'position' => $position,
-                'variant_id' => Uuid::v7()->toRfc4122(),
+                'variant_id' => $variantId,
                 'product_id' => Uuid::v7()->toRfc4122(),
                 'product_name' => 'Kubek',
                 'variant_label' => '',
@@ -119,6 +132,23 @@ final class BackofficeOrderFixture
                 'line_net' => 1_000 * $quantity,
                 'line_vat' => 0,
                 'line_gross' => 1_000 * $quantity,
+            ]);
+        }
+        if ('returned' === $status) {
+            $connection->insert('ordering_order_return', [
+                'id' => Uuid::v7()->toRfc4122(),
+                'order_id' => $orderId,
+                'sequence' => 1,
+                'registered_at' => $at('+3 days'),
+                'staff_id' => 'kc-staff-1',
+                'staff_username' => 'anna',
+                'note' => 'Zwrot towaru',
+                'lines' => json_encode($returned, \JSON_THROW_ON_ERROR),
+                'refund_amount' => $total,
+                'refund_due_at' => $dueAt,
+                'refund_completed_at' => $completed ? $refundCompletedAt : null,
+                'refund_completed_by_staff_id' => $completed ? 'kc-staff-2' : null,
+                'refund_completed_by_username' => $completed ? 'bartek' : null,
             ]);
         }
 

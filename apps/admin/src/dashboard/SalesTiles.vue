@@ -64,7 +64,7 @@ const tiles = computed(() => {
     aria-label="Sprzedaż"
     class="flex flex-col gap-3"
   >
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
       <KpiTile
         v-for="tile in tiles"
         :key="tile.title"

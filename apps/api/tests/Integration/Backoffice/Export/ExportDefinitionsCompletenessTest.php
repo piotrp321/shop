@@ -24,6 +24,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/orders' => 'orders',
         '/api/v1/admin/customers' => 'customers',
         '/api/v1/admin/payment-refunds' => 'payment_refunds',
+        '/api/v1/admin/return-requests' => 'return_requests',
         '/api/v1/admin/promotions' => 'promotions',
         '/api/v1/admin/discount-codes' => 'discount_codes',
         '/api/v1/admin/delivery-methods' => 'delivery_methods',

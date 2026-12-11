@@ -1,4 +1,4 @@
-# The pool of demo photos of the profiles other than `small` (spec: Zdjęcia, P6, P10): photos from Wikimedia Commons
+# The pool of demo photos of every profile (spec: Zdjęcia, P6, P10): photos from Wikimedia Commons
 # under CC0 1.0 or in the public domain, scaled to 1600 px on the longer side, and variants of them (mirror and 80%
 # crops) that make each file a different original for imgproxy and Varnish. The archive lives in the private bucket
 # under `key`; this file never holds the bucket address or credentials. Generated; the sources are in CREDITS.md.

@@ -87,7 +87,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame($view['id'], $item['id']);
         self::assertSame($view['code'], $item['code']);
         self::assertSame('Buty biegowe', $item['name']);
-        self::assertSame('buty-biegowe', $item['slug']);
+        self::assertSame([$view['publicId'], 'buty-biegowe'], [$item['publicId'], $item['slug']]);
         self::assertSame('draft', $item['status']);
         self::assertSame(['id' => $this->category->id()->toString(), 'name' => 'Obuwie'], $item['mainCategory']);
         self::assertSame(3, $item['variantCount']);
@@ -109,8 +109,8 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testWhileTheIndexFailsTheListComesFromTheDatabaseAndSaysSo(): void
     {
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
-        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak']);
+        $this->createProduct(['name' => 'Bidon 1']);
+        $this->createProduct(['name' => 'Plecak']);
         ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
 
         $body = $this->api('GET', '/api/v1/admin/products?q=bidon');
@@ -124,7 +124,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testTheDegradationOfOneListIsNotTheStateOfTheNext(): void
     {
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $this->createProduct(['name' => 'Bidon 1']);
         $http = ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
         self::assertTrue($this->api('GET', '/api/v1/admin/products')['degraded']);
 
@@ -138,7 +138,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testWhenTheIndexFailsAndTheTwoPlacesOfTheFallbackAreTakenTheListIsUnavailableWithRetryAfter(): void
     {
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $this->createProduct(['name' => 'Bidon 1']);
         ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         \assert($connection instanceof Connection);
@@ -200,11 +200,11 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $other = CategoryFactory::createOne();
         new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
         foreach (['Bidon A', 'Bidon B', 'Bidon C'] as $name) {
-            $this->createProduct(['name' => $name, 'slug' => '']);
+            $this->createProduct(['name' => $name]);
         }
-        $this->publish($this->createProduct(['name' => 'Bidon D', 'slug' => '']));
-        $this->createProduct(['name' => 'Bidon obcy', 'slug' => '', 'mainCategoryId' => $other->id()->toString()]);
-        $this->createProduct(['name' => 'Plecak', 'slug' => '']);
+        $this->publish($this->createProduct(['name' => 'Bidon D']));
+        $this->createProduct(['name' => 'Bidon obcy', 'mainCategoryId' => $other->id()->toString()]);
+        $this->createProduct(['name' => 'Plecak']);
 
         $all = $this->api('GET', '/api/v1/admin/products?perPage=2');
         $later = $this->api('GET', '/api/v1/admin/products?perPage=2&after='.self::string($all['next']));
@@ -227,11 +227,11 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     {
         $other = CategoryFactory::createOne();
         new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
-        $this->createProduct(['name' => 'Bidon z fotką', 'slug' => '']);
-        $this->publish($this->createProduct(['name' => 'Bidon opublikowany', 'slug' => '']));
-        $this->createProduct(['name' => 'Bidon bez zdjęć', 'slug' => '', 'images' => []]);
-        $this->createProduct(['name' => 'Bidon obcy bez zdjęć', 'slug' => '', 'images' => [], 'mainCategoryId' => $other->id()->toString()]);
-        $this->createProduct(['name' => 'Plecak bez zdjęć', 'slug' => '', 'images' => []]);
+        $this->createProduct(['name' => 'Bidon z fotką']);
+        $this->publish($this->createProduct(['name' => 'Bidon opublikowany']));
+        $this->createProduct(['name' => 'Bidon bez zdjęć', 'images' => []]);
+        $this->createProduct(['name' => 'Bidon obcy bez zdjęć', 'images' => [], 'mainCategoryId' => $other->id()->toString()]);
+        $this->createProduct(['name' => 'Plecak bez zdjęć', 'images' => []]);
 
         $none = $this->api('GET', '/api/v1/admin/products?images=none');
         $withName = $this->api('GET', '/api/v1/admin/products?images=none&q=bidon');
@@ -253,9 +253,9 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testImagesNonePagesWithItsFilterAndKeepsTheSort(): void
     {
         foreach (['C', 'A', 'B'] as $letter) {
-            $this->createProduct(['name' => 'Bez zdjęć '.$letter, 'slug' => '', 'images' => []]);
+            $this->createProduct(['name' => 'Bez zdjęć '.$letter, 'images' => []]);
         }
-        $this->createProduct(['name' => 'Ze zdjęciem', 'slug' => '']);
+        $this->createProduct(['name' => 'Ze zdjęciem']);
 
         $first = $this->api('GET', '/api/v1/admin/products?images=none&perPage=2');
         $second = $this->api('GET', '/api/v1/admin/products?images=none&perPage=2&after='.self::string($first['next']));
@@ -280,9 +280,9 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     #[DataProvider('sources')]
     public function testTheTermFindsTheProductOfThatCodeExactlyWhateverTheCaseBesidesTheNames(bool $fallback): void
     {
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1', 'code' => 'P-7']);
-        $this->createProduct(['name' => 'Kubek p-7', 'slug' => 'kubek', 'code' => 'KUBEK']);
-        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak', 'code' => 'P-77']);
+        $this->createProduct(['name' => 'Bidon 1', 'code' => 'P-7']);
+        $this->createProduct(['name' => 'Kubek p-7', 'code' => 'KUBEK']);
+        $this->createProduct(['name' => 'Plecak', 'code' => 'P-77']);
         if ($fallback) {
             ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
         }
@@ -298,7 +298,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     #[DataProvider('sources')]
     public function testTheTermFindsAProductStoredWithoutACodeByTheCodeOfItsId(bool $fallback): void
     {
-        $view = $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $view = $this->createProduct(['name' => 'Bidon 1']);
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         \assert($connection instanceof Connection);
         $connection->executeStatement('UPDATE catalog_product SET code = NULL WHERE id = ?', [$view['id']]);
@@ -316,8 +316,8 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     {
         $other = CategoryFactory::createOne();
         new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
-        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
-        $this->createProduct(['name' => 'Bidon obcy', 'slug' => 'bidon-obcy', 'mainCategoryId' => $other->id()->toString()]);
+        $this->createProduct(['name' => 'Bidon 1']);
+        $this->createProduct(['name' => 'Bidon obcy', 'mainCategoryId' => $other->id()->toString()]);
 
         $upper = $this->api('GET', '/api/v1/admin/products?category='.strtoupper($other->id()->toString()));
 
@@ -345,7 +345,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame(1, $view['version']);
         self::assertSame('draft', $view['status']);
         self::assertNull($view['firstPublishedAt']);
-        self::assertFalse($view['slugLocked']);
+        self::assertIsInt($view['publicId']);
         self::assertSame(['Buty biegowe', 'buty-biegowe', 'Lekkie buty na szlak.'], [$view['name'], $view['slug'], $view['shortDescription']]);
         self::assertSame($this->category->id()->toString(), $view['mainCategoryId']);
         self::assertSame([$extra->id()->toString()], $view['additionalCategoryIds']);

@@ -5,9 +5,8 @@ import { Label } from "@/components/ui/label";
 // The one mechanism of the forms of the store that lock their fields while their own request runs (the checkout, the
 // billing details of the account): `aria-disabled`, never `disabled`, which would drop the keyboard focus.
 
-/** The look of a field or a button blocked with `aria-disabled`. */
+/** The look of a field blocked with `aria-disabled` (a button has its own in `Button`). */
 export const BLOCKED_FIELD = "aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground";
-export const BLOCKED_BUTTON = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 export const BLOCKED_CHOICE = "cursor-not-allowed text-muted-foreground";
 
 /** The keys that change the choice of a radio of a group: the arrows move it, Space chooses the focused one. */

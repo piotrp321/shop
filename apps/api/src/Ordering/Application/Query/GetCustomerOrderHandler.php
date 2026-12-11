@@ -9,6 +9,7 @@ use App\Ordering\Application\View\CustomerOrderView;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\ReturnRequestRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -21,6 +22,7 @@ final readonly class GetCustomerOrderHandler
 {
     public function __construct(
         private OrderRepository $orders,
+        private ReturnRequestRepository $requests,
         private Clock $clock,
     ) {
     }
@@ -36,6 +38,6 @@ final readonly class GetCustomerOrderHandler
             return null;
         }
 
-        return CustomerOrderView::of($order, $this->clock->now());
+        return CustomerOrderView::of($order, $this->requests->ofOrder($order->id()), $this->clock->now());
     }
 }

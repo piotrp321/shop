@@ -6,23 +6,23 @@
 # docs/features/demo-scale/spec.md, "Cel make -C infra/k8s generate".
 #
 # Environment:
-#   PROFILE                 seed, or the profile of the CronJob demo-data (demoData.profile of the deployed values)
+#   PROFILE                 seed, or any profile of apps/api/fixtures/demo-data/profiles.yaml (nothing in the chart or the deployment names it)
 #   KUBECONFIG (default ~/.kube/config), KUBE_NETWORK (host), KUBE_NAMESPACE (shop)
 #   DEMO_PHOTOS_ENV_FILE    the read access of the photo pool (~/.config/shop/demo-photos.env), when the CronJob reads its Secret
 #   GENERATE_PROFILES_FILE  diskPeakGb of the profiles (apps/api/fixtures/demo-data/profiles.yaml)
 #   GENERATE_POLL (30)      seconds between two readings of the Job
 #
-# Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is the seed or its profile, no Job demo-data-run is
-# active (a finished one is deleted and replaced) and no other Job runs (active_jobs of scripts/shop-closed.sh: a reindex or a
-# migration must not run under the generator; the Jobs of the short checks do not count), the file
-# of the photo pool when the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables
-# it truncates and the search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
-# profile (the seed has no such requirement). Then it says what will be deleted, reads the active Jobs again
+# Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is the seed or a profile of the profiles file, no Job
+# demo-data-run is active (a finished one is deleted and replaced) and no other Job runs (active_jobs of scripts/shop-closed.sh: a
+# reindex or a migration must not run under the generator; the Jobs of the short checks do not count), the file of the photo pool when
+# the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables it truncates and the
+# search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x
+# diskPeakGb of the profile (the seed has no such requirement). Then it says what will be deleted, reads the active Jobs again
 # (one started since the checks stops the run before anything changes), and only then the Secret of the photo pool, the
 # Job, the wait and the log. The Secret is deleted on every exit (HUP, INT and TERM too); a KILL leaves it, and the next run replaces it.
-# The Job has its own floor of the plain free space (demoData.minFreeGb, charts/shop/files/scripts/demo-data.sh): it refuses to start below it
-# (exit 74) and stops the generator when the space falls below it; so a profile is refused here too when the plain free space of a node is
-# below that floor, before anything is deleted. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was, and this target says so.
+# The Job gets the profile from here (DEMO_DATA_CONFIRM=generate, DEMO_DATA_PROFILE; charts/shop/files/scripts/demo-data.sh); nothing
+# watches the free space during the run. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was, and this
+# target says so.
 #
 # Exit codes: 0 the Job completed; 1 refused or failed (the message says which step); 2 wrong arguments or environment.
 set -eu
@@ -41,7 +41,7 @@ DEMO_DATA_TOOL=generate
 
 usage() {
   printf 'generate: %s\n' "$1" >&2
-  echo "generate: usage: make -C infra/k8s generate PROFILE=<seed or the profile of the CronJob demo-data>" >&2
+  echo "generate: usage: make -C infra/k8s generate PROFILE=<seed or a profile of apps/api/fixtures/demo-data/profiles.yaml>" >&2
   echo "generate: nothing was changed" >&2
   exit 2
 }
@@ -63,10 +63,14 @@ fail() {
 }
 
 profile="${PROFILE:-}"
-printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || usage "PROFILE '$profile' is neither seed nor the name of a profile"
+printf '%s\n' "$profile" | grep -Eqx '[a-z][a-z0-9_-]{0,30}' || usage "PROFILE '$profile' is neither seed nor the name of a profile"
 read_environment
 profiles_file="${GENERATE_PROFILES_FILE:-$TOOLS_REPO/apps/api/fixtures/demo-data/profiles.yaml}"
 DEMO_PHOTOS_ENV_FILE="${DEMO_PHOTOS_ENV_FILE:-$HOME/.config/shop/demo-photos.env}"
+# The profile is checked against the profiles file before the cluster is touched.
+if [ "$profile" != seed ]; then
+  read_disk_peak "$profile" "$profiles_file" || usage "$demo_data_error"
+fi
 # No command reads the standard input of the script (docker run -i would take it).
 exec < /dev/null
 job=demo-data-run
@@ -96,18 +100,15 @@ cron_fields="$(printf '%s' "$cron_json" | py -c '
 import json, sys
 spec = json.load(sys.stdin)["spec"]
 container = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
-argument = lambda name: next((a.split("=", 1)[1] for a in container.get("command") or [] if a.startswith(name + "=")), "-")
 secret = next((((v.get("valueFrom") or {}).get("secretKeyRef") or {}).get("name", "-") for v in container.get("env") or []
                if v.get("name") == "DEMO_PHOTOS_ENDPOINT"), "-")
-print(str(spec.get("suspend") is True).lower(), argument("--profile"), secret, argument("--min-free-gb"))')" ||
+print(str(spec.get("suspend") is True).lower(), secret)')" ||
   refuse "cannot read the CronJob demo-data"
-# shellcheck disable=SC2086 # four words
+# shellcheck disable=SC2086 # two words
 set -- $cron_fields
-cron_suspend="$1" cron_profile="$2" cron_secret="$3" cron_min_free="$4"
+cron_suspend="$1" cron_secret="$2"
 [ "$cron_secret" != - ] || cron_secret=""
 [ "$cron_suspend" = true ] || refuse "the CronJob demo-data is not suspended (the chart has it suspended)"
-[ "$profile" = seed ] || [ "$profile" = "$cron_profile" ] ||
-  refuse "PROFILE=$profile is neither seed nor the profile $cron_profile of the CronJob demo-data (another one needs demoData.profile and a deployment)"
 
 # The Job demo-data-run is the only protection against two generators: an active one refuses, a finished one is replaced below.
 previous="$(kc get job "$job" --ignore-not-found -o json)" || refuse "cannot read the Job $job"
@@ -132,7 +133,7 @@ if [ "$profile" != seed ] && [ -n "$cron_secret" ]; then
 fi
 
 # The disk: the free space of every node (the kubelet, a number) plus what the reset frees must be at least 1.1 x diskPeakGb (GB is
-# 10^9 bytes). The seed has no requirement: it is the way back after a stop by the guard of the Job, so what the reset frees is only shown.
+# 10^9 bytes). The seed has no requirement (it needs less than 2 GiB); what the reset frees is only shown.
 freed=0 freed_text="unknown"
 if read_reset_freed; then
   freed=$((reset_freed_pg + reset_freed_es))
@@ -140,13 +141,8 @@ if read_reset_freed; then
 elif [ "$profile" != seed ]; then
   refuse "$demo_data_error (the disk rule needs the space the reset frees)"
 fi
-need=0 need_text="no requirement (the seed)" min_free_text="none (the seed)"
+need=0 need_text="no requirement (the seed)"
 if [ "$profile" != seed ]; then
-  # The Job refuses to start (exit 74) when the plain free space of the node is below its floor, however much the reset frees: say so now,
-  # before the previous Job is deleted.
-  case "$cron_min_free" in "" | *[!0-9]*) refuse "cannot read --min-free-gb (demoData.minFreeGb) from the command of the CronJob demo-data" ;; esac
-  min_free_text="$cron_min_free GB (demoData.minFreeGb)"
-  read_disk_peak "$profile" "$profiles_file" || usage "$demo_data_error"
   need="$(awk -v peak="$disk_peak" 'BEGIN { printf "%.0f", peak * 11 * 100000000 }')"
   need_text="$(awk -v b="$need" 'BEGIN { printf "%.2f", b / 1000000000 }') GB (1.1 x diskPeakGb $disk_peak GB of $profile)"
 fi
@@ -160,8 +156,6 @@ value = json.load(sys.stdin).get("node", {}).get("fs", {}).get("availableBytes")
 print(value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else "")')" || free=""
   case "$free" in "" | *[!0-9]*) refuse "cannot read the free space of the node $node (the kubelet, node.fs.availableBytes) as a number" ;; esac
   available=$((free + freed))
-  [ "$profile" = seed ] || [ "$free" -ge $((cron_min_free * 1000000000)) ] ||
-    refuse "the node $node has $(awk -v b="$free" 'BEGIN { printf "%.2f", b / 1000000000 }') GB free, below the $min_free_text that the Job itself needs of plain free space before it starts (the space the reset frees does not count there)"
   free_gb="$(awk -v b="$free" 'BEGIN { printf "%.2f", b / 1000000000 }')"
   available_gb="$(awk -v b="$available" 'BEGIN { printf "%.2f", b / 1000000000 }')"
   [ "$available" -ge "$need" ] ||
@@ -179,7 +173,7 @@ cat <<EOT
 generate: the cluster $server ($KUBECONFIG), namespace $namespace
   - DELETED now: ${counts%%|*} products and ${counts#*|} orders, with the rest of the data of the catalog, pricing, inventory, ordering and payment modules; REPLACED with PROFILE=$profile (a Job $job of the CronJob demo-data)
   - the reset frees $freed_text
-  - the free space: $free_text (needed: $need_text; the Job itself needs $min_free_text of plain free space)
+  - the free space: $free_text (needed: $need_text)
   - the shop stays as it is, $shop_text: this target does not close or open it
 EOT
 
@@ -197,7 +191,12 @@ fi
 stage=replacing
 kc delete job "$job" --cascade=foreground --wait=true --ignore-not-found > /dev/null || fail "the Job $job of the run before could not be deleted"
 job_made=1
-cronjob_job demo-data "$job" "DEMO_DATA_CONFIRM=$profile" || fail "the Job $job could not be created from the CronJob demo-data"
+if [ "$profile" = seed ]; then
+  set -- DEMO_DATA_CONFIRM=seed
+else
+  set -- DEMO_DATA_CONFIRM=generate "DEMO_DATA_PROFILE=$profile"
+fi
+cronjob_job demo-data "$job" "$@" || fail "the Job $job could not be created from the CronJob demo-data"
 echo "generate: the Job $job runs (its log and the metrics go to Grafana Cloud); this target only waits"
 job_ok=1
 JOB_POLL_SECONDS="$poll" wait_job "$job" || job_ok=0

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Domain;
 
 /**
- * The goods of a returned order a staff member put back on the stock: when, who, an optional note and how many pieces
+ * The goods of a return a staff member put back on the stock: when, who, an optional note and how many pieces
  * of each line (a line left out took none). It closes the return; the lines of the order stay as they were placed.
  */
 final readonly class ReturnRestock

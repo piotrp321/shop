@@ -19,8 +19,9 @@ final readonly class ExportOrdersHandler
     /**
      * The filter of the list (its rules: ListBackofficeOrdersHandler::filterOf()), read by a key that does not change while
      * the export runs, so a changed order is exported once (E4): (placed_at, id) in the direction of the sort by placement,
-     * newest first for the sort by the amount (whose value an order may change), and for the refunds their due date (set
-     * once with the refund), on the index of the list. Only the orders placed at or before the start of the job; one order
+     * newest first for the sort by the amount (whose value an order may change) and for the refunds (whose nearest due
+     * date moves when one of them is made), the latter on the partial index of the pending refunds by placement. Only
+     * the orders placed at or before the start of the job; one order
      * more than the limit is read to tell the end. Nothing is counted.
      *
      * @throws InvalidBackofficeOrderList   the filters break a rule of the list
@@ -29,11 +30,7 @@ final readonly class ExportOrdersHandler
     public function __invoke(ExportOrders $query): OrderExportPage
     {
         $list = self::filterOfTheList($query);
-        $sort = match (true) {
-            $list->pendingRefunds => BackofficeOrderSort::RefundDueDate,
-            BackofficeOrderSort::PlacedAscending === $list->sort => BackofficeOrderSort::PlacedAscending,
-            default => BackofficeOrderSort::PlacedDescending,
-        };
+        $sort = BackofficeOrderSort::PlacedAscending === $list->sort ? BackofficeOrderSort::PlacedAscending : BackofficeOrderSort::PlacedDescending;
         $filter = new BackofficeOrderFilter($list->status, $list->pendingRefunds, $list->number, $list->email, $sort, $list->fragment, $list->placedFrom, $list->placedBefore, $list->refundDueBefore, $list->customerId, $query->startedAt);
         $after = self::after($query->cursor, $sort);
 

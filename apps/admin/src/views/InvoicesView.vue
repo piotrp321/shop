@@ -5,13 +5,14 @@ import { RouterLink } from "vue-router";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
 import { documentKindLabel, KIND_OPTIONS, KSEF_STATUS_OPTIONS, ksefStatusLabel } from "@/invoices/format";
 import { EMPTY_MESSAGE, type InvoiceListItem, MAX_SEARCH_LENGTH, SEARCH_HINT, useInvoiceList } from "@/invoices/useInvoiceList";
@@ -25,8 +26,6 @@ const { search, query, sort, filtered, items, loading, loaded, error, forbidden,
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
 const ALL = "all";
-const kindFilterId = useId();
-const ksefFilterId = useId();
 const rangeIds = { from: useId(), to: useId(), error: useId() };
 const kindFilterLabel = computed(() => KIND_OPTIONS.find((option) => option.value === query.value.kind)?.label ?? "Wszystkie");
 const ksefFilterLabel = computed(() => KSEF_STATUS_OPTIONS.find((option) => option.value === query.value.ksefStatus)?.label ?? "Wszystkie");
@@ -75,7 +74,7 @@ async function clearFilters() {
         search-label="Szukaj faktury po numerze dokumentu, numerze zamówienia lub NIP"
         search-placeholder="Numer dokumentu, zamówienia lub NIP"
         :search-max="MAX_SEARCH_LENGTH"
-        :search-hint="SEARCH_HINT"
+        :search-rule="SEARCH_HINT"
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
@@ -86,64 +85,44 @@ async function clearFilters() {
         @clear="clearFilters"
       >
         <template #filters>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="kindFilterId">
-              Typ
-            </Label>
-            <Select
-              :model-value="query.kind ?? ALL"
-              @update:model-value="selectKind"
+          <ListSelect
+            label="Typ"
+            :model-value="query.kind ?? ALL"
+            :value-text="kindFilterLabel"
+            testid="kind-filter"
+            class="md:w-52"
+            @update:model-value="selectKind"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in KIND_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="kindFilterId"
-                data-testid="kind-filter"
-                class="w-40"
-              >
-                <SelectValue>{{ kindFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="ALL">
-                  Wszystkie
-                </SelectItem>
-                <SelectItem
-                  v-for="option in KIND_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="ksefFilterId">
-              Status KSeF
-            </Label>
-            <Select
-              :model-value="query.ksefStatus ?? ALL"
-              @update:model-value="selectKsefStatus"
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            label="Status KSeF"
+            :model-value="query.ksefStatus ?? ALL"
+            :value-text="ksefFilterLabel"
+            testid="ksef-filter"
+            class="md:w-52"
+            @update:model-value="selectKsefStatus"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in KSEF_STATUS_OPTIONS"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="ksefFilterId"
-                data-testid="ksef-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ ksefFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="ALL">
-                  Wszystkie
-                </SelectItem>
-                <SelectItem
-                  v-for="option in KSEF_STATUS_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
           <fieldset class="flex min-w-0 flex-col gap-1.5">
             <legend class="mb-1.5 text-sm leading-none font-medium">
               Data wystawienia

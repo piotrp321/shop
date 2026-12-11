@@ -56,7 +56,6 @@ final class StorefrontListingInvalidationTest extends KernelTestCase
         }
         new DoctrineProductRepository($entityManager)->save(ProductFactory::createOne([
             'id' => self::PRODUCT,
-            'slug' => 'buty-puls',
             'mainCategory' => $this->running,
         ]), null, null, new \DateTimeImmutable());
     }
@@ -74,7 +73,7 @@ final class StorefrontListingInvalidationTest extends KernelTestCase
         $storefront->invalidateProducts([strtoupper(self::PRODUCT)], [$this->winter->id()->toString()]);
         $storefront->invalidateProducts([self::PRODUCT]);
 
-        $page = 'tags:product-'.self::PRODUCT.' product-slug-buty-puls';
+        $page = 'tags:product-'.self::PRODUCT.' product-page-'.$this->publicId();
         self::assertSame([$page, $page], $this->cache->calls);
         $flushes = $this->scheduled()->getSent();
         self::assertCount(1, $flushes, 'one flush per window');
@@ -145,6 +144,16 @@ final class StorefrontListingInvalidationTest extends KernelTestCase
         $listings->add([$this->winter->id()->toString()]);
 
         self::assertSame(1, $bus->sent);
+    }
+
+    private function publicId(): int
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $number = $entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [self::PRODUCT]);
+        self::assertIsInt($number);
+
+        return $number;
     }
 
     private function storefront(): StorefrontCatalogCache

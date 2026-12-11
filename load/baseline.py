@@ -96,9 +96,10 @@ def sitemap_chunks(base):
     return re.findall(r"/sitemaps/products/([A-Za-z0-9_-]+)\.xml", sitemap_text(base, "/sitemap.xml"))
 
 
-def sitemap_slugs(base, key):
-    """The slugs of the products of a chunk file (/p/<slug> addresses)."""
-    return [urllib.parse.unquote(slug) for slug in re.findall(r"<loc>[^<]*/p/([^<]+)</loc>", sitemap_text(base, f"/sitemaps/products/{key}.xml"))]
+def sitemap_products(base, key):
+    """The (public id, path /p<id>-<slug>) of the products of a chunk file."""
+    paths = re.findall(r"<loc>(?:https?://[^/<]+)?(/p(\d+)-[^<]+)</loc>", sitemap_text(base, f"/sitemaps/products/{key}.xml"))
+    return [(int(public_id), urllib.parse.unquote(path)) for path, public_id in paths]
 
 
 def nodes_of(tree, depth=1):
@@ -153,19 +154,19 @@ def build_urls(args):
         page = (rng.randint(2, 5) if kind == "phrase_deep" else rng.randint(2, 200)) if kind.endswith("deep") else 1
         node = rng.choice(departments if kind.startswith("department") else leaves)
         if kind.startswith("home"):
-            return f"/?page={page}", f"/api/v1/products?page={page}"
+            return (f"/{page}" if page > 1 else "/"), f"/api/v1/products?page={page}"
         if kind.startswith(("department", "leaf")) and not kind.endswith("filter"):
-            suffix = f"?page={page}" if page > 1 else ""
-            return f"/c/{node['path']}{suffix}", f"/api/v1/products?category={node['id']}" + (f"&page={page}" if page > 1 else "")
+            suffix = f"/{page}" if page > 1 else ""
+            return f"/{node['path']}{suffix}", f"/api/v1/products?category={node['id']}" + (f"&page={page}" if page > 1 else "")
         if kind == "leaf_filter":
-            store, api = f"/c/{node['path']}", f"/api/v1/products?category={node['id']}"
+            store, api = f"/{node['path']}", f"/api/v1/products?category={node['id']}"
         else:
-            phrase = urllib.parse.quote(rng.choice(phrases))
-            store, api = f"/szukaj?q={phrase}", f"/api/v1/products?q={phrase}"
+            phrase = urllib.parse.quote(rng.choice(phrases), safe="-_.!~*'()")
+            store, api = f"/szukaj/{phrase}", f"/api/v1/products?q={phrase}"
         if kind == "phrase":
             return store, api
         if kind == "phrase_deep":
-            return join(store, f"page={page}"), join(api, f"page={page}")
+            return f"{store}/{page}", join(api, f"page={page}")
         choices = ["available"] + (["option"] if options else []) + (["price"] if price else []) + ([] if kind == "leaf_filter" else ["sort"])
         choice = rng.choice(choices)
         if choice == "option":
@@ -194,12 +195,12 @@ def build_urls(args):
     chunks = sitemap_chunks(args.store)
     if not chunks:
         fail("the sitemap has no product chunks")
-    slugs = set()
+    products = set()
     for key in rng.sample(chunks, min(len(chunks), max(1, args.products // 50))):
-        items = sitemap_slugs(args.store, key)
-        slugs.update(rng.sample(items, min(len(items), 50)))
-    for slug in sorted(slugs)[: args.products]:
-        add("product", f"/p/{urllib.parse.quote(slug)}", f"/api/v1/products/{urllib.parse.quote(slug)}")
+        items = sitemap_products(args.store, key)
+        products.update(rng.sample(items, min(len(items), 50)))
+    for public_id, path in sorted(products)[: args.products]:
+        add("product", urllib.parse.quote(path), f"/api/v1/products/{public_id}")
 
     rng.shuffle(entries)
     result = {"api": args.api, "store": args.store, "seed": args.seed, "created": now(), "entries": entries}

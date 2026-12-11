@@ -35,6 +35,7 @@ async function mountLayout(path = "/", attach = false) {
           { path: "exports", name: "exports", component: { template: "<div />" } },
           { path: "imports", name: "imports", component: { template: "<div />" } },
           { path: "orders", name: "orders", component: { template: "<div />" } },
+          { path: "return-requests", name: "return-requests", component: { template: "<div />" } },
           { path: "payment-refunds", name: "payment-refunds", component: { template: "<div />" } },
           { path: "invoices", name: "invoices", component: { template: "<div />" } },
           { path: "customers", name: "customers", component: { template: "<div />" } },
@@ -118,6 +119,45 @@ describe("AppLayout shell", () => {
   function drawer() {
     return document.body.querySelector<HTMLElement>("[role=dialog]");
   }
+
+  it("collapses the sidebar to icons, remembers it, and opens it over the content while the pointer is over it", async () => {
+    localStorage.removeItem("admin.sidebar");
+    let layout = await mountShell("/products");
+    const catalog = () => layout.get("[data-testid=sidebar]").findAll("button").find((button) => button.text() === "Katalog")!;
+    expect(catalog().attributes("aria-expanded")).toBe("true");
+    const sidebar = () => layout.get("[data-testid=sidebar]");
+    const toggle = () => layout.get("[data-testid=sidebar-toggle]");
+    expect(sidebar().attributes("data-state")).toBe("expanded");
+    expect(toggle().attributes("aria-pressed")).toBe("false");
+
+    await toggle().trigger("click");
+
+    expect(localStorage.getItem("admin.sidebar")).toBe("collapsed");
+    expect(sidebar().attributes("data-state")).toBe("collapsed");
+    // Icons only: the names stay for screen readers, the section headings go.
+    const dashboard = sidebar().get("a[href='/']");
+    expect(dashboard.text()).toBe("Pulpit");
+    expect(dashboard.get("span").classes()).toContain("sr-only");
+    expect(sidebar().findAll("[data-testid=menu-section]").every((section) => !section.isVisible())).toBe(true);
+    // The open group shows no items, so it is not „expanded”, but it keeps its look.
+    expect(catalog().attributes("aria-expanded")).toBe("false");
+    expect(catalog().attributes("data-open")).toBe("true");
+
+    await sidebar().trigger("mouseenter");
+    expect(sidebar().attributes("data-state")).toBe("expanded");
+    expect(toggle().attributes("aria-pressed")).toBe("true");
+    expect(catalog().attributes("aria-expanded")).toBe("true");
+    await sidebar().trigger("mouseleave");
+    expect(sidebar().attributes("data-state")).toBe("collapsed");
+
+    layout.unmount();
+    layout = await mountShell();
+    expect(sidebar().attributes("data-state")).toBe("collapsed");
+    await sidebar().trigger("mouseenter");
+    await toggle().trigger("click");
+    expect(localStorage.getItem("admin.sidebar")).toBe("expanded");
+    localStorage.removeItem("admin.sidebar");
+  });
 
   it("has „Przejdź do treści” as the first element in the Tab order, and it moves the focus to <main>", async () => {
     const layout = await mountShell();

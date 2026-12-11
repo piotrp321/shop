@@ -8,9 +8,9 @@ use League\Flysystem\FilesystemOperator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Step 2 of the generator for the profile small: the files of fixtures/images are stored once in the bucket of the
+ * Step 2 of the generator with local photos (tests and CI): the files of fixtures/images are stored once in the bucket of the
  * product originals (Garage) under `originals/<sha256>.<extension>`. The products already point at these keys (PhotoKeys):
- * a file that would be stored under another key stops the step. The other profiles take their photos from the pool
+ * a file that would be stored under another key stops the step. A normal run takes its photos from the pool
  * (PhotoPoolLoader). Touches no table.
  */
 final readonly class PhotoLoader

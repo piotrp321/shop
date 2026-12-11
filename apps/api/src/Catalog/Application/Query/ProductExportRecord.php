@@ -21,7 +21,6 @@ final readonly class ProductExportRecord
     public function __construct(
         public string $id,
         public string $code,
-        public string $slug,
         public string $name,
         public string $brand,
         public string $shortDescription,

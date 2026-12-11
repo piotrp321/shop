@@ -73,7 +73,7 @@ final class ProductExportSource implements ExportSource
         }
 
         return [
-            'kod_produktu', 'slug', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe',
+            'kod_produktu', 'nazwa', 'marka', 'krotki_opis', 'opis', 'status', 'klasa_podatkowa', 'kategoria_glowna', 'kategorie_dodatkowe',
             ...$parameters,
             ...$axes,
             'sku', 'ean', 'id_produktu', 'id_wariantu',
@@ -137,7 +137,7 @@ final class ProductExportSource implements ExportSource
     private static function rows(ProductExportRecord $record): array
     {
         $product = [
-            $record->code, $record->slug, $record->name, $record->brand, $record->shortDescription, $record->description,
+            $record->code, $record->name, $record->brand, $record->shortDescription, $record->description,
             self::STATUS_LABELS[$record->status] ?? $record->status, $record->taxClass, $record->mainCategory, implode('|', $record->additionalCategories),
         ];
         foreach (range(0, ProductParameters::MAX_PARAMETERS - 1) as $position) {

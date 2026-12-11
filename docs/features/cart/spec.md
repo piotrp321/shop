@@ -549,9 +549,9 @@ zwracana.
   `aria-disabled` (nie `disabled`, więc fokus zostaje na nim, na karcie produktu też), także gdy wybór zmieni się w jego
   trakcie; komunikat „Dodano do koszyka” dotyczy tylko wariantu, dla którego powstał. HTML
   katalogu nie zależy od sesji.
-- `CartBadge` w nagłówku: link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
+- `HeaderSession` w nagłówku czyta `/api/cart/summary`; `CartLink` to link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
-  błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `CartBadge` podaje komponentowi konta
+  błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `HeaderSession` podaje komponentowi konta
   w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
   pochodzi z `GET /auth/session`.
 - Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
@@ -654,7 +654,7 @@ zwracana.
 | 401 (sesja wygasła), także przy wczytaniu `/cart` | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem „Zaloguj się” (`/auth/login?returnTo=…`); na stronie koszyka sam komunikat, bez listy pozycji i bez „Przejdź do kasy” |
 | błąd wczytania koszyka | „Nie udało się wczytać koszyka” (`role="alert"`) i przycisk „Spróbuj ponownie” (w trakcie ponowienia: patrz „Fokus” i „Spróbuj ponownie” wyżej) |
 | `hasExcludedLines` | przy sumie: „Część produktów nie jest wliczona”; „Przejdź do kasy” nieaktywny z tekstem „Usuń albo popraw oznaczone pozycje, żeby złożyć zamówienie.” |
-| `notice: merge_truncated` | „Część produktów z koszyka gościa nie zmieściła się w koszyku” (`CartBadge`: osobny wiersz nagłówka pod pozostałymi, na pełną szerokość, w przepływie strony) |
+| `notice: merge_truncated` | „Część produktów z koszyka gościa nie zmieściła się w koszyku” (`HeaderSession`: osobny wiersz nagłówka pod pozostałymi, na pełną szerokość, w przepływie strony) |
 | `no_price` | „Cena niedostępna” |
 | `out_of_stock` | „Niedostępny” |
 | `insufficient_stock` | „Dostępna ilość jest mniejsza niż w koszyku” |
@@ -819,7 +819,7 @@ Zakazane (brak reguły, Deptrac zgłasza błąd): `Catalog_*`, `Pricing_*`, `Inv
 - `AddToCartButton` (`AddToCartButton.test.tsx`): blokada na czas żądania, sukces, 409 z `detail`, 404, błąd sieci.
 - `CartPage` (`CartPage.test.tsx`, `app/cart/page.test.tsx`): każdy stan linii i etykieta, sumy, `hasExcludedLines`, przycisk „Przejdź do kasy” (aktywny, nieaktywny, brak przy pustym koszyku), wiersze dostawy (od, darmowa, brakująca kwota, brak wiersza, region `aria-live` obecny przed zmianą), pusty koszyk, zmiana ilości z błędem 409
   (poprzednia ilość), 404 linii (odświeżenie: linia zniknęła, linia nadal jest z `detail` albo bez, wczytanie z 401 i z innym błędem), 401, błąd wczytania z ponowieniem; akcje w trakcie zapisu na wstrzymanych obietnicach z liczbą wysłanych zmian i usunięć (usunięcie zaraz po wpisie, wpis w innej pozycji, porzucenie wartości czekającej, odpowiedź innej pozycji przy wpisie, błąd i 401 z akcją czekającą, dwie aktywacje „Usuń”, kolejność, opuszczenie strony); region statusu (ten sam węzeł w każdym stanie, teksty, czyszczenie przy starcie operacji klienta, brak czyszczenia przez operację z kolejki, jedyny `role="status"`); fokus po usunięciu (następna, poprzednia, pusty koszyk, wstrzymane usunięcie, fokus przeniesiony w trakcie, także przy usunięciu czekającym, widok z ostatniej odpowiedzi, nieudane usunięcie, 404); ponowienie wczytania (przycisk zostaje z `aria-disabled`, drugie żądanie nie wychodzi, sukces, ponowny błąd, fokus przeniesiony w trakcie); przejście do kasy z nawigacją linku przechwyconą w teście (przejście po oczekiwaniu przez sam link, bez `navigateTo`, także po odpowiedzi pośredniej z pozycją nie do kupienia, strona bezczynna po kliknięciu linku, gdy nawigacja się nie odbyła; link zostaje linkiem bez operacji i przy kliknięciu z klawiszem, oczekiwanie z zablokowanymi kontrolkami, tekstem regionu i fokusem na linku, druga aktywacja bez skutku, zatwierdzenie wpisu z fokusem, wpis zastępujący wartość czekającą, błąd 5xx, 409 i 429 z późniejszym sukcesem innej akcji, 401, 404, pusty koszyk, pozycje nie do kupienia, opuszczenie strony, fokus z linku po błędzie albo 404, które opróżniły koszyk albo zostawiły pozycje nie do kupienia). Stan modułu `cart-actions.ts` jest wspólny dla testów pliku: `afterEach` rozstrzyga wstrzymane zapisy (401) i czeka na `actionsFinished()`.
-- `CartBadge` (`CartBadge.test.tsx`, `events.test.ts`): liczba sztuk, aktualizacja po zmianie, ukrycie przy błędzie,
+- `HeaderSession` i `CartLink` (`HeaderSession.test.tsx`, `events.test.ts`): liczba sztuk, aktualizacja po zmianie, ukrycie przy błędzie,
   komunikat scalenia.
 - `src/api/client.test.ts`: wywołania `/api/cart/*`, kolejka zapisów z dublerem `navigator.locks` i bez niego (każdy
   test ustawia `navigator` przez `vi.stubGlobal`, bo Node ma własne `navigator.locks`); z dublerem każdy zapis biegnie

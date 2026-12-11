@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ExternalLink, Image as ImageIcon, Pencil, Plus } from "lucide-vue-next";
-import { computed, nextTick, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -9,6 +9,7 @@ import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -16,13 +17,13 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime } from "@/prices/format";
 import { canManageProducts } from "@/auth/permissions";
+import { productStoreUrl } from "@/products/storeUrl";
 import { thumbnailSources } from "@/products/thumbnail";
 import { useIndexingConfirmation } from "@/products/useIndexingConfirmation";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type ProductListItem, type ProductStatus, useProductList } from "@/products/useProductList";
@@ -54,14 +55,12 @@ const statusFilters = [
   { value: "published", label: "Opublikowane" },
 ];
 const statusFilterLabel = computed(() => statusFilters.find((option) => option.value === (query.value.status ?? "all"))?.label);
-const statusFilterId = useId();
 
 const imagesFilters = [
   { value: "all", label: "Wszystkie" },
   { value: "none", label: "Bez zdjęć" },
 ];
 const imagesFilterLabel = computed(() => imagesFilters.find((option) => option.value === (query.value.images ?? "all"))?.label);
-const imagesFilterId = useId();
 
 // The header of the column the list is sorted by says so with aria-sort.
 const columns = computed<ListColumn<ProductListItem>[]>(() => [
@@ -78,7 +77,7 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
 function actionsOf(product: ProductListItem): RowAction[] {
   const actions: RowAction[] = canAdd.value ? [{ key: "edit", label: "Edytuj", icon: Pencil, to: { name: "product", params: { id: product.id } } }] : [];
   if (product.status === "published") {
-    actions.push({ key: "preview", label: "Podgląd w sklepie", icon: ExternalLink, href: `${storeUrl}/p/${encodeURIComponent(product.slug)}`, external: true });
+    actions.push({ key: "preview", label: "Podgląd w sklepie", icon: ExternalLink, href: productStoreUrl(storeUrl, product), external: true });
   }
   return actions;
 }
@@ -134,6 +133,7 @@ async function clearFilters() {
             data-testid="category-filter"
             class="w-full sm:w-64"
             label="Kategoria"
+            inline-label
             placeholder="Wszystkie kategorie"
             :nodes="categories.nodes.value"
             :model-value="query.category"
@@ -141,58 +141,38 @@ async function clearFilters() {
             :disabled="categories.nodes.value.length === 0"
             @update:model-value="list.selectCategory(($event as string | null) ?? null)"
           />
-          <div class="flex flex-col gap-1.5">
-            <Label :for="statusFilterId">
-              Status
-            </Label>
-            <Select
-              :model-value="query.status ?? 'all'"
-              @update:model-value="list.selectStatus($event === 'draft' || $event === 'published' ? $event : null)"
+          <ListSelect
+            label="Status"
+            :model-value="query.status ?? 'all'"
+            :value-text="statusFilterLabel ?? ''"
+            testid="status-filter"
+            class="md:w-52"
+            @update:model-value="list.selectStatus($event === 'draft' || $event === 'published' ? $event : null)"
+          >
+            <SelectItem
+              v-for="option in statusFilters"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="statusFilterId"
-                data-testid="status-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ statusFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in statusFilters"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <Label :for="imagesFilterId">
-              Zdjęcia
-            </Label>
-            <Select
-              :model-value="query.images ?? 'all'"
-              @update:model-value="list.selectImages($event === 'none' ? 'none' : null)"
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            label="Zdjęcia"
+            :model-value="query.images ?? 'all'"
+            :value-text="imagesFilterLabel ?? ''"
+            testid="images-filter"
+            class="md:w-52"
+            @update:model-value="list.selectImages($event === 'none' ? 'none' : null)"
+          >
+            <SelectItem
+              v-for="option in imagesFilters"
+              :key="option.value"
+              :value="option.value"
             >
-              <SelectTrigger
-                :id="imagesFilterId"
-                data-testid="images-filter"
-                class="w-44"
-              >
-                <SelectValue>{{ imagesFilterLabel }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="option in imagesFilters"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
         </template>
         <template #actions>
           <CsvExportButton

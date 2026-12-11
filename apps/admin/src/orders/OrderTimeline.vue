@@ -7,25 +7,40 @@ import { actorLabel, statusLabel } from "./format";
 type Entry =
   | components["schemas"]["BackofficeOrderTimelineStatus"]
   | components["schemas"]["BackofficeOrderTimelineNote"]
+  | components["schemas"]["BackofficeOrderTimelineReturn"]
   | components["schemas"]["BackofficeOrderTimelineRestock"];
 type Line = components["schemas"]["BackofficeOrderLine"];
+type Return = components["schemas"]["BackofficeOrderReturn"];
 
 /**
  * The timeline of an order (docs/features/admin-screens/spec.md, „Oś czasu”; docs/features/admin-tools/spec.md, N7):
  * the entries in the order of the API, oldest first, with nothing added and nothing sorted. A change of the status has
  * the time (`<time>`), the change („Opłacone → Wysłane”; the first entry, from `null`, is only the status it started
  * in), who made it and the note; an internal note has the time, the staff member and the text with its lines kept.
- * The restock of a returned order (docs/features/order-management/spec.md) is an entry where the API puts it: when, who,
- * the pieces of each line (`lines`) and the note.
+ * A return (docs/features/order-management/spec.md) has its number, when, who, the returned pieces of each line and the
+ * note; the restock of a return has the same number, when, who, the pieces put back on the stock of each line and the
+ * note. The pieces come from the return of the entry in `returns` and the names from `lines`.
  */
-withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[] }>(), { lines: () => [] });
+const props = withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[]; returns?: Return[] }>(), { lines: () => [], returns: () => [] });
+
+function lineName(variantId: string): string {
+  const line = props.lines.find((candidate) => candidate.variantId === variantId);
+  if (line === undefined) {
+    return variantId;
+  }
+  return line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName;
+}
+
+function returnLines(returnId: string): Return["lines"] {
+  return props.returns.find((candidate) => candidate.returnId === returnId)?.lines ?? [];
+}
 </script>
 
 <template>
   <ol class="flex flex-col gap-5 border-l border-separator pl-5">
     <template
       v-for="(entry, index) in timeline"
-      :key="entry.type === 'note' ? entry.noteId : entry.type === 'restock' ? 'restock' : index"
+      :key="entry.type === 'note' ? entry.noteId : entry.type === 'return' || entry.type === 'restock' ? `${entry.type}-${entry.returnId}` : index"
     >
       <li
         v-if="entry.type === 'note'"
@@ -55,6 +70,46 @@ withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[] }>(), { lines: () =
         </p>
       </li>
       <li
+        v-else-if="entry.type === 'return'"
+        data-testid="history-return"
+        class="relative flex flex-col gap-1"
+      >
+        <span
+          aria-hidden="true"
+          class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
+        />
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span
+            data-testid="history-return-title"
+            class="text-sm font-semibold"
+          >Zwrot {{ entry.sequence }}</span>
+          <time
+            data-testid="history-at"
+            :datetime="entry.occurredAt"
+            class="text-xs text-muted-foreground"
+          >{{ formatDateTime(entry.occurredAt) }}</time>
+        </div>
+        <p class="text-sm">
+          <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
+        </p>
+        <ul class="text-sm">
+          <li
+            v-for="line in returnLines(entry.returnId)"
+            :key="line.variantId"
+            data-testid="history-return-line"
+            class="break-words"
+          >
+            {{ lineName(line.variantId) }}: {{ line.quantity }} szt.
+          </li>
+        </ul>
+        <p
+          data-testid="history-note"
+          class="text-sm break-words whitespace-pre-line"
+        >
+          {{ entry.note }}
+        </p>
+      </li>
+      <li
         v-else-if="entry.type === 'restock'"
         data-testid="history-restock"
         class="relative flex flex-col gap-1"
@@ -67,7 +122,7 @@ withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[] }>(), { lines: () =
           <span
             data-testid="history-restock-title"
             class="text-sm font-semibold"
-          >Przyjęto na stan</span>
+          >Przyjęto na stan towar zwrotu {{ entry.sequence }}</span>
           <time
             data-testid="history-at"
             :datetime="entry.restockedAt"
@@ -78,18 +133,14 @@ withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[] }>(), { lines: () =
           <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
         </p>
         <ul class="text-sm">
-          <template
-            v-for="line in lines"
+          <li
+            v-for="line in returnLines(entry.returnId)"
             :key="line.variantId"
+            data-testid="history-restock-line"
+            class="break-words"
           >
-            <li
-              v-if="line.restockedQuantity !== null"
-              data-testid="history-restock-line"
-              class="break-words"
-            >
-              {{ line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName }}: {{ line.restockedQuantity }} z {{ line.quantity }}
-            </li>
-          </template>
+            {{ lineName(line.variantId) }}: {{ line.restockedQuantity ?? 0 }} z {{ line.quantity }}
+          </li>
         </ul>
         <p
           v-if="entry.note"

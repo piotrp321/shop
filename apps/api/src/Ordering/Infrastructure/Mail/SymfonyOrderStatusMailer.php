@@ -11,14 +11,16 @@ use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\PaymentReceivedText;
 use App\Ordering\Application\Port\OrderStatusMailer;
 use App\Ordering\Application\ReturnReceivedText;
+use App\Ordering\Application\ReturnRequestText;
 use App\Ordering\Application\View\OrderView;
+use App\Ordering\Application\View\ReturnRequestView;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /**
- * Sends the emails about the payment, the shipment, the cancellation and the return as plain text through the mail transport, synchronously,
+ * Sends the emails about the payment, the shipment, the cancellation, the return and the return requests as plain text through the mail transport, synchronously,
  * like SymfonyOrderConfirmationMailer (no message bus, so a transport failure reaches the caller).
  */
 final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
@@ -30,6 +32,7 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         private OrderCancelledByStaffText $orderCancelledByStaff,
         private OrderShippedText $orderShipped,
         private ReturnReceivedText $returnReceived,
+        private ReturnRequestText $returnRequest,
         private OrderStatusLink $link,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
@@ -56,9 +59,19 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         $this->send($order, $this->orderShipped->subject($order), $this->orderShipped->body($order));
     }
 
-    public function sendReturnReceived(OrderView $order): void
+    public function sendReturnReceived(OrderView $order, array $quantities): void
     {
-        $this->send($order, $this->returnReceived->subject($order), $this->returnReceived->body($order));
+        $this->send($order, $this->returnReceived->subject($order, $quantities), $this->returnReceived->body($order, $quantities));
+    }
+
+    public function sendReturnRequestReceived(OrderView $order, ReturnRequestView $request): void
+    {
+        $this->send($order, $this->returnRequest->receivedSubject($request), $this->returnRequest->receivedBody($order, $request));
+    }
+
+    public function sendReturnRequestRejected(OrderView $order, ReturnRequestView $request): void
+    {
+        $this->send($order, $this->returnRequest->rejectedSubject($request), $this->returnRequest->rejectedBody($order, $request));
     }
 
     private function send(OrderView $order, string $subject, string $body): void

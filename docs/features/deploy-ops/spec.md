@@ -130,9 +130,9 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
   Sklep zamknięty (`make -C infra/k8s close`, NetworkPolicy `shop-closed`) nie odpala
   `WorkloadNotReady`: pody działają i są gotowe, a reguła odcina tylko ruch z Traefika (hosty odpowiadają 502); przepuszcza też Alloy z `monitoring` na TCP portów jego celów
-  (5432, 9200, 6379, 15692, 9180 i 9464: metryki okna generatora, reindeksu i pomiaru programu PERF). Strażnik
-  Joba generatora zatrzymuje generator przy 32 GB wolnego, tuż przed progiem `NodeDiskFull` (85% zajętego miejsca), więc
-  generowanie normalnie go nie wywołuje; ewentualne wyciszenie alertów na czas przebiegu robi ręcznie użytkownik.
+  (5432, 9200, 6379, 15692, 9180 i 9464: metryki okna generatora, reindeksu i pomiaru programu PERF). Miejsce
+  sprawdza tylko `generate` przed startem, więc pełny dysk w trakcie generowania może uruchomić `NodeDiskFull` (85% zajętego
+  miejsca); ewentualne wyciszenie alertów na czas przebiegu robi ręcznie użytkownik.
 - **O7. Logi bez sekretów i danych klientów.** Alloy przetwarza każdą linię przed wysłaniem: te same etapy
   (`destinations.grafana-logs.logProcessingStages`, jeden blok na destynacji, przez którą idą logi podów i zdarzeń
   klastra), reguły odkrywania

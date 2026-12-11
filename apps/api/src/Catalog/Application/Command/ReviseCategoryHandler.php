@@ -13,6 +13,7 @@ use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategoryRedirectRepository;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategorySlug;
+use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -39,6 +40,7 @@ final readonly class ReviseCategoryHandler
     /**
      * @throws CategoryNotFound
      * @throws CategoryModifiedConcurrently
+     * @throws CategorySlugReserved         when a root would take an address of the store
      * @throws CategorySlugTaken
      */
     public function __invoke(ReviseCategory $command): void

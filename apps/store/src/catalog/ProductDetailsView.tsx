@@ -5,6 +5,7 @@ import { Breadcrumbs } from "./Breadcrumbs";
 import { formatPrice } from "./format-price";
 import { ProductGallery } from "./ProductGallery";
 import { ProductPrice } from "./ProductPrice";
+import { ProductTabs } from "./ProductTabs";
 import { ProductDescription, ProductParameters } from "./ProductTexts";
 import { VariantCodes } from "./VariantCodes";
 import { VariantChoice } from "./VariantChoice";
@@ -19,25 +20,31 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * Below them `VariantChoice` (a Client Component) takes the choice of the variant and the „Do koszyka” button and
  * replaces the price and level with those of the chosen variant, and shows the product code and the EAN of the variant
  * (of the only variant of a product at once, also an unavailable one, which has no choice). The brand is above the name.
- * Under the photos and the data, over the whole width, are the sections „Opis” and „Parametry”, each only with content. A product without a purchasable variant
+ * Under the photos and the data, over the whole width, is one panel with the tabs „Opis” and „Parametry”, each only with content. A product without a purchasable variant
  * (`fromGross = null`) is „Niedostępny” without a price, a choice and a button. Nothing here depends on the session, so
  * Varnish can share the HTML.
  */
 export function ProductDetailsView({ details, offer }: { details: ProductDetails; offer: ProductOffer }) {
+  const texts = [
+    ...(details.description.trim() !== "" ? [{ id: "description", label: "Opis", content: <ProductDescription description={details.description} /> }] : []),
+    ...(details.parameters.length > 0 ? [{ id: "parameters", label: "Parametry", content: <ProductParameters parameters={details.parameters} /> }] : []),
+  ];
   return (
-    <main className="mx-auto flex w-full max-w-content flex-col gap-4 px-gutter pt-4 pb-16 lg:gap-7 lg:pt-7 lg:pb-28">
+    <main className="container-page flex flex-col gap-6 pt-6 pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <Breadcrumbs items={crumbsOf(details.breadcrumb)} />
-      <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-18">
-        <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-start lg:gap-12">
+        <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-7">
+          <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           {details.brand !== "" && (
-            <p data-testid="brand" className="-mb-3 text-ui font-semibold text-muted-foreground uppercase [overflow-wrap:anywhere]">
+            <p data-testid="brand" className="-mb-2 text-2xs leading-[1.6] font-semibold tracking-wide text-primary uppercase wrap-anywhere">
               {details.brand}
             </p>
           )}
-          <h1 className="text-3xl font-semibold tracking-tight lg:max-w-[14ch] lg:text-5xl">{details.name}</h1>
+          <h1 className="text-product-title font-bold tracking-tight wrap-anywhere">{details.name}</h1>
           {details.shortDescription !== "" && (
-            <p data-testid="description" className="max-w-[44ch] text-lg text-muted-foreground">
+            <p data-testid="description" className="max-w-xl text-lg text-soft-foreground">
               {details.shortDescription}
             </p>
           )}
@@ -58,8 +65,7 @@ export function ProductDetailsView({ details, offer }: { details: ProductDetails
           )}
         </div>
       </div>
-      <ProductDescription description={details.description} />
-      <ProductParameters parameters={details.parameters} />
+      {texts.length > 0 && <ProductTabs tabs={texts} />}
     </main>
   );
 }

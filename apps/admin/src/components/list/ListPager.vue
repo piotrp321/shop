@@ -74,7 +74,7 @@ function press(which: "previous" | "next") {
     </p>
     <nav
       aria-label="Stronicowanie"
-      class="flex items-center gap-2"
+      class="flex items-center gap-1.5"
       @focusout="onFocusOut"
     >
       <Button
@@ -89,10 +89,11 @@ function press(which: "previous" | "next") {
       >
         <ChevronLeft aria-hidden="true" />
       </Button>
+      <!-- The current page in a filled square, as the pager of the pattern; „Strona” is read, not shown. -->
       <span
         data-testid="page-number"
-        class="min-w-20 text-center text-sm text-foreground tabular-nums"
-      >Strona {{ pageNumber }}</span>
+        class="flex h-7.5 min-w-7.5 items-center justify-center rounded-md bg-interface px-2 text-sm font-medium text-interface-foreground tabular-nums"
+      ><span class="sr-only">Strona </span>{{ pageNumber }}</span>
       <Button
         ref="nextButton"
         type="button"

@@ -13,6 +13,7 @@ use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\ReturnNotRestockable;
 use App\Ordering\Domain\StaffActor;
@@ -20,8 +21,8 @@ use App\Ordering\Domain\VariantId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Puts the goods of a returned order back on the stock for a staff member in the transaction of command.bus: the lock
- * of the order, its version, the rule of the domain (once, for returned, the quantities of the lines), the receipts of
+ * Puts the goods of a return of an order back on the stock for a staff member in the transaction of command.bus: the
+ * lock of the order, its version, the rule of the domain (once per return, the quantities of its lines), the receipts of
  * Inventory (nested, before the save, so its flush has nothing of Ordering) and the order. Locks are taken in one
  * order (the order, then the stock), like a shipment; a second restock waits for the lock and is refused by the
  * version or by the domain, so no piece is received twice. Any failure rolls everything back. No event, no email.
@@ -50,21 +51,27 @@ final readonly class RestockReturnHandler
         $staff = StaffActor::of($command->staffId, $command->staffUsername);
         $now = $this->clock->now();
 
-        $order->restockReturn(
+        try {
+            $returnId = OrderReturnId::fromString($command->returnId);
+        } catch (\InvalidArgumentException) {
+            throw new ReturnNotRestockable();
+        }
+        $restock = $order->restockReturn(
             $staff,
+            $returnId,
             ReturnLine::quantities($command->lines),
             $command->note,
             $now,
         );
-        $restock = $order->restock();
-        \assert(null !== $restock);
+        $return = $order->returnOf($returnId);
+        \assert(null !== $return);
         $taken = [];
         foreach ($restock->quantities() as $variantId => $quantity) {
             $taken[] = new ReturnedQuantity(VariantId::fromString($variantId), $quantity);
         }
         // Also with nothing to take, so an unknown warehouse is refused like with lines to receive (Z1).
         try {
-            $this->stock->receive($order->id(), $order->number(), $command->warehouseId, $taken, $staff);
+            $this->stock->receive($returnId, $return->sequence(), $order->number(), $command->warehouseId, $taken, $staff);
         } catch (ReturnedVariantMissing $missing) {
             // Nothing was received; the refusal names the lines for the staff member to set to 0.
             $names = [];
