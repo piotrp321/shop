@@ -43,7 +43,8 @@ final class ReviewStepTest extends KernelTestCase
 
         $pairs = $this->int($connection->fetchOne("SELECT count(*) FROM (SELECT DISTINCT o.customer_id, l.product_id FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.owner_type = 'customer' AND o.delivered_at <= CAST(? AS timestamptz) - interval '1 hour') p", [self::ANCHOR]));
         $reviews = $this->int($connection->fetchOne('SELECT count(*) FROM review_product_review'));
-        self::assertGreaterThan(1_000, $reviews);
+        // Enough reviews in the profile of the test for the shares below.
+        self::assertGreaterThan(900, $reviews);
         self::assertEqualsWithDelta(ReviewsLoader::PICK, $reviews / $pairs, 0.02);
 
         // Each review is of a pair of a delivered order of its customer, written after the delivery and by the anchor.

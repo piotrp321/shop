@@ -113,7 +113,10 @@ final readonly class ReviewsLoader
 
         return \sprintf(
             <<<'SQL'
-                WITH openings AS (
+                WITH staff AS (
+                    -- Outside the brackets of a subscript: DBAL does not bind a parameter between [ and ].
+                    SELECT CAST(:moderators AS text[]) AS ids
+                ), openings AS (
                     SELECT CAST(rating AS int) AS rating, array_agg(text ORDER BY n) AS texts
                     FROM unnest(CAST(:openingRatings AS text[]), CAST(:openings AS text[])) WITH ORDINALITY AS t(rating, text, n) GROUP BY rating
                 ), details AS (
@@ -148,7 +151,7 @@ final readonly class ReviewsLoader
                        END,
                        d.status, d.submitted_at,
                        CASE WHEN d.status = 'pending' THEN NULL ELSE date_trunc('second', least(d.submitted_at + make_interval(secs => 600 + floor(%15$s * 2 * 86400)), CAST(:anchor AS timestamptz))) END,
-                       CASE WHEN d.status = 'pending' THEN NULL ELSE (CAST(:moderators AS text[]))[1 + floor(%16$s * cardinality(CAST(:moderators AS text[])))::int] END,
+                       CASE WHEN d.status = 'pending' THEN NULL ELSE (SELECT s.ids[1 + floor(%16$s * cardinality(s.ids))::int] FROM staff s) END,
                        CASE WHEN d.status = 'pending' THEN 1 ELSE 2 END
                 FROM drawn d
                 JOIN openings op ON op.rating = d.rating
