@@ -90,6 +90,19 @@ function createTestRouter() {
           { path: ":id", name: "delivery-method", component: empty },
         ],
       },
+      {
+        path: "/content",
+        children: [
+          { path: "banners", name: "content-banners", component: empty },
+          { path: "banners/new", name: "content-banner-new", component: empty },
+          { path: "banners/:id", name: "content-banner", component: empty },
+          { path: "home-sections", name: "content-sections", component: empty },
+          { path: "home-sections/new", name: "content-section-new", component: empty },
+          { path: "home-sections/:id", name: "content-section", component: empty },
+          { path: "pages", name: "content-pages", component: empty },
+          { path: "pages/:slug", name: "content-page", component: empty },
+        ],
+      },
     ],
   });
 }
@@ -145,6 +158,9 @@ const ADMIN_LINKS = [
   ["Sprzedaż", "/reports/sales"],
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
+  ["Banery", "/content/banners"],
+  ["Sekcje strony głównej", "/content/home-sections"],
+  ["Strony informacyjne", "/content/pages"],
   ["Eksporty", "/exports"],
   ["Importy", "/imports"],
   ["Stan systemu", "/system"],
@@ -155,8 +171,9 @@ const ADMIN_LINKS = [
 // What only the administrators see: the system status, the delivery methods, the sales report, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
 const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Sprzedaż", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
-// What only admin and marketing see: the reviews, the promotions and the discount codes.
-const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Opinie" && label !== "Promocje" && label !== "Kody rabatowe");
+// What only admin and marketing see: the reviews, the promotions, the discount codes and the contents of the store.
+const CONTENT = ["Banery", "Sekcje strony głównej", "Strony informacyjne"];
+const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Opinie" && label !== "Promocje" && label !== "Kody rabatowe" && !CONTENT.includes(label!));
 
 describe("AppMenu: structure and roles", () => {
   it("is the navigation „Menu główne” with the sections Główne, Sklep, Marketing and System", async () => {
@@ -170,7 +187,7 @@ describe("AppMenu: structure and roles", () => {
     const { wrapper: menu } = await mountMenu("/", ["admin"]);
 
     expect(links(menu)).toEqual(ADMIN_LINKS);
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia", "Raporty"]);
+    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia", "Raporty", "Treści"]);
   });
 
   it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
@@ -229,7 +246,7 @@ describe("AppMenu: structure and roles", () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
     expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zgłoszenia" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
+    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Treści"]);
   });
 
   it("links the orders and the refunds to do but not the new product for support", async () => {
@@ -366,6 +383,10 @@ describe("AppMenu: the current item", () => {
     ["/delivery", "Dostawa"],
     ["/delivery/new", "Dostawa"],
     ["/delivery/0192f0c4", "Dostawa"],
+    ["/content/banners", "Banery"],
+    ["/content/banners/b-1", "Banery"],
+    ["/content/home-sections/new", "Sekcje strony głównej"],
+    ["/content/pages/kontakt", "Strony informacyjne"],
     ["/system", "Stan systemu"],
     ["/exports", "Eksporty"],
     ["/staff", "Pracownicy"],
@@ -418,6 +439,7 @@ describe("AppMenu: groups", () => {
       ["Produkty", "false"],
       ["Zamówienia", "false"],
       ["Raporty", "false"],
+      ["Treści", "false"],
     ]);
     expect(menu.get("a[href='/prices']").isVisible()).toBe(false);
     expect(menu.get("a[href='/']").isVisible()).toBe(true);
@@ -425,15 +447,16 @@ describe("AppMenu: groups", () => {
   });
 
   it.each([
-    ["/products/0192f0c4", ["true", "true", "false", "false"]],
-    ["/products/new", ["true", "true", "false", "false"]],
-    ["/prices", ["true", "false", "false", "false"]],
-    ["/inventory", ["true", "false", "false", "false"]],
-    ["/warehouses", ["true", "false", "false", "false"]],
-    ["/orders/0192f0c4", ["false", "false", "true", "false"]],
-    ["/orders?refund=pending", ["false", "false", "true", "false"]],
-    ["/promotions", ["false", "false", "false", "false"]],
-    ["/reports/sales", ["false", "false", "false", "true"]],
+    ["/products/0192f0c4", ["true", "true", "false", "false", "false"]],
+    ["/products/new", ["true", "true", "false", "false", "false"]],
+    ["/prices", ["true", "false", "false", "false", "false"]],
+    ["/inventory", ["true", "false", "false", "false", "false"]],
+    ["/warehouses", ["true", "false", "false", "false", "false"]],
+    ["/orders/0192f0c4", ["false", "false", "true", "false", "false"]],
+    ["/orders?refund=pending", ["false", "false", "true", "false", "false"]],
+    ["/promotions", ["false", "false", "false", "false", "false"]],
+    ["/reports/sales", ["false", "false", "false", "true", "false"]],
+    ["/content/pages", ["false", "false", "false", "false", "true"]],
   ])("expands the groups of the current route on entering %s", async (path, expected) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
 
@@ -579,12 +602,12 @@ describe("AppMenu: two menus at once (sidebar and drawer)", () => {
     );
 
     const ids = [...document.querySelectorAll("nav ul[id]")].map((list) => list.id);
-    expect(ids).toHaveLength(8);
-    expect(new Set(ids).size, "the ids are unique across both menus").toBe(8);
+    expect(ids).toHaveLength(10);
+    expect(new Set(ids).size, "the ids are unique across both menus").toBe(10);
     for (const testId of ["sidebar", "drawer"]) {
       const menu = wrapper.get(`[data-testid=${testId}]`);
       const buttons = menu.findAll("button[aria-controls]");
-      expect(buttons).toHaveLength(4);
+      expect(buttons).toHaveLength(5);
       for (const button of buttons) {
         const region = document.getElementById(button.attributes("aria-controls") ?? "");
         expect(region, "the region exists").not.toBeNull();

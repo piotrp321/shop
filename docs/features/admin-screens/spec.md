@@ -21,6 +21,7 @@ W zakresie:
 - Promocje (`/promotions`, `/promotions/new`, `/promotions/:id`) z wyborem wariantów, i kody rabatowe
   (`/discount-codes`, `/discount-codes/new`, `/discount-codes/:id`).
 - Dostawa: lista i formularz metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Dostawa”).
+- Treści: banery, sekcje strony głównej z wyróżnionymi kategoriami i strony informacyjne (`/content/…`; sekcja „Treści”).
 - Zamówienia: lista (`/orders`, także „Zwroty do wykonania” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
 - Panel bez PrimeVue, bez listy `LEGACY_FILES` w konfiguracji ESLint i bez mostu „starych list” w menu (sekcja
   „Usunięcie PrimeVue”).
@@ -337,6 +338,36 @@ Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy 
   da się wczytać, ma H1 „Nie udało się wczytać metody dostawy”, komunikat („Ta metoda dostawy nie istnieje.” przy 404)
   i link „Wróć do listy metod dostawy”.
 - Testy: Vitest (`DeliveryMethodsView`, `DeliveryMethodFormView`, `routerDelivery`, `AppMenu`, `noStaffRole`) i API (`DeliveryMethodsEndpointTest`).
+
+## Treści
+
+Model, API i działanie sklepu: `docs/features/content/spec.md`.
+
+- **Dostęp**: grupa menu „Treści” (Marketing, po „Kodach rabatowych”) z pozycjami „Banery”, „Sekcje strony głównej”
+  i „Strony informacyjne” jest dla ról `admin` i `marketing` (`canManageContent`); trasy `/content/…` pozostałym rolom
+  dają przekierowanie na pulpit z komunikatem, a 403 API komunikat „Nie masz dostępu do treści sklepu.”.
+- **Trasy**: `/content/banners`, `/new`, `/:id`; `/content/home-sections`, `/new`, `/:id`; `/content/pages`, `/:slug`
+  (nowej strony informacyjnej nie ma: zestaw jest stały). Pozycja menu zostaje aktywna na formularzu swojej listy.
+- **Listy** (bez stronicowania, w kolejności API): „Banery” (miniatura, tytuł, kolejność, okno wyświetlania w czasie
+  polskim, stan; „Banery: N z 10”, przy limicie zamiast „Dodaj baner” informacja o limicie), „Sekcje strony głównej”
+  (tytuł, rodzaj z nazwą kategorii, kolejność, stan; „Sekcje: N z 8”) i „Strony informacyjne” (tytuł, adres, liczba
+  sekcji, czas zmiany). Stany loading, empty i error jak w pozostałych listach.
+- **Formularze** na `ContentFormFrame` (standard formularza: `PageHeader`, `FormSafetyNotices`, pola w `fieldset`
+  zablokowanym na czas żądania, `SaveBar`, `UnsavedChangesDialog`, toast po zapisie i powrót na listę). Wersja idzie z
+  odczytu; 422 trafia do pola (`imageKey`, `sections[i].heading`), 409 starej wersji zostawia szkic i oferuje „Odrzuć moje
+  zmiany i pokaż stan z serwera”, 409 limitu przy tworzeniu to komunikat z API.
+  - Baner: zdjęcie (upload `POST /product-images` jak w produkcie, podgląd, `role="status"` z wynikiem wysyłki; zdjęcie
+    jest wysyłane od razu, baner zapisuje „Zapisz”), opis zdjęcia (alt), etykieta, tytuł, tekst, adres w sklepie z
+    etykietą przycisku, kolejność, „Aktywny”, „Widoczny od” i „Widoczny do” (`datetime-local`, czas `Europe/Warsaw`,
+    nieistniejąca godzina to błąd pola). Brak zdjęcia blokuje zapis komunikatem przy polu.
+  - Sekcja: rodzaj (nowości, promocje, kategoria), wybór kategorii tylko dla rodzaju „kategoria”, tytuł, kolejność,
+    „Aktywna”.
+  - Wyróżnione kategorie na ekranie sekcji: wybór kategorii (`CategoryCombobox`), lista w kolejności ze strzałkami i
+    usuwaniem, „Zapisz wyróżnione kategorie” (cała lista z `version`, 0 przed pierwszym zapisem) i „Odrzuć zmiany”.
+  - Strona informacyjna: tytuł, wstęp i dynamiczna lista sekcji (nagłówek, treść; dodaj, usuń, przesuń w górę i w dół;
+    najwyżej 20) z podpowiedzią o formacie (czysty tekst, pusta linia to nowy akapit, adresy zamieniane w linki). Fokus po
+    dodaniu trafia w nagłówek nowej sekcji, po usunięciu i przesunięciu na ten sam przycisk albo „Dodaj sekcję”.
+- Testy: Vitest (`ContentBannerFormView`, `ContentSectionFormView`, `ContentPageFormView`, `ContentLists`, `AppMenu`).
 
 ## Toasty
 

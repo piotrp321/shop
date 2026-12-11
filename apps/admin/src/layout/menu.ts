@@ -1,7 +1,7 @@
-import { Activity, ChartLine, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
+import { Activity, ChartLine, FileDown, FileText, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -159,6 +159,24 @@ export const MENU: MenuSection[] = [
         icon: Ticket,
         matches: named("discount-codes", "discount-code-new", "discount-code"),
         visible: canManageDiscountCodes,
+      },
+      {
+        kind: "group",
+        id: "content",
+        label: "Treści",
+        icon: FileText,
+        visible: canManageContent,
+        children: [
+          { kind: "leaf", id: "content-banners", label: "Banery", to: { name: "content-banners" }, matches: named("content-banners", "content-banner-new", "content-banner") },
+          {
+            kind: "leaf",
+            id: "content-sections",
+            label: "Sekcje strony głównej",
+            to: { name: "content-sections" },
+            matches: named("content-sections", "content-section-new", "content-section"),
+          },
+          { kind: "leaf", id: "content-pages", label: "Strony informacyjne", to: { name: "content-pages" }, matches: named("content-pages", "content-page") },
+        ],
       },
     ],
   },

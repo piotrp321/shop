@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
@@ -13,6 +13,12 @@ import CustomerDetailView from "@/views/CustomerDetailView.vue";
 import CustomersView from "@/views/CustomersView.vue";
 import DashboardView from "@/views/DashboardView.vue";
 import DeliveryMethodFormView from "@/views/DeliveryMethodFormView.vue";
+import ContentBannerFormView from "@/views/ContentBannerFormView.vue";
+import ContentBannersView from "@/views/ContentBannersView.vue";
+import ContentPageFormView from "@/views/ContentPageFormView.vue";
+import ContentPagesView from "@/views/ContentPagesView.vue";
+import ContentSectionFormView from "@/views/ContentSectionFormView.vue";
+import ContentSectionsView from "@/views/ContentSectionsView.vue";
 import DeliveryMethodsView from "@/views/DeliveryMethodsView.vue";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 import DiscountCodesView from "@/views/DiscountCodesView.vue";
@@ -300,6 +306,28 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               { path: "", name: "delivery", component: DeliveryMethodsView },
               { path: "new", name: "delivery-method-new", component: DeliveryMethodFormView },
               { path: ":id", name: "delivery-method", component: DeliveryMethodFormView },
+            ],
+          },
+          {
+            // The contents of the store (banners, sections of the home page, information pages): admin and marketing; the
+            // others land on the dashboard with a message. When /me cannot be read the route is let through: the API checks.
+            path: "content",
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManageContent(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+            children: [
+              { path: "banners", name: "content-banners", component: ContentBannersView },
+              { path: "banners/new", name: "content-banner-new", component: ContentBannerFormView },
+              { path: "banners/:id", name: "content-banner", component: ContentBannerFormView },
+              { path: "home-sections", name: "content-sections", component: ContentSectionsView },
+              { path: "home-sections/new", name: "content-section-new", component: ContentSectionFormView },
+              { path: "home-sections/:id", name: "content-section", component: ContentSectionFormView },
+              { path: "pages", name: "content-pages", component: ContentPagesView },
+              { path: "pages/:slug", name: "content-page", component: ContentPageFormView },
             ],
           },
           {
