@@ -803,6 +803,8 @@ function QuantityField({
   function step(by: number) {
     if (locked) return;
     const base = Number.isInteger(Number(draft)) && draft.trim() !== "" ? Number(draft) : quantity;
+    // A step past the limits does nothing: it must not bring back the quantity over an entry that waits.
+    if (base + by < MIN_QUANTITY || base + by > MAX_QUANTITY) return;
     commitValue(base + by);
   }
 

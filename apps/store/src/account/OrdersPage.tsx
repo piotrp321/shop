@@ -121,45 +121,49 @@ export function OrdersPage() {
       ) : null}
       {state.items.length > 0 ? (
         <Panel>
-          <table ref={table} aria-labelledby={ACCOUNT_TITLE_ID} className="w-full border-collapse text-left text-ui">
-            <thead className="max-md:hidden">
-              <tr>
+          {/*
+            Below md the rows are cards (display: block); the explicit roles keep the table for screen readers there, and
+            the label of each cell (data-title) stands in for the hidden head.
+          */}
+          <table ref={table} role="table" aria-labelledby={ACCOUNT_TITLE_ID} className="w-full border-collapse text-left text-ui">
+            <thead role="rowgroup" className="max-md:hidden">
+              <tr role="row">
                 {["Zamówienie", "Data", "Status", "Kwota"].map((head) => (
-                  <th key={head} scope="col" className={HEAD}>
+                  <th key={head} role="columnheader" scope="col" className={HEAD}>
                     {head}
                   </th>
                 ))}
-                <th scope="col" className={HEAD}>
+                <th role="columnheader" scope="col" className={HEAD}>
                   <span className="sr-only">Szczegóły</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {state.items.map((order) => {
                 const href = `${HISTORY_PATH}/${encodeURIComponent(order.orderId)}`;
                 return (
-                  <tr key={order.orderId} className="border-b border-border max-md:block max-md:py-3.5">
-                    <td data-title="Zamówienie" className={CELL}>
+                  <tr key={order.orderId} role="row" className="border-b border-border max-md:block max-md:py-3.5">
+                    <td role="cell" data-title="Zamówienie" className={CELL}>
                       <Link href={href} data-order-link className="font-semibold hover:text-primary">
                         {order.number}
                       </Link>
                     </td>
-                    <td data-title="Data" className={CELL}>
+                    <td role="cell" data-title="Data" className={CELL}>
                       {formatOrderMoment(order.placedAt)}
                     </td>
-                    <td data-title="Status" className={CELL}>
+                    <td role="cell" data-title="Status" className={CELL}>
                       <span className="inline-flex flex-col items-end gap-1 md:items-start">
                         <Badge variant={ORDER_STATUS_BADGES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Badge>
                         <OrderPaymentNote status={order.status} paymentDeadline={order.paymentDeadline} paymentDeadlinePassed={order.paymentDeadlinePassed} />
                       </span>
                     </td>
-                    <td data-title="Kwota" className={CELL}>
+                    <td role="cell" data-title="Kwota" className={CELL}>
                       <span>
                         <strong className="font-semibold">{formatPrice(order.totalGross, order.currency)}</strong>{" "}
                         <span className="text-sm text-muted-foreground">{order.itemCount} szt.</span>
                       </span>
                     </td>
-                    <td className={cn(CELL, "max-md:justify-end max-md:pt-2.5")}>
+                    <td role="cell" className={cn(CELL, "max-md:justify-end max-md:pt-2.5")}>
                       <Button asChild variant="dark" size="sm">
                         <Link href={href} aria-label={`Szczegóły zamówienia ${order.number}`}>
                           Szczegóły

@@ -612,12 +612,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /**
    * Shows why the order was not placed; answers the id of the element that gets the focus. `shown` is the summary the
-   * order was sent with (none when the page has none) and `chosenId` its delivery method.
+   * order was sent with and `chosenId` its delivery method.
    */
   async function showFailure(
     result: Exclude<PlaceOrderResult, { status: "ok" | "failed" }>,
     session: AccountSession,
-    shown: CartView | null,
+    shown: CartView,
     chosenId: string,
   ): Promise<string> {
     switch (result.status) {
@@ -701,7 +701,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setFailure(
             result.reason === "buyer_changed"
               ? { kind: "buyer", email: read.session?.email ?? null }
-              : { kind: "changed", reason: result.reason, changes: shown === null ? [] : cartChanges(shown, read.preview.cart, chosenId) },
+              : { kind: "changed", reason: result.reason, changes: cartChanges(shown, read.preview.cart, chosenId) },
           );
           return FAILURE_ID;
         }
