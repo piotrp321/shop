@@ -3796,6 +3796,1181 @@
                 ]
             }
         },
+        "/api/v1/admin/content/banners": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The banners of the home page",
+                "description": "Every banner (at most 10) by position, with the preview of its photo. Administrators and marketing.",
+                "operationId": "listBanners",
+                "responses": {
+                    "200": {
+                        "description": "The banners.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BannerListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Create a banner",
+                "description": "Administrators and marketing. At most 10 banners exist; a banner is never deleted, it is made inactive with `active` false. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.",
+                "operationId": "createBanner",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BannerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created banner (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BannerResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "There are 10 banners already (problem details, `content-limit-reached`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, the photo does not exist (at `imageKey`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/banners/{id}": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "A banner",
+                "description": "Administrators and marketing.",
+                "operationId": "getBanner",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Banner id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The banner.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BannerResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such banner, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Change a banner",
+                "description": "Sends the whole banner as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.",
+                "operationId": "reviseBanner",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Banner id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviseBannerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The banner as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BannerResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such banner, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, the photo does not exist (at `imageKey`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/featured-categories": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The featured categories of the home page",
+                "description": "The ids of the categories in their order, with the version of the list (0 until the first list is saved). Administrators and marketing.",
+                "operationId": "getFeaturedCategories",
+                "responses": {
+                    "200": {
+                        "description": "The list.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FeaturedCategoriesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Replace the featured categories of the home page",
+                "description": "Sends the whole list as it should be (up to 12 existing categories, each once, in the order they are shown), based on the `version` seen (0 when no list was saved yet). Administrators and marketing. The home page of the store is purged.",
+                "operationId": "replaceFeaturedCategories",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FeaturedCategoriesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The list as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FeaturedCategoriesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type, there are more than 12 categories, an id is no UUID or repeats (at `categoryIds`), an id names a category that does not exist (at `categoryIds[i]`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/home-sections": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The sections of the home page",
+                "description": "Every section (at most 8) by position. Administrators and marketing.",
+                "operationId": "listHomeSections",
+                "responses": {
+                    "200": {
+                        "description": "The sections.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeSectionListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Create a section of the home page",
+                "description": "Administrators and marketing. At most 8 sections exist; a section is never deleted, it is made inactive with `active` false. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.",
+                "operationId": "createHomeSection",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HomeSectionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created section (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeSectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "There are 8 sections already (problem details, `content-limit-reached`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/home-sections/{id}": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "A section of the home page",
+                "description": "Administrators and marketing.",
+                "operationId": "getHomeSection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Section id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The section.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeSectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such section, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Change a section of the home page",
+                "description": "Sends the whole section as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.",
+                "operationId": "reviseHomeSection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Section id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviseHomeSectionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The section as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeSectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such section, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/pages": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The information pages",
+                "description": "The pages that were saved, in the order of the fixed list of the pages. Administrators and marketing.",
+                "operationId": "listInfoPages",
+                "responses": {
+                    "200": {
+                        "description": "The pages.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InfoPageListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/content/pages/{slug}": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "An information page",
+                "description": "Administrators and marketing.",
+                "operationId": "getInfoPageForEdit",
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "description": "The address of the page.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kontakt",
+                                "dostawa-i-platnosci",
+                                "zwroty-i-reklamacje",
+                                "regulamin",
+                                "o-demo",
+                                "polityka-prywatnosci"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InfoPageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such page, also one that was never saved (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Change an information page",
+                "description": "Sends the whole page as it should be, based on the `version` seen. Administrators and marketing.",
+                "operationId": "reviseInfoPage",
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "description": "The address of the page.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kontakt",
+                                "dostawa-i-platnosci",
+                                "zwroty-i-reklamacje",
+                                "regulamin",
+                                "o-demo",
+                                "polityka-prywatnosci"
+                            ]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviseInfoPageRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The page as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InfoPageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such page, also one that was never saved (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/delivery-methods": {
             "get": {
                 "tags": [
@@ -13470,6 +14645,371 @@
                 },
                 "type": "object"
             },
+            "BannerRequest": {
+                "description": "A new banner.",
+                "required": [
+                    "position",
+                    "imageKey",
+                    "imageAlt",
+                    "eyebrow",
+                    "title",
+                    "text",
+                    "linkPath",
+                    "linkLabel",
+                    "active",
+                    "visibleFrom",
+                    "visibleUntil"
+                ],
+                "properties": {
+                    "position": {
+                        "description": "Ascending position among the banners (0 to 999); one position is ordered by creation.",
+                        "type": "integer",
+                        "example": 0,
+                        "maximum": 999,
+                        "minimum": 0
+                    },
+                    "imageKey": {
+                        "description": "The key of the photo returned by `POST /api/v1/admin/product-images`; the photo must exist (422 otherwise).",
+                        "type": "string",
+                        "example": "originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg"
+                    },
+                    "imageAlt": {
+                        "description": "Alternative text of the photo: 1 to 200 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Turysta na szlaku w g\u00f3rach",
+                        "maxLength": 200
+                    },
+                    "eyebrow": {
+                        "description": "The small label above the title: up to 60 characters once trimmed. Null or blank: none.",
+                        "type": "string",
+                        "example": "Nowa kolekcja",
+                        "nullable": true,
+                        "maxLength": 60
+                    },
+                    "title": {
+                        "description": "The title: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119",
+                        "maxLength": 80
+                    },
+                    "text": {
+                        "description": "The text under the title: up to 200 characters once trimmed. Null or blank: none.",
+                        "type": "string",
+                        "example": "Wszystko, czego potrzebujesz w drodze.",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "linkPath": {
+                        "description": "An internal path of the store that starts with one `/`, without a scheme or a host, up to 200 characters. Null: no link. A link needs `linkLabel`.",
+                        "type": "string",
+                        "example": "/turystyka",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "linkLabel": {
+                        "description": "The label of the button: up to 40 characters once trimmed. Required with `linkPath`; without a link it is kept and not shown. May be null.",
+                        "type": "string",
+                        "example": "Zobacz ofert\u0119",
+                        "nullable": true,
+                        "maxLength": 40
+                    },
+                    "active": {
+                        "description": "An inactive banner is never shown.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "visibleFrom": {
+                        "description": "RFC 3339 with a time zone: the banner is shown from this moment. Null: from the start.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-01T00:00:00+01:00",
+                        "nullable": true
+                    },
+                    "visibleUntil": {
+                        "description": "RFC 3339 with a time zone, after `visibleFrom`: the banner is shown until before this moment. Null: without an end.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-31T00:00:00+01:00",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ReviseBannerRequest": {
+                "description": "A banner as it should be.",
+                "required": [
+                    "position",
+                    "imageKey",
+                    "imageAlt",
+                    "eyebrow",
+                    "title",
+                    "text",
+                    "linkPath",
+                    "linkLabel",
+                    "active",
+                    "visibleFrom",
+                    "visibleUntil",
+                    "version"
+                ],
+                "properties": {
+                    "position": {
+                        "description": "Ascending position among the banners (0 to 999); one position is ordered by creation.",
+                        "type": "integer",
+                        "example": 0,
+                        "maximum": 999,
+                        "minimum": 0
+                    },
+                    "imageKey": {
+                        "description": "The key of the photo returned by `POST /api/v1/admin/product-images`; the photo must exist (422 otherwise).",
+                        "type": "string",
+                        "example": "originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg"
+                    },
+                    "imageAlt": {
+                        "description": "Alternative text of the photo: 1 to 200 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Turysta na szlaku w g\u00f3rach",
+                        "maxLength": 200
+                    },
+                    "eyebrow": {
+                        "description": "The small label above the title: up to 60 characters once trimmed. Null or blank: none.",
+                        "type": "string",
+                        "example": "Nowa kolekcja",
+                        "nullable": true,
+                        "maxLength": 60
+                    },
+                    "title": {
+                        "description": "The title: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119",
+                        "maxLength": 80
+                    },
+                    "text": {
+                        "description": "The text under the title: up to 200 characters once trimmed. Null or blank: none.",
+                        "type": "string",
+                        "example": "Wszystko, czego potrzebujesz w drodze.",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "linkPath": {
+                        "description": "An internal path of the store that starts with one `/`, without a scheme or a host, up to 200 characters. Null: no link. A link needs `linkLabel`.",
+                        "type": "string",
+                        "example": "/turystyka",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "linkLabel": {
+                        "description": "The label of the button: up to 40 characters once trimmed. Required with `linkPath`; without a link it is kept and not shown. May be null.",
+                        "type": "string",
+                        "example": "Zobacz ofert\u0119",
+                        "nullable": true,
+                        "maxLength": 40
+                    },
+                    "active": {
+                        "description": "An inactive banner is never shown.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "visibleFrom": {
+                        "description": "RFC 3339 with a time zone: the banner is shown from this moment. Null: from the start.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-01T00:00:00+01:00",
+                        "nullable": true
+                    },
+                    "visibleUntil": {
+                        "description": "RFC 3339 with a time zone, after `visibleFrom`: the banner is shown until before this moment. Null: without an end.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-31T00:00:00+01:00",
+                        "nullable": true
+                    },
+                    "version": {
+                        "description": "The version of the banner the change is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "FeaturedCategoriesRequest": {
+                "description": "The list of the featured categories as it should be.",
+                "required": [
+                    "categoryIds",
+                    "version"
+                ],
+                "properties": {
+                    "categoryIds": {
+                        "description": "The featured categories in their order: up to 12 ids of existing categories (422 at the wrong one), each once, lower-case. An empty list shows none.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 12
+                    },
+                    "version": {
+                        "description": "The version of the list the change is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "HomeSectionRequest": {
+                "description": "A new section of the home page.",
+                "required": [
+                    "kind",
+                    "title",
+                    "categoryId",
+                    "position",
+                    "active"
+                ],
+                "properties": {
+                    "kind": {
+                        "description": "What the section shows: the newest products, the products on promotion or the products of the category.",
+                        "type": "string",
+                        "example": "new",
+                        "enum": [
+                            "new",
+                            "promotions",
+                            "category"
+                        ]
+                    },
+                    "title": {
+                        "description": "The heading of the section: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Nowo\u015bci",
+                        "maxLength": 80
+                    },
+                    "categoryId": {
+                        "description": "The category of a `category` section, which must exist (422 otherwise); null for the other kinds.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "position": {
+                        "description": "Ascending position among the sections (0 to 999); one position is ordered by creation.",
+                        "type": "integer",
+                        "example": 0,
+                        "maximum": 999,
+                        "minimum": 0
+                    },
+                    "active": {
+                        "description": "An inactive section is not shown.",
+                        "type": "boolean",
+                        "example": true
+                    }
+                },
+                "type": "object"
+            },
+            "ReviseHomeSectionRequest": {
+                "description": "A section of the home page as it should be.",
+                "required": [
+                    "kind",
+                    "title",
+                    "categoryId",
+                    "position",
+                    "active",
+                    "version"
+                ],
+                "properties": {
+                    "kind": {
+                        "description": "What the section shows: the newest products, the products on promotion or the products of the category.",
+                        "type": "string",
+                        "example": "new",
+                        "enum": [
+                            "new",
+                            "promotions",
+                            "category"
+                        ]
+                    },
+                    "title": {
+                        "description": "The heading of the section: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Nowo\u015bci",
+                        "maxLength": 80
+                    },
+                    "categoryId": {
+                        "description": "The category of a `category` section, which must exist (422 otherwise); null for the other kinds.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "position": {
+                        "description": "Ascending position among the sections (0 to 999); one position is ordered by creation.",
+                        "type": "integer",
+                        "example": 0,
+                        "maximum": 999,
+                        "minimum": 0
+                    },
+                    "active": {
+                        "description": "An inactive section is not shown.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "version": {
+                        "description": "The version of the section the change is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ReviseInfoPageRequest": {
+                "description": "An information page as it should be.",
+                "required": [
+                    "title",
+                    "lead",
+                    "sections",
+                    "version"
+                ],
+                "properties": {
+                    "title": {
+                        "description": "The title of the page: 1 to 120 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Dostawa i p\u0142atno\u015bci",
+                        "maxLength": 120
+                    },
+                    "lead": {
+                        "description": "The introduction under the title: up to 400 characters once trimmed, line breaks allowed. An empty text: none.",
+                        "type": "string",
+                        "example": "Wybierz spos\u00f3b dostawy i p\u0142atno\u015bci.",
+                        "maxLength": 400
+                    },
+                    "sections": {
+                        "description": "Up to 20 sections, each a heading (1 to 120 characters) and a body (up to 4000 characters, paragraphs separated by a blank line, plain text).",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "heading",
+                                "body"
+                            ],
+                            "properties": {
+                                "heading": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                },
+                                "body": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 20
+                    },
+                    "version": {
+                        "description": "The version of the page the change is based on.",
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "CreateDeliveryMethodRequest": {
                 "description": "A new delivery method.",
                 "required": [
@@ -16483,6 +18023,333 @@
                 },
                 "type": "object"
             },
+            "BannerImageResponse": {
+                "description": "The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants.",
+                "required": [
+                    "alt",
+                    "size",
+                    "aspectRatio",
+                    "variants"
+                ],
+                "properties": {
+                    "alt": {
+                        "description": "Alternative text.",
+                        "type": "string"
+                    },
+                    "size": {
+                        "description": "The image size.",
+                        "type": "string",
+                        "example": "banner"
+                    },
+                    "aspectRatio": {
+                        "description": "Width to height of every variant.",
+                        "type": "string",
+                        "example": "4:5"
+                    },
+                    "variants": {
+                        "description": "Signed URLs by output format (the file extension), widths ascending.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "required": [
+                                    "width",
+                                    "url"
+                                ],
+                                "properties": {
+                                    "width": {
+                                        "type": "integer",
+                                        "example": 320
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "BannerResponse": {
+                "description": "A banner of the home page, as the panel sees it.",
+                "required": [
+                    "id",
+                    "position",
+                    "imageKey",
+                    "imageAlt",
+                    "image",
+                    "eyebrow",
+                    "title",
+                    "text",
+                    "linkPath",
+                    "linkLabel",
+                    "active",
+                    "visibleFrom",
+                    "visibleUntil",
+                    "version"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "position": {
+                        "description": "Ascending position among the banners.",
+                        "type": "integer",
+                        "example": 0
+                    },
+                    "imageKey": {
+                        "description": "The key of the stored photo.",
+                        "type": "string",
+                        "example": "originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg"
+                    },
+                    "imageAlt": {
+                        "type": "string",
+                        "example": "Turysta na szlaku w g\u00f3rach"
+                    },
+                    "image": {
+                        "$ref": "#/components/schemas/BannerImageResponse"
+                    },
+                    "eyebrow": {
+                        "type": "string",
+                        "example": "Nowa kolekcja",
+                        "nullable": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119"
+                    },
+                    "text": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "linkPath": {
+                        "description": "An internal path of the store; null without a link.",
+                        "type": "string",
+                        "example": "/turystyka",
+                        "nullable": true
+                    },
+                    "linkLabel": {
+                        "type": "string",
+                        "example": "Zobacz ofert\u0119",
+                        "nullable": true
+                    },
+                    "active": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "visibleFrom": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-01T00:00:00Z",
+                        "nullable": true
+                    },
+                    "visibleUntil": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-31T00:00:00Z",
+                        "nullable": true
+                    },
+                    "version": {
+                        "description": "Version of the banner, for the optimistic locking of changes.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "BannerListResponse": {
+                "description": "Every banner (at most 10), without pages, by position.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BannerResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "FeaturedCategoriesResponse": {
+                "description": "The featured categories of the home page in their order.",
+                "required": [
+                    "categoryIds",
+                    "version"
+                ],
+                "properties": {
+                    "categoryIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "version": {
+                        "description": "Version of the list, for the optimistic locking of changes; 0 until the first list is saved.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "HomeSectionResponse": {
+                "description": "A section of the home page, as the panel sees it.",
+                "required": [
+                    "id",
+                    "kind",
+                    "title",
+                    "categoryId",
+                    "position",
+                    "active",
+                    "version"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "description": "What the section shows.",
+                        "type": "string",
+                        "example": "new",
+                        "enum": [
+                            "new",
+                            "promotions",
+                            "category"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Nowo\u015bci"
+                    },
+                    "categoryId": {
+                        "description": "The category of a `category` section; null for the other kinds.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "position": {
+                        "description": "Ascending position among the sections.",
+                        "type": "integer",
+                        "example": 0
+                    },
+                    "active": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "version": {
+                        "description": "Version of the section, for the optimistic locking of changes.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "HomeSectionListResponse": {
+                "description": "Every section of the home page (at most 8), without pages, by position.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeSectionResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "InfoPageSectionResponse": {
+                "description": "A section of an information page.",
+                "required": [
+                    "heading",
+                    "body"
+                ],
+                "properties": {
+                    "heading": {
+                        "type": "string",
+                        "example": "Czas dostawy"
+                    },
+                    "body": {
+                        "description": "Plain text; a blank line separates the paragraphs.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "InfoPageResponse": {
+                "description": "An information page of the store, as the panel sees it.",
+                "required": [
+                    "slug",
+                    "title",
+                    "lead",
+                    "sections",
+                    "updatedAt",
+                    "version"
+                ],
+                "properties": {
+                    "slug": {
+                        "description": "The fixed address of the page.",
+                        "type": "string",
+                        "example": "kontakt",
+                        "enum": [
+                            "kontakt",
+                            "dostawa-i-platnosci",
+                            "zwroty-i-reklamacje",
+                            "regulamin",
+                            "o-demo",
+                            "polityka-prywatnosci"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Kontakt"
+                    },
+                    "lead": {
+                        "description": "The introduction; empty without one.",
+                        "type": "string"
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InfoPageSectionResponse"
+                        }
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-11T12:00:00Z"
+                    },
+                    "version": {
+                        "description": "Version of the page, for the optimistic locking of changes.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "InfoPageListResponse": {
+                "description": "The information pages of the store, each with its content.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InfoPageResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "DeliveryMethodResponse": {
                 "description": "A delivery method of the panel. Amounts in grosze.",
                 "required": [
@@ -18417,6 +20284,10 @@
         {
             "name": "Configuration",
             "description": "Configuration"
+        },
+        {
+            "name": "Content",
+            "description": "Content"
         },
         {
             "name": "Delivery",

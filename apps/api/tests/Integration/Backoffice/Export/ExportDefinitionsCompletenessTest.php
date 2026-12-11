@@ -36,6 +36,10 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
     /** The GET routes of the panel that are not grids. */
     private const array NOT_GRIDS = [
         '/api/v1/admin/categories' => 'the category tree (the spec: no export)',
+        '/api/v1/admin/content/banners' => 'the banners of the home page (at most 10 records of the editable content, no export in docs/features/content/spec.md)',
+        '/api/v1/admin/content/featured-categories' => 'the featured categories of the home page (one record)',
+        '/api/v1/admin/content/home-sections' => 'the sections of the home page (at most 8 records of the editable content)',
+        '/api/v1/admin/content/pages' => 'the six information pages of the store (a fixed set)',
         '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
         '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',

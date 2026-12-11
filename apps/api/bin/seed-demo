@@ -28,10 +28,11 @@ for argument in "$@"; do
 done
 
 # Resets the catalog and loads the demo products; waits (60 s) until the worker has indexed every product.
-# Then the prices, the delivery methods, the payment simulator transactions and the payments; the seeds of the orders
+# Then the editable content of the store (banners, sections, featured categories and pages; it names categories of the
+# catalog and stores photos), the prices, the delivery methods, the payment simulator transactions and the payments; the seeds of the orders
 # (before the stocks: the reservations they hold go with the stocks), of the invoices and of the reviews only remove them
 # (the demo orders, their documents and reviews come from bin/generate-demo); then the stocks. Each seed fails when a product has no price or stock pattern.
-for seed in catalog pricing delivery payment-simulator payment ordering invoicing review inventory; do
+for seed in catalog content pricing delivery payment-simulator payment ordering invoicing review inventory; do
   extra=""
   if [ "$seed" = "catalog" ]; then
     extra="$generator"

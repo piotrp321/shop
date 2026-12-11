@@ -26,6 +26,7 @@ final class TextFieldExceptions
         $categories = ['POST /api/v1/admin/categories', 'PUT /api/v1/admin/categories/{id}'];
         $products = ['POST /api/v1/admin/products', 'PUT /api/v1/admin/products/{id}'];
         $deliveryMethods = ['POST /api/v1/admin/delivery-methods', 'PUT /api/v1/admin/delivery-methods/{id}'];
+        $banners = ['POST /api/v1/admin/content/banners', 'PUT /api/v1/admin/content/banners/{id}'];
         $closed = 'a closed alphabet or a closed list of values, no text typed by people';
 
         return [
@@ -39,6 +40,8 @@ final class TextFieldExceptions
             ['field' => 'code', 'operations' => ['POST /api/v1/admin/warehouses'], 'reason' => $closed],
             ['field' => 'trackingNumber', 'operations' => ['POST /api/v1/admin/orders/{orderId}/status-changes', 'PUT /api/v1/admin/orders/{orderId}/tracking-number'], 'reason' => 'a format with its own trimming (docs/features/order-management/spec.md)'],
             ['field' => 'trackingUrlTemplate', 'operations' => $deliveryMethods, 'reason' => 'a format with its own trimming (docs/features/delivery/spec.md)'],
+            ['field' => 'imageKey', 'operations' => $banners, 'reason' => 'the key of an original in the image storage, a closed format checked by the rule of the image keys and by its existence (docs/features/content/spec.md)'],
+            ['field' => 'linkPath', 'operations' => $banners, 'reason' => 'an internal path of the store, a format with its own rule: one leading `/`, no scheme, host, white space or backslash (docs/features/content/spec.md)'],
             ['field' => 'discountCode', 'operations' => ['POST /api/v1/orders', 'POST /api/v1/me/orders'], 'reason' => 'a text empty by T3 places the order without a code and a wrong code is the rejection of the code, not an error of the input'],
             ['field' => 'query q', 'operations' => ['GET /api/v1/admin/invoices'], 'reason' => 'a closed format, never a fragment: the whole number of a document, of an order or a NIP; T1 on the value as it came, then T2, then the format (docs/features/invoicing/spec.md, F14)'],
             ['field' => 'type', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => $closed.' (the registry of the export types; an unknown one is a 422 at `type`)'],

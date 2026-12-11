@@ -1,0 +1,192 @@
+# The demo content of the store that content:seed-demo creates (docs/features/content/spec.md, "Dane demo"): the banners
+# of the home page, its product sections, the featured categories and the information pages.
+#
+# banners: `image` is a file of fixtures/images (the seed stores it), `alt`, `eyebrow` (optional), `title`, `text`
+#   (optional), `linkPath` with `linkLabel` (optional, together); the order is the position, every banner is active
+#   without a window of display.
+# sections: `kind` (new, promotions or category), `title` and, for `category`, `category` (the slug path of the
+#   category, which the seeded catalog must have); the order is the position, every section is active.
+# featuredCategories: slug paths of the categories, in the order they are shown.
+# pages: each of the six pages by its slug with `title`, `lead` and `sections` (`heading`, `body`); a blank line
+#   separates the paragraphs of a body, which is plain text (an address is written bare, not as a link).
+
+banners:
+  - image: "hikers-trail-switzerland.jpg"
+    alt: "Turyści idący szlakiem w górach, przed nimi ośnieżone szczyty"
+    eyebrow: "Turystyka"
+    title: "Ruszaj w góry z lekkim plecakiem"
+    text: "Namioty, śpiwory i plecaki na weekend pod namiotem i na wielodniowe trasy."
+    linkPath: "/turystyka"
+    linkLabel: "Zobacz ofertę"
+  - image: "cyclist-mountain-road-romania.jpg"
+    alt: "Rowerzysta jadący górską drogą w słońcu"
+    eyebrow: "Rower"
+    title: "Na dwóch kółkach przez cały sezon"
+    text: "Rowery górskie i elektryczne, kaski oraz akcesoria na każdą trasę."
+    linkPath: "/rower"
+    linkLabel: "Wybierz rower"
+  - image: "skier-val-disere.jpg"
+    alt: "Narciarz zjeżdżający zaśnieżonym stokiem"
+    eyebrow: "Sporty zimowe"
+    title: "Gotowy na pierwszy śnieg"
+    text: "Narty zjazdowe i skiturowe, kaski oraz odzież na zimowy sezon."
+    linkPath: "/sporty-zimowe"
+    linkLabel: "Zobacz narty"
+
+sections:
+  - kind: "new"
+    title: "Nowości"
+  - kind: "promotions"
+    title: "Promocje"
+  - kind: "category"
+    title: "Na biwak"
+    category: "turystyka/biwak"
+
+featuredCategories:
+  - "bieganie"
+  - "rower"
+  - "turystyka"
+  - "sporty-zimowe"
+  - "fitness"
+  - "sporty-wodne"
+  - "sporty-druzynowe"
+
+pages:
+  kontakt:
+    title: "Kontakt"
+    lead: "Worf jest sklepem demonstracyjnym, więc nie ma infolinii ani biura obsługi. Pytania o projekt wyślij na adres piotrp321@gmail.com."
+    sections:
+      - heading: "Kto odpowiada"
+        body: |-
+          Serwis prowadzi Piotr Pluta. Odpowiadamy na pytania o działanie demo i jego kod. Nie obsługujemy zamówień, bo żadne nie jest realizowane.
+      - heading: "Błędy w serwisie"
+        body: |-
+          Kod serwisu jest publiczny: github.com/piotrp321/shop. Błąd możesz opisać w wiadomości e-mail na adres piotrp321@gmail.com.
+  dostawa-i-platnosci:
+    title: "Dostawa i płatności"
+    lead: "Kasa działa jak w prawdziwym sklepie, ale nic nie jest wysyłane, a żadne pieniądze nie są pobierane."
+    sections:
+      - heading: "Dostawa"
+        body: |-
+          Sposoby dostawy, ich koszt i czas widzisz w kasie przy wyborze dostawy. Koszt dostawy jest doliczany do sumy zamówienia.
+
+          Zamówienia nie są pakowane ani wysyłane: zmiany stanu zamówienia są pokazowe.
+
+          Stan zamówienia sprawdzisz na stronie zamówienia albo w zakładce „Moje zamówienia” na koncie.
+      - heading: "Płatności"
+        body: |-
+          Metody płatności w kasie są atrapami: płatność jest symulowana i nie pobiera pieniędzy.
+
+          Nie podawaj prawdziwych danych karty ani konta bankowego. Symulator nie potrzebuje żadnych danych płatniczych.
+
+          Ceny i sumy liczy sklep na serwerze; to, co widzisz w kasie, jest kwotą zamówienia.
+      - heading: "Więcej"
+        body: |-
+          Jak działa demo, opisuje strona „O demo”.
+  zwroty-i-reklamacje:
+    title: "Zwroty i reklamacje"
+    lead: "Worf niczego nie sprzedaje ani nie wysyła, więc nie ma towaru do zwrotu ani reklamacji."
+    sections:
+      - heading: "Zwroty"
+        body: |-
+          Zamówienie w demo nie jest umową sprzedaży i nie pobiera pieniędzy, więc nie ma czego zwracać.
+
+          Zamówienie złożone w demo nie zostanie wysłane, więc nie trzeba od niego odstępować.
+      - heading: "Reklamacje i uwagi"
+        body: |-
+          Uwagi o działaniu serwisu wyślij na adres piotrp321@gmail.com. Zasady korzystania z serwisu opisuje regulamin.
+  regulamin:
+    title: "Regulamin"
+    lead: "Zasady korzystania z serwisu demonstracyjnego. To nie jest regulamin sprzedaży."
+    sections:
+      - heading: "Serwis"
+        body: |-
+          Worf jest serwisem demonstracyjnym prowadzonym przez Piotra Plutę. Pokazuje działanie platformy e-commerce i nic w nim nie jest sprzedawane.
+
+          Produkty, ceny, stany magazynowe i zdjęcia są przykładowe. Złożenie zamówienia nie zawiera umowy sprzedaży.
+
+          Płatności są symulowane, a zamówienia nie są realizowane ani wysyłane.
+      - heading: "Korzystanie z serwisu"
+        body: |-
+          Nie podawaj prawdziwych danych w kasie ani przy rejestracji: wystarczą dane zmyślone.
+
+          Dane demo mogą zostać w każdej chwili usunięte albo wygenerowane od nowa, także konta i zamówienia.
+
+          Serwis może być chwilowo niedostępny bez uprzedzenia.
+      - heading: "Dane i kontakt"
+        body: |-
+          Co dzieje się z wpisanymi danymi, opisuje polityka prywatności. Kontakt: piotrp321@gmail.com.
+  o-demo:
+    title: "O demo"
+    lead: "Worf to sklep demonstracyjny: płatności są symulowane, a zamówienia nie są realizowane. To serwis pokazujący działanie platformy e-commerce zbudowanej jako projekt pokazowy; nic w nim nie jest sprzedawane."
+    sections:
+      - heading: "Jak działa demo"
+        body: |-
+          Produkty, ceny, stany magazynowe i zdjęcia są przykładowe.
+
+          Płatności są symulowane: żadne pieniądze nie są pobierane, a operator płatności jest atrapą.
+
+          Zamówienia nie są realizowane: nic nie zostanie spakowane, wysłane ani zafakturowane.
+
+          Nie podawaj prawdziwych danych w kasie ani przy rejestracji. Wystarczą dane zmyślone.
+      - heading: "Kto prowadzi serwis"
+        body: |-
+          Serwis prowadzi Piotr Pluta. Kontakt: piotrp321@gmail.com. Kod serwisu jest publiczny: github.com/piotrp321/shop.
+      - heading: "Twoje dane"
+        body: |-
+          Co dzieje się z danymi wpisanymi w kasie i przy rejestracji, opisuje polityka prywatności.
+  polityka-prywatnosci:
+    title: "Polityka prywatności"
+    lead: "Worf jest serwisem demonstracyjnym bez prawdziwej sprzedaży. Nie podawaj w nim prawdziwych danych: wystarczą dane zmyślone. Jeśli jednak je podasz, poniżej opisujemy, co się z nimi dzieje."
+    sections:
+      - heading: "Administrator i kontakt"
+        body: |-
+          Administratorem danych jest Piotr Pluta. We wszystkich sprawach danych osobowych pisz na adres piotrp321@gmail.com.
+      - heading: "Jakie dane zbieramy"
+        body: |-
+          Kasa: e-mail, imię i nazwisko, telefon i adres dostawy (ulica, kod pocztowy, miejscowość) oraz treść zamówienia.
+
+          Konto klienta: e-mail, imię i nazwisko oraz hasło, przechowywane wyłącznie jako skrót.
+
+          Każde żądanie: adres IP i dane techniczne przeglądarki, potrzebne do działania i ochrony serwisu przed nadużyciami.
+      - heading: "Cel i podstawa"
+        body: |-
+          Dane służą wyłącznie pokazaniu działania serwisu: złożeniu zamówienia, jego potwierdzeniu i statusowi, logowaniu do konta oraz bezpieczeństwu serwisu. Podstawą jest prawnie uzasadniony interes administratora (art. 6 ust. 1 lit. f RODO). Nie sprzedajemy danych, nie wysyłamy reklam i nie profilujemy.
+      - heading: "Jak długo przechowujemy dane"
+        body: |-
+          Dane osobowe z zamówienia (e-mail, imię i nazwisko, telefon, adres dostawy) usuwamy 30 dni po złożeniu zamówienia. Zaszyfrowane kopie zapasowe bazy przechowujemy 7 dni, więc w kopii dane mogą przetrwać do 7 dni dłużej.
+
+          Konto klienta przechowujemy do jego usunięcia: usunięcie możesz zlecić pod adresem kontaktowym.
+
+          Logi serwisu przechowujemy 14 dni, z adresami e-mail i adresami IP zamaskowanymi przed zapisem. Liczniki limitów nadużyć z adresem IP wygasają po upływie okna limitu.
+
+          E-maile o zamówieniach nie wychodzą poza serwis: trafiają do jego wewnętrznej skrzynki testowej, która trzyma tylko ostatnie wiadomości.
+      - heading: "Komu powierzamy dane"
+        body: |-
+          OVH: serwer, na którym działa serwis i jego baza danych.
+
+          Cloudflare: pośredniczy w ruchu do serwisu (widzi adres IP i treść żądań) i przechowuje zaszyfrowane kopie zapasowe.
+
+          Brevo: wysyła e-maile konta klienta (potwierdzenie adresu, zmiana hasła).
+
+          Grafana Cloud (region UE): logi i metryki serwisu, z danymi osobowymi zamaskowanymi.
+
+          Sentry (region UE): raporty błędów, z danymi osobowymi zamaskowanymi.
+      - heading: "Ciasteczka"
+        body: |-
+          Sklep używa wyłącznie ciasteczek niezbędnych do działania, bez analityki i reklam, więc nie prosi o zgodę.
+
+          store_cart: koszyk gościa, 30 dni od ostatniej zmiany koszyka.
+
+          store_cart_notice: komunikat o połączeniu koszyków po zalogowaniu, 5 minut.
+
+          store_order_confirmation: strona potwierdzenia złożonego zamówienia, 1 godzina.
+
+          store_login: przebieg logowania, 10 minut.
+
+          store_session: sesja zalogowanego klienta, do zamknięcia przeglądarki albo wylogowania.
+
+          Strony logowania i rejestracji mają własne ciasteczka sesji logowania. Kasa zapisuje w pamięci karty przeglądarki dane formularza zamówienia, którego wysłanie się nie powiodło, żeby można je było ponowić; znikają po zamknięciu karty.
+      - heading: "Twoje prawa"
+        body: |-
+          Masz prawo dostępu do swoich danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przeniesienia oraz wniesienia sprzeciwu wobec przetwarzania. Napisz na adres piotrp321@gmail.com. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych.

@@ -8,15 +8,15 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
 
 - **Baner** (`content_banner`): kolejność (`position`), zdjęcie (`image_key` z Garage, `image_alt`), etykieta
   (`eyebrow`, do 60 znaków), tytuł (do 80), tekst (do 200), link wewnętrzny (`link_path`: ścieżka sklepu zaczynająca się
-  od `/`, bez `//` i znaków sterujących; do 200 znaków) z etykietą przycisku (`link_label`, do 40), `active`, okno
+  od `/`, bez `//` i znaków sterujących; do 200 znaków) z etykietą przycisku (`link_label`, do 40; link wymaga etykiety, etykieta bez linku jest zapisywana i nie jest pokazywana), `active`, okno
   wyświetlania `visible_from` / `visible_until` (opcjonalne, `visible_until` po `visible_from`), `version`. Najwyżej 10
-  banerów. Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
+  banerów (11. to 409, banerów się nie usuwa: ukrywa je `active`). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
 - **Sekcja strony głównej** (`content_home_section`): `kind` ∈ `new` (najnowsze produkty, `sort=newest`), `promotions`
   (produkty w promocji), `category` (produkty wybranej kategorii, `category_id`), `title` (do 80), `position`, `active`,
-  `version`. Najwyżej 8 sekcji. Produkty sekcji sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
+  `version`. Najwyżej 8 sekcji (9. to 409). Produkty sekcji sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
   sekcja `category` bez istniejącej kategorii jest pomijana. Sekcja bez produktów nie jest renderowana.
 - **Wyróżnione kategorie** (`content_featured_category`): uporządkowana lista (do 12) identyfikatorów kategorii,
-  zapisywana w całości; zastępuje działy zapisane w kodzie (`departments.ts`), brak wpisów = brak sekcji kart działów.
+  zapisywana w całości jednym wierszem (bez zapisu: lista pusta w wersji 0, pierwszy zapis idzie z `version` 0); zastępuje działy zapisane w kodzie (`departments.ts`), brak wpisów = brak sekcji kart działów.
 - **Strona informacyjna** (`content_page`): stały zbiór slugów `kontakt`, `dostawa-i-platnosci`,
   `zwroty-i-reklamacje`, `regulamin`, `o-demo`, `polityka-prywatnosci` (trasy, ikony i karty linków zostają w kodzie
   sklepu; nowych stron się nie zakłada ani nie usuwa). Pola: `title` (do 120), `lead` (do 400), `sections` (lista do 20
@@ -40,15 +40,19 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
 - Publiczne (sklep, bez uwierzytelnienia, `/api/v1/content/…`, nie przechodzą przez cache Varnisha API):
   `GET /content/home` → `{banners[{id, eyebrow, title, text, linkPath, linkLabel, image: ImageView}], sections[{id,
   kind, title, categoryId?}], featuredCategoryIds[]}` (tylko widoczne i aktywne); `GET /content/pages/{slug}` →
-  `{slug, title, lead, sections[{heading, body}]}` (404 dla nieznanego slugu).
+  `{slug, title, lead, sections[{heading, body}], updatedAt}` (404 dla nieznanego albo niezałożonego slugu).
 - Panel (`/api/v1/admin/content/…`, rola `admin` albo `marketing`, głosowanie `MANAGE_CONTENT`): `banners` (GET lista,
   POST, GET/PUT `{id}`), `home-sections` (jak banery), `featured-categories` (GET, PUT `{categoryIds[], version}`),
-  `pages` (GET lista, GET/PUT `{slug}`). Błędy: 4xx z polem naruszenia, komunikaty po polsku, nigdy 500.
+  `pages` (GET lista pełnych stron, GET/PUT `{slug}`). Błędy: 4xx z polem naruszenia, komunikaty po polsku, nigdy 500.
+  Wartość odrzucona przez domenę (reguła tekstu, limit, link, okno wyświetlania, nieistniejące zdjęcie albo kategoria) to
+  422 przy swoim polu (`sections[i].heading`, `categoryIds[i]`); zły kształt treści to 422 przed domeną. Zapis ze starą
+  `version` to 409 (`ContentModifiedConcurrently`), nieznany identyfikator 404.
 
 ## Cache (wariant B)
 
 - Strona `/` jest w Varnishu (TTL 30 s, tag `home` nadaje VCL); każdy zapis treści strony głównej (banery, sekcje,
-  wyróżnione kategorie) wywołuje `StorefrontCache::invalidateTags(['home'])` (`CacheTags::HOME`, podwójny PURGE). Okna
+  wyróżnione kategorie) wywołuje po zatwierdzeniu transakcji `StorefrontCache::invalidateTags(['home'])` (`CacheTags::HOME`, podwójny PURGE) przez port
+  `HomeStorefrontCache`; błąd Varnisha jest tylko logowany (bez zdarzenia i ponowień jak w katalogu), więc strona starzeje się najwyżej o TTL. Okna
   `visible_from/until` zaczynają działać najpóźniej po 30 s (TTL), bez zadań workera.
 - Strony informacyjne nie są w Varnishu (VCL przepuszcza je na sklep) i sklep renderuje je przy każdym żądaniu z odczytu
   API: zmiana jest widoczna od razu, bez purge. Błąd Varnisha po zapisie nie cofa zapisu (jak w katalogu).

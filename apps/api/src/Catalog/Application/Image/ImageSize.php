@@ -14,6 +14,8 @@ enum ImageSize: string
     case Product = 'product';
     case Thumbnail = 'thumbnail';
     case Zoom = 'zoom';
+    /** The banners of the home page (Content): a tall crop, the hero of the template shows it beside the list of departments. */
+    case Banner = 'banner';
 
     /**
      * Width:height of every variant, null for a size that keeps the proportions of the original (the height follows
@@ -23,6 +25,7 @@ enum ImageSize: string
     {
         return match ($this) {
             self::Listing, self::Product, self::Thumbnail => '1:1',
+            self::Banner => '4:5',
             self::Zoom => null,
         };
     }
@@ -35,6 +38,7 @@ enum ImageSize: string
             self::Product => [640, 960, 1280, 1600],
             self::Thumbnail => [96, 192],
             self::Zoom => [1280, 1920, 2560],
+            self::Banner => [320, 480, 768],
         };
     }
 
@@ -42,14 +46,14 @@ enum ImageSize: string
     public function formats(): array
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail, self::Zoom => [ImageFormat::Webp],
+            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner => [ImageFormat::Webp],
         };
     }
 
     public function resize(): string
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail => 'fill',
+            self::Listing, self::Product, self::Thumbnail, self::Banner => 'fill',
             self::Zoom => 'fit',
         };
     }
@@ -57,7 +61,7 @@ enum ImageSize: string
     public function gravity(): string
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail, self::Zoom => 'sm',
+            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner => 'sm',
         };
     }
 }

@@ -53,6 +53,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Delivery/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Delivery\Infrastructure\Persistence\Doctrine\Record'
+            Content:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Content/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Content\Infrastructure\Persistence\Doctrine\Record'
             Configuration:
                 type: attribute
                 is_bundle: false
