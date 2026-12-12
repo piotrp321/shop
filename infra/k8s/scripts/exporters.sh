@@ -170,7 +170,8 @@ run_alloy() {
 run_alloy "$alloy" "$network" config.alloy
 run_alloy "$alloy_real" "$network_real" config-real.alloy
 
-# Done when the control metric and every target (up) have arrived at the receiver, or after 150 s.
+# Done when the control metric and every target (up) have arrived at the receiver, with the series of the exporter's own session
+# that the test checks (#1264: the first series of pg_stat_activity_count can come before it), or after 150 s.
 waited=0
 while [ "$waited" -lt 150 ]; do
   for container in "$alloy" "$alloy_real"; do
@@ -183,7 +184,7 @@ while [ "$waited" -lt 150 ]; do
   if grep -q '"alloy_build_info"' "$work/sink.jsonl" && grep -q '"job": "integrations/postgres"' "$work/sink.jsonl" &&
     grep -q '"job": "integrations/elasticsearch"' "$work/sink.jsonl" && grep -q '"job": "integrations/redis"' "$work/sink.jsonl" &&
     grep -q '"job": "shop/api"' "$work/sink.jsonl" && grep -q '"job": "shop/rabbitmq"' "$work/sink.jsonl" &&
-    grep -q '"pg_stat_activity_count"' "$work/sink-real.jsonl"; then
+    grep '"pg_stat_activity_count"' "$work/sink-real.jsonl" | grep -q '"usename": "exporter"'; then
     break
   fi
   sleep 1

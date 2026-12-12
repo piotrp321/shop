@@ -133,11 +133,14 @@ cluster_failures() {
 
 # For smoke.sh and load.sh: k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the
 # node is ready. Waits for them at most $2 seconds (default 300); a timeout is a message after "$1: " and a failure.
+# The condition Established is read in the loop: `kubectl wait --for=condition` fails at once on a CRD created a moment ago
+# that has no status.conditions yet (#1199).
 wait_for_traefik() {
   deadline=$(( $(date +%s) + ${2:-300} ))
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then echo "$1: the CRDs of Traefik were not installed in ${2:-300} s" >&2; return 1; fi
-    sleep 3
+  until [ "$(kubectl get crd middlewares.traefik.io -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ]; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then echo "$1: the CRDs of Traefik were not established in ${2:-300} s" >&2; return 1; fi
+    # In the background, so that a signal of the caller is handled at once.
+    sleep 3 &
+    wait $! || true
   done
-  kubectl wait --for=condition=established crd/middlewares.traefik.io --timeout=120s >/dev/null
 }

@@ -99,7 +99,9 @@ magazyny i daty z pierwszych 80 dni okna generatora. Wariant bierze udział z je
 razem nie przekraczają ani udziału tego magazynu, ani najmniejszej dostępnej ilości w całej historii wariantu, więc
 żaden stan historii nie ma fizycznego poniżej zarezerwowanego. Ruchy wydania i przyjęcia (źródło `seed`, odniesienie
 `MM-…`) zmieniają magazyny i stany, a wartości po ruchach są przeliczone, więc `demo-data:verify` (suma magazynów
-i historia) przechodzi; sprawdza to `OrderStepsTest`.
+i historia) przechodzi; sprawdza to `OrderStepsTest`. Pula wariantów kroku ma na profilu `server` do 30 mln wierszy, więc
+żadne zapytanie nie czyta jej raz na kandydata ani raz na pozycję; `StockTransfersPoolScaleTest` wykonuje krok na puli
+200 tys. wariantów z limitem 30 s.
 
 ## Persystencja
 
