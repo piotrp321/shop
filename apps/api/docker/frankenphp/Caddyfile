@@ -32,6 +32,21 @@
 	root * /app/public
 	encode zstd gzip
 
+	# The access log of the API (docs/features/ops-guards/spec.md, D11): one JSON line per request on stderr, without the headers
+	# that carry a token or a session and without the query string (a search phrase, a discount code). Locally every request is
+	# logged; Alloy sends only the lines with a status of 400 and more to Grafana Cloud (infra/k8s/argocd/apps/monitoring.yaml).
+	log {
+		format filter {
+			wrap json
+			request>headers>Authorization delete
+			request>headers>Proxy-Authorization delete
+			request>headers>Cookie delete
+			request>headers>Order-Access-Token delete
+			resp_headers>Set-Cookie delete
+			request>uri regexp \?.*$ ?[REDACTED]
+		}
+	}
+
 	# The product photo upload is the only route with a large body: POST on this exact path, 71 MiB, which is above
 	# post_max_size (70M of app.ini), so a photo that is too large still gets the 422 of the controller. Every other
 	# request, any method, is limited to 1 MiB (JSON is read by PHP whole). The path is compared as sent, with the

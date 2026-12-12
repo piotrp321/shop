@@ -381,6 +381,16 @@ final class SentryEventFilterTest extends TestCase
             ['PL-SECRET-SKU-9', 'Key (sku)=', 'is not present in table'],
             ['DETAIL:'],
         ];
+        yield 'api: a failing row with a parenthesis inside a value' => [
+            '{"message":"An exception occurred while executing a statement: INSERT INTO customer (name, address) VALUES (?, ?) with params [\\"x\\", \\"y\\"]:\\n\\nSQLSTATE[23514]: Check violation: 7 ERROR:  new row for relation \\"customer\\" violates check constraint \\"chk_customer_name\\"\\nDETAIL:  Failing row contains (1, ul. A (lok. 2) v-pg-row-25, v-pg-row-tail-26).","context":{"exception":{"class":"Doctrine\\\\DBAL\\\\Exception\\\\DriverException"}},"level":400,"level_name":"ERROR","channel":"doctrine","datetime":"2026-12-12T10:00:00.000000+00:00","extra":{}}',
+            ['v-pg-row-25', 'v-pg-row-tail-26', 'lok. 2'],
+            ['violates check constraint', 'SQLSTATE[23514]', 'Failing row contains ('],
+        ];
+        yield 'api: a key with a parenthesis inside its value' => [
+            '{"message":"SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \\"uniq_customer_address\\"\\nDETAIL:  Key (address)=(ul. B (lok. 3) v-pg-key-27) already exists.","context":{"exception":{"class":"Doctrine\\\\DBAL\\\\Exception\\\\UniqueConstraintViolationException"}},"level":400,"level_name":"ERROR","channel":"doctrine","datetime":"2026-12-12T10:00:01.000000+00:00","extra":{}}',
+            ['v-pg-key-27', 'lok. 3'],
+            ['duplicate key value violates unique constraint', 'Key (address)='],
+        ];
     }
 
     /**

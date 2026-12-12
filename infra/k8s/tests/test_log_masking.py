@@ -64,6 +64,11 @@ PLANTED = {
     # The key to a guest cart and a discount code in the route log of the API (SA-39): real lines of the stack.
     "the id of a guest cart": ["7f3c2a10-5b6e-4d8f-9a1b-c2d3e4f5a601", "7f3c2a10-5b6e-4d8f-9a1b-c2d3e4f5a602"],
     "a discount code in a query string": ["V-CODE-QUERY-24"],
+    # A value of a failing row or of a key with a closing parenthesis inside it (#558), the literals of a slow statement (D1) and a line of
+    # the access log of the API below 400, which does not leave the cluster at all (D11).
+    "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3"],
+    "a literal of a slow statement of Postgres": ["v-pg-slow-29", "v-pg-slow-30"],
+    "an access log line below 400": ["v-access-ok-28"],
 }
 # What is needed to diagnose and must stay: the level, the message, the channel, the code of the response.
 KEPT = {
@@ -75,9 +80,10 @@ KEPT = {
         "SQLSTATE[22P02]: Invalid text representation: 7 ERROR:  invalid input syntax for type uuid: ",
         "SQLSTATE[22003]: Numeric value out of range: 7 ERROR:  ",
         r'ERROR:  null value in column \"name\" of relation \"customer\" violates not-null constraint',
-        r'Doctrine\\DBAL\\Exception\\DriverException', '"datetime":"2026-11-28T10:00:03.123456+00:00"', '"uri":"/api/v1/orders?page=2&', '"channel":"cache"', "Redis is down",
+        r'Doctrine\\DBAL\\Exception\\DriverException', '"datetime":"2026-11-28T10:00:03.123456+00:00"', '"uri":"/api/v1/orders?[REDACTED]"', '"channel":"cache"', "Redis is down",
         '"channel":"mailer"', '"message":"Request headers"', '"status_code":429', "failed: smtp://", '"channel":"http_client"', "Keycloak returned 400", "invalid_grant", "SQLSTATE[23505]",
-        '"route":"cart_guest_get"', '"_rate_limit_query":"discountCode"', "/api/v1/guest-carts/[REDACTED]/items", '"method":"POST"',
+        '"route":"cart_guest_get"', r'violates check constraint \"chk_customer_name\"', '"logger":"http.log.access.log0"', '"status":401',
+        '"uri":"/api/v1/admin/customers?[REDACTED]"', '"_rate_limit_query":"discountCode"', "/api/v1/guest-carts/[REDACTED]/items", '"method":"POST"',
     ],
     "keycloak": ['WARN  [org.keycloak.events]', 'type="LOGIN_ERROR"', 'error="invalid_user_credentials"', 'clientId="store"', 'realmId="shop"',
                  'error="user_not_found"', 'INFO  [org.keycloak.events]', 'userId="5b0c6bb1-1111-2222-3333-444455556666"', 'type="LOGIN"'],
@@ -88,15 +94,18 @@ KEPT = {
                  "date/time field value out of range: ", 'ERROR:  value "', 'ERROR:  null value in column "name" of relation "customer" violates not-null constraint',
                  'violates check constraint "chk_price_positive"', 'new row for relation "product"',
                  'insert or update on table "order_line" violates foreign key constraint "fk_order_line_order"',
-                 'ERROR:  "[REDACTED]', 'ERROR:  time zone "', 'invalid value for parameter "work_mem": "'],
+                 'ERROR:  "[REDACTED]', 'ERROR:  time zone "', 'invalid value for parameter "work_mem": "',
+                 "LOG:  duration: 612.345 ms  statement: SELECT id FROM ordering_order WHERE note = '[REDACTED]' AND city = '[REDACTED]'",
+                 "LOG:  duration: 701.002 ms  execute <unnamed>: SELECT pg_sleep(0.7), $"],
     "store": ["GET /auth/callback?", "302 in 45ms", "failed with status 401", "ready - started server on port 3000", "fetch failed"],
     "admin": ["GET /assets/app.js?", 'HTTP/1.1" 200 5123', 'POST /api/v1/admin/login HTTP/1.1" 502 157', "[error]", "Connection refused"],
     "imgproxy": ["INFO[0012] Completed in 12.3ms", "status=200", "WARN[0013] Request failed", "status=403"],
     "events": ["kind=Pod", "level=Warning", "reason=Unhealthy", "Readiness probe failed", "connection refused", "reason=BackOff",
                "Back-off restarting failed container worker", "level=Normal", "reason=Created", "kind=Job"],
 }
-# The Postgres lines that are dropped as a whole (the line of the log, not the one of the corpus file).
-DROPPED = {"postgres": 3}
+# The lines that are dropped as a whole (of Postgres: the line of the log, not the one of the corpus file; of the API: the access log
+# line below 400).
+DROPPED = {"postgres": 3, "api": 1}
 # The sources that are not collected: the stages cannot guarantee their masking (spec, O7); the discovery rules drop them.
 DISABLED_SOURCES = {"mailpit"}
 
@@ -220,8 +229,9 @@ class Output(unittest.TestCase):
 
     def test_the_lines_of_the_api_stay_json_and_no_mark_of_the_masking_stays_in_a_line(self):
         for pipeline in ("pods", "events"):
-            doctrine = [line for line in lines_of(pipeline, "api") if "SQLSTATE[22" in line or "SQLSTATE[23502]" in line]
-            self.assertEqual(4, len(doctrine), f"{pipeline}: the lines of Doctrine with an error of Postgres")
+            doctrine = [line for line in lines_of(pipeline, "api") if "SQLSTATE[22" in line or "SQLSTATE[23502]" in line or "SQLSTATE[23514]" in line
+                        or "uniq_customer_address" in line]
+            self.assertEqual(6, len(doctrine), f"{pipeline}: the lines of Doctrine with an error of Postgres")
             for line in doctrine:
                 json.loads(line)
             self.assertNotIn("\x01", "\n".join(lines_of(pipeline)), f"{pipeline}: the mark of the masking is in a line")
