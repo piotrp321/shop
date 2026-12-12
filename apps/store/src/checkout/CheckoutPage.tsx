@@ -282,10 +282,11 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const showFirstRead = useEffectEvent(showPageRead);
 
   // The remembered billing details fill the other details for the invoice, checked, only while the customer has not
-  // touched them (those a pickup point filled are not touched) and nothing of the form is locked: a new attempt, with a
-  // new key. They stay when the customer goes back to a courier.
+  // touched them (those a pickup point filled are not touched): a new attempt, with a new key. They come while the
+  // form is locked for the customer only (`readingAccount`): no order is on its way then. They stay when the customer
+  // goes back to a courier.
   const offerBilling = useEffectEvent((remembered: BillingForm) => {
-    if (formLocked() || (billing !== emptyBilling && billing !== pointBilling.current)) return;
+    if (billing !== emptyBilling && billing !== pointBilling.current) return;
     pointBilling.current = null;
     setBilling({ wanted: true, ...remembered });
     renewKey();
@@ -297,7 +298,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     // Only into a form the customer has not typed in: the name may be the one of the session, nothing else.
     const sessionName = loaded.status === "ready" ? prefilled(loaded.session).fullName : "";
     const typed = [...ADDRESS_FIELDS, "phone" as const].some((name) => form[name] !== "") || (form.fullName !== "" && form.fullName !== sessionName);
-    if (preferred === undefined || formLocked() || typed) return;
+    if (preferred === undefined || typed) return;
     fillAddress(preferred);
   });
 
@@ -414,9 +415,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setDeliveryMethodId(methodId);
   }
 
-  /** Whether nothing of the form may change: the order is on its way, or an attempt whose result is uncertain is left. */
+  /**
+   * Whether the customer may change nothing of the form: the order is on its way, an attempt whose result is uncertain
+   * is left, or the saved data of the account is being read (it fills the form itself).
+   */
   function formLocked() {
-    return running.current === "order" || pending !== null;
+    return running.current === "order" || pending !== null || readingAccount;
   }
 
   /** Puts a saved address in the form: the name, the phone and the address. A new attempt. */
@@ -429,7 +433,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   function fillAddress(address: SavedAddress) {
-    if (formLocked()) return;
     const { fullName, phone, street, postalCode, city } = address;
     setForm((current) => ({ ...current, fullName, phone, street, postalCode, city }));
     setFieldErrors((current) => ({ ...current, fullName: undefined, phone: undefined, street: undefined, postalCode: undefined, city: undefined }));
@@ -926,7 +929,9 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             billingErrors={billingErrors}
             onBillingChange={changeBilling}
             addresses={addresses}
-            onUseAddress={fillAddress}
+            onUseAddress={(address) => {
+              if (!formLocked()) fillAddress(address);
+            }}
             onOtherAddress={clearAddress}
             saveToAccount={saveToAccount}
             onSaveToAccountChange={changeSaveToAccount}
