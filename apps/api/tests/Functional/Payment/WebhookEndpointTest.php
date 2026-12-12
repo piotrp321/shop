@@ -6,6 +6,8 @@ namespace App\Tests\Functional\Payment;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Routing\RouterInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -83,6 +85,12 @@ final class WebhookEndpointTest extends WebTestCase
         $this->assertNoStore();
         self::assertSame('pending', $this->paymentStatus($payment));
         self::assertSame(['new', null], $this->orderPayment($order['orderId']));
+        // The router refuses it (identity-hardening D15): no limiter keyed by an invented provider.
+        $router = self::getContainer()->get('router');
+        \assert($router instanceof RouterInterface);
+        $router->getContext()->setMethod('POST');
+        $this->expectException(ResourceNotFoundException::class);
+        $router->match('/api/v1/payments/webhooks/paypal');
     }
 
     public function testAnUnknownPaymentIsNotFound(): void
