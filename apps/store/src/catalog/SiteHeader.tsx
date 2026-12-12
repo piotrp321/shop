@@ -10,6 +10,7 @@ import { DepartmentLinks } from "./DepartmentLinks";
 import { DepartmentsMenu } from "./DepartmentsMenu";
 import { menuDepartments } from "./menu";
 import { MobileMenu } from "./MobileMenu";
+import { WishlistLink } from "@/wishlist/WishlistLink";
 import { StickyHeader } from "./StickyHeader";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
@@ -54,12 +55,13 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
           </div>
           <div className="flex flex-1 items-center justify-end lg:mr-2 lg:justify-start">{search}</div>
           {/* When the header is stuck, from `lg` the account (its icon only) and the cart fade in at the end of the row of the departments, as the template; „O demo” gives them its place. */}
-          <div className="flex items-center gap-3 lg:gap-1.5 lg:group-data-stuck/header:absolute lg:group-data-stuck/header:top-full lg:group-data-stuck/header:right-(--gutter) lg:group-data-stuck/header:h-14 lg:group-data-stuck/header:animate-[fade-in_240ms_var(--ease-out)]">
+          <div className="flex items-center gap-3 max-[23rem]:gap-1 lg:gap-1.5 lg:group-data-stuck/header:absolute lg:group-data-stuck/header:top-full lg:group-data-stuck/header:right-(--gutter) lg:group-data-stuck/header:h-14 lg:group-data-stuck/header:animate-[fade-in_240ms_var(--ease-out)]">
             <div className="hidden lg:block">
               <Suspense fallback={null}>
                 <AccountMenu />
               </Suspense>
             </div>
+            <WishlistLink />
             <CartLink />
             <MobileMenu departments={departments} />
           </div>

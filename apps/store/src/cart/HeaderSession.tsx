@@ -7,6 +7,7 @@ import { HeaderAccount } from "@/account/header-account";
 import { subscribeToSession } from "@/account/session-events";
 import { type AccountSessionResult, type CartResult, type CartSummaryBody, loadAccountSession, loadCartSummary } from "@/api/client";
 import { subscribeToCartChanges } from "./events";
+import { startWishlist } from "@/wishlist/wishlist-store";
 import { MERGE_TRUNCATED } from "./messages";
 
 const CartCount = createContext<number | null>(null);
@@ -62,6 +63,11 @@ export function HeaderSession({ children }: { children?: ReactNode }) {
       unsubscribeSession();
     };
   }, []);
+
+  // Who is signed in decides where the favourites live (the browser or the account).
+  useEffect(() => {
+    if (account?.status === "ok") startWishlist(account.session);
+  }, [account]);
 
   return (
     <HeaderAccount value={account}>

@@ -342,7 +342,10 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | wybór dostawy w kasie | w podsumowaniu zamówienia | pierwsza sekcja formularza | funkcja: od metody zależą pola adresu, punktu odbioru i faktury, więc stoi przed nimi także na telefonie (CHECKOUT-DELIVERY) |
 | ikony | Phosphor | lucide-react o podobnym kształcie | bez nowej zależności |
 | koszyk w nagłówku | kwota koszyka | sam licznik | `/api/cart/summary` nie ma sumy; bez zmian API |
-| ulubione, porównanie, raty | są | brak | funkcji nie ma w sklepie |
+| porównanie, raty | są | brak | funkcji nie ma w sklepie |
+| ulubione: serce na karcie produktu | brak w szablonie (jest tylko na kafelku) | okrągły przycisk 44 px w prawym górnym rogu galerii, jak przycisk akcji kafla | funkcja: ulubione na stronie produktu (`docs/features/wishlist/spec.md`) |
+| serce w nagłówku | `shop-action--wishlist`: 48 px, ikona 26 px, licznik z pierścieniem 2 px | 44 px (48 px od `lg`), ikona 22 px (24 px od `lg`), licznik jak w szablonie; poniżej 23 rem serce 36 px i odstępy 4 px | ikony i rozmiary nagłówka sklepu jak przy koszyku; 320 px bez przewijania w poziomie |
+| widok „Wishlist” | sekcja strony konta | osobna strona „Ulubione” z siatką kafelków jak listing | dostępna także dla gościa; szablon ma ją tylko w koncie |
 | awatar, tytuł, lokalizacja autora i „Pomocna” w opiniach | są | brak | API opinii nie ma tych danych (`docs/features/reviews/spec.md`) |
 | formularz opinii klienta w zakładce „Opinie” | brak | „Twoja opinia” pod podsumowaniem ocen | funkcja: opinie klientów |
 | newsletter, aplikacje, ikony płatności i społecznościowe w stopce | są | brak | funkcji nie ma; demo bez płatności |
@@ -363,12 +366,12 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | napis „Clear All” w stopce szuflady filtrów | „Clear All” | „Wyczyść” (czytnik ekranu: „Wyczyść wszystko”) | „Wyczyść wszystko” nie mieści się obok „Pokaż N produktów” na 375 px |
 | kafel produktu po najechaniu | szybkie akcje i podmiana zdjęcia na drugie | samo powiększenie zdjęcia | funkcji nie ma w sklepie; lista nie ma drugiego zdjęcia |
 | podkreślone linki w treści | bez podkreślenia | podkreślone | WCAG 1.4.1 (link odróżniony nie tylko kolorem) |
-| szybki podgląd, ulubione, ilość przy koszyku, zakładka „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
+| szybki podgląd, ilość przy koszyku, zakładka „Dostawa” produktu, suwak ceny, ikony działów, strzałki karuzel | są | brak | funkcji nie ma w sklepie |
 | usuwanie pozycji koszyka na telefonie | przycisk w rogu wiersza | w rzędzie ilości | cel dotyku 44 px bez nakładania na nazwę |
 | pasek do darmowej dostawy, link do produktu, kupon i „Update cart” w koszyku | są | brak | koszyk nie zna progu przed wyborem dostawy; kod rabatowy jest w kasie |
 | osobna sekcja adresu dostawy i wiersz „Subtotal” w kasie | są | adres jeden, dostawa w podsumowaniu, sumy netto/VAT/brutto z API | bez nowej funkcji; sumy liczy API |
 | pozycje, data i oś czasu na potwierdzeniu | są | stan płatności i panel „Co dalej” | potwierdzenie nie czyta pozycji; płatność jest na tej stronie |
-| awatar, imię, pulpit, ulubione i inne sekcje konta | są | nawigacja: zamówienia, faktura, dane konta | funkcji nie ma; imię wymagałoby nowego żądania |
+| awatar, imię, pulpit i inne sekcje konta | są | nawigacja: zamówienia, faktura, dane konta | funkcji nie ma; imię wymagałoby nowego żądania |
 | miniatury pozycji w zamówieniach i szczegółach | są | brak | API zamówień nie zwraca zdjęć |
 | „Track” w wierszu zamówienia | jest | „Szczegóły” | status i przesyłka są na stronie szczegółów |
 | formularz wyszukiwania zamówienia i opisy osi czasu na stronie statusu | są | brak; daty w postępie zamówienia | gość wchodzi linkiem z tokenem; API nie ma opisów zdarzeń |

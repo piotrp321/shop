@@ -8,6 +8,7 @@ import { formatCount, ratingLabel } from "@/reviews/format";
 import { RatingStars } from "@/reviews/RatingStars";
 import { ProductPhoto } from "./ProductPhoto";
 import { hasOmnibus, PromotionNotice, SaleBadge } from "./PromotionNotice";
+import { WishlistButton } from "@/wishlist/WishlistButton";
 import { TileOffer, type TileOfferData } from "./TileOffer";
 
 type ProductListItem = components["schemas"]["ProductListItem"];
@@ -47,11 +48,16 @@ export function ProductTile({
           the same link for the pointer, while the keyboard and screen readers meet it once. No prefetch: a listing
           would otherwise ask the server for every product page in view. */}
       <div className="relative">
-        {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
-        <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
-          <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply transition-transform duration-1200 [@media(hover:hover)]:group-hover/tile:scale-104", unavailable && "opacity-60 grayscale")} />
-          {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
-          {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
+        {/* The photo frame is the box of the heart (`.product-card-actions` of the template). */}
+        <div className="relative">
+          {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
+          <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
+            <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply transition-transform duration-1200 [@media(hover:hover)]:group-hover/tile:scale-104", unavailable && "opacity-60 grayscale")} />
+            {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
+            {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
+          </div>
+          {/* Over the link of the tile (its pseudo-element), so the heart is a button of its own and the photo stays a link. */}
+          <WishlistButton productId={product.id} name={product.name} placement="tile" />
         </div>
         {/* Two lines at least, so the cards of a row line up their prices. */}
         <Heading className="min-h-15 px-3 pt-4 text-ui font-medium">

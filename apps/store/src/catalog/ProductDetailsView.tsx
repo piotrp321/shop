@@ -10,6 +10,7 @@ import { ProductDescription, ProductParameters } from "./ProductTexts";
 import { VariantCodes } from "./VariantCodes";
 import { VariantChoice } from "./VariantChoice";
 import { ProductReviews } from "@/reviews/ProductReviews";
+import { WishlistButton } from "@/wishlist/WishlistButton";
 import { RatingLink, REVIEWS_ANCHOR } from "@/reviews/RatingLink";
 
 type ProductDetails = components["schemas"]["ProductDetails"];
@@ -41,8 +42,9 @@ export function ProductDetailsView({ details, offer, reviews }: { details: Produ
     <main className="container-page flex flex-col gap-6 pt-6 pb-[clamp(3rem,2rem+2vw,4.5rem)]">
       <Breadcrumbs items={crumbsOf(details.breadcrumb)} />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-start lg:gap-12">
-        <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-7">
+        <div className="relative min-w-0 lg:sticky lg:top-20 lg:col-span-7">
           <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
+          <WishlistButton productId={details.id} name={details.name} placement="card" />
         </div>
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           {details.brand !== "" && (

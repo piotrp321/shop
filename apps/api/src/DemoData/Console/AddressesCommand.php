@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DemoData\Console;
 
 use App\DemoData\Orders\AddressesLoader;
+use App\DemoData\Orders\WishlistLoader;
 use App\DemoData\Profile\RunContextFactory;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -13,14 +14,15 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * The step of the generator after the orders: the saved address of every customer with orders, from the last one
- * (AddressesLoader). Takes the options of every step; the profile is only checked. Exit codes: 0 done, 1 refused.
+ * (AddressesLoader) and the favourite products of a part of them (WishlistLoader, docs/features/wishlist/spec.md). Takes the options of every step; the profile is only checked. Exit codes: 0 done, 1 refused.
  */
-#[AsCommand(name: 'demo-data:addresses', description: 'Saves the address of the last generated order of each customer in the address book.')]
+#[AsCommand(name: 'demo-data:addresses', description: 'Saves the address of the last generated order of each customer in the address book and the favourites of a part of them.')]
 final readonly class AddressesCommand
 {
     public function __construct(
         private RunContextFactory $contexts,
         private AddressesLoader $loader,
+        private WishlistLoader $wishlist,
     ) {
     }
 
@@ -43,7 +45,7 @@ final readonly class AddressesCommand
             return Command::FAILURE;
         }
 
-        $io->success(\sprintf('addresses: %d', $this->loader->load()));
+        $io->success(\sprintf('addresses: %d, favourites: %d', $this->loader->load(), $this->wishlist->load()));
 
         return Command::SUCCESS;
     }

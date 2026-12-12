@@ -16,6 +16,7 @@ final class CatalogCases
 {
     private const string PRODUCTS = 'GET /api/v1/products';
     private const string BACKOFFICE_PRODUCTS = 'GET /api/v1/admin/products';
+    private const string PRODUCT_TILES = 'GET /api/v1/product-tiles';
     private const string SEARCH_STATUS = 'GET /api/v1/admin/products/{id}/search-status';
     private const string BAD_PRICE = 'Cena musi być liczbą całkowitą groszy, 0 albo więcej.';
     private const string BAD_OPTION_LENGTH = 'Oś opcji ma od 1 do 30 znaków, a wartość od 1 do 40.';
@@ -27,6 +28,15 @@ final class CatalogCases
     {
         yield from self::products();
         yield from self::backofficeProducts();
+
+        $tiles = [
+            'no productId' => ['', [['productId', ValidatorRows::AT_LEAST_ONE]]],
+            'empty element' => ['productId=', [['productId[0]', ValidatorRows::BLANK]]],
+            'productId=abc' => ['productId=abc', [['productId[0]', ValidatorRows::UUID]]],
+        ];
+        foreach ($tiles as $label => [$invalid, $violations]) {
+            yield InputCase::query(self::PRODUCT_TILES, null, 'product', 'productId', $label, 'productId={productId}', $invalid, $violations);
+        }
 
         yield ValidatorRows::ofAnotherKind('GET /api/v1/categories/redirect', null, 'categoryRedirect', 'path', 'path={path}', 'Adres kategorii to od 1 do 4 slugów rozdzielonych ukośnikiem.');
         yield ValidatorRows::ofAnotherKind('GET /api/v1/admin/categories', InputCase::STAFF, InputContractFixtures::NONE, 'withCounts', 'withCounts=true', 'Parametr withCounts przyjmuje tylko wartość true.');
