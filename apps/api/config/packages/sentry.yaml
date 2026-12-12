@@ -15,9 +15,11 @@ sentry:
     options:
         environment: '%env(default:kernel.environment:SENTRY_ENVIRONMENT)%'
         release: '%env(default::SENTRY_RELEASE)%'
-        # 0 by default: only a caller that sent its decision in sentry-trace makes a request traced (D7, P8). A value that
-        # is not a number from 0 to 1 is 0 too (SentrySampleRateEnvVarProcessor), so it never stops the API at start.
+        # 0 by default. A value that is not a number from 0 to 1 is 0 too (SentrySampleRateEnvVarProcessor), so it never
+        # stops the API at start. The sampler applies this rate to every request, whatever the caller sent in sentry-trace
+        # (docs/features/identity-hardening/spec.md, D11): a trace of the panel continues in the API only when sampled here.
         traces_sample_rate: '%env(app_sample_rate:default:app.sentry.traces_sample_rate:SENTRY_TRACES_SAMPLE_RATE)%'
+        traces_sampler: app.sentry.traces_sampler
         # The calls of the API to other services (Keycloak, Varnish, the shop, the payments) carry no sentry-trace and
         # no baggage: only the panel sends a trace to the API (D7), and without a DSN nothing changes in them (D1). The
         # spans of the HTTP client stay.
