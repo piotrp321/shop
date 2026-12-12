@@ -27,7 +27,7 @@ mechanizmy i istniejące komponenty, bez nowych usług, dashboardów i procedur.
 | D9 | BFF sklepu | limit 15 s na żądanie do API przez `API_INTERNAL_URL`, odczyty katalogu dalej 5 s; po przekroczeniu 503 (front pokazuje istniejący polski komunikat błędu); bez ponowień i nowych mechanizmów idempotencji |
 | D10 | Sondy | `startupProbe` i `livenessProbe` dla `api` i sklepu, niezależne od usług zewnętrznych; `admin` i workery bez zmian |
 | D11 | Log dostępu | natywny log Caddy w JSON (filtr Caddy usuwa nagłówki z tokenami, ciasteczka i query string); lokalnie wszystkie żądania, do Grafana Cloud tylko status ≥ 400; bez dodatkowego logu limitera w Symfony |
-| D12 | Ślad audytowy (SA-20) | poza zakresem; osobny epik AUDIT-LOG |
+| D12 | Ślad audytowy (SA-20) | poza zakresem; osobny epik AUDIT-LOG (#1395) |
 | D13 | Maskowanie | reguła `Failing row contains (…)` do ostatniego nawiasu w wierszu (#558) i cały query string w logach; korpus testu uzupełniony |
 | D14 | Sentry | paczki map źródeł sklepu i panelu skojarzone z SHA commita (#696), dopasowanie dalej po Debug ID |
 | D15 | Composer | wspólny wolumen `shop-composer-cache` (cache Composera) dla lokalnych stosów; `vendor` dalej osobny (#298) |
