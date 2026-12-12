@@ -52,6 +52,8 @@ final readonly class ProductIndexDefinition
     private const string NAME_NGRAM = 'name_ngram';
     // The words of the name and the brand, for the suggestions while typing (docs/features/es-index/spec.md, Z8).
     private const string SUGGEST_FIELD = 'suggest';
+    // The words of the fields of the phrase in one field, for the phrase with typos (docs/features/es-index/spec.md, Z5).
+    private const string TYPO_FIELD = 'typo';
     // Documents of one category lie next to each other in the segments (spec M3).
     private const string SORT_FIELD = 'sort_path';
     // A whole number with ms or s; \z, not $, which also matches before a final newline.
@@ -339,9 +341,10 @@ final readonly class ProductIndexDefinition
 
         return [
             'dynamic' => 'strict',
-            // The sorts read the doc values of name_order, id_hi and id_lo; not kept in the _source, which every hit of
-            // the store carries.
-            '_source' => ['excludes' => ['name_order', 'id_hi', 'id_lo']],
+            // Never read back from the _source ({@see document()}), which every hit of the store carries: the sort keys
+            // (read from the doc values), the tokens and the prices to filter by. A smaller _source is a smaller index
+            // (ES-INDEX, variant S2); the index is only ever rebuilt from the database.
+            '_source' => ['excludes' => ['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices']],
             'properties' => [
                 'id' => $keyword,
                 // The id as two numbers in its order ({@see idOrder()}): the tie-break of the listing sort, never searched.
@@ -350,7 +353,7 @@ final readonly class ProductIndexDefinition
                 'version' => ['type' => 'long'],
                 'name' => [
                     ...$polish,
-                    'copy_to' => [self::SUGGEST_FIELD],
+                    'copy_to' => [self::SUGGEST_FIELD, self::TYPO_FIELD],
                     'fields' => [
                         'sort' => ['type' => 'keyword', 'normalizer' => self::SORT_NORMALIZER],
                         // Positions are needed by the phrase, the lengths of the names are not.
@@ -359,8 +362,9 @@ final readonly class ProductIndexDefinition
                     ],
                 ],
                 // The hex of the ICU sort key of the name and of its bytes (see ProductNameOrder): the sort `name` of the admin
-                // list, read from the doc values, never searched.
-                'name_order' => ['type' => 'keyword', 'index' => false],
+                // list, read from the doc values, never searched. Indexed all the same, so that the sort skips the documents
+                // that cannot enter the page (ES-INDEX, variant N2).
+                'name_order' => $keyword,
                 // catalog_product.updated_at in microseconds: the sort `updatedAt` of the admin list.
                 'updated_at' => ['type' => 'long'],
                 // The product has at least one image: the filter "without images" of the admin list.
@@ -370,7 +374,7 @@ final readonly class ProductIndexDefinition
                 'product_version' => ['type' => 'long', 'index' => false],
                 // catalog_product.public_id: the address of the store page, read from the _source, never searched.
                 'public_id' => ['type' => 'long', 'index' => false],
-                'short_description' => [...$polish, 'fields' => $folded],
+                'short_description' => [...$polish, 'copy_to' => [self::TYPO_FIELD], 'fields' => $folded],
                 'main_category_id' => $keyword,
                 // The ids of the main category's path from the root joined with "/": the sort key of the index, never
                 // searched.
@@ -382,16 +386,20 @@ final readonly class ProductIndexDefinition
                 // Stored for display only: {key, alt}.
                 'main_image' => ['type' => 'object', 'enabled' => false],
                 // The names of the product's categories and all their ancestors.
-                'category_names' => [...$polish, 'fields' => $folded],
+                'category_names' => [...$polish, 'copy_to' => [self::TYPO_FIELD], 'fields' => $folded],
                 // The brand exactly as in Catalog (case kept): the filter and the facet of the brand; `folded` for the
                 // phrase, as the brand need not be a part of the name. Absent without a brand.
-                'brand' => [...$keyword, 'copy_to' => [self::SUGGEST_FIELD], 'fields' => $folded],
+                'brand' => [...$keyword, 'copy_to' => [self::SUGGEST_FIELD, self::TYPO_FIELD], 'fields' => $folded],
                 // "<name>" U+001F "<value>" of the filterable parameters of the product (see ProductFacetTokens): the
                 // filter and the facets of the parameters.
                 'attrs' => $keyword,
                 // The words of the name and the brand (copy_to, so never in the _source), the last word of a phrase
                 // matched as a prefix of a word by its own prefix field.
                 self::SUGGEST_FIELD => ['type' => 'text', 'analyzer' => self::FOLDED_TEXT, 'index_prefixes' => ['min_chars' => 2, 'max_chars' => 5]],
+                // The words of the name, the category names, the short description and the brand in one field (copy_to,
+                // so never in the _source): the phrase with typos matches its words across these fields (ES-INDEX,
+                // variant L2).
+                self::TYPO_FIELD => ['type' => 'text', 'analyzer' => self::FOLDED_TEXT, 'search_analyzer' => self::FOLDED_SEARCH],
                 // Nested, so conditions on axes, price and availability hold for one and the same variant.
                 'variants' => [
                     'type' => 'nested',
