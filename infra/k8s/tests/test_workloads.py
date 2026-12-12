@@ -167,6 +167,23 @@ class WorkloadsTest(unittest.TestCase):
             # The healthcheck of compose waits for the same line.
             self.assertIn(f"grep -q '^php {' '.join(compose)}'", compose_service(name), name)
 
+    def test_the_api_and_the_store_are_restarted_when_hung_and_nothing_else(self):
+        """Startup and liveness only for the API and the store (docs/features/ops-guards/spec.md, D10), on the path of their readiness, which
+        checks no dependency; the workers and the panel have none."""
+        deployments = by_logical("prod", "Deployment")
+        for name in ("api", "store", "store-checkout"):
+            container = containers(deployments[name])[0]
+            path = container["readinessProbe"]["httpGet"]["path"]
+            self.assertIn(path, ("/health", "/favicon.ico"), name)
+            for probe in ("startupProbe", "livenessProbe"):
+                self.assertEqual(path, container[probe]["httpGet"]["path"], f"{name} {probe}")
+            liveness = container["livenessProbe"]
+            self.assertGreaterEqual(liveness["periodSeconds"] * liveness["failureThreshold"], 120, name)
+        for name in (*WORKERS, "admin"):
+            for container in containers(deployments[name]):
+                self.assertNotIn("livenessProbe", container, name)
+                self.assertNotIn("startupProbe", container, name)
+
     def test_the_workers_consume_every_transport_but_failed(self):
         """A transport of messenger.yaml that no worker consumes would never be handled: the test fails for it, in the chart and in compose."""
         transports = messenger_transports()

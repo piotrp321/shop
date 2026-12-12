@@ -48,6 +48,22 @@ readinessProbe:
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 20
+# A hung Node.js process is restarted (docs/features/ops-guards/spec.md, D10): the same static route, which needs no API, so an API
+# that is down restarts nothing; about 2 minutes without an answer, after a start of up to 5 minutes.
+startupProbe:
+  httpGet:
+    path: /favicon.ico
+    port: 3000
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /favicon.ico
+    port: 3000
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 8
 {{- end }}
 {{- /*
 Two Deployments of the same image (docs/features/overload-protection/spec.md, R6): `store` renders the catalog, and

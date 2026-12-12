@@ -148,6 +148,24 @@ readinessProbe:
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 20
+# A hung server is restarted (docs/features/ops-guards/spec.md, D10). /health checks no dependency, so a database or Redis that is down
+# restarts nothing; the limits are lenient because an overloaded API answered /health in up to 20 s (overload-protection, E2), and
+# restarting every pod under load would make it worse: about 2 minutes without an answer. The start (Composer cache, the kernel) has
+# 5 minutes before the liveness probe counts.
+startupProbe:
+  httpGet:
+    path: /health
+    port: 80
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 80
+  periodSeconds: 15
+  timeoutSeconds: 10
+  failureThreshold: 8
 {{- end }}
 
 {{/*
