@@ -35,23 +35,28 @@ funkcji, których dotyczy zmiana.
 
 ## Decyzje
 
-Decyzje D1–D6 zmieniają zachowanie logowania i czekają na akceptację właściciela; reszta rozstrzygnięta w epiku.
+Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzmieniu).
 
-- **D1 (SA-09, SA-24) limit na adres w ingressie `auth`:** middleware Traefika `rateLimit` po `CF-Connecting-IP`
-  (`sourceCriterion.requestHeaderName`), osobny ingress dla `/realms/{shop,backoffice}/login-actions/` i
-  `/realms/{shop,backoffice}/protocol/openid-connect/token`: średnio 10 żądań na minutę, zryw 20; ponad limit 429.
-  BFF woła Keycloaka adresem wewnętrznym, więc limit dotyczy wyłącznie przeglądarek (logowanie, rejestracja, reset,
-  kod TOTP, odświeżenie tokenu panelu). Compose nie ma ingressu i limitu.
-- **D2 (SA-24) detektor brute force:** „quick login check” wyłączony (`quickLoginCheckMilliSeconds: 1`); blokada per
-  konto zostaje (30 prób, 60 s rosnące do 15 min). Główną ochroną jest D1.
+- **D1 (SA-09, SA-24) limit na adres w ingressie `auth`:** middleware Traefika `rateLimit` na osobnym ingressie dla
+  `/realms/{shop,backoffice}/login-actions/` i `/realms/{shop,backoffice}/protocol/openid-connect/token`: średnio 30
+  żądań na minutę na adres, zryw 20; ponad limit 429. Adres to `clientIpHeader` (`CF-Connecting-IP` na produkcji), którego
+  nie da się podrobić, bo `ipAllowList` wpuszcza do originu wyłącznie Cloudflare, a Cloudflare nadpisuje ten nagłówek
+  (render chartu odrzuca nagłówek bez `ipAllowList`); bez `clientIpHeader` adres połączenia. BFF woła Keycloaka adresem
+  wewnętrznym, więc limit dotyczy wyłącznie przeglądarek. Compose nie ma ingressu i limitu.
+- **D2 (SA-24) blokada kont:** `bruteForceProtected: false` w obu realmach: Keycloak nie blokuje kont, więc nie da się
+  zablokować cudzego konta; jedyną ochroną przed zgadywaniem jest limit D1 (kompromis przyjęty świadomie przez
+  właściciela).
 - **D3 (SA-26) rotacja i unieważnienie:** `revokeRefreshToken: true`, `refreshTokenMaxReuse: 0` w obu realmach;
   wylogowanie w sklepie unieważnia refresh token w Keycloaku z serwera (endpoint `revocation`) przed przekierowaniem
-  na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje).
+  na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje). Równoległe odświeżenia jednej sesji BFF
+  serializuje blokada `lock:refresh:<id>` (`src/auth/refresh.ts`), więc rotacja nie wylogowuje klienta; sprawdzone testem.
 - **D4 (SA-27) cookies i HSTS:** cookies sklepu z prefiksem `__Host-` przy `STORE_URL` z HTTPS (cookie logowania z
   `Path=/auth/callback`: `__Secure-`), lokalnie bez prefiksu; po wdrożeniu klienci są jednorazowo wylogowani, a koszyk
   gościa zaczyna się od nowa. HSTS z `includeSubDomains` (bez `preload`).
-- **D5 (SA-25) enumeracja przez rejestrację:** przyjęta świadomie; ograniczona limitem D1. Bez CAPTCHA (nowa usługa
-  i klucze) i bez własnego SPI Keycloaka.
+- **D5 (SA-25) enumeracja przez rejestrację:** Keycloak nie ma natywnego ustawienia, które ukrywa istnienie adresu w
+  formularzu rejestracji (przy `duplicateEmailsAllowed: false` zawsze zwraca błąd „E-mail już istnieje.”, a
+  `duplicateEmailsAllowed: true` psuje logowanie e-mailem). Zachowanie zostaje, ograniczone limitem D1 (ryzyko przyjęte
+  przez właściciela); bez SPI, CAPTCHA i zmiany przepływu.
 - **D6 (SA-11) zdarzenia:** `eventsEnabled` z typami logowania, rejestracji, zmian hasła, TOTP i ich błędów, retencja
   30 dni (zdarzenia zawierają adres IP); `adminEventsEnabled` z treścią zmian. Listener `jboss-logging` zostaje.
 - **D7 (SA-10) krok wdrożenia:** `<realm>.settings.json` niesie też ustawienia brute force, zdarzeń i tokenów z pliku
@@ -64,9 +69,9 @@ Decyzje D1–D6 zmieniają zachowanie logowania i czekają na akceptację właś
   `connect-src`, `img-src`, `form-action` z adresami wdrożenia; panel także `Cross-Origin-Opener-Policy`.
 - **D10 (SA-32):** odczyt kodów rabatowych i promocji tylko dla ról, które nimi zarządzają (`admin`, `marketing`),
   jak w panelu (`apps/admin/src/auth/permissions.ts`). Zamówienia z danymi klientów dla `warehouse` zostają (wysyłka
-  ich potrzebuje). Rola tylko do odczytu poza zakresem (informacyjne).
-- **D11 (SA-41):** API honoruje decyzję próbkowania rodzica tylko dla żądań z `Origin` panelu; inne żądania próbkuje
-  według `traces_sample_rate`.
+  ich potrzebuje). Konfigurowalne grupy i uprawnienia pracowników: osobny epik STAFF-PERMISSIONS.
+- **D11 (SA-41):** API samo decyduje o próbkowaniu według `traces_sample_rate` i nie kontynuuje decyzji z nagłówków
+  `sentry-trace`/`baggage` żadnego klienta, także panelu.
 - **D12 (SA-42):** stan przez koszyk i kolejne numery zamówień przyjęte świadomie; zrzuty bazy usuwane po udanym
   `restic backup`; klucz SPX losowy z `init-env.sh`. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
 - **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF) z
