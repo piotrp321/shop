@@ -133,8 +133,8 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   U+001E i U+001F), więc separatory są jednoznaczne; `#`, `@`, `$` i znaki wyrażeń regularnych w nazwach osi
   i wartościach są dozwolone, a zapytania z prefiksem (`include` w `terms`) ucieczkują każdy znak poza literą i cyfrą.
 - Budowa dokumentu kończy się `SearchIndexError` z identyfikatorem produktu (przebudowa kończy się błędem, alias
-  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś lub wartość
-  zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
+  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś, wartość albo
+  parametr z listy parametrów filtrowalnych zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
 
 - Analizator `polish_text`: tokenizer standardowy, `lowercase`, `polish_stem` (wtyczka `analysis-stempel`, A2),
   `asciifolding`. Podpola `folded`: tokenizer standardowy, `lowercase`, `asciifolding` (bez stemmera):

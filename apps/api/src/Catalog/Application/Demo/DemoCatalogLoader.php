@@ -8,6 +8,7 @@ use App\Catalog\Application\Command\CreateCategory;
 use App\Catalog\Application\Command\CreateProduct;
 use App\Catalog\Application\Port\FilterableParameters;
 use App\Catalog\Application\Port\ProductImageStorage;
+use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductStatus;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -44,9 +45,12 @@ final readonly class DemoCatalogLoader
             $keys[$file] = $this->imageStorage->store($contents);
         }
 
+        // The names as the products store them (ProductParameter::of() as CreateProduct), so the list holds the same form.
         $names = [];
         foreach ($catalog->products as $product) {
-            array_push($names, ...array_column($product->parameters, 'name'));
+            foreach ($product->parameters as $parameter) {
+                $names[] = ProductParameter::of($parameter['name'], $parameter['value'])->name();
+            }
         }
         $this->filterableParameters->add(array_values(array_unique($names)));
 

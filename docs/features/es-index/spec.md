@@ -4,7 +4,7 @@ Jeden docelowy indeks produktów w Elasticsearchu dla wszystkich znanych epików
 wydajności w każdym epiku osobno. Mapping jest `dynamic: strict`, więc każda zmiana pola to nowa wersja dokumentu, pełna
 przebudowa i ponowny pomiar.
 
-Dokument w wersji 6 z tego pliku jest wdrożony (ES-INDEX), a jego mapping jest zamrożony wstępnie: zmiana w krokach 2–3
+Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
 tylko według zasad planu, ostateczne zamrożenie w #781. Tabela pól jest opisem dokumentu; działanie dzisiejszych
 zapytań opisuje `docs/features/search/spec.md`, a zapytania Z6–Z10 powstają w #1213.
 
@@ -61,7 +61,7 @@ które zostaje bez zmian.
 | `name.folded` | `text`, `folded_text` / `folded_search` | nazwa bez odmiany; fraza dokładna i z literówkami | jest |
 | `name.sort` | `keyword`, normalizer `sort_normalizer` | sortowanie „Nazwa A–Z” sklepu i drugi klucz pozostałych sortowań | jest |
 | `name.ng` | `text`, `name_ngram` (2–3 znaki), `norms: false` | podciąg nazwy na liście produktów panelu (`match_phrase`) | jest |
-| `name_order` | `keyword`, poza `_source` | klucz sortu nazwy listy panelu (ICU); indeksowany, bo sort pomija wtedy dokumenty, które nie wejdą na stronę (wariant N2, B18) | jest, od wersji 6 indeksowany |
+| `name_order` | `keyword`, poza `_source` | klucz sortu nazwy listy panelu (ICU); indeksowany, bo sort pomija wtedy dokumenty, które nie wejdą na stronę (wariant N2, B18) | jest, ES-INDEX |
 | `updated_at` | `long` | chwila zmiany produktu; sort listy panelu | jest |
 | `has_images` | `boolean` | filtr „bez zdjęć” listy panelu | jest |
 | `product_version` | `long`, `index: false` | wersja produktu z bazy, czytana z doc values przez listę panelu | jest |
@@ -93,7 +93,7 @@ i dokłada do zapytania filtr `ids` (STOCK-TRANSFERS, #1383).
 
 | Pole | Typ i analiza | Treść i kto czyta | Epik |
 |---|---|---|---|
-| `brand` | `keyword`; `copy_to: suggest` | marka dokładnie jak w Catalog (wielkość liter zachowana); bez pola przy pustej marce. Filtr i faseta marki, ranking produktów podobnych | #1213 |
+| `brand` | `keyword`; `copy_to`: `suggest`, `typo` | marka dokładnie jak w Catalog (wielkość liter zachowana); bez pola przy pustej marce. Filtr i faseta marki, ranking produktów podobnych | #1213 |
 | `brand.folded` | `text`, `folded_text` / `folded_search` | marka we frazie (dokładnie i z literówkami): marka nie musi być częścią nazwy | #1213 |
 | `attrs` | `keyword`, poza `_source` | tokeny `<nazwa>␟<wartość>` (U+001F, jak opcje) parametrów produktu, których nazwa jest na globalnej liście parametrów filtrowalnych Catalog (D3); parametr spoza listy nie ma tokenu. Wartość do 200 znaków (limit parametru), bez osobnego limitu tokenu. Filtr i fasety parametrów, ranking produktów podobnych | #1213 |
 | `suggest` | `text`, analiza `folded_text`, `index_prefixes` 2–5 znaków (wariant P1); cel `copy_to` z `name` i `brand`, poza `_source` | podpowiedzi produktów przy wpisywaniu (Z8) | #1213 |

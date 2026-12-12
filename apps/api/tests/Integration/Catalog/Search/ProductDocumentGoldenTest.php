@@ -31,8 +31,8 @@ use Zenstruck\Foundry\Test\Factories;
  * source of Catalog (its SQL), the real offer of Cart and the real indexer, is the golden document of the current
  * DOCUMENT_VERSION (tests/Unit/Catalog/Search/golden, ProductDocumentVersionTest): a change of the document anywhere on
  * that path, not only in ProductDocumentBuilder or ProductIndexDefinition::source(), takes a new version. Like the golden
- * file, it holds what Elasticsearch stores: name_order is not in it (the mapping excludes it from the _source), a test
- * of its own reads it from the doc values (ProductIndexDefinitionTest).
+ * file, it holds what Elasticsearch stores: the fields the mapping excludes from the _source are not in it; this test
+ * reads the tokens of the parameters from the index, ProductIndexDefinitionTest the sort keys and the other tokens.
  */
 final class ProductDocumentGoldenTest extends KernelTestCase
 {
@@ -69,6 +69,21 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         self::assertSame($this->entityManager()->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [self::PRODUCT]), $source['public_id'] ?? null);
         $source['public_id'] = 42;
         self::assertSame($golden, $source, 'The _source of a search document changed: raise ProductIndexDefinition::DOCUMENT_VERSION (ProductDocumentVersionTest says how).');
+
+        // The tokens of the parameters are not in the _source: the parameters on the list, under the name of the list
+        // whatever the case of the product, and no parameter off the list.
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => ['size' => 0, 'aggs' => ['attrs' => ['terms' => ['field' => 'attrs']]]]]);
+        \assert($response instanceof Elasticsearch);
+        $aggregations = $response->asArray()['aggregations'] ?? null;
+        self::assertIsArray($aggregations);
+        self::assertIsArray($aggregations['attrs'] ?? null);
+        $buckets = $aggregations['attrs']['buckets'] ?? null;
+        self::assertIsArray($buckets);
+        self::assertSame(
+            ["Sk\u{142}ad\u{1F}aloes z wod\u{105}", "Zapach\u{1F}Cytryna"],
+            array_map(static fn (mixed $bucket): mixed => \is_array($bucket) ? ($bucket['key'] ?? null) : null, $buckets),
+        );
     }
 
     private function createReferenceProduct(): void
