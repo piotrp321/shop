@@ -83,7 +83,7 @@ Tytuł T jest wpisem projektu w `apps/api/translations`.
 | `status` | `GET /admin/products` | `[]` → T; nieznany → „Status produktu musi być jednym z: draft, published.” |
 | `status` | `GET /admin/orders` | `[]` → T; nieznany → „Status zamówienia jest nieprawidłowy.” |
 | `after` | `GET /me/orders`, `GET /admin/products`, `GET /admin/stock`, `GET /admin/orders`, `GET /admin/prices`, `GET /admin/variants/{variantId}/stock-history`, `GET /admin/variants/{variantId}/price-history` | `[]` → T; pusty → krótka(1); 2049 znaków → długa(2048); niepoprawny UTF-8 → znaki; `abc` → „Kursor stronicowania jest nieprawidłowy.” |
-| `productId` | `GET /product-offers` | brak parametru → przy `productId` „Ten zbiór powinien zawierać 1 lub więcej elementów.”; pusty element → przy `productId[0]` pusta; `abc` → przy `productId[0]` UUID |
+| `productId` | `GET /product-offers`, `GET /product-tiles` | brak parametru → przy `productId` „Ten zbiór powinien zawierać 1 lub więcej elementów.”; pusty element → przy `productId[0]` pusta; `abc` → przy `productId[0]` UUID |
 | `version` | `DELETE /admin/promotions/{id}` | `version[]=x` → naruszenie `version` „Wersja musi być dodatnią liczbą całkowitą.” |
 | `productId` | `GET /admin/stock`, `GET /admin/prices` | nil UUID → jedno naruszenie „Identyfikator produktu musi być poprawnym UUID.” |
 
