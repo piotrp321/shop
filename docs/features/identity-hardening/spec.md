@@ -45,7 +45,9 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   wewnętrznym, więc limit dotyczy wyłącznie przeglądarek. Compose nie ma ingressu i limitu.
 - **D2 (SA-24) blokada kont:** `bruteForceProtected: false` w obu realmach: Keycloak nie blokuje kont, więc nie da się
   zablokować cudzego konta; jedyną ochroną przed zgadywaniem jest limit D1 (kompromis przyjęty świadomie przez
-  właściciela).
+  właściciela). Limit Traefika liczy pełny adres z `CF-Connecting-IP`: klient z siecią IPv6 /64 ma
+  osobny kubełek na każdy adres (Traefik nie grupuje nagłówka po prefiksie), więc dla IPv6 limit D1 nie ogranicza
+  zgadywania.
 - **D3 (SA-26) rotacja i unieważnienie:** `revokeRefreshToken: true`, `refreshTokenMaxReuse: 0` w obu realmach;
   wylogowanie w sklepie unieważnia refresh token w Keycloaku z serwera (endpoint `revocation`) przed przekierowaniem
   na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje). Równoległe odświeżenia jednej sesji BFF
@@ -85,7 +87,9 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   runbook 5.4). Klucz SPX obrazu `dev` losowy przy budowie obrazu (`Dockerfile`, etap `dev`), nie w `init-env.sh`,
   bo klucz z tej listy byłby sekretem klastra. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
 - **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF,
-  AVIF i HEIC koniec pudełek najwyższego poziomu) z błędem 422 po polsku.
+  AVIF i HEIC koniec pudełek najwyższego poziomu) z błędem 422 po polsku. Odrzuca też zdjęcia z dopiskiem producenta za końcem (Motion Photo, trailer
+  Samsunga): takie zdjęcie trzeba zapisać ponownie w programie graficznym. Dane ukryte w chunkach albo segmentach
+  wewnątrz obrazu przechodzą; sklep i tak serwuje wyłącznie obrazy przetworzone przez imgproxy.
 - **D14 (SR-13):** klucz limitu IPv6 `/56` (typowy przydział klienta) zamiast `/64`.
 - **D15 (#415):** F1 wymaganie trasy webhooka na `ProviderCode`, F2 wspólne funkcje w `infra/k8s/scripts/tools.sh` (`cluster_failures`, `wait_for_traefik`; `all_ready` i
   `wait_ready` zostają w skryptach, bo mają różne reguły replik i obsługi błędu),
