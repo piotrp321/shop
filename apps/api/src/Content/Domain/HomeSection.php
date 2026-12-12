@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Content\Domain;
 
 /**
- * A product section of the home page: a title over a grid of products chosen by its kind. A section is never deleted,
- * it is deactivated; there are at most MAX of them. The version is the one the state will have once saved.
+ * A product section of the home page: a title over a grid of products chosen by its kind. There are at most MAX of them. The version is the one the state will have once saved.
  */
 final class HomeSection
 {

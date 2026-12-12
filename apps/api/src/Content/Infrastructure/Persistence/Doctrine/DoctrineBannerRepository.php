@@ -95,6 +95,19 @@ final readonly class DoctrineBannerRepository implements BannerRepository
         }
     }
 
+    public function delete(Banner $banner): void
+    {
+        // A DELETE by id and version (the ORM does not check the version of a removed record); the identity map forgets the record.
+        $deleted = $this->entityManager->getConnection()->executeStatement('DELETE FROM content_banner WHERE id = ? AND version = ?', [$banner->id(), $banner->version()]);
+        $record = $this->entityManager->getUnitOfWork()->tryGetById($banner->id(), BannerRecord::class);
+        if (\is_object($record)) {
+            $this->entityManager->detach($record);
+        }
+        if (1 !== $deleted) {
+            throw new ContentModifiedConcurrently();
+        }
+    }
+
     /**
      * @param array<string, mixed> $parameters
      *

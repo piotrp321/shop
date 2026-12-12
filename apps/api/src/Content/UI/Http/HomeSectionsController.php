@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Content\UI\Http;
 
 use App\Content\Application\Command\CreateHomeSection;
+use App\Content\Application\Command\DeleteHomeSection;
 use App\Content\Application\Command\HomeSectionData;
 use App\Content\Application\Command\ReviseHomeSection;
 use App\Content\Application\Query\GetHomeSection;
@@ -16,14 +17,18 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The product sections of the home page in the panel (docs/features/content/spec.md), with the same order of checks as
- * BannersController. A section is never deleted: it is made inactive.
+ * BannersController. A deletion needs the version.
  */
 final readonly class HomeSectionsController
 {
@@ -83,7 +88,7 @@ final readonly class HomeSectionsController
     #[OA\Post(
         operationId: 'createHomeSection',
         summary: 'Create a section of the home page',
-        description: 'Administrators and marketing. At most 8 sections exist; a section is never deleted, it is made inactive with `active` false. '
+        description: 'Administrators and marketing. At most 8 sections exist; delete one to free a place. '
             .'A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.',
         tags: ['Content'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: HomeSectionRequest::class))),
@@ -140,6 +145,41 @@ final readonly class HomeSectionsController
         $this->content->write(new ReviseHomeSection($id, $section->version, self::data($section)), $section, true);
 
         return $this->respond($id);
+    }
+
+    #[Route('/api/v1/admin/content/home-sections/{id}', name: 'content_delete_home_section', methods: ['DELETE'])]
+    #[Security(name: 'backoffice')]
+    #[OA\Delete(
+        operationId: 'deleteHomeSection',
+        summary: 'Delete a home section',
+        description: 'Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. '
+            .'The home page of the store is purged. The photo stays in the storage.',
+        tags: ['Content'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Section id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'version', in: 'query', required: true, description: 'The `version` of the home_section the deletion is based on.', schema: new OA\Schema(type: 'integer', minimum: 1)),
+        ],
+        responses: [
+            new OA\Response(response: 204, description: 'Deleted.'),
+            new ProblemResponse(400, 'The version is missing or not a positive integer (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
+            new ProblemResponse(403, ContentProblems::FORBIDDEN),
+            new ProblemResponse(404, ContentProblems::NO_SECTION),
+            new ProblemResponse(409, ContentProblems::CHANGED),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
+        ],
+    )]
+    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    public function delete(string $id, Request $request): Response
+    {
+        // `all()`, not `get()`: a bracketed key (`version[]=1`) must be a violation, not an exception.
+        $version = $request->query->all()['version'] ?? null;
+        if (!\is_string($version) || 1 !== preg_match('/^[1-9][0-9]{0,17}$/D', $version)) {
+            throw new ValidationFailedException($request, new ConstraintViolationList([new ConstraintViolation('Wersja musi być dodatnią liczbą całkowitą.', null, [], $request, 'version', null)]));
+        }
+        $this->content->write(new DeleteHomeSection($id, (int) $version), $request, true);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     private function respond(string $id, int $status = Response::HTTP_OK): JsonResponse

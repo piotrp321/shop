@@ -132,6 +132,63 @@ final class ContentEndpointsTest extends WebTestCase
         $this->assertProblem(404);
     }
 
+    public function testABannerIsDeletedAtItsVersionPurgesTheHomePageAndFreesAPlace(): void
+    {
+        $banners = [];
+        for ($i = 0; $i < 10; ++$i) {
+            $banners[] = $this->send('POST', self::ADMIN.'/banners', $this->banner(['position' => $i, 'title' => 'Baner '.$i]));
+        }
+        $this->send('POST', self::ADMIN.'/banners', $this->banner());
+        $this->assertProblem(409);
+        $this->cache->calls = [];
+
+        $this->send('DELETE', self::ADMIN.'/banners/'.$this->idOf($banners[3]).'?version=1');
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(['tags:home'], $this->cache->calls);
+        self::assertSame(9, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+        $this->send('GET', self::ADMIN.'/banners/'.$this->idOf($banners[3]));
+        $this->assertProblem(404);
+        $this->send('POST', self::ADMIN.'/banners', $this->banner());
+        self::assertResponseStatusCodeSame(201);
+        $home = $this->send('GET', '/api/v1/content/home', null, null);
+        self::assertIsArray($home['banners']);
+        self::assertNotContains('Baner 3', array_column($home['banners'], 'title'));
+    }
+
+    public function testADeletionWithAStaleOrMissingVersionOrAnUnknownBannerChangesNothing(): void
+    {
+        $banner = $this->send('POST', self::ADMIN.'/banners', $this->banner());
+        $this->send('PUT', self::ADMIN.'/banners/'.$this->idOf($banner), $this->banner(['title' => 'Nowy', 'version' => 1]));
+        $this->cache->calls = [];
+        $path = self::ADMIN.'/banners/'.$this->idOf($banner);
+
+        $this->send('DELETE', $path.'?version=1');
+        $this->assertProblem(409);
+        $this->send('DELETE', $path);
+        $this->assertProblem(400);
+        $this->send('DELETE', $path.'?version[]=2');
+        $this->assertProblem(400);
+        $this->send('DELETE', self::ADMIN.'/banners/'.self::UNKNOWN.'?version=1');
+        $this->assertProblem(404);
+        $this->send('DELETE', self::ADMIN.'/banners/not-a-uuid?version=1');
+        $this->assertProblem(404);
+
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+        self::assertSame([], $this->cache->calls, 'a refused deletion does not purge');
+    }
+
+    public function testAFailingVarnishDoesNotUndoADeletion(): void
+    {
+        $banner = $this->send('POST', self::ADMIN.'/banners', $this->banner());
+        $this->cache->failure = new StorefrontCacheFailure('varnish is down');
+
+        $this->send('DELETE', self::ADMIN.'/banners/'.$this->idOf($banner).'?version=1');
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
@@ -273,6 +330,32 @@ final class ContentEndpointsTest extends WebTestCase
         $this->assertProblem(409);
     }
 
+    public function testASectionIsDeletedAtItsVersionAndTheHomePageLosesIt(): void
+    {
+        $keep = $this->send('POST', self::ADMIN.'/home-sections', ['kind' => 'new', 'title' => 'Zostaje', 'categoryId' => null, 'position' => 1, 'active' => true]);
+        $gone = $this->send('POST', self::ADMIN.'/home-sections', ['kind' => 'promotions', 'title' => 'Znika', 'categoryId' => null, 'position' => 2, 'active' => true]);
+        $path = self::ADMIN.'/home-sections/'.$this->idOf($gone);
+        $this->cache->calls = [];
+
+        $this->send('DELETE', $path.'?version=2');
+        $this->assertProblem(409);
+        $this->send('DELETE', $path);
+        $this->assertProblem(400);
+        $this->send('DELETE', self::ADMIN.'/home-sections/'.self::UNKNOWN.'?version=1');
+        $this->assertProblem(404);
+        self::assertSame([], $this->cache->calls);
+
+        $this->send('DELETE', $path.'?version=1');
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(['tags:home'], $this->cache->calls);
+        $home = $this->send('GET', '/api/v1/content/home', null, null);
+        self::assertIsArray($home['sections']);
+        self::assertSame([$keep['id']], array_column($home['sections'], 'id'));
+        $this->send('GET', $path);
+        $this->assertProblem(404);
+    }
+
     // --- featured categories ---
 
     public function testFeaturedCategoriesAreEmptyAtVersionZeroThenReplacedInTheirOrder(): void
@@ -388,7 +471,7 @@ final class ContentEndpointsTest extends WebTestCase
         $token = TestTokenFactory::staff($roles);
 
         foreach ([
-            ['GET', '/banners', null], ['POST', '/banners', '{"garbage"'], ['GET', '/banners/'.self::UNKNOWN, null], ['PUT', '/banners/'.self::UNKNOWN, '{"garbage"'],
+            ['GET', '/banners', null], ['POST', '/banners', '{"garbage"'], ['GET', '/banners/'.self::UNKNOWN, null], ['PUT', '/banners/'.self::UNKNOWN, '{"garbage"'], ['DELETE', '/banners/'.self::UNKNOWN.'?version=1', null], ['DELETE', '/home-sections/'.self::UNKNOWN.'?version=1', null],
             ['GET', '/home-sections', null], ['POST', '/home-sections', '{"garbage"'], ['GET', '/home-sections/'.self::UNKNOWN, null], ['PUT', '/home-sections/'.self::UNKNOWN, '{"garbage"'],
             ['GET', '/featured-categories', null], ['PUT', '/featured-categories', '{"garbage"'],
             ['GET', '/pages', null], ['GET', '/pages/kontakt', null], ['PUT', '/pages/kontakt', '{"garbage"'],

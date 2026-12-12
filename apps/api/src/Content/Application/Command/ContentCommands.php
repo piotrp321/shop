@@ -75,6 +75,34 @@ final readonly class ContentCommands
     }
 
     /**
+     * @throws ContentNotFound
+     * @throws ContentModifiedConcurrently
+     */
+    #[AsMessageHandler(bus: 'command.bus')]
+    public function deleteBanner(DeleteBanner $command): void
+    {
+        $banner = $this->banners->find($command->id) ?? throw ContentNotFound::banner();
+        if ($banner->version() !== $command->expectedVersion) {
+            throw new ContentModifiedConcurrently();
+        }
+        $this->banners->delete($banner);
+    }
+
+    /**
+     * @throws ContentNotFound
+     * @throws ContentModifiedConcurrently
+     */
+    #[AsMessageHandler(bus: 'command.bus')]
+    public function deleteHomeSection(DeleteHomeSection $command): void
+    {
+        $section = $this->sections->find($command->id) ?? throw ContentNotFound::section();
+        if ($section->version() !== $command->expectedVersion) {
+            throw new ContentModifiedConcurrently();
+        }
+        $this->sections->delete($section);
+    }
+
+    /**
      * @throws InvalidContent
      * @throws ContentLimitReached
      */

@@ -31,4 +31,11 @@ interface BannerRepository
      * @throws ContentModifiedConcurrently when the stored version is not the one the banner was read with
      */
     public function save(Banner $banner): void;
+
+    /**
+     * Deletes the banner (a plain DELETE), checked against the stored version.
+     *
+     * @throws ContentModifiedConcurrently when the stored version is not the one the banner was read with, or the banner is gone
+     */
+    public function delete(Banner $banner): void;
 }

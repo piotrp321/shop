@@ -28,4 +28,11 @@ interface HomeSectionRepository
      * @throws ContentModifiedConcurrently when the stored version is not the one the section was read with
      */
     public function save(HomeSection $section): void;
+
+    /**
+     * Deletes the section (a plain DELETE), checked against the stored version.
+     *
+     * @throws ContentModifiedConcurrently when the stored version is not the one the section was read with, or the section is gone
+     */
+    public function delete(HomeSection $section): void;
 }

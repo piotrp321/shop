@@ -10,10 +10,10 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
   (`eyebrow`, do 60 znaków), tytuł (do 80), tekst (do 200), link wewnętrzny (`link_path`: ścieżka sklepu zaczynająca się
   od `/`, bez `//` i znaków sterujących; do 200 znaków) z etykietą przycisku (`link_label`, do 40; link wymaga etykiety, etykieta bez linku jest zapisywana i nie jest pokazywana), `active`, okno
   wyświetlania `visible_from` / `visible_until` (opcjonalne, `visible_until` po `visible_from`), `version`. Najwyżej 10
-  banerów (11. to 409, banerów się nie usuwa: ukrywa je `active`). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
+  banerów (11. to 409; usunięcie banera zwalnia miejsce, a `active` tylko go ukrywa). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
 - **Sekcja strony głównej** (`content_home_section`): `kind` ∈ `new` (najnowsze produkty, `sort=newest`), `promotions`
   (produkty w promocji), `category` (produkty wybranej kategorii, `category_id`), `title` (do 80), `position`, `active`,
-  `version`. Najwyżej 8 sekcji (9. to 409). Produkty sekcji `new` i `category` sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
+  `version`. Najwyżej 8 sekcji (9. to 409; usunięcie zwalnia miejsce). Produkty sekcji `new` i `category` sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
   sekcja `category` bez istniejącej kategorii jest pomijana. Sekcja bez produktów nie jest renderowana. Produkty sekcji
   `promotions` dostarcza `GET /api/v1/content/home` w polu `products` sekcji (dla pozostałych rodzajów `null`): do 8
   kafli w kształcie `ProductListItem` listy, bez Elasticsearch. Pricing zwraca warianty promocji aktywnych teraz
@@ -31,6 +31,7 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
   i e-maile sklep zamienia w linki (`rel="noopener"`), reszta jest tekstem (React escapuje). Znaczniki nie mają
   znaczenia, więc XSS jest wykluczony z konstrukcji. Tekst przechodzi przez `App\Shared\Domain\Text` (znaki sterujące
   i same białe znaki Unicode odrzucone).
+- Usunięcie banera i sekcji: zwykły `DELETE` wiersza (bez soft delete i archiwum), sprawdzony wersją jak zapis. Zdjęcie baneru zostaje w Garage (bez sprzątania, jak oryginały produktów).
 - Edycja: optimistic locking (`version`) każdego wiersza; lista banerów i sekcji ma zmianę kolejności przez `position`
   w edycji wiersza (bez osobnego endpointu przestawiania).
 
@@ -48,7 +49,7 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
   kind, title, categoryId?}], featuredCategoryIds[]}` (tylko widoczne i aktywne); `GET /content/pages/{slug}` →
   `{slug, title, lead, sections[{heading, body}], updatedAt}` (404 dla nieznanego albo niezałożonego slugu).
 - Panel (`/api/v1/admin/content/…`, rola `admin` albo `marketing`, głosowanie `MANAGE_CONTENT`): `banners` (GET lista,
-  POST, GET/PUT `{id}`), `home-sections` (jak banery), `featured-categories` (GET, PUT `{categoryIds[], version}`),
+  POST, GET/PUT/DELETE `{id}`; `DELETE …/{id}?version=` → 204, zła `version` 409, brak 404, brak `version` 400), `home-sections` (jak banery), `featured-categories` (GET, PUT `{categoryIds[], version}`),
   `pages` (GET lista pełnych stron, GET/PUT `{slug}`). Błędy: 4xx z polem naruszenia, komunikaty po polsku, nigdy 500.
   Wartość odrzucona przez domenę (reguła tekstu, limit, link, okno wyświetlania, nieistniejące zdjęcie albo kategoria) to
   422 przy swoim polu (`sections[i].heading`, `categoryIds[i]`); zły kształt treści to 422 przed domeną. Zapis ze starą
@@ -59,7 +60,7 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
 
 ## Cache (wariant B)
 
-- Strona `/` jest w Varnishu (TTL 30 s, tag `home` nadaje VCL); każdy zapis treści strony głównej (banery, sekcje,
+- Strona `/` jest w Varnishu (TTL 30 s, tag `home` nadaje VCL); każdy zapis i usunięcie treści strony głównej (banery, sekcje,
   wyróżnione kategorie) wywołuje po zatwierdzeniu transakcji `StorefrontCache::invalidateTags(['home'])` (`CacheTags::HOME`, podwójny PURGE) przez port
   `HomeStorefrontCache`; błąd Varnisha jest tylko logowany (bez zdarzenia i ponowień jak w katalogu), więc strona starzeje się najwyżej o TTL. Okna
   `visible_from/until` zaczynają działać najpóźniej po 30 s (TTL), bez zadań workera.

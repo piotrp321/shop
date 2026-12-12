@@ -3857,7 +3857,7 @@
                     "Content"
                 ],
                 "summary": "Create a banner",
-                "description": "Administrators and marketing. At most 10 banners exist; a banner is never deleted, it is made inactive with `active` false. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.",
+                "description": "Administrators and marketing. At most 10 banners exist; delete one to free a place. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.",
                 "operationId": "createBanner",
                 "requestBody": {
                     "required": true,
@@ -4162,6 +4162,106 @@
                         "backoffice": []
                     }
                 ]
+            },
+            "delete": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Delete a banner",
+                "description": "Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.",
+                "operationId": "deleteBanner",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Banner id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "The `version` of the banner the deletion is based on.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "400": {
+                        "description": "The version is missing or not a positive integer (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such banner, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
             }
         },
         "/api/v1/admin/content/featured-categories": {
@@ -4387,7 +4487,7 @@
                     "Content"
                 ],
                 "summary": "Create a section of the home page",
-                "description": "Administrators and marketing. At most 8 sections exist; a section is never deleted, it is made inactive with `active` false. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.",
+                "description": "Administrators and marketing. At most 8 sections exist; delete one to free a place. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.",
                 "operationId": "createHomeSection",
                 "requestBody": {
                     "required": true,
@@ -4668,6 +4768,106 @@
                     },
                     "422": {
                         "description": "A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "Delete a home section",
+                "description": "Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.",
+                "operationId": "deleteHomeSection",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Section id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "The `version` of the home_section the deletion is based on.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "400": {
+                        "description": "The version is missing or not a positive integer (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such section, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {

@@ -83,6 +83,19 @@ final readonly class DoctrineHomeSectionRepository implements HomeSectionReposit
         }
     }
 
+    public function delete(HomeSection $section): void
+    {
+        // A DELETE by id and version (the ORM does not check the version of a removed record); the identity map forgets the record.
+        $deleted = $this->entityManager->getConnection()->executeStatement('DELETE FROM content_home_section WHERE id = ? AND version = ?', [$section->id(), $section->version()]);
+        $record = $this->entityManager->getUnitOfWork()->tryGetById($section->id(), HomeSectionRecord::class);
+        if (\is_object($record)) {
+            $this->entityManager->detach($record);
+        }
+        if (1 !== $deleted) {
+            throw new ContentModifiedConcurrently();
+        }
+    }
+
     /**
      * @param array<string, mixed> $parameters
      *

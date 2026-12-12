@@ -82,6 +82,29 @@ final class ContentRepositoriesTest extends KernelTestCase
         self::assertSame(['Pierwszy', 2], array_values($this->connection->fetchAssociative('SELECT title, version FROM content_banner WHERE id = ?', [self::ID]) ?: []));
     }
 
+    public function testABannerReadBeforeARevisionCannotBeDeleted(): void
+    {
+        $repository = new DoctrineBannerRepository($this->entityManager);
+        $repository->save(Banner::create(self::ID, $this->content('Szlak'), 0, new \DateTimeImmutable()));
+        $this->entityManager->clear();
+        $stale = $repository->find(self::ID);
+        $fresh = $repository->find(self::ID);
+        self::assertNotNull($stale);
+        self::assertNotNull($fresh);
+        $fresh->revise($this->content('Nowy'), new \DateTimeImmutable());
+        $repository->save($fresh);
+
+        try {
+            $repository->delete($stale);
+            self::fail('The stale deletion must be refused.');
+        } catch (ContentModifiedConcurrently) {
+        }
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+
+        $repository->delete($repository->find(self::ID) ?? self::fail('The banner is stored.'));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+    }
+
     public function testTheFirstFeaturedListIsVersionOneAndAStaleOneIsRefused(): void
     {
         $repository = new DoctrineFeaturedCategoriesRepository($this->entityManager);

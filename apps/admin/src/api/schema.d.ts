@@ -683,7 +683,7 @@ export interface paths {
         put?: never;
         /**
          * Create a banner
-         * @description Administrators and marketing. At most 10 banners exist; a banner is never deleted, it is made inactive with `active` false. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.
+         * @description Administrators and marketing. At most 10 banners exist; delete one to free a place. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.
          */
         post: operations["createBanner"];
         delete?: never;
@@ -710,7 +710,11 @@ export interface paths {
          */
         put: operations["reviseBanner"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a banner
+         * @description Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         */
+        delete: operations["deleteBanner"];
         options?: never;
         head?: never;
         patch?: never;
@@ -755,7 +759,7 @@ export interface paths {
         put?: never;
         /**
          * Create a section of the home page
-         * @description Administrators and marketing. At most 8 sections exist; a section is never deleted, it is made inactive with `active` false. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.
+         * @description Administrators and marketing. At most 8 sections exist; delete one to free a place. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.
          */
         post: operations["createHomeSection"];
         delete?: never;
@@ -782,7 +786,11 @@ export interface paths {
          */
         put: operations["reviseHomeSection"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a home section
+         * @description Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         */
+        delete: operations["deleteHomeSection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9390,6 +9398,84 @@ export interface operations {
             };
         };
     };
+    deleteBanner: {
+        parameters: {
+            query: {
+                /** @description The `version` of the banner the deletion is based on. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Banner id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not a positive integer (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such banner, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getFeaturedCategories: {
         parameters: {
             query?: never;
@@ -9798,6 +9884,84 @@ export interface operations {
             };
             /** @description A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteHomeSection: {
+        parameters: {
+            query: {
+                /** @description The `version` of the home_section the deletion is based on. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Section id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not a positive integer (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such section, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
