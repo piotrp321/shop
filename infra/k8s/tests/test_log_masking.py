@@ -66,7 +66,7 @@ PLANTED = {
     "a discount code in a query string": ["V-CODE-QUERY-24"],
     # A value of a failing row or of a key with a closing parenthesis inside it (#558), the literals of a slow statement (D1) and a line of
     # the access log of the API below 400, which does not leave the cluster at all (D11).
-    "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3", "v-pg-key-33", "lok. 4", "v-kc-key-35"],
+    "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3", "v-pg-key-33", "lok. 4", "v-kc-key-35", "v-kc-key-36"],
     "a literal of a slow statement of Postgres": ["v-pg-slow-29", "v-pg-slow-30", "v-pg-slow-31", "v-pg-slow-32", "600123456"],
     "an access log line below 400": ["v-access-ok-28"],
 }
@@ -87,7 +87,7 @@ KEPT = {
     ],
     "keycloak": ['WARN  [org.keycloak.events]', 'type="LOGIN_ERROR"', 'error="invalid_user_credentials"', 'clientId="store"', 'realmId="shop"',
                  'error="user_not_found"', 'INFO  [org.keycloak.events]', 'userId="5b0c6bb1-1111-2222-3333-444455556666"', 'type="LOGIN"',
-                 'Detail: Key ("order")=([REDACTED] already exists.'],
+                 'Detail: Key ("order")=([REDACTED] already exists.', 'Detail: Key (address)=([REDACTED] already exists.'],
     "postgres": ['ERROR:  duplicate key value violates unique constraint "uniq_customer_email"', "LOG:  connection received: host=",
                  'FATAL:  password authentication failed for user "shop"',
                  # What says what failed stays: the kind of the error, the type, the names of constraints, columns, relations and tables.
