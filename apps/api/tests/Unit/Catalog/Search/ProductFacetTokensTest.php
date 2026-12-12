@@ -292,6 +292,21 @@ final class ProductFacetTokensTest extends TestCase
             self::variant(100, true, ['Kolor' => 'czarne', 'Rozmiar' => "4\u{1F}2"]),
         ])];
         yield 'an option without the separator' => [self::document([new VariantDocument(100, true, ['Kolorczarne'])])];
+        yield 'the option separator in the name of a filterable parameter' => [self::document([self::variant(100, true, [])], filterableParameters: [['name' => "Ma\u{1F}teriał", 'value' => 'wełna']])];
+        yield 'the pair separator in the value of a filterable parameter' => [self::document([self::variant(100, true, [])], filterableParameters: [['name' => 'Materiał', 'value' => "weł\u{1E}na"]])];
+    }
+
+    public function testTheFilterableParametersAreTokensOfTheirNameAndValueInPresentationOrder(): void
+    {
+        $tokens = ProductFacetTokens::of(self::document([self::variant(100, true, ['Kolor' => 'czarne'])], filterableParameters: [
+            ['name' => 'Materiał', 'value' => 'wełna merino'],
+            ['name' => 'Sezon', 'value' => 'Zima'],
+        ]));
+
+        self::assertSame(["Materiał\u{1F}wełna merino", "Sezon\u{1F}Zima"], $tokens->attributes);
+        self::assertSame([ProductFacetTokens::attributeToken('Materiał', 'wełna merino'), ProductFacetTokens::attributeToken('Sezon', 'Zima')], $tokens->attributes);
+        // The parameters are no tokens of the variants.
+        self::assertNotContains("Materiał\u{1F}wełna merino", $tokens->facets);
     }
 
     #[DataProvider('productsBreakingTheModel')]
@@ -470,10 +485,11 @@ final class ProductFacetTokensTest extends TestCase
     }
 
     /**
-     * @param list<VariantDocument> $variants
-     * @param list<string>          $categoryAncestorIds
+     * @param list<VariantDocument>                    $variants
+     * @param list<string>                             $categoryAncestorIds
+     * @param list<array{name: string, value: string}> $filterableParameters
      */
-    private static function document(array $variants, ?int $fromGross = 100, ProductStatus $status = ProductStatus::Published, array $categoryAncestorIds = ['p', 'c']): ProductDocument
+    private static function document(array $variants, ?int $fromGross = 100, ProductStatus $status = ProductStatus::Published, array $categoryAncestorIds = ['p', 'c'], array $filterableParameters = []): ProductDocument
     {
         return new ProductDocument(
             id: self::ID,
@@ -490,6 +506,7 @@ final class ProductFacetTokensTest extends TestCase
             variants: $variants,
             fromGross: $fromGross,
             status: $status,
+            filterableParameters: $filterableParameters,
         );
     }
 

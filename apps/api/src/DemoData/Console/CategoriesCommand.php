@@ -13,7 +13,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Step 1a of the generator: the categories of the tail (the departments of the seed catalog are reused). Written once
+ * Step 1a of the generator: the categories of the tail (the departments of the seed catalog are reused) and the
+ * global list of filterable parameters (every parameter name of the product types). Written once
  * before the parts of the products. Adds rows only, so running it again changes nothing but the record of
  * demo-data:verify, which it forgets (VerifiedState).
  * Exit codes: 0 done, 1 refused (bad option) or failed.
@@ -50,7 +51,8 @@ final readonly class CategoriesCommand
         // The first step after the reset of the data: what demo-data:verify verified is gone (the generated data postdates no record).
         $this->verified->forget();
         $report = $this->loader->prepareCategories($context);
-        $io->success(\sprintf('categories: %d written, %d already there', $report['created'], $report['existing']));
+        $parameters = $this->loader->prepareFilterableParameters();
+        $io->success(\sprintf('categories: %d written, %d already there; filterable parameters: %d written', $report['created'], $report['existing'], $parameters));
 
         return Command::SUCCESS;
     }

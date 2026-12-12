@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Catalog;
 
+use App\Catalog\Domain\Product\ProductParameter;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\CopyWriter;
 use App\DemoData\Copy\Sql;
@@ -28,7 +29,7 @@ use Doctrine\DBAL\Connection;
  * keys of the originals are known from the files of fixtures/images or the manifest of the pool (PhotoKeys), the files
  * themselves are stored by demo-data:photos, so no later step rewrites the rows of the products.
  *
- * Tables written: catalog_category, catalog_product, catalog_product_variant, catalog_product_category,
+ * Tables written: catalog_category, catalog_filterable_parameter, catalog_product, catalog_product_variant, catalog_product_category,
  * pricing_variant_price, pricing_price_history. The SKUs are unique by construction (VariantCodes), so the unique index of
  * the column stays in place while the rows are loaded.
  */
@@ -73,6 +74,34 @@ final readonly class CatalogLoader
         });
 
         return ['created' => \count($missing), 'existing' => \count($specs) - \count($missing)];
+    }
+
+    /**
+     * Puts every parameter name of the product types on the global list of filterable parameters of Catalog
+     * (docs/features/es-index/spec.md, D3), before the products whose search documents are built from it. A name the
+     * list has without regard to case (from the seed) keeps its form there. Running it again writes nothing.
+     *
+     * @return int the names written
+     */
+    public function prepareFilterableParameters(): int
+    {
+        $names = [];
+        foreach ($this->dictionaries->types() as $type) {
+            foreach ($type->parameters as $parameter) {
+                $names[ProductParameter::keyOfName($parameter->name)] ??= $parameter->name;
+            }
+        }
+        ksort($names, \SORT_STRING);
+
+        $written = 0;
+        foreach ($names as $key => $name) {
+            $written += Sql::int($this->connection->executeStatement(
+                'INSERT INTO catalog_filterable_parameter (name_key, name) VALUES (:key, :name) ON CONFLICT (name_key) DO NOTHING',
+                ['key' => (string) $key, 'name' => $name],
+            ));
+        }
+
+        return $written;
     }
 
     /**

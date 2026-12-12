@@ -10,6 +10,7 @@ use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DbalFilterableParameters;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
@@ -91,6 +92,13 @@ final class ProductDocumentGoldenTest extends KernelTestCase
             'shortDescription' => 'Delikatny żel',
             'mainCategory' => $leaf,
             'additionalCategories' => [$sibling, $other],
+            'brand' => 'Lumi',
+            // On the list of filterable parameters: Skład and Zapach (written in another case here); not Kraj produkcji.
+            'parameters' => [
+                ['name' => 'Skład', 'value' => 'aloes z wodą'],
+                ['name' => 'Kraj produkcji', 'value' => 'Polska'],
+                ['name' => 'zapach', 'value' => 'Cytryna'],
+            ],
             'variantAxes' => ['Kolor', 'Rozmiar'],
             'variants' => [
                 ['id' => self::BLACK_42, 'values' => ['czarne', '42']],
@@ -111,6 +119,7 @@ final class ProductDocumentGoldenTest extends KernelTestCase
         StockFixture::stock($entityManager->getConnection(), 3, variantId: self::BLACK_42);
         VariantPriceRecordFactory::store($entityManager, ['variantId' => self::BLACK_43, 'gross' => 24_900]);
         StockFixture::stock($entityManager->getConnection(), 0, variantId: self::BLACK_43);
+        new DbalFilterableParameters($entityManager->getConnection())->add(['Zapach', 'Skład', 'Pojemność']);
         // Published ratings: two of 5 stars and one of 4, an average of 4.7.
         $entityManager->getConnection()->executeStatement('INSERT INTO review_product_rating (product_id, stars_4, stars_5) VALUES (?, 1, 2)', [self::PRODUCT]);
     }

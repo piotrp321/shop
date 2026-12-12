@@ -17,7 +17,9 @@ use App\Catalog\Domain\Product\VariantAxes;
  * - `@<axis>`: an axis of a variant;
  * - `<axis>` U+001F `<value>`: an option of a variant (the form of {@see VariantDocument::$options});
  * - `$`: some variant can be bought (`facets` only);
- * - `x` U+001E `y`, `x` U+001E `@<axis of y>`: two options of one variant, for a variant with two options.
+ * - `x` U+001E `y`, `x` U+001E `@<axis of y>`: two options of one variant, for a variant with two options;
+ * - `<name>` U+001F `<value>` in `attrs`: a parameter of the product on the global list of filterable parameters
+ *   (spec es-index, D3), the form of an option in a field of its own.
  *
  * A token is read as: it contains U+001F, so an option; else `#` a category, `@` an axis, `$` the availability. An
  * axis and a value never contain U+001E or U+001F (the rule of texts), so the separators are unambiguous; `#`, `@`,
@@ -48,6 +50,7 @@ final readonly class ProductFacetTokens
      * @param list<string>       $pairBuy     the pairs of options of the variants that can be bought
      * @param list<int>          $buyPrices   the distinct prices of the variants that can be bought
      * @param list<list<string>> $variantAxes the axes of each variant, in the order of the variants
+     * @param list<string>       $attributes  the filterable parameters of the product, in presentation order
      */
     private function __construct(
         public array $facets,
@@ -58,12 +61,13 @@ final readonly class ProductFacetTokens
         public array $buyPrices,
         public ?int $maxGross,
         public array $variantAxes,
+        public array $attributes,
     ) {
     }
 
     /**
-     * @throws SearchIndexError when a variant has more than two options, two variants have the same options, an axis or
-     *                          a value contains U+001E or U+001F, or an option has no axis separator
+     * @throws SearchIndexError when a variant has more than two options, two variants have the same options, an axis, a
+     *                          value or a filterable parameter contains U+001E or U+001F, or an option has no axis separator
      */
     public static function of(ProductDocument $document): self
     {
@@ -115,6 +119,14 @@ final readonly class ProductFacetTokens
         }
         $prices = array_values(array_unique($prices));
 
+        $attributes = [];
+        foreach ($document->filterableParameters as $parameter) {
+            if (self::hasSeparator($parameter['name']) || self::hasSeparator($parameter['value'])) {
+                throw self::refusal($document, 'a filterable parameter contains a separator character');
+            }
+            $attributes[] = self::attributeToken($parameter['name'], $parameter['value']);
+        }
+
         return new self(
             array_values(array_unique($facets)),
             array_values(array_unique($buyFacets)),
@@ -124,7 +136,17 @@ final readonly class ProductFacetTokens
             $prices,
             [] === $prices ? null : max($prices),
             $variantAxes,
+            // The names are different (the rule of the parameters of a product), so are the tokens.
+            $attributes,
         );
+    }
+
+    /**
+     * `<name>` U+001F `<value>`: a filterable parameter of the product, a token of `attrs`.
+     */
+    public static function attributeToken(string $name, string $value): string
+    {
+        return $name.VariantDocument::OPTION_SEPARATOR.$value;
     }
 
     /**
@@ -294,6 +316,11 @@ final readonly class ProductFacetTokens
         }
 
         return $options;
+    }
+
+    private static function hasSeparator(string $text): bool
+    {
+        return str_contains($text, VariantDocument::OPTION_SEPARATOR) || str_contains($text, self::PAIR_SEPARATOR);
     }
 
     private static function refusal(ProductDocument $document, string $reason): SearchIndexError
