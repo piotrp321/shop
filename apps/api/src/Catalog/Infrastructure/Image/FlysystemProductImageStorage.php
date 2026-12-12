@@ -87,7 +87,7 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
         return match ($type) {
             OriginalImageType::Jpg => str_ends_with($contents, "\xFF\xD9"),
             OriginalImageType::Png => str_ends_with($contents, "\0\0\0\0IEND\xAE\x42\x60\x82"),
-            OriginalImageType::Webp => $length >= 12 && unpack('V', $contents, 4)[1] + 8 === $length,
+            OriginalImageType::Webp => $length >= 12 && self::unsigned('V', $contents, 4) + 8 === $length,
             OriginalImageType::Avif, OriginalImageType::Heic => self::boxesEndAt($contents, $length),
         };
     }
@@ -99,12 +99,12 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
             if ($length - $offset < 8) {
                 return false;
             }
-            $size = unpack('N', $contents, $offset)[1];
+            $size = self::unsigned('N', $contents, $offset);
             if (1 === $size) {
                 if ($length - $offset < 16) {
                     return false;
                 }
-                $size = unpack('J', $contents, $offset + 8)[1];
+                $size = self::unsigned('J', $contents, $offset + 8);
             } elseif (0 === $size) {
                 // The last box runs to the end of the file.
                 return true;
@@ -116,5 +116,16 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
         }
 
         return $offset === $length;
+    }
+
+    /** The unsigned integer of the given unpack() format at the offset; the caller checks the length first. */
+    private static function unsigned(string $format, string $contents, int $offset): int
+    {
+        $value = unpack($format, $contents, $offset);
+        if (false === $value || !\is_int($value[1] ?? null)) {
+            throw new \LogicException('The bytes of the integer are missing.');
+        }
+
+        return $value[1];
     }
 }
