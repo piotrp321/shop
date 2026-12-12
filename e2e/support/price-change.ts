@@ -9,6 +9,9 @@ const CANDIDATE_PRICES = [
   { input: "234,56", grosze: 23456 },
 ] as const;
 
+// How long a product written a moment ago may take to reach the search index (the event wait of the panel tests).
+const INDEX_WAIT_MS = 20_000;
+
 export type PriceChange = { before: number; after: number };
 
 /** The price formatted as the store shows it, with plain spaces (Intl uses non-breaking ones). */
@@ -36,10 +39,17 @@ export function variantRowOf(page: Page, productName: string): Locator {
 export async function changePriceInPanel(page: Page, productName: string): Promise<PriceChange> {
   await loginStaff(page, staff.admin);
   await openMenuItem(page, "Ceny", "Katalog");
-  await page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" }).fill(productName);
+  const search = page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" });
   // The unfiltered first page has many rows: exactly one row means the (debounced) search has been applied. Changing
-  // the price earlier would let a late search answer overwrite the row with the old price.
-  await expect(page.getByTestId("price-row"), "the search narrows the list to the one row of the product's default variant").toHaveCount(1);
+  // the price earlier would let a late search answer overwrite the row with the old price. The search reads the search
+  // index, which gets a product created a moment ago asynchronously: an empty answer is not asked again by the page, so
+  // the search is typed again until the index has the product (#1384).
+  await expect(async () => {
+    // Cleared first: typing the same term again changes nothing the list would react to.
+    await search.fill("");
+    await search.fill(productName);
+    await expect(page.getByTestId("price-row"), "the search narrows the list to the one row of the product's default variant").toHaveCount(1, { timeout: 3_000 });
+  }).toPass({ timeout: INDEX_WAIT_MS });
   const row = variantRowOf(page, productName);
   await expect(row).toHaveCount(1);
 
