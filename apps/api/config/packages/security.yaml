@@ -46,7 +46,7 @@ security:
         # spec.md, section 0). \z, not $: $ also matches before a trailing new line.
         - { path: ^/api/v1/admin/me\z, methods: [GET, HEAD], roles: IS_AUTHENTICATED }
         - { path: ^/api/v1/admin(/|$), roles: ROLE_STAFF }
-        - { path: ^/api/v1/(products|categories|product-offers)$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        - { path: ^/api/v1/(products|categories|product-offers|product-tiles)$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/products/[^/]+$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # The published reviews of a product (docs/features/reviews/spec.md); a customer writes one under /api/v1/me/reviews.
         - { path: ^/api/v1/products/[^/]+/reviews\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
