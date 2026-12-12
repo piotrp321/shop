@@ -28,8 +28,13 @@
 	}
 
 	# The server of the probes of the kubelet (below): its own name in the metrics, so srv0 counts only the requests of clients.
+	# A server block with an address replaces the one without, so the limits of the requests are written again.
 	servers :8081 {
 		name probes
+		timeouts {
+			read_header 10s
+			read_body 60s
+		}
 	}
 }
 
@@ -98,7 +103,6 @@
 	}
 }
 
-# The metrics only, on a port of their own that is not that of the API.
 # The probes of the kubelet (readiness, startup, liveness of the chart): /health through the same PHP workers, on a server of its
 # own, so their requests are neither in the metrics of srv0 (the rate of 5xx of ApiErrorRate and its minimum traffic,
 # docs/features/ops-guards/spec.md, D5) nor in the access log. Not routed by the Service or the Ingress.
@@ -106,6 +110,9 @@
 	root * /app/public
 	@health path /health
 	handle @health {
+		request_body {
+			max_size 1KiB
+		}
 		php_server
 	}
 	handle {
@@ -113,6 +120,7 @@
 	}
 }
 
+# The metrics only, on a port of their own that is not that of the API.
 :9180 {
 	metrics
 }
