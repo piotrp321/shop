@@ -11,7 +11,7 @@ export function WishlistLink() {
     <Link
       href="/ulubione"
       prefetch={false}
-      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-soft lg:size-12"
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-soft max-[23rem]:size-9 lg:size-12"
     >
       <HeartIcon aria-hidden className="size-5.5 lg:size-6" />
       {ready && ids.length > 0 ? (
