@@ -71,7 +71,10 @@ final class ProductImageUploadEndpointTest extends WebTestCase
     #[DataProvider('managingRoles')]
     public function testAFiveMegabyteJpegIsStoredAndAnswersWithItsKeyAndAThumbnailPreview(array $roles): void
     {
-        $contents = $this->fixture('sample.jpg').str_repeat("\0", 5 * 1024 * 1024);
+        // Comment segments (COM, at most 65 533 bytes of data each) inside the JPEG bring it to 5 MiB.
+        $jpeg = $this->fixture('sample.jpg');
+        $comments = str_repeat("\xFF\xFE\xFF\xFF".str_repeat("\0", 65533), intdiv(5 * 1024 * 1024 - \strlen($jpeg), 65537));
+        $contents = substr($jpeg, 0, 2).$comments.substr($jpeg, 2);
 
         $body = $this->upload($contents, 'zdjecie.jpg', TestTokenFactory::staff($roles));
 
