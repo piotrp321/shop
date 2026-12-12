@@ -66,8 +66,8 @@ PLANTED = {
     "a discount code in a query string": ["V-CODE-QUERY-24"],
     # A value of a failing row or of a key with a closing parenthesis inside it (#558), the literals of a slow statement (D1) and a line of
     # the access log of the API below 400, which does not leave the cluster at all (D11).
-    "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3"],
-    "a literal of a slow statement of Postgres": ["v-pg-slow-29", "v-pg-slow-30"],
+    "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3", "v-pg-key-33", "lok. 4"],
+    "a literal of a slow statement of Postgres": ["v-pg-slow-29", "v-pg-slow-30", "v-pg-slow-31", "v-pg-slow-32", "600123456"],
     "an access log line below 400": ["v-access-ok-28"],
 }
 # What is needed to diagnose and must stay: the level, the message, the channel, the code of the response.
@@ -95,7 +95,8 @@ KEPT = {
                  'violates check constraint "chk_price_positive"', 'new row for relation "product"',
                  'insert or update on table "order_line" violates foreign key constraint "fk_order_line_order"',
                  'ERROR:  "[REDACTED]', 'ERROR:  time zone "', 'invalid value for parameter "work_mem": "',
-                 "LOG:  duration: 612.345 ms  statement: SELECT id FROM ordering_order WHERE note = '[REDACTED]' AND city = '[REDACTED]'",
+                 "LOG:  duration: 612.345 ms  statement: [REDACTED]", "LOG:  duration: 550.000 ms  statement: [REDACTED]",
+                 "execute <unnamed>: UPDATE customer SET note = '[REDACTED]' WHERE id = $1 AND body = '[REDACTED]'",
                  "LOG:  duration: 701.002 ms  execute <unnamed>: SELECT pg_sleep(0.7), $"],
     "store": ["GET /auth/callback?", "302 in 45ms", "failed with status 401", "ready - started server on port 3000", "fetch failed"],
     "admin": ["GET /assets/app.js?", 'HTTP/1.1" 200 5123', 'POST /api/v1/admin/login HTTP/1.1" 502 157', "[error]", "Connection refused"],
@@ -230,8 +231,8 @@ class Output(unittest.TestCase):
     def test_the_lines_of_the_api_stay_json_and_no_mark_of_the_masking_stays_in_a_line(self):
         for pipeline in ("pods", "events"):
             doctrine = [line for line in lines_of(pipeline, "api") if "SQLSTATE[22" in line or "SQLSTATE[23502]" in line or "SQLSTATE[23514]" in line
-                        or "uniq_customer_address" in line]
-            self.assertEqual(6, len(doctrine), f"{pipeline}: the lines of Doctrine with an error of Postgres")
+                        or "uniq_customer_address" in line or "uniq_customer_lower_name" in line]
+            self.assertEqual(7, len(doctrine), f"{pipeline}: the lines of Doctrine with an error of Postgres")
             for line in doctrine:
                 json.loads(line)
             self.assertNotIn("\x01", "\n".join(lines_of(pipeline)), f"{pipeline}: the mark of the masking is in a line")

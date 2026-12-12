@@ -477,6 +477,12 @@ const CORPUS: Array<[string, string, string[], string[]]> = [
     ["v-pg-key-27", "lok. 3"],
     ["duplicate key value violates unique constraint", "Key (address)="],
   ],
+  [
+    "api: a key of an index on an expression",
+    "{\"message\":\"SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \\\"uniq_customer_lower_name\\\"\\nDETAIL:  Key (lower(name::text))=(v-pg-key-33 (lok. 4)) already exists.\",\"context\":{\"exception\":{\"class\":\"Doctrine\\\\DBAL\\\\Exception\\\\UniqueConstraintViolationException\"}},\"level\":400,\"level_name\":\"ERROR\",\"channel\":\"doctrine\",\"datetime\":\"2026-12-12T10:00:02.000000+00:00\",\"extra\":{}}",
+    ["v-pg-key-33", "lok. 4"],
+    ["duplicate key value violates unique constraint", "Key (lower(name::text))="],
+  ],
 ];
 
 describe("mask: the corpus of the log masking", () => {

@@ -209,18 +209,25 @@ spec:
               // The values of the keys in DETAIL of Postgres inside another message. A value can hold a closing parenthesis (an
               // address "ul. A (lok. 2)"), so the value is masked up to the last ")" of the string (in a JSON line: of the string of JSON, a quote is
               // escaped inside it), or to its end when there is none (#558; the rule of the filters of Sentry, SentryEventFilter and
-              // observability/filter.ts of the store and the panel).
+              // observability/filter.ts of the store and the panel). The key of an index on an expression has parentheses too
+              // (Key (lower(name::text))=), so the key ends at the first ")=".
               stage.replace {
-                expression = `(?:Failing row contains |Key \([^)]*\)=)\(((?:[^"\\]|\\.)*\)|(?:[^"\\]|\\.)*)`
+                expression = `(?:Failing row contains |Key \((?:[^"\\]|\\.)*?\)=)\(((?:[^"\\]|\\.)*\)|(?:[^"\\]|\\.)*)`
                 replace    = "[REDACTED]"
               }
 
-              // The literals in the text of a slow statement of Postgres (log_min_duration_statement, D1): the text stays, a quoted value
-              // does not. The parameters of a prepared statement are not logged (log_parameter_max_length = 0).
+              // A slow statement of Postgres (log_min_duration_statement, D1). The text of a statement of the simple protocol (psql, an
+              // operation by hand) can hold any value, also a number, so it is masked whole. A statement prepared by the API (execute,
+              // parse, bind) has its values as $1, $2 (not logged: log_parameter_max_length = 0): its text stays, a quoted literal of
+              // the code does not (also E'...' and a dollar-quoted string, to the end of the line).
               stage.match {
                 selector = `{container="postgres"} |= "LOG:  duration: "`
                 stage.replace {
-                  expression = `('(?:[^']|'')*')`
+                  expression = `LOG:  duration: [0-9.]+ ms  statement: (.*)`
+                  replace    = "[REDACTED]"
+                }
+                stage.replace {
+                  expression = `([Ee]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'|\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$.*)`
                   replace    = "'[REDACTED]'"
                 }
               }
