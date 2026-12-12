@@ -186,6 +186,8 @@ pages:
 
           store_session: sesja zalogowanego klienta, do zamknięcia przeglądarki albo wylogowania.
 
+          W połączeniu HTTPS nazwy mają przedrostek __Host- (store_login: __Secure-), który przeglądarka przyjmuje tylko od tego serwisu.
+
           Strony logowania i rejestracji mają własne ciasteczka sesji logowania. Kasa zapisuje w pamięci karty przeglądarki dane formularza zamówienia, którego wysłanie się nie powiodło, żeby można je było ponowić; znikają po zamknięciu karty.
       - heading: "Twoje prawa"
         body: |-

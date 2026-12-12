@@ -5,7 +5,7 @@ import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses"
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import type { CartDeps } from "@/cart/deps";
 import { pickFields, rateLimited, withRetryAfter } from "./api";
-import { forwardingClientIp } from "./client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { CONFIRMATION_COOKIE, type OrderConfirmation, readOrderConfirmation } from "./cookies";
 import {
   type PaymentStatusAnswer,

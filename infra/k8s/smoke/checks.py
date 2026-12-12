@@ -124,7 +124,8 @@ ADMIN_SECURITY_HEADERS = {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": "script-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "Content-Security-Policy": "script-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+    "Cross-Origin-Opener-Policy": "same-origin",
 }
 
 
@@ -277,8 +278,10 @@ def check_request_body_limits():
 def check_store_and_api_security_headers():
     """D10 on the production images: the store sends the headers of the panel except script-src, the API nosniff."""
     store = {**ADMIN_SECURITY_HEADERS, "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"}
+    del store["Cross-Origin-Opener-Policy"]
     status, headers, _ = through_ingress("/")
     expect(status == 200, f"the store answers / (got {status})")
+    expect("X-Powered-By" not in headers, "the store sends no X-Powered-By (identity-hardening D9)")
     for key, value in store.items():
         expect(headers.get(key) == value, f"the store sends {key}: {value} (got {headers.get(key)})")
     for path in ("/health", "/does-not-exist"):

@@ -553,6 +553,9 @@ services:
         class: Closure
         factory: [Closure, fromCallable]
         arguments: [['@App\Shared\Infrastructure\Observability\SentryEventProcessor', beforeSendTransaction]]
+    app.sentry.traces_sampler:
+        class: App\Shared\Infrastructure\Observability\SentryTracesSampler
+        arguments: ['%env(app_sample_rate:default:app.sentry.traces_sample_rate:SENTRY_TRACES_SAMPLE_RATE)%']
     app.sentry.before_breadcrumb:
         class: Closure
         factory: [Closure, fromCallable]

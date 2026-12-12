@@ -151,8 +151,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   albo włączona opcja), kończy się błędem `forbidden` w logu Alloy albo operatora , a nie
   cichym poszerzeniem uprawnień; brakującą regułę dopisuje się w `extraObjects`.
 - Sentry jest zewnętrznym procesorem danych poza naszą kontrolą; granicą jest filtr SDK, a nie zaufanie do dostawcy. Jawny DSN
-  pozwala każdemu wysyłać zdarzenia do projektu, a api kontynuuje trace z nagłówków `sentry-trace` i `baggage` (tego wymaga panel),
-  więc ruch z internetu może wymusić śledzenie swoich żądań: ogranicza to ochrona przed skokami i limity projektu, nie kod.
+  pozwala każdemu wysyłać zdarzenia do projektu (ogranicza to ochrona przed skokami i limity projektu, nie kod); api przejmuje
+  z nagłówków `sentry-trace` i `baggage` tylko identyfikator trace'u, a o próbkowaniu decyduje samo.
 - Zdarzenie błędu w api wysyła się synchronicznie, więc przy niedostępnym Sentry odpowiedź 5xx, log `error` albo obsługa wiadomości
   w workerze opóźniają się najwyżej o limit transportu (2 s); transakcje wysyła się po odpowiedzi.
 - Brak ruchu wychodzącego do Sentry nie psuje niczego: SDK gubi zdarzenia. Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego,

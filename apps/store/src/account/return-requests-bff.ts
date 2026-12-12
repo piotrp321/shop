@@ -5,7 +5,7 @@ import { json, logFailure } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
 import { pickFields, refusalOf } from "@/checkout/api";
-import { forwardingClientIp } from "@/checkout/client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { type AccountDeps, isAccessToken, ORDER_ACCESS_TOKEN_HEADER, ORDER_NOT_FOUND, type Outcome, outcomeResponse, withSession } from "./orders-bff";
 
 /** The header of the key of a submission, from the browser to this BFF as from the BFF to the API. */

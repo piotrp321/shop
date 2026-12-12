@@ -7,7 +7,7 @@ CLOUDFLARE_SAMPLE = {"173.245.48.0/20", "2400:cb00::/32"}
 
 
 # The ingresses that only add the limit of the body to a path of a host (L8): the ingress of the host is the other one.
-PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload"}
+PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload", "auth-login"}
 BUFFERING = "shop-buffering@kubernetescrd"
 BUFFERING_UPLOAD = "shop-buffering-upload@kubernetescrd"
 MIB = 1024 * 1024
@@ -57,6 +57,25 @@ class IngressTest(unittest.TestCase):
             for path in auth["http"]["paths"]:
                 self.assertEqual("Prefix", path["pathType"])
 
+    def test_the_forms_and_the_token_endpoints_of_the_realms_are_limited_per_address(self):
+        """identity-hardening D1: 30 a minute and bursts of 20 per CF-Connecting-IP in prod, per connection without the header."""
+        for case, header in (("prod", "CF-Connecting-IP"), ("ci", None)):
+            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
+            login = ingresses["auth-login"]
+            self.assertIn("shop-auth-ratelimit@kubernetescrd", middlewares_of(login), case)
+            self.assertNotIn("shop-auth-ratelimit@kubernetescrd", middlewares_of(ingresses["auth"]), case)
+            self.assertEqual(ingresses["auth"]["spec"]["rules"][0]["host"], login["spec"]["rules"][0]["host"], case)
+            self.assertEqual(
+                [(f"/realms/{realm}/{path}", "Prefix", "keycloak", 8080)
+                 for path in ("login-actions/",) for realm in ("shop", "backoffice")]
+                + [(f"/realms/{realm}/protocol/openid-connect/token", "Prefix", "keycloak", 8080) for realm in ("shop", "backoffice")],
+                paths_of(login),
+                case,
+            )
+            limit = next(m for m in of_kind(case, "Middleware") if name(m) == "auth-ratelimit")["spec"]["rateLimit"]
+            self.assertEqual((30, "1m", 20), (limit["average"], limit["period"], limit["burst"]), case)
+            self.assertEqual(header, limit.get("sourceCriterion", {}).get("requestHeaderName"), case)
+
     def test_nothing_else_reaches_keycloak(self):
         for case in ("prod", "ci"):
             for host, (_, rule) in ingress_by_host(case).items():
@@ -65,7 +84,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(10, len(ingresses))
+        self.assertEqual(11, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -81,16 +100,17 @@ class IngressTest(unittest.TestCase):
                 self.assertIn("shop-noindex@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
 
     def test_hsts_on_every_host_only_with_tls(self):
-        """D10: HSTS for a year, without includeSubDomains and preload, and only where the ingress presents a certificate."""
+        """D10 (identity-hardening D4): HSTS for a year with the subdomains, without preload, only where the ingress presents a
+        certificate."""
         for case in ("prod", "prod-indexable", "prod-domain"):
             policy = [m for m in of_kind(case, "Middleware") if name(m) == "hsts"]
             self.assertEqual(1, len(policy), case)
             headers = policy[0]["spec"]["headers"]
             self.assertEqual(31536000, headers["stsSeconds"], case)
-            self.assertFalse(headers.get("stsIncludeSubdomains", False), case)
+            self.assertTrue(headers["stsIncludeSubdomains"], case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(10, len(ingresses), case)
+            self.assertEqual(11, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])

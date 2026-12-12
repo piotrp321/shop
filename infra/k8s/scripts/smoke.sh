@@ -100,23 +100,8 @@ dump_state() {
   kc get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 25 >&2 || true
 }
 
-# Fails at once on what cannot recover: a job out of attempts, a container that keeps crashing, an image that is not there.
-check_failures() {
-  failed="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' | awk '$2 == "True" {print $1}')"
-  if [ -n "$failed" ]; then
-    echo "smoke: failed jobs: $failed" >&2
-    dump_state
-    return 1
-  fi
-  broken="$(kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{range .status.initContainerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{range .status.containerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{"\n"}{end}' \
-    | awk '{ for (i = 2; i <= NF; i++) { split($i, p, ":"); if ((p[1] == "CrashLoopBackOff" && p[2] >= 3) || p[1] == "ErrImageNeverPull" || p[1] == "InvalidImageName") { print $1 ": " p[1]; break } } }')"
-  if [ -n "$broken" ]; then
-    echo "smoke: pods that cannot start:" >&2
-    echo "$broken" >&2
-    dump_state
-    return 1
-  fi
-}
+# Fails at once on what cannot recover (tools.sh, cluster_failures).
+check_failures() { cluster_failures smoke "$namespace" || { dump_state; return 1; }; }
 
 # The StatefulSets whose rolling update has not ended, one line each (nothing when every one is rolled out): the controller has seen
 # the last spec, every replica runs the update revision (currentRevision = updateRevision) and is ready.
@@ -163,16 +148,6 @@ wait_ready() {
   done
 }
 
-# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready. The condition
-# Established is read in the loop: `kubectl wait --for=condition` fails at once on a CRD created a moment ago that has no
-# status.conditions yet (#1199).
-wait_for_traefik() {
-  deadline=$(( $(date +%s) + 300 ))
-  until [ "$(kubectl get crd middlewares.traefik.io -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ]; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then echo "smoke: the CRDs of Traefik were not established in 300 s" >&2; return 1; fi
-    sleep 3
-  done
-}
 
 # The pod the checks run in: python with the standard library only.
 create_tools_pod() {
@@ -213,7 +188,7 @@ k3d kubeconfig get "$cluster" | sed -E "s#server: https://[^:]+:[0-9]+#server: h
 import_images r1
 
 log "install r1"
-wait_for_traefik
+wait_for_traefik smoke
 install r1
 create_tools_pod
 wait_ready "install r1"

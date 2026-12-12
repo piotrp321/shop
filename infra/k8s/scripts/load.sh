@@ -394,23 +394,8 @@ dump_state() {
   kc get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 25 >&2 || true
 }
 
-# Fails at once on what cannot recover: a job out of attempts, a container that keeps crashing, an image that is not there.
-check_failures() {
-  failed="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' | awk '$2 == "True" {print $1}')"
-  if [ -n "$failed" ]; then
-    echo "load: failed jobs: $failed" >&2
-    dump_state
-    return 1
-  fi
-  broken="$(kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{range .status.initContainerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{range .status.containerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{"\n"}{end}' \
-    | awk '{ for (i = 2; i <= NF; i++) { split($i, p, ":"); if ((p[1] == "CrashLoopBackOff" && p[2] >= 3) || p[1] == "ErrImageNeverPull" || p[1] == "InvalidImageName") { print $1 ": " p[1]; break } } }')"
-  if [ -n "$broken" ]; then
-    echo "load: pods that cannot start:" >&2
-    echo "$broken" >&2
-    dump_state
-    return 1
-  fi
-}
+# Fails at once on what cannot recover (tools.sh, cluster_failures).
+check_failures() { cluster_failures load "$namespace" || { dump_state; return 1; }; }
 
 # Every version job complete (there must be five; a running job has no succeeded, and its line must
 # count), all deployments and statefulsets rolled out with the new pods ready.
@@ -443,17 +428,6 @@ wait_ready() {
       fail "the pods are not ready in ${LOAD_TIMEOUT} s"
     fi
     nap "$LOAD_POLL"
-  done
-}
-
-# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready. The condition
-# Established is read in the loop: `kubectl wait --for=condition` fails at once on a CRD created a moment ago that has no
-# status.conditions yet (#1199).
-wait_for_traefik() {
-  deadline=$(( $(date +%s) + 300 ))
-  until [ "$(kubectl get crd middlewares.traefik.io -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ]; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then fail "the CRDs of Traefik were not established in 300 s (the pods are not ready)"; fi
-    nap 3
   done
 }
 
@@ -683,7 +657,7 @@ data_values=""
 if [ "$LOAD_DATA" != seed ]; then
   data_values="--set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
 fi
-wait_for_traefik
+wait_for_traefik load || fail "the pods are not ready (above)"
 # shellcheck disable=SC2086 # data_values is a list of options without spaces in them
 helm_cluster upgrade --install shop charts/shop --namespace "$namespace" --create-namespace \
   -f environments/ci/values.yaml -f environments/load/values.yaml --set image.tag=r1 --set "image.registry=$registry" $data_values \

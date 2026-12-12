@@ -20,7 +20,7 @@ import {
   withRetryAfter,
 } from "./api";
 import { GUEST_BUYER } from "./buyer";
-import { forwardingClientIp } from "./client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { setOrderConfirmation } from "./cookies";
 import { listPaymentProviders, startCustomerPayment, startGuestPayment } from "./payment-api";
 import { CART_EMPTY_TYPE, CHECKOUT_BUYER_CHANGED_TYPE } from "./problems";

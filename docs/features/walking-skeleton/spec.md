@@ -165,14 +165,14 @@ są placeholderami podstawianymi przez Keycloak z env.
 | | realm `shop` | realm `backoffice` |
 |---|---|---|
 | Klient OIDC | `store`: confidential, Authorization Code + PKCE S256, tylko standard flow | `admin`: public, Authorization Code + PKCE S256, tylko standard flow |
-| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/*`; web origin `${ADMIN_URL}` |
+| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/auth/callback`; po wylogowaniu `${ADMIN_URL}/`; web origin `${ADMIN_URL}` |
 | Audience w access tokenie | `shop-api` (mapper audience) | `backoffice-api` (mapper audience) |
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
 | 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
-| Brute force detection | włączone | włączone |
+| Blokada kont (brute force) | wyłączona, limit logowań na adres IP na ingressie | wyłączona, limit logowań na adres IP na ingressie |
 | Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
 
 Konta demo:
@@ -835,7 +835,7 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 | `GET /auth/login?returnTo=…` | generuje `state`, `nonce` i weryfikator PKCE; zapisuje je w Redisie pod jednorazowym kluczem (TTL 10 min), którego id trafia do krótkiego ciasteczka; przekierowuje do Keycloak (adres publiczny) |
 | `GET /auth/callback` | sprawdza `state`; wymienia kod na tokeny przez `http://keycloak:8080`; waliduje `id_token`; tworzy sesję z imieniem i adresem e-mail ze zweryfikowanego `id_token` (roszczenia `name` i `email`; bez `name` imieniem jest e-mail) i przekierowuje na `returnTo` |
 | `GET /auth/session` | zwraca `{ "name": "…", "email": "…" }` albo `null`; `name` i `email` z sesji (z `id_token` logowania albo ostatniego odświeżenia tokenu), bez wywołania API: sesję sprawdza odświeżenie tokenu, a token waliduje API przy każdym żądaniu w imieniu klienta. Tylko sesja bez tych danych (`id_token` bez `email`) pyta `GET /api/v1/me` tokenem z sesji: 401 z API usuwa sesję. Brak tokenu do użycia usuwa sesję; błąd API, Redisa albo Keycloak daje 503 bez usuwania sesji |
-| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
+| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); unieważnia refresh token sesji w Keycloaku (endpoint `revocation`, adres wewnętrzny; błąd tylko w logu); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
 
 - `returnTo` jest akceptowany tylko jako ścieżka w obrębie sklepu: zaczyna się od pojedynczego `/`, nie od `//`,
   nie zawiera `\` ani znaków sterujących (C0, DEL, C1), a `new URL(returnTo, STORE_URL).origin` równa się `STORE_URL`.
@@ -847,6 +847,8 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 - Wartości ciasteczek sklepu (`store_session` i ciasteczka transakcji logowania `store_login`, `Path=/auth/callback`,
   10 min) są podpisane HMAC-SHA256 kluczem `STORE_SESSION_SECRET`. Wartość bez poprawnego podpisu jest traktowana
   jak brak ciasteczka, bez odczytu z Redisa.
+- Przy `STORE_URL` z HTTPS ciasteczka sklepu mają przedrostek `__Host-` (`store_login`, z `Path=/auth/callback`:
+  `__Secure-`), lokalnie po HTTP bez przedrostka (`docs/features/identity-hardening/spec.md`, D4).
 - Odświeżanie: gdy access token wygasa za mniej niż 30 s, serwer odświeża go pod blokadą
   `SET lock:refresh:<id sesji> <losowy token> NX PX 5000`. Zwycięzca odświeża tokeny, zapisuje sesję i zwalnia
   blokadę (usunięcie tylko przy zgodnym tokenie). Discovery OIDC odbywa się przed założeniem blokady, a każde

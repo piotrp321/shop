@@ -1,8 +1,13 @@
 // The API (public and panel) and the panel session of the scenarios that call the API of the panel (writes.js, shop.js, panel.js).
 // The session is the one of the test account of the panel logged in by e2e/support/kc_login.py (public client `admin` of the realm
-// backoffice): PANEL_TOKEN names the file of `kc_login.py staff --json`, read once in the init context, and the script exchanges its
-// refresh token for access tokens at the token endpoint of Keycloak, in the background before every access token expires. No account or
+// backoffice): PANEL_TOKEN names the file of `kc_login.py staff --json`, read once in the init context. Keycloak rotates refresh tokens
+// and ends the session when one is used twice (docs/features/identity-hardening/spec.md, D3), so no two holders share one: every
+// PanelSession (the setup, each virtual user) gets its own code with the cookies of the single sign-on session of the file, as a new tab
+// of the panel does, and then renews its access token with its own refresh token, in the background before it expires. No account or
 // client of its own (load/README.md, "Token").
+import crypto from 'k6/crypto';
+import encoding from 'k6/encoding';
+import { sleep } from 'k6';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import { text } from './env.js';
@@ -17,6 +22,7 @@ const apiHost = text('API_HOST', '');
 const keycloakUrl = trimmed(text('KEYCLOAK_URL'));
 const keycloakHost = text('KEYCLOAK_HOST', '');
 const TOKEN_PATH = '/realms/backoffice/protocol/openid-connect/token';
+const AUTH_PATH = '/realms/backoffice/protocol/openid-connect/auth';
 // After a failed renewal in the background, the next one starts no sooner than this.
 const BACKGROUND_RETRY_MS = 5 * 1000;
 // Successful renewals of the access token during the run: kind background (while the token was valid) or blocking (a request
@@ -60,6 +66,53 @@ function tokensOf(res) {
   return { access: body.access_token, refresh: body.refresh_token || null, expiresAt: Date.now() + Number(body.expires_in || 60) * 1000 };
 }
 
+// A code of the single sign-on session of the file (prompt=none, PKCE S256) exchanged for tokens of this holder alone.
+function ownTokens(session) {
+  const verifier = encoding.b64encode(crypto.randomBytes(32), 'rawurl');
+  const query = [
+    ['client_id', 'admin'],
+    ['response_type', 'code'],
+    ['scope', 'openid'],
+    ['prompt', 'none'],
+    ['redirect_uri', session.redirectUri],
+    ['state', encoding.b64encode(crypto.randomBytes(12), 'rawurl')],
+    ['code_challenge', crypto.sha256(verifier, 'base64rawurl')],
+    ['code_challenge_method', 'S256'],
+  ]
+    .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+    .join('&');
+  const res = http.get(`${keycloakUrl}${AUTH_PATH}?${query}`, {
+    headers: headersFor(keycloakHost, { Cookie: session.ssoCookie }),
+    redirects: 0,
+    tags: { name: 'token_login' },
+    timeout: '30s',
+  });
+  if (res.status === 0) {
+    throw new Error(`Keycloak does not answer at ${keycloakUrl} (${res.error}); is KEYCLOAK_URL right?`);
+  }
+  const location = res.headers.Location || '';
+  const code = (location.match(/[?&]code=([^&#]+)/) || [])[1];
+  if (res.status !== 302 || !location.startsWith(session.redirectUri) || code === undefined) {
+    throw new Error(
+      `Keycloak gave no code for the session of PANEL_TOKEN (${res.status}${/[?&]error=login_required/.test(location) ? ', login_required' : ''}): the session expired (15 min without use, 8 h at most) or was logged out; log in again with e2e/support/kc_login.py (load/README.md, "Token")`,
+    );
+  }
+  const exchange = () =>
+    http.post(
+      `${keycloakUrl}${TOKEN_PATH}`,
+      { grant_type: 'authorization_code', client_id: 'admin', code: decodeURIComponent(code), redirect_uri: session.redirectUri, code_verifier: verifier },
+      { headers: headersFor(keycloakHost, {}), tags: { name: 'token_login' }, timeout: '30s' },
+    );
+  // Through the ingress the token endpoint has a limit per address (30 a minute, a burst of 20: identity-hardening D1), which
+  // the holders of a run starting together exceed: a refused exchange waits and is tried again while the code is valid (60 s).
+  let exchanged = exchange();
+  for (let attempt = 1; exchanged.status === 429 && attempt <= 12; attempt++) {
+    sleep(Number(exchanged.headers['Retry-After']) || 4);
+    exchanged = exchange();
+  }
+  return tokensOf(exchanged);
+}
+
 function refreshRequest(refreshToken) {
   return [
     `${keycloakUrl}${TOKEN_PATH}`,
@@ -68,8 +121,7 @@ function refreshRequest(refreshToken) {
   ];
 }
 
-// The session of the panel: an access token, renewed with the refresh token it came with (Keycloak may rotate the refresh token;
-// the newest one is kept). Never logged.
+// The session of the panel: its own tokens (ownTokens), the access token renewed with the newest refresh token. Never logged.
 export class PanelSession {
   constructor() {
     if (tokenText === null) {
@@ -81,10 +133,12 @@ export class PanelSession {
     } catch (e) {
       session = null;
     }
-    if (session === null || typeof session.refresh_token !== 'string' || session.refresh_token === '') {
-      throw new Error(`${tokenFile} is not the output of \`kc_login.py staff --json\`: it has no refresh_token`);
+    if (session === null || typeof session.sso_cookie !== 'string' || session.sso_cookie === '' || typeof session.redirect_uri !== 'string') {
+      throw new Error(`${tokenFile} is not the output of \`kc_login.py staff --json\`: it has no sso_cookie or redirect_uri (log in again)`);
     }
-    this.refreshToken = session.refresh_token;
+    this.ssoCookie = session.sso_cookie;
+    this.redirectUri = session.redirect_uri;
+    this.refreshToken = null;
     this.tokens = null;
     this.renewing = null;
     this.retryAt = 0;
@@ -103,8 +157,12 @@ export class PanelSession {
   authorizationSync() {
     if (this.tokens === null || this.tokens.expiresAt - Date.now() < RENEW_BEFORE_MS) {
       const first = this.tokens === null;
-      const [url, form, params] = refreshRequest(this.refreshToken);
-      this.keep(tokensOf(http.post(url, form, params)));
+      if (first) {
+        this.keep(ownTokens(this));
+      } else {
+        const [url, form, params] = refreshRequest(this.refreshToken);
+        this.keep(tokensOf(http.post(url, form, params)));
+      }
       if (!first) {
         renewals.add(1, { kind: 'blocking' });
       }
@@ -115,6 +173,11 @@ export class PanelSession {
   // One renewal at a time, shared by every request that waits for it; kind (background or blocking) is counted when it succeeds,
   // a renewal without a token before it is not.
   renew(kind) {
+    if (this.renewing === null && this.tokens === null) {
+      // The first tokens of this holder: synchronous, as in authorizationSync (not counted).
+      this.keep(ownTokens(this));
+      return Promise.resolve();
+    }
     if (this.renewing === null) {
       const first = this.tokens === null;
       const [url, form, params] = refreshRequest(this.refreshToken);

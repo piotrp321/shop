@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cookieOptions, LOGIN_COOKIE, loginCookieOptions, readSignedValue, SESSION_COOKIE, signValue } from "./cookies";
 
 const SECRET = "a".repeat(64);
@@ -33,9 +33,29 @@ describe("signed cookie values", () => {
 });
 
 describe("cookie options", () => {
-  it("names the cookies", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("names the cookies without a prefix on a local store over HTTP", () => {
     expect(SESSION_COOKIE).toBe("store_session");
     expect(LOGIN_COOKIE).toBe("store_login");
+  });
+
+  it("prefixes every cookie over HTTPS, so a sibling subdomain cannot plant one", async () => {
+    vi.stubEnv("STORE_URL", "https://worf.pl");
+    vi.resetModules();
+    const auth = await import("./cookies");
+    const cart = await import("@/cart/cookies");
+    const checkout = await import("@/checkout/cookies");
+    expect([auth.SESSION_COOKIE, auth.LOGIN_COOKIE, cart.CART_COOKIE, cart.NOTICE_COOKIE, checkout.CONFIRMATION_COOKIE]).toEqual([
+      "__Host-store_session",
+      "__Secure-store_login",
+      "__Host-store_cart",
+      "__Host-store_cart_notice",
+      "__Host-store_order_confirmation",
+    ]);
   });
 
   it.each([["http://localhost:3000"], ["http://127.0.0.1:3000"], ["http://[::1]:3000"]])("omits Secure on %s", (storeUrl) => {

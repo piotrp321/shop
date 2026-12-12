@@ -75,7 +75,7 @@ pytaj o każdą drogę:
   i 409 (`PostgresPaymentStartLock`, D9);
 - duża albo wolna treść, wzrost cache z dowolnych adresów (Varnish), zalew Sentry błędnymi tokenami;
 - limitery mają blokadę licznika (`RateLimitLockFactory`) i fail open przy awarii Redisa (hardening D7). Test limitu:
-  limit + 1 żądań i obejścia (inny nagłówek adresu, zmiana trasy gościa i klienta, prefiks IPv6 /64).
+  limit + 1 żądań i obejścia (inny nagłówek adresu, zmiana trasy gościa i klienta, prefiks IPv6 /56).
 
 ## Sekrety i dane osobowe
 
@@ -113,6 +113,6 @@ pytaj o każdą drogę:
 ## Decyzje właściciela
 
 Przynieś przed implementacją: wartości limitów i fail open; nową publiczną trasę, host albo usługę z ingressem; CSP i
-nagłówki (sklep bez `script-src` to decyzja D10); realmy (hasła, brute force, klienci, przekierowania); nowy sekret i
+nagłówki (sklep bez `script-src` to decyzja D10); realmy (hasła, limit logowań, klienci, przekierowania); nowy sekret i
 zależność; przyjęcie ryzyka zamiast naprawy (`Critical`/`High` blokuje publiczne demo, hardening D12, D19); dane
 osobowe i retencję; operatora płatności i symulator (SA-02). Luki nie wpisujesz do specyfikacji jako przyjętej bez jego decyzji.

@@ -96,9 +96,10 @@ def fail(message):
 
 
 class Api:
-    def __init__(self, base, token):
+    def __init__(self, base, token, token_file=None):
         self.base = base.rstrip("/")
         self.token = token
+        self.token_file = token_file
         # The file may be older than its access token lives: the first call renews it.
         self.expires = 0
         self.calls = 0
@@ -109,6 +110,10 @@ class Api:
             self.token = kc_login.refresh(self.token)
         except kc_login.LoginError as error:
             fail(f"the token could not be renewed at {self.token['token_url']}: {error}")
+        # Keycloak rotates the refresh token and refuses the old one: the file keeps the new one for the next run.
+        if self.token_file:
+            with open(self.token_file, "w", encoding="utf-8") as handle:
+                json.dump(self.token, handle)
         self.expires = time.time() + self.token.get("expires_in", 300)
 
     def get(self, path, admin=True, timeout=120, missing_ok=False):
@@ -415,7 +420,7 @@ def main():
     except (OSError, ValueError, KeyError) as error:
         fail(f"cannot read the token from {args.token_file}: {error}")
     started = time.time()
-    api = Api(args.api, token)
+    api = Api(args.api, token, args.token_file)
     classes, notes = build(api, args.store.rstrip("/"), random.Random(args.seed), args.products, args.deep_pages)
     mix = {
         "schema": 1,

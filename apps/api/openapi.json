@@ -4183,6 +4183,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
+                            "pattern": "demo\\-transfer|demo\\-card",
                             "enum": [
                                 "demo-transfer",
                                 "demo-card"

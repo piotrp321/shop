@@ -20,7 +20,7 @@ PRODUCT-PAGE, SENTRY: przepływy, które ograniczamy. Obraz API ma FrankenPHP 1.
 
 Po epiku, przy wartościach produkcyjnych:
 
-- jeden adres klienta (IPv4 albo prefiks /64 IPv6) trzyma najwyżej 5 nieopłaconych zamówień gościa (liczonych do ich
+- jeden adres klienta (IPv4 albo prefiks /56 IPv6) trzyma najwyżej 5 nieopłaconych zamówień gościa (liczonych do ich
   wygaszenia, 35 min) po najwyżej 10 pozycji, czyli najwyżej 50 wariantów naraz (dziś ok. 23 zamówienia × 50 pozycji
   × 99 sztuk, cały katalog demo z jednego adresu); zablokowanie ok. 1000 wariantów demo wymaga co najmniej 20
   adresów, a przy stanach powyżej 10 sztuk proporcjonalnie więcej;
@@ -143,9 +143,9 @@ Limity L2, L3 i L6 liczą po adresie z `ClientIp`, jak limity HARDENING (D2 i D3
   strefa z nadpisanym nagłówkiem `Host` albo Worker) może nieść `CF-Connecting-IP` wybrany przez nadawcę; weryfikacja
   z #179 objęła tylko strefę sklepu. Gdyby mógł, jedna maszyna miałaby dowolną liczbę kluczy limitów L2, L3 i L6.
   Zamyka to sprawdzanie strefy na originie („Poza zakresem”). Wywołujący z wnętrza klastra może podać dowolny adres
-  (HARDENING D2). Atakujący z wieloma prawdziwymi adresami ma tyle kluczy, ile adresów IPv4 albo prefiksów /64.
+  (HARDENING D2). Atakujący z wieloma prawdziwymi adresami ma tyle kluczy, ile adresów IPv4 albo prefiksów /56.
 - **Wspólny adres.** Osoby za jednym adresem (NAT firmy albo uczelni, CGNAT operatora komórkowego) dzielą limity;
-  w IPv6 urządzenie albo sieć domowa ma zwykle własny prefiks /64.
+  w IPv6 urządzenie albo sieć domowa ma zwykle własny prefiks /56 (identity-hardening D14).
 
 | Limit na adres | Kiedy trafia w niego uczciwy klient | Skutek |
 |---|---|---|
@@ -227,7 +227,7 @@ Odczyty koszyka (bez kodu) i trasy klienta bez limitu. D15 dla pustego koszyka g
 1. (wartości `when@test`) Żądanie ponad limit zakładania to 429 z `Retry-After`; inny adres przechodzi.
 2. Zmiany koszyka ponad limit to 429; `POST`, `PUT` i `DELETE` liczą się do jednego licznika.
 3. Próby obejścia: inny koszyk tego samego adresu (limit zmian jest na adres, nie na koszyk); adres IPv6 z tego samego
-   /64; `CF-Connecting-IP` podany przy pustym `CLIENT_IP_HEADER` (ignorowany); nagłówek z dwoma adresami albo
+   /56; `CF-Connecting-IP` podany przy pustym `CLIENT_IP_HEADER` (ignorowany); nagłówek z dwoma adresami albo
    śmieciem (adres połączenia); wielkość liter identyfikatora koszyka w ścieżce; żądanie odrzucone walidacją (422)
    też zużywa limit.
 4. 429 nie zakłada koszyka ani nie zmienia linii.
@@ -257,7 +257,7 @@ limiterów tras (`RateLimitSubscriber`), nie kontrolera. Treść odpowiedzi podg
 1. (`when@test`) Podgląd z kodem ponad limit to 429 przed wyceną; odczyt bez kodu z tego adresu nadal 200.
 2. Próby obejścia, każda zużywa ten sam licznik: inny koszyk gościa; przełączanie tras gościa i klienta (`/me/cart`)
    z jednego adresu; kod małymi literami, z odstępami ASCII i NBSP na brzegach, ten sam kod powtórzony;
-   `discountCode` jako tablica albo za długi (400); adres z tego samego /64; podrobiony `CF-Connecting-IP` jak w L2.
+   `discountCode` jako tablica albo za długi (400); adres z tego samego /56; podrobiony `CF-Connecting-IP` jak w L2.
 3. `?discountCode=` nie zużywa limitu i daje koszyk bez kodu jak dziś.
 4. Równoległa seria podglądów nie przekracza limitu (L1).
 
@@ -534,7 +534,7 @@ przeczy nowemu zachowaniu:
 
 ## Ryzyka i ograniczenia
 
-- Limity na adres nie zatrzymują atakującego z wieloma adresami; IPv6 liczy się prefiksem /64, a pula /48 daje 65 536
+- Limity na adres nie zatrzymują atakującego z wieloma adresami; IPv6 liczy się prefiksem /56, a pula /48 daje 256
   kluczy. Następny krok to CAPTCHA w kasie gościa albo reguły Cloudflare (poza zakresem).
 - Klienci za wspólnym NAT dzielą limity adresu (L2, L3, L6), jak limit złożenia z HARDENING; skutki: „Adres klienta”.
 - Kod rabatowy słownikowy da się odgadnąć mimo limitu (niecała godzina z jednego adresu dla słownika 80 haseł);

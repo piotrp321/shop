@@ -5,7 +5,7 @@ import { json } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
 import { pickFields } from "@/checkout/api";
-import { forwardingClientIp } from "@/checkout/client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 
 /** The fields of a review; only these go on to the API. */
 const FIELDS = ["rating", "body"] as const;

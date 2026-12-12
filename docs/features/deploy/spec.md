@@ -100,7 +100,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP, sekret klienta
+  i `webOrigins` z domeny, flagi przepływów i PKCE klientów (także `admin-cli` bez ROPC), rejestrację, `verifyEmail`,
+  politykę haseł, brute force, rotację refresh tokenów i zdarzenia z pliku realmu
+  (`docs/features/identity-hardening/spec.md`, D7), SMTP, sekret klienta
   `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
   zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
   przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
@@ -127,7 +129,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i blokada brute force |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i limit żądań na adres IP |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -322,9 +324,9 @@ w chartcie w tym samym PR.
   (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
   Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
-- Ochrona przed zgadywaniem haseł: oba realmy mają `bruteForceProtected: true` z wartościami domyślnymi Keycloaka
-  (blokada konta po 30 nieudanych próbach, czas blokady rosnący do 15 min); wdrożenie ich nie zmienia
-  (`docs/features/hardening/spec.md`, D17).
+- Ochrona przed zgadywaniem haseł: Keycloak nie blokuje kont (`bruteForceProtected: false` w obu realmach, żeby nie
+  dało się zablokować cudzego konta); logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
+  ingressu, 30 żądań na minutę na adres IP (`docs/features/identity-hardening/spec.md`, D1 i D2).
 
 ## Poczta
 

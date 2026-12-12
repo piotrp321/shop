@@ -145,12 +145,12 @@ describe("GET /auth/login", () => {
       expect((await login("", { "CF-Connecting-IP": "203.0.113.8" })).status).toBe(303);
     });
 
-    it("counts an IPv6 address by its /64 prefix", async () => {
+    it("counts an IPv6 address by its /56 prefix", async () => {
       vi.stubEnv("CLIENT_IP_HEADER", "CF-Connecting-IP");
       await exhaust({ "CF-Connecting-IP": "2001:db8:1:2:aaaa::1" });
 
-      expect((await login("", { "CF-Connecting-IP": "2001:db8:1:2:bbbb::2" })).status).toBe(429);
-      expect((await login("", { "CF-Connecting-IP": "2001:db8:1:3::1" })).status).toBe(303);
+      expect((await login("", { "CF-Connecting-IP": "2001:db8:1:ff:bbbb::2" })).status).toBe(429);
+      expect((await login("", { "CF-Connecting-IP": "2001:db8:1:100::1" })).status).toBe(303);
     });
 
     it("shares one key when CLIENT_IP_HEADER is not set, whatever the headers say", async () => {

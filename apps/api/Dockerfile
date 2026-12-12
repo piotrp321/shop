@@ -172,3 +172,6 @@ COPY --from=spx /spx/spx.so /tmp/spx.so
 COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
 RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
 COPY docker/php/conf.d/spx.ini $PHP_INI_DIR/conf.d/zz-spx.ini
+# The key of the SPX UI is random per build of the image (identity-hardening D12); read it with
+# docker compose exec api php -r 'echo ini_get("spx.http_key"), "\n";'
+RUN printf 'spx.http_key = "%s"\n' "$(php -r 'echo bin2hex(random_bytes(16));')" >> "$PHP_INI_DIR/conf.d/zz-spx.ini"

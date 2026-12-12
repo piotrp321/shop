@@ -52,9 +52,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   `infra/k8s/environments/prod/values.yaml` jako zwykła wartość, nie do Sealed Secrets. W `prod` DSN-y są puste, więc
   `prod` działa bez Sentry; po założeniu projektów (konto powstaje poza repo) wpisuje je agent osobnym małym PR
   (runbook, `infra/k8s/README.md`, sekcja 10).
-- **P8. Ruch z internetu a próbkowanie.** Api kontynuuje trace z nagłówków `sentry-trace` i `baggage` (wymaga tego
-  panel), więc każdy może wymusić śledzenie swoich żądań do api; ryzyko przyjęte, ogranicza je ochrona przed skokami
-  w projekcie Sentry. Serwer sklepu nie kontynuuje trace'ów z przychodzących żądań (przeglądarka sklepu nie śledzi).
+- **P8. Ruch z internetu a próbkowanie.** Api przejmuje z nagłówków `sentry-trace` i `baggage` tylko identyfikator
+  trace'u; o próbkowaniu decyduje samo według `traces_sample_rate` (`traces_sampler`,
+  `docs/features/identity-hardening/spec.md`, D11), więc klient nie wymusi śledzenia swoich żądań. Serwer sklepu nie kontynuuje trace'ów z przychodzących żądań (przeglądarka sklepu nie śledzi).
 
 ## Poza zakresem
 
@@ -141,7 +141,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D7. Propagacja trace'ów.** Panel: `tracePropagationTargets` tylko adres API; CORS api dopuszcza nagłówki
   `sentry-trace` i `baggage` (`nelmio_cors.yaml`). Serwer sklepu: propagacja tylko do adresów API
   (`API_INTERNAL_URL`, `API_CATALOG_URL`), nigdy do Keycloaka ani Redisa; trace'u z przychodzących żądań nie kontynuuje
-  (P8). Api kontynuuje trace z tych nagłówków (domyślne zachowanie `sentry-symfony`), a w żądaniach wychodzących nie propaguje
+  (P8). Api kontynuuje trace z tych nagłówków, ale próbkuje według własnej stawki (P8), a w żądaniach wychodzących nie propaguje
   trace'u (`trace_propagation_targets: []`); spany klienta HTTP zostają.
 - **D8. Sklep.** `instrumentation.ts` (`register` dla runtime `nodejs`, `onRequestError`), filtr z D4 i propagacja z D7.
   Inicjalizacja w przeglądarce w `SiteSwitches` po odczycie `/api/site` przez dynamiczny import modułu
