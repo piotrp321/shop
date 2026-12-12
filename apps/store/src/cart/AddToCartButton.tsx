@@ -6,7 +6,7 @@ import { addCartItem, type CartFailure } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { announceCartChange } from "./events";
-import { CART_RATE_LIMITED, PRODUCT_GONE, SAVE_FAILED, SessionExpired } from "./messages";
+import { ADD_UNCERTAIN, CART_RATE_LIMITED, PRODUCT_GONE, SAVE_FAILED, SessionExpired } from "./messages";
 
 // `variantId`: the variant the request was for; the message is shown only while that variant is the one on the button.
 type Feedback = { kind: "added"; variantId: string } | { kind: "error"; variantId: string; failure: CartFailure; returnTo: string };
@@ -82,6 +82,6 @@ function errorMessage({ failure, returnTo }: { failure: CartFailure; returnTo: s
     case "unauthorized":
       return <SessionExpired returnTo={returnTo} />;
     case "failed":
-      return SAVE_FAILED;
+      return ADD_UNCERTAIN;
   }
 }

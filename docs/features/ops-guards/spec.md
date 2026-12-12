@@ -58,4 +58,6 @@ liczy tylko `srv0` i jeden handler (`vars`), bo Caddy liczy żądanie raz na ka�
 
 Zapis przerwany limitem BFF mógł się wykonać w API. Istniejące zabezpieczenia: kasa traktuje 503 jako niepewny wynik
 i ponawia zamówienie z tym samym `Idempotency-Key` (`src/checkout/pending-order.ts`), start płatności idzie tym samym
-kluczem, a zapisy koszyka ustawiają stan (ponowienie daje ten sam koszyk); nic nie ponawia się samo.
+kluczem, a zmiana ilości i usunięcie pozycji koszyka ustawiają stan (ponowienie daje ten sam koszyk). Dodanie do koszyka
+zwiększa ilość (`Cart::add()`), więc nie jest idempotentne: przy niepewnym wyniku sklep prosi o sprawdzenie koszyka przed
+ponowieniem. Nic nie ponawia się samo.
