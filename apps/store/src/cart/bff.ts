@@ -4,7 +4,7 @@ import { readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
 import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses";
 import type { CartSummaryBody } from "@/api/client";
 import { withRetryAfter } from "@/checkout/api";
-import { forwardingClientIp } from "@/checkout/client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { type ApiResult, type CartApi, type CartView, createGuestCart, customerCart, guestCart } from "./api";
 import { CART_COOKIE, cartCookieOptions, clearCartCookie, clearMergeNotice, hasMergeNotice, NOTICE_COOKIE, readCartId } from "./cookies";
 import type { CartDeps } from "./deps";
