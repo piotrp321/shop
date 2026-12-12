@@ -46,8 +46,11 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
 - **D2 (SA-24) blokada kont:** `bruteForceProtected: false` w obu realmach: Keycloak nie blokuje kont, więc nie da się
   zablokować cudzego konta; jedyną ochroną przed zgadywaniem jest limit D1 (kompromis przyjęty świadomie przez
   właściciela). Limit Traefika liczy pełny adres z `CF-Connecting-IP`: klient z siecią IPv6 /64 ma
-  osobny kubełek na każdy adres (Traefik nie grupuje nagłówka po prefiksie), więc dla IPv6 limit D1 nie ogranicza
-  zgadywania.
+  osobny kubełek na każdy adres, więc dla IPv6 limit D1 nie ogranicza zgadywania. Traefik grupuje po prefiksie
+  (`ipStrategy.ipv6Subnet`) tylko adres z `X-Forwarded-For` albo połączenia, nie z nagłówka `requestHeaderName`;
+  wymagałoby to zaufania nagłówkom Cloudflare w punkcie wejścia Traefika k3s (`forwardedHeaders.trustedIPs`), a błąd
+  tej konfiguracji daje wszystkim klientom jeden kubełek albo podrabialny adres. Ograniczenie zostaje (właściciel:
+  bez własnego middleware i usług).
 - **D3 (SA-26) rotacja i unieważnienie:** `revokeRefreshToken: true`, `refreshTokenMaxReuse: 0` w obu realmach;
   wylogowanie w sklepie unieważnia refresh token w Keycloaku z serwera (endpoint `revocation`) przed przekierowaniem
   na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje). Równoległe odświeżenia jednej sesji BFF
@@ -86,10 +89,10 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   `restic backup` nie dotyczy: repo i klaster nie robią zrzutów `pg_dump` (jedyną kopią jest backup VPS-a,
   runbook 5.4). Klucz SPX obrazu `dev` losowy przy budowie obrazu (`Dockerfile`, etap `dev`), nie w `init-env.sh`,
   bo klucz z tej listy byłby sekretem klastra. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
-- **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF,
-  AVIF i HEIC koniec pudełek najwyższego poziomu) z błędem 422 po polsku. Odrzuca też zdjęcia z dopiskiem producenta za końcem (Motion Photo, trailer
-  Samsunga): takie zdjęcie trzeba zapisać ponownie w programie graficznym. Dane ukryte w chunkach albo segmentach
-  wewnątrz obrazu przechodzą; sklep i tak serwuje wyłącznie obrazy przetworzone przez imgproxy.
+- **D13 (SR-5):** bez kontroli danych za końcem obrazu: odrzucałaby poprawne zdjęcia z dopiskiem producenta (Motion
+  Photo, trailer Samsunga), a dane ukryte w chunkach albo segmentach wewnątrz obrazu i tak by przeszły. Ochroną zostaje
+  dotychczasowa kontrola typu, rozmiaru i wymiarów oraz serwowanie wyłącznie obrazów przetworzonych przez imgproxy
+  (oryginały w prywatnym buckecie).
 - **D14 (SR-13):** klucz limitu IPv6 `/56` (typowy przydział klienta) zamiast `/64`.
 - **D15 (#415):** F1 wymaganie trasy webhooka na `ProviderCode`, F2 wspólne funkcje w `infra/k8s/scripts/tools.sh` (`cluster_failures`, `wait_for_traefik`; `all_ready` i
   `wait_ready` zostają w skryptach, bo mają różne reguły replik i obsługi błędu),
@@ -100,6 +103,6 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
 
 - Testy chartu: limit `auth`, pola bezpieczeństwa w plikach Joba, `redirectUris`, HSTS.
 - Test Joba (`test_keycloak_config.py`): `admin-cli` bez ROPC, ustawienia realmu w istniejącym realmie.
-- Testy sklepu: nazwy cookies, unieważnienie przy wylogowaniu; API: trasy odczytu × role, webhook, upload.
+- Testy sklepu: nazwy cookies, unieważnienie przy wylogowaniu; API: trasy odczytu × role, webhook.
 - Na stosie: ROPC `admin-cli` → 400, zdarzenia w `event_entity`, druga próba tym samym refresh tokenem → 400,
   `redirect_uri` panelu na inną ścieżkę → 400; pełne e2e logowania klienta i panelu.

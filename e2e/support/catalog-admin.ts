@@ -84,25 +84,6 @@ export function solidPng(red: number, green: number, blue: number): Uint8Array {
   ]);
 }
 
-/**
- * The PNG brought to `size` bytes by a private ancillary chunk of zeros before IEND, which decoders skip: the upload refuses
- * data after the end of the image (docs/features/identity-hardening/spec.md, D13).
- */
-export function paddedPng(png: Uint8Array, size: number): Uint8Array {
-  const length = size - png.length - 12;
-  const typed = new Uint8Array(4 + length);
-  typed.set([0x70, 0x61, 0x44, 0x64]); // "paDd"
-  const padded = new Uint8Array(size);
-  padded.set(png.subarray(0, png.length - 12));
-  let at = png.length - 12;
-  padded.set(be32(length), at);
-  padded.set(typed, at + 4);
-  at += 8 + length;
-  padded.set(be32(crc32(typed)), at);
-  padded.set(png.subarray(png.length - 12), at + 4);
-  return padded;
-}
-
 /** Opens the combobox of the category field, narrows it to the category by typing and picks it (the option is named by its path). */
 async function chooseCategory(page: Page, category: string): Promise<void> {
   const combobox = page.getByRole("combobox", { name: "Kategoria główna" });
