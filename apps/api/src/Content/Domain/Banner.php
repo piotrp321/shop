@@ -7,8 +7,8 @@ namespace App\Content\Domain;
 /**
  * A banner of the hero of the home page (docs/features/content/spec.md): a photo, a label, a title, a text and a link
  * of the store with a button, shown when it is active and its window of display covers the moment. A banner is never
- * deleted, it is deactivated; there are at most MAX of them, counted without a lock (a concurrent creation may exceed
- * the limit by one, which harms nothing). The version is the one the state will have once saved: 1 for a new banner,
+ * deleted, it is deactivated; there are at most MAX of them, counted under a lock, so a concurrent creation cannot
+ * exceed the limit. The version is the one the state will have once saved: 1 for a new banner,
  * one more after a revise.
  */
 final class Banner

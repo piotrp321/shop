@@ -40,8 +40,17 @@ final readonly class DoctrineBannerRepository implements BannerRepository
         return array_map(self::toDomain(...), $this->records(null, []));
     }
 
+    /** Serializes the creations (a transaction advisory lock, bigint key above 2^32), so the limit holds. */
+    private const int LOCK_KEY = 0x434F4E4241; // "CONBA"
+
     public function count(): int
     {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('The count under the lock needs the transaction of the command.');
+        }
+        $connection->executeStatement('SELECT pg_advisory_xact_lock(CAST(? AS bigint))', [self::LOCK_KEY]);
+
         return (int) $this->entityManager->createQueryBuilder()
             ->select('COUNT(b.id)')
             ->from(BannerRecord::class, 'b')

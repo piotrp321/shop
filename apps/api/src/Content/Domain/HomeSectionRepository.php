@@ -18,6 +18,10 @@ interface HomeSectionRepository
      */
     public function all(): array;
 
+    /**
+     * The number of home sections, taken under a transaction lock: creations are serialized, so the limit holds under concurrent
+     * requests. Needs the transaction of the command.
+     */
     public function count(): int;
 
     /**
