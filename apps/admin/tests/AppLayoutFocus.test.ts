@@ -14,6 +14,9 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 // docs/features/admin-design/spec.md, „Dostępność”: the focus never falls to <body> after a change of page; „Standard
 // formularza i okien”: an action that moved to another route leaves the focus on the H1 of the new page.
 
+// The data of the promotions page "arrives" when a test says so, not after a time that a loaded host may overrun.
+const promotionsLoaded = ref(false);
+
 const page = (title: string, extra = "") => ({ template: `<div><h1 tabindex="-1">${title}</h1>${extra}</div>` });
 
 const form = page("Formularz", `<p id="saved" tabindex="-1">Zapisano.</p>`);
@@ -56,11 +59,7 @@ const routes = [
         path: "promotions",
         name: "promotions",
         component: {
-          setup() {
-            const loaded = ref(false);
-            onMounted(() => setTimeout(() => (loaded.value = true), 40));
-            return { loaded };
-          },
+          setup: () => ({ loaded: promotionsLoaded }),
           template: `<div><input id="field" /><h1 v-if="loaded" tabindex="-1">Promocje</h1></div>`,
         },
       },
@@ -85,6 +84,7 @@ describe("AppLayout: the focus after a change of page", () => {
 
   beforeEach(() => {
     clearLoginProblem();
+    promotionsLoaded.value = false;
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
     mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
   });
@@ -205,6 +205,7 @@ describe("AppLayout: the focus after a change of page", () => {
     await flushPromises();
     expect(active()).toBe(document.querySelector("main"));
 
+    promotionsLoaded.value = true;
     await vi.waitFor(() => expect(active()).toBe(h1()));
     expect(h1().textContent).toBe("Promocje");
   });
@@ -217,7 +218,8 @@ describe("AppLayout: the focus after a change of page", () => {
     await flushPromises();
     const field = document.querySelector<HTMLElement>("#field")!;
     field.focus();
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    promotionsLoaded.value = true;
+    await flushPromises();
 
     expect(h1().textContent).toBe("Promocje");
     expect(active()).toBe(field);
