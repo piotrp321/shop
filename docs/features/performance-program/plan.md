@@ -34,8 +34,16 @@ w `docs/vision.md` i specyfikacjach funkcji.
 
 ## Stan
 
-Program jest wstrzymany do zmiany VPS-a (decyzja właściciela, 2026-12-06). Do tego czasu bez testów wydajnościowych,
-optymalizacji i wdrożeń z powodu PERF. Po zmianie VPS-a: pełna weryfikacja W13 (dane profilu `server` muszą zgadzać się
+Program jest wstrzymany do zmiany VPS-a (decyzja właściciela, 2026-12-06), poza częścią dotyczącą Elasticsearcha,
+którą właściciel wznowił 2026-12-12: indeks produktów projektuje się i stroi raz dla wszystkich znanych epików według
+kontraktu `docs/features/es-index/spec.md`, w kolejności ES-INDEX (#1388), #1213, #1363, #773, #781. Pomiary tej
+części biegną lokalnie na limitach Elasticsearcha z chartu (sterta 1 GB, limit pamięci 2 GiB), istniejącymi
+narzędziami (`load/`, `SearchFacetsPerformanceTest` z `SEARCH_PERF=1`, slowlog i Profile API); wstępny baseline
+powstaje w ES-INDEX, a końcowe strojenie ustawień indeksu i konfiguracji ES, baseline wymagań lokalnie na M4 Max
+(zasada 3) oraz przebieg kontrolny na nowym serwerze w #781. Pozycje backlogu B1, B18 i B22 należą do tej części.
+
+Poza częścią Elasticsearcha: do zmiany VPS-a bez testów wydajnościowych, optymalizacji i wdrożeń z powodu PERF. Po
+zmianie VPS-a: pełna weryfikacja W13 (dane profilu `server` muszą zgadzać się
 z profilem; dziś zamówień jest 5 mln, a profil oczekuje 10 mln, więc wymaga to zgody na `generate`) i W14 (`soak`
 z `ADMIN_REFRESH_TOKEN`, żeby przebieg miał zapisy i sondę świeżości). Ostatni przebieg `soak` na worf.pl:
 `docs/reports/perf-soak-worf-2026-12-05.md` (W14 niespełnione: próg k6 padł na starcie, tempo wynosiło 0,126 wymaganego,
