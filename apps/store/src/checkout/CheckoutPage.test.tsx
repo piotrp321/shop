@@ -2913,17 +2913,17 @@ describe("CheckoutPage other details for the invoice", () => {
       expect(wanted().checked).toBe(false);
     });
 
-    it("do not overwrite what the customer typed before they came", async () => {
+    it("are not mixed with what the customer types before they came: the form takes nothing till then", async () => {
       let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
       vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await renderCheckout(cart(), JAN);
 
       fireEvent.click(wanted());
-      typeBilling("Nazwa firmy", "Moja firma");
+      expect(wanted().checked).toBe(false);
       await act(async () => answer({ status: "ok", data: REMEMBERED }));
 
-      expect((within(group()).getByRole("radio", { name: "Firma" }) as HTMLInputElement).checked).toBe(true);
-      expect(billingField("Nazwa firmy").value).toBe("Moja firma");
+      expect(wanted().checked).toBe(true);
+      expect(billingField("Imię i nazwisko").value).toBe("Jan Kowalski");
     });
   });
 
@@ -3067,6 +3067,24 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     expect(input).not.toHaveProperty("saveAddress");
   });
 
+  it("keeps the fields read-only while the saved data of the account is read, also when the read fails", async () => {
+    let answer: (result: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+
+    expect(field("Telefon").readOnly).toBe(true);
+    // A choice marked aria-disabled still gets the click: the form ignores it.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Zapisz adres na koncie" }).checked).toBe(false);
+    // Enter in a field submits the form past the button.
+    await act(async () => {
+      fireEvent.submit(field("Telefon").closest("form")!);
+    });
+    expect(screen.queryByText("Wybierz sposób płatności.")).toBeNull();
+    await act(async () => answer({ status: "failed" }));
+    expect(field("Telefon").readOnly).toBe(false);
+  });
+
   it("asks to save the address only when the box is checked", async () => {
     await renderCheckout(cart(), JAN);
     fillContact();
@@ -3119,13 +3137,11 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
       return vi.mocked(placeOrder).mock.calls[0][0];
     }
 
-    it("give way to the remembered details that come after the point was chosen", async () => {
-      let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
-      vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    it("stay when the point is chosen after they came", async () => {
+      vi.mocked(loadBillingDetails).mockResolvedValue({ status: "ok", data: REMEMBERED });
       await renderCheckout(withPickup(), JAN, undefined, false);
       fireEvent.click(deliveryRadio("Odbiór w punkcie"));
       type("Telefon", "600 100 200");
-      await act(async () => answer({ status: "ok", data: REMEMBERED }));
 
       expect(await sent()).toMatchObject({ billingDetails: { type: "company", name: "Firma Jana", nip: "5260250274", city: "Łódź" } });
     });
@@ -3240,7 +3256,7 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     expect(document.activeElement).toBe(field("Ulica i numer"));
   });
 
-  it("does not fill a saved address over a contact typed before the addresses came", async () => {
+  it("does not mix a contact typed before the addresses came with the saved address: the form takes nothing till then", async () => {
     let answer: (value: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
     vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await renderCheckout(cart(), JAN);
@@ -3249,8 +3265,8 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
       answer({ status: "ok", data: { items: [SAVED] } });
     });
 
-    expect(field("Telefon").value).toBe("600 999 999");
-    expect(field("Ulica i numer").value).toBe("");
+    expect(field("Telefon").value).toBe("600 300 400");
+    expect(field("Ulica i numer").value).toBe("ul. Zielna 2");
   });
 
   it("shows the message of a search the API refuses", async () => {

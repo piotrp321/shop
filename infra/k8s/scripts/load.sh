@@ -446,14 +446,15 @@ wait_ready() {
   done
 }
 
-# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready.
+# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready. The condition
+# Established is read in the loop: `kubectl wait --for=condition` fails at once on a CRD created a moment ago that has no
+# status.conditions yet (#1199).
 wait_for_traefik() {
   deadline=$(( $(date +%s) + 300 ))
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then fail "the CRDs of Traefik were not installed in 300 s (the pods are not ready)"; fi
+  until [ "$(kubectl get crd middlewares.traefik.io -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" = True ]; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then fail "the CRDs of Traefik were not established in 300 s (the pods are not ready)"; fi
     nap 3
   done
-  kubectl wait --for=condition=established crd/middlewares.traefik.io --timeout=120s >/dev/null
 }
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -329,7 +329,7 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
         <template #cell-type="{ row }">
           <div class="flex min-w-0 flex-col">
             <span
-              data-testid="import-type"
+              data-testid="import-row-type"
               class="font-bold text-heading"
             >{{ importTypeLabel(row.type) }}</span>
             <span class="text-xs wrap-anywhere text-muted-foreground">{{ row.fileName }}</span>
