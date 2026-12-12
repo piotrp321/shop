@@ -1651,6 +1651,119 @@
                 }
             }
         },
+        "/api/v1/content/home": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The editable content of the home page",
+                "description": "The banners whose window of display includes now (active ones, by position), the active sections by position and the ids of the featured categories in their order. Without any of them the lists are empty. No token is needed.",
+                "operationId": "getHomeContent",
+                "responses": {
+                    "200": {
+                        "description": "The content of the home page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/content/pages/{slug}": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "An information page",
+                "description": "The title, the introduction and the sections of one of the fixed information pages. No token is needed.",
+                "operationId": "getInfoPage",
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "description": "The address of the page.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kontakt",
+                                "dostawa-i-platnosci",
+                                "zwroty-i-reklamacje",
+                                "regulamin",
+                                "o-demo",
+                                "polityka-prywatnosci"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PublicPageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such page, also one that was never saved (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/addresses": {
             "get": {
                 "tags": [
@@ -2227,7 +2340,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
                         }
                     }
                 ],
@@ -2293,7 +2406,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
                         }
                     }
                 ],
@@ -7805,6 +7918,233 @@
                 },
                 "type": "object"
             },
+            "BannerImageResponse": {
+                "description": "The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants.",
+                "required": [
+                    "alt",
+                    "size",
+                    "aspectRatio",
+                    "variants"
+                ],
+                "properties": {
+                    "alt": {
+                        "description": "Alternative text.",
+                        "type": "string"
+                    },
+                    "size": {
+                        "description": "The image size.",
+                        "type": "string",
+                        "example": "banner"
+                    },
+                    "aspectRatio": {
+                        "description": "Width to height of every variant.",
+                        "type": "string",
+                        "example": "4:5"
+                    },
+                    "variants": {
+                        "description": "Signed URLs by output format (the file extension), widths ascending.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "required": [
+                                    "width",
+                                    "url"
+                                ],
+                                "properties": {
+                                    "width": {
+                                        "type": "integer",
+                                        "example": 320
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "HomeBannerResponse": {
+                "description": "A banner of the home page, as the store shows it.",
+                "required": [
+                    "id",
+                    "eyebrow",
+                    "title",
+                    "text",
+                    "linkPath",
+                    "linkLabel",
+                    "image"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "eyebrow": {
+                        "type": "string",
+                        "example": "Nowa kolekcja",
+                        "nullable": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119"
+                    },
+                    "text": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "linkPath": {
+                        "description": "An internal path of the store; null without a link.",
+                        "type": "string",
+                        "example": "/turystyka",
+                        "nullable": true
+                    },
+                    "linkLabel": {
+                        "description": "The label of the button; null without a link.",
+                        "type": "string",
+                        "example": "Zobacz ofert\u0119",
+                        "nullable": true
+                    },
+                    "image": {
+                        "$ref": "#/components/schemas/BannerImageResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "HomeSectionPublicResponse": {
+                "description": "A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store.",
+                "required": [
+                    "id",
+                    "kind",
+                    "title",
+                    "categoryId",
+                    "products"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "description": "What the section shows: the newest products, the products on promotion or the products of the category.",
+                        "type": "string",
+                        "example": "new",
+                        "enum": [
+                            "new",
+                            "promotions",
+                            "category"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Nowo\u015bci"
+                    },
+                    "categoryId": {
+                        "description": "The category of a `category` section; null for the other kinds.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "products": {
+                        "description": "The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductListItem"
+                        },
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "HomeResponse": {
+                "description": "What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order.",
+                "required": [
+                    "banners",
+                    "sections",
+                    "featuredCategoryIds"
+                ],
+                "properties": {
+                    "banners": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeBannerResponse"
+                        }
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeSectionPublicResponse"
+                        }
+                    },
+                    "featuredCategoryIds": {
+                        "description": "Ids of the featured categories; the names and the paths come from the category tree of the catalog.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "InfoPageSectionResponse": {
+                "description": "A section of an information page.",
+                "required": [
+                    "heading",
+                    "body"
+                ],
+                "properties": {
+                    "heading": {
+                        "type": "string",
+                        "example": "Czas dostawy"
+                    },
+                    "body": {
+                        "description": "Plain text; a blank line separates the paragraphs.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "PublicPageResponse": {
+                "description": "An information page of the store.",
+                "required": [
+                    "slug",
+                    "title",
+                    "lead",
+                    "sections",
+                    "updatedAt"
+                ],
+                "properties": {
+                    "slug": {
+                        "type": "string",
+                        "example": "kontakt"
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Kontakt"
+                    },
+                    "lead": {
+                        "description": "The introduction; empty without one.",
+                        "type": "string"
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InfoPageSectionResponse"
+                        }
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-11T12:00:00Z"
+                    }
+                },
+                "type": "object"
+            },
             "AddressResponse": {
                 "description": "A saved address of the customer.",
                 "required": [
@@ -8022,6 +8362,10 @@
         {
             "name": "Catalog",
             "description": "Catalog"
+        },
+        {
+            "name": "Content",
+            "description": "Content"
         },
         {
             "name": "Customer",

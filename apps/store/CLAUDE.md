@@ -74,6 +74,9 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
   na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish).
 - Jedno wejście to jedno żądanie na endpoint: loadery owinięte w `React.cache` (skill `store-caching`).
+- Treść z panelu (`src/content/`, `GET /api/v1/content/…` przez `API_CATALOG_URL`; Varnish jej nie trzyma): odczyt
+  ścisły jak w katalogu, strony informacyjne czytane przy każdym żądaniu. Tekst treści to czysty tekst: wyłącznie
+  `FormattedText` (akapity i linki, bez `dangerouslySetInnerHTML`).
 - Do menu nagłówka (`DepartmentsMenu`, `MobileMenu`) i innych Client Componentów layoutu trafiają tylko działy, nigdy
   drzewo kategorii (props idą do HTML każdej strony).
 - Linki i formularze nagłówka, listingu, strony głównej i stopki mają `prefetch={false}` (prefetch na buildzie
@@ -138,9 +141,12 @@ konfiguracji Sentry w `next.config.ts` albo etapu `build` w `Dockerfile`.
 - Zdjęcia wyłącznie z wariantów zwróconych przez API (`image.variants`), przez `ProductPhoto`. Sklep nie podpisuje
   adresów i nie dodaje rozmiarów; nowy rozmiar dopisuje się do listy w API. `<Image>` z `next/image` bez loadera
   wariantów nie zadziała (globalny loader celowo rzuca błąd).
-- Wyjątek: zdjęcia marketingowe strony głównej (hero, kafelki działów) to statyczne WebP w `src/home/images/`
-  (`images.generated.ts`, nie edytuj ręcznie), renderowane `<img>` z `srcset`, `sizes`, `width`
-  i `height`; hero `fetchpriority="high"`, zdjęcia działów `loading="lazy"` i `alt=""`.
+- Banery strony głównej to zdjęcia z API (`content/home`, rozmiar `banner`, 4:5): `<img>` z `srcset` z wariantów,
+  `width` i `height` z `aspectRatio`; pierwszy slajd `fetchpriority="high"`.
+- Wyjątek: zdjęcia działów strony głównej (kafelki, kółka, karty) to statyczne WebP w `src/home/images/`
+  (`images.generated.ts`, nie edytuj ręcznie) wybierane po slugu kategorii (`DEPARTMENT_IMAGE_IDS` w
+  `src/home/departments.ts`), renderowane `<img>` z `srcset`, `sizes`, `width` i `height`, `loading="lazy"`, `alt=""`.
+  Kategoria spoza mapy jest bez zdjęcia.
 - Lista `src/home/marketing-images.ts` jest jedynym miejscem rozmiarów tych zdjęć (kadr, szerokości, budżet KB).
   Dodanie zdjęcia: wpis w liście, w kontenerze `store` `node scripts/marketing-images.mjs`, commit listy, plików
   i `images.generated.ts`. Błąd skryptu przed zapisem niczego nie zapisuje; kody wyjścia w nagłówku skryptu.

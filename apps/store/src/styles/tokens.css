@@ -257,6 +257,13 @@
       scale: 0 1;
     }
   }
+  /* The progress of the hero carousel's active dash (`.carousel-dashes` of the template); 6500 ms is the delay of its autoplay. */
+  --animate-hero-dash: hero-dash 6500ms linear both;
+  @keyframes hero-dash {
+    from {
+      scale: 0 1;
+    }
+  }
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   --default-transition-duration: 250ms;
 
@@ -331,6 +338,11 @@
       animation-range: entry 0% entry 70%;
     }
   }
+}
+
+/* An animation that stands still (the progress of the carousel while the pointer or the focus is in it). */
+@utility anim-paused {
+  animation-play-state: paused;
 }
 
 @keyframes fade-up {

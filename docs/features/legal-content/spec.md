@@ -19,9 +19,9 @@ edycja treści w panelu i wersjonowanie treści, własny motyw Keycloaka.
 
 | Id | Wymaganie | Sprawdzenie |
 |---|---|---|
-| L1 | Strona `/o-demo` („O demo”): serwis demonstracyjny, płatności symulowane, zamówienia nie są realizowane ani wysyłane, kto prowadzi serwis i jak się skontaktować, link do polityki prywatności. | `app/o-demo/page.test.tsx`, `legal-content.spec.ts` |
-| L2 | Strona `/polityka-prywatnosci`: administrator i kontakt, jakie dane zbiera kasa i konto klienta, cel, okres przechowywania (30 dni dla zamówień rzeczywistych, kopie zapasowe do 7 dni dłużej, konto do usunięcia przez klienta), odbiorcy (hosting, Cloudflare, Brevo dla e-maili Keycloaka, Grafana Cloud i Sentry z maskowaniem), tylko ciasteczka niezbędne (z listą), prawa osoby i kontakt. | `app/polityka-prywatnosci/page.test.tsx` |
-| L3 | Obie strony są w layoucie sklepu (nagłówek, stopka), z własnym tytułem, jednym `h1`, renderowane przy żądaniu jak inne strony sklepu (menu z drzewa kategorii). Treść jest w repozytorium (`src/legal/`), bez odczytu API. | testy stron |
+| L1 | Strona `/o-demo` („O demo”): serwis demonstracyjny, płatności symulowane, zamówienia nie są realizowane ani wysyłane, kto prowadzi serwis i jak się skontaktować, link do polityki prywatności. | `legal-content.spec.ts` |
+| L2 | Strona `/polityka-prywatnosci`: administrator i kontakt, jakie dane zbiera kasa i konto klienta, cel, okres przechowywania (30 dni dla zamówień rzeczywistych, kopie zapasowe do 7 dni dłużej, konto do usunięcia przez klienta), odbiorcy (hosting, Cloudflare, Brevo dla e-maili Keycloaka, Grafana Cloud i Sentry z maskowaniem), tylko ciasteczka niezbędne (z listą), prawa osoby i kontakt. | `legal-content.spec.ts` |
+| L3 | Obie strony są w layoucie sklepu (nagłówek, stopka), z własnym tytułem, jednym `h1`, renderowane przy żądaniu jak inne strony sklepu (menu z drzewa kategorii). Treść czyta sklep z API (`content/pages/{slug}`, `docs/features/content/spec.md`), ramka (`InfoPageView`, `LegalPage`) jest w `src/legal/`. | `InfoPageView.test.tsx` |
 | L4 | Stopka ma nawigację „Informacje” z linkami stron informacyjnych, w tym „O demo”, „Regulamin” i „Polityka prywatności” (`prefetch={false}`), także gdy drzewa kategorii nie da się wczytać. | `SiteFooter.test.tsx` |
 | L5 | Kasa nad polami danych osobowych (gość i zalogowany klient) pokazuje „To demo: nie podawaj prawdziwych danych.” z linkiem „Polityka prywatności” otwieranym w nowej karcie (wpisane dane zostają w kasie), z informacją o nowej karcie w nazwie dostępnej. | `CheckoutPage.test.tsx`, `legal-content.spec.ts` |
 | L6 | Strona rejestracji Keycloaka realmu `shop` (i strona uzupełnienia profilu) pokazuje tę samą informację z adresem polityki prywatności, tekstem realmu `localizationTexts.pl.requiredFields`, bez własnego motywu. | `registration.spec.ts` |
@@ -29,9 +29,9 @@ edycja treści w panelu i wersjonowanie treści, własny motyw Keycloaka.
 
 ## Działanie
 
-- Treść obu stron jest w `src/legal/` jako komponenty serwerowe; dane administratora i adres kontaktu są w jednym
-  miejscu (`src/legal/operator.ts`). Zmiana faktu (odbiorca, okres, ciasteczko) wymaga zmiany treści w tej samej zmianie
-  co kod, który ten fakt zmienia.
+- Treść obu stron jest w bazie (edytuje ją panel, dane demo wgrywa `content:seed-demo` z `apps/api/fixtures/content.yaml`).
+  Zmiana faktu (odbiorca, okres, ciasteczko) wymaga zmiany treści w tej samej zmianie co kod, który ten fakt zmienia
+  (w fixture, a na działającym demo w panelu).
 - Tekst Keycloaka to klucz `requiredFields` (szablon `keycloak.v2` wyświetla go pod nagłówkiem formularza rejestracji
   i uzupełnienia profilu, po gwiazdce): „Pola wymagane. To demo: nie podawaj prawdziwych danych. Polityka prywatności:
   `<adres sklepu>/polityka-prywatnosci`”. Szablon escapuje tekst, więc adres jest zwykłym tekstem, nie linkiem.

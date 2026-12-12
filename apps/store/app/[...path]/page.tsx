@@ -88,7 +88,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[..
 
 export default async function CatalogPage({ params, searchParams }: PageProps<"/[...path]">) {
   // The tree of the header, read strictly: a page without the menu must fail, not be kept by Varnish.
-  const [found, tree] = await Promise.all([read((await params).path, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
+  const [found] = await Promise.all([read((await params).path, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
   if (found === null) notFound();
   if (found.kind === "redirect") permanentRedirect(found.href);
   const storeUrl = readStoreUrl();
@@ -104,7 +104,7 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
       </>
     );
   }
-  if (found.kind === "home") return <HomeListing home={found.home} tree={tree} />;
+  if (found.kind === "home") return <HomeListing home={found.home} />;
 
   const { chain, category, state, listing } = found;
   if (listing.kind === "invalid-filter") {

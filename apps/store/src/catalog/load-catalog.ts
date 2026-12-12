@@ -75,6 +75,12 @@ async function loadOffers(client: ReturnType<typeof catalogClient>, products: Pr
 }
 
 /**
+ * The offers of products that did not come from the list (the products of a section of the home page), in one request,
+ * with the same strictness as the listing: a failed read or a missing offer throws `CatalogUnavailableError`.
+ */
+export const loadOffersOf = (products: ProductPage["items"]) => loadOffers(catalogClient(), products);
+
+/**
  * Loads one page of products, then the offers of that page. `category` is the id of the category (the page resolved it
  * in the category tree) or, on `/`, the raw `category` parameter; the other parameters are the phrase, the filters and
  * the sort, already in the words of the API (`toApiQuery`). A 400 for the filter becomes `invalid-filter` and a
@@ -100,6 +106,7 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           available: params.available,
           sort: params.sort,
           page: params.page as unknown as number,
+          perPage: params.perPage,
         },
       },
     });

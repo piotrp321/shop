@@ -5,10 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
+vi.mock("@/content/load-content", () => ({ loadHomeContentForRequest: vi.fn() }));
 
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
 import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
+import { makeBanner, makeSection } from "@/content/fixtures";
+import { loadHomeContentForRequest as loadContent } from "@/content/load-content";
 import Home, { generateMetadata } from "./page";
 
 type Query = Record<string, string | string[]>;
@@ -24,6 +27,7 @@ const okPage = (page = 1, items = [makeProduct(1)]) => ({
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
+  vi.mocked(loadContent).mockReset().mockResolvedValue({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie", "rower"] });
   vi.stubEnv("STORE_URL", "http://store.test");
 });
 
@@ -99,7 +103,7 @@ describe("Home page", () => {
 
   });
 
-  describe("the hero and the department tiles (the default state of the listing)", () => {
+  describe("the content above the listing (the default state of the listing)", () => {
     // `sort=nazwa` is the default sort of `/` (a filter form without JavaScript always sends it).
     // `page` and `q` of the query are no parameters of the listing (the page is in the path): they do not leave the default state.
     const DEFAULT_STATES: Query[] = [{}, { utm_source: "x" }, { page: "2" }, { page: ["1", "2"], utm_source: "x" }, { q: "kurtka", kategoria: "bieganie" }, { sort: "nazwa" }, { sort: "nazwa", page: "1" }];
@@ -116,10 +120,10 @@ describe("Home page", () => {
     // Only the images (React also writes a `<link rel="preload">` for a photo with priority).
     const priorityImages = (markup: string) => markup.match(/<img[^>]*fetchPriority="high"/gi)?.length ?? 0;
 
-    it.each(DEFAULT_STATES)("shows the hero and a tile of every root category for %j", async (query) => {
+    it.each(DEFAULT_STATES)("shows the hero of the banner and a tile of every featured category for %j", async (query) => {
       const markup = renderToStaticMarkup(await Home(props(query)));
-      expect(headings(markup, 1)).toEqual(["Sprzęt na każdy szlak"]);
-      expect(headings(markup, 2)).toEqual(["Działy", "Wszystkie produkty"]);
+      expect(headings(markup, 1)).toEqual(["Worf"]);
+      expect(headings(markup, 2)).toEqual(["Baner 1", "Działy", "Wszystkie produkty"]);
       expect(headings(markup, 3)).toEqual(["Bieganie", "Rower", "Produkt 1"]);
       expect(markup).toContain('href="/bieganie"');
       expect(markup).toContain('href="/rower"');
@@ -137,7 +141,7 @@ describe("Home page", () => {
       expect(headings(markup, 1)).toEqual(["Wszystkie produkty"]);
       expect(headings(markup, 2)).toEqual(["Produkt 1"]);
       expect(headings(markup, 3)).toEqual([]);
-      expect(markup).not.toContain("Sprzęt na każdy szlak");
+      expect(markup).not.toContain("Baner 1");
       expect(markup).not.toContain("<picture");
     });
 
@@ -147,17 +151,53 @@ describe("Home page", () => {
       expect(priorityImages(renderToStaticMarkup(await Home(props({ sort: "cena-rosnaco" }))))).toBe(2);
     });
 
-    it("has the hero without a link when the tree has no Turystyka", async () => {
-      expect(renderToStaticMarkup(await Home(props()))).not.toContain("Zobacz Turystykę");
+    it("links the hero by the link of its banner", async () => {
+      expect(renderToStaticMarkup(await Home(props()))).toContain('href="/baner-1"');
     });
 
-    it("links the hero to Turystyka when the tree has it", async () => {
-      vi.mocked(loadTree).mockResolvedValue([...TREE, { id: "turystyka", name: "Turystyka", slug: "turystyka", path: "turystyka", children: [] }]);
-      expect(renderToStaticMarkup(await Home(props()))).toContain('href="/turystyka"');
+    it("lists the featured categories only, and leaves out one the tree does not have", async () => {
+      vi.mocked(loadContent).mockResolvedValue({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["rower", "nie-ma", "bieganie"] });
+      const markup = renderToStaticMarkup(await Home(props()));
+      expect(headings(markup, 3)).toEqual(["Rower", "Bieganie", "Produkt 1"]);
+      expect(markup).not.toContain("nie-ma");
+    });
+
+    it("shows the sections of the content as h2 with their products as h3, under the departments' circles", async () => {
+      vi.mocked(loadContent).mockResolvedValue({ banners: [makeBanner(1)], sections: [makeSection(1, "new", { title: "Nowości" })], featuredCategoryIds: ["bieganie"] });
+      const markup = renderToStaticMarkup(await Home(props()));
+      expect(headings(markup, 2)).toEqual(["Baner 1", "Nowości", "Działy", "Wszystkie produkty"]);
+      expect(markup).toContain('href="/?sort=najnowsze">Zobacz wszystkie');
+      expect(loadCatalog).toHaveBeenCalledWith({ sort: "newest", perPage: 8 });
+    });
+
+    it("is only the listing without banners, featured categories and sections: the h1 „Wszystkie produkty”, no empty frame", async () => {
+      vi.mocked(loadContent).mockResolvedValue({ banners: [], sections: [], featuredCategoryIds: [] });
+      const markup = renderToStaticMarkup(await Home(props()));
+      expect(headings(markup, 1)).toEqual(["Wszystkie produkty"]);
+      expect(headings(markup, 2)).toEqual(["Produkt 1"]);
+      expect(markup).not.toContain("home-hero");
+    });
+
+    it("keeps the departments and the listing without banners, with the name of the store as the h1 out of sight", async () => {
+      vi.mocked(loadContent).mockResolvedValue({ banners: [], sections: [], featuredCategoryIds: ["bieganie"] });
+      const markup = renderToStaticMarkup(await Home(props()));
+      expect(headings(markup, 1)).toEqual(["Worf"]);
+      expect(headings(markup, 2)).toEqual(["Działy", "Wszystkie produkty"]);
+      expect(markup).not.toContain('aria-label="Działy sklepu"');
+    });
+
+    it("reads the content only in the default state", async () => {
+      await Home(props({ sort: "cena-rosnaco" }));
+      expect(loadContent).not.toHaveBeenCalled();
+    });
+
+    it("rejects when the content cannot be read, so the page is a 5xx that Varnish does not keep", async () => {
+      vi.mocked(loadContent).mockRejectedValue(new Error("GET /api/v1/content/home failed with status 503."));
+      await expect(Home(props())).rejects.toThrow(/503/);
     });
 
     it("has neither the hero nor the tiles on the invalid filter page", async () => {
-      expect(renderToStaticMarkup(await Home(props({ sort: "popularne" })))).not.toContain("Sprzęt na każdy szlak");
+      expect(renderToStaticMarkup(await Home(props({ sort: "popularne" })))).not.toContain("Baner 1");
     });
   });
 
@@ -207,7 +247,8 @@ describe("Home page", () => {
   it("does not know `?category=<id>` any more: the parameter is dropped, the home page is listed", async () => {
     const markup = renderToStaticMarkup(await Home(props({ category: "buty" })));
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({});
-    expect(markup).toMatch(/<h1[^>]*>Sprzęt na każdy szlak<\/h1>/);
+    expect(markup).toMatch(/<h1[^>]*>Worf<\/h1>/);
+    expect(markup).toMatch(/<h2[^>]*>Baner 1<\/h2>/);
   });
 
   describe("generateMetadata", () => {

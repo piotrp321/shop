@@ -165,6 +165,22 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\Review\\UI\\#'
+    - name: Content_Domain
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Content\\Domain\\#'
+    - name: Content_Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Content\\Application\\#'
+    - name: Content_Infrastructure
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Content\\Infrastructure\\#'
+    - name: Content_UI
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Content\\UI\\#'
     - name: Configuration_Domain
       collectors:
         - type: classNameRegex
@@ -674,6 +690,35 @@ deptrac:
       - Vendor
       - Customer_Application
       - Backoffice_Application
+    # Content (docs/features/content/spec.md) depends on no context in Domain and Application: the photos of the banners
+    # (the storage of the originals and the signed addresses of imgproxy) and the category tree come through its ports,
+    # with adapters in Infrastructure that use only the Application layer of Catalog and of Pricing (ports and queries on query.bus).
+    # ContentVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
+    Content_Domain:
+      - Native
+      - Shared_Domain
+    Content_Application:
+      - Native
+      - Content_Domain
+      - Shared_Domain
+      - Vendor
+    Content_Infrastructure:
+      - Native
+      - Content_Application
+      - Content_Domain
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Vendor
+      - Backoffice_Application
+      - Catalog_Application
+      - Pricing_Application
+    Content_UI:
+      - Native
+      - Content_Application
+      - Content_Domain
+      - Shared_Domain
+      - Shared_UI
+      - Vendor
     Shared_Domain:
       - Native
     Shared_Application:

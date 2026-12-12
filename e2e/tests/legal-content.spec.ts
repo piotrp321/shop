@@ -26,7 +26,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     await expect(page).toHaveTitle(/^O demo/);
     await expectNoHorizontalScroll(page);
 
-    await page.getByRole("main").getByRole("link", { name: "polityka prywatności", exact: true }).click();
+    // The text of the page is plain text from the API (no links in it): the policy is reached through the footer.
+    await openFooterSection(info);
+    await info.getByRole("link", { name: "Polityka prywatności" }).press("Enter");
     await expect(page).toHaveURL(/\/polityka-prywatnosci$/);
     await expect(page.getByRole("heading", { level: 1, name: "Polityka prywatności" })).toBeVisible();
     await expectNoHorizontalScroll(page);

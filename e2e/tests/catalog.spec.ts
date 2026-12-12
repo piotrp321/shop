@@ -21,8 +21,10 @@ async function allProductNames(page: Page): Promise<string[]> {
 
 test("home page shows products with loaded photos", async ({ page }) => {
   await page.goto("/");
-  // The default state of the home page: the h1 is the hero's and „Wszystkie produkty” is the h2 above the list.
-  await expect(page.getByRole("heading", { level: 1, name: "Sprzęt na każdy szlak" })).toBeVisible();
+  // The default state of the home page: the h1 is the name of the store (out of sight), the first slide of the hero is an h2 and
+  // „Wszystkie produkty” is the h2 above the list.
+  await expect(page.getByRole("heading", { level: 1, name: "Worf", includeHidden: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Oferty sklepu" }).getByRole("heading", { level: 2, name: "Ruszaj w góry z lekkim plecakiem", includeHidden: true })).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 2, name: "Wszystkie produkty" })).toBeVisible();
 
   const tiles = grid(page).getByRole("listitem");

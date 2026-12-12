@@ -50,6 +50,9 @@ security:
         - { path: ^/api/v1/products/[^/]+$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # The published reviews of a product (docs/features/reviews/spec.md); a customer writes one under /api/v1/me/reviews.
         - { path: ^/api/v1/products/[^/]+/reviews\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        # The editable content of the store (docs/features/content/spec.md): the home page and the information pages.
+        - { path: ^/api/v1/content/home\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        - { path: ^/api/v1/content/pages/[^/]+\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # Where an old category address leads (spec: docs/features/admin-features/spec.md, 4 "Przekierowania").
         - { path: ^/api/v1/categories/redirect$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # Guest carts need no token: the random cart id is the key to the cart (spec: docs/features/cart/spec.md).

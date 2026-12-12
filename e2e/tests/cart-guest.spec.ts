@@ -11,7 +11,7 @@ test("a guest adds a product from the list, changes its quantity on the cart pag
   // The first product of the list that is plainly in stock: it has a price, the label "Dostępny" and the button („Do koszyka”,
   // or „Wybierz wariant” on a tile that offers a choice of variants).
   const first = page
-    .getByRole("main")
+    .getByTestId("product-grid")
     .getByRole("listitem")
     .filter({ has: page.getByTestId("availability").getByText("Dostępny", { exact: true }) })
     .filter({ has: page.getByRole("button", { name: /^(Do koszyka|Wybierz wariant)$/ }) })
@@ -19,7 +19,7 @@ test("a guest adds a product from the list, changes its quantity on the cart pag
   await expect(first).toBeVisible();
   const name = (await first.getByRole("heading").innerText()).trim();
   // The tile is found again by its name: its buttons change while a variant is chosen.
-  const tile = page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const tile = page.getByTestId("product-grid").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   // A tile with a choice of variants shows the price of the chosen one.
   const label = await chooseFirstVariant(tile);
   const unitGrosze = groszeOf(await tile.getByTestId("price").innerText());
@@ -84,7 +84,7 @@ test("two tabs of a guest without a cart add two products at the same time and b
   // The first two products of the list that are plainly in stock, one per tab.
   const inStock = (page: typeof first) =>
     page
-      .getByRole("main")
+      .getByTestId("product-grid")
       .getByRole("listitem")
       .filter({ has: page.getByTestId("availability").getByText("Dostępny", { exact: true }) })
       .filter({ has: page.getByRole("button", { name: /^(Do koszyka|Wybierz wariant)$/ }) });
@@ -94,7 +94,7 @@ test("two tabs of a guest without a cart add two products at the same time and b
   const nameB = (await inStock(second).nth(1).getByRole("heading").innerText()).trim();
   expect(nameA).not.toBe(nameB);
   // Each tile is found again by its name: its buttons change while a variant is chosen.
-  const named = (page: typeof first, name: string) => page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const named = (page: typeof first, name: string) => page.getByTestId("product-grid").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const tileA = named(first, nameA);
   const tileB = named(second, nameB);
   const [labelA, labelB] = [await chooseFirstVariant(tileA), await chooseFirstVariant(tileB)];

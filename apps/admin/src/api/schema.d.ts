@@ -668,6 +668,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/content/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The banners of the home page
+         * @description Every banner (at most 10) by position, with the preview of its photo. Administrators and marketing.
+         */
+        get: operations["listBanners"];
+        put?: never;
+        /**
+         * Create a banner
+         * @description Administrators and marketing. At most 10 banners exist; delete one to free a place. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.
+         */
+        post: operations["createBanner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/banners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A banner
+         * @description Administrators and marketing.
+         */
+        get: operations["getBanner"];
+        /**
+         * Change a banner
+         * @description Sends the whole banner as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.
+         */
+        put: operations["reviseBanner"];
+        post?: never;
+        /**
+         * Delete a banner
+         * @description Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         */
+        delete: operations["deleteBanner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/featured-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The featured categories of the home page
+         * @description The ids of the categories in their order, with the version of the list (0 until the first list is saved). Administrators and marketing.
+         */
+        get: operations["getFeaturedCategories"];
+        /**
+         * Replace the featured categories of the home page
+         * @description Sends the whole list as it should be (up to 12 existing categories, each once, in the order they are shown), based on the `version` seen (0 when no list was saved yet). Administrators and marketing. The home page of the store is purged.
+         */
+        put: operations["replaceFeaturedCategories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/home-sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sections of the home page
+         * @description Every section (at most 8) by position. Administrators and marketing.
+         */
+        get: operations["listHomeSections"];
+        put?: never;
+        /**
+         * Create a section of the home page
+         * @description Administrators and marketing. At most 8 sections exist; delete one to free a place. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.
+         */
+        post: operations["createHomeSection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/home-sections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A section of the home page
+         * @description Administrators and marketing.
+         */
+        get: operations["getHomeSection"];
+        /**
+         * Change a section of the home page
+         * @description Sends the whole section as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.
+         */
+        put: operations["reviseHomeSection"];
+        post?: never;
+        /**
+         * Delete a home section
+         * @description Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         */
+        delete: operations["deleteHomeSection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The information pages
+         * @description The pages that were saved, in the order of the fixed list of the pages. Administrators and marketing.
+         */
+        get: operations["listInfoPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/content/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An information page
+         * @description Administrators and marketing.
+         */
+        get: operations["getInfoPageForEdit"];
+        /**
+         * Change an information page
+         * @description Sends the whole page as it should be, based on the `version` seen. Administrators and marketing.
+         */
+        put: operations["reviseInfoPage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/delivery-methods": {
         parameters: {
             query?: never;
@@ -3212,6 +3384,227 @@ export interface components {
              */
             version: number;
         };
+        /** @description A new banner. */
+        BannerRequest: {
+            /**
+             * @description Ascending position among the banners (0 to 999); one position is ordered by creation.
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description The key of the photo returned by `POST /api/v1/admin/product-images`; the photo must exist (422 otherwise).
+             * @example originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg
+             */
+            imageKey: string;
+            /**
+             * @description Alternative text of the photo: 1 to 200 characters once trimmed, without control characters.
+             * @example Turysta na szlaku w górach
+             */
+            imageAlt: string;
+            /**
+             * @description The small label above the title: up to 60 characters once trimmed. Null or blank: none.
+             * @example Nowa kolekcja
+             */
+            eyebrow: string | null;
+            /**
+             * @description The title: 1 to 80 characters once trimmed, without control characters.
+             * @example Sprzęt na każdą wyprawę
+             */
+            title: string;
+            /**
+             * @description The text under the title: up to 200 characters once trimmed. Null or blank: none.
+             * @example Wszystko, czego potrzebujesz w drodze.
+             */
+            text: string | null;
+            /**
+             * @description An internal path of the store that starts with one `/`, without a scheme or a host, up to 200 characters. Null: no link. A link needs `linkLabel`.
+             * @example /turystyka
+             */
+            linkPath: string | null;
+            /**
+             * @description The label of the button: up to 40 characters once trimmed. Required with `linkPath`; without a link it is kept and not shown. May be null.
+             * @example Zobacz ofertę
+             */
+            linkLabel: string | null;
+            /**
+             * @description An inactive banner is never shown.
+             * @example true
+             */
+            active: boolean;
+            /**
+             * Format: date-time
+             * @description RFC 3339 with a time zone: the banner is shown from this moment. Null: from the start.
+             * @example 2026-12-01T00:00:00+01:00
+             */
+            visibleFrom: string | null;
+            /**
+             * Format: date-time
+             * @description RFC 3339 with a time zone, after `visibleFrom`: the banner is shown until before this moment. Null: without an end.
+             * @example 2026-12-31T00:00:00+01:00
+             */
+            visibleUntil: string | null;
+        };
+        /** @description A banner as it should be. */
+        ReviseBannerRequest: {
+            /**
+             * @description Ascending position among the banners (0 to 999); one position is ordered by creation.
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description The key of the photo returned by `POST /api/v1/admin/product-images`; the photo must exist (422 otherwise).
+             * @example originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg
+             */
+            imageKey: string;
+            /**
+             * @description Alternative text of the photo: 1 to 200 characters once trimmed, without control characters.
+             * @example Turysta na szlaku w górach
+             */
+            imageAlt: string;
+            /**
+             * @description The small label above the title: up to 60 characters once trimmed. Null or blank: none.
+             * @example Nowa kolekcja
+             */
+            eyebrow: string | null;
+            /**
+             * @description The title: 1 to 80 characters once trimmed, without control characters.
+             * @example Sprzęt na każdą wyprawę
+             */
+            title: string;
+            /**
+             * @description The text under the title: up to 200 characters once trimmed. Null or blank: none.
+             * @example Wszystko, czego potrzebujesz w drodze.
+             */
+            text: string | null;
+            /**
+             * @description An internal path of the store that starts with one `/`, without a scheme or a host, up to 200 characters. Null: no link. A link needs `linkLabel`.
+             * @example /turystyka
+             */
+            linkPath: string | null;
+            /**
+             * @description The label of the button: up to 40 characters once trimmed. Required with `linkPath`; without a link it is kept and not shown. May be null.
+             * @example Zobacz ofertę
+             */
+            linkLabel: string | null;
+            /**
+             * @description An inactive banner is never shown.
+             * @example true
+             */
+            active: boolean;
+            /**
+             * Format: date-time
+             * @description RFC 3339 with a time zone: the banner is shown from this moment. Null: from the start.
+             * @example 2026-12-01T00:00:00+01:00
+             */
+            visibleFrom: string | null;
+            /**
+             * Format: date-time
+             * @description RFC 3339 with a time zone, after `visibleFrom`: the banner is shown until before this moment. Null: without an end.
+             * @example 2026-12-31T00:00:00+01:00
+             */
+            visibleUntil: string | null;
+            /**
+             * @description The version of the banner the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description The list of the featured categories as it should be. */
+        FeaturedCategoriesRequest: {
+            /** @description The featured categories in their order: up to 12 ids of existing categories (422 at the wrong one), each once, lower-case. An empty list shows none. */
+            categoryIds: string[];
+            /**
+             * @description The version of the list the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description A new section of the home page. */
+        HomeSectionRequest: {
+            /**
+             * @description What the section shows: the newest products, the products on promotion or the products of the category.
+             * @example new
+             * @enum {string}
+             */
+            kind: "new" | "promotions" | "category";
+            /**
+             * @description The heading of the section: 1 to 80 characters once trimmed, without control characters.
+             * @example Nowości
+             */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The category of a `category` section, which must exist (422 otherwise); null for the other kinds.
+             */
+            categoryId: string | null;
+            /**
+             * @description Ascending position among the sections (0 to 999); one position is ordered by creation.
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description An inactive section is not shown.
+             * @example true
+             */
+            active: boolean;
+        };
+        /** @description A section of the home page as it should be. */
+        ReviseHomeSectionRequest: {
+            /**
+             * @description What the section shows: the newest products, the products on promotion or the products of the category.
+             * @example new
+             * @enum {string}
+             */
+            kind: "new" | "promotions" | "category";
+            /**
+             * @description The heading of the section: 1 to 80 characters once trimmed, without control characters.
+             * @example Nowości
+             */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The category of a `category` section, which must exist (422 otherwise); null for the other kinds.
+             */
+            categoryId: string | null;
+            /**
+             * @description Ascending position among the sections (0 to 999); one position is ordered by creation.
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description An inactive section is not shown.
+             * @example true
+             */
+            active: boolean;
+            /**
+             * @description The version of the section the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description An information page as it should be. */
+        ReviseInfoPageRequest: {
+            /**
+             * @description The title of the page: 1 to 120 characters once trimmed, without control characters.
+             * @example Dostawa i płatności
+             */
+            title: string;
+            /**
+             * @description The introduction under the title: up to 400 characters once trimmed, line breaks allowed. An empty text: none.
+             * @example Wybierz sposób dostawy i płatności.
+             */
+            lead: string;
+            /** @description Up to 20 sections, each a heading (1 to 120 characters) and a body (up to 4000 characters, paragraphs separated by a blank line, plain text). */
+            sections: {
+                heading: string;
+                body: string;
+            }[];
+            /**
+             * @description The version of the page the change is based on.
+             * @example 1
+             */
+            version: number;
+        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -4698,6 +5091,159 @@ export interface components {
              * @example 1
              */
             version: number;
+        };
+        /** @description The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants. */
+        BannerImageResponse: {
+            /** @description Alternative text. */
+            alt: string;
+            /**
+             * @description The image size.
+             * @example banner
+             */
+            size: string;
+            /**
+             * @description Width to height of every variant.
+             * @example 4:5
+             */
+            aspectRatio: string;
+            /** @description Signed URLs by output format (the file extension), widths ascending. */
+            variants: {
+                [key: string]: {
+                    /** @example 320 */
+                    width: number;
+                    /** Format: uri */
+                    url: string;
+                }[];
+            };
+        };
+        /** @description A banner of the home page, as the panel sees it. */
+        BannerResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Ascending position among the banners.
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description The key of the stored photo.
+             * @example originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg
+             */
+            imageKey: string;
+            /** @example Turysta na szlaku w górach */
+            imageAlt: string;
+            image: components["schemas"]["BannerImageResponse"];
+            /** @example Nowa kolekcja */
+            eyebrow: string | null;
+            /** @example Sprzęt na każdą wyprawę */
+            title: string;
+            text: string | null;
+            /**
+             * @description An internal path of the store; null without a link.
+             * @example /turystyka
+             */
+            linkPath: string | null;
+            /** @example Zobacz ofertę */
+            linkLabel: string | null;
+            /** @example true */
+            active: boolean;
+            /**
+             * Format: date-time
+             * @example 2026-12-01T00:00:00Z
+             */
+            visibleFrom: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-31T00:00:00Z
+             */
+            visibleUntil: string | null;
+            /**
+             * @description Version of the banner, for the optimistic locking of changes.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description Every banner (at most 10), without pages, by position. */
+        BannerListResponse: {
+            items: components["schemas"]["BannerResponse"][];
+        };
+        /** @description The featured categories of the home page in their order. */
+        FeaturedCategoriesResponse: {
+            categoryIds: string[];
+            /**
+             * @description Version of the list, for the optimistic locking of changes; 0 until the first list is saved.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description A section of the home page, as the panel sees it. */
+        HomeSectionResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description What the section shows.
+             * @example new
+             * @enum {string}
+             */
+            kind: "new" | "promotions" | "category";
+            /** @example Nowości */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The category of a `category` section; null for the other kinds.
+             */
+            categoryId: string | null;
+            /**
+             * @description Ascending position among the sections.
+             * @example 0
+             */
+            position: number;
+            /** @example true */
+            active: boolean;
+            /**
+             * @description Version of the section, for the optimistic locking of changes.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description Every section of the home page (at most 8), without pages, by position. */
+        HomeSectionListResponse: {
+            items: components["schemas"]["HomeSectionResponse"][];
+        };
+        /** @description A section of an information page. */
+        InfoPageSectionResponse: {
+            /** @example Czas dostawy */
+            heading: string;
+            /** @description Plain text; a blank line separates the paragraphs. */
+            body: string;
+        };
+        /** @description An information page of the store, as the panel sees it. */
+        InfoPageResponse: {
+            /**
+             * @description The fixed address of the page.
+             * @example kontakt
+             * @enum {string}
+             */
+            slug: "kontakt" | "dostawa-i-platnosci" | "zwroty-i-reklamacje" | "regulamin" | "o-demo" | "polityka-prywatnosci";
+            /** @example Kontakt */
+            title: string;
+            /** @description The introduction; empty without one. */
+            lead: string;
+            sections: components["schemas"]["InfoPageSectionResponse"][];
+            /**
+             * Format: date-time
+             * @example 2026-12-11T12:00:00Z
+             */
+            updatedAt: string;
+            /**
+             * @description Version of the page, for the optimistic locking of changes.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description The information pages of the store, each with its content. */
+        InfoPageListResponse: {
+            items: components["schemas"]["InfoPageResponse"][];
         };
         /** @description A delivery method of the panel. Amounts in grosze. */
         DeliveryMethodResponse: {
@@ -8523,6 +9069,1085 @@ export interface operations {
                 };
             };
             /** @description The settings changed since the given version (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBanners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BannerRequest"];
+            };
+        };
+        responses: {
+            /** @description The created banner (`Location` names it). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There are 10 banners already (problem details, `content-limit-reached`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, the photo does not exist (at `imageKey`) (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Banner id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such banner, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Banner id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseBannerRequest"];
+            };
+        };
+        responses: {
+            /** @description The banner as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such banner, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, the photo does not exist (at `imageKey`) (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteBanner: {
+        parameters: {
+            query: {
+                /** @description The `version` of the banner the deletion is based on. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Banner id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not a positive integer (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such banner, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFeaturedCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturedCategoriesResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replaceFeaturedCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeaturedCategoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description The list as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturedCategoriesResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, there are more than 12 categories, an id is no UUID or repeats (at `categoryIds`), an id names a category that does not exist (at `categoryIds[i]`) (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listHomeSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSectionListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createHomeSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The created section (`Location` names it). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSectionResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There are 8 sections already (problem details, `content-limit-reached`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getHomeSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Section id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The section. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSectionResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such section, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseHomeSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Section id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseHomeSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The section as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSectionResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such section, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, the category does not exist (at `categoryId`) (problem details with `violations`, each at its field, with a Polish `title`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteHomeSection: {
+        parameters: {
+            query: {
+                /** @description The `version` of the home_section the deletion is based on. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Section id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not a positive integer (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such section, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listInfoPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoPageListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getInfoPageForEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The address of the page. */
+                slug: "kontakt" | "dostawa-i-platnosci" | "zwroty-i-reklamacje" | "regulamin" | "o-demo" | "polityka-prywatnosci";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoPageResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such page, also one that was never saved (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseInfoPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The address of the page. */
+                slug: "kontakt" | "dostawa-i-platnosci" | "zwroty-i-reklamacje" | "regulamin" | "o-demo" | "polityka-prywatnosci";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseInfoPageRequest"];
+            };
+        };
+        responses: {
+            /** @description The page as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoPageResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such page, also one that was never saved (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;

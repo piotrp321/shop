@@ -1,0 +1,254 @@
+# ES-INDEX: kontrakt docelowego indeksu produktów
+
+Jeden docelowy indeks produktów w Elasticsearchu dla wszystkich znanych epików, zamiast zmiany mappingu i strojenia
+wydajności w każdym epiku osobno. Mapping jest `dynamic: strict`, więc każda zmiana pola to nowa wersja dokumentu, pełna
+przebudowa i ponowny pomiar.
+
+Ten plik opisuje stan docelowy, który wdraża epik ES-INDEX. Stan obecny indeksu i zapytań opisuje
+`docs/features/search/spec.md` (dokument w wersji 5); po wdrożeniu ES-INDEX tabela pól z tego pliku jest opisem
+dokumentu, a specyfikacja wyszukiwarki do niej odsyła.
+
+Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,
+#773 CLUSTER-ISOLATION.
+
+## Plan (decyzja właściciela, 2026-12-12)
+
+| Krok | Epik | Zakres |
+|---|---|---|
+| 0 | – | ten kontrakt, zakresy epików, kolejność na tablicy, decyzje projektowe |
+| 1 | ES-INDEX | wdrożenie wspólnego mappingu; pola przyszłych epików wypełnia generator danych demo; warianty struktury wstępnie na małej próbie, zwycięzca potwierdzony lokalnie na 10 mln na limitach ES z chartu (sterta 1 GB, limit 2 GiB); wstępny baseline w `docs/reports/`; mapping zamrożony wstępnie |
+| 2 | #1213 z SEARCH-FACETS | tylko warstwa zapytań, API i interfejs na gotowym indeksie; na koniec ten sam profil pomiarowy |
+| 3 | #1363 | na gotowym indeksie; pomiar świeżości indeksu przy masowej zmianie cen i wydajności równoczesnego wyszukiwania |
+| 4 | #773 | na nowym serwerze, niezależnie od indeksu |
+| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max (zasada 3 planu PERF), na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
+
+Zasady planu:
+
+- Zmiana mappingu w krokach 2–3 jest dopuszczalna z uzasadnieniem: jedna przebudowa i powtórka tego samego profilu.
+- Pomiary wyłącznie istniejącymi narzędziami: `load/` (k6, `baseline.py`), `SearchFacetsPerformanceTest`
+  z `SEARCH_PERF=1`, slowlog i Profile API Elasticsearcha. Bez nowych frameworków, bramek CI i rozbudowy procedur.
+- Podział strojenia: struktura mappingu (tokeny czy `nested`, zapis ceny z promocją, analizatory i pola pod literówki
+  i podpowiedzi) rozstrzyga się w ES-INDEX, bo jej zmiana na końcu oznacza przepisywanie zapytań. Ustawienia indeksu
+  bez wpływu na zapytania i konfiguracja ES idą do #781 („Podział strojenia”).
+
+## Decyzje właściciela
+
+Brzmienie decyzji pochodzi z rozmowy z 2026-12-12.
+
+| Nr | Decyzja | Brzmienie właściciela |
+|---|---|---|
+| D1 | Model ceny: w dokumencie jest wyłącznie cena skuteczna (z aktywną promocją), bez pól ceny promocyjnej i okna czasu; zapytania po cenie się nie zmieniają. Listing może być czasowo niespójny w trakcie propagacji promocji. 1 mln produktów w 15 minut to cel wydajnościowy do zweryfikowania pomiarem, nie gwarantowany limit. Unieważnianie cache idzie istniejącym mechanizmem Varnisha. Wariantu z dwiema cenami i oknem czasu nie bada się, dopóki pierwszy nie okaże się niewystarczający. | „Tak, zostaje wyłącznie cena skuteczna w indeksie. Akceptuję czasową niespójność listingu podczas propagacji promocji. Przyjmij 1 mln produktów w 15 minut jako cel wydajnościowy do zweryfikowania, a nie gwarantowany limit. Uwzględnij istniejący mechanizm unieważniania cache Varnish. Nie badaj drugiego wariantu, dopóki pierwszy nie okaże się niewystarczający. Bez nowych mechanizmów na zapas.” |
+| D2 | Marka i parametry: tokeny produktu w polach `keyword`, marka w osobnym polu `brand`, parametry w `attrs`, bez `nested`. Fasety liczy osobne zapytanie. Pomiaru `nested` się nie powtarza (wyniki są w pomiarze modelu R). Cache faset to natywny cache Elasticsearcha, bez nowego mechanizmu cache. Filtrowanie parametrów po zakresach liczbowych nie należy do wymagań #1213 (sprawdzone 2026-12-12: #1213, #1227, roadmapa z 2026-12-10, PRODUCT-DATA D4), więc kontrakt nie ma pól liczbowych parametrów. | „Tak, tokeny. Marka w osobnym polu brand, parametry w attrs jako keyword, bez nested. Fasety w osobnym zapytaniu. Nie powtarzaj benchmarku nested, skoro mamy już wyniki. Wykorzystaj natywny cache Elasticsearch, bez dokładania nowego mechanizmu cache. Sprawdź jedynie, czy wymagania #1213 obejmują filtrowanie parametrów po zakresach liczbowych.” |
+| D3 | Parametry filtrowalne: Catalog trzyma jedną globalną listę nazw parametrów filtrowalnych, zarządzaną w panelu; token w `attrs` dostaje każdy parametr produktu z tej listy. Bez dodatkowego limitu długości wartości tokenu: obowiązuje istniejący limit wartości parametru (200 znaków). Filtry dostępne w kategorii wynikają z agregacji wyników. Bez typów produktów i bez ręcznego przypisywania parametrów do kategorii. | „Tak, globalna lista parametrów filtrowalnych w Catalog, zarządzana w panelu. Dostępność filtrów w kategoriach wynika automatycznie z agregacji. Bez dodatkowego limitu 40 znaków – zachowujemy istniejący limit wartości parametru. Bez typów produktów i ręcznego przypisywania parametrów do kategorii.” |
+| D4 | Literówki: zostaje obecny mechanizm (`fuzziness` w zapytaniu, zapas tylko przy zerze dokładnych trafień) z dodanym podpolem `brand.folded`. Pole łączone (wariant L) ES-INDEX testuje i stosuje tylko wtedy, gdy daje realną poprawę wyszukiwania przy akceptowalnym koszcie zapytań, indeksowania i rozmiaru indeksu. Bez fonetyki, dodatkowych analizatorów i mechanizmu „czy chodziło o…”. | „Tak, obecny mechanizm literówek z dodanym `brand.folded`. Pole łączone przetestuj i zastosuj tylko wtedy, gdy daje realną poprawę wyszukiwania przy akceptowalnym koszcie zapytań, indeksowania i rozmiaru indeksu. Bez fonetyki, dodatkowych analizatorów i mechanizmu „czy chodziło o…”.” |
+| D5 | Podpowiedzi: produkty po nazwie i marce (wszystkie słowa, ostatnie jako przedrostek, polskie znaki opcjonalne, tylko opublikowane, najwyżej 8, od 2 znaków), bez tolerancji literówek; kategorie z drzewa kategorii w API, bez indeksu. Budżet odpowiedzi API: p50 30 ms, p95 100 ms, p99 200 ms, weryfikowany także bez trafienia w Varnish. Sklep stosuje debounce 250–300 ms. Mechanizm przedrostka w Elasticsearchu (wariant P) wybiera benchmark z uwzględnieniem rozmiaru indeksu i wydajności indeksowania. Bez dodatkowych mechanizmów cache i bez rozszerzania funkcjonalności (bez podpowiedzi popularnych fraz). | „Tak, przyjmuję proponowany zakres podpowiedzi i budżet wydajnościowy. Zastosuj debounce 250–300 ms po stronie sklepu. Wydajność podpowiedzi zweryfikuj również bez trafienia w Varnish. Wybór mechanizmu Elasticsearch na podstawie benchmarku, z uwzględnieniem rozmiaru indeksu i wydajności indeksowania. Bez dodatkowych mechanizmów cache i bez rozszerzania funkcjonalności.” |
+| D6 | Produkty podobne: opublikowane, możliwe do kupienia, z tej samej kategorii głównej, z ceną „od” w paśmie 50–200% ceny produktu, ranking po wspólnej marce i liczbie wspólnych parametrów filtrowalnych, najwyżej 8 wyników. Wynik żyje w cache strony produktu w Varnishu istniejącym mechanizmem; lista może być nieaktualna do 24 h. Bez dodatkowych pól, zapytań uzupełniających (mniej pasujących to krótsza lista) i mechanizmów unieważniania cache. | „Tak, przyjmuję proponowany mechanizm produktów podobnych, pasmo ceny 50–200%, ranking po marce i wspólnych parametrach oraz maksymalnie 8 wyników. Akceptuję aktualny mechanizm cache Varnisha i możliwość nieaktualności rekomendacji do 24 h. Bez dodatkowych pól, zapytań uzupełniających i mechanizmów unieważniania cache.” |
+
+## Dokument (wersja 6)
+
+`ProductIndexDefinition`, `dynamic: strict`, 1 shard (niezmiennik M3 z `docs/features/search/spec.md`), indeks
+posortowany po `sort_path`. Kolumna „Epik” podaje, kto pola potrzebuje; „jest” oznacza pole dokumentu w wersji 5,
+które zostaje bez zmian.
+
+### Pola bez zmian
+
+| Pole | Typ i analiza | Treść i kto czyta | Epik |
+|---|---|---|---|
+| `id` | `keyword` | identyfikator produktu; filtr `ids`, klucz remisu list panelu i odczytu poddrzewa | jest |
+| `id_hi`, `id_lo` | `long`, `index: false`, poza `_source` | 16 bajtów `id` jako dwie liczby w kolejności `id`; klucz remisu sortowania listingu sklepu | jest |
+| `version` | `long` | wersja dokumentu (czas odczytu, `external_gte`) | jest |
+| `name` | `text`, `polish_text` / `polish_search` | nazwa; fraza dokładna | jest |
+| `name.folded` | `text`, `folded_text` / `folded_search` | nazwa bez odmiany; fraza dokładna i z literówkami | jest |
+| `name.sort` | `keyword`, normalizer `sort_normalizer` | sortowanie „Nazwa A–Z” sklepu i drugi klucz pozostałych sortowań | jest |
+| `name.ng` | `text`, `name_ngram` (2–3 znaki), `norms: false` | podciąg nazwy na liście produktów panelu (`match_phrase`) | jest |
+| `name_order` | `keyword`, `index: false`, poza `_source` | klucz sortu nazwy listy panelu (ICU); wariant `index: true` w „Warianty do zmierzenia” (B18) | jest |
+| `updated_at` | `long` | chwila zmiany produktu; sort listy panelu | jest |
+| `has_images` | `boolean` | filtr „bez zdjęć” listy panelu | jest |
+| `product_version` | `long`, `index: false` | wersja produktu z bazy, czytana z doc values przez listę panelu | jest |
+| `public_id` | `long`, `index: false` | numer produktu w adresie strony, z `_source` | jest |
+| `short_description`, `.folded` | `text`, jak `name` | krótki opis; fraza | jest |
+| `main_category_id` | `keyword` | kategoria główna; kafelek, a od #1213 filtr produktów podobnych | jest, #1213 |
+| `sort_path` | `keyword`, `index: false` | ścieżka kategorii głównej; klucz sortowania indeksu | jest |
+| `category_ids` | `keyword` | kategorie produktu, główna pierwsza | jest |
+| `category_ancestor_ids` | `keyword` | kategorie produktu z przodkami; filtr kategorii, odczyt poddrzewa (reindeks kategorii, w #1363 produkty promocji na kategorię) | jest, #1363 |
+| `main_image` | `object`, `enabled: false` | `{key, alt}` do kafelka i podpowiedzi | jest, #1213 |
+| `category_names`, `.folded` | `text`, jak `name` | nazwy kategorii produktu i przodków; fraza | jest |
+| `variants` | `nested`: `gross` (`long`), `purchasable` (`boolean`), `options` (`keyword`), `axes` (`keyword`, `index: false`) | jeden obiekt na wariant; warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja | jest |
+| `facets`, `buy_facets` | `keyword` | tokeny produktu: kategorie `#<id>`, osie `@<oś>`, opcje `<oś>␟<wartość>`, dostępność `$`; `buy_facets` tylko z wariantów możliwych do kupienia | jest |
+| `pair_any`, `pair_buy` | `keyword` | pary opcji jednego wariantu (dwie osie) | jest |
+| `purchasable` | `boolean` | produkt ma wariant możliwy do kupienia; filtr „Tylko dostępne”, od #1213 filtr produktów podobnych | jest, #1213 |
+| `buy_prices` | `long`, bez `doc_values` | różne ceny wariantów możliwych do kupienia; filtr zakresu ceny | jest, #1363 |
+| `from_gross`, `max_gross` | `long` | najniższa i najwyższa cena wariantów możliwych do kupienia; sort po cenie, zakres cen, od #1213 pasmo ceny produktów podobnych | jest, #1213, #1363 |
+| `status` | `keyword` | `published` albo `draft` (tombstone); każde zapytanie sklepu filtruje `published` | jest |
+| `published_at` | `long` | pierwsza publikacja; sort „Najnowsze” | jest |
+| `rating` | `object`, `enabled: false` | `{average_tenths, count}` opublikowanych ocen, tylko do kafelka (REVIEWS, #1380) | jest |
+
+Ceny w dokumencie (`variants.gross`, `buy_prices`, `from_gross`, `max_gross`) to ceny skuteczne z oferty Cart
+(`ProductOfferFacts`), czyli z promocją aktywną w chwili odczytu („Zapis dokumentu i model ceny”).
+
+Kod produktu i SKU wariantu nie są polami indeksu: lista produktów panelu znajduje je w bazie (`ProductByCode`)
+i dokłada do zapytania filtr `ids` (STOCK-TRANSFERS, #1383).
+
+### Pola nowe
+
+| Pole | Typ i analiza | Treść i kto czyta | Epik |
+|---|---|---|---|
+| `brand` | `keyword`; `copy_to: suggest` | marka dokładnie jak w Catalog (wielkość liter zachowana); bez pola przy pustej marce. Filtr i faseta marki, ranking produktów podobnych | #1213 |
+| `brand.folded` | `text`, `folded_text` / `folded_search` | marka we frazie (dokładnie i z literówkami): marka nie musi być częścią nazwy | #1213 |
+| `attrs` | `keyword` | tokeny `<nazwa>␟<wartość>` (U+001F, jak opcje) parametrów produktu, których nazwa jest na globalnej liście parametrów filtrowalnych Catalog (D3); parametr spoza listy nie ma tokenu. Wartość do 200 znaków (limit parametru), bez osobnego limitu tokenu. Filtr i fasety parametrów, ranking produktów podobnych | #1213 |
+| `suggest` | `text`, analiza `folded_text` z dopasowaniem przedrostka słowa (mechanizm: „Warianty do zmierzenia”, P1–P3); cel `copy_to` z `name` i `brand`, poza `_source` | podpowiedzi produktów przy wpisywaniu | #1213 |
+
+Tokeny `attrs` buduje `ProductFacetTokens` (jedno miejsce składni tokenów, te same reguły ucieczki przedrostków co dla
+osi). Nazwa i wartość parametru nie zawierają znaków sterujących (reguła tekstów), więc separator jest jednoznaczny.
+Parametry są na poziomie produktu, więc nie potrzebują `nested` ani odpowiednika `buy_facets`: dostępność i warunki
+wariantu nakładają się na nie zwykłym `filter`.
+
+### Analiza
+
+Bez zmian: `polish_text`, `folded_text`, `polish_search`, `folded_search`, `name_ngram`, `sort_normalizer`
+(`docs/features/search/spec.md`, „Dokument”). Nowy analizator powstaje tylko wtedy, gdy pomiar wybierze wariant P2
+(`edge_ngram` dla `suggest`).
+
+## Zapytania
+
+Każde zapytanie sklepu idzie przez alias `<alias>-published` i ma filtr `status: published` w `query` (M9). Kształty
+Z1–Z5 i Z11–Z13 działają dziś i nie zmieniają się; Z6–Z10 powstają w #1213 na polach z tego kontraktu.
+
+| # | Zapytanie | Kształt i pola | Epik |
+|---|---|---|---|
+| Z1 | strona listingu | `bool.filter`: `status`, `category_ancestor_ids`, warunek wariantu (`facets`/`buy_facets`, `pair_any`/`pair_buy`, `purchasable`, `range` `buy_prices`, przy cenie z osią `nested` `variants`); od #1213 także `terms` `brand` i `terms` `attrs` (Z6). Sort: `_score`, `name.sort`, `from_gross`, `published_at`, remis `id_hi`, `id_lo`. `track_total_hits: false`, okno 10 000, `request_cache: false` | jest, #1213 |
+| Z2 | fasety listingu | grupy `size: 0` według zestawu warunków: `terms` po `facets`/`buy_facets`/`pair_*` (rozmiar 10 000), `filters` po `category_ancestor_ids`, `nested` z `reverse_nested` po `variants.axes` i `variants.options`; z frazą jedno wyszukiwanie z agregacjami `filter`; `request_cache: true`. Od #1213 osobne żądanie API (SEARCH-FACETS), niezależne od strony i sortu; wynik trzyma natywny request cache Elasticsearcha, bez nowego mechanizmu cache (D2) | jest, #1213 |
+| Z3 | przepełnienie faset | dalsze `_msearch` z `terms` o rozmiarze 10 i 30, `include` przedrostkiem albo listą tokenów | jest |
+| Z4 | zakres cen | bez osi dwa wyszukiwania „top 1” po `from_gross` i `max_gross` wśród `purchasable`; z osią `nested` `min`/`max` `variants.gross` | jest |
+| Z5 | fraza | dokładnie: `multi_match` `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`, `category_names.folded^2`, `short_description`, `short_description.folded`, od #1213 także `brand.folded`. Z literówkami tylko przy 0 dokładnych trafień: `most_fields` na podpolach `folded`, `fuzziness: AUTO`, `prefix_length: 1`, `max_expansions: 20` | jest, #1213 |
+| Z6 | filtr marki i parametrów | `terms` na `brand` (kilka marek to „lub”); na każdy wybrany parametr osobne `terms` na `attrs` z tokenami wybranych wartości („lub” w parametrze, „i” między parametrami); w `filter`, obok warunku wariantu | #1213 |
+| Z7 | fasety marki i parametrów | `terms` po `brand` i `terms` po `attrs` w grupie bez własnego warunku (marka bez warunku marki, parametr bez warunku tego parametru), w żądaniu faset Z2; liczby to liczby produktów; przepełnienie jak Z3 | #1213 |
+| Z8 | podpowiedzi produktów | jedno `_search`: `filter` `status`, dopasowanie na `suggest` (wszystkie słowa, ostatnie jako przedrostek), `size` do 8, `_source` tylko `name`, `public_id`, `main_image`, `brand`; `track_total_hits: false`, fraza od 2 znaków, bez `fuzziness`. Podpowiedzi kategorii nie czytają indeksu: API dopasowuje je w drzewie kategorii. Budżet odpowiedzi API p50 30 ms, p95 100 ms, p99 200 ms, także bez trafienia w Varnish; sklep wysyła żądanie po 250–300 ms bez wpisywania (D5) | #1213 |
+| Z9 | produkty podobne | jedno `_search`: `filter` `status`, `purchasable: true`, `main_category_id` produktu, `range` `from_gross` w paśmie 50–200% jego ceny „od”, `must_not` `ids` produktu; `should`: `term` `brand` i po jednym `term` `attrs` na każdy token produktu (wynik rośnie z liczbą wspólnych cech); `size` 8, sort `_score`, `id_hi`, `id_lo`. Jedno zapytanie: mniej pasujących to krótsza lista. Wynik żyje w cache strony produktu (Varnish, do 24 h) bez własnego unieważniania (D6) | #1213 |
+| Z10 | zapytanie wariantu pomiaru świeżości | Z1 z kategorią, opcjami wariantu i `priceMin` = `priceMax` (`docs/features/search/spec.md`, „Weryfikacja wydajności”); w #1363 także po masowej zmianie cen | jest, #1363 |
+| Z11 | lista produktów panelu | `filter`: `match_phrase` `name.ng` albo `ids` (kod, SKU z bazy), `category_ancestor_ids`, `status`, `has_images`; sort `name_order` albo `updated_at`, potem `id`; `search_after` w punkcie w czasie; licznik ograniczony; eksport sortowany po `id`, `_shard_doc` | jest |
+| Z12 | identyfikatory poddrzewa | `filter` `category_ancestor_ids`, sort `id`, `search_after`; reindeks kategorii, a w #1363 produkty promocji na kategorię | jest, #1363 |
+| Z13 | stan dokumentu produktu | `ids` jednego produktu, `product_version` z doc values (panel: czy indeks zawiera zapis) | jest |
+
+Parametry API, limity (liczba marek, parametrów i wartości w odpowiedzi), kolejność faset i format adresów to warstwa
+zapytań #1213; kontrakt ustala tylko, na jakich polach i jakim kształtem liczy je indeks.
+
+## Zapis dokumentu i model ceny
+
+Obserwacje z kodu (`develop`, 2026-12-12):
+
+- Każdy zapis to cały dokument z bieżącego stanu: migawka Catalog (DBAL), fakty oferty z Cart (`GetProductOffers`,
+  paczki po 48: cena skuteczna z promocją i dostępność) i oceny. Ten sam tor mają przebudowa (`ProductBatchIndexer`),
+  zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, partie
+  po 500 w szeregowym łańcuchu `jobs`) i zmiana promocji (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
+  produkt, bez wsadu, z osobnym unieważnieniem cache na produkt).
+- Wersja dokumentu to `external_gte`. API `_update` Elasticsearcha nie przyjmuje wersji zewnętrznej, więc częściowa
+  aktualizacja samych cen nie zachowuje gwarancji „nowszy odczyt wygrywa”; ES i tak zapisuje przy niej cały dokument
+  z obiektami `nested` od nowa.
+- Granica promocji publikuje zdarzenia wszystkich produktów promocji w jednej transakcji (dziś najwyżej 1000 wariantów).
+- Cache sklepu (`docs/features/frontend-cache/spec.md`, F8–F11): ścieżki zmiany produktu wołają po zapisie do indeksu
+  `StorefrontCatalogCache::invalidateProducts()`, które od razu unieważnia stronę produktu (drugi PURGE po 30 s),
+  a kategorie produktu i ich przodków dopisuje do okna `ListingPurges` (jeden PURGE listingów na 30 s, drugi po
+  kolejnych 30 s). Łańcuch reindeksu kategorii nie unieważnia po produkcie: kończy się jednym `invalidateCatalog()`
+  (cały cache API i HTML). Wyszukiwarka i `/` nie mają unieważniania zdarzeniem (TTL 30 s i `max-age=60` listy API).
+  Strona produktu i listing kategorii żyją w Varnishu 24 h.
+
+Obserwacje z pomiarów:
+
+- Budowa dokumentu to 358–367 dokumentów/s na proces przy 4 replikach i 390 dokumentów/s jednym procesem (worf.pl,
+  10 mln, `docs/reports/async-indexing-server-2026-11-29.md`); pełna przebudowa 63 min przy 8 replikach, 333 dokumenty/s
+  na replikę (plan PERF, B6). Procesy zużywały ok. 0,11 rdzenia i czekały głównie na PostgreSQL.
+- Indeks 10 mln produktów w wersji 4: 10,6 GB, 40 mln dokumentów Lucene z `nested`
+  (`docs/reports/es-profiling-2026-12-05.md`).
+
+Wniosek liczbowy: zmiana ceny 1 mln produktów (start albo koniec promocji na kategorię) torem budowy dokumentu to
+ok. 46–50 minut jednym procesem i ok. 12 minut czterema, jeśli tempo skaluje się jak przy przebudowie. To
+ekstrapolacja z przebudowy pustego indeksu: zapis do indeksu pod ruchem (odświeżanie co 1 s, równoległe wyszukiwanie)
+nie był mierzony.
+
+Model ceny (D1):
+
+- Dokument niesie wyłącznie cenę skuteczną: `variants.gross`, `buy_prices`, `from_gross`, `max_gross` liczone jak dziś
+  z `ProductOfferFacts`. Bez pól ceny promocyjnej, okna czasu i flagi promocji; zapytania Z1–Z4 się nie zmieniają.
+- Start i koniec promocji (także na kategorię, #1363) przepisuje dokumenty objętych produktów tym samym torem budowy
+  dokumentu, partiami i równolegle. Do czasu zapisu dokumentu filtr, sort i fasety ceny listingu pokazują stan sprzed
+  zmiany (przyjęta czasowa niespójność). Koszyk i kasa liczą cenę przy odczycie i są poprawne od razu. API strony
+  produktu też liczy cenę przy odczycie, ale jej zapis w Varnishu znika dopiero przy unieważnieniu, czyli po zapisie
+  dokumentu tego produktu: strona z cache może pokazywać poprzednią cenę przez czas propagacji.
+- Cel wydajnościowy do zweryfikowania, nie gwarantowany limit: indeks zgodny z cenami 1 mln produktów w 15 minut
+  (tempo W18: 20% katalogu w 30 minut). ES-INDEX mierzy tempo zapisu na indeksie pod ruchem (wariant C); wynik poniżej
+  celu wraca do właściciela z liczbą.
+- Unieważnianie idzie istniejącymi klockami (`invalidateProducts()` z oknem `ListingPurges`, `invalidateCatalog()`),
+  bez nowego mechanizmu. Przy propagacji trwającej minuty listingi objętych kategorii i ich przodków są unieważniane
+  w każdym oknie 30 s, więc przez ten czas trafiają do Elasticsearcha częściej niż zwykle: pomiar C zapisuje
+  trafienia Varnisha i p95 listingów z tego okna. Kolejność i zakres unieważnień na granicy promocji na kategorię
+  ustala #1363 z tych klocków.
+- Wariantu z dwiema cenami i oknem czasu rozstrzyganym w zapytaniu nie projektuje się ani nie mierzy, dopóki pomiar
+  nie pokaże, że model z samą ceną skuteczną nie mieści się w celu.
+
+## Warianty do zmierzenia w ES-INDEX
+
+Struktura, której nie rozstrzyga się bez pomiaru. Metoda: szczebel 2 skilla `perf` (sama usługa, dane generatora),
+wstępnie na małej próbie (`medium`, 1 mln), zwycięzca na 10 mln na limitach ES z chartu; ta sama mieszanka listingów
+co w pomiarze #1227 (cały katalog, kategorie 2,0 mln, 685 tys. i 101 tys., fraza), zimny i ciepły request cache, CPU ES
+na listing z `_nodes/stats` i p50; linia bazowa to kopia indeksu w wersji 5 zbudowana tym samym sposobem. Różnica
+mniejsza niż rozrzut powtórzeń nie jest wynikiem.
+
+| # | Pytanie | Warianty | Kryterium |
+|---|---|---|---|
+| F | koszt marki i parametrów (struktura rozstrzygnięta, D2) | bez wariantów: `brand` i `attrs` osobno, agregacje tylko w żądaniu faset | listing bez nowych filtrów bez mierzalnej regresji wobec wersji 5 (warunek #1227); CPU ES żądania faset z marką i parametrami przy zimnym i ciepłym request cache |
+| P | dopasowanie przedrostka w `suggest` (D5) | P1: `index_prefixes` na polu `text`; P2: analizator indeksu z `edge_ngram`; P3: typ `search_as_you_type` | czas Z8 przy 10 mln dla przedrostków 2-znakowych i dłuższych wobec budżetu D5 (bez cache HTTP), przyrost rozmiaru indeksu, tempo zapisu dokumentów i czas przebudowy |
+| L | literówki między polami (D4) | L1: jak dziś, `most_fields` na podpolach `folded` (słowa frazy w jednym polu); L2: pole łączone `copy_to` z analizą `folded_text` i jedno `match` z `fuzziness` (słowa w różnych polach) | L2 wchodzi tylko przy realnej poprawie wyszukiwania (frazy z literówką, których L1 nie znajduje, na liście fraz) i akceptowalnym koszcie: czas zapasu z literówkami na częstych słowach, czas przebudowy, przyrost rozmiaru indeksu |
+| N | sort listy panelu po nazwie (B18) | N1: `name_order` z `index: false` (dziś, ok. 160 ms); N2: `index: true` | czas pierwszej strony listy produktów panelu bez filtra, przyrost rozmiaru indeksu |
+| S | pola pochodne w `_source` | S1: jak dziś; S2: tokeny (`facets`, `buy_facets`, `pair_*`, `attrs`) i `buy_prices` wykluczone z `_source` (odczyt dokumentu ich nie używa) | rozmiar indeksu i odczyty z dysku przy limicie 2 GiB; bez zmiany czasu zapytań |
+| C | zapis ceny przy masowej zmianie (D1) | reindeks poddrzewa ok. 1 mln produktów istniejącym łańcuchem kategorii przy równoległych listingach (`load/`), z unieważnianiem Varnisha istniejącym mechanizmem | dokumenty/s na proces na indeksie pod ruchem wobec celu 1 mln w 15 minut, p95 listingów, request cache i trafienia Varnisha w oknie propagacji |
+
+Warianty rozstrzygnięte wcześniejszym pomiarem (nie wracają): marka i parametry jako dodatkowe tokeny pola `facets`
+(każdy listing 2,2–3,5 raza droższy, `docs/features/search/spec.md`, „Marka i parametry: odłożone”) oraz parametry
+jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `nested` wariantów i par,
+`docs/reports/perf-2-search-model-2026-11-25.md`; D2).
+
+## Podział strojenia
+
+| ES-INDEX (krok 1) | #781 (krok 5) |
+|---|---|
+| pola, typy, analizatory, `copy_to`, `_source`, sortowanie indeksu, `DOCUMENT_VERSION` | `refresh_interval`, rozmiar request cache i query cache, ustawienia scalania segmentów i translogu |
+| warianty F, P, L, N, S, C | sterta i limit pamięci ES, pule wątków, liczba replik `worker-indexing`, rozmiar paczki |
+| wstępny baseline na 10 mln na limitach ES z chartu | baseline wymagań W1–W20 lokalnie, przebieg kontrolny i konfiguracja ES na nowym serwerze, zamrożenie |
+
+Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
+wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.
+
+## Dane demo
+
+ES-INDEX wypełnia nowe pola danymi generatora i seeda, bez funkcji sklepu: marka i parametry produktów istnieją od
+PRODUCT-DATA (`docs/features/product-data/spec.md`), a globalną listę parametrów filtrowalnych Catalog (D3) ES-INDEX
+dodaje jako dane (migracja schematu) i wypełnia generatorem i seedem. Interfejs, API filtrów i zarządzanie listą
+w panelu powstają w #1213. Promocje na kategorię tworzy generator w #1363.
+
+## Poza kontraktem
+
+Kontrakt nie dodaje pól, których nie wymaga żaden przyjęty epik (D1: „Bez nowych mechanizmów na zapas”). Poza
+kontraktem:
+
+- pola ceny promocyjnej, okno czasu promocji i flaga „w promocji” (D1); filtr „w promocji”;
+- pola liczbowe parametrów i filtrowanie parametrów po zakresach (D2); typy produktów i przypisanie parametrów do
+  kategorii (D3);
+- fonetyka, dodatkowe analizatory i „czy chodziło o…” (D4); podpowiedzi popularnych fraz i historia wyszukiwań (D5);
+- wektory, ML i historia zakupów w produktach podobnych (D6);
+- wyszukiwanie w sklepie po kodzie produktu, SKU i EAN (panel znajduje je w bazie, Z11); sortowanie i filtr po ocenie
+  (`rating` służy tylko do wyświetlania);
+- aplikacyjny cache wyników i każdy nowy mechanizm cache albo unieważniania: zostają request cache Elasticsearcha
+  i Varnish (D2, D5, D6).
+
+## Ryzyka
+
+- Limit 2 GiB przy stercie 1 GB zostawia najwyżej ok. 1 GiB na cache plików, a indeks 10 mln ma ponad 10 GB (gorące
+  dane modelu według etapu A ok. 4,5 GB). Pomiar na limitach chartu będzie więc zależał od odczytów z dysku; raport
+  podaje stan cache plików i odczyty, a warianty porównuje się w tych samych warunkach. Dobór sterty i limitu to #781.
+- Wartości parametrów są wolnym tekstem (bez słownika, D4 PRODUCT-DATA): różne formy tej samej wartości tworzą osobne
+  wartości fasety, a parametr o wartościach unikalnych dla produktu (np. waga) oznaczony jako filtrowalny mnoży tokeny
+  i uruchamia ścieżkę przepełnienia (ponad 10 000 tokenów). Marka ma to samo ograniczenie co wartości osi.
+- Zmiana zbioru parametrów filtrowalnych zmienia tokeny `attrs` wielu produktów: wymaga reindeksu produktów, które
+  parametr mają.
+- Nowe pola podnoszą rozmiar indeksu i czas przebudowy; W19 (60 min) po zmianie mierzy ES-INDEX.

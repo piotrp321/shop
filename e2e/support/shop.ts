@@ -2,9 +2,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { customers } from "./accounts";
 import { chooseFirstVariant } from "./variants";
 
-/** The tile of a product of the first page of the list, by its exact name. */
+/** The tile of a product of the first page of the list (the listing grid, not a section of the home page), by its exact name. */
 export const tileNamed = (page: Page, name: string): Locator =>
-  page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  page.getByTestId("product-grid").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
 const cartLines = (page: Page) => page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem");
 

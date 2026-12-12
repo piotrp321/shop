@@ -332,6 +332,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/content/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The editable content of the home page
+         * @description The banners whose window of display includes now (active ones, by position), the active sections by position and the ids of the featured categories in their order. Without any of them the lists are empty. No token is needed.
+         */
+        get: operations["getHomeContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/content/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An information page
+         * @description The title, the introduction and the sections of one of the fixed information pages. No token is needed.
+         */
+        get: operations["getInfoPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/addresses": {
         parameters: {
             query?: never;
@@ -2412,6 +2452,100 @@ export interface components {
             path: string;
             children: components["schemas"]["CategoryNode"][];
         };
+        /** @description The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants. */
+        BannerImageResponse: {
+            /** @description Alternative text. */
+            alt: string;
+            /**
+             * @description The image size.
+             * @example banner
+             */
+            size: string;
+            /**
+             * @description Width to height of every variant.
+             * @example 4:5
+             */
+            aspectRatio: string;
+            /** @description Signed URLs by output format (the file extension), widths ascending. */
+            variants: {
+                [key: string]: {
+                    /** @example 320 */
+                    width: number;
+                    /** Format: uri */
+                    url: string;
+                }[];
+            };
+        };
+        /** @description A banner of the home page, as the store shows it. */
+        HomeBannerResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Nowa kolekcja */
+            eyebrow: string | null;
+            /** @example Sprzęt na każdą wyprawę */
+            title: string;
+            text: string | null;
+            /**
+             * @description An internal path of the store; null without a link.
+             * @example /turystyka
+             */
+            linkPath: string | null;
+            /**
+             * @description The label of the button; null without a link.
+             * @example Zobacz ofertę
+             */
+            linkLabel: string | null;
+            image: components["schemas"]["BannerImageResponse"];
+        };
+        /** @description A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store. */
+        HomeSectionPublicResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description What the section shows: the newest products, the products on promotion or the products of the category.
+             * @example new
+             * @enum {string}
+             */
+            kind: "new" | "promotions" | "category";
+            /** @example Nowości */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The category of a `category` section; null for the other kinds.
+             */
+            categoryId: string | null;
+            /** @description The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint. */
+            products: components["schemas"]["ProductListItem"][] | null;
+        };
+        /** @description What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order. */
+        HomeResponse: {
+            banners: components["schemas"]["HomeBannerResponse"][];
+            sections: components["schemas"]["HomeSectionPublicResponse"][];
+            /** @description Ids of the featured categories; the names and the paths come from the category tree of the catalog. */
+            featuredCategoryIds: string[];
+        };
+        /** @description A section of an information page. */
+        InfoPageSectionResponse: {
+            /** @example Czas dostawy */
+            heading: string;
+            /** @description Plain text; a blank line separates the paragraphs. */
+            body: string;
+        };
+        /** @description An information page of the store. */
+        PublicPageResponse: {
+            /** @example kontakt */
+            slug: string;
+            /** @example Kontakt */
+            title: string;
+            /** @description The introduction; empty without one. */
+            lead: string;
+            sections: components["schemas"]["InfoPageSectionResponse"][];
+            /**
+             * Format: date-time
+             * @example 2026-12-11T12:00:00Z
+             */
+            updatedAt: string;
+        };
         /** @description A saved address of the customer. */
         AddressResponse: {
             /** Format: uuid */
@@ -3663,6 +3797,94 @@ export interface operations {
                 };
             };
             /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getHomeContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The content of the home page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getInfoPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The address of the page. */
+                slug: "kontakt" | "dostawa-i-platnosci" | "zwroty-i-reklamacje" | "regulamin" | "o-demo" | "polityka-prywatnosci";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPageResponse"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such page, also one that was never saved (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
