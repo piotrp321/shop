@@ -78,7 +78,7 @@ for pair in $expected $memory_settings; do
   if [ "$have" = "$want" ]; then ok "SHOW $setting = $want"; else fail "SHOW $setting is '$have', the file says '$want'"; fi
 done
 # What the file leaves to the defaults of Postgres stays the default.
-for pair in 'jit=on' 'work_mem=4MB' 'random_page_cost=4' 'log_min_duration_statement=-1' 'log_parameter_max_length_on_error=0'; do
+for pair in 'jit=off' 'work_mem=4MB' 'random_page_cost=4' 'log_parameter_max_length_on_error=0'; do
   setting="${pair%%=*}" want="${pair#*=}"
   have="$(psql_in postgres -c "SHOW $setting" 2>&1)"
   if [ "$have" = "$want" ]; then ok "SHOW $setting = $want (the default)"; else fail "SHOW $setting is '$have', the default is '$want'"; fi
@@ -179,6 +179,8 @@ fi
 wait
 # A cancelled query (what statement_timeout of the API does).
 psql_in "$db" -c "SET statement_timeout = '300ms'; SELECT pg_sleep(5), '$canary-e'" > /dev/null 2>&1
+# A slow prepared statement (log_min_duration_statement 500 ms): its text is logged, the value of its parameter is not.
+printf '%s\n' "SELECT pg_sleep(0.7), \$1::text AS v \\bind '$canary-f' \\g" | psql_in "$db" > /dev/null 2>&1
 # The errors of data of the class 22: the main message has the value.
 for statement in "SELECT 'qty-$canary-1'::integer" "SELECT 'id-$canary-2'::uuid" "SELECT '{\"name\": $canary-3}'::json" \
   "SELECT 'state-$canary-4'::status" "SELECT '99999$canary-5'::smallint" "SELECT 'price-$canary-6'::numeric" "SELECT '2026-13-45'::date" \
@@ -196,12 +198,17 @@ has 'ERROR:  deadlock detected' "the deadlock"
 has 'LOG:  process [0-9]* still waiting for ShareLock on transaction' "the wait for a lock (log_lock_waits)"
 has 'ERROR:  canceling statement due to statement timeout' "the cancelled query"
 has 'ERROR:  invalid input syntax for type integer' "an error of data (a number)"
+has 'LOG:  duration: [0-9.]* ms  execute [^:]*: SELECT pg_sleep(0.7), \$1::text AS v' "the slow prepared statement (log_min_duration_statement)"
+if grep -n -e "$canary-f" "$out/log" > "$out/found"; then
+  fail "the log has the value of the parameter of the slow statement"; head -n 5 "$out/found" >&2
+else ok "no value of a parameter in the log of the slow statement"; fi
 if grep -E -n '^(DETAIL|HINT|QUERY|CONTEXT|STATEMENT):|(^|[]] )(DETAIL|HINT|QUERY|CONTEXT|STATEMENT):' "$out/log" > "$out/found"; then
   fail "the log has lines DETAIL, HINT, QUERY, CONTEXT or STATEMENT"; head -n 5 "$out/found" >&2
 else ok "no line DETAIL, HINT, QUERY, CONTEXT or STATEMENT"; fi
-# The values and the texts of the queries of the scenarios that are not errors of data: nothing of them is in the log.
+# The values and the texts of the queries of the scenarios that are not errors of data: nothing of them is in the log, apart from the
+# lines of the slow statements, which have the text with its literals (Alloy masks them: the corpus of the masking test).
 # (The e-mail address of the violation; the SQL of the deadlock, the wait and the cancelled query: UPDATE, SELECT pg_sleep.)
-if grep -n -e "jan\.$canary" -e "$canary-[abcde]" -e 'UPDATE lockme' -e 'pg_sleep' -e 'INSERT INTO customer' "$out/log" > "$out/found"; then
+if grep -v 'LOG:  duration: ' "$out/log" | grep -n -e "jan\.$canary" -e "$canary-[abcde]" -e 'UPDATE lockme' -e 'pg_sleep' -e 'INSERT INTO customer' > "$out/found"; then
   fail "the log has a value or the text of a query"; head -n 5 "$out/found" >&2
 else ok "no value and no text of a query in the log of the violation, the deadlock, the wait and the cancelled query"; fi
 # Only the errors of data keep the value of the input in the main message: the corpus of the masking test (docs/features/runtime-config/spec.md).
