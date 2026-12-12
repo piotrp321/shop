@@ -25,6 +25,21 @@ const shown = () => screen.getAllByRole("group", { name: /z 3:/ })[0];
 const dash = (n: number) => screen.getByRole("button", { name: `Oferta ${n} z 3` });
 const titleShown = () => screen.getByRole("heading").textContent;
 
+describe("HeroCarousel with the most banners (10)", () => {
+  it("has a dash per banner, all reachable by their labels, and the buttons walk through all ten around the end", () => {
+    render(<HeroCarousel slides={slides(10)} />);
+    const group = screen.getByRole("group", { name: "Wybór oferty" });
+    expect(within(group).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(Array.from({ length: 10 }, (_, index) => `Oferta ${index + 1} z 10`));
+    // The dashes shrink to the room between the buttons on a phone: the group may shrink, the buttons never do.
+    expect(group.className).toContain("min-w-0");
+    expect(screen.getByRole("button", { name: "Następna oferta" }).className).toContain("shrink-0");
+    for (let step = 0; step < 10; step += 1) fireEvent.click(screen.getByRole("button", { name: "Następna oferta" }));
+    expect(screen.getAllByRole("group", { name: "1 z 10: Baner 1" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Poprzednia oferta" }));
+    expect(screen.getByRole("button", { name: "Oferta 10 z 10" }).getAttribute("aria-current")).toBe("true");
+  });
+});
+
 describe("HeroCarousel with several banners", () => {
   it("is a carousel region of slides named „n z m: title”, with every title an h2 (the h1 is outside the carousel) and the rest hidden from the tree", () => {
     const { container } = render(<HeroCarousel slides={slides(3)} />);

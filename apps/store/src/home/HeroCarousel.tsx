@@ -81,7 +81,8 @@ function SlideView({ slide, first }: { slide: Slide; first: boolean }) {
  * The hero of the home page, the deal slider of the template: the slides fade into one another (700 ms), the
  * previous and next buttons and a dash per slide sit at the bottom left, and the active dash fills over the 6.5 s of
  * the autoplay. The carousel pauses while the pointer or the focus is inside it and does not advance by itself with
- * reduced motion; the buttons and the dashes are the keyboard's way. One banner is a plain card without controls. The
+ * reduced motion; the buttons and the dashes are the keyboard's way. On a phone the dashes share the width left
+ * between the buttons (the ten banners of the limit fit 320 px; the buttons are the target of the same actions). One banner is a plain card without controls. The
  * titles of the slides are h2 (the h1 of the page is the one outside the carousel); the first banner has the one photo
  * of the page that loads with priority.
  */
@@ -130,21 +131,21 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
         })}
       </div>
       {several && (
-        <div className="absolute bottom-6 left-6 z-5 flex items-center gap-2 md:bottom-[clamp(1.25rem,0.5rem+1.6cqw,2rem)] md:left-[clamp(2rem,1rem+2.4cqw,3.5rem)]">
-          <button type="button" aria-label="Poprzednia oferta" className={NAV_BUTTON} onClick={() => go(active - 1)}>
+        <div className="absolute right-6 bottom-6 left-6 z-5 flex items-center gap-2 md:right-auto md:bottom-[clamp(1.25rem,0.5rem+1.6cqw,2rem)] md:left-[clamp(2rem,1rem+2.4cqw,3.5rem)]">
+          <button type="button" aria-label="Poprzednia oferta" className={cn(NAV_BUTTON, "shrink-0")} onClick={() => go(active - 1)}>
             <ArrowLeftIcon aria-hidden className="size-4" />
           </button>
-          <div role="group" aria-label="Wybór oferty" className="flex items-center px-2">
+          <div role="group" aria-label="Wybór oferty" className="flex min-w-0 flex-1 items-center px-1 md:flex-none md:px-2">
             {slides.map((slide, index) => (
               <button
                 key={slide.id}
                 type="button"
                 aria-label={`Oferta ${index + 1} z ${count}`}
                 aria-current={index === active ? "true" : undefined}
-                className="group grid h-6 w-9 place-items-center"
+                className="group grid h-6 min-w-0 flex-1 place-items-center md:w-9 md:flex-none"
                 onClick={() => go(index)}
               >
-                <span className="relative block h-1 w-8 overflow-hidden rounded-full bg-foreground/16 group-hover:bg-foreground/30">
+                <span className="relative block h-1 w-[calc(100%-3px)] max-w-8 overflow-hidden md:w-8 rounded-full bg-foreground/16 group-hover:bg-foreground/30">
                   {index === active &&
                     (running ? (
                       // Restarts at every slide (the key); its end is the autoplay's clock, and it stands still while paused.
@@ -156,7 +157,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
               </button>
             ))}
           </div>
-          <button type="button" aria-label="Następna oferta" className={NAV_BUTTON} onClick={() => go(active + 1)}>
+          <button type="button" aria-label="Następna oferta" className={cn(NAV_BUTTON, "shrink-0")} onClick={() => go(active + 1)}>
             <ArrowRightIcon aria-hidden className="size-4" />
           </button>
         </div>
