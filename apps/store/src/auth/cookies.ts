@@ -1,19 +1,26 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Over HTTPS the cookies of the store carry the prefix `__Host-` (secure, the host alone, `Path=/`), so a script of a sibling
+ * Outside a local host the cookies of the store carry the prefix `__Host-` (secure, the host alone, `Path=/`), so a script of a sibling
  * subdomain cannot plant one for the whole domain (docs/features/identity-hardening/spec.md, D4); the login cookie, sent only
- * to the callback, `__Secure-`. A local store over HTTP keeps the plain names. The address is the runtime STORE_URL.
+ * to the callback, `__Secure-`. A local store keeps the plain names, as it does not set `Secure`. The address is the runtime STORE_URL.
  */
-const overHttps = (process.env.STORE_URL ?? "").startsWith("https://");
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The name of a cookie of the store with the prefix `__Host-` over HTTPS. */
-export const hostCookie = (name: string): string => (overHttps ? `__Host-${name}` : name);
+/** Whether the cookies of a store at this address are `Secure` (and prefixed): everywhere except a local host. */
+function isSecure(storeUrl: string): boolean {
+  return URL.canParse(storeUrl) && !LOCAL_HOSTS.has(new URL(storeUrl).hostname);
+}
+
+const prefixed = isSecure(process.env.STORE_URL ?? "");
+
+/** The name of a cookie of the store with the prefix `__Host-` outside a local host. */
+export const hostCookie = (name: string): string => (prefixed ? `__Host-${name}` : name);
 
 /** Holds only the signed session id. */
 export const SESSION_COOKIE = hostCookie("store_session");
 /** Holds only the signed id of the login transaction, for the callback. */
-export const LOGIN_COOKIE = overHttps ? "__Secure-store_login" : "store_login";
+export const LOGIN_COOKIE = prefixed ? "__Secure-store_login" : "store_login";
 
 export const LOGIN_TRANSACTION_TTL_SECONDS = 600;
 
@@ -36,15 +43,13 @@ export function readSignedValue(signed: string | undefined, secret: string): str
   return actual.length === expected.length && timingSafeEqual(actual, expected) ? value : null;
 }
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
 /** `HttpOnly`, `SameSite=Lax`, `Path=/`; `Secure` everywhere except a local store. */
 export function cookieOptions(storeUrl: string) {
   return {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: !LOCAL_HOSTS.has(new URL(storeUrl).hostname),
+    secure: isSecure(storeUrl),
   } as const;
 }
 

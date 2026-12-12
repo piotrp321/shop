@@ -324,7 +324,7 @@ def customer_login(store: str, account: str, cookie_jar: str) -> None:
     url, page = keycloak_login(browser, url, page, email, password, None, stop_at=None)
     if not url.startswith(store):
         raise LoginError(f"the store login did not return to the store (ended at {url.split('?')[0]})")
-    if not any(cookie.name == "store_session" for cookie in jar):
+    if not any(cookie.name in ("store_session", "__Host-store_session") for cookie in jar):
         raise LoginError("the store did not set its session cookie (see the store logs: /auth/callback)")
     jar.save()
 

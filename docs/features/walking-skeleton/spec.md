@@ -165,14 +165,14 @@ są placeholderami podstawianymi przez Keycloak z env.
 | | realm `shop` | realm `backoffice` |
 |---|---|---|
 | Klient OIDC | `store`: confidential, Authorization Code + PKCE S256, tylko standard flow | `admin`: public, Authorization Code + PKCE S256, tylko standard flow |
-| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/*`; web origin `${ADMIN_URL}` |
+| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/auth/callback`; po wylogowaniu `${ADMIN_URL}/`; web origin `${ADMIN_URL}` |
 | Audience w access tokenie | `shop-api` (mapper audience) | `backoffice-api` (mapper audience) |
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
 | 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
-| Brute force detection | włączone | włączone |
+| Blokada kont (brute force) | wyłączona, limit logowań na adres IP na ingressie | wyłączona, limit logowań na adres IP na ingressie |
 | Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
 
 Konta demo:

@@ -7,6 +7,7 @@
 // client of its own (load/README.md, "Token").
 import crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
+import { sleep } from 'k6';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import { text } from './env.js';
@@ -96,13 +97,20 @@ function ownTokens(session) {
       `Keycloak gave no code for the session of PANEL_TOKEN (${res.status}${/[?&]error=login_required/.test(location) ? ', login_required' : ''}): the session expired (15 min without use, 8 h at most) or was logged out; log in again with e2e/support/kc_login.py (load/README.md, "Token")`,
     );
   }
-  return tokensOf(
+  const exchange = () =>
     http.post(
       `${keycloakUrl}${TOKEN_PATH}`,
       { grant_type: 'authorization_code', client_id: 'admin', code: decodeURIComponent(code), redirect_uri: session.redirectUri, code_verifier: verifier },
       { headers: headersFor(keycloakHost, {}), tags: { name: 'token_login' }, timeout: '30s' },
-    ),
-  );
+    );
+  // Through the ingress the token endpoint has a limit per address (30 a minute, a burst of 20: identity-hardening D1), which
+  // the holders of a run starting together exceed: a refused exchange waits and is tried again while the code is valid (60 s).
+  let exchanged = exchange();
+  for (let attempt = 1; exchanged.status === 429 && attempt <= 12; attempt++) {
+    sleep(Number(exchanged.headers['Retry-After']) || 4);
+    exchanged = exchange();
+  }
+  return tokensOf(exchanged);
 }
 
 function refreshRequest(refreshToken) {
