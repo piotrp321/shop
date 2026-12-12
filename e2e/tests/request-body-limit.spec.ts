@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { staff } from "../support/accounts";
-import { solidPng } from "../support/catalog-admin";
+import { paddedPng, solidPng } from "../support/catalog-admin";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -118,10 +118,8 @@ test("the upload of a photo: 20 MiB passes, a request over post_max_size is the 
   const upload = (buffer: Uint8Array) =>
     request.post(UPLOAD, { headers, multipart: { file: { name: "photo.png", mimeType: "image/png", buffer: Buffer.from(buffer) } }, timeout: 150_000 });
 
-  // A valid PNG followed by zeros: decoders stop at IEND, so the file is an image of 20 MiB (under upload_max_filesize, 64M).
-  const image = solidPng(30, 120, 60);
-  const large = new Uint8Array(20 * MIB);
-  large.set(image);
+  // A valid PNG with a chunk of zeros that decoders skip: an image of 20 MiB (under upload_max_filesize, 64M).
+  const large = paddedPng(solidPng(30, 120, 60), 20 * MIB);
   const accepted = await upload(large);
   expect(accepted.status(), await accepted.text()).toBe(201);
 
