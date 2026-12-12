@@ -86,7 +86,8 @@ export function testOidcConfiguration(config: AuthConfig = testConfig): Configur
       token_endpoint: `${internal}/protocol/openid-connect/token`,
       jwks_uri: `${internal}/protocol/openid-connect/certs`,
       end_session_endpoint: `${realm}/protocol/openid-connect/logout`,
-      revocation_endpoint: `${internal}/protocol/openid-connect/revoke`,
+      // Keycloak names the public revocation endpoint even in the discovery over the internal URL.
+      revocation_endpoint: `${realm}/protocol/openid-connect/revoke`,
     },
     "store",
     config.clientSecret,

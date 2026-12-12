@@ -143,7 +143,7 @@ describe("OIDC client", () => {
     expect(error).not.toBeInstanceOf(RefreshRejectedError);
   });
 
-  it("revokes a refresh token at the internal revocation endpoint", async () => {
+  it("revokes a refresh token at the internal revocation endpoint, not the public one of the discovery", async () => {
     reply = () => new Response(null, { status: 200 });
     await client().revoke("refresh-9");
 
