@@ -198,7 +198,7 @@ has 'ERROR:  deadlock detected' "the deadlock"
 has 'LOG:  process [0-9]* still waiting for ShareLock on transaction' "the wait for a lock (log_lock_waits)"
 has 'ERROR:  canceling statement due to statement timeout' "the cancelled query"
 has 'ERROR:  invalid input syntax for type integer' "an error of data (a number)"
-has 'LOG:  duration: [0-9.]* ms  execute [^:]*: SELECT pg_sleep(0.7), \$1::text AS v' "the slow prepared statement (log_min_duration_statement)"
+has "LOG:  duration: [0-9.]* ms  execute [^:]*: SELECT pg_sleep(0.7), [\$]1::text AS v" "the slow prepared statement (log_min_duration_statement)"
 if grep -n -e "$canary-f" "$out/log" > "$out/found"; then
   fail "the log has the value of the parameter of the slow statement"; head -n 5 "$out/found" >&2
 else ok "no value of a parameter in the log of the slow statement"; fi
