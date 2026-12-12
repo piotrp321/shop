@@ -34,8 +34,13 @@ final readonly class AddressesOfDeletedAccounts
     public function forgetDeleted(int $batchSize): int
     {
         $removed = 0;
+        // One question to Keycloak per customer and run, whichever list the customer is on.
+        $exists = [];
+        $ask = function (string $customerId) use (&$exists): bool {
+            return $exists[$customerId] ??= $this->accounts->exists($customerId);
+        };
         foreach ($this->books->leastRecentlyChecked($batchSize) as $customerId) {
-            if ($this->accounts->exists($customerId)) {
+            if ($ask($customerId)) {
                 $this->books->markChecked($customerId, $this->clock->now());
 
                 continue;
@@ -45,7 +50,7 @@ final readonly class AddressesOfDeletedAccounts
             ++$removed;
         }
         foreach ($this->wishlists->leastRecentlyChecked($batchSize) as $customerId) {
-            if ($this->accounts->exists($customerId)) {
+            if ($ask($customerId)) {
                 $this->wishlists->markChecked($customerId, $this->clock->now());
 
                 continue;

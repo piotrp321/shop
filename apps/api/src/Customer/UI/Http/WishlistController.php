@@ -31,7 +31,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[Security(name: 'shop')]
 final readonly class WishlistController
 {
-    private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}';
 
     public function __construct(
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,

@@ -56,7 +56,10 @@ final readonly class WishlistHandler
     #[AsMessageHandler(bus: 'command.bus')]
     public function merge(MergeWishlist $command): array
     {
-        return $this->write($command->customerId, static fn (Wishlist $list) => $list->merge(array_values(array_unique(array_map(strtolower(...), $command->productIds)))));
+        $this->write($command->customerId, static fn (Wishlist $list) => $list->merge(array_values(array_unique(array_map(strtolower(...), $command->productIds)))));
+
+        // Read back in the order of a later GET: the products of the guest are the newest, so they come first.
+        return $this->lists->get($command->customerId)->productIds();
     }
 
     /**

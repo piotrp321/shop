@@ -55,7 +55,9 @@ final class WishlistEndpointTest extends WebTestCase
         $merged = $this->send('POST', self::PATH.'/merge', ['productIds' => [self::A, self::B, strtoupper(self::B), self::C]]);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame([self::A, self::B, self::C], $merged['productIds']);
+        self::assertEqualsCanonicalizing([self::A, self::B, self::C], $merged['productIds']);
+        // The answer is the list as a later read gives it.
+        self::assertSame($merged['productIds'], $this->send('GET', self::PATH)['productIds']);
         self::assertEquals(3, $this->connection->fetchOne('SELECT count(*) FROM customer_wishlist_item'));
     }
 
