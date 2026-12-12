@@ -835,7 +835,7 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 | `GET /auth/login?returnTo=…` | generuje `state`, `nonce` i weryfikator PKCE; zapisuje je w Redisie pod jednorazowym kluczem (TTL 10 min), którego id trafia do krótkiego ciasteczka; przekierowuje do Keycloak (adres publiczny) |
 | `GET /auth/callback` | sprawdza `state`; wymienia kod na tokeny przez `http://keycloak:8080`; waliduje `id_token`; tworzy sesję z imieniem i adresem e-mail ze zweryfikowanego `id_token` (roszczenia `name` i `email`; bez `name` imieniem jest e-mail) i przekierowuje na `returnTo` |
 | `GET /auth/session` | zwraca `{ "name": "…", "email": "…" }` albo `null`; `name` i `email` z sesji (z `id_token` logowania albo ostatniego odświeżenia tokenu), bez wywołania API: sesję sprawdza odświeżenie tokenu, a token waliduje API przy każdym żądaniu w imieniu klienta. Tylko sesja bez tych danych (`id_token` bez `email`) pyta `GET /api/v1/me` tokenem z sesji: 401 z API usuwa sesję. Brak tokenu do użycia usuwa sesję; błąd API, Redisa albo Keycloak daje 503 bez usuwania sesji |
-| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
+| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); unieważnia refresh token sesji w Keycloaku (endpoint `revocation`, adres wewnętrzny; błąd tylko w logu); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
 
 - `returnTo` jest akceptowany tylko jako ścieżka w obrębie sklepu: zaczyna się od pojedynczego `/`, nie od `//`,
   nie zawiera `\` ani znaków sterujących (C0, DEL, C1), a `new URL(returnTo, STORE_URL).origin` równa się `STORE_URL`.
@@ -847,6 +847,8 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 - Wartości ciasteczek sklepu (`store_session` i ciasteczka transakcji logowania `store_login`, `Path=/auth/callback`,
   10 min) są podpisane HMAC-SHA256 kluczem `STORE_SESSION_SECRET`. Wartość bez poprawnego podpisu jest traktowana
   jak brak ciasteczka, bez odczytu z Redisa.
+- Przy `STORE_URL` z HTTPS ciasteczka sklepu mają przedrostek `__Host-` (`store_login`, z `Path=/auth/callback`:
+  `__Secure-`), lokalnie po HTTP bez przedrostka (`docs/features/identity-hardening/spec.md`, D4).
 - Odświeżanie: gdy access token wygasa za mniej niż 30 s, serwer odświeża go pod blokadą
   `SET lock:refresh:<id sesji> <losowy token> NX PX 5000`. Zwycięzca odświeża tokeny, zapisuje sesję i zwalnia
   blokadę (usunięcie tylko przy zgodnym tokenie). Discovery OIDC odbywa się przed założeniem blokady, a każde

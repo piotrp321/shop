@@ -143,6 +143,15 @@ describe("OIDC client", () => {
     expect(error).not.toBeInstanceOf(RefreshRejectedError);
   });
 
+  it("revokes a refresh token at the internal revocation endpoint", async () => {
+    reply = () => new Response(null, { status: 200 });
+    await client().revoke("refresh-9");
+
+    expect(calls[0].url).toBe(`${testConfig.keycloakInternalUrl}/realms/shop/protocol/openid-connect/revoke`);
+    expect(calls[0].body.get("token")).toBe("refresh-9");
+    expect(calls[0].body.get("token_type_hint")).toBe("refresh_token");
+  });
+
   it("builds the RP-initiated logout URL at the public end_session endpoint", () => {
     const url = client().endSessionUrl("id-token-7");
 

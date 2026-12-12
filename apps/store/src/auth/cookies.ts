@@ -1,9 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/**
+ * Over HTTPS the cookies of the store carry the prefix `__Host-` (secure, the host alone, `Path=/`), so a script of a sibling
+ * subdomain cannot plant one for the whole domain (docs/features/identity-hardening/spec.md, D4); the login cookie, sent only
+ * to the callback, `__Secure-`. A local store over HTTP keeps the plain names. The address is the runtime STORE_URL.
+ */
+const overHttps = (process.env.STORE_URL ?? "").startsWith("https://");
+
+/** The name of a cookie of the store with the prefix `__Host-` over HTTPS. */
+export const hostCookie = (name: string): string => (overHttps ? `__Host-${name}` : name);
+
 /** Holds only the signed session id. */
-export const SESSION_COOKIE = "store_session";
+export const SESSION_COOKIE = hostCookie("store_session");
 /** Holds only the signed id of the login transaction, for the callback. */
-export const LOGIN_COOKIE = "store_login";
+export const LOGIN_COOKIE = overHttps ? "__Secure-store_login" : "store_login";
 
 export const LOGIN_TRANSACTION_TTL_SECONDS = 600;
 

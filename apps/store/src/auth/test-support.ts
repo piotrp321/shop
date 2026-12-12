@@ -86,6 +86,7 @@ export function testOidcConfiguration(config: AuthConfig = testConfig): Configur
       token_endpoint: `${internal}/protocol/openid-connect/token`,
       jwks_uri: `${internal}/protocol/openid-connect/certs`,
       end_session_endpoint: `${realm}/protocol/openid-connect/logout`,
+      revocation_endpoint: `${internal}/protocol/openid-connect/revoke`,
     },
     "store",
     config.clientSecret,
@@ -110,6 +111,8 @@ export function testDeps() {
   const transactions = memoryTransactionStore();
   const loginRateLimiter = memoryLoginRateLimiter();
   const oidc = createOidcClient(testOidcConfiguration(), testConfig);
+  // No Keycloak in the unit tests: a test that checks the revocation looks at this double.
+  oidc.revoke = vi.fn(async () => undefined);
   const deps = {
     config: testConfig,
     sessions: sessions.store,

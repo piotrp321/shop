@@ -13,6 +13,7 @@ import {
   randomPKCECodeVerifier,
   randomState,
   refreshTokenGrant,
+  tokenRevocation,
   ResponseBodyError,
   type TokenEndpointResponse,
 } from "openid-client";
@@ -28,6 +29,8 @@ export interface OidcClient {
   exchangeCode(callbackQuery: URLSearchParams, checks: LoginChecks): Promise<{ sub: string; tokens: TokenSet }>;
   /** Throws {@link RefreshRejectedError} when Keycloak refuses the refresh token. */
   refresh(refreshToken: string): Promise<TokenSet>;
+  /** Revokes the refresh token at Keycloak's internal revocation endpoint, which ends its session of the client. */
+  revoke(refreshToken: string): Promise<void>;
   /** RP-initiated logout at Keycloak's (public) end_session endpoint. */
   endSessionUrl(idToken: string): URL;
 }
@@ -109,6 +112,10 @@ export function createOidcClient(configuration: Configuration, config: AuthConfi
         }
         throw error;
       }
+    },
+
+    async revoke(refreshToken) {
+      await tokenRevocation(configuration, refreshToken, { token_type_hint: "refresh_token" });
     },
 
     endSessionUrl(idToken) {
