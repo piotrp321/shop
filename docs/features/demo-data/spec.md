@@ -366,6 +366,11 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
   bierze losowo od 3 do 6 parametrów zestawu (w kolejności zestawu) i jedną wartość każdego. Nazwa parametru nie jest nazwą
   osi wariantów typu (bez względu na wielkość liter): sprawdza to ładowanie słownika (błąd z nazwą typu i parametru)
   i `DictionariesTest`.
+- **Parametry filtrowalne** (`docs/features/es-index/spec.md`, D3): każda nazwa parametru słowników i seeda jest na
+  globalnej liście parametrów filtrowalnych Catalog (`catalog_filterable_parameter`), więc indeks ma tokeny `attrs`
+  wszystkich parametrów danych demo. Listę pisze seed katalogu (`DemoCatalogLoader`) i krok `demo-data:categories`
+  (`CatalogLoader::prepareFilterableParameters`, `INSERT … ON CONFLICT DO NOTHING` po kluczu nazwy, więc nazwa już
+  zapisana przez seed zostaje w swojej formie). Lista nie zależy od profilu ani od liczby procesów.
 - **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1) dopełniony zerami do 8
   cyfr, `-` i numer wariantu (pozycja + 1), np. `00001235-3`. Zaczyna się cyfrą (SKU z seeda literą, więc zbiory są
   rozłączne), ma do 40 znaków alfabetu SKU i jest unikalny z konstrukcji, bez odczytów z bazy. Wiersze jednej części

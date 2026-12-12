@@ -72,7 +72,8 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   (gościa, potem klienta).
 - Pricing: `RedeemDiscountCode` (tylko zagnieżdżona w `PlaceOrder`) zapisuje rekordem, bo odrzucenie ma wycofać całą
   transakcję; kod z limitem pod `FOR NO KEY UPDATE`.
-- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu), eksport i import CSV (lease
+- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu, lista parametrów filtrowalnych do
+  czasu jej zarządzania w panelu: `ON CONFLICT DO NOTHING` po kluczu nazwy, `docs/features/es-index/spec.md`, „Dane demo”), eksport i import CSV (lease
   `claim_token`, przesunięcie importu w transakcji skutku jednostki, `ON CONFLICT` kluczy i błędów; spec E7, I11, I12), Ordering (sprzedaż
   godzinowa i dzienna produktów; ranking raportu sprzedaży czyta też `catalog_product` i `catalog_category`, bo
   kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`), Delivery

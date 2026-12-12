@@ -232,6 +232,15 @@ Kontrakt nie dodaje pól, których nie wymaga żaden przyjęty epik (D1: „Bez 
 kontraktem:
 
 - pola ceny promocyjnej, okno czasu promocji i flaga „w promocji” (D1); filtr „w promocji”;
+Lista parametrów filtrowalnych to tabela `catalog_filterable_parameter`: klucz nazwy (`ProductParameter::keyOfName`,
+małe litery po normalizacji tekstu) i nazwa w formie listy. Parametr produktu jest na liście, gdy jego klucz jest
+kluczem wpisu, więc „zapach” produktu pasuje do wpisu „Zapach”, a token `attrs` niesie nazwę z listy: jedna wartość
+fasety na parametr bez względu na wielkość liter w produktach. Wartość tokenu jest wartością parametru produktu.
+Do czasu panelu (#1213) listę piszą tylko seed i generator (port `FilterableParameters`, DBAL `INSERT … ON CONFLICT
+DO NOTHING`); w danych demo każdy parametr jest filtrowalny (`docs/features/demo-data/spec.md`, „Parametry
+filtrowalne”). Indeks czyta listę raz na paczkę dokumentów, więc zmiana listy działa od następnego zapisu produktu;
+tokeny istniejących dokumentów zmienia reindeks („Ryzyka”).
+
 - pola liczbowe parametrów i filtrowanie parametrów po zakresach (D2); typy produktów i przypisanie parametrów do
   kategorii (D3);
 - fonetyka, dodatkowe analizatory i „czy chodziło o…” (D4); podpowiedzi popularnych fraz i historia wyszukiwań (D5);
