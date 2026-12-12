@@ -5,8 +5,9 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             exist in the cluster) and with the addresses of this environment; the job creates the realm
                             from it, or adds what is missing to an existing one (partialImport, existing resources skipped)
   <realm>.settings.json     the values of the realm the job sets on every run: the SMTP of keycloak.mail and the
-                            passwordPolicy and the loginTheme of the realm file (an existing realm does not take them from the
-                            file); for backoffice resetPasswordAllowed is set by the job once the reset flow is safe; for shop
+                            passwordPolicy, the loginTheme and the security settings (shop.keycloak.securitySettings:
+                            brute force, rotation of refresh tokens, events) of the realm file (an existing realm does not
+                            take them from the file; a key missing in the file fails the render); for backoffice resetPasswordAllowed is set by the job once the reset flow is safe; for shop
                             also the registration (customerAccounts) and the e-mail verification. The login flow of
                             backoffice is not among them: the job pins it itself once the flow is complete, and never
                             changes the requirement of its TOTP form, which the panel sets (docs/features/admin-totp)
@@ -19,7 +20,9 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             keycloak.testAccountsEnabled says, the password ${PANEL_TEST_PASSWORD}; the job creates a
                             missing one from it
   <realm>.client.<id>.json  per client of the realm file, set on every run: redirectUris, webOrigins and the post-logout
-                            redirect URIs (the addresses of the domain), for a confidential client its secret, and for a
+                            redirect URIs (the addresses of the domain), the flags of its flows (publicClient,
+                            standard, implicit and direct access grants, PKCE; the realm files hold admin-cli, so its
+                            password grant is off in an existing realm too), for a confidential client its secret, and for a
                             client with a service account serviceAccountsEnabled (the update creates the account when an
                             older import did not)
 
@@ -46,6 +49,12 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{ $realm }}.json: |
   {{- toPrettyJson $document | nindent 2 }}
 {{- $settings := dict "smtpServer" $smtp "passwordPolicy" (required (printf "files/realms/%s.json has no passwordPolicy" $realm) $document.passwordPolicy) "loginTheme" (required (printf "files/realms/%s.json has no loginTheme" $realm) $document.loginTheme) }}
+{{- range $key := include "shop.keycloak.securitySettings" $ | splitList " " }}
+{{- if not (hasKey $document $key) }}
+{{- fail (printf "files/realms/%s.json has no %s" $realm $key) }}
+{{- end }}
+{{- $_ := set $settings $key (index $document $key) }}
+{{- end }}
 {{- if eq $realm "shop" }}
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}
@@ -59,15 +68,27 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{- end }}
 {{- range $client := $document.clients | default list }}
 {{- $values := dict "redirectUris" ($client.redirectUris | default list) "webOrigins" ($client.webOrigins | default list) }}
+{{- range $key := list "publicClient" "standardFlowEnabled" "implicitFlowEnabled" "directAccessGrantsEnabled" }}
+{{- if not (hasKey $client $key) }}
+{{- fail (printf "the client %s of files/realms/%s.json has no %s" $client.clientId $realm $key) }}
+{{- end }}
+{{- $_ := set $values $key (index $client $key) }}
+{{- end }}
 {{- if hasKey $client "secret" }}
 {{- $_ := set $values "secret" $client.secret }}
 {{- end }}
 {{- if $client.serviceAccountsEnabled }}
 {{- $_ := set $values "serviceAccountsEnabled" true }}
 {{- end }}
-{{- $logout := index ($client.attributes | default dict) "post.logout.redirect.uris" }}
-{{- if $logout }}
-{{- $_ := set $values "attributes" (dict "post.logout.redirect.uris" $logout) }}
+{{- $attributes := dict }}
+{{- range $key := list "post.logout.redirect.uris" "pkce.code.challenge.method" }}
+{{- $value := index ($client.attributes | default dict) $key }}
+{{- if $value }}
+{{- $_ := set $attributes $key $value }}
+{{- end }}
+{{- end }}
+{{- if $attributes }}
+{{- $_ := set $values "attributes" $attributes }}
 {{- end }}
 {{ $realm }}.client.{{ $client.clientId }}.json: |
   {{- toPrettyJson $values | nindent 2 }}
@@ -87,4 +108,12 @@ keycloak.mailFrom (default konto@<domain>). JSON; the argument is the top-level 
 {{- $_ := merge $smtp (dict "host" "mailpit" "port" "1025" "auth" "false" "starttls" "false" "user" "" "password" "") -}}
 {{- end -}}
 {{- toJson $smtp -}}
+{{- end }}
+
+{{/*
+The security settings of a realm the job sets on every run (docs/features/identity-hardening/spec.md, D7), copied from
+the realm file. Space-separated keys of the realm representation.
+*/}}
+{{- define "shop.keycloak.securitySettings" -}}
+bruteForceProtected revokeRefreshToken refreshTokenMaxReuse eventsEnabled eventsExpiration eventsListeners enabledEventTypes adminEventsEnabled adminEventsDetailsEnabled
 {{- end }}

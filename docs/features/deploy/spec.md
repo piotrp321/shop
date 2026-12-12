@@ -100,7 +100,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP, sekret klienta
+  i `webOrigins` z domeny, flagi przepływów i PKCE klientów (także `admin-cli` bez ROPC), rejestrację, `verifyEmail`,
+  politykę haseł, brute force, rotację refresh tokenów i zdarzenia z pliku realmu
+  (`docs/features/identity-hardening/spec.md`, D7), SMTP, sekret klienta
   `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
   zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
   przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
