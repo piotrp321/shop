@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canChangeStock, canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
@@ -33,6 +33,9 @@ import ProductsView from "@/views/ProductsView.vue";
 import PromotionFormView from "@/views/PromotionFormView.vue";
 import PromotionsView from "@/views/PromotionsView.vue";
 import ShopSettingsView from "@/views/ShopSettingsView.vue";
+import StockTransferDetailView from "@/views/StockTransferDetailView.vue";
+import StockTransferFormView from "@/views/StockTransferFormView.vue";
+import StockTransfersView from "@/views/StockTransfersView.vue";
 import LoginSettingsView from "@/views/LoginSettingsView.vue";
 import StaffMemberView from "@/views/StaffMemberView.vue";
 import StaffView from "@/views/StaffView.vue";
@@ -134,6 +137,28 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           { path: "inventory", name: "inventory", component: InventoryView },
           // Every staff member with a role reads the warehouses; the actions are hidden for the others and the API checks who changes them.
           { path: "warehouses", name: "warehouses", component: WarehousesView },
+          {
+            // One path for the list, the form and the detail, so the menu item of the transfers stays active on a transfer.
+            // Every staff member reads the transfers; creating and changing them is for admin and warehouse (the API checks it).
+            path: "stock-transfers",
+            children: [
+              { path: "", name: "stock-transfers", component: StockTransfersView },
+              {
+                path: "new",
+                name: "stock-transfer-new",
+                component: StockTransferFormView,
+                // Only the staff who may change stock create one; the roles come from /me, as for a new product.
+                beforeEnter: async () => {
+                  const auth = useAuthStore();
+                  if (auth.staff === null) {
+                    await auth.load();
+                  }
+                  return canChangeStock(auth.staff) ? true : { name: "stock-transfers" };
+                },
+              },
+              { path: ":id", name: "stock-transfer", component: StockTransferDetailView },
+            ],
+          },
           {
             path: "system",
             name: "system",

@@ -27,8 +27,6 @@ Stan wariantu jest prowadzony w więcej niż jednym magazynie.
 
 Poza zakresem (dopiero osobna potrzeba):
 - lokalizacje w magazynie;
-- przesunięcie między magazynami (atomowa operacja „z A do B”); dwie korekty nim nie są i specyfikacja ich tak nie
-  opisuje;
 - dostawa i czas dostawy zależne od magazynu;
 - dostępność per magazyn w sklepie;
 - filtr listy stanów i kolejek pulpitu po magazynie;

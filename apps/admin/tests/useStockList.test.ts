@@ -30,7 +30,7 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, label: "", stock: overrides.stock === undefined ? listed() : overrides.stock, matchesLevel: false }],
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? listed() : overrides.stock, matchesLevel: false }],
   };
 }
 
@@ -98,7 +98,7 @@ describe("useStockList", () => {
     const list = await start({
       "": {
         items: [
-          item("Kajak", { variants: [{ variantId: "v-green", label: "zielony", stock: null, matchesLevel: false }, { variantId: "v-orange", label: "pomarańczowy", stock: null, matchesLevel: false }] }),
+          item("Kajak", { variants: [{ variantId: "v-green", sku: "", label: "zielony", stock: null, matchesLevel: false }, { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false }] }),
           item("Bidon"),
         ],
         next: null,
@@ -125,7 +125,7 @@ describe("useStockList", () => {
   it("numbers the products of a page, not its variants, for „Pokazano produkty X–Y”", async () => {
     const page = (prefix: string, next: string | null): StockList => ({
       items: Array.from({ length: 10 }, (_, index) =>
-        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, label: "b", stock: null, matchesLevel: false }] }),
+        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false }] }),
       ),
       next,
     });
@@ -329,8 +329,8 @@ describe("useStockList", () => {
           items: [
             item("Kajak", {
               variants: [
-                { variantId: "v-green", label: "zielony", stock: listed({ available: 0, level: "out_of_stock" }), matchesLevel: true },
-                { variantId: "v-orange", label: "pomarańczowy", stock: listed(), matchesLevel: false },
+                { variantId: "v-green", sku: "", label: "zielony", stock: listed({ available: 0, level: "out_of_stock" }), matchesLevel: true },
+                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: listed(), matchesLevel: false },
               ],
             }),
           ],
@@ -434,7 +434,7 @@ describe("useStockList", () => {
     });
 
     it("drops the level mark of a variant whose saved stock wins, and keeps it on the other variants and on a newer stock of the list", async () => {
-      const marked = (name: string, stock: ListedStock) => item(name, { variants: [{ variantId: `var-${name}`, label: "", stock, matchesLevel: true }] });
+      const marked = (name: string, stock: ListedStock) => item(name, { variants: [{ variantId: `var-${name}`, sku: "", label: "", stock, matchesLevel: true }] });
       const list = await start(
         { "": { items: [marked("A", listed({ available: 0, level: "out_of_stock" })), marked("B", listed({ available: 0, level: "out_of_stock" }))], next: null } },
         undefined,

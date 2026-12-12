@@ -8,12 +8,14 @@ use App\Inventory\Application\Query\StockListVariant;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A variant of a product with its stock.', required: ['variantId', 'label', 'stock', 'matchesLevel'])]
+#[OA\Schema(description: 'A variant of a product with its stock.', required: ['variantId', 'sku', 'label', 'stock', 'matchesLevel'])]
 final readonly class StockListVariantResponse
 {
     public function __construct(
         #[OA\Property(format: 'uuid')]
         public string $variantId,
+        #[OA\Property(description: 'The SKU of the variant (the code of the seller), empty when it has none.', example: 'BID-0042')]
+        public string $sku,
         #[OA\Property(description: 'The values of the variant joined by ", "; empty for the default variant of a product without variant axes.', example: 'zielony')]
         public string $label,
         #[OA\Property(description: 'The stored stock, null when the variant has no stock record (nothing on the shelf, nothing reserved).', nullable: true, allOf: [new OA\Schema(ref: new Model(type: ListedStockResponse::class))])]
@@ -25,6 +27,6 @@ final readonly class StockListVariantResponse
 
     public static function of(StockListVariant $variant): self
     {
-        return new self($variant->variantId, $variant->label, null === $variant->stock ? null : ListedStockResponse::of($variant->stock), $variant->matchesLevel);
+        return new self($variant->variantId, $variant->sku, $variant->label, null === $variant->stock ? null : ListedStockResponse::of($variant->stock), $variant->matchesLevel);
     }
 }

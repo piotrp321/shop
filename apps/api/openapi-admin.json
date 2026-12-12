@@ -4780,6 +4780,456 @@
                 ]
             }
         },
+        "/api/v1/admin/stock-transfers": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the stock transfers",
+                "description": "Newest first, optionally of one status and of one warehouse (the source or the destination). Any staff role.",
+                "operationId": "listStockTransfers",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "created",
+                                "in_transit",
+                                "received",
+                                "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "warehouseId",
+                        "in": "query",
+                        "description": "A warehouse (UUID): the transfers from or to it.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `next` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of transfers.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockTransferListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A query parameter is invalid (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Create a stock transfer",
+                "description": "Administrators and the warehouse only. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` makes the request idempotent: the same key with the same body answers 200 with the transfer created first.",
+                "operationId": "createStockTransfer",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "description": "Key of the creation, chosen by the client (e.g. a UUID made when the form opens): 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\".",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateStockTransferRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created transfer (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockTransferResponse"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The transfer created first with the key.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockTransferResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The key belongs to another transfer (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a warehouse or variant does not exist, a key is missing or of a wrong type (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/stock-transfers/{id}": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Get a stock transfer",
+                "description": "The transfer with its lines and steps. Any staff role.",
+                "operationId": "getStockTransfer",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The transfer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockTransferResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such transfer (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/stock-transfers/{id}/status-changes": {
+            "post": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Dispatch, receive or cancel a stock transfer",
+                "description": "Administrators and the warehouse only. The dispatch takes the units out of the source warehouse (each line at most the units of the source and at most the available units), the receipt puts them into the destination, the cancellation of a transfer in transit puts them back into the source; each with a stock movement.",
+                "operationId": "changeStockTransferStatus",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStockTransferStatusRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The transfer as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockTransferResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such transfer (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The transfer changed since the version, the transition is not allowed from its status, or the source warehouse cannot give every line (problem details of type `transfer-shortage` with `shortages`: `variantId`, `sku`, `requested`, `available`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or a warehouse would hold more than 1 000 000 units of a variant (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/variants/{variantId}/stock/warehouses": {
             "get": {
                 "tags": [
@@ -13834,6 +14284,115 @@
                 },
                 "type": "object"
             },
+            "StockTransferListQuery": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "created",
+                            "in_transit",
+                            "received",
+                            "cancelled"
+                        ]
+                    },
+                    "warehouseId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CreateStockTransferRequest": {
+                "description": "A transfer of units of variants from one warehouse to another.",
+                "required": [
+                    "sourceWarehouseId",
+                    "destinationWarehouseId",
+                    "note",
+                    "lines"
+                ],
+                "properties": {
+                    "sourceWarehouseId": {
+                        "description": "The warehouse the units leave (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "destinationWarehouseId": {
+                        "description": "The warehouse the units come into (UUID), another than the source.",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "note": {
+                        "description": "A note, at most 500 characters once trimmed; null or a text without a visible character for none.",
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 500
+                    },
+                    "lines": {
+                        "description": "The variants and their units, each variant once.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "type": "integer",
+                                    "maximum": 1000000,
+                                    "minimum": 1
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 1000,
+                        "minItems": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ChangeStockTransferStatusRequest": {
+                "description": "A transition of a transfer, based on the version the staff member saw.",
+                "required": [
+                    "transition",
+                    "version"
+                ],
+                "properties": {
+                    "transition": {
+                        "description": "`dispatch` (created \u2192 in_transit: the units leave the source), `receive` (in_transit \u2192 received: they come into the destination), `cancel` (created or in_transit \u2192 cancelled: units in transit come back into the source).",
+                        "type": "string",
+                        "enum": [
+                            "dispatch",
+                            "receive",
+                            "cancel"
+                        ]
+                    },
+                    "version": {
+                        "description": "The `version` of the transfer the change is based on.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "type": "object"
+            },
             "CreateWarehouseRequest": {
                 "description": "A new warehouse.",
                 "required": [
@@ -16699,6 +17258,7 @@
                 "description": "A variant of a product with its stock.",
                 "required": [
                     "variantId",
+                    "sku",
                     "label",
                     "stock",
                     "matchesLevel"
@@ -16707,6 +17267,11 @@
                     "variantId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "sku": {
+                        "description": "The SKU of the variant (the code of the seller), empty when it has none.",
+                        "type": "string",
+                        "example": "BID-0042"
                     },
                     "label": {
                         "description": "The values of the variant joined by \", \"; empty for the default variant of a product without variant axes.",
@@ -17005,7 +17570,7 @@
                         "example": "2026-11-01T12:30:00+00:00"
                     },
                     "type": {
-                        "description": "What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf).",
+                        "description": "What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf), the `transfer_out` of units of a dispatched transfer from its source warehouse or their `transfer_in` into a warehouse (the destination, or the source of a cancelled transfer).",
                         "type": "string",
                         "example": "receipt",
                         "enum": [
@@ -17013,7 +17578,9 @@
                             "correction",
                             "reservation",
                             "release",
-                            "commit"
+                            "commit",
+                            "transfer_out",
+                            "transfer_in"
                         ]
                     },
                     "physicalDelta": {
@@ -17055,7 +17622,7 @@
                         "nullable": true
                     },
                     "reference": {
-                        "description": "The key of the receipt or of the reservation, if any.",
+                        "description": "The key of the receipt or of the reservation, or the number of the transfer (`MM-000123`), if any.",
                         "type": "string",
                         "example": "order-1042",
                         "nullable": true
@@ -17112,6 +17679,255 @@
                         "type": "string",
                         "example": "eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0",
                         "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "StockTransferStepResponse": {
+                "description": "When a transfer reached a status and who made it.",
+                "required": [
+                    "at",
+                    "actorName"
+                ],
+                "properties": {
+                    "at": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "example": "2026-12-11T12:30:00+00:00"
+                    },
+                    "actorName": {
+                        "description": "The staff member; null for the demo data.",
+                        "type": "string",
+                        "example": "Anna Admin",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "StockTransferSummaryResponse": {
+                "description": "A stock transfer on the list.",
+                "required": [
+                    "transferId",
+                    "number",
+                    "status",
+                    "source",
+                    "destination",
+                    "lineCount",
+                    "totalQuantity",
+                    "created"
+                ],
+                "properties": {
+                    "transferId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "number": {
+                        "description": "The number staff reads, also the reference of the stock movements.",
+                        "type": "string",
+                        "example": "MM-000123"
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "in_transit",
+                        "enum": [
+                            "created",
+                            "in_transit",
+                            "received",
+                            "cancelled"
+                        ]
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/WarehouseRefResponse"
+                    },
+                    "destination": {
+                        "$ref": "#/components/schemas/WarehouseRefResponse"
+                    },
+                    "lineCount": {
+                        "type": "integer",
+                        "example": 3
+                    },
+                    "totalQuantity": {
+                        "description": "Units of all lines.",
+                        "type": "integer",
+                        "example": 40
+                    },
+                    "created": {
+                        "$ref": "#/components/schemas/StockTransferStepResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "StockTransferListResponse": {
+                "description": "A page of stock transfers, newest first.",
+                "required": [
+                    "items",
+                    "next"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StockTransferSummaryResponse"
+                        }
+                    },
+                    "next": {
+                        "description": "The `after` of the next page; null on the last page.",
+                        "type": "string",
+                        "example": "123",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "StockTransferLineResponse": {
+                "description": "A line of a stock transfer, with the SKU and names of the variant when the transfer was created.",
+                "required": [
+                    "variantId",
+                    "productId",
+                    "sku",
+                    "productName",
+                    "variantLabel",
+                    "quantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "productId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sku": {
+                        "description": "Empty when the variant had no SKU.",
+                        "type": "string",
+                        "example": "BUT-42"
+                    },
+                    "productName": {
+                        "type": "string",
+                        "example": "Buty do biegania"
+                    },
+                    "variantLabel": {
+                        "description": "Empty for the default variant.",
+                        "type": "string",
+                        "example": "42"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 12
+                    }
+                },
+                "type": "object"
+            },
+            "StockTransferResponse": {
+                "description": "A stock transfer with its lines and steps.",
+                "required": [
+                    "transferId",
+                    "number",
+                    "status",
+                    "source",
+                    "destination",
+                    "lineCount",
+                    "totalQuantity",
+                    "created",
+                    "note",
+                    "version",
+                    "dispatched",
+                    "received",
+                    "cancelled",
+                    "lines"
+                ],
+                "properties": {
+                    "transferId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "number": {
+                        "type": "string",
+                        "example": "MM-000123"
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "in_transit",
+                        "enum": [
+                            "created",
+                            "in_transit",
+                            "received",
+                            "cancelled"
+                        ]
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/WarehouseRefResponse"
+                    },
+                    "destination": {
+                        "$ref": "#/components/schemas/WarehouseRefResponse"
+                    },
+                    "lineCount": {
+                        "type": "integer"
+                    },
+                    "totalQuantity": {
+                        "type": "integer"
+                    },
+                    "created": {
+                        "$ref": "#/components/schemas/StockTransferStepResponse"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "version": {
+                        "description": "Sent back with a status change.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "dispatched": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StockTransferStepResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "received": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StockTransferStepResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "cancelled": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StockTransferStepResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "lines": {
+                        "description": "By SKU.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StockTransferLineResponse"
+                        }
                     }
                 },
                 "type": "object"

@@ -116,7 +116,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, review_product_review, review_product_rating');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_stock_transfer_line, inventory_stock_transfer, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, review_product_review, review_product_rating RESTART IDENTITY');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());
@@ -323,20 +323,67 @@ final class OrderStepsTest extends KernelTestCase
         self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_reservation WHERE status = 'active'")));
         // Ended reservations and movements only for the orders of the last 90 days, with the keys and sources of the application.
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_reservation r JOIN ordering_order o ON o.id::text = r.reservation_key WHERE o.placed_at < '.$window, [self::ANCHOR])));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type <> 'receipt' AND (source <> 'system' OR NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = reference))")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type NOT IN ('receipt', 'transfer_out', 'transfer_in') AND (source <> 'system' OR NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = reference))")));
         self::assertSame(0, $this->int($connection->fetchOne(
             "SELECT count(*) FROM inventory_stock_movement m JOIN inventory_warehouse w ON w.id = m.warehouse_id
              WHERE m.type = 'receipt' AND (m.source <> 'seed' OR m.reference NOT IN ('opening:' || m.variant_id::text, 'opening:' || m.variant_id::text || ':' || w.code) OR m.occurred_at <> ".$window.')',
             [self::ANCHOR],
         )));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_reservation r WHERE NOT EXISTS (SELECT 1 FROM ordering_order o WHERE o.id::text = r.reservation_key AND r.status = CASE WHEN o.status = 'paid' THEN 'active' WHEN o.status = 'cancelled' THEN 'released' ELSE 'committed' END)")));
-        // The opening balance is the final stock and what was committed in the window.
+        // The opening balance is the final stock, what was committed in the window and what is in transit.
         self::assertSame(0, $this->int($connection->fetchOne(
             "SELECT count(*) FROM inventory_stock_item s
              WHERE coalesce((SELECT sum(o.physical_delta) FROM inventory_stock_movement o WHERE o.variant_id = s.variant_id AND o.type = 'receipt'), 0)
-                <> s.physical + coalesce((SELECT -sum(m.physical_delta) FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'commit'), 0)",
+                <> s.physical + coalesce((SELECT -sum(m.physical_delta) FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type IN ('commit', 'transfer_out', 'transfer_in')), 0)",
         )));
+        $this->assertTheTransfersMoveTheStock();
         $this->assertTheStockIsSpreadOverTheWarehouses();
+    }
+
+    /**
+     * docs/features/stock-transfers/spec.md, "Dane demo": 1000 transfers in the proportions of the statuses, 1 to 20
+     * lines, two warehouses each, created in the window, and the movements of each line exactly as its status says.
+     */
+    private function assertTheTransfersMoveTheStock(): void
+    {
+        $connection = $this->connection();
+        self::assertSame(1000, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_transfer')));
+        $statuses = [];
+        foreach ($connection->fetchAllNumeric("SELECT status || CASE WHEN status = 'cancelled' AND dispatched_at IS NOT NULL THEN ':dispatched' ELSE '' END, count(*) FROM inventory_stock_transfer GROUP BY 1") as [$status, $count]) {
+            $statuses[$this->text($status)] = $this->int($count);
+        }
+        self::assertEqualsWithDelta(700, $statuses['received'] ?? 0, 60);
+        foreach (['in_transit', 'created'] as $status) {
+            self::assertEqualsWithDelta(100, $statuses[$status] ?? 0, 35, $status);
+        }
+        foreach (['cancelled', 'cancelled:dispatched'] as $status) {
+            self::assertEqualsWithDelta(50, $statuses[$status] ?? 0, 25, $status);
+        }
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM inventory_stock_transfer t
+             WHERE t.line_count NOT BETWEEN 1 AND 20 OR t.line_count <> (SELECT count(*) FROM inventory_stock_transfer_line l WHERE l.transfer_id = t.id)
+                OR t.total_quantity <> (SELECT sum(l.quantity) FROM inventory_stock_transfer_line l WHERE l.transfer_id = t.id)
+                OR t.created_at <= ?::timestamptz - interval '90 days' OR coalesce(t.received_at, t.cancelled_at, t.dispatched_at, t.created_at) >= ?::timestamptz
+                OR t.version <> 1 + (t.dispatched_at IS NOT NULL)::int + (t.status IN ('received', 'cancelled'))::int",
+            [self::ANCHOR, self::ANCHOR],
+        )));
+        self::assertGreaterThan(1, $this->int($connection->fetchOne('SELECT count(DISTINCT line_count) FROM inventory_stock_transfer')));
+        // Every line has the movements of its status: out of the source once dispatched, into the destination once
+        // received, back into the source once cancelled in transit; and no other transfer movement exists.
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM inventory_stock_transfer t JOIN inventory_stock_transfer_line l ON l.transfer_id = t.id
+             CROSS JOIN LATERAL (SELECT 'MM-' || lpad(t.number::text, 6, '0') AS reference) r
+             WHERE (SELECT count(*) FROM inventory_stock_movement m WHERE m.variant_id = l.variant_id AND m.reference = r.reference AND m.type = 'transfer_out'
+                        AND m.physical_delta = -l.quantity AND m.warehouse_id = t.source_warehouse_id AND m.occurred_at = t.dispatched_at) <> (t.dispatched_at IS NOT NULL)::int
+                OR (SELECT count(*) FROM inventory_stock_movement m WHERE m.variant_id = l.variant_id AND m.reference = r.reference AND m.type = 'transfer_in' AND m.physical_delta = l.quantity
+                        AND m.warehouse_id = CASE WHEN t.status = 'received' THEN t.destination_warehouse_id ELSE t.source_warehouse_id END) <> (t.status = 'received' OR (t.status = 'cancelled' AND t.dispatched_at IS NOT NULL))::int",
+        )));
+        self::assertSame(
+            $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type IN ('transfer_out', 'transfer_in')")),
+            $this->int($connection->fetchOne(
+                "SELECT count(*) * 2 - count(*) FILTER (WHERE t.status = 'in_transit') FROM inventory_stock_transfer t JOIN inventory_stock_transfer_line l ON l.transfer_id = t.id WHERE t.dispatched_at IS NOT NULL",
+            )),
+        );
     }
 
     /**
@@ -358,16 +405,16 @@ final class OrderStepsTest extends KernelTestCase
              FULL JOIN inventory_warehouse_stock s ON s.variant_id = m.variant_id AND s.warehouse_id = m.warehouse_id
              WHERE coalesce(m.physical, 0) <> coalesce(s.physical, 0)',
         )));
-        // Receipts and commits name a warehouse, reservations and releases none; the commits the first warehouse of the variant by priority.
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE (warehouse_id IS NULL) = (type IN ('receipt', 'commit'))")));
+        // Receipts, commits and transfer movements name a warehouse, reservations and releases none; the commits the first warehouse of the variant by priority.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE (warehouse_id IS NULL) = (type IN ('receipt', 'commit', 'transfer_out', 'transfer_in'))")));
         self::assertSame(0, $this->int($connection->fetchOne(
             "SELECT count(*) FROM inventory_stock_movement m JOIN inventory_warehouse w ON w.id = m.warehouse_id
              WHERE m.type = 'commit' AND w.priority <> (SELECT min(f.priority) FROM inventory_stock_movement r JOIN inventory_warehouse f ON f.id = r.warehouse_id WHERE r.variant_id = m.variant_id AND r.type = 'receipt')",
         )));
         self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type = 'commit'")));
-        // The share of the variants with units by the number of their warehouses.
+        // The share of the variants with units by the number of the warehouses they open in (transfers spread them further).
         $shares = [];
-        foreach ($connection->fetchAllNumeric('SELECT n, count(*) FROM (SELECT count(*) AS n FROM inventory_warehouse_stock GROUP BY variant_id) t GROUP BY n') as [$n, $count]) {
+        foreach ($connection->fetchAllNumeric("SELECT n, count(*) FROM (SELECT count(*) AS n FROM inventory_stock_movement WHERE type = 'receipt' AND warehouse_id IS NOT NULL AND physical_delta > 0 GROUP BY variant_id) t GROUP BY n") as [$n, $count]) {
             $shares[$this->int($n)] = $this->int($count);
         }
         ksort($shares);
@@ -403,13 +450,15 @@ final class OrderStepsTest extends KernelTestCase
         $this->generatedSteps();
         $this->orderSteps();
         $connection = $this->connection();
-
-        $quiet = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type <> 'receipt')"));
-        $empty = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type <> 'receipt')"));
+        // Without orders: no movement but receipts and transfers. Without stock: not even a receipt (an empty record).
+        $quiet = $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type NOT IN ('receipt', 'transfer_out', 'transfer_in'))"));
+        $empty = $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)'));
         self::assertGreaterThan(1_000, $quiet);
         self::assertEqualsWithDelta(0.08, $empty / $quiet, 0.02);
-        // A variant without stock has no movement (an empty record), one with stock its opening receipt.
-        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)')));
+        // A variant without stock has no movement (an empty record), one with stock its opening receipt; only all the
+        // units of a variant in transit leave it with movements and no stock.
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical = 0 AND EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id) AND NOT EXISTS (SELECT 1 FROM inventory_stock_transfer_line l WHERE l.variant_id = s.variant_id)')));
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s WHERE s.physical > 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id)')));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_item s WHERE s.physical > 0 AND NOT EXISTS (SELECT 1 FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'receipt')")));
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item s JOIN catalog_product_variant v ON v.id = s.variant_id WHERE s.product_id IS DISTINCT FROM v.product_id')));
     }

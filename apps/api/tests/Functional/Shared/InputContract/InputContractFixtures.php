@@ -87,6 +87,8 @@ final readonly class InputContractFixtures
             'variant' => $this->variant(),
             // A warehouse at version 1 besides the main one.
             'warehouse' => ['id' => $this->warehouse()],
+            // A variant with 5 units in the main warehouse and another warehouse to move them to.
+            'transfer' => [...$this->variant(), 'warehouseId' => $this->warehouse()],
             'category' => ['id' => $this->category()->id()->toString()],
             'categoryRedirect' => ['path' => $this->categoryRedirect()],
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],

@@ -53,7 +53,7 @@ function serve({ list, warehouses, variantStock }: Served = {}) {
   mocks.get.mockImplementation(async (path: string) => {
     switch (path) {
       case STOCK:
-        return ok(list?.() ?? { items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", label: "", stock: stock(), matchesLevel: false }] }], next: null });
+        return ok(list?.() ?? { items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false }] }], next: null });
       case WAREHOUSES:
         return warehouses?.() ?? ok({ items: [MAIN, POZNAN, GDANSK] });
       case VARIANT_WAREHOUSES:
@@ -221,7 +221,7 @@ describe("the warehouse of a receipt and a correction", () => {
     mocks.get.mockImplementation(async (path: string) =>
       path === WAREHOUSES
         ? new Promise((done) => (respond = done))
-        : ok({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", label: "", stock: stock(), matchesLevel: false }] }], next: null }),
+        : ok({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false }] }], next: null }),
     );
     wrapper = await mountView();
 
@@ -326,7 +326,7 @@ describe("the warehouse of a receipt and a correction", () => {
       let items = SPLIT;
       let version = 3;
       serve({
-        list: () => ({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", label: "", stock: stock({ version }), matchesLevel: false }] }], next: null }),
+        list: () => ({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock({ version }), matchesLevel: false }] }], next: null }),
         variantStock: () => ok({ items }),
       });
       wrapper = await mountView();

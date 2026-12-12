@@ -402,7 +402,7 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    - treści strony głównej i stron informacyjnych w panelu, bez CMS-a i page buildera;
    - ulubione;
    - promocje kwotowe i na kategorie, automatyczne promocje koszyka z zasadami łączenia;
-   - przesunięcia międzymagazynowe.
+   - przesunięcia międzymagazynowe (`docs/features/stock-transfers/spec.md`).
 
    Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
    zostają newsletter i powiadomienia o dostępności.

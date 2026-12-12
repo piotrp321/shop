@@ -39,6 +39,9 @@ function createTestRouter() {
       },
       { path: "/inventory", name: "inventory", component: empty },
       { path: "/warehouses", name: "warehouses", component: empty },
+      { path: "/stock-transfers", name: "stock-transfers", component: empty },
+      { path: "/stock-transfers/new", name: "stock-transfer-new", component: empty },
+      { path: "/stock-transfers/:id", name: "stock-transfer", component: empty },
       { path: "/reviews", name: "reviews", component: empty },
       { path: "/system", name: "system", component: empty },
       { path: "/reports/sales", name: "reports-sales", component: empty },
@@ -134,6 +137,7 @@ const ADMIN_LINKS = [
   ["Ceny", "/prices"],
   ["Stany magazynowe", "/inventory"],
   ["Magazyny", "/warehouses"],
+  ["Przesunięcia", "/stock-transfers"],
   ["Opinie", "/reviews"],
   ["Lista zamówień", "/orders"],
   ["Zgłoszenia", "/return-requests"],
@@ -317,6 +321,7 @@ describe("AppMenu: structure and roles", () => {
       ["Ceny", "/prices"],
       ["Stany magazynowe", "/inventory"],
       ["Magazyny", "/warehouses"],
+      ["Przesunięcia", "/stock-transfers"],
     ]);
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
@@ -341,6 +346,9 @@ describe("AppMenu: the current item", () => {
     ["/prices", "Ceny"],
     ["/inventory", "Stany magazynowe"],
     ["/warehouses", "Magazyny"],
+    ["/stock-transfers", "Przesunięcia"],
+    ["/stock-transfers/new", "Przesunięcia"],
+    ["/stock-transfers/t1", "Przesunięcia"],
     ["/promotions", "Promocje"],
     ["/promotions/new", "Promocje"],
     ["/promotions/0192f0c4", "Promocje"],
@@ -430,6 +438,7 @@ describe("AppMenu: groups", () => {
     ["/prices", ["true", "false", "false", "false"]],
     ["/inventory", ["true", "false", "false", "false"]],
     ["/warehouses", ["true", "false", "false", "false"]],
+    ["/stock-transfers/t1", ["true", "false", "false", "false"]],
     ["/orders/0192f0c4", ["false", "false", "true", "false"]],
     ["/orders?refund=pending", ["false", "false", "true", "false"]],
     ["/promotions", ["false", "false", "false", "false"]],

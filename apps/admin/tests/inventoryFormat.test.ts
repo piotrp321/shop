@@ -8,6 +8,8 @@ describe("movementTypeLabel", () => {
     ["reservation", "Rezerwacja"],
     ["release", "Zwolnienie"],
     ["commit", "Zatwierdzenie"],
+    ["transfer_out", "Wydanie przesunięcia"],
+    ["transfer_in", "Przyjęcie przesunięcia"],
   ] as const)("names the type %s as %s", (type, label) => {
     expect(movementTypeLabel(type)).toBe(label);
   });

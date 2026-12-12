@@ -220,9 +220,9 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             // The grams of the name in lower case, one position after another: the name has the phrase as a part of it,
             // like `name ILIKE '%phrase%'` (the characters of a pattern have no meaning in either).
             $name = ['match_phrase' => ['name.ng' => ['query' => $term]]];
-            // Or the product whose code is the term, found in the database (the index has no field of the code).
-            $codeId = ProductByCode::id($this->connection, $term);
-            $filters[] = null === $codeId ? $name : ['bool' => ['should' => [$name, ['ids' => ['values' => [$codeId]]]], 'minimum_should_match' => 1]];
+            // Or the products whose code or SKU of a variant is the term, found in the database (the index has neither field).
+            $codeIds = ProductByCode::ids($this->connection, $term);
+            $filters[] = [] === $codeIds ? $name : ['bool' => ['should' => [$name, ['ids' => ['values' => $codeIds]]], 'minimum_should_match' => 1]];
         }
         if (null !== $categoryId) {
             // The category and its subcategories: the field holds the main and the additional categories with their ancestors.

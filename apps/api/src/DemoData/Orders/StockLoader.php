@@ -36,10 +36,21 @@ use Doctrine\DBAL\Connection;
  * its own receipt (`opening:<variantId>` in the first, `opening:<variantId>:<code>` in the others), the commits take
  * from the first one, as the rule R1 would, and a reservation and a release name no warehouse.
  *
+ * Then 1000 stock transfers (fewer only when the variants run out of units) between the warehouses (docs/features/stock-transfers/spec.md, "Dane demo"): 70%
+ * received, 10% in transit, 10% created, 10% cancelled (half of them after the dispatch), 1 to 20 lines of 1 to 3 units,
+ * created in the first 80 days of the window. Each variant of this run that has units takes part from one warehouse
+ * it lies in, and all its lines together move at most its units there and at most the least units it had available
+ * (physical less reserved) at any point of its history, so every state of the history keeps physical >= reserved and
+ * the units in transit leave the stock available >= 0. The dispatch moves the units out of the source
+ * (`transfer_out`), the receipt into the destination and a cancellation in transit back into the source
+ * (`transfer_in`), with the number of the transfer as reference and the source `seed`; the warehouses and the stock
+ * records follow, and the values after each movement of those variants are the running sums again. A second run finds
+ * no variant without a record, so it adds no transfer.
+ *
  * Ids of movements are UUID v7 of their moment with bits from md5 of the seed, the kind, the reference and the variant.
  *
  * Tables written: inventory_warehouse, inventory_reservation, inventory_reservation_line, inventory_stock_movement,
- * inventory_stock_item, inventory_warehouse_stock.
+ * inventory_stock_item, inventory_warehouse_stock, inventory_stock_transfer, inventory_stock_transfer_line.
  */
 final readonly class StockLoader
 {
@@ -62,6 +73,11 @@ final readonly class StockLoader
     /** The id of the warehouse number n (1 to 100): fixed, not from the seed, so another seed finds the same warehouses. */
     private const string WAREHOUSE_ID = "CAST('0193a000-0000-7000-9000-' || lpad(CAST(%s AS text), 12, '0') AS uuid)";
     private const string GENERATED = Sql::GENERATED_ORDER;
+    public const int TRANSFERS = 1000;
+    /** The transfers are created in the first days of the window, so each of them ends before the anchor. */
+    private const int TRANSFER_DAYS = 80;
+    /** A 28-bit number from the hexadecimal digits of the hash from the given position. */
+    private const string HASH_INT = "CAST(CAST('x' || substr(%s, %d, 7) AS bit(28)) AS int)";
 
     public function __construct(
         private Connection $connection,
@@ -70,7 +86,7 @@ final readonly class StockLoader
     }
 
     /**
-     * @return array{reservations: int, movements: int, items: int}
+     * @return array{reservations: int, movements: int, items: int, transfers: int}
      */
     public function load(RunContext $context): array
     {
@@ -199,10 +215,169 @@ final readonly class StockLoader
             $this->connection->executeStatement(
                 'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) SELECT variant_id, warehouse_id, share FROM demo_stock_place WHERE share > 0',
             );
+            [$transfers, $transferMovements] = $this->loadTransfers($parameters);
             $this->connection->executeStatement('DROP TABLE demo_stock_line, demo_stock_event, demo_stock_variant, demo_stock_place');
 
-            return ['reservations' => $reservations, 'movements' => $openings + $movements, 'items' => $items];
+            return ['reservations' => $reservations, 'movements' => $openings + $movements + $transferMovements, 'items' => $items, 'transfers' => $transfers];
         });
+    }
+
+    /**
+     * The transfers of the variants of this run (see the class), inside the transaction of load().
+     *
+     * @param array{orders: int, start: string, seed: string} $parameters
+     *
+     * @return array{int, int} the transfers and their movements
+     */
+    private function loadTransfers(array $parameters): array
+    {
+        $h = static fn (string $hash, int $at): string => \sprintf(self::HASH_INT, $hash, $at);
+        $parameters = ['start' => $parameters['start'], 'seed' => $parameters['seed']];
+        $this->connection->executeStatement('DROP TABLE IF EXISTS demo_transfer_pool, demo_transfer, demo_transfer_line, demo_transfer_moved, demo_transfer_running');
+        // Each variant of the run with units in one of its warehouses, with the units its lines may move together.
+        $this->connection->executeStatement(
+            "CREATE TEMP TABLE demo_transfer_pool AS
+             SELECT p.variant_id, p.n, least(p.share, a.least_available) AS budget,
+                    row_number() OVER (PARTITION BY p.n ORDER BY md5(:seed || ':transfer-pool:' || p.variant_id::text)) - 1 AS pos,
+                    count(*) OVER (PARTITION BY p.n) AS size
+             FROM (
+                 SELECT DISTINCT ON (variant_id) variant_id, n, share FROM demo_stock_place WHERE share > 0
+                 ORDER BY variant_id, md5(:seed || ':transfer-source:' || variant_id::text || ':' || n)
+             ) p
+             JOIN (
+                 SELECT m.variant_id, min(m.physical_after - m.reserved_after) AS least_available
+                 FROM inventory_stock_movement m JOIN demo_stock_variant v ON v.variant_id = m.variant_id GROUP BY m.variant_id
+             ) a ON a.variant_id = p.variant_id
+             WHERE least(p.share, a.least_available) > 0",
+            $parameters,
+        );
+        // The transfers: a source among the warehouses of the pool, another warehouse as the destination, the status and
+        // the moments of the transitions.
+        $this->connection->executeStatement(
+            'CREATE TEMP TABLE demo_transfer AS
+             SELECT x.*, '.Sql::uuidV7('x.created_at', 'x.h')." AS id,
+                    CASE WHEN x.bucket < 70 THEN 'received' WHEN x.bucket < 80 THEN 'in_transit' WHEN x.bucket < 90 THEN 'created' ELSE 'cancelled' END AS status,
+                    x.bucket < 80 OR x.bucket >= 95 AS dispatched
+             FROM (
+                 SELECT t.t, k.h, w.n, 1 + (w.n + ".$h('k.h', 1).' % 99) % 100 AS destination, k.bucket,
+                        least(1 + '.$h('k.h', 9).' % 20, s.size) AS lines, '.$h('k.h', 17).' % s.size AS first,
+                        CAST(:start AS timestamptz) + make_interval(secs => '.$h('k.h', 25).' % ('.self::TRANSFER_DAYS.' * 86400)) AS created_at,
+                        make_interval(secs => 3600 + '.$h('k.h', 2).' % (47 * 3600)) AS to_dispatch,
+                        make_interval(secs => 7200 + '.$h('k.h', 10).' % (70 * 3600)) AS to_end
+                 FROM generate_series(0, '.(self::TRANSFERS + self::TRANSFERS / 5 - 1).") AS t(t)
+                 CROSS JOIN LATERAL (SELECT md5(:seed || ':transfer:' || t.t) AS h) k0
+                 CROSS JOIN LATERAL (SELECT k0.h, ".$h('k0.h', 18).' % 100 AS bucket) k
+                 CROSS JOIN (SELECT array_agg(DISTINCT n ORDER BY n) AS sources FROM demo_transfer_pool) a
+                 CROSS JOIN LATERAL (SELECT a.sources[1 + '.$h('k.h', 3).' % cardinality(a.sources)] AS n) w
+                 CROSS JOIN LATERAL (SELECT max(size) AS size FROM demo_transfer_pool WHERE n = w.n) s
+                 WHERE cardinality(a.sources) > 0
+             ) x',
+            $parameters,
+        );
+        // The lines: consecutive variants of the pool of the source, then only as long as the lines of a variant stay
+        // within its units, in the order of the transfers.
+        $this->connection->executeStatement(
+            'CREATE TEMP TABLE demo_transfer_line AS
+             SELECT l.transfer_id, l.variant_id, l.quantity
+             FROM (
+                 SELECT t.id AS transfer_id, p.variant_id, p.budget, 1 + '.$h("md5(:seed || ':transfer-line:' || t.t || ':' || i.i)", 1).' % 3 AS quantity,
+                        sum(1 + '.$h("md5(:seed || ':transfer-line:' || t.t || ':' || i.i)", 1).' % 3) OVER (PARTITION BY p.variant_id ORDER BY t.created_at, t.id) AS moved
+                 FROM demo_transfer t
+                 CROSS JOIN LATERAL generate_series(0, t.lines - 1) AS i(i)
+                 JOIN demo_transfer_pool p ON p.n = t.n AND p.pos = (t.first + i.i) % p.size
+             ) l
+             WHERE l.moved <= l.budget',
+            $parameters,
+        );
+        // A fifth more candidates than needed: a transfer whose variants have no units left gets no line; of the
+        // others the first ones stay. Dropping a later candidate only gives units back, so the kept lines stay within.
+        $this->connection->executeStatement(
+            'DELETE FROM demo_transfer t WHERE NOT EXISTS (SELECT 1 FROM demo_transfer_line l WHERE l.transfer_id = t.id)
+                OR t.t NOT IN (SELECT k.t FROM demo_transfer k WHERE EXISTS (SELECT 1 FROM demo_transfer_line l WHERE l.transfer_id = k.id) ORDER BY k.t LIMIT '.self::TRANSFERS.')',
+        );
+        $this->connection->executeStatement('DELETE FROM demo_transfer_line l WHERE NOT EXISTS (SELECT 1 FROM demo_transfer t WHERE t.id = l.transfer_id)');
+
+        // The numbers follow the moments of the creation after the last number there is (none after the reset), not the
+        // identity, whose next value depends on the runs before; the identity then goes past them.
+        $transfers = (int) $this->connection->executeStatement(
+            "INSERT INTO inventory_stock_transfer (id, number, idempotency_key, source_warehouse_id, destination_warehouse_id, status, note, line_count, total_quantity, version,
+                                                   created_at, created_by, dispatched_at, dispatched_by, received_at, received_by, cancelled_at, cancelled_by)
+             OVERRIDING SYSTEM VALUE
+             SELECT t.id, (SELECT coalesce(max(number), 0) FROM inventory_stock_transfer) + row_number() OVER (ORDER BY t.created_at, t.id), 'demo:' || t.id::text, ".\sprintf(self::WAREHOUSE_ID, 't.n').', '.\sprintf(self::WAREHOUSE_ID, 't.destination').", t.status, NULL, q.lines, q.units,
+                    1 + CASE WHEN t.dispatched THEN 1 ELSE 0 END + CASE WHEN t.status IN ('received', 'cancelled') THEN 1 ELSE 0 END,
+                    t.created_at, NULL, CASE WHEN t.dispatched THEN t.created_at + t.to_dispatch END, NULL,
+                    CASE WHEN t.status = 'received' THEN t.created_at + t.to_dispatch + t.to_end END, NULL,
+                    CASE WHEN t.status = 'cancelled' THEN t.created_at + CASE WHEN t.dispatched THEN t.to_dispatch + t.to_end ELSE t.to_dispatch END END, NULL
+             FROM demo_transfer t
+             JOIN (SELECT transfer_id, count(*) AS lines, sum(quantity) AS units FROM demo_transfer_line GROUP BY transfer_id) q ON q.transfer_id = t.id
+             ORDER BY t.created_at, t.id",
+        );
+        $this->connection->executeStatement(
+            "SELECT setval(pg_get_serial_sequence('inventory_stock_transfer', 'number'), max(number)) FROM inventory_stock_transfer HAVING count(*) > 0",
+        );
+        $this->connection->executeStatement(
+            "INSERT INTO inventory_stock_transfer_line (transfer_id, variant_id, quantity, sku, product_id, product_name, variant_label)
+             SELECT l.transfer_id, l.variant_id, l.quantity, coalesce(v.sku, ''), v.product_id, p.name,
+                    coalesce((SELECT string_agg(o.value, ', ' ORDER BY o.position) FROM jsonb_array_elements_text(v.option_values) WITH ORDINALITY AS o(value, position)), '')
+             FROM demo_transfer_line l JOIN catalog_product_variant v ON v.id = l.variant_id JOIN catalog_product p ON p.id = v.product_id",
+        );
+
+        // The movements of the dispatched transfers, then the warehouses, the records and the values after each movement.
+        $movements = (int) $this->connection->executeStatement(
+            'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at)
+             SELECT '.Sql::uuidV7('e.occurred_at', "md5(CAST(:seed AS text) || ':' || e.type || ':' || e.reference || ':' || e.variant_id::text)").", e.variant_id, e.type, e.delta, 0, 0, 0, NULL, NULL, e.reference, 'seed', NULL, NULL, e.warehouse_id, e.occurred_at
+             FROM (
+                 SELECT l.variant_id, 'transfer_out' AS type, -l.quantity AS delta, s.source_warehouse_id AS warehouse_id, s.dispatched_at AS occurred_at, r.reference
+                 FROM inventory_stock_transfer s JOIN demo_transfer_line l ON l.transfer_id = s.id
+                 CROSS JOIN LATERAL (SELECT 'MM-' || lpad(CAST(s.number AS text), greatest(6, length(CAST(s.number AS text))), '0') AS reference) r
+                 WHERE s.dispatched_at IS NOT NULL
+                 UNION ALL
+                 SELECT l.variant_id, 'transfer_in', l.quantity, CASE WHEN s.status = 'received' THEN s.destination_warehouse_id ELSE s.source_warehouse_id END,
+                        coalesce(s.received_at, s.cancelled_at), r.reference
+                 FROM inventory_stock_transfer s JOIN demo_transfer_line l ON l.transfer_id = s.id
+                 CROSS JOIN LATERAL (SELECT 'MM-' || lpad(CAST(s.number AS text), greatest(6, length(CAST(s.number AS text))), '0') AS reference) r
+                 WHERE s.dispatched_at IS NOT NULL AND s.status IN ('received', 'cancelled')
+             ) e",
+            $parameters,
+        );
+        $this->connection->executeStatement(
+            "CREATE TEMP TABLE demo_transfer_moved AS
+             SELECT m.variant_id, m.warehouse_id, sum(m.physical_delta) AS delta, count(*) AS movements, max(m.occurred_at) AS last_at
+             FROM inventory_stock_movement m
+             WHERE m.type IN ('transfer_out', 'transfer_in') AND m.variant_id IN (SELECT variant_id FROM demo_transfer_line)
+             GROUP BY m.variant_id, m.warehouse_id",
+        );
+        $this->connection->executeStatement('ANALYZE demo_transfer_moved');
+        // An update first: the check of the table refuses a negative row even when the insert would become an update.
+        $this->connection->executeStatement(
+            'UPDATE inventory_warehouse_stock w SET physical = w.physical + d.delta FROM demo_transfer_moved d WHERE w.variant_id = d.variant_id AND w.warehouse_id = d.warehouse_id',
+        );
+        $this->connection->executeStatement(
+            'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) SELECT d.variant_id, d.warehouse_id, d.delta FROM demo_transfer_moved d
+             WHERE d.delta <> 0 AND NOT EXISTS (SELECT 1 FROM inventory_warehouse_stock w WHERE w.variant_id = d.variant_id AND w.warehouse_id = d.warehouse_id)',
+        );
+        $this->connection->executeStatement('DELETE FROM inventory_warehouse_stock w USING (SELECT DISTINCT variant_id FROM demo_transfer_moved) d WHERE w.variant_id = d.variant_id AND w.physical = 0');
+        $this->connection->executeStatement(
+            'UPDATE inventory_stock_item s SET physical = s.physical + d.delta, version = s.version + d.movements, updated_at = greatest(s.updated_at, d.last_at)
+             FROM (SELECT variant_id, sum(delta) AS delta, sum(movements) AS movements, max(last_at) AS last_at FROM demo_transfer_moved GROUP BY variant_id) d
+             WHERE s.variant_id = d.variant_id',
+        );
+        // The running sums in a table of their own with statistics, so the update joins it by the key of the movement.
+        $this->connection->executeStatement(
+            'CREATE TEMP TABLE demo_transfer_running AS
+             SELECT x.id, sum(x.physical_delta) OVER w AS physical, sum(x.reserved_delta) OVER w AS reserved, x.physical_after, x.reserved_after
+             FROM inventory_stock_movement x JOIN (SELECT DISTINCT variant_id FROM demo_transfer_moved) v ON v.variant_id = x.variant_id
+             WINDOW w AS (PARTITION BY x.variant_id ORDER BY x.occurred_at, x.id ROWS UNBOUNDED PRECEDING)',
+        );
+        $this->connection->executeStatement('DELETE FROM demo_transfer_running WHERE (physical_after, reserved_after) = (physical, reserved)');
+        // Statistics of the movements as they are now: from an empty table the planner loops over them for every row.
+        $this->connection->executeStatement('ANALYZE demo_transfer_running, inventory_stock_movement');
+        $this->connection->executeStatement(
+            'UPDATE inventory_stock_movement m SET physical_after = r.physical, reserved_after = r.reserved FROM demo_transfer_running r WHERE m.id = r.id',
+        );
+        $this->connection->executeStatement('DROP TABLE demo_transfer_pool, demo_transfer, demo_transfer_line, demo_transfer_moved, demo_transfer_running');
+
+        return [$transfers, $movements];
     }
 
     /**

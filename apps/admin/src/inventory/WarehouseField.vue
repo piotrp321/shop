@@ -25,6 +25,8 @@ const props = defineProps<{
   errorTestid: string;
   retry: () => Promise<void>;
   disabled?: boolean;
+  /** The label of the field; „Magazyn” when not given. */
+  label?: string;
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
@@ -45,6 +47,7 @@ async function retryAndRefocus(): Promise<void> {
     <template #default="{ describedBy, invalid }">
       <WarehouseCombobox
         :id="controlId"
+        :label="label"
         :warehouses="warehouses"
         :model-value="modelValue"
         :disabled="disabled || loading || warehouses.length === 0"
