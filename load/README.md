@@ -177,7 +177,7 @@ modelu, parametrów, ziarna i puli.
   pyta sklep, więc nie trafia do cache jego stron ani do Varnisha pod adresem sklepu; cache agregacji Elasticsearcha może
   ogrzać, tak jak rozgrzewka, która idzie zaraz po nim. Plik puli bez faset kończy start błędem: czyta się go na nowo.
 
-- Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `2001:db8::/32` (zakres dokumentacyjny RFC 3849; API i sklep liczą adres IPv6 po prefiksie /64, więc adresy różnią się prefiksem; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
+- Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `3fff::/20` (zakres dokumentacyjny RFC 9637; API i sklep liczą adres IPv6 po prefiksie /56, więc adresy różnią się powyżej niego; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
   słoik ciasteczek (nowa przeglądarka) i tagi `flow`, `kind`, w przebiegu rosnącym `step`.
 - Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `X-Cache` Varnisha (HTML
   sklepu w klastrze i odczyty API; `HIT` i `STALE` to trafienie); `-`, gdy żadna go nie miała (np. `api_listing` omija
