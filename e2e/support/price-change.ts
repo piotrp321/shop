@@ -43,11 +43,12 @@ export async function changePriceInPanel(page: Page, productName: string): Promi
   // The unfiltered first page has many rows: exactly one row means the (debounced) search has been applied. Changing
   // the price earlier would let a late search answer overwrite the row with the old price. The search reads the search
   // index, which gets a product created a moment ago asynchronously: an empty answer is not asked again by the page, so
-  // the search is typed again until the index has the product (#1384).
+  // the page is read again (the search stays in its address) until the index has the product (#1384).
+  await search.fill(productName);
+  await expect(page).toHaveURL(/[?&]q=/);
+  let attempt = 0;
   await expect(async () => {
-    // Cleared first: typing the same term again changes nothing the list would react to.
-    await search.fill("");
-    await search.fill(productName);
+    if (attempt++ > 0) await page.reload();
     await expect(page.getByTestId("price-row"), "the search narrows the list to the one row of the product's default variant").toHaveCount(1, { timeout: 3_000 });
   }).toPass({ timeout: INDEX_WAIT_MS });
   const row = variantRowOf(page, productName);
