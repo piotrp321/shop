@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Customer\Application\Command;
 
 use App\Customer\Application\Port\Clock;
+use App\Customer\Application\Port\PublishedProducts;
 use App\Customer\Application\Query\ListWishlist;
 use App\Customer\Domain\Wishlist;
 use App\Customer\Domain\WishlistLimitReached;
@@ -17,7 +18,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  */
 final readonly class WishlistHandler
 {
-    public function __construct(private WishlistRepository $lists, private Clock $clock)
+    public function __construct(private WishlistRepository $lists, private Clock $clock, private PublishedProducts $products)
     {
     }
 
@@ -56,7 +57,10 @@ final readonly class WishlistHandler
     #[AsMessageHandler(bus: 'command.bus')]
     public function merge(MergeWishlist $command): array
     {
-        $this->write($command->customerId, static fn (Wishlist $list) => $list->merge(array_values(array_unique(array_map(strtolower(...), $command->productIds)))));
+        // A guest list may hold products that are gone or hidden (an old browser, a regenerated catalog): they would take
+        // a place of the limit that the customer can neither see nor free.
+        $ids = $this->products->among(array_values(array_unique(array_map(strtolower(...), $command->productIds))));
+        $this->write($command->customerId, static fn (Wishlist $list) => $list->merge($ids));
 
         // Read back in the order of a later GET: the products of the guest are the newest, so they come first.
         return $this->lists->get($command->customerId)->productIds();

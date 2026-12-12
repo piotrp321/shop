@@ -25,7 +25,7 @@ ulubione w panelu.
 | D6 | Stan „ulubione” wyłącznie po stronie klienta; lista id pobierana raz zbiorczo (`GET /api/v1/me/wishlist`), nie per kafelek. HTML katalogu i Varnish bez zmian. |
 | D7 | Strona „Ulubione” dla gościa i klienta, z dodaniem do koszyka i usunięciem; dodanie do koszyka nie usuwa z ulubionych. |
 | D8 | Wygląd: wzorzec Framo Megastore 1 (widoki wishlist, jeśli istnieją), także na 375 px; bez własnej stylistyki. |
-| D9 | Generator demo: część klientów dostaje losowo 1–20 ulubionych z puli produktów, w istniejącym kroku `demo-data:addresses`; bez backfillu i osobnych komend. |
+| D9 | Generator demo: część klientów dostaje losowo 1–20 ulubionych z puli produktów, w istniejącym kroku `demo-data:addresses`; bez backfillu i osobnych komend. Krok najpierw usuwa ulubione produktów, których już nie ma (po regeneracji katalogu moduł Customer nie ma własnego resetu), więc klient bez ważnych ulubionych dostaje nową listę. |
 
 ## API
 
@@ -36,11 +36,16 @@ ulubione w panelu.
 - `GET /api/v1/product-tiles?productId=…` (publiczny, 1–48 id): dane kafelków (`ProductListItem`) z bazy, bez
   Elasticsearcha; produkt nieistniejący albo szkic jest pomijany. Cenę, dostępność i warianty daje istniejący
   `GET /api/v1/product-offers`.
-- Id produktów na liście nie są sprawdzane przy zapisie (lista należy do klienta, nieistniejące produkty strona pomija).
+- Scalenie pomija produkty nieistniejące i nieopublikowane (port `PublishedProducts`); `PUT` nie sprawdza produktu, bo
+  strona `/ulubione` usuwa z listy to, czego nie znalazła (produkt usunięty po dodaniu), żeby pozycja nie zajmowała
+  limitu ani licznika jako niewidoczna. Elementy puste, nie-UUID i obiekt zamiast listy w `merge` to 422.
 - Dane osobowe: `customer:forget-deleted-accounts` usuwa też ulubione klientów z usuniętym kontem.
 
 ## Sklep
 
 - Stan ulubionych trzyma jeden dostawca w przeglądarce: gość czyta `localStorage`, zalogowany klient pobiera listę
   z BFF; po zalogowaniu następuje scalenie. HTML stron katalogu nie zależy od sesji, serce hydratuje się po stronie klienta.
+- Odmowa (limit, błąd zapisu) jest widoczna dla każdego przez kilka sekund (`Alert`) i czytana przez czytnik ekranu.
+  Po błędzie zapisu sklep pokazuje listę z API, nie własne przywrócenie stanu sprzed kliknięcia; gdy API nie
+  odpowiada, serce czeka do następnej strony.
 - Strona `/ulubione` jest dynamiczna i bez wpływu na cache katalogu; ładuje kafelki i oferty paczkami po 48 id.

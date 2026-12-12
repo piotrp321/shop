@@ -10,7 +10,8 @@ use Doctrine\DBAL\Connection;
  * The favourite products of the generated customers (docs/features/wishlist/spec.md, D9): about a third of the
  * customers with a demo order get 1 to 20 published products picked from the whole catalog. One pass of SQL; the choice
  * is a function of the customer id and the catalog, so a second run adds nothing, and a customer who already has
- * favourites keeps them.
+ * favourites keeps them. The favourites of products that are gone (the catalog was regenerated, the profile changed)
+ * are removed first, so a customer left with none gets a new list and no favourite stays invisible.
  */
 final readonly class WishlistLoader
 {
@@ -23,6 +24,8 @@ final readonly class WishlistLoader
      */
     public function load(): int
     {
+        $this->connection->executeStatement('DELETE FROM customer_wishlist_item w WHERE NOT EXISTS (SELECT 1 FROM catalog_product p WHERE p.id = w.product_id)');
+
         return (int) $this->connection->executeStatement(
             "INSERT INTO customer_wishlist_item (customer_id, product_id, created_at, checked_at)
              SELECT c.customer_id, p.id, c.last_order_at, c.last_order_at

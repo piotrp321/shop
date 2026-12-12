@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Customer;
 
+use App\Catalog\Domain\Product\ProductStatus;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Customer\Domain\Wishlist;
+use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Zenstruck\Foundry\Test\Factories;
 
 /**
  * The favourite products of the customer of the token (/api/v1/me/wishlist, docs/features/wishlist/spec.md) on
@@ -16,10 +23,14 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class WishlistEndpointTest extends WebTestCase
 {
+    use Factories;
+
     private const string PATH = '/api/v1/me/wishlist';
     private const string A = '0192f0c4-7c1a-7c4e-9a6e-00000000000a';
     private const string B = '0192f0c4-7c1a-7c4e-9a6e-00000000000b';
     private const string C = '0192f0c4-7c1a-7c4e-9a6e-00000000000c';
+    private const string DRAFT = '0192f0c4-7c1a-7c4e-9a6e-00000000000d';
+    private const string GONE = '0192f0c4-7c1a-7c4e-9a6e-00000000000e';
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -30,6 +41,16 @@ final class WishlistEndpointTest extends WebTestCase
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
+
+        // A, B and C are published, DRAFT is not, GONE does not exist: the merge takes only the first three.
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $category = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
+        new DoctrineCategoryRepository($entityManager)->save($category);
+        $products = new DoctrineProductRepository($entityManager);
+        foreach ([[self::A, ProductStatus::Published], [self::B, ProductStatus::Published], [self::C, ProductStatus::Published], [self::DRAFT, ProductStatus::Draft]] as [$id, $status]) {
+            $products->save(ProductFactory::createOne(['id' => $id, 'name' => 'Produkt '.substr($id, -1), 'mainCategory' => $category, 'status' => $status]), null, null, new \DateTimeImmutable());
+        }
     }
 
     public function testAdditionAndRemovalAreIdempotentAndAnswerWithTheWholeList(): void
@@ -59,6 +80,15 @@ final class WishlistEndpointTest extends WebTestCase
         // The answer is the list as a later read gives it.
         self::assertSame($merged['productIds'], $this->send('GET', self::PATH)['productIds']);
         self::assertEquals(3, $this->connection->fetchOne('SELECT count(*) FROM customer_wishlist_item'));
+    }
+
+    public function testAMergeLeavesOutProductsThatAreGoneOrHidden(): void
+    {
+        $merged = $this->send('POST', self::PATH.'/merge', ['productIds' => [self::GONE, self::DRAFT, self::A]]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([self::A], $merged['productIds']);
+        self::assertEquals(1, $this->connection->fetchOne('SELECT count(*) FROM customer_wishlist_item'));
     }
 
     public function testTheListOfAnotherCustomerIsNeverSeenOrChanged(): void
@@ -94,9 +124,9 @@ final class WishlistEndpointTest extends WebTestCase
 
     public function testABadMergeBodyIs4xxNeverAServerError(): void
     {
-        foreach ([['productIds' => 'x'], ['productIds' => ['nope']], ['productIds' => [1]], ['productIds' => array_fill(0, Wishlist::LIMIT + 1, self::A)], new \stdClass()] as $body) {
+        foreach ([['productIds' => 'x'], ['productIds' => ['nope']], ['productIds' => [1]], ['productIds' => ['']], ['productIds' => [null]], ['productIds' => [[self::A]]], ['productIds' => ['a' => self::A]], ['productIds' => array_fill(0, Wishlist::LIMIT + 1, self::A)], new \stdClass()] as $body) {
             $this->send('POST', self::PATH.'/merge', $body);
-            self::assertResponseStatusCodeSame(422);
+            self::assertResponseStatusCodeSame(422, json_encode($body, \JSON_THROW_ON_ERROR));
         }
         $this->send('PUT', self::PATH.'/not-a-uuid');
         self::assertResponseStatusCodeSame(404);

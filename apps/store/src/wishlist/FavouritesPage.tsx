@@ -7,7 +7,7 @@ import { loadWishlistProducts, type WishlistProduct } from "@/api/client";
 import { ProductTile } from "@/catalog/ProductTile";
 import { PageHero } from "@/components/PageHero";
 import { Button } from "@/components/ui/button";
-import { useWishlist } from "./wishlist-store";
+import { forgetWishlist, useWishlist } from "./wishlist-store";
 
 const PAGE = 48;
 const TILE_SIZES = "(min-width: 1024px) 25vw, 50vw";
@@ -42,7 +42,9 @@ export function FavouritesPage() {
       setFailed(false);
       setLoaded((known) => ({ ...known, ...Object.fromEntries(result.items.map((item) => [item.product.id, item])) }));
       const found = new Set(result.items.map((item) => item.product.id));
-      setMissing((known) => new Set([...known, ...asked.filter((id) => !found.has(id))]));
+      const gone = asked.filter((id) => !found.has(id));
+      setMissing((known) => new Set([...known, ...gone]));
+      forgetWishlist(gone);
     });
     return () => {
       active = false;

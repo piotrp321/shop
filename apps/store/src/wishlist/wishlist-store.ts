@@ -6,14 +6,19 @@ import { WISHLIST_LIMIT } from "./limit";
 
 const STORAGE_KEY = "shop.wishlist";
 
-/** What a screen reader hears of the last change (`aria-live`); `seq` makes the same text announced twice. */
-export type WishlistState = { ready: boolean; ids: readonly string[]; message: string; seq: number };
+/**
+ * What the last change says (`aria-live`; `error` ones are shown to everybody, not only heard); `seq` makes the same text
+ * announced twice.
+ */
+export type WishlistState = { ready: boolean; ids: readonly string[]; message: string; error: boolean; seq: number };
 
-const SERVER_STATE: WishlistState = { ready: false, ids: [], message: "", seq: 0 };
+const SERVER_STATE: WishlistState = { ready: false, ids: [], message: "", error: false, seq: 0 };
 
 let state: WishlistState = SERVER_STATE;
 let mode: "unknown" | "guest" | "account" = "unknown";
 let chain: Promise<void> = Promise.resolve();
+// The writes of the customer that are queued or running: the list of the API is shown only when the last one is done.
+let pending = 0;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<WishlistState>) {
@@ -21,7 +26,7 @@ function set(next: Partial<WishlistState>) {
   listeners.forEach((listener) => listener());
 }
 
-const say = (message: string) => set({ message, seq: state.seq + 1 });
+const say = (message: string, error = false) => set({ message, error, seq: state.seq + 1 });
 
 function readGuest(): string[] {
   try {
@@ -72,17 +77,29 @@ export function startWishlist(session: AccountSession) {
   });
 }
 
+/** The list of the API replaces the one shown, unless a later write of the customer is still to come (its answer is the list). */
+async function resync(known?: readonly string[]) {
+  const ids = known ?? (await loadAccountWishlist().then((list) => (list.status === "ok" ? list.productIds : null)));
+  if (pending > 0) return;
+  if (ids !== null) {
+    set({ ids });
+    return;
+  }
+  // The API does not answer, so what is shown may be wrong: the heart waits for the next page to ask again.
+  mode = "unknown";
+  set({ ready: false });
+}
+
 /** Adds the product to the favourites or removes it; the name is for the announcement. */
 export function toggleWishlist(productId: string, name: string) {
   if (!state.ready) return;
   const id = productId.toLowerCase();
   const adding = !state.ids.includes(id);
-  const before = state.ids;
-  if (adding && before.length >= WISHLIST_LIMIT) {
-    say(`Możesz mieć najwyżej ${WISHLIST_LIMIT} ulubionych produktów. Usuń któryś, aby dodać nowy.`);
+  if (adding && state.ids.length >= WISHLIST_LIMIT) {
+    say(`Możesz mieć najwyżej ${WISHLIST_LIMIT} ulubionych produktów. Usuń któryś, aby dodać nowy.`, true);
     return;
   }
-  const after = adding ? [id, ...before] : before.filter((known) => known !== id);
+  const after = adding ? [id, ...state.ids] : state.ids.filter((known) => known !== id);
   set({ ids: after });
   const done = adding ? `Dodano do ulubionych: ${name}` : `Usunięto z ulubionych: ${name}`;
   if (mode === "guest") {
@@ -91,15 +108,44 @@ export function toggleWishlist(productId: string, name: string) {
     return;
   }
   // One write of the customer at a time, so the answers come in the order of the clicks.
+  pending += 1;
   chain = chain.then(async () => {
     const result = await (adding ? addToAccountWishlist(id) : removeFromAccountWishlist(id));
+    pending -= 1;
     if (result.status === "ok") {
-      set({ ids: result.productIds });
+      await resync(result.productIds);
       say(done);
       return;
     }
-    set({ ids: before });
-    say(result.status === "limit" && result.detail ? result.detail : "Nie udało się zmienić ulubionych. Spróbuj ponownie.");
+    // What is shown rests on the clicks, some of which may have failed: show what the API holds.
+    say(result.status === "limit" && result.detail ? result.detail : "Nie udało się zmienić ulubionych. Spróbuj ponownie.", true);
+    await resync();
+  });
+}
+
+/**
+ * Removes the ids that have no product any more (the page of the favourites found none): they take a place of the
+ * limit and are counted, but nobody can see them to remove them.
+ */
+export function forgetWishlist(productIds: readonly string[]) {
+  const gone = new Set(productIds.map((id) => id.toLowerCase()));
+  const present = state.ids.filter((id) => gone.has(id));
+  if (!state.ready || present.length === 0) return;
+  const after = state.ids.filter((id) => !gone.has(id));
+  set({ ids: after });
+  if (mode === "guest") {
+    writeGuest(after);
+    return;
+  }
+  pending += 1;
+  chain = chain.then(async () => {
+    let last: readonly string[] | undefined;
+    for (const id of present) {
+      const result = await removeFromAccountWishlist(id);
+      if (result.status === "ok") last = result.productIds;
+    }
+    pending -= 1;
+    await resync(last);
   });
 }
 
@@ -118,5 +164,6 @@ export function resetWishlistForTests() {
   state = SERVER_STATE;
   mode = "unknown";
   chain = Promise.resolve();
+  pending = 0;
   listeners.clear();
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToAccountWishlist, loadAccountWishlist, mergeAccountWishlist, removeFromAccountWishlist } from "@/api/client";
-import { resetWishlistForTests, startWishlist, toggleWishlist, useWishlist } from "./wishlist-store";
+import { forgetWishlist, resetWishlistForTests, startWishlist, toggleWishlist, useWishlist } from "./wishlist-store";
 import { act, renderHook } from "@testing-library/react";
 
 vi.mock("@/api/client", () => ({
@@ -78,6 +78,7 @@ describe("favourites of a customer", () => {
     await flush();
     expect(result.current.ids).toEqual([]);
     expect(result.current.message).toBe("Lista jest pełna.");
+    expect(result.current.error).toBe(true);
 
     vi.mocked(addToAccountWishlist).mockResolvedValue({ status: "ok", productIds: [A] });
     act(() => toggleWishlist(A, "Czajnik"));
@@ -87,5 +88,67 @@ describe("favourites of a customer", () => {
     await flush();
     expect(removeFromAccountWishlist).toHaveBeenCalledWith(A);
     expect(result.current.ids).toEqual([]);
+  });
+
+  it("shows what the API holds after quick clicks of which some failed", async () => {
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [] });
+    startWishlist(JAN);
+    await flush();
+    const { result } = renderHook(() => useWishlist());
+    // The first write fails, the second goes through: the list of the API is the second product alone.
+    vi.mocked(addToAccountWishlist).mockResolvedValueOnce({ status: "failed" }).mockResolvedValueOnce({ status: "ok", productIds: [B] });
+    act(() => {
+      toggleWishlist(A, "Czajnik");
+      toggleWishlist(B, "Kubek");
+    });
+    expect(result.current.ids).toEqual([B, A]);
+    await flush();
+    expect(result.current.ids).toEqual([B]);
+
+    // Both fail: the API still holds nothing, and so does the screen.
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [B] });
+    vi.mocked(addToAccountWishlist).mockResolvedValue({ status: "failed" });
+    act(() => {
+      toggleWishlist(A, "Czajnik");
+      toggleWishlist("00000000-0000-4000-8000-00000000000c", "Patelnia");
+    });
+    await flush();
+    expect(result.current).toMatchObject({ ids: [B], error: true });
+  });
+
+  it("waits for the next page when neither the write nor the list can be had", async () => {
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [] });
+    startWishlist(JAN);
+    await flush();
+    const { result } = renderHook(() => useWishlist());
+    vi.mocked(addToAccountWishlist).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "failed" });
+    act(() => toggleWishlist(A, "Czajnik"));
+    await flush();
+    expect(result.current.ready).toBe(false);
+  });
+});
+
+describe("favourites of products that are gone", () => {
+  it("are dropped from the browser of a guest", () => {
+    window.localStorage.setItem("shop.wishlist", JSON.stringify([A, B]));
+    startWishlist(null);
+    const { result } = renderHook(() => useWishlist());
+    act(() => forgetWishlist([B, "00000000-0000-4000-8000-00000000000f"]));
+    expect(result.current.ids).toEqual([A]);
+    expect(JSON.parse(window.localStorage.getItem("shop.wishlist") ?? "[]")).toEqual([A]);
+  });
+
+  it("are removed from the account and the list of the API is shown", async () => {
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [A, B] });
+    startWishlist(JAN);
+    await flush();
+    const { result } = renderHook(() => useWishlist());
+    vi.mocked(removeFromAccountWishlist).mockResolvedValue({ status: "ok", productIds: [A] });
+    act(() => forgetWishlist([B]));
+    expect(result.current.ids).toEqual([A]);
+    await flush();
+    expect(removeFromAccountWishlist).toHaveBeenCalledWith(B);
+    expect(result.current.ids).toEqual([A]);
   });
 });
