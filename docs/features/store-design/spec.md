@@ -315,7 +315,7 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | ikony | Phosphor | lucide-react o podobnym kształcie | bez nowej zależności |
 | koszyk w nagłówku | kwota koszyka | sam licznik | `/api/cart/summary` nie ma sumy; bez zmian API |
 | porównanie, raty | są | brak | funkcji nie ma w sklepie |
-| ulubione: serce w nagłówku, na kafelku i karcie produktu | serce w nagłówku i przycisk szybkiej akcji na kafelku (po najechaniu) | serce zawsze widoczne w prawym górnym rogu zdjęcia (44 px, jak przycisk akcji szablonu), w nagłówku serce z licznikiem | dotyk nie ma najechania; serce nad zdjęciem nie koliduje z paskiem akcji na dole kafla (`docs/features/wishlist/spec.md`) |
+| ulubione: serce na karcie produktu | brak w szablonie (jest tylko na kafelku) | okrągły przycisk 44 px w prawym górnym rogu galerii, jak przycisk akcji kafla | funkcja: ulubione na stronie produktu (`docs/features/wishlist/spec.md`) |
 | widok „Wishlist” | sekcja strony konta | osobna strona „Ulubione” z siatką kafelków jak listing | dostępna także dla gościa; szablon ma ją tylko w koncie |
 | awatar, tytuł, lokalizacja autora i „Pomocna” w opiniach | są | brak | API opinii nie ma tych danych (`docs/features/reviews/spec.md`) |
 | formularz opinii klienta w zakładce „Opinie” | brak | „Twoja opinia” pod podsumowaniem ocen | funkcja: opinie klientów |

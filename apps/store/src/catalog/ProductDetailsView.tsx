@@ -44,7 +44,7 @@ export function ProductDetailsView({ details, offer, reviews }: { details: Produ
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-start lg:gap-12">
         <div className="relative min-w-0 lg:sticky lg:top-20 lg:col-span-7">
           <ProductGallery name={details.name} images={details.images} zoomImages={details.zoomImages} />
-          <WishlistButton productId={details.id} name={details.name} className="absolute top-3 right-3 z-10" />
+          <WishlistButton productId={details.id} name={details.name} placement="card" />
         </div>
         <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
           {details.brand !== "" && (
