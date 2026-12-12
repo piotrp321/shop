@@ -252,30 +252,34 @@ final readonly class StockLoader
             $parameters,
         );
         // The transfers: a source among the warehouses of the pool, another warehouse as the destination, the status and
-        // the moments of the transitions.
+        // the moments of the transitions. The size of the pool of a warehouse is read once per warehouse (`sizes`), not
+        // scanned from the pool for each of the candidates.
         $this->connection->executeStatement(
             'CREATE TEMP TABLE demo_transfer AS
+             WITH sizes AS (SELECT n, max(size) AS size FROM demo_transfer_pool GROUP BY n)
              SELECT x.*, '.Sql::uuidV7('x.created_at', 'x.h')." AS id,
                     CASE WHEN x.bucket < 70 THEN 'received' WHEN x.bucket < 80 THEN 'in_transit' WHEN x.bucket < 90 THEN 'created' ELSE 'cancelled' END AS status,
                     x.bucket < 80 OR x.bucket >= 95 AS dispatched
              FROM (
                  SELECT t.t, k.h, w.n, 1 + (w.n + ".$h('k.h', 1).' % 99) % 100 AS destination, k.bucket,
-                        least(1 + '.$h('k.h', 9).' % 20, s.size) AS lines, '.$h('k.h', 17).' % s.size AS first,
+                        s.size, least(1 + '.$h('k.h', 9).' % 20, s.size) AS lines, '.$h('k.h', 17).' % s.size AS first,
                         CAST(:start AS timestamptz) + make_interval(secs => '.$h('k.h', 25).' % ('.self::TRANSFER_DAYS.' * 86400)) AS created_at,
                         make_interval(secs => 3600 + '.$h('k.h', 2).' % (47 * 3600)) AS to_dispatch,
                         make_interval(secs => 7200 + '.$h('k.h', 10).' % (70 * 3600)) AS to_end
                  FROM generate_series(0, '.(self::TRANSFERS + self::TRANSFERS / 5 - 1).") AS t(t)
                  CROSS JOIN LATERAL (SELECT md5(:seed || ':transfer:' || t.t) AS h) k0
                  CROSS JOIN LATERAL (SELECT k0.h, ".$h('k0.h', 18).' % 100 AS bucket) k
-                 CROSS JOIN (SELECT array_agg(DISTINCT n ORDER BY n) AS sources FROM demo_transfer_pool) a
+                 CROSS JOIN (SELECT array_agg(n ORDER BY n) AS sources FROM sizes) a
                  CROSS JOIN LATERAL (SELECT a.sources[1 + '.$h('k.h', 3).' % cardinality(a.sources)] AS n) w
-                 CROSS JOIN LATERAL (SELECT max(size) AS size FROM demo_transfer_pool WHERE n = w.n) s
+                 JOIN sizes s ON s.n = w.n
                  WHERE cardinality(a.sources) > 0
              ) x',
             $parameters,
         );
         // The lines: consecutive variants of the pool of the source, then only as long as the lines of a variant stay
-        // within its units, in the order of the transfers.
+        // within its units, in the order of the transfers. The position wraps at the size the transfer carries, not at the
+        // one of the pool row: only then both parts of the join key come from the transfer and the pool is read once, not
+        // once per line of the same warehouse (a join on `n` alone with the position as a filter).
         $this->connection->executeStatement(
             'CREATE TEMP TABLE demo_transfer_line AS
              SELECT l.transfer_id, l.variant_id, l.quantity
@@ -284,7 +288,7 @@ final readonly class StockLoader
                         sum(1 + '.$h("md5(:seed || ':transfer-line:' || t.t || ':' || i.i)", 1).' % 3) OVER (PARTITION BY p.variant_id ORDER BY t.created_at, t.id) AS moved
                  FROM demo_transfer t
                  CROSS JOIN LATERAL generate_series(0, t.lines - 1) AS i(i)
-                 JOIN demo_transfer_pool p ON p.n = t.n AND p.pos = (t.first + i.i) % p.size
+                 JOIN demo_transfer_pool p ON p.n = t.n AND p.pos = (t.first + i.i) % t.size
              ) l
              WHERE l.moved <= l.budget',
             $parameters,
