@@ -10,9 +10,10 @@ const STORAGE_KEY = "shop.wishlist";
  * What the last change says (`aria-live`; `error` ones are shown to everybody, not only heard); `seq` makes the same text
  * announced twice.
  */
-export type WishlistState = { ready: boolean; ids: readonly string[]; message: string; error: boolean; seq: number };
+export type WishlistState = { ready: boolean; ids: readonly string[]; message: string; error: boolean; seq: number; stale: boolean };
 
-const SERVER_STATE: WishlistState = { ready: false, ids: [], message: "", error: false, seq: 0 };
+// `stale`: the list of the API could not be had, so `ids` may be wrong until `retryWishlist` succeeds.
+const SERVER_STATE: WishlistState = { ready: false, ids: [], message: "", error: false, seq: 0, stale: false };
 
 let state: WishlistState = SERVER_STATE;
 let mode: "unknown" | "guest" | "account" = "unknown";
@@ -62,19 +63,28 @@ export function startWishlist(session: AccountSession) {
     return;
   }
   set({ ready: false });
-  chain = chain.then(async () => {
-    const guest = readGuest();
-    const merged = guest.length > 0 ? await mergeAccountWishlist(guest) : null;
-    if (merged?.status === "ok") {
-      writeGuest([]);
-      set({ ready: true, ids: merged.productIds });
-      return;
-    }
-    // Nothing to merge, or the merge failed (the list of the guest stays for the next page): read the list.
-    const list = await loadAccountWishlist();
-    if (list.status === "ok") set({ ready: true, ids: list.productIds });
-    else mode = "unknown";
-  });
+  chain = chain.then(syncAccount);
+}
+
+/** The list of the customer: the list of the guest joined to it first (only after the answer it leaves the browser). */
+async function syncAccount() {
+  const guest = readGuest();
+  const merged = guest.length > 0 ? await mergeAccountWishlist(guest) : null;
+  if (merged?.status === "ok") {
+    writeGuest([]);
+    set({ ready: true, stale: false, ids: merged.productIds });
+    return;
+  }
+  // Nothing to merge, or the merge failed (the list of the guest stays for the next try): read the list.
+  const list = await loadAccountWishlist();
+  if (list.status === "ok") set({ ready: true, stale: false, ids: list.productIds });
+  else set({ ready: true, stale: true });
+}
+
+/** The button of a customer whose list could not be had: tries once more. */
+export function retryWishlist() {
+  if (mode !== "account" || !state.stale) return;
+  chain = chain.then(syncAccount);
 }
 
 /** The list of the API replaces the one shown, unless a later write of the customer is still to come (its answer is the list). */
@@ -85,9 +95,8 @@ async function resync(known?: readonly string[]) {
     set({ ids });
     return;
   }
-  // The API does not answer, so what is shown may be wrong: the heart waits for the next page to ask again.
-  mode = "unknown";
-  set({ ready: false });
+  // The API does not answer, so what is shown may be wrong until the visitor asks again.
+  set({ stale: true });
 }
 
 /** Adds the product to the favourites or removes it; the name is for the announcement. */

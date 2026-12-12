@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToAccountWishlist, loadAccountWishlist, mergeAccountWishlist, removeFromAccountWishlist } from "@/api/client";
-import { forgetWishlist, resetWishlistForTests, startWishlist, toggleWishlist, useWishlist } from "./wishlist-store";
+import { forgetWishlist, resetWishlistForTests, retryWishlist, startWishlist, toggleWishlist, useWishlist } from "./wishlist-store";
 import { act, renderHook } from "@testing-library/react";
 
 vi.mock("@/api/client", () => ({
@@ -116,7 +116,7 @@ describe("favourites of a customer", () => {
     expect(result.current).toMatchObject({ ids: [B], error: true });
   });
 
-  it("waits for the next page when neither the write nor the list can be had", async () => {
+  it("keeps the hearts and offers a retry when neither the write nor the list can be had", async () => {
     vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [] });
     startWishlist(JAN);
     await flush();
@@ -125,7 +125,28 @@ describe("favourites of a customer", () => {
     vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "failed" });
     act(() => toggleWishlist(A, "Czajnik"));
     await flush();
-    expect(result.current.ready).toBe(false);
+    expect(result.current).toMatchObject({ ready: true, stale: true });
+
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "ok", productIds: [B] });
+    act(() => retryWishlist());
+    await flush();
+    expect(result.current).toMatchObject({ ready: true, stale: false, ids: [B] });
+  });
+
+  it("offers a retry when the first read of the account fails, and joins the list of the guest then", async () => {
+    window.localStorage.setItem("shop.wishlist", JSON.stringify([A]));
+    vi.mocked(mergeAccountWishlist).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadAccountWishlist).mockResolvedValue({ status: "failed" });
+    startWishlist(JAN);
+    await flush();
+    const { result } = renderHook(() => useWishlist());
+    expect(result.current).toMatchObject({ ready: true, stale: true });
+
+    vi.mocked(mergeAccountWishlist).mockResolvedValue({ status: "ok", productIds: [A, B] });
+    act(() => retryWishlist());
+    await flush();
+    expect(result.current).toMatchObject({ stale: false, ids: [A, B] });
+    expect(window.localStorage.getItem("shop.wishlist")).toBeNull();
   });
 });
 

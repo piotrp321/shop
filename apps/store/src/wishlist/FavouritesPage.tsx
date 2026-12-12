@@ -19,7 +19,7 @@ const TILE_SIZES = "(min-width: 1024px) 25vw, 50vw";
  * page at once. „Do koszyka” and the variant choice are those of the tile; adding to the cart keeps the favourite.
  */
 export function FavouritesPage() {
-  const { ready, ids } = useWishlist();
+  const { ready, ids, stale } = useWishlist();
   const [loaded, setLoaded] = useState<Record<string, WishlistProduct>>({});
   // The ids that came back without a product (gone from the catalog): not asked for again.
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
@@ -79,7 +79,7 @@ export function FavouritesPage() {
           Wczytujemy ulubione…
         </p>
       )}
-      {ready && !failed && wanted.length === 0 && shown.length === 0 && (
+      {ready && !failed && !stale && wanted.length === 0 && shown.length === 0 && (
         <div data-testid="wishlist-empty" className="flex flex-col items-start gap-3 rounded-xl bg-card p-panel shadow-card">
           <p className="text-soft-foreground">Nie masz jeszcze ulubionych produktów. Kliknij serce przy produkcie, aby go tu zapisać.</p>
           <Button asChild>

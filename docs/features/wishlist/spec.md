@@ -47,5 +47,6 @@ ulubione w panelu.
   z BFF; po zalogowaniu następuje scalenie. HTML stron katalogu nie zależy od sesji, serce hydratuje się po stronie klienta.
 - Odmowa (limit, błąd zapisu) jest widoczna dla każdego przez kilka sekund (`Alert`) i czytana przez czytnik ekranu.
   Po błędzie zapisu sklep pokazuje listę z API, nie własne przywrócenie stanu sprzed kliknięcia; gdy API nie
-  odpowiada, serce czeka do następnej strony.
+  odpowiada, serca zostają, a ekran ma komunikat z przyciskiem „Spróbuj ponownie” (jedna próba na kliknięcie, bez
+  pętli); strona `/ulubione` nie pokazuje wtedy pustej listy.
 - Strona `/ulubione` jest dynamiczna i bez wpływu na cache katalogu; ładuje kafelki i oferty paczkami po 48 id.
