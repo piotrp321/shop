@@ -37,6 +37,8 @@ ARG NEXT_DEPLOYMENT_ID=
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
+# The release of the uploaded maps: the revision, equal to SENTRY_RELEASE of the running image (docs/features/sentry/spec.md, D10).
+ARG SENTRY_RELEASE=
 # The store has no public/ directory yet; the runtime stage copies it.
 RUN --mount=type=secret,id=sentry_auth_token \
     mkdir -p public \

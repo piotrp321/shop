@@ -26,6 +26,8 @@ COPY . .
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
+# The release of the uploaded maps: the revision, equal to SENTRY_RELEASE of the running image (docs/features/sentry/spec.md, D10).
+ARG SENTRY_RELEASE=
 RUN --mount=type=secret,id=sentry_auth_token \
     if [ "$SENTRY_UPLOAD" = true ]; then \
       SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)" && export SENTRY_AUTH_TOKEN || exit 1; \
