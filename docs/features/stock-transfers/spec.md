@@ -67,7 +67,7 @@ zmieniają.
 | A3 | `GET /api/v1/admin/stock-transfers/{id}` zwraca szczegół z pozycjami, autorami i czasami przejść; nieznane: 404. | `StockTransfersEndpointTest` |
 | A4 | `POST /api/v1/admin/stock-transfers/{id}/status-changes {transition: dispatch\|receive\|cancel, version}` wykonuje przejście T2 i zwraca szczegół. Brak stanu przy wydaniu: 409 z listą `shortages [{variantId, sku, requested, available}]`. | `StockTransferTest`, `StockTransfersEndpointTest` |
 | A5 | Historia stanu wariantu pokazuje ruchy `transfer_out` i `transfer_in` z magazynem i numerem przesunięcia. | `StockTransfersEndpointTest` |
-| A6 | Wyszukiwanie listy stanów (`q`) znajduje produkt także po dokładnym SKU wariantu według reguły SKU (jak po kodzie produktu). Lista stanów korzysta z wyszukiwania listy produktów Catalog, więc lista produktów panelu też znajduje produkt po SKU. | `BackofficeProductsEndpointTest` |
+| A6 | Wyszukiwanie listy stanów (`q`) znajduje produkt także po dokładnym SKU wariantu według reguły SKU (jak po kodzie produktu); gdy tekst jest kodem jednego produktu i SKU wariantu innego, znajduje oba. Wariant listy stanów ma pole `sku`. Lista stanów korzysta z wyszukiwania listy produktów Catalog, więc lista produktów panelu też znajduje produkt po SKU. | `BackofficeProductsEndpointTest` |
 
 ## Spójność i współbieżność
 
@@ -87,7 +87,7 @@ Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 - **Lista** `/stock-transfers` (menu Katalog, po „Magazyny”): numer, trasa źródło → cel, liczba pozycji i sztuk,
   status, data; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
 - **Formularz** `/stock-transfers/new`: comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
-  stanów, A6), pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).
+  stanów, A6), wybór i pozycje z SKU wariantu, pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).
 - **Szczegół** `/stock-transfers/:id`: dane, pozycje, przebieg (utworzone, wydane, przyjęte, anulowane: kto i kiedy),
   akcje „Wydaj”, „Przyjmij”, „Anuluj” w oknie potwierdzenia; 409 braków pokazuje listę braków.
 

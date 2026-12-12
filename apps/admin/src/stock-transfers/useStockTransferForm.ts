@@ -16,6 +16,7 @@ export interface DraftLine {
   variantId: string;
   productName: string;
   label: string;
+  sku: string;
   quantity: string;
 }
 
@@ -153,7 +154,7 @@ export function useStockTransferForm(options: StockTransferFormOptions) {
     if (locked.value || chosenIds.value.includes(row.variantId)) {
       return;
     }
-    form.value.lines.push({ variantId: row.variantId, productName: row.name, label: row.label, quantity: "" });
+    form.value.lines.push({ variantId: row.variantId, productName: row.name, label: row.label, sku: row.sku, quantity: "" });
     dropLineErrors();
     void loadStock(row.variantId);
   }

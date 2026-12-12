@@ -20,8 +20,8 @@ const STOCK = {
       productId: "p1",
       name: "Kubek",
       variants: [
-        { variantId: "v1", label: "Czerwony", stock: null, matchesLevel: false },
-        { variantId: "v2", label: "Niebieski", stock: null, matchesLevel: false },
+        { variantId: "v1", sku: "KUB-CZ", label: "Czerwony", stock: null, matchesLevel: false },
+        { variantId: "v2", sku: "", label: "Niebieski", stock: null, matchesLevel: false },
       ],
     },
   ],
@@ -117,9 +117,12 @@ describe("StockTransferFormView", () => {
     await wrapper!.get("[data-testid=note-input]").setValue("Na weekend");
   }
 
-  it("searches the variants by name or SKU and shows the units each line has in the source", async () => {
+  it("searches the variants by name or SKU and shows the SKU and the units each line has in the source", async () => {
     wrapper = await mountView();
     await fill();
+
+    expect(wrapper.findAll("[data-testid=picker-sku]").map((cell) => cell.text())).toEqual(["KUB-CZ", "—"]);
+    expect(wrapper.findAll("[data-testid=line-sku]").map((cell) => cell.text())).toEqual(["SKU: KUB-CZ", "SKU: —"]);
 
     const stockCall = mocks.get.mock.calls.filter(([path]) => path === "/api/v1/admin/stock").at(-1);
     expect((stockCall![1] as { params: { query: Record<string, unknown> } }).params.query).toMatchObject({ q: "kub" });

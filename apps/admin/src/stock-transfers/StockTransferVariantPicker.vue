@@ -176,6 +176,12 @@ function addVariant(row: StockRow): void {
                 scope="col"
                 :class="HEAD"
               >
+                SKU
+              </TableHead>
+              <TableHead
+                scope="col"
+                :class="HEAD"
+              >
                 Dodaj
               </TableHead>
             </TableRow>
@@ -194,6 +200,12 @@ function addVariant(row: StockRow): void {
               </TableCell>
               <TableCell class="px-2.5 py-3 whitespace-normal">
                 {{ row.label === "" ? "Wariant domyślny" : row.label }}
+              </TableCell>
+              <TableCell
+                data-testid="picker-sku"
+                class="px-2.5 py-3 break-all"
+              >
+                {{ row.sku === "" ? "—" : row.sku }}
               </TableCell>
               <TableCell class="px-2.5 py-3">
                 <Button

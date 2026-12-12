@@ -4786,6 +4786,11 @@ export interface components {
             /** Format: uuid */
             variantId: string;
             /**
+             * @description The SKU of the variant (the code of the seller), empty when it has none.
+             * @example BID-0042
+             */
+            sku: string;
+            /**
              * @description The values of the variant joined by ", "; empty for the default variant of a product without variant axes.
              * @example zielony
              */

@@ -278,6 +278,10 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
                     class="font-bold break-words text-heading"
                   >{{ line.productName }}</span>
                   <span class="block text-xs text-muted-foreground">{{ line.label === "" ? "Wariant domyślny" : line.label }}</span>
+                  <span
+                    data-testid="line-sku"
+                    class="block text-xs break-all text-muted-foreground"
+                  >SKU: {{ line.sku === "" ? "—" : line.sku }}</span>
                   <!-- Below 640 px the units in the source are a line of the product, not a column of their own. -->
                   <span class="block text-xs text-muted-foreground sm:hidden">Fizycznie w źródle: {{ stockText(sourceStock(line.variantId)) }}</span>
                   <p

@@ -17258,6 +17258,7 @@
                 "description": "A variant of a product with its stock.",
                 "required": [
                     "variantId",
+                    "sku",
                     "label",
                     "stock",
                     "matchesLevel"
@@ -17266,6 +17267,11 @@
                     "variantId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "sku": {
+                        "description": "The SKU of the variant (the code of the seller), empty when it has none.",
+                        "type": "string",
+                        "example": "BID-0042"
                     },
                     "label": {
                         "description": "The values of the variant joined by \", \"; empty for the default variant of a product without variant axes.",
