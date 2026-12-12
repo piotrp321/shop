@@ -61,7 +61,7 @@ pages:
           Serwis prowadzi Piotr Pluta. Odpowiadamy na pytania o działanie demo i jego kod. Nie obsługujemy zamówień, bo żadne nie jest realizowane.
       - heading: "Błędy w serwisie"
         body: |-
-          Kod serwisu jest publiczny: github.com/piotrp321/shop. Błąd możesz opisać w wiadomości e-mail na adres piotrp321@gmail.com.
+          Kod serwisu jest publiczny: https://github.com/piotrp321/shop. Błąd możesz opisać w wiadomości e-mail na adres piotrp321@gmail.com.
   dostawa-i-platnosci:
     title: "Dostawa i płatności"
     lead: "Kasa działa jak w prawdziwym sklepie, ale nic nie jest wysyłane, a żadne pieniądze nie są pobierane."
@@ -131,7 +131,7 @@ pages:
           Nie podawaj prawdziwych danych w kasie ani przy rejestracji. Wystarczą dane zmyślone.
       - heading: "Kto prowadzi serwis"
         body: |-
-          Serwis prowadzi Piotr Pluta. Kontakt: piotrp321@gmail.com. Kod serwisu jest publiczny: github.com/piotrp321/shop.
+          Serwis prowadzi Piotr Pluta. Kontakt: piotrp321@gmail.com. Kod serwisu jest publiczny: https://github.com/piotrp321/shop.
       - heading: "Twoje dane"
         body: |-
           Co dzieje się z danymi wpisanymi w kasie i przy rejestracji, opisuje polityka prywatności.
