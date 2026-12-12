@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@/api/client";
 import { fetchMe } from "./me";
 
-vi.mock("@/api/client", () => ({ createApiClient: vi.fn() }));
+vi.mock("@/api/client", () => ({ BFF_TIMEOUT_MS: 15_000, createApiClient: vi.fn() }));
 
 const GET = vi.fn();
 
@@ -18,7 +18,7 @@ describe("fetchMe", () => {
     reply(200, { id: "1", email: "jan.kowalski@example.com", name: "Jan Kowalski" });
 
     expect(await fetchMe("http://api", "access-1")).toEqual({ kind: "ok", name: "Jan Kowalski", email: "jan.kowalski@example.com" });
-    expect(createApiClient).toHaveBeenCalledWith({ baseUrl: "http://api", accessToken: "access-1" });
+    expect(createApiClient).toHaveBeenCalledWith({ baseUrl: "http://api", accessToken: "access-1", timeoutMs: 15_000 });
     expect(GET).toHaveBeenCalledWith("/api/v1/me");
   });
 
