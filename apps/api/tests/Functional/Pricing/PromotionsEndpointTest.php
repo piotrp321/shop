@@ -12,6 +12,7 @@ use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
+use App\Pricing\Infrastructure\SystemClock;
 use App\Pricing\UI\Http\Promotion\PromotionBodyRules;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -19,6 +20,7 @@ use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -463,15 +465,18 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testAnActivePromotionChangesItsNameAndEndAndEndsNow(): void
     {
         $a = $this->pricedVariant(5999);
-        $id = $this->storedPromotion('-1 day', '+5 days', [$a]);
-        $startsAt = $this->send('GET', '/api/v1/admin/promotions/'.$id)['startsAt'];
+        $startsAt = $this->at('-1 day');
+        $id = $this->storedPromotion($startsAt, '+5 days', [$a]);
+        // One moment for the write and the status of the response: "end now" ends at the next whole second, so a status
+        // read in that next second would rightly be ended (#967). The clock is set before the request builds the handlers.
+        $now = new \DateTimeImmutable();
+        self::getContainer()->set(SystemClock::class, new FixedPricingClock('@'.$now->format('U.u')));
 
-        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, ['name' => 'Krótsza', 'percentOff' => 20, 'startsAt' => $startsAt, 'endsAt' => $this->at('now'), 'variantIds' => [$a], 'version' => 1]);
+        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, ['name' => 'Krótsza', 'percentOff' => 20, 'startsAt' => $startsAt, 'endsAt' => $this->at('@'.$now->getTimestamp()), 'variantIds' => [$a], 'version' => 1]);
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['Krótsza', 'active', 2], [$promotion['name'], $promotion['status'], $promotion['version']]);
-        self::assertIsString($promotion['endsAt']);
-        self::assertLessThanOrEqual(new \DateTimeImmutable('+2 seconds'), new \DateTimeImmutable($promotion['endsAt']));
+        self::assertSame($this->at('@'.($now->getTimestamp() + 1)), $promotion['endsAt']);
     }
 
     public function testAnActivePromotionRefusesAnotherPercent(): void
