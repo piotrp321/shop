@@ -1,0 +1,84 @@
+# IDENTITY-HARDENING: Keycloak skonfigurowany jak dla prawdziwych kont
+
+Epik #774 (pozycje #414, #415). Źródło: `docs/reports/security-audit-2026-11-18.md` (P1 poz. 9, P3, epiki 4 i 8).
+Konta klientów i pracowników są chronione, a ustawienia bezpieczeństwa realmów z repozytorium docierają do istniejącego
+realmu na serwerze. Polityka haseł (SA-08) jest już zrobiona w ABUSE-LIMITS (D11).
+
+Zakres: `infra/keycloak/realms`, `infra/k8s/charts/shop` (szablony realmów, Job `keycloak-config`, middleware'y,
+ingress), `infra/k8s/tests`, `infra/k8s/scripts`, `apps/store/src/auth`, `apps/store/app/auth`, `apps/store/src/cart`,
+`apps/store/src/checkout`, `apps/store/src/lib`, `apps/store/next.config.ts`, `apps/admin/docker`,
+`apps/api/config/packages`, `apps/api/src/Payment/UI/Http`, `apps/api/src/Pricing/UI/Http`,
+`apps/api/src/Catalog/Infrastructure/Image`, `apps/api/src/Shared/Infrastructure`, testy tych miejsc, dokumentacja
+funkcji, których dotyczy zmiana.
+
+## Stan przed epikiem
+
+| Pozycja | Stan |
+|---|---|
+| SA-08 / SR-6 polityka haseł | zrobione (ABUSE-LIMITS D11), poza zakresem |
+| SA-09 limit na adres, ROPC `admin-cli` | brak; `admin-cli` z `directAccessGrantsEnabled` w obu realmach; ingress `auth` bez limitu |
+| SA-10 ustawienia w istniejącym realmie | częściowo: `<realm>.settings.json` niesie SMTP, politykę haseł, motyw i rejestrację; brute force, zdarzenia, tokeny i flagi klientów tylko przy tworzeniu realmu |
+| SA-11 zdarzenia | wyłączone w obu realmach |
+| SA-24 blokada cudzego konta | domyślny „quick login check” (2 próby w 1 s → 60 s blokady) |
+| SA-25 enumeracja przy rejestracji | „E-mail już istnieje.” |
+| SA-26 wylogowanie i refresh | BFF usuwa sesję, refresh token nierotowany, bez unieważnienia po stronie Keycloaka |
+| SA-27 cookies, HSTS | `store_session`, `store_login`, cookies koszyka i kasy bez prefiksu; HSTS bez `includeSubDomains` |
+| SA-28 `redirectUris` panelu | `${ADMIN_URL}/*` i `post.logout.redirect.uris: "+"`; panel używa `/auth/callback` i `/` |
+| SA-29 / SR-1 CSP, `X-Powered-By` | CSP sklepu bez `default-src`, panelu bez `default-src`, `connect-src`, `form-action`; `X-Powered-By: Next.js` |
+| SA-32 odczyty panelu | kody rabatowe i promocje czyta każda rola personelu |
+| SA-41 `sentry-trace` | API kontynuuje decyzję próbkowania każdego klienta |
+| SA-42 informacyjne | klucz SPX stały; zrzuty `pg_dump` zostają na wolumenie; stan przez koszyk, numery zamówień |
+| SR-5 upload | dane za końcem obrazu przyjmowane |
+| SR-13 IPv6 | klucz limitu `/64` |
+| SR-15 `npm audit` dev | do sprawdzenia przy implementacji |
+| F1–F4 (#415) | otwarte |
+
+## Decyzje
+
+Decyzje D1–D6 zmieniają zachowanie logowania i czekają na akceptację właściciela; reszta rozstrzygnięta w epiku.
+
+- **D1 (SA-09, SA-24) limit na adres w ingressie `auth`:** middleware Traefika `rateLimit` po `CF-Connecting-IP`
+  (`sourceCriterion.requestHeaderName`), osobny ingress dla `/realms/{shop,backoffice}/login-actions/` i
+  `/realms/{shop,backoffice}/protocol/openid-connect/token`: średnio 10 żądań na minutę, zryw 20; ponad limit 429.
+  BFF woła Keycloaka adresem wewnętrznym, więc limit dotyczy wyłącznie przeglądarek (logowanie, rejestracja, reset,
+  kod TOTP, odświeżenie tokenu panelu). Compose nie ma ingressu i limitu.
+- **D2 (SA-24) detektor brute force:** „quick login check” wyłączony (`quickLoginCheckMilliSeconds: 1`); blokada per
+  konto zostaje (30 prób, 60 s rosnące do 15 min). Główną ochroną jest D1.
+- **D3 (SA-26) rotacja i unieważnienie:** `revokeRefreshToken: true`, `refreshTokenMaxReuse: 0` w obu realmach;
+  wylogowanie w sklepie unieważnia refresh token w Keycloaku z serwera (endpoint `revocation`) przed przekierowaniem
+  na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje).
+- **D4 (SA-27) cookies i HSTS:** cookies sklepu z prefiksem `__Host-` przy `STORE_URL` z HTTPS (cookie logowania z
+  `Path=/auth/callback`: `__Secure-`), lokalnie bez prefiksu; po wdrożeniu klienci są jednorazowo wylogowani, a koszyk
+  gościa zaczyna się od nowa. HSTS z `includeSubDomains` (bez `preload`).
+- **D5 (SA-25) enumeracja przez rejestrację:** przyjęta świadomie; ograniczona limitem D1. Bez CAPTCHA (nowa usługa
+  i klucze) i bez własnego SPI Keycloaka.
+- **D6 (SA-11) zdarzenia:** `eventsEnabled` z typami logowania, rejestracji, zmian hasła, TOTP i ich błędów, retencja
+  30 dni (zdarzenia zawierają adres IP); `adminEventsEnabled` z treścią zmian. Listener `jboss-logging` zostaje.
+- **D7 (SA-10) krok wdrożenia:** `<realm>.settings.json` niesie też ustawienia brute force, zdarzeń i tokenów z pliku
+  realmu (chart kopiuje je z pliku, brak klucza zatrzymuje render); `<realm>.client.<id>.json` niesie flagi
+  bezpieczeństwa klientów (`directAccessGrantsEnabled`, `publicClient`, `standardFlowEnabled`,
+  `implicitFlowEnabled`, PKCE). Job wyłącza `directAccessGrantsEnabled` w `admin-cli` każdego realmu (D9: job niczego
+  nie usuwa, tylko ustawia). Test chartu sprawdza, że każde pole z listy bezpieczeństwa pliku realmu jest w plikach Joba.
+- **D8 (SA-28):** `redirectUris: ["${ADMIN_URL}/auth/callback"]`, `post.logout.redirect.uris: "${ADMIN_URL}/"`.
+- **D9 (SA-29, SR-1):** `poweredByHeader: false`; CSP sklepu i panelu uzupełnione o `default-src 'self'`,
+  `connect-src`, `img-src`, `form-action` z adresami wdrożenia; panel także `Cross-Origin-Opener-Policy`.
+- **D10 (SA-32):** odczyt kodów rabatowych i promocji tylko dla ról, które nimi zarządzają (`admin`, `marketing`),
+  jak w panelu (`apps/admin/src/auth/permissions.ts`). Zamówienia z danymi klientów dla `warehouse` zostają (wysyłka
+  ich potrzebuje). Rola tylko do odczytu poza zakresem (informacyjne).
+- **D11 (SA-41):** API honoruje decyzję próbkowania rodzica tylko dla żądań z `Origin` panelu; inne żądania próbkuje
+  według `traces_sample_rate`.
+- **D12 (SA-42):** stan przez koszyk i kolejne numery zamówień przyjęte świadomie; zrzuty bazy usuwane po udanym
+  `restic backup`; klucz SPX losowy z `init-env.sh`. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
+- **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF) z
+  błędem 422 po polsku.
+- **D14 (SR-13):** klucz limitu IPv6 `/56` (typowy przydział klienta) zamiast `/64`.
+- **D15 (#415):** F1 wymaganie trasy webhooka na `ProviderCode`, F2 wspólne funkcje w `infra/k8s/scripts/tools.sh`,
+  F3 `src/lib/client-ip.ts`, F4 kody wyjścia `load.sh` w dokumentacji.
+
+## Weryfikacja
+
+- Testy chartu: limit `auth`, pola bezpieczeństwa w plikach Joba, `redirectUris`, HSTS.
+- Test Joba (`test_keycloak_config.py`): `admin-cli` bez ROPC, ustawienia realmu w istniejącym realmie.
+- Testy sklepu: nazwy cookies, unieważnienie przy wylogowaniu; API: trasy odczytu × role, webhook, upload.
+- Na stosie: ROPC `admin-cli` → 400, zdarzenia w `event_entity`, druga próba tym samym refresh tokenem → 400,
+  `redirect_uri` panelu na inną ścieżkę → 400; pełne e2e logowania klienta i panelu.
