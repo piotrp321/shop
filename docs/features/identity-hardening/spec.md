@@ -49,7 +49,12 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
 - **D3 (SA-26) rotacja i unieważnienie:** `revokeRefreshToken: true`, `refreshTokenMaxReuse: 0` w obu realmach;
   wylogowanie w sklepie unieważnia refresh token w Keycloaku z serwera (endpoint `revocation`) przed przekierowaniem
   na `end_session`. Bez back-channel logout (okno do 5 min ważności access tokenu zostaje). Równoległe odświeżenia jednej sesji BFF
-  serializuje blokada `lock:refresh:<id>` (`src/auth/refresh.ts`), więc rotacja nie wylogowuje klienta; sprawdzone testem.
+  serializuje blokada `lock:refresh:<id>` (`src/auth/refresh.ts`), więc rotacja nie wylogowuje klienta (na stosie: 3 rundy
+  po 10 równoległych żądań z wygasającym tokenem, wszystkie 200, sesja zostaje). Keycloak przy drugim użyciu jednego
+  refresh tokenu kończy sesję klienta (`Session doesn't have required client`). Każda karta panelu ma własny kod, więc
+  własny łańcuch tokenów (sprawdzone: dwa kody w jednej sesji SSO odświeżane na przemian działają). Skrypty k6
+  (`load/lib/admin.js`) nie dzielą już tokenu z pliku sesji: `setup` i każdy wirtualny użytkownik biorą własny kod
+  ciasteczkami SSO z pliku `kc_login.py` (`prompt=none`).
 - **D4 (SA-27) cookies i HSTS:** cookies sklepu z prefiksem `__Host-` przy `STORE_URL` z HTTPS (cookie logowania z
   `Path=/auth/callback`: `__Secure-`), lokalnie bez prefiksu; po wdrożeniu klienci są jednorazowo wylogowani, a koszyk
   gościa zaczyna się od nowa. HSTS z `includeSubDomains` (bez `preload`).
@@ -62,23 +67,30 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
 - **D7 (SA-10) krok wdrożenia:** `<realm>.settings.json` niesie też ustawienia brute force, zdarzeń i tokenów z pliku
   realmu (chart kopiuje je z pliku, brak klucza zatrzymuje render); `<realm>.client.<id>.json` niesie flagi
   bezpieczeństwa klientów (`directAccessGrantsEnabled`, `publicClient`, `standardFlowEnabled`,
-  `implicitFlowEnabled`, PKCE). Job wyłącza `directAccessGrantsEnabled` w `admin-cli` każdego realmu (D9: job niczego
-  nie usuwa, tylko ustawia). Test chartu sprawdza, że każde pole z listy bezpieczeństwa pliku realmu jest w plikach Joba.
+  `implicitFlowEnabled`, PKCE). Plik realmu ma klienta `admin-cli` z `directAccessGrantsEnabled: false`, więc Job
+  ustawia to także w istniejącym realmie (`<realm>.client.admin-cli.json`; Job niczego nie usuwa, tylko ustawia). Test chartu sprawdza, że każde pole z listy bezpieczeństwa pliku realmu jest w plikach Joba.
 - **D8 (SA-28):** `redirectUris: ["${ADMIN_URL}/auth/callback"]`, `post.logout.redirect.uris: "${ADMIN_URL}/"`.
-- **D9 (SA-29, SR-1):** `poweredByHeader: false`; CSP sklepu i panelu uzupełnione o `default-src 'self'`,
-  `connect-src`, `img-src`, `form-action` z adresami wdrożenia; panel także `Cross-Origin-Opener-Policy`.
-- **D10 (SA-32):** odczyt kodów rabatowych i promocji tylko dla ról, które nimi zarządzają (`admin`, `marketing`),
+- **D9 (SA-29, SR-1):** `poweredByHeader: false`; CSP panelu uzupełnione o `form-action 'self'` i
+  `Cross-Origin-Opener-Policy: same-origin`. Odstępstwo: CSP sklepu bez zmian (nonce i `script-src` różniłyby HTML
+  między odpowiedziami, a Varnish współdzieli HTML; `apps/store/CLAUDE.md`, „Nagłówki bezpieczeństwa”), panel bez
+  `default-src`, `connect-src` i `img-src`, bo jego konfiguracja nginx jest statyczna i nie zna adresów wdrożenia.
+- **D10 (SA-32):** (było już zrobione przed epikiem: `MANAGE_DISCOUNT_CODES`, `MANAGE_PROMOTIONS` na listach i
+  szczegółach) odczyt kodów rabatowych i promocji tylko dla ról, które nimi zarządzają (`admin`, `marketing`),
   jak w panelu (`apps/admin/src/auth/permissions.ts`). Zamówienia z danymi klientów dla `warehouse` zostają (wysyłka
   ich potrzebuje). Konfigurowalne grupy i uprawnienia pracowników: osobny epik STAFF-PERMISSIONS.
 - **D11 (SA-41):** API samo decyduje o próbkowaniu według `traces_sample_rate` i nie kontynuuje decyzji z nagłówków
   `sentry-trace`/`baggage` żadnego klienta, także panelu.
 - **D12 (SA-42):** stan przez koszyk i kolejne numery zamówień przyjęte świadomie; zrzuty bazy usuwane po udanym
-  `restic backup`; klucz SPX losowy z `init-env.sh`. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
-- **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF) z
-  błędem 422 po polsku.
+  `restic backup` nie dotyczy: repo i klaster nie robią zrzutów `pg_dump` (jedyną kopią jest backup VPS-a,
+  runbook 5.4). Klucz SPX obrazu `dev` losowy przy budowie obrazu (`Dockerfile`, etap `dev`), nie w `init-env.sh`,
+  bo klucz z tej listy byłby sekretem klastra. Token zamówienia gościa jako skrót: poza zakresem (PRIVACY).
+- **D13 (SR-5):** upload odrzuca obraz z danymi za znacznikiem końca (PNG `IEND`, JPEG `EOI`, WebP długość RIFF,
+  AVIF i HEIC koniec pudełek najwyższego poziomu) z błędem 422 po polsku.
 - **D14 (SR-13):** klucz limitu IPv6 `/56` (typowy przydział klienta) zamiast `/64`.
-- **D15 (#415):** F1 wymaganie trasy webhooka na `ProviderCode`, F2 wspólne funkcje w `infra/k8s/scripts/tools.sh`,
+- **D15 (#415):** F1 wymaganie trasy webhooka na `ProviderCode`, F2 wspólne funkcje w `infra/k8s/scripts/tools.sh` (`cluster_failures`, `wait_for_traefik`; `all_ready` i
+  `wait_ready` zostają w skryptach, bo mają różne reguły replik i obsługi błędu),
   F3 `src/lib/client-ip.ts`, F4 kody wyjścia `load.sh` w dokumentacji.
+- **SR-15:** `npm audit --audit-level=high` z zależnościami dev sklepu i panelu: 0 podatności (2026-12-12), bez zmian.
 
 ## Weryfikacja
 
