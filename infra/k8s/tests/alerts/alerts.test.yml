@@ -398,3 +398,92 @@ tests:
               namespace: shop
               statefulset: redis
             exp_annotations: *workload_not_ready
+
+  # --- MigrationJobFailed: the Job migrate of a release failed for good (its condition Failed is true); a Job that is still retrying
+  # (the condition false), a Job of another name and the condition Complete trigger nothing.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_condition{namespace="shop",job_name="migrate-3f2a9c1d0e",condition="Failed",status="true"}'
+        values: '0x10 1x20'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="migrate-77aa00bb11",condition="Failed",status="true"}'
+        values: '0x30'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="keycloak-config-1a2b3c4d5e",condition="Failed",status="true"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MigrationJobFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MigrationJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: shop
+              job_name: migrate-3f2a9c1d0e
+            exp_annotations:
+              summary: "Migracja bazy przy wdrożeniu nie powiodła się"
+              description: "Job migrate wdrożenia zakończył się błędem po wszystkich ponowieniach, więc nowa wersja nie wystartuje. Sprawdź log Joba (kubectl -n shop logs job/<job_name>), popraw migrację i wdroż ponownie albo cofnij wersję. Runbook: Eksploatacja."
+
+  # --- ApiErrorRate: more than 5% of 5xx for 5 minutes at 1 request per second: an alert after the window and the 5 minutes of `for`.
+  - interval: 1m
+    input_series:
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="200"}'
+        values: '0+54x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="503"}'
+        values: '0+6x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ApiErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ApiErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: shop/api
+            exp_annotations: &api_error_rate
+              summary: "API odpowiada błędami 5xx"
+              description: "Ponad 5% odpowiedzi API to błędy 5xx od 5 minut. Sprawdź Sentry (projekt api) i logi poda api, a stan usług danych w make -C infra/k8s status."
+
+  # The same share at a traffic below 0.2 requests per second (0.1/s, a sixth of it 5xx), and 3% of 5xx at 1 request per second: none.
+  - interval: 1m
+    input_series:
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="200"}'
+        values: '0+5x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="500"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiErrorRate
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="200"}'
+        values: '0+58x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="500"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiErrorRate
+        exp_alerts: []
+
+  # --- RedisMemoryHigh: above 80% of maxmemory for 10 minutes (88% here); 70% triggers nothing.
+  - interval: 1m
+    input_series:
+      - series: 'redis_memory_max_bytes{job="shop/redis",instance="redis"}'
+        values: '536870912x40'
+      - series: 'redis_memory_used_bytes{job="shop/redis",instance="redis"}'
+        values: '375809638x10 472446402x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RedisMemoryHigh
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: RedisMemoryHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: shop/redis
+            exp_annotations:
+              summary: "Redis zajmuje ponad 80% pamięci"
+              description: "Redis zajmuje ponad 80% maxmemory od 10 minut. Po zapełnieniu odrzuca zapisy (noeviction): nowe logowania w sklepie się nie udają, a limity żądań przestają działać. Sprawdź liczbę kluczy i zwiększ redis.maxmemory."

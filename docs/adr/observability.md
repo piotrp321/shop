@@ -51,8 +51,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   Ruler metryk stosu odpada: nowe stosy Grafana Cloud nie mają Alertmanagera dla reguł źródła danych, więc jego alerty nie
   trafiały do nikogo. Import wymaga osobnego tokenu konta serwisowego Grafany (`shop-alloy-rules`, tylko reguły, foldery
   i odczyt źródeł danych), bo token access policy Grafana Cloud nie działa w API Grafany.
-  Cztery reguły: `OrderExpiryFailed` (grupa `shop-orders`), `NodeDiskFull`, `ClusterSilent` i `WorkloadNotReady` (grupa
-  `shop-cluster`).
+  Siedem reguł: `OrderExpiryFailed`, `MigrationJobFailed` i `ApiErrorRate` (grupa `shop-orders`), `NodeDiskFull`,
+  `ClusterSilent`, `WorkloadNotReady` i `RedisMemoryHigh` (grupa `shop-cluster`; `docs/features/ops-guards/spec.md`).
   Grupa `shop-orders` widzi to, czego nie widzą metryki klastra: CronJob `order-expiry` (`ordering:expire-overdue`,
   `payment:close-abandoned`, potem `ordering:anonymize-expired` i `invoicing:anonymize-expired`, wszystkie zawsze)
   daje `OrderExpiryFailed`. Alert o nieudanym Jobie ma jedną instancję
