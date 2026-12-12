@@ -221,6 +221,8 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // (unchecked by default, D3 of docs/features/checkout-delivery/spec.md).
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [saveToAccount, setSaveToAccount] = useState(false);
+  // The saved addresses and the billing details of the account are being read after the first read of the page.
+  const [readingAccount, setReadingAccount] = useState(false);
   // The chosen pickup point of a method of the kind `pickup_point`; kept when the method changes, sent only with one.
   const [pickupPoint, setPickupPoint] = useState<PickupPoint | null>(null);
   const [pointError, setPointError] = useState<string | null>(null);
@@ -317,12 +319,17 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         } else if (read.status === "ok" && read.session !== null) {
           // The remembered billing details of the account (docs/features/invoicing/spec.md, F3); without them, or when
           // they cannot be read, the checkout stays as it is.
-          void loadBillingDetails().then((result) => {
+          const billingRead = loadBillingDetails().then((result) => {
             if (active && result.status === "ok") offerBilling(billingFormOf(result.data));
           });
           // The saved addresses; the default one fills an address nobody typed yet. Without them the form stays.
-          void loadAddresses().then((result) => {
+          const addressesRead = loadAddresses().then((result) => {
             if (active && result.status === "ok") offerAddresses(result.data.items);
+          });
+          // The form is locked until both have come, or failed: what the customer types is not mixed with what they fill.
+          setReadingAccount(true);
+          void Promise.allSettled([billingRead, addressesRead]).then(() => {
+            if (active) setReadingAccount(false);
           });
         }
       });
@@ -863,7 +870,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // The one status region of the screen says what the screen is doing; it is there in every state and only its text
   // changes, so that a screen reader announces the text each time it is set.
   const operation = loaded.status === "loading" || retrying ? LOADING : submitting ? PLACING : "";
-  const locked = submitting || pending !== null;
+  const locked = submitting || pending !== null || readingAccount;
 
   return (
     <ScreenMain>

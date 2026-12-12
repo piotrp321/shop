@@ -3067,6 +3067,16 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     expect(input).not.toHaveProperty("saveAddress");
   });
 
+  it("keeps the fields read-only while the saved data of the account is read, also when the read fails", async () => {
+    let answer: (result: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+
+    expect(field("Telefon").readOnly).toBe(true);
+    await act(async () => answer({ status: "failed" }));
+    expect(field("Telefon").readOnly).toBe(false);
+  });
+
   it("asks to save the address only when the box is checked", async () => {
     await renderCheckout(cart(), JAN);
     fillContact();
