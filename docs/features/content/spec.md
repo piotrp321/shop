@@ -85,4 +85,4 @@ Po `regenerate` sklep wygląda jak gotowy projekt pokazowy.
   w sklepie, wybierane po slugu kategorii (kategoria bez zdjęcia w mapie jest bez zdjęcia), a banery są w Garage. Sekcja `promotions` bierze produkty z pola `products` odpowiedzi treści, nie z odczytu listy (oferty: jedno żądanie `product-offers`; sekcja bez linku „Zobacz wszystkie”). Strona `/` czyta treść tylko w stanie domyślnym. Strony informacyjne renderują treść z API w
   istniejącym `LegalPage`.
 - Panel: pozycja menu „Treści” z ekranami: banery, sekcje strony głównej (z wyróżnionymi kategoriami), strony
-  informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie.
+  informacyjne; formularze na istniejących komponentach, upload zdjęcia jak w produkcie. Listy banerów i sekcji mają akcję „Usuń” z potwierdzeniem (`ConfirmDialog`); po usunięciu lista jest czytana ponownie, a fokus wraca na nagłówek.

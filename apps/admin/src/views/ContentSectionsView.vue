@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Pencil, Plus } from "lucide-vue-next";
-import { computed } from "vue";
+import { Pencil, Plus, Trash2 } from "lucide-vue-next";
+import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { getApiClient } from "@/api/client";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
@@ -13,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { categoryNames } from "@/content/categoryNames";
 import FeaturedCategories from "@/content/FeaturedCategories.vue";
+import { useContentDelete } from "@/content/useContentDelete";
 import { useContentList } from "@/content/useContentList";
 import { KIND_LABELS, type SectionView } from "@/content/useSectionForm";
 
@@ -23,6 +25,18 @@ const list = useContentList(() => getApiClient().GET("/api/v1/admin/content/home
 const { items, loading, loaded, error, forbidden } = list;
 const { nodes: categories } = useCategoryTree();
 const atLimit = computed(() => loaded.value && items.value.length >= LIMIT);
+
+const header = ref<InstanceType<typeof PageHeader> | null>(null);
+const headingElement = computed(() => header.value?.heading ?? null);
+
+const deletion = useContentDelete<SectionView>({
+  remove: (section) =>
+    getApiClient().DELETE("/api/v1/admin/content/home-sections/{id}", { params: { path: { id: section.id }, query: { version: section.version } } }),
+  reload: list.retry,
+  current: (id) => items.value.find((section) => section.id === id),
+  success: "Sekcja usunięta.",
+  gone: "Sekcja została już usunięta.",
+});
 
 const names = computed(() => categoryNames(categories.value));
 const kindOf = (section: SectionView): string =>
@@ -38,12 +52,20 @@ const columns: ListColumn<SectionView>[] = [
 
 const actionsOf = (section: SectionView): RowAction[] => [
   { key: "edit", label: "Edytuj", icon: Pencil, to: { name: "content-section", params: { id: section.id } } },
+  { key: "delete", label: "Usuń", icon: Trash2, testid: "section-delete" },
 ];
+
+function onAction(section: SectionView, key: string): void {
+  if (key === "delete") {
+    deletion.ask(section);
+  }
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <PageHeader
+      ref="header"
       title="Sekcje strony głównej"
       :crumbs="[{ label: 'Treści' }, { label: 'Sekcje strony głównej' }]"
     />
@@ -62,7 +84,7 @@ const actionsOf = (section: SectionView): RowAction[] => [
           <span
             v-if="atLimit"
             class="font-normal text-muted-foreground"
-          >(limit osiągnięty: zmień istniejącą sekcję)</span>
+          >(limit osiągnięty: usuń albo zmień istniejącą sekcję)</span>
         </p>
         <span v-else />
         <Button
@@ -120,6 +142,7 @@ const actionsOf = (section: SectionView): RowAction[] => [
           <RowActions
             :name="row.title"
             :actions="actionsOf(row)"
+            @select="(key) => onAction(row, key)"
           />
         </template>
         <template #empty>
@@ -142,6 +165,19 @@ const actionsOf = (section: SectionView): RowAction[] => [
         </template>
       </DataTable>
     </Card>
+
+    <ConfirmDialog
+      v-model:open="deletion.open.value"
+      :title="`Usunąć sekcję „${deletion.subject.value?.title ?? ''}”?`"
+      description="Sekcja zniknie ze strony głównej sklepu, a jej miejsce się zwolni. Tego nie da się cofnąć."
+      confirm-label="Usuń sekcję"
+      destructive
+      :close-on-confirm="false"
+      :busy="deletion.busy.value"
+      :error="deletion.error.value"
+      :fallback-focus="headingElement"
+      @confirm="deletion.confirm"
+    />
 
     <FeaturedCategories :nodes="categories" />
   </div>

@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { toast } from "vue-sonner";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
@@ -11,8 +12,8 @@ import { conflict, variants } from "./contentSupport";
 
 type Banner = components["schemas"]["BannerResponse"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, PUT: mocks.put }) }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, PUT: mocks.put, DELETE: mocks.del }) }));
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -76,9 +77,15 @@ async function mountList(view: object, roles: StaffMe["roles"] = ["marketing"]) 
 describe("the lists of the content", () => {
   let wrapper: Awaited<ReturnType<typeof mountList>> | undefined;
 
+  let successToast: MockInstance<typeof toast.success>;
+  const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+  const confirmButton = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => flat(button.textContent ?? "") === name)!;
+
   beforeEach(() => {
     mocks.get.mockReset();
     mocks.put.mockReset();
+    mocks.del.mockReset();
+    successToast = vi.spyOn(toast, "success").mockImplementation(() => 1);
   });
 
   afterEach(() => {
@@ -125,6 +132,94 @@ describe("the lists of the content", () => {
       expect(wrapper.get("[data-testid=banner-error]").text()).toContain("Nie udało się pobrać banerów (HTTP 500).");
     });
 
+    it("deletes a banner at its version after the confirmation, reads the list again and puts the focus on the heading", async () => {
+      let items = [banner(0, { version: 3 }), banner(1)];
+      serve({ "/api/v1/admin/content/banners": () => ({ data: { items }, response: { status: 200 } }) });
+      mocks.del.mockImplementation(async () => {
+        items = [items[1]!];
+        return { data: undefined, response: { status: 204 } };
+      });
+      wrapper = await mountList(ContentBannersView);
+
+      const trigger = wrapper.findAll("[data-testid=banner-delete]")[0]!;
+      expect(trigger.attributes("aria-label")).toBe("Usuń: Baner 0");
+      (trigger.element as HTMLElement).focus();
+      await trigger.trigger("click");
+      await flushPromises();
+      expect(flat(document.body.querySelector("[role=alertdialog]")!.textContent ?? "")).toContain("Usunąć baner „Baner 0”?");
+      expect(mocks.del).not.toHaveBeenCalled();
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+
+      expect(mocks.del).toHaveBeenCalledWith("/api/v1/admin/content/banners/{id}", { params: { path: { id: "banner-0" }, query: { version: 3 } } });
+      expect(successToast).toHaveBeenCalledWith("Baner usunięty.");
+      expect(wrapper.findAll("[data-testid=banner-row]")).toHaveLength(1);
+      expect(wrapper.get("[data-testid=banner-count]").text()).toBe("Banery: 1 z 10");
+      expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
+    });
+
+    it("gives the add button back after a deletion at the limit", async () => {
+      let items = Array.from({ length: 10 }, (_, index) => banner(index));
+      serve({ "/api/v1/admin/content/banners": () => ({ data: { items }, response: { status: 200 } }) });
+      mocks.del.mockImplementation(async () => {
+        items = items.slice(1);
+        return { data: undefined, response: { status: 204 } };
+      });
+      wrapper = await mountList(ContentBannersView);
+      expect(wrapper.find("[data-testid=add-banner]").exists()).toBe(false);
+
+      await wrapper.findAll("[data-testid=banner-delete]")[0]!.trigger("click");
+      await flushPromises();
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+
+      expect(wrapper.find("[data-testid=add-banner]").exists()).toBe(true);
+    });
+
+    it("says a refusal in the dialog, keeps the banner and retries at the new version after a 409", async () => {
+      let version = 1;
+      serve({ "/api/v1/admin/content/banners": () => ({ data: { items: [banner(0, { version })] }, response: { status: 200 } }) });
+      mocks.del.mockImplementationOnce(async () => {
+        version = 2;
+        return conflict("Treść została w międzyczasie zmieniona.");
+      });
+      mocks.del.mockResolvedValueOnce({ data: undefined, response: { status: 204 } });
+      wrapper = await mountList(ContentBannersView);
+
+      await wrapper.get("[data-testid=banner-delete]").trigger("click");
+      await flushPromises();
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+
+      expect(document.body.querySelector("[data-testid=confirm-error]")!.textContent).toContain("została w międzyczasie zmieniona");
+      expect(wrapper.findAll("[data-testid=banner-row]")).toHaveLength(1);
+      expect(successToast).not.toHaveBeenCalled();
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+
+      expect(mocks.del).toHaveBeenLastCalledWith("/api/v1/admin/content/banners/{id}", { params: { path: { id: "banner-0" }, query: { version: 2 } } });
+      expect(successToast).toHaveBeenCalledWith("Baner usunięty.");
+    });
+
+    it("says it when the deletion fails without an answer, and when the banner is gone already", async () => {
+      serve({ "/api/v1/admin/content/banners": { items: [banner(0)] } });
+      mocks.del.mockRejectedValueOnce(new Error("offline"));
+      wrapper = await mountList(ContentBannersView);
+      await wrapper.get("[data-testid=banner-delete]").trigger("click");
+      await flushPromises();
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+      expect(document.body.querySelector("[data-testid=confirm-error]")!.textContent).toContain("Nie udało się usunąć. Sprawdź połączenie z API.");
+
+      const info = vi.spyOn(toast, "info").mockImplementation(() => 1);
+      mocks.del.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 404 } });
+      confirmButton("Usuń baner").click();
+      await flushPromises();
+      expect(info).toHaveBeenCalledWith("Baner został już usunięty.");
+      expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
+    });
+
     it("says there is no access for a 403", async () => {
       serve({ "/api/v1/admin/content/banners": () => ({ data: undefined, error: {}, response: { status: 403 } }) });
       wrapper = await mountList(ContentBannersView);
@@ -157,6 +252,34 @@ describe("the lists of the content", () => {
       expect(wrapper.findAll("[data-testid=section-kind]").map((kind) => kind.text())).toEqual(["Najnowsze produkty", "Produkty kategorii: Namioty"]);
       expect(wrapper.findAll("[data-testid=section-status]").map((badge) => badge.text())).toEqual(["Aktywna", "Nieaktywna"]);
       expect(wrapper.get("[data-testid=section-count]").text()).toBe("Sekcje: 2 z 8");
+    });
+
+    it("deletes a section at its version after the confirmation", async () => {
+      let items = [
+        { id: "s1", kind: "new", title: "Nowości", categoryId: null, position: 0, active: true, version: 4 },
+        { id: "s2", kind: "promotions", title: "Promocje", categoryId: null, position: 1, active: true, version: 1 },
+      ];
+      serve({
+        "/api/v1/admin/content/home-sections": () => ({ data: { items }, response: { status: 200 } }),
+        "/api/v1/admin/categories": categories,
+        "/api/v1/admin/content/featured-categories": featured(),
+      });
+      mocks.del.mockImplementation(async () => {
+        items = [items[1]!];
+        return { data: undefined, response: { status: 204 } };
+      });
+      wrapper = await mountList(ContentSectionsView);
+
+      await wrapper.findAll("[data-testid=section-delete]")[0]!.trigger("click");
+      await flushPromises();
+      expect(flat(document.body.querySelector("[role=alertdialog]")!.textContent ?? "")).toContain("Usunąć sekcję „Nowości”?");
+      confirmButton("Usuń sekcję").click();
+      await flushPromises();
+
+      expect(mocks.del).toHaveBeenCalledWith("/api/v1/admin/content/home-sections/{id}", { params: { path: { id: "s1" }, query: { version: 4 } } });
+      expect(successToast).toHaveBeenCalledWith("Sekcja usunięta.");
+      expect(wrapper.findAll("[data-testid=section-row]")).toHaveLength(1);
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
     });
 
     it("saves the featured categories as a whole list with version 0 for the first save", async () => {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ImageIcon, Pencil, Plus } from "lucide-vue-next";
-import { computed } from "vue";
+import { ImageIcon, Pencil, Plus, Trash2 } from "lucide-vue-next";
+import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getApiClient } from "@/api/client";
 import type { BannerView } from "@/content/useBannerForm";
+import { useContentDelete } from "@/content/useContentDelete";
 import { useContentList } from "@/content/useContentList";
 import { formatDateTime } from "@/prices/format";
 import { thumbnailSources } from "@/products/thumbnail";
@@ -21,6 +23,18 @@ const LIMIT = 10;
 const list = useContentList(() => getApiClient().GET("/api/v1/admin/content/banners"), "banerów");
 const { items, loading, loaded, error, forbidden } = list;
 const atLimit = computed(() => loaded.value && items.value.length >= LIMIT);
+
+const header = ref<InstanceType<typeof PageHeader> | null>(null);
+const headingElement = computed(() => header.value?.heading ?? null);
+
+const deletion = useContentDelete<BannerView>({
+  remove: (banner) =>
+    getApiClient().DELETE("/api/v1/admin/content/banners/{id}", { params: { path: { id: banner.id }, query: { version: banner.version } } }),
+  reload: list.retry,
+  current: (id) => items.value.find((banner) => banner.id === id),
+  success: "Baner usunięty.",
+  gone: "Baner został już usunięty.",
+});
 
 const windowOf = (banner: BannerView): string => {
   if (banner.visibleFrom === null && banner.visibleUntil === null) {
@@ -41,12 +55,20 @@ const columns: ListColumn<BannerView>[] = [
 
 const actionsOf = (banner: BannerView): RowAction[] => [
   { key: "edit", label: "Edytuj", icon: Pencil, to: { name: "content-banner", params: { id: banner.id } } },
+  { key: "delete", label: "Usuń", icon: Trash2, testid: "banner-delete" },
 ];
+
+function onAction(banner: BannerView, key: string): void {
+  if (key === "delete") {
+    deletion.ask(banner);
+  }
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <PageHeader
+      ref="header"
       title="Banery"
       :crumbs="[{ label: 'Treści' }, { label: 'Banery' }]"
     />
@@ -65,7 +87,7 @@ const actionsOf = (banner: BannerView): RowAction[] => [
           <span
             v-if="atLimit"
             class="font-normal text-muted-foreground"
-          >(limit osiągnięty: zmień istniejący baner)</span>
+          >(limit osiągnięty: usuń albo zmień istniejący baner)</span>
         </p>
         <span v-else />
         <Button
@@ -148,6 +170,7 @@ const actionsOf = (banner: BannerView): RowAction[] => [
           <RowActions
             :name="row.title"
             :actions="actionsOf(row)"
+            @select="(key) => onAction(row, key)"
           />
         </template>
         <template #empty>
@@ -170,5 +193,18 @@ const actionsOf = (banner: BannerView): RowAction[] => [
         </template>
       </DataTable>
     </Card>
+
+    <ConfirmDialog
+      v-model:open="deletion.open.value"
+      :title="`Usunąć baner „${deletion.subject.value?.title ?? ''}”?`"
+      description="Baner zniknie ze strony głównej sklepu, a jego miejsce się zwolni. Tego nie da się cofnąć."
+      confirm-label="Usuń baner"
+      destructive
+      :close-on-confirm="false"
+      :busy="deletion.busy.value"
+      :error="deletion.error.value"
+      :fallback-focus="headingElement"
+      @confirm="deletion.confirm"
+    />
   </div>
 </template>
