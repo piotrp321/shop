@@ -16,7 +16,7 @@ make -C infra/k8s staff-token (a session of the server for writes.sh and the pro
 Use `localhost` (not 127.0.0.1) for Keycloak, the panel and the store of the stack: Keycloak's hostname is `localhost`, and
 its login form posts to that host with cookies set for it; a mismatch makes Keycloak answer 400.
 Each login with TOTP uses one code; a code already used in the current 30 s window is rejected once, then the login
-waits for the next window. A wrong password is never retried (brute force protection of both realms). The password and
+waits for the next window. A wrong password is never retried (the rate limit per address of the logins, identity-hardening D1). The password and
 the tokens are never written to the standard error.
 """
 
@@ -265,7 +265,8 @@ def staff_session(keycloak: str, admin: str, account: str, password: str | None 
                   keycloak_via: str | None = None) -> dict:
     """Logs `account` in; returns the token response with `token_url` (the token endpoint at the address `keycloak`)."""
     username, default_password, secret = STAFF[account]
-    redirect_uri = admin.rstrip("/") + "/"
+    # The one redirect URI of the client admin (identity-hardening D8), the callback route of the panel.
+    redirect_uri = admin.rstrip("/") + "/auth/callback"
     verifier, challenge = pkce_pair()
     realm = keycloak.rstrip("/") + "/realms/backoffice/protocol/openid-connect"
     query = urllib.parse.urlencode({
@@ -283,7 +284,11 @@ def staff_session(keycloak: str, admin: str, account: str, password: str | None 
         "grant_type": "authorization_code", "client_id": "admin", "code": code,
         "redirect_uri": redirect_uri, "code_verifier": verifier,
     })
-    return {**_tokens(answer), "token_url": f"{realm}/token"}
+    # The cookies of the single sign-on session of Keycloak: with them a client of the load scripts (load/lib/admin.js) gets
+    # its own refresh token without the password. Keycloak rotates refresh tokens and ends the session when one is used
+    # twice (identity-hardening D3), so the holders of a session never share one.
+    sso_cookie = "; ".join(f"{c.name}={c.value}" for c in browser.jar if c.path.startswith("/realms/backoffice"))
+    return {**_tokens(answer), "token_url": f"{realm}/token", "redirect_uri": redirect_uri, "sso_cookie": sso_cookie}
 
 
 def _tokens(answer: str) -> dict:
@@ -331,7 +336,7 @@ def main(argv: list[str]) -> int:
     staff.add_argument("--keycloak", required=True, help="the address of Keycloak, e.g. http://localhost:<KEYCLOAK_PORT>")
     staff.add_argument("--admin", required=True, help="the address of the panel (redirect_uri of client admin)")
     staff.add_argument("--account", default="test-admin", choices=sorted(STAFF))
-    staff.add_argument("--json", action="store_true", help="print the session (tokens, lifetimes, token endpoint) as JSON")
+    staff.add_argument("--json", action="store_true", help="print the session (tokens, lifetimes, token endpoint, redirect URI, cookies of the SSO session) as JSON")
     staff.add_argument("--keycloak-via", help="send the requests for --keycloak to this address, e.g. http://keycloak:8080")
     customer = commands.add_parser("customer", help="log in through the store into a curl cookie jar")
     customer.add_argument("--store", required=True, help="http://localhost:<STORE_PORT>")

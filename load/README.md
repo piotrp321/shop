@@ -198,8 +198,11 @@ odpowiedzi.
 
 Uwierzytelnienie to sesja panelu konta testowego `test-admin` (rola `admin`, wyjątek od TOTP; `docs/features/admin-totp/spec.md`,
 T13–T14), bez kont prywatnych i bez wyłączania TOTP. Sesję daje jedno logowanie narzędzi, `e2e/support/kc_login.py staff --json`
-(publiczny klient `admin` realmu `backoffice`, kod z PKCE): plik JSON z tokenem dostępu, tokenem odświeżania i adresem
-wymiany. k6 czyta go ze ścieżki `PANEL_TOKEN` (`lib/admin.js`, `PanelSession`) i odnawia token dostępu przed wygaśnięciem.
+(publiczny klient `admin` realmu `backoffice`, kod z PKCE): plik JSON z tokenem dostępu, tokenem odświeżania, adresem
+wymiany i ciasteczkami sesji SSO Keycloaka. k6 czyta go ze ścieżki `PANEL_TOKEN` (`lib/admin.js`, `PanelSession`): `setup` i każdy
+wirtualny użytkownik biorą ciasteczkami SSO własny kod (`prompt=none`, jak nowa karta panelu) i odnawiają własnym tokenem
+odświeżania, bo Keycloak rotuje tokeny odświeżania i kończy sesję po drugim użyciu jednego
+(`docs/features/identity-hardening/spec.md`, D3). Plik jest poświadczeniem tak samo jak token odświeżania.
 Plik sesji leży w katalogu tymczasowym przebiegu albo poza repo i nie trafia do wyniku ani logu. Sesja wygasa po 15 min bez użycia
 i najpóźniej po 8 h; wyłączenie kont testowych (`make -C infra/k8s test-accounts ON=0`) albo wylogowanie kończy ją, a z nią
 przebieg (błąd przy następnym odnowieniu; wydany token dostępu działa do swojego wygaśnięcia). Zmiany zapisują się w historii
