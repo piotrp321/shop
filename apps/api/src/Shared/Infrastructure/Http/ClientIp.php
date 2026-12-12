@@ -15,8 +15,8 @@ use Symfony\Component\HttpFoundation\Request;
  * With CLIENT_IP_HEADER set (`CF-Connecting-IP` behind Cloudflare, where the ingress takes traffic from Cloudflare only
  * and Cloudflare always overwrites the header), the address is the value of that header when it is one valid IP
  * address, sent once. Otherwise (no variable, no header, several values, garbage) it is the address of the connection
- * (Request::getClientIp(), without trusted proxies). An IPv6 address counts by its /64 prefix, as one host usually
- * holds a whole /64; an IPv4-mapped IPv6 address counts as its IPv4 address. A request without any address (none of
+ * (Request::getClientIp(), without trusted proxies). An IPv6 address counts by its /56 prefix, the usual allocation of
+ * one customer (docs/features/identity-hardening/spec.md, D14); an IPv4-mapped IPv6 address counts as its IPv4 address. A request without any address (none of
  * the HTTP server) shares the key `unknown`.
  */
 final readonly class ClientIp
@@ -73,6 +73,6 @@ final readonly class ClientIp
             return (string) inet_ntop(substr($binary, 12));
         }
 
-        return inet_ntop(substr($binary, 0, 8).str_repeat("\0", 8)).'/64';
+        return inet_ntop(substr($binary, 0, 7).str_repeat("\0", 9)).'/56';
     }
 }

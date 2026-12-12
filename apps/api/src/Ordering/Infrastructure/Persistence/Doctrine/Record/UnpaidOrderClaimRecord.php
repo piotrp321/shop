@@ -20,7 +20,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'ordering_unpaid_order_claim_identity_idx', columns: ['identity_key', 'expires_at'])]
 class UnpaidOrderClaimRecord
 {
-    /** The longest key of ClientIp is an IPv6 /64 prefix (at most 24 characters); the column leaves room. */
+    /** The longest key of ClientIp is an IPv6 /56 prefix (at most 24 characters); the column leaves room. */
     public const int ADDRESS_LENGTH = 64;
 
     public function __construct(

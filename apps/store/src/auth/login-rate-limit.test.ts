@@ -18,11 +18,12 @@ describe("loginRateLimitKey", () => {
     expect(loginRateLimitKey(new Headers({ "X-Real-IP": "203.0.113.7" }), { CLIENT_IP_HEADER: "x-real-ip" })).toBe("203.0.113.7");
   });
 
-  it("is the /64 prefix of an IPv6 address, however it is written", () => {
+  it("is the /56 prefix of an IPv6 address, however it is written", () => {
     const prefix = key("2001:db8:1:2::1");
+    expect(prefix).toBe("2001:db8:1:0::/56");
     expect(key("2001:DB8:1:2:ffff:ffff:ffff:ffff")).toBe(prefix);
-    expect(key("2001:0db8:0001:0002:0000:0000:0000:0001")).toBe(prefix);
-    expect(key("2001:db8:1:3::1")).not.toBe(prefix);
+    expect(key("2001:0db8:0001:00ff:0000:0000:0000:0001")).toBe(prefix);
+    expect(key("2001:db8:1:100::1")).not.toBe(prefix);
     expect(key("2001:db8:1:2::1")).not.toBe("2001:db8:1:2::1");
   });
 

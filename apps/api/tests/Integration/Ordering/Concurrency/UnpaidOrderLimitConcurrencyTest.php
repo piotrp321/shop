@@ -147,6 +147,6 @@ final class UnpaidOrderLimitConcurrencyTest extends KernelTestCase
     /** An address of its own for every round (a documentation range, unknown to the other tests). */
     private static function address(): string
     {
-        return \sprintf('2001:db8:%x:%x::/64', random_int(0, 0xFFFF), random_int(0, 0xFFFF));
+        return \sprintf('2001:db8:%x:%x00::/56', random_int(0, 0xFFFF), random_int(1, 0xFF));
     }
 }
