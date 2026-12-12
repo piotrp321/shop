@@ -54,8 +54,8 @@ jednego czynnika.
   (`apps/api/CLAUDE.md`, „Wiadomości”).
 - **Wiadomości nie ma w `failed`, a nic się nie dzieje.** Może się jeszcze ponawiać albo czekać za długą kolejką
   wcześniejszego transportu tego samego workera (skill `messaging`). Kolejka stoi bez `failed`: nie działa worker.
-- **Logowanie pracownika w Playwrighcie pada co drugi raz.** Kod TOTP jest jednorazowy w oknie 30 s. Konto demo
-  zablokowane po błędnych logowaniach (brute force): na własnym stosie `make keycloak-reset`, `make seed` Keycloaka nie resetuje.
+- **Logowanie pracownika w Playwrighcie pada co drugi raz.** Kod TOTP jest jednorazowy w oknie 30 s. Keycloak nie
+  blokuje kont; na serwerze 429 z ingressu to limit 30 żądań logowania na minutę na adres IP.
 - **Test liczy szacunek zamiast liczby albo odczyt trwa minuty.** Planer bez `ANALYZE` po wycofanych transakcjach.
   `make -C apps/api test` czyści `TEST_TABLES`, `phpunit` wołany wprost nie.
 - **PHPUnit przekracza `memory_limit` późno.** Kernel kompiluje się w procesie testów po usunięciu cache; cel `test`
