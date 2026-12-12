@@ -53,7 +53,7 @@ Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `
 |---|---|---|
 | Najdroższe zapytania SQL | `make pg-top` (`RESET=1` przed przebiegiem) | `make -C infra/k8s pg-top` |
 | Czas jednego żądania PHP | `?_profile=1`, `/_profiler` (`APP_ENV=dev`) | `make -C infra/k8s profiler ON=1`, `profiler-forward`, `ON=0` |
-| CPU w PHP (flame graph) | SPX w obrazie `dev` | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
+| CPU w PHP (flame graph) | SPX w obrazie `dev` (klucz losowy, wyżej) | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
 | Komenda konsoli albo worker | SPX w CLI (niżej) | brak celu |
 | CPU i pamięć Node sklepu | `node --cpu-prof` / `--heap-prof` | `make -C infra/k8s node-inspect APP=store` |
 | Wolne zapytania ES | Profile API | `make -C infra/k8s search-slowlog ON=1`, Loki, `ON=0` na koniec |
@@ -68,7 +68,7 @@ Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `
   i sterta Node (nasycenie CPU sklepu, wyciek w W14; lokalnie odczyt portu 9464 każdej repliki przed i po), Varnish
   (`hits/(hits+misses)` i `lru_nuked` z `varnishstat -1`; spadek trafień unieważnia porównanie z linią bazową).
 - Komenda albo worker w SPX: `docker compose exec -e SPX_ENABLED=1 -e SPX_REPORT=full api php bin/console <komenda>`
-  (interfejs `/?SPX_KEY=dev&SPX_UI_URI=/`; `SPX_REPORT=flat` drukuje profil na stderr). Worker: ograniczony
+  (interfejs `/?SPX_KEY=<klucz>&SPX_UI_URI=/`, klucz losowy z buildu obrazu: `docker compose exec api php -r 'echo ini_get("spx.http_key");'`; `SPX_REPORT=flat` drukuje profil na stderr). Worker: ograniczony
   `messenger:consume <transport> --limit=<n> --time-limit=<s>` po zatrzymaniu kontenera workera tego transportu. SPX
   łapie start kernela: porównuj funkcje handlera, nie całość.
 - Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` pisze do tych
