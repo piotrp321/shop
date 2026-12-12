@@ -40,4 +40,13 @@ describe("fetchMe", () => {
     reply(status);
     expect(await fetchMe("http://api", "access-1")).toEqual({ kind: "unavailable" });
   });
+
+  it.each([
+    ["a timeout", new DOMException("The operation was aborted due to timeout", "TimeoutError")],
+    ["a network error", new TypeError("fetch failed")],
+  ])("reports %s as unavailable instead of throwing", async (_name, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    GET.mockRejectedValue(error);
+    expect(await fetchMe("http://api", "access-1")).toEqual({ kind: "unavailable" });
+  });
 });
