@@ -173,12 +173,17 @@ class WorkloadsTest(unittest.TestCase):
         deployments = by_logical("prod", "Deployment")
         for name in ("api", "store", "store-checkout"):
             container = containers(deployments[name])[0]
-            path = container["readinessProbe"]["httpGet"]["path"]
+            path, port = container["readinessProbe"]["httpGet"]["path"], container["readinessProbe"]["httpGet"]["port"]
             self.assertIn(path, ("/health", "/favicon.ico"), name)
             for probe in ("startupProbe", "livenessProbe"):
-                self.assertEqual(path, container[probe]["httpGet"]["path"], f"{name} {probe}")
+                self.assertEqual((path, port), (container[probe]["httpGet"]["path"], container[probe]["httpGet"]["port"]), f"{name} {probe}")
             liveness = container["livenessProbe"]
             self.assertGreaterEqual(liveness["periodSeconds"] * liveness["failureThreshold"], 120, name)
+            # An overloaded API answered /health in up to 20 s (overload-protection, E2): a slow answer is not a failure.
+            self.assertGreater(liveness["timeoutSeconds"], 20, name)
+        # The probes of the API go to the server probes of the Caddyfile, outside the metrics of srv0 that ApiErrorRate reads.
+        self.assertEqual(8081, containers(deployments["api"])[0]["livenessProbe"]["httpGet"]["port"])
+        self.assertRegex((FRANKENPHP / "Caddyfile").read_text(), r"(?m)^\tservers :8081 \{\n\t\tname probes$")
         for name in (*WORKERS, "admin"):
             for container in containers(deployments[name]):
                 self.assertNotIn("livenessProbe", container, name)

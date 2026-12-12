@@ -16,7 +16,7 @@ mechanizmy i istniejące komponenty, bez nowych usług, dashboardów i procedur.
 
 | # | Pozycja | Decyzja |
 |---|---|---|
-| D1 | PostgreSQL | istniejące limity czasu (`docs/features/runtime-config/spec.md`) bez zmian. Natywny log wolnych zapytań: `log_min_duration_statement = 500ms`, `log_parameter_max_length = 0` (bez wartości parametrów zapytań przygotowanych) w `infra/postgres/postgresql.conf` (compose i chart). Literały w tekście zapytania maskuje Alloy |
+| D1 | PostgreSQL | istniejące limity czasu (`docs/features/runtime-config/spec.md`) bez zmian. Natywny log wolnych zapytań: `log_min_duration_statement = 500ms`, `log_parameter_max_length = 0` (bez wartości parametrów zapytań przygotowanych) w `infra/postgres/postgresql.conf` (compose i chart). Alloy maskuje cały tekst zapytania protokołu prostego (psql: wartości mogą być liczbami) i literały w tekście zapytania przygotowanego (`'…'`, `E'…'`, `$$…$$`) |
 | D2 | Redis | 512 MB i `noeviction` bez zmian; alert `RedisMemoryHigh` (warning) przy zajętości > 80% przez 10 min |
 | D3 | Varnish | istniejący `grace` bez zmian |
 | D4 | Migracje | alert `MigrationJobFailed` (critical) po ostatecznym niepowodzeniu Joba `migrate` (warunek `Failed`, po `backoffLimit`) |
@@ -49,10 +49,12 @@ mechanizmy i istniejące komponenty, bez nowych usług, dashboardów i procedur.
 | Wydanie paczek map źródeł równe SHA | `deploy.yml`, Dockerfile i konfiguracja buildu sklepu i panelu | konfiguracja buildu; skojarzenie w Sentry przy pierwszym wdrożeniu |
 | Nowy stos instaluje paczki z cache | `infra/docker-compose.yml` | `make up` drugiego stosu |
 
-Liveness API jest łagodna (period 15 s, timeout 10 s, 8 porażek, czyli restart po ok. 2 min bez odpowiedzi): pod
-przeciążeniem `/health` odpowiadał do 20 s (`docs/features/overload-protection/spec.md`, E2), a restart wszystkich
-podów pogorszyłby awarię. `startupProbe` (period 5 s, 60 porażek) daje 5 min na start. Sklep: liveness na
-`/favicon.ico` (period 15 s, timeout 5 s, 8 porażek), startup jak API.
+Liveness API i sklepu jest łagodna (period 30 s, timeout 25 s, 4 porażki, czyli restart po ok. 2 min bez odpowiedzi
+w czasie): pod przeciążeniem `/health` odpowiadał do 20 s (`docs/features/overload-protection/spec.md`, E2), a restart
+podów pod obciążeniem pogorszyłby awarię. `startupProbe` (period 5 s, 60 porażek) daje 5 min na start. Sklep: sondy na
+`/favicon.ico`. Wszystkie sondy API (readiness, startup, liveness) idą na osobny serwer Caddy `probes` (port 8081, tylko
+`/health`, te same workery PHP): ich żądania nie wchodzą do metryk serwera `srv0` ani do logu dostępu. `ApiErrorRate`
+liczy tylko `srv0` i jeden handler (`vars`), bo Caddy liczy żądanie raz na każdy handler, przez który przechodzi.
 
 Zapis przerwany limitem BFF mógł się wykonać w API. Istniejące zabezpieczenia: kasa traktuje 503 jako niepewny wynik
 i ponawia zamówienie z tym samym `Idempotency-Key` (`src/checkout/pending-order.ts`), start płatności idzie tym samym

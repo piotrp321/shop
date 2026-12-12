@@ -78,15 +78,17 @@ spec:
             summary: "Migracja bazy przy wdrożeniu nie powiodła się"
             description: "Job migrate wdrożenia zakończył się błędem po wszystkich ponowieniach, więc nowa wersja nie wystartuje. Sprawdź log Joba (kubectl -n shop logs job/<job_name>), popraw migrację i wdroż ponownie albo cofnij wersję. Runbook: Eksploatacja."
         # More than 5% of the responses of the API are 5xx for 5 minutes, while the API has at least 0.2 requests per second (D5):
-        # at the traffic of the demo a single error of a few requests is not an alert.
+        # at the traffic of the demo a single error of a few requests is not an alert. Only the requests of clients: the server srv0
+        # (the probes of the kubelet have the server probes of the Caddyfile), and one handler, because Caddy counts a request once
+        # for every handler it passes (vars, subroute).
         - alert: ApiErrorRate
           expr: |-
             (
-              sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", code=~"5.."}[5m]))
-              / sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api"}[5m]))
+              sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars", code=~"5.."}[5m]))
+              / sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars"}[5m]))
             ) > 0.05
             and
-            sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api"}[5m])) >= 0.2
+            sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars"}[5m])) >= 0.2
           for: 5m
           labels:
             severity: critical

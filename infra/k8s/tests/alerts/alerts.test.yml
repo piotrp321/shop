@@ -446,12 +446,19 @@ tests:
               description: "Ponad 5% odpowiedzi API to błędy 5xx od 5 minut. Sprawdź Sentry (projekt api) i logi poda api, a stan usług danych w make -C infra/k8s status."
 
   # The same share at a traffic below 0.2 requests per second (0.1/s, a sixth of it 5xx), and 3% of 5xx at 1 request per second: none.
+  # The probes of the kubelet (server probes, 1/s) and the second handler of every request (subroute) do not count as traffic.
   - interval: 1m
     input_series:
       - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="200"}'
         values: '0+5x40'
       - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="vars",method="GET",code="500"}'
         values: '0+1x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="subroute",method="GET",code="200"}'
+        values: '0+5x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="srv0",handler="subroute",method="GET",code="500"}'
+        values: '0+1x40'
+      - series: 'caddy_http_request_duration_seconds_count{job="shop/api",server="probes",handler="vars",method="GET",code="200"}'
+        values: '0+60x40'
     alert_rule_test:
       - eval_time: 30m
         alertname: ApiErrorRate
