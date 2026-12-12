@@ -87,6 +87,28 @@ final class FlysystemProductImageStorageTest extends KernelTestCase
         self::assertSame([], $this->objects());
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function imagesWithTrailingData(): iterable
+    {
+        foreach (['jpg', 'png', 'webp', 'avif', 'heic'] as $extension) {
+            yield $extension.' with a script' => [self::fixture('sample.'.$extension).'<script>alert(1)</script>'];
+        }
+        yield 'png with a zip' => [self::fixture('sample.png')."PK\x03\x04".str_repeat("\0", 26)];
+    }
+
+    #[DataProvider('imagesWithTrailingData')]
+    public function testRejectsDataAfterTheEndOfTheImageWithoutWriting(string $contents): void
+    {
+        try {
+            $this->storage()->store($contents);
+            self::fail('Expected InvalidImage.');
+        } catch (InvalidImage $e) {
+            self::assertStringContainsString('dane za końcem zdjęcia', $e->getMessage());
+        }
+
+        self::assertSame([], $this->objects());
+    }
+
     public function testFileSizeLimitIsInclusive(): void
     {
         $contents = self::fixture('sample.png');

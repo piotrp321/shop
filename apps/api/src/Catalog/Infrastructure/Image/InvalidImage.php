@@ -19,6 +19,11 @@ final class InvalidImage extends \DomainException implements InvalidInput
         return new self('Nieobsługiwany typ pliku. Wyślij zdjęcie JPEG, PNG, WebP, AVIF albo HEIC.');
     }
 
+    public static function trailingData(): self
+    {
+        return new self('Plik ma dane za końcem zdjęcia. Zapisz zdjęcie ponownie w programie graficznym i wyślij jeszcze raz.');
+    }
+
     public static function unreadableDimensions(): self
     {
         return new self('Nie można odczytać wymiarów zdjęcia.');

@@ -47,6 +47,9 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
         if ($dimensions[0] * $dimensions[1] > $this->maxPixels) {
             throw InvalidImage::tooManyPixels();
         }
+        if (!self::endsWhereTheImageEnds($contents, $type)) {
+            throw InvalidImage::trailingData();
+        }
 
         $key = \sprintf('originals/%s.%s', hash('sha256', $contents), $type->value);
         try {
@@ -70,5 +73,48 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
     public function purge(): void
     {
         $this->filesystem->deleteDirectory('originals');
+    }
+
+    /**
+     * Whether nothing follows the end of the image (docs/features/identity-hardening/spec.md, D13): a file with a script or
+     * an archive appended after the image is refused. JPEG ends with the marker EOI, PNG with the chunk IEND, WebP where
+     * its RIFF size says, AVIF and HEIC (ISO BMFF) where their top-level boxes end.
+     */
+    private static function endsWhereTheImageEnds(string $contents, OriginalImageType $type): bool
+    {
+        $length = \strlen($contents);
+
+        return match ($type) {
+            OriginalImageType::Jpg => str_ends_with($contents, "\xFF\xD9"),
+            OriginalImageType::Png => str_ends_with($contents, "\0\0\0\0IEND\xAE\x42\x60\x82"),
+            OriginalImageType::Webp => $length >= 12 && unpack('V', $contents, 4)[1] + 8 === $length,
+            OriginalImageType::Avif, OriginalImageType::Heic => self::boxesEndAt($contents, $length),
+        };
+    }
+
+    private static function boxesEndAt(string $contents, int $length): bool
+    {
+        $offset = 0;
+        while ($offset < $length) {
+            if ($length - $offset < 8) {
+                return false;
+            }
+            $size = unpack('N', $contents, $offset)[1];
+            if (1 === $size) {
+                if ($length - $offset < 16) {
+                    return false;
+                }
+                $size = unpack('J', $contents, $offset + 8)[1];
+            } elseif (0 === $size) {
+                // The last box runs to the end of the file.
+                return true;
+            }
+            if ($size < 8) {
+                return false;
+            }
+            $offset += $size;
+        }
+
+        return $offset === $length;
     }
 }
