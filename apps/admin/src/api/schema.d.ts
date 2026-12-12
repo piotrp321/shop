@@ -980,6 +980,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stock-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the stock transfers
+         * @description Newest first, optionally of one status and of one warehouse (the source or the destination). Any staff role.
+         */
+        get: operations["listStockTransfers"];
+        put?: never;
+        /**
+         * Create a stock transfer
+         * @description Administrators and the warehouse only. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` makes the request idempotent: the same key with the same body answers 200 with the transfer created first.
+         */
+        post: operations["createStockTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stock-transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a stock transfer
+         * @description The transfer with its lines and steps. Any staff role.
+         */
+        get: operations["getStockTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stock-transfers/{id}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dispatch, receive or cancel a stock transfer
+         * @description Administrators and the warehouse only. The dispatch takes the units out of the source warehouse (each line at most the units of the source and at most the available units), the receipt puts them into the destination, the cancellation of a transfer in transit puts them back into the source; each with a stock movement.
+         */
+        post: operations["changeStockTransferStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/variants/{variantId}/stock/warehouses": {
         parameters: {
             query?: never;
@@ -1952,7 +2016,10 @@ export interface components {
              * @example +48600100200
              */
             phone: string;
-            shippingAddress: components["schemas"]["BackofficeOrderAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["BackofficeOrderAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             /** @description Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data). */
             billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | null;
             lines: components["schemas"]["BackofficeOrderLine"][];
@@ -2120,6 +2187,21 @@ export interface components {
             /** @description The pieces of the line returned so far by all the returns of the order. */
             returnedQuantity: number;
             requestedQuantity: number;
+        };
+        /** @description A pickup point as it was when the order was placed. */
+        OrderPickupPoint: {
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -3552,6 +3634,13 @@ export interface components {
              * @example https://tracking.example.com/{numer}
              */
             trackingUrlTemplate: string | null;
+            /**
+             * @description A courier to the address of the order or a pickup point the customer chooses in the checkout.
+             * @default null
+             * @example courier
+             * @enum {string|null}
+             */
+            kind: "courier" | "pickup_point" | null;
         };
         /** @description A delivery method as it should be. */
         ReviseDeliveryMethodRequest: {
@@ -3595,6 +3684,13 @@ export interface components {
              * @example 1
              */
             version: number;
+            /**
+             * @description A courier to the address of the order or a pickup point the customer chooses in the checkout.
+             * @default null
+             * @example courier
+             * @enum {string|null}
+             */
+            kind: "courier" | "pickup_point" | null;
         };
         BackofficeStockQuery: {
             /** @default null */
@@ -3672,6 +3768,50 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        StockTransferListQuery: {
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "created" | "in_transit" | "received" | "cancelled" | null;
+            /** @default null */
+            warehouseId: string | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
+        /** @description A transfer of units of variants from one warehouse to another. */
+        CreateStockTransferRequest: {
+            /**
+             * Format: uuid
+             * @description The warehouse the units leave (UUID).
+             */
+            sourceWarehouseId: string;
+            /**
+             * Format: uuid
+             * @description The warehouse the units come into (UUID), another than the source.
+             */
+            destinationWarehouseId: string;
+            /** @description A note, at most 500 characters once trimmed; null or a text without a visible character for none. */
+            note: string | null;
+            /** @description The variants and their units, each variant once. */
+            lines: {
+                /** Format: uuid */
+                variantId: string;
+                quantity: number;
+            }[];
+        };
+        /** @description A transition of a transfer, based on the version the staff member saw. */
+        ChangeStockTransferStatusRequest: {
+            /**
+             * @description `dispatch` (created → in_transit: the units leave the source), `receive` (in_transit → received: they come into the destination), `cancel` (created or in_transit → cancelled: units in transit come back into the source).
+             * @enum {string}
+             */
+            transition: "dispatch" | "receive" | "cancel";
+            /** @description The `version` of the transfer the change is based on. */
+            version: number;
         };
         /** @description A new warehouse. */
         CreateWarehouseRequest: {
@@ -5135,6 +5275,11 @@ export interface components {
              * @example 1
              */
             version: number;
+            /**
+             * @example courier
+             * @enum {string}
+             */
+            kind: "courier" | "pickup_point";
         };
         /** @description Every delivery method, without pages: the active ones by position, then by name; then the inactive ones by name. */
         DeliveryMethodListResponse: {
@@ -5178,6 +5323,11 @@ export interface components {
         StockListVariantResponse: {
             /** Format: uuid */
             variantId: string;
+            /**
+             * @description The SKU of the variant (the code of the seller), empty when it has none.
+             * @example BID-0042
+             */
+            sku: string;
             /**
              * @description The values of the variant joined by ", "; empty for the default variant of a product without variant axes.
              * @example zielony
@@ -5314,11 +5464,11 @@ export interface components {
              */
             occurredAt: string;
             /**
-             * @description What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf).
+             * @description What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf), the `transfer_out` of units of a dispatched transfer from its source warehouse or their `transfer_in` into a warehouse (the destination, or the source of a cancelled transfer).
              * @example receipt
              * @enum {string}
              */
-            type: "receipt" | "correction" | "reservation" | "release" | "commit";
+            type: "receipt" | "correction" | "reservation" | "release" | "commit" | "transfer_out" | "transfer_in";
             /**
              * @description Change of the physical stock (negative when units left).
              * @example 12
@@ -5351,7 +5501,7 @@ export interface components {
              */
             note: string | null;
             /**
-             * @description The key of the receipt or of the reservation, if any.
+             * @description The key of the receipt or of the reservation, or the number of the transfer (`MM-000123`), if any.
              * @example order-1042
              */
             reference: string | null;
@@ -5377,6 +5527,102 @@ export interface components {
              * @example eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0
              */
             next: string | null;
+        };
+        /** @description When a transfer reached a status and who made it. */
+        StockTransferStepResponse: {
+            /**
+             * @description RFC 3339, UTC.
+             * @example 2026-12-11T12:30:00+00:00
+             */
+            at: string;
+            /**
+             * @description The staff member; null for the demo data.
+             * @example Anna Admin
+             */
+            actorName: string | null;
+        };
+        /** @description A stock transfer on the list. */
+        StockTransferSummaryResponse: {
+            /** Format: uuid */
+            transferId: string;
+            /**
+             * @description The number staff reads, also the reference of the stock movements.
+             * @example MM-000123
+             */
+            number: string;
+            /**
+             * @example in_transit
+             * @enum {string}
+             */
+            status: "created" | "in_transit" | "received" | "cancelled";
+            source: components["schemas"]["WarehouseRefResponse"];
+            destination: components["schemas"]["WarehouseRefResponse"];
+            /** @example 3 */
+            lineCount: number;
+            /**
+             * @description Units of all lines.
+             * @example 40
+             */
+            totalQuantity: number;
+            created: components["schemas"]["StockTransferStepResponse"];
+        };
+        /** @description A page of stock transfers, newest first. */
+        StockTransferListResponse: {
+            items: components["schemas"]["StockTransferSummaryResponse"][];
+            /**
+             * @description The `after` of the next page; null on the last page.
+             * @example 123
+             */
+            next: string | null;
+        };
+        /** @description A line of a stock transfer, with the SKU and names of the variant when the transfer was created. */
+        StockTransferLineResponse: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: uuid */
+            productId: string;
+            /**
+             * @description Empty when the variant had no SKU.
+             * @example BUT-42
+             */
+            sku: string;
+            /** @example Buty do biegania */
+            productName: string;
+            /**
+             * @description Empty for the default variant.
+             * @example 42
+             */
+            variantLabel: string;
+            /** @example 12 */
+            quantity: number;
+        };
+        /** @description A stock transfer with its lines and steps. */
+        StockTransferResponse: {
+            /** Format: uuid */
+            transferId: string;
+            /** @example MM-000123 */
+            number: string;
+            /**
+             * @example in_transit
+             * @enum {string}
+             */
+            status: "created" | "in_transit" | "received" | "cancelled";
+            source: components["schemas"]["WarehouseRefResponse"];
+            destination: components["schemas"]["WarehouseRefResponse"];
+            lineCount: number;
+            totalQuantity: number;
+            created: components["schemas"]["StockTransferStepResponse"];
+            note: string | null;
+            /**
+             * @description Sent back with a status change.
+             * @example 1
+             */
+            version: number;
+            dispatched: components["schemas"]["StockTransferStepResponse"] | (never | null);
+            received: components["schemas"]["StockTransferStepResponse"] | (never | null);
+            cancelled: components["schemas"]["StockTransferStepResponse"] | (never | null);
+            /** @description By SKU. */
+            lines: components["schemas"]["StockTransferLineResponse"][];
         };
         /** @description The physical units of a variant in a warehouse. */
         VariantWarehouseStockResponse: {
@@ -10446,6 +10692,324 @@ export interface operations {
             };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStockTransfers: {
+        parameters: {
+            query?: {
+                status?: "created" | "in_transit" | "received" | "cancelled";
+                /** @description A warehouse (UUID): the transfers from or to it. */
+                warehouseId?: string;
+                /** @description The `next` of the previous page. */
+                after?: string;
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of transfers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferListResponse"];
+                };
+            };
+            /** @description A query parameter is invalid (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The token has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createStockTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Key of the creation, chosen by the client (e.g. a UUID made when the form opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description The transfer created first with the key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+            /** @description The created transfer (`Location` names it). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+            /** @description The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key belongs to another transfer (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a warehouse or variant does not exist, a key is missing or of a wrong type (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStockTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transfer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The token has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such transfer (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeStockTransferStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeStockTransferStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description The transfer as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such transfer (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The transfer changed since the version, the transition is not allowed from its status, or the source warehouse cannot give every line (problem details of type `transfer-shortage` with `shortages`: `variantId`, `sku`, `requested`, `available`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or a warehouse would hold more than 1 000 000 units of a variant (problem details). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

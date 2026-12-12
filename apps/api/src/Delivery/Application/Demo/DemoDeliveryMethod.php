@@ -16,6 +16,7 @@ final readonly class DemoDeliveryMethod
         public ?int $freeFromGross,
         public int $position,
         public ?string $trackingUrlTemplate,
+        public string $kind = 'courier',
     ) {
     }
 }

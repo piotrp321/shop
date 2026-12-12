@@ -59,12 +59,8 @@ final class BackofficeOrderJson
             'email' => $order->email,
             'fullName' => $order->fullName,
             'phone' => $order->phone,
-            'shippingAddress' => [
-                'street' => $order->shippingAddress->street,
-                'postalCode' => $order->shippingAddress->postalCode,
-                'city' => $order->shippingAddress->city,
-                'country' => $order->shippingAddress->country,
-            ],
+            'shippingAddress' => OrderLineJson::shippingAddress($order->shippingAddress),
+            'pickupPoint' => OrderLineJson::pickupPoint($order->pickupPoint),
             'billingDetails' => null === $order->billingDetails ? null : [
                 'type' => $order->billingDetails->type,
                 'name' => $order->billingDetails->name,

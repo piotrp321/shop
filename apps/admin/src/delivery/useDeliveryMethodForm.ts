@@ -8,10 +8,13 @@ import { groszeToInput } from "@/discount-codes/format";
 import { parseGross } from "@/prices/parseGross";
 
 export type DeliveryMethodView = components["schemas"]["DeliveryMethodResponse"];
+export type DeliveryKind = DeliveryMethodView["kind"];
 
 /** What the staff member edits: amounts are the typed text in złoty, the rest is text as typed. */
 export interface DeliveryMethodFormData {
   name: string;
+  /** Where the parcel goes: the address of the customer or a pickup point (docs/features/checkout-delivery/spec.md). */
+  kind: DeliveryKind;
   description: string;
   price: string;
   /** Złoty; empty: no threshold. */
@@ -37,7 +40,7 @@ export interface DeliveryMethodFormOptions {
 /** How an action ended; null when it did not start or its answer came after the form was left. */
 export type ActionResult = "success" | "failure" | null;
 
-const FIELD_ROOTS = new Set(["name", "description", "priceGross", "freeFromGross", "active", "position", "trackingUrlTemplate"]);
+const FIELD_ROOTS = new Set(["name", "kind", "description", "priceGross", "freeFromGross", "active", "position", "trackingUrlTemplate"]);
 
 export const SAVED_MESSAGE = "Metoda dostawy zapisana.";
 /** The version of a method changed while the staff member edited it: the draft stays. */
@@ -49,12 +52,13 @@ const POSITION_MESSAGE = "Kolejność musi być liczbą całkowitą od 0 do 999.
 type Report = (path: string, title: string) => void;
 
 function emptyForm(): DeliveryMethodFormData {
-  return { name: "", description: "", price: "", freeFrom: "", active: true, position: "0", trackingUrlTemplate: "" };
+  return { name: "", kind: "courier", description: "", price: "", freeFrom: "", active: true, position: "0", trackingUrlTemplate: "" };
 }
 
 function fromView(view: DeliveryMethodView): DeliveryMethodFormData {
   return {
     name: view.name,
+    kind: view.kind,
     description: view.description,
     price: groszeToInput(view.priceGross),
     freeFrom: view.freeFromGross === null ? "" : groszeToInput(view.freeFromGross),
@@ -66,6 +70,7 @@ function fromView(view: DeliveryMethodView): DeliveryMethodFormData {
 
 interface Body {
   name: string;
+  kind: DeliveryKind;
   description: string | null;
   priceGross: number;
   freeFromGross: number | null;
@@ -246,6 +251,7 @@ export function useDeliveryMethodForm(options: DeliveryMethodFormOptions) {
     }
     return {
       name: typed.name,
+      kind: typed.kind,
       description: typed.description.trim() === "" ? null : typed.description,
       priceGross,
       freeFromGross,

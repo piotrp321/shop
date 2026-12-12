@@ -2,7 +2,8 @@
 # has a `name` (1 to 100 characters, unique without regard to case), an optional `description` (the time of the delivery,
 # up to 200 characters, one line), a `priceGross` (grosze, 0 to 99999999), an optional `freeFromGross` (grosze: free from
 # this value of the goods after discounts), a `position` (0 to 999, ascending in the cart and the checkout) and an
-# optional `trackingUrlTemplate` (https:// with a host name and `{numer}` exactly once). A method the domain would refuse
+# optional `trackingUrlTemplate` (https:// with a host name and `{numer}` exactly once) and an optional `kind`
+# (`courier` by default, `pickup_point` for a pickup point chosen in the checkout). A method the domain would refuse
 # (or a repeated name) stops the seed with an error and nothing is changed.
 #
 # E2E tests assume these methods without counting them; the tests of the panel create their own methods (unique names,
@@ -20,3 +21,11 @@
   priceGross: 3999
   freeFromGross: 99900
   position: 20
+
+- name: "Odbiór w punkcie"
+  description: "Odbiór w wybranym punkcie w 2–3 dni robocze"
+  priceGross: 999
+  freeFromGross: 19900
+  position: 30
+  trackingUrlTemplate: "https://tracking.example.com/{numer}"
+  kind: pickup_point

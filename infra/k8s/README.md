@@ -311,7 +311,7 @@ Wszystko **użytkownik**.
   **zgody użytkownika**.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie,
   zamykania porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie)
+  `ordering:anonymize-expired`, `invoicing:anonymize-expired`, `invoicing:forget-deleted-accounts` i `customer:forget-deleted-accounts`, zawsze wszystkie)
   kończy się błędem; ostatnie pyta Keycloaka o konta klientów, więc jego niedostępność też daje ten alert. **Agent** czyta
   log nieudanego Joba (`status`, sekcja „logs of the failed jobs”; dłuższą historię ma Grafana Cloud): wskazuje
   identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca

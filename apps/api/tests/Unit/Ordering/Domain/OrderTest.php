@@ -48,7 +48,7 @@ final class OrderTest extends TestCase
         self::assertSame('R-100001', $order->number()->toString());
         self::assertTrue($order->owner()->isGuest());
         self::assertSame('Jan Kowalski', $order->contact()->fullName());
-        self::assertSame('Warszawa', $order->shippingAddress()->city());
+        self::assertSame('Warszawa', $order->shippingAddress()?->city());
         self::assertSame($lines, $order->lines());
         self::assertSame(26_600, $order->totals()->gross()->amount());
         self::assertSame('key-1', $order->idempotencyKey()->toString());

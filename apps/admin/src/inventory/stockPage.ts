@@ -30,6 +30,8 @@ export interface StockRow {
   productId: string;
   name: string;
   variantId: string;
+  /** The SKU of the variant, empty when it has none. */
+  sku: string;
   /** The values of the variant, empty for the default variant. */
   label: string;
   stock: ListedStock | null;
@@ -112,6 +114,7 @@ export function stockRows(items: StockListItem[]): StockRow[] {
       productId: item.productId,
       name: item.name,
       variantId: variant.variantId,
+      sku: variant.sku,
       label: variant.label,
       stock: variant.stock,
       first: index === 0,

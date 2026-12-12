@@ -406,9 +406,14 @@ export type PlaceOrderInput = {
   email?: string;
   fullName: string;
   phone: string;
-  street: string;
-  postalCode: string;
-  city: string;
+  /** The address of a courier delivery; none with a pickup point. */
+  street?: string;
+  postalCode?: string;
+  city?: string;
+  /** The chosen pickup point of a method of the kind `pickup_point` (docs/features/checkout-delivery/spec.md). */
+  pickupPointId?: string;
+  /** A signed-in customer saves the address in the address book; sent only when true. */
+  saveAddress?: boolean;
   /**
    * `totalGross` of the chosen option of `delivery.options` of the cart the customer saw (the goods after the code with
    * the delivery); the API only compares it with the total it computes.
@@ -497,6 +502,87 @@ export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthor
     const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
     await discardBody(response);
     return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** A saved address of the customer and the address book (docs/features/checkout-delivery/spec.md, D2). */
+export type SavedAddress = components["schemas"]["AddressResponse"];
+export type AddressBook = components["schemas"]["AddressBookResponse"];
+export type AddressInput = { fullName: string; phone: string; street: string; postalCode: string; city: string };
+
+/** For the browser: the address book from the store's `/api/account/addresses`, the default address first. Never rejects. */
+export const loadAddresses = () => callAccount<AddressBook>("/api/account/addresses");
+
+/** How a change of the address book ended; `detail` and `violations` are the Polish texts of the API. */
+export type AddressBookResult =
+  | { status: "ok"; data: AddressBook }
+  | { status: "invalid" | "conflict" | "not_found"; detail?: string; violations: OrderViolation[] }
+  | { status: "unauthorized" }
+  | { status: "failed" };
+
+async function changeAddressBook(path: string, method: "POST" | "PUT" | "DELETE", input?: AddressInput): Promise<AddressBookResult> {
+  try {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      ...(input ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) } : {}),
+    });
+    const body = (await response.json().catch(() => null)) as { detail?: unknown; violations?: unknown; items?: unknown } | null;
+    const problem = {
+      detail: typeof body?.detail === "string" ? body.detail : undefined,
+      violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [],
+    };
+    switch (response.status) {
+      case 200:
+      case 201:
+        return Array.isArray(body?.items) ? { status: "ok", data: body as AddressBook } : { status: "failed" };
+      case 401:
+        return { status: "unauthorized" };
+      case 404:
+        return { status: "not_found", ...problem };
+      case 409:
+        return { status: "conflict", ...problem };
+      case 422:
+        return { status: "invalid", ...problem };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+const addressPath = (addressId: string) => `/api/account/addresses/${encodeURIComponent(addressId)}`;
+
+/** For the browser: adds an address (`addressId` null) or changes one. Never rejects. */
+export const saveAddress = (addressId: string | null, input: AddressInput) =>
+  addressId === null ? changeAddressBook("/api/account/addresses", "POST", input) : changeAddressBook(addressPath(addressId), "PUT", input);
+
+/** For the browser: removes an address. Never rejects. */
+export const removeAddress = (addressId: string) => changeAddressBook(addressPath(addressId), "DELETE");
+
+/** For the browser: makes an address the default one. Never rejects. */
+export const makeAddressDefault = (addressId: string) => changeAddressBook(`${addressPath(addressId)}/default`, "PUT");
+
+/** A pickup point of the search of the checkout. */
+export type PickupPoint = components["schemas"]["PickupPointResponse"];
+
+/** For the browser: the pickup points whose postal code or city begins with `query`. Never rejects. */
+export async function searchPickupPoints(query: string): Promise<{ status: "ok"; items: PickupPoint[] } | { status: "invalid"; message: string } | { status: "failed" }> {
+  try {
+    const response = await fetch(`/api/pickup-points?query=${encodeURIComponent(query)}`, { method: "GET", cache: "no-store" });
+    const body = (await response.json().catch(() => null)) as { items?: unknown; violations?: unknown } | null;
+    if (response.status === 200 && Array.isArray(body?.items)) {
+      return { status: "ok", items: body.items as PickupPoint[] };
+    }
+    if (response.status === 400) {
+      const first = Array.isArray(body?.violations) ? (body.violations as OrderViolation[])[0] : undefined;
+      return { status: "invalid", message: first?.title ?? "Wpisz co najmniej 2 znaki." };
+    }
+    return { status: "failed" };
   } catch {
     return { status: "failed" };
   }

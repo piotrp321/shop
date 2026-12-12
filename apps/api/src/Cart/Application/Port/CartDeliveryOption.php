@@ -14,6 +14,7 @@ final readonly class CartDeliveryOption
      * @param string   $description        empty without a description
      * @param int      $costGross          0 from the threshold of free delivery (inclusive) or for a free method
      * @param int|null $missingToFreeGross null when the cost is 0 or the method has no threshold
+     * @param string   $kind               `courier` or `pickup_point` (docs/features/checkout-delivery/spec.md, D5)
      */
     public function __construct(
         public string $methodId,
@@ -22,6 +23,7 @@ final readonly class CartDeliveryOption
         public int $costGross,
         public ?int $freeFromGross,
         public ?int $missingToFreeGross,
+        public string $kind = 'courier',
     ) {
     }
 }

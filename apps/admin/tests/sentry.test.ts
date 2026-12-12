@@ -350,7 +350,7 @@ describe("the user of the events (P5)", () => {
         {
           path: "/",
           component: AppLayout,
-          children: ["dashboard", "products", "product-new", "categories", "prices", "promotions", "discount-codes", "inventory", "warehouses", "reviews", "system", "exports", "imports", "orders", "return-requests", "payment-refunds", "invoices", "customers", "delivery", "content-banners", "content-sections", "content-pages", "staff", "login-settings", "shop-settings", "reports-sales"].map((name) => ({
+          children: ["dashboard", "products", "product-new", "categories", "prices", "promotions", "discount-codes", "inventory", "warehouses", "stock-transfers", "reviews", "system", "exports", "imports", "orders", "return-requests", "payment-refunds", "invoices", "customers", "delivery", "content-banners", "content-sections", "content-pages", "staff", "login-settings", "shop-settings", "reports-sales"].map((name) => ({
             path: name === "dashboard" ? "" : name === "product-new" ? "products/new" : name,
             name,
             component: Blank,

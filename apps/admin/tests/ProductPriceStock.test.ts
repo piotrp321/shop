@@ -74,8 +74,8 @@ function stockItem(): StockListItem {
     productId: "p-1",
     name: "Buty biegowe",
     variants: [
-      { variantId: "v-1", label: "czarne", stock: stock(10, 4), matchesLevel: false },
-      { variantId: "v-2", label: "białe", stock: null, matchesLevel: false },
+      { variantId: "v-1", sku: "", label: "czarne", stock: stock(10, 4), matchesLevel: false },
+      { variantId: "v-2", sku: "", label: "białe", stock: null, matchesLevel: false },
     ],
   };
 }

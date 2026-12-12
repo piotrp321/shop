@@ -19,8 +19,11 @@ export const CUSTOMER_ORDER_FIELDS = [
   "expectedLines",
   "discountCode",
   "billingDetails",
+  "pickupPointId",
 ] as const;
 export const GUEST_ORDER_FIELDS = ["email", ...CUSTOMER_ORDER_FIELDS] as const;
+/** Only a signed-in customer saves the address of the order in the address book. */
+export const CUSTOMER_ONLY_ORDER_FIELDS = ["saveAddress"] as const;
 
 /**
  * The values of the browser under the names of the contract, as they came: the API checks them and names every wrong

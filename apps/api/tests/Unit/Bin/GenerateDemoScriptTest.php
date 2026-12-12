@@ -81,7 +81,7 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:invoices '.$common, 'demo-data:reviews '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
+            ['demo-data:stock '.$common, 'demo-data:invoices '.$common, 'demo-data:addresses '.$common, 'demo-data:reviews '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
             \array_slice($calls, 9),
             'The script does not verify the data.',
         );
@@ -254,7 +254,7 @@ final class GenerateDemoScriptTest extends TestCase
     {
         // The steps of the main line; the photos and the read models (background steps) have tests of their own. One row per
         // kind of step: the first console step, bin/seed-demo (its own exit code), the parts and the last step.
-        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:reviews', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:addresses', 'demo-data:reviews', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
         foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:orders', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }

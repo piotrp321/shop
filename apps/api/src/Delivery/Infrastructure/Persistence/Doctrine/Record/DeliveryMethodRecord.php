@@ -42,6 +42,10 @@ class DeliveryMethodRecord
     #[ORM\Column(length: 500, nullable: true)]
     public ?string $trackingUrlTemplate = null;
 
+    /** DeliveryKind: courier or pickup_point (CHECK of the migration). */
+    #[ORM\Column(length: 20, options: ['default' => 'courier'])]
+    public string $kind = 'courier';
+
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 

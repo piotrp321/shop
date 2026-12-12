@@ -17,4 +17,13 @@ interface OrderDeliveryQuotes
      * @return QuotedDeliveryMethod|null null when the method is unknown or not active
      */
     public function quote(string $methodId, int $goodsGross): ?QuotedDeliveryMethod;
+
+    /**
+     * The current pickup point to copy into the order (docs/features/checkout-delivery/spec.md, D9).
+     *
+     * @param string $pointId a UUID in lower case
+     *
+     * @return array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null null when unknown
+     */
+    public function pickupPoint(string $pointId): ?array;
 }

@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Body of PUT /api/v1/admin/delivery-methods/{id}: the whole method as the administrator wants it and the version it
  * is based on. The same rules as CreateDeliveryMethodRequest; every key is required (RequiredKeysBody).
  */
-#[OA\Schema(description: 'A delivery method as it should be.', required: ['name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', 'version'])]
+#[OA\Schema(description: 'A delivery method as it should be.', required: ['name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', 'version', 'kind'])]
 final readonly class ReviseDeliveryMethodRequest
 {
     public function __construct(
@@ -73,6 +73,13 @@ final readonly class ReviseDeliveryMethodRequest
             new Assert\Positive(message: DeliveryMethodBodyRules::VERSION_VALUE),
         ])]
         public mixed $version,
+        #[OA\Property(type: 'string', enum: ['courier', 'pickup_point'], description: 'A courier to the address of the order or a pickup point the customer chooses in the checkout.', example: 'courier')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: DeliveryMethodBodyRules::KIND),
+            new Assert\Type('string', message: DeliveryMethodBodyRules::KIND),
+            new Assert\Choice(choices: ['courier', 'pickup_point'], message: DeliveryMethodBodyRules::KIND),
+        ])]
+        public mixed $kind = null,
     ) {
     }
 }

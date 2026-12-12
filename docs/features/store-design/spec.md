@@ -107,9 +107,10 @@ strony logowania realmu `shop`).
 
 ## Kasa
 
-- Etap 2 w `ScreenHead`; siatka 12 kolumn od `lg`: formularz (7 kolumn) z sekcjami w `Panel` (dane kontaktowe,
-  adres, faktura, płatność jako `RADIO_CARD`), podsumowanie (5 kolumn) z pozycjami, kodem rabatowym, wyborem dostawy
-  (`RADIO_CARD`) i sumami (wartość netto, VAT, „Razem brutto”), przycisk zamówienia pod podsumowaniem.
+- Etap 2 w `ScreenHead`; siatka 12 kolumn od `lg`: formularz (7 kolumn) z sekcjami w `Panel` (dostawa jako
+  `RADIO_CARD`, dane kontaktowe z adresem albo punktem odbioru, faktura, płatność jako `RADIO_CARD`), podsumowanie
+  (5 kolumn) z pozycjami, kodem rabatowym i sumami (wartość netto, VAT, „Razem brutto”), przycisk zamówienia pod
+  podsumowaniem.
 - Komunikaty kasy (`role="alert"`) w ramce `destructive-tint`; lista zmian po 409 rozdziela przedmiot zmiany
   (pogrubiony) od samej zmiany i używa słów podsumowania („Darmowa”).
 
@@ -338,6 +339,7 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | obramowania pól i pól wyboru | linia `border` (ok. 1,3:1) | linia `input` ≥ 3:1 | WCAG 1.4.11 |
 | tekst `muted` na tle `product` i `soft` | jak na białym | ciemniejszy wariant, gdy kontrast < 4,5:1 | WCAG 1.4.3 |
 | fokus | pierścień szablonu | globalny pierścień 2 px primary, także na nieaktywnych | WCAG 2.4.7, 2.4.11 |
+| wybór dostawy w kasie | w podsumowaniu zamówienia | pierwsza sekcja formularza | funkcja: od metody zależą pola adresu, punktu odbioru i faktury, więc stoi przed nimi także na telefonie (CHECKOUT-DELIVERY) |
 | ikony | Phosphor | lucide-react o podobnym kształcie | bez nowej zależności |
 | koszyk w nagłówku | kwota koszyka | sam licznik | `/api/cart/summary` nie ma sumy; bez zmian API |
 | ulubione, porównanie, raty | są | brak | funkcji nie ma w sklepie |

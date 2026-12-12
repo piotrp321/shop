@@ -7,7 +7,7 @@ namespace App\Delivery\UI\Http;
 use App\Delivery\Application\Query\DeliveryMethodView;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A delivery method of the panel. Amounts in grosze.', required: ['id', 'name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', 'version'])]
+#[OA\Schema(description: 'A delivery method of the panel. Amounts in grosze.', required: ['id', 'name', 'description', 'priceGross', 'freeFromGross', 'active', 'position', 'trackingUrlTemplate', 'version', 'kind'])]
 final readonly class DeliveryMethodResponse
 {
     public function __construct(
@@ -29,6 +29,8 @@ final readonly class DeliveryMethodResponse
         public ?string $trackingUrlTemplate,
         #[OA\Property(description: 'Version of the method, for the optimistic locking of changes.', example: 1)]
         public int $version,
+        #[OA\Property(enum: ['courier', 'pickup_point'], example: 'courier')]
+        public string $kind,
     ) {
     }
 
@@ -44,6 +46,7 @@ final readonly class DeliveryMethodResponse
             $method->position,
             $method->trackingUrlTemplate,
             $method->version,
+            $method->kind,
         );
     }
 }

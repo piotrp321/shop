@@ -35,6 +35,7 @@ const routes = [
       { path: "prices", name: "prices", component: page("Ceny") },
       { path: "inventory", name: "inventory", component: page("Stany") },
       { path: "warehouses", name: "warehouses", component: page("Magazyny") },
+      { path: "stock-transfers", name: "stock-transfers", component: page("Przesunięcia") },
       { path: "discount-codes", name: "discount-codes", component: page("Kody") },
       { path: "delivery", name: "delivery", component: page("Dostawa") },
       { path: "content/banners", name: "content-banners", component: page("Banery") },

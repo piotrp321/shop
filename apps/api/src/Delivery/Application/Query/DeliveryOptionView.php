@@ -24,6 +24,7 @@ final readonly class DeliveryOptionView
         public int $costGross,
         public ?int $freeFromGross,
         public ?int $missingToFreeGross,
+        public string $kind = 'courier',
     ) {
     }
 }

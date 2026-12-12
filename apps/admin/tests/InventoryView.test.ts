@@ -32,7 +32,7 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false }],
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false }],
   };
 }
 
@@ -171,8 +171,8 @@ describe("InventoryView", () => {
           items: [
             item("Kajak", {
               variants: [
-                { variantId: "v-green", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock" }), matchesLevel: false },
-                { variantId: "v-orange", label: "pomarańczowy", stock: null, matchesLevel: false },
+                { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock" }), matchesLevel: false },
+                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false },
               ],
             }),
             item("Bidon"),
@@ -195,7 +195,7 @@ describe("InventoryView", () => {
   });
 
   it("has no actions in the row of a product: the buttons are in the rows of the variants", async () => {
-    serve({ pages: { "": { items: [item("Buty", { variants: [{ variantId: "v-40", label: "40", stock: stock(), matchesLevel: false }, { variantId: "v-41", label: "41", stock: stock(), matchesLevel: false }] })], next: null } } });
+    serve({ pages: { "": { items: [item("Buty", { variants: [{ variantId: "v-40", sku: "", label: "40", stock: stock(), matchesLevel: false }, { variantId: "v-41", sku: "", label: "41", stock: stock(), matchesLevel: false }] })], next: null } } });
     wrapper = await mountView(["admin"]);
 
     expect(page().get("[data-testid=product-row]").findAll("button, a")).toHaveLength(0);
@@ -240,7 +240,7 @@ describe("InventoryView", () => {
   describe("„Pokazano produkty X–Y”", () => {
     const productsPage = (prefix: string, next: string | null): StockList => ({
       items: Array.from({ length: 10 }, (_, index) =>
-        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, label: "b", stock: null, matchesLevel: false }] }),
+        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false }] }),
       ),
       next,
     });
@@ -428,8 +428,8 @@ describe("InventoryView", () => {
             items: [
               item("Kajak", {
                 variants: [
-                  { variantId: "v-green", label: "zielony", stock: stock({ physical: 2, reserved: 2, available: 0, level: "out_of_stock" }), matchesLevel: true },
-                  { variantId: "v-orange", label: "pomarańczowy", stock: stock(), matchesLevel: false },
+                  { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 2, reserved: 2, available: 0, level: "out_of_stock" }), matchesLevel: true },
+                  { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: stock(), matchesLevel: false },
                 ],
               }),
             ],
@@ -469,7 +469,7 @@ describe("InventoryView", () => {
 
   describe("the actions of a row", () => {
     it("names the buttons with the product and the variant, and the default variant with the product only", async () => {
-      serve({ pages: { "": { items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }] }), item("Bidon")], next: null } } });
+      serve({ pages: { "": { items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false }] }), item("Bidon")], next: null } } });
       wrapper = await mountView(["warehouse"]);
 
       const names = (testid: string) => page().findAll(`[data-testid=${testid}]`).map((button) => button.attributes("aria-label"));

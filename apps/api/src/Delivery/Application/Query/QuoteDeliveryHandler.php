@@ -38,6 +38,7 @@ final readonly class QuoteDeliveryHandler
                 $option->costGross,
                 $option->method->freeFrom()?->gross(),
                 $option->missingToFreeGross,
+                $option->method->kind()->value,
             ), $quote->options),
         );
     }

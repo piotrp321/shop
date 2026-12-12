@@ -72,6 +72,7 @@ security:
         - { path: ^/api/v1/orders/[^/]+/return-requests\z, methods: [POST], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payments/webhooks/, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payment-providers$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        - { path: ^/api/v1/pickup-points\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1(/|$), roles: ROLE_CUSTOMER }
 
 # Keys from the discovery document and JWKS of each realm, fetched through the internal URL and cached.
