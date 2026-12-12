@@ -792,3 +792,56 @@ export async function getPaymentStatus(): Promise<PaymentStatusReadResult> {
     return { status: "failed" };
   }
 }
+
+/** The favourites of a customer: product ids, the newest first (docs/features/wishlist/spec.md). */
+export type WishlistResult = { status: "ok"; productIds: string[] } | { status: "limit"; detail?: string } | { status: "unauthorized" | "failed" };
+
+/** For the browser: a call of the favourites of the account on the store's `/api/account/wishlist`. Never rejects. */
+async function callWishlist(path: string, method: "GET" | "PUT" | "DELETE" | "POST", body?: unknown): Promise<WishlistResult> {
+  try {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    const answer = (await response.json().catch(() => null)) as { productIds?: unknown; detail?: unknown } | null;
+    switch (response.status) {
+      case 200:
+        return Array.isArray(answer?.productIds) ? { status: "ok", productIds: answer.productIds as string[] } : { status: "failed" };
+      case 401:
+        return { status: "unauthorized" };
+      case 409:
+        return { status: "limit", detail: typeof answer?.detail === "string" ? answer.detail : undefined };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+const wishlistPath = (productId: string) => `/api/account/wishlist/${encodeURIComponent(productId)}`;
+
+export const loadAccountWishlist = () => callWishlist("/api/account/wishlist", "GET");
+export const addToAccountWishlist = (productId: string) => callWishlist(wishlistPath(productId), "PUT");
+export const removeFromAccountWishlist = (productId: string) => callWishlist(wishlistPath(productId), "DELETE");
+export const mergeAccountWishlist = (productIds: string[]) => callWishlist("/api/account/wishlist/merge", "POST", { productIds });
+
+/** A product of the page of favourites: its tile and its offer, both from the API. */
+export type WishlistProduct = {
+  product: components["schemas"]["ProductListItem"];
+  offer: components["schemas"]["ProductOfferResponse"];
+};
+
+/** For the browser: the tiles and offers of up to 48 products (`/api/wishlist/products`), no session. Never rejects. */
+export async function loadWishlistProducts(productIds: string[]): Promise<{ status: "ok"; items: WishlistProduct[] } | { status: "failed" }> {
+  try {
+    const query = productIds.map((id) => `productId=${encodeURIComponent(id)}`).join("&");
+    const response = await fetch(`/api/wishlist/products?${query}`, { credentials: "same-origin", cache: "no-store" });
+    const answer = (await response.json().catch(() => null)) as { items?: unknown } | null;
+    return response.status === 200 && Array.isArray(answer?.items) ? { status: "ok", items: answer.items as WishlistProduct[] } : { status: "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}

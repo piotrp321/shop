@@ -8,6 +8,7 @@ import { formatCount, ratingLabel } from "@/reviews/format";
 import { RatingStars } from "@/reviews/RatingStars";
 import { ProductPhoto } from "./ProductPhoto";
 import { hasOmnibus, PromotionNotice, SaleBadge } from "./PromotionNotice";
+import { WishlistButton } from "@/wishlist/WishlistButton";
 import { TileOffer, type TileOfferData } from "./TileOffer";
 
 type ProductListItem = components["schemas"]["ProductListItem"];
@@ -53,6 +54,8 @@ export function ProductTile({
           {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
           {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
         </div>
+        {/* Over the link of the tile (its pseudo-element), so the heart is a button of its own and the photo stays a link. */}
+        <WishlistButton productId={product.id} name={product.name} className="absolute top-3 right-3 z-10" />
         {/* Two lines at least, so the cards of a row line up their prices. */}
         <Heading className="min-h-15 px-3 pt-4 text-ui font-medium">
           <Link href={href} prefetch={false} className="after:absolute after:inset-0 after:rounded-lg hover:text-primary">

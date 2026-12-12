@@ -10,6 +10,7 @@ import { DepartmentLinks } from "./DepartmentLinks";
 import { DepartmentsMenu } from "./DepartmentsMenu";
 import { menuDepartments } from "./menu";
 import { MobileMenu } from "./MobileMenu";
+import { WishlistLink } from "@/wishlist/WishlistLink";
 import { StickyHeader } from "./StickyHeader";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
@@ -60,6 +61,7 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
                 <AccountMenu />
               </Suspense>
             </div>
+            <WishlistLink />
             <CartLink />
             <MobileMenu departments={departments} />
           </div>
