@@ -506,7 +506,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   async function applyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || running.current !== null || pending !== null) return;
+    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null) return;
     const code = codeInput.trim();
     if (code === "") {
       setCodeError(CODE_BLANK);
@@ -540,7 +540,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   async function removeCode() {
-    if (loaded.status !== "ready" || running.current !== null || pending !== null) return;
+    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null) return;
     running.current = "code";
     setCodeBusy(true);
     setCodeError(null);
@@ -610,7 +610,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
+    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
     if (offersNoMethods(loaded.cart)) return;
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
     const toPoint = delivery?.kind === "pickup_point";
@@ -869,7 +869,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const showsForm = loaded.status === "ready" && loaded.cart.lines.length > 0 && !loaded.cart.hasExcludedLines;
   // The one status region of the screen says what the screen is doing; it is there in every state and only its text
   // changes, so that a screen reader announces the text each time it is set.
-  const operation = loaded.status === "loading" || retrying ? LOADING : submitting ? PLACING : "";
+  const operation = loaded.status === "loading" || retrying || readingAccount ? LOADING : submitting ? PLACING : "";
   const locked = submitting || pending !== null || readingAccount;
 
   return (

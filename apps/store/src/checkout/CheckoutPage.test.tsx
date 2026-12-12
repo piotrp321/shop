@@ -3073,6 +3073,11 @@ describe("CheckoutPage delivery to a saved address or a pickup point", () => {
     await renderCheckout(cart(), JAN);
 
     expect(field("Telefon").readOnly).toBe(true);
+    // Enter in a field submits the form past the button.
+    await act(async () => {
+      fireEvent.submit(field("Telefon").closest("form")!);
+    });
+    expect(screen.queryByText("Wybierz sposób płatności.")).toBeNull();
     await act(async () => answer({ status: "failed" }));
     expect(field("Telefon").readOnly).toBe(false);
   });
