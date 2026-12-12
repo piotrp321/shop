@@ -297,16 +297,19 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     /**
      * docs/features/stock-transfers/spec.md, A6: the exact SKU of a variant, by the rule of the SKU (so `bid-0042` finds
-     * BID-0042), finds its product; a part of it does not.
+     * BID-0042), finds its product, also when the term is the code of another product too (both are found); a part of it
+     * does not.
      */
     #[DataProvider('sources')]
     public function testTheTermFindsTheProductOfAVariantWithThatSku(bool $fallback): void
     {
         $view = $this->createProduct(['name' => 'Bidon 1']);
-        $this->createProduct(['name' => 'Kubek']);
+        $other = $this->createProduct(['name' => 'Kubek']);
+        $this->createProduct(['name' => 'Talerz']);
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         \assert($connection instanceof Connection);
         $connection->executeStatement("UPDATE catalog_product_variant SET sku = 'BID-0042' WHERE id = (SELECT id FROM catalog_product_variant WHERE product_id = ? ORDER BY position LIMIT 1)", [$view['id']]);
+        $connection->executeStatement("UPDATE catalog_product SET code = 'BID-0042' WHERE id = ?", [$other['id']]);
         if ($fallback) {
             ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
         }
@@ -314,7 +317,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $found = $this->api('GET', '/api/v1/admin/products?q=bid-0042');
         $part = $this->api('GET', '/api/v1/admin/products?q=BID-004');
 
-        self::assertSame(['Bidon 1'], array_column(self::list($found['items']), 'name'));
+        self::assertEqualsCanonicalizing(['Bidon 1', 'Kubek'], array_column(self::list($found['items']), 'name'));
         self::assertSame([], self::list($part['items']));
     }
 

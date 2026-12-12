@@ -22,11 +22,11 @@ final class ProductByCode
     }
 
     /**
-     * @return string|null the id of the product, null when the term is neither the code of a product nor a SKU of a variant
+     * @return list<string> the ids of the product of the code and of the product of the SKU, empty when the term is neither
      */
-    public static function id(Connection $connection, string $term): ?string
+    public static function ids(Connection $connection, string $term): array
     {
-        return self::byCode($connection, $term) ?? self::bySku($connection, $term);
+        return array_values(array_unique(array_filter([self::byCode($connection, $term), self::bySku($connection, $term)])));
     }
 
     private static function byCode(Connection $connection, string $term): ?string

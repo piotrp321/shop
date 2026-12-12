@@ -31,7 +31,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
     private const string TERM = 'p.name ILIKE :pattern';
     // The product whose code is the term (ProductByCode) is found besides: a bitmap of the primary key next to the one of the
     // name. Only a term that is a code of a product adds it, so every other term keeps the plan of the name alone.
-    private const string TERM_OR_CODE = '(p.name ILIKE :pattern OR p.id = CAST(:code_id AS uuid))';
+    private const string TERM_OR_CODE = '(p.name ILIKE :pattern OR p.id = ANY(CAST(:code_ids AS uuid[])))';
     // The exact predicate of the partial index catalog_product_without_images_idx (id) WHERE images = '[]'::jsonb, which keeps
     // the few products without images cheap to find, count and page among millions.
     private const string WITHOUT_IMAGES = "p.images = '[]'::jsonb";
@@ -139,11 +139,11 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
         $conditions = [];
         $parameters = [];
         if (null !== $term) {
-            $codeId = ProductByCode::id($this->connection, $term);
-            $conditions[] = null === $codeId ? self::TERM : self::TERM_OR_CODE;
+            $codeIds = ProductByCode::ids($this->connection, $term);
+            $conditions[] = [] === $codeIds ? self::TERM : self::TERM_OR_CODE;
             $parameters['pattern'] = '%'.self::escapeLike($term).'%';
-            if (null !== $codeId) {
-                $parameters['code_id'] = $codeId;
+            if ([] !== $codeIds) {
+                $parameters['code_ids'] = '{'.implode(',', $codeIds).'}';
             }
         }
         if (null !== $category) {
