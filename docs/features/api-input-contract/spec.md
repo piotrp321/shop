@@ -95,6 +95,7 @@ Tytuł T jest wpisem projektu w `apps/api/translations`.
 | `path` | `GET /categories/redirect` | „Adres kategorii to od 1 do 4 slugów rozdzielonych ukośnikiem.” |
 | `withCounts` | `GET /admin/categories` | „Parametr withCounts przyjmuje tylko wartość true.” |
 | `version` | `DELETE /admin/categories/{id}` | „Wersja musi być dodatnią liczbą całkowitą.” |
+| `version` | `DELETE /admin/content/banners/{id}`, `DELETE /admin/content/home-sections/{id}` | „Wersja musi być dodatnią liczbą całkowitą.” |
 | `sort` | `GET /admin/products`, `GET /admin/stock`, `GET /admin/prices` | „Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.” |
 | `images` | `GET /admin/products` | „Filtr zdjęć może mieć tylko wartość none.” |
 | `level` | `GET /admin/stock` | „Poziom stanu musi być jednym z: out_of_stock, low_stock.” |
