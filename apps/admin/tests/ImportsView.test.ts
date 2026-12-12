@@ -98,7 +98,7 @@ describe("ImportsView", () => {
 
     expect(wrapper.get("h1").text()).toBe("Importy");
     const rows = wrapper.findAll("[data-testid=import-row]");
-    expect(rows.map((row) => row.get("[data-testid=import-type]").text())).toEqual(["Ceny", "Ceny", "Ceny"]);
+    expect(rows.map((row) => row.get("[data-testid=import-row-type]").text())).toEqual(["Ceny", "Ceny", "Ceny"]);
     expect(rows.map((row) => row.get("[data-testid=import-status]").text())).toEqual(["Do zatwierdzenia", "Walidacja", "Nieudany"]);
     expect(rows[1]!.get("[data-testid=import-progress]").text()).toBe("40%");
     expect(rows[2]!.get("[data-testid=import-error]").text()).toBe("Nie udało się odczytać pliku.");
