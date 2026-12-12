@@ -94,6 +94,10 @@ final readonly class InputContractFixtures
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],
             'deliveryMethod' => ['id' => OrderingFixture::freeDeliveryMethod($this->entityManager->getConnection())],
             'newDeliveryMethod' => ['id' => $this->deliveryMethod()],
+            'contentImage' => $this->contentImage(),
+            'contentBanner' => $this->contentBanner(),
+            'contentSection' => ['id' => $this->contentSection()],
+            'contentPage' => ['slug' => $this->contentPage()],
             'discountCode' => $this->discountCode(),
             'promotion' => $this->promotion(),
             'guestCheckout' => $this->checkout(null),
@@ -268,6 +272,65 @@ final readonly class InputContractFixtures
         );
 
         return $id;
+    }
+
+    /**
+     * The original a banner is made from, in the image storage.
+     *
+     * @return array{imageKey: string}
+     */
+    private function contentImage(): array
+    {
+        OriginalImages::exist($this->container(), self::IMAGE_KEY);
+
+        return ['imageKey' => self::IMAGE_KEY];
+    }
+
+    /**
+     * An active banner at version 1 titled „Baner do zmiany”, with the original of contentImage().
+     *
+     * @return array{id: string, imageKey: string}
+     */
+    private function contentBanner(): array
+    {
+        $image = $this->contentImage();
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_banner (id, position, image_key, image_alt, eyebrow, title, text, link_path, link_label, active, visible_from, visible_until, created_at, updated_at, version)
+             VALUES (?, 1, ?, 'Zdjęcie', NULL, 'Baner do zmiany', NULL, NULL, NULL, true, NULL, NULL, now(), now(), 1)",
+            [$id, $image['imageKey']],
+        );
+
+        return ['id' => $id, 'imageKey' => $image['imageKey']];
+    }
+
+    /**
+     * An active section of new products at version 1 titled „Sekcja do zmiany”.
+     */
+    private function contentSection(): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_home_section (id, kind, title, category_id, position, active, created_at, updated_at, version)
+             VALUES (?, 'new', 'Sekcja do zmiany', NULL, 1, true, now(), now(), 1)",
+            [$id],
+        );
+
+        return $id;
+    }
+
+    /**
+     * The information page „kontakt” at version 1 with one section.
+     */
+    private function contentPage(): string
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_page (slug, title, lead, sections, updated_at, version)
+             VALUES ('kontakt', 'Kontakt', 'Zapowiedź', '[{\"heading\":\"Adres\",\"body\":\"ul. Przykładowa 1\"}]', now(), 1)
+             ON CONFLICT (slug) DO NOTHING",
+        );
+
+        return 'kontakt';
     }
 
     /**

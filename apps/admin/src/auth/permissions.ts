@@ -26,6 +26,7 @@ const ALLOWED = {
   exportPromotions: ["admin", "marketing"],
   exportDiscountCodes: ["admin", "marketing"],
   moderateReviews: ["admin", "marketing"],
+  manageContent: ["admin", "marketing"],
   exportDeliveryMethods: ["admin"],
   exportWarehouses: ["admin", "marketing", "support", "warehouse"],
   exportSalesReport: ["admin"],
@@ -72,6 +73,8 @@ export const canExportReturnRequests = (staff: StaffMe | null): boolean => allow
 export const canExportPromotions = (staff: StaffMe | null): boolean => allows(staff, "exportPromotions");
 /** „Opinie” (docs/features/reviews/spec.md, D5): the list, its decisions and its CSV export. */
 export const canModerateReviews = (staff: StaffMe | null): boolean => allows(staff, "moderateReviews");
+/** „Treści” (docs/features/content/spec.md): banners, sections of the home page and information pages. */
+export const canManageContent = (staff: StaffMe | null): boolean => allows(staff, "manageContent");
 export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "exportDiscountCodes");
 export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");
 export const canExportWarehouses = (staff: StaffMe | null): boolean => allows(staff, "exportWarehouses");

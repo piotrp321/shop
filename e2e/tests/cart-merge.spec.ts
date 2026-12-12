@@ -7,14 +7,14 @@ import { cartLineOf, chooseFirstVariant } from "../support/variants";
 // wariant” on a tile that offers a choice of variants).
 const inStockTiles = (page: Page) =>
   page
-    .getByRole("main")
+    .getByTestId("product-grid")
     .getByRole("listitem")
     .filter({ has: page.getByTestId("availability").getByText("Dostępny", { exact: true }) })
     .filter({ has: page.getByRole("button", { name: /^(Do koszyka|Wybierz wariant)$/ }) });
 
 // Found by the name only: the buttons of a tile with a choice change while a variant is chosen.
 const tileNamed = (page: Page, name: string) =>
-  page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  page.getByTestId("product-grid").getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
 const cartLines = (page: Page) => page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem");
 

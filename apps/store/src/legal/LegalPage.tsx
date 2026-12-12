@@ -1,12 +1,11 @@
 import { ArrowRightIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { PageHero } from "@/components/PageHero";
-import { CONTACT_EMAIL } from "./operator";
 
 /**
  * The frame of an information page (docs/features/store-design/spec.md, „Strony informacyjne”): the head card
- * (`PageHero`) with the path, then the text as prose in a card. Only static text of the repository, no read of the API.
+ * (`PageHero`) with the path, then the text as prose in a card. The text is the content of the page (`InfoPageView`).
  */
 export function LegalPage({ icon, label, title, lead, aside, children }: { icon: LucideIcon; label: string; title: string; lead?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -24,36 +23,6 @@ export function Section({ title, children }: { title: string; children: ReactNod
       <h2 className="text-xl leading-[1.15] font-semibold tracking-[-0.02em] text-foreground">{title}</h2>
       {children}
     </section>
-  );
-}
-
-export function List(props: ComponentProps<"ul">) {
-  return <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-primary" {...props} />;
-}
-
-const LINK = "font-medium text-link underline underline-offset-4";
-
-export function TextLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} prefetch={false} className={LINK}>
-      {children}
-    </Link>
-  );
-}
-
-export function ContactLink() {
-  return (
-    <a href={`mailto:${CONTACT_EMAIL}`} className={`${LINK} wrap-anywhere`}>
-      {CONTACT_EMAIL}
-    </a>
-  );
-}
-
-export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} className={`${LINK} wrap-anywhere`}>
-      {children}
-    </a>
   );
 }
 

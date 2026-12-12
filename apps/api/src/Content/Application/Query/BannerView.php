@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Content\Application\Query;
+
+use App\Content\Domain\Banner;
+
+/**
+ * A banner as the panel sees it, with the preview of its photo.
+ */
+final readonly class BannerView
+{
+    public function __construct(
+        public string $id,
+        public int $position,
+        public string $imageKey,
+        public string $imageAlt,
+        public ImageData $image,
+        public ?string $eyebrow,
+        public string $title,
+        public ?string $text,
+        public ?string $linkPath,
+        public ?string $linkLabel,
+        public bool $active,
+        public ?\DateTimeImmutable $visibleFrom,
+        public ?\DateTimeImmutable $visibleUntil,
+        public int $version,
+    ) {
+    }
+
+    public static function of(Banner $banner, ImageData $image): self
+    {
+        $content = $banner->content();
+
+        return new self(
+            $banner->id(),
+            $content->position,
+            $content->imageKey,
+            $content->imageAlt,
+            $image,
+            $content->eyebrow,
+            $content->title,
+            $content->text,
+            $content->linkPath,
+            $content->linkLabel,
+            $content->active,
+            $content->visibleFrom,
+            $content->visibleUntil,
+            $banner->version(),
+        );
+    }
+}
