@@ -220,14 +220,14 @@ export function useProductList(categories?: CategoryLookup) {
         const detail = (result.error as { detail?: unknown } | undefined)?.detail;
         return { error: typeof detail === "string" && detail !== "" ? detail : PRICE_FILTER_UNAVAILABLE_MESSAGE };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       lastStatus.value = null;
       return { error: "Nie udało się pobrać produktów. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // The address changed from outside: it is the new truth, also for what is in the field.
   watch(url.address, (address) => name.setFromAddress(address.q));

@@ -435,7 +435,7 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 - Menu Sklep › Klienci (`/customers`, `/customers/:customerId`, strażnik `canViewCustomers`).
 - Lista według standardu listy (Klient z e-mailem, Zamówienia, Wartość, Ostatnie zamówienie). Karta klienta w układzie
   szczegółów zamówienia: boczna „Kontakt” (`mailto:`, telefon), „Podsumowanie”, „Adresy”; główna „Zamówienia” (lista
-  zamówień klienta, standard listy). Kolejność w DOM jak w szczegółach zamówienia (boczna przed główną, od 1280 px Tab
+  zamówień klienta, standard listy; rozmiar strony w adresie karty, `perPage`). Kolejność w DOM jak w szczegółach zamówienia (boczna przed główną, od 1280 px Tab
   zaczyna od bocznej): karta klienta dochodzi do listy wyjątków od kolejności zgodnej z układem w
   `docs/features/admin-design/spec.md` („Dostępność”). Karta „Klient” w szczegółach zamówienia ma link „Karta
   klienta” tylko przy `customerId` i dla ról z `canViewCustomers`.

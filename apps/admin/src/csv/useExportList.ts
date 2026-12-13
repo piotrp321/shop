@@ -74,13 +74,13 @@ export function useExportList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać eksportów. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // ---- Polling: one timer, set again after every answer while a job on the page is not finished ----
   const polling = computed(() => pager.items.value.some(isActive) && pager.error.value === null && !pager.loading.value);

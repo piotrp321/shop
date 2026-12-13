@@ -1,5 +1,6 @@
 import { computed, onUnmounted, type Ref, ref, shallowRef, watch } from "vue";
 import type { components } from "@/api/schema";
+import { forgetPage, isReturnTo, rememberedPage, rememberPage } from "./listMemory";
 
 /**
  * What a list asks of its page source: the query it shows, the cursor of the page (`after`, null for the first) and the
@@ -17,17 +18,29 @@ export type ListTotal = components["schemas"]["BoundedCountResponse"];
 /**
  * The answer of the page source: the rows, the cursor of the next page (null on the last page) and the `total` the API
  * gives with the first page only (null on the others), `degraded` (the API read the page from the database because the search
- * index could not answer), or the message of a failure. A failure with `forbidden` (a 403)
- * is not worth a retry. The list composable owns the requests and the messages; the pager only paces them.
+ * index could not answer), or the message of a failure with the HTTP `status` of the answer (none when there was no answer).
+ * A failure with `forbidden` (a 403) is not worth a retry. The list composable owns the requests and the messages; the
+ * pager only paces them.
  */
-export type PageResult<Row> = { items: Row[]; next: string | null; total?: ListTotal | null; degraded?: boolean } | { error: string; forbidden?: boolean };
+export type PageResult<Row> =
+  | { items: Row[]; next: string | null; total?: ListTotal | null; degraded?: boolean }
+  | { error: string; forbidden?: boolean; status?: number };
 
 export interface CursorPagerOptions {
   /** The pager asks for nothing while this is false (e.g. until an address parameter is confirmed); true when omitted. */
   ready?: Ref<boolean>;
+  /**
+   * The name of the list in the memory of the lists (`listMemory`, the name of its route): the pager keeps the page it
+   * shows there and opens on it again when the list comes back with the same query. Null or omitted: nothing is kept
+   * (a picker in a form).
+   */
+  memory?: string | null;
 }
 
 const FALLBACK_MESSAGE = "Nie udało się pobrać danych. Sprawdź połączenie z API.";
+
+// The answer of the API to a cursor it does not accept (`ProblemResponse::INVALID_QUERY`).
+const INVALID_CURSOR = 400;
 
 type Kind = "query" | "page";
 
@@ -52,6 +65,12 @@ type Kind = "query" | "page";
  *   request in flight, so the browser drops it. The aborted request changes no state and shows no error: its answer,
  *   usually the failure of an aborted `fetch`, is ignored like any other late one.
  * - `retry` repeats the request that failed; `refresh` loads the current page again (after a write that moved it).
+ * - With `memory`, every page shown is kept in the memory of the lists with its query (its cursor stack and the total
+ *   of its first page). A list that the staff member returned to (`isReturnTo`: Back, crumbs, the menu) with the same query asks for that
+ *   page at once, with the cursor of the API, so the return costs one request like any page; the total of the first page
+ *   is shown again with it. When the API refuses that cursor (a 400), the list opens on its first page and the kept page
+ *   is forgotten; any other failure (a network error, no answer, a 5xx, a 403) is shown like the failure of any page and
+ *   keeps the page in the memory, so `retry` and a later return ask for it again.
  */
 export function useCursorPager<Row, Q extends { perPage: number }>(
   fetchPage: (request: PageRequest<Q>) => Promise<PageResult<Row>>,
@@ -59,6 +78,7 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
   options: CursorPagerOptions = {},
 ) {
   const ready = options.ready ?? ref(true);
+  const memory = options.memory ?? null;
   const items = shallowRef<Row[]>([]);
   const next = ref<string | null>(null);
   const cursors = ref<(string | null)[]>([null]);
@@ -73,10 +93,12 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
   // The page on the screen was read from the database, not from the search index: the view says so.
   const degraded = ref(false);
 
-  let attempted: { stack: (string | null)[]; kind: Kind } = { stack: [null], kind: "query" };
+  let attempted: { stack: (string | null)[]; kind: Kind; restored?: ListTotal | null } = { stack: [null], kind: "query" };
   let latest = 0;
   // The controller of the request in flight; null once it has been answered, so that only a request still running is aborted.
   let inFlight: AbortController | null = null;
+  // True until the first query of the list is asked for.
+  let opening = true;
 
   // True also while the pager waits for `ready` before its first answer, so the list shows its skeleton, not an empty card.
   const loading = computed(() => requesting.value || (!ready.value && !loaded.value && error.value === null));
@@ -91,12 +113,16 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     return { from, to: from + items.value.length - 1 };
   });
 
-  async function load(stack: (string | null)[], kind: Kind, fresh = false): Promise<void> {
+  /**
+   * `restored` is the total kept with a page of the memory: the request opens the query on that page, and when the API
+   * refuses its cursor the query opens on its first page instead.
+   */
+  async function load(stack: (string | null)[], kind: Kind, fresh = false, restored?: ListTotal | null): Promise<void> {
     const request = ++latest;
     inFlight?.abort();
     const own = new AbortController();
     inFlight = own;
-    attempted = { stack, kind };
+    attempted = { stack, kind, restored };
     requesting.value = true;
     if (kind === "query") {
       // The cursors belong to the old query: dropping them now means that a failed request cannot be paged with them,
@@ -123,6 +149,12 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     }
     inFlight = null;
     requesting.value = false;
+    if ("error" in result && restored !== undefined && result.status === INVALID_CURSOR) {
+      if (memory !== null) {
+        forgetPage(memory);
+      }
+      return load([null], "query", true);
+    }
     if ("error" in result) {
       error.value = result.error;
       forbidden.value = result.forbidden === true;
@@ -139,6 +171,8 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     next.value = result.next;
     if (result.total) {
       total.value = result.total;
+    } else if (restored !== undefined && stack.length > 1) {
+      total.value = restored;
     } else if (stack.length === 1) {
       // The first page of the query without a total (the API gave none): there is nothing to keep.
       total.value = null;
@@ -148,12 +182,24 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     loaded.value = true;
     error.value = null;
     forbidden.value = false;
+    if (memory !== null) {
+      rememberPage(memory, JSON.stringify(current), stack, total.value);
+    }
   }
 
   watch(
     () => (ready.value ? JSON.stringify(query.value) : null),
     (key) => {
-      if (key !== null) {
+      if (key === null) {
+        return;
+      }
+      // Only the first query of a list the staff member returned to opens on a kept page: a query chosen on the screen, or
+      // brought by a link with parameters of its own, starts from the first page.
+      const page = memory === null || !opening || !isReturnTo(memory) ? null : rememberedPage(memory, key);
+      opening = false;
+      if (page !== null && page.cursors.length > 1) {
+        void load(page.cursors, "query", true, page.total);
+      } else {
         void load([null], "query", true);
       }
     },
@@ -169,7 +215,7 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
   }
 
   function retry(): Promise<void> {
-    return load(attempted.stack, attempted.kind);
+    return load(attempted.stack, attempted.kind, false, attempted.restored);
   }
 
   function refresh(): Promise<void> {

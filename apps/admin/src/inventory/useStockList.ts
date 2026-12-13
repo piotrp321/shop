@@ -94,7 +94,7 @@ export function useStockList(categories?: CategoryLookup) {
   );
 
   const name = useNameSearch({ initial: level.value === null ? url.address.value.q : null, apply: (term) => url.set({ q: term }) });
-  const pager = useCursorPager(fetchStockPage, query, { ready: url.ready });
+  const pager = useCursorPager(fetchStockPage, query, url.pager);
 
   // The address changed from outside: it is the new truth, also for what is in the field.
   watch(url.address, (address) => name.setFromAddress(level.value === null ? address.q : null));

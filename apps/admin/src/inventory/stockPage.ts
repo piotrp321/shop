@@ -118,7 +118,7 @@ export async function fetchStockPage({ query, after, signal }: PageRequest<Stock
     if (result.data) {
       return { items: result.data.items, next: result.data.next, total: result.data.total, degraded: result.data.degraded };
     }
-    return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+    return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
   } catch {
     return { error: "Nie udało się pobrać stanów magazynowych. Sprawdź połączenie z API." };
   }

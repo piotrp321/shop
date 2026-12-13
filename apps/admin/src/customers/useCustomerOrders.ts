@@ -1,7 +1,8 @@
-import { computed, type MaybeRefOrGetter, ref, toValue } from "vue";
+import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
+import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 
 export type CustomerOrderItem = components["schemas"]["BackofficeOrderListItem"];
 
@@ -18,11 +19,18 @@ function failureMessage(status: number): string {
 
 /**
  * The orders of one customer, newest first (`GET /admin/orders?customerId=`: no search, no sort, no days), paged by
- * `useCursorPager` with the total of the first page. The page size is the only thing the staff member chooses and it is
- * not kept in the address, which belongs to the card. Another customer starts again from the first page.
+ * `useCursorPager` with the total of the first page. The page size is the only thing the staff member chooses: it is in
+ * the address of the card (`perPage`, `useListUrlState`), and the page is kept like the page of a list, so that a return
+ * from an order shows the same page. Another customer starts again from the first page.
  */
 export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
-  const perPage = ref(DEFAULT_PER_PAGE);
+  const url = useListUrlState({
+    perPage: {
+      parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
+      fallback: DEFAULT_PER_PAGE,
+    } satisfies ListParam<number, number>,
+  });
+  const perPage = computed(() => url.query.value.perPage);
   const query = computed(() => ({ customerId: toValue(customerId), perPage: perPage.value }));
 
   async function fetchPage({ query: current, after, signal }: PageRequest<{ customerId: string; perPage: number }>): Promise<PageResult<CustomerOrderItem>> {
@@ -38,16 +46,16 @@ export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor, total: result.data.total };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać zamówień klienta. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, query);
+  const pager = useCursorPager(fetchPage, query, url.pager);
 
   function setPerPage(size: number): void {
-    perPage.value = size;
+    url.set({ perPage: size });
   }
 
   return {
