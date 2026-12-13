@@ -2,34 +2,31 @@
 
 Mały epik ze zgłoszeń #865, #887, #898, #899, #902, #910. Zakres: sklep (koszyk, kasa) i test współbieżności API.
 Poza zakresem: nagłówek sklepu (sesja naprawy #1397), Elasticsearch, panel, limit BFF → API (PR #1398, OPS-GUARDS).
-Ceny, sumy i wynik zamówienia liczy wyłącznie API; wygląd według Framo Megastore 1.
+Ceny, sumy i wynik zamówienia liczy wyłącznie API; wygląd według Framo Megastore 1. Zakres i decyzje zaakceptował
+właściciel 2026-12-13.
 
-Stan sprawdzony na `origin/develop` `bebe0cac6` (2026-12-12), w kodzie; pozycje UX oznaczone „do odtworzenia”
-sprawdza się na stosie na początku etapu 2, a pozycja, której nie da się odtworzyć, wypada z powodem w opisie PR.
+## Działanie
 
-## Pozycje
+| Nr | Zgłoszenie | Działanie |
+|----|------------|-----------|
+| K1 | #865a: żądania przeglądarki → BFF bez limitu | Każde wywołanie BFF z przeglądarki (`src/api/client.ts`, `fetchBff`) kończy się po 20 s (`BROWSER_TIMEOUT_MS`, powyżej 15 s limitu BFF → API z #1398) wynikiem `failed`. Kasa traktuje go jak wynik niepewny: próba zostaje z tym samym `Idempotency-Key` i treścią (także po odświeżeniu strony, `sessionStorage`). Koszyk nie wysyła zapisu drugi raz: kolejka się zwalnia, koszyk jest odczytywany od nowa i zmiana już widoczna w odczycie (zapis wykonany po limicie przeglądarki) liczy się jako zapisana; inaczej linia pokazuje ogólny błąd zapisu. Wartość pola zostaje |
+| K2 | #865b: linki wyjścia z kasy aktywne w trakcie składania | W trakcie składania (i odczytu po odrzuceniu) linki kasy: ścieżka, etapy zamówienia, „Zaloguj się”, „Edytuj koszyk” mają `aria-disabled` i nie nawigują (`blockedLink`, ten sam mechanizm `aria-disabled` co pola). Nagłówek bez zmian |
+| K3 | #887: „Usuń” trafia w pozycję, która podjechała pod kursor | Gdy usunięcie jest w drodze, wszystkie „Usuń” są nieaktywne. Po przesunięciu wierszy (zmiana liczby linii) naciśnięcie myszy, która od tego czasu się nie ruszyła (mniej niż 4 px, `pointer-release.ts`), jest ignorowane: celowało w wiersz, który odjechał. Klawiatura (`detail` 0), dotyk i mysz po ruchu działają normalnie. Bez zaślepek i „Cofnij” |
+| K4 | #898: stan próby zamówienia jako jeden jawny stan | `useOrderAttempt` (`src/checkout/order-attempt.ts`, `useReducer`): faza (`idle`, `reading-buyer`, `checking-code`, `placing`, `reading-changes`, `refreshing`), klucz, niepewna próba z notą i nieaktualne podsumowanie. Żądanie zaczyna `begin`, które zajmuje próbę od razu (drugi Enter w tym samym renderze nic nie wysyła); zajęcie kończy dopiero zatwierdzony render z fazą `idle`, więc klik między odpowiedzią API a jej renderem też nic nie wysyła |
+| K5 | #899: testy współbieżności wykonują jedną gałąź | `PlaceOrderConcurrencyTest`: O5, O8–O10, O12 wymuszają kolejność blokady koszyka (`docs/features/checkout/spec.md`, „Współbieżność”) i sprawdzają wynik obu gałęzi; bez czekania na czas i bez zmian kodu produkcyjnego |
+| K6, K7, K9 | #902.1, 902.2, 902.4 | Działały już przed epikiem (STORE-DESIGN część 2, #1377; `docs/features/store-design/spec.md`): po 401 kasa pokazuje sam komunikat z logowaniem wracającym do kasy, lista zmian po 409 ma teksty podsumowania, a odczyt bez różnicy mówi, że nic się nie zmieniło. Testy w `CheckoutPage.test.tsx` |
+| K8 | #902.3: podsumowanie po nieudanym odczycie bez oznaczenia | Gdy odczyt podsumowania po odrzuceniu (kod rabatowy, niedostępna metoda dostawy, brak towaru i inne 409 do poprawienia w koszyku) się nie uda, kasa pokazuje notę o możliwej nieaktualności z przyciskiem „Odśwież podsumowanie”, a przycisk zamówienia ma `aria-disabled` (klik przenosi fokus na odświeżenie). Nieudane odświeżenie mówi o tym w regionie `role="status"` przy przycisku. Udany odczyt (odświeżenie, kod, usunięcie kodu) zdejmuje notę; jeśli podsumowanie się zmieniło, kasa pokazuje zmiany, a zamówienie idzie dopiero kolejnym kliknięciem z nowym kluczem; bez zmian mówi „Podsumowanie jest aktualne.” i przenosi fokus na przycisk zamówienia |
+| K12 | #902.7: ostrzeżenie zostaje po próbie, która nic nie złożyła | Ponowienie niepewnej próby z tym samym kluczem rozstrzyga ją także odpowiedzią 409 API, której API udziela dopiero po sprawdzeniu klucza (koszyk zmieniony, kwota, kod, dostawa, stan, limit nieopłaconych i inne). Próba znika, formularz wraca z jej danymi, a odrzucenie jest obsłużone jak przy nowym zamówieniu. Nie rozstrzygają: 409 `cart_empty` i `buyer_changed` (BFF daje je sam), 404 (API szuka koszyka przed kluczem), 401, 422, 429, 503 i brak odpowiedzi |
+| K13 | #910.1: brakujące przypadki | Testy zachowania kasy: zmiana dostawy i kodu po niepewnym wyniku, pole po dwóch niepewnych wynikach, kod w kasie z nieaktualnym podsumowaniem |
+| K14 | #910.2: „Nie udało się złożyć zamówienia” dla odpowiedzi bez `detail` | `placeOrder` rozróżnia po semantyce: 404 i 422 są odrzuceniem tylko jako problem RFC 9457 (`detail` albo `violations`), 409 tylko ze znanym `type`; każda inna odpowiedź (strona proxy, nieznany `type`) to wynik niepewny. Tekst „Nie udało się złożyć zamówienia” zostaje dla jednoznacznego odrzucenia bez `detail` |
+| — | #910.3: test dymny drukuje koszyk | Już naprawione: `infra/k8s/smoke/checks.py` nie odpytuje koszyka |
 
-| Nr | Pozycja | Stan na develop | Decyzja |
-|----|---------|-----------------|---------|
-| K1 | #865a: żądania przeglądarki → BFF bez limitu czasu | `placeOrder` i zapisy koszyka (`src/api/client.ts`, `fetch("/api/...")`) bez `signal`. #1398 ogranicza tylko BFF → API (15 s, 503), więc zawieszone połączenie przeglądarka → BFF (sieć, ingress) dalej blokuje ekran | **Robimy.** Jeden wspólny limit przeglądarki (np. 20 s, powyżej limitu BFF) w helperze żądań koszyka i kasy; przekroczenie = wynik niepewny: kasa używa istniejącej ścieżki ponowienia z tym samym `Idempotency-Key` i nie twierdzi, że zamówienie nie powstało; koszyk zwalnia kolejkę zapisów i blokadę Web Locks, pokazuje komunikat w istniejącym regionie statusu i odczytuje koszyk od nowa. Pola nie tracą wartości. Nie dublujemy #1398 |
-| K2 | #865b: linki wyjścia z kasy aktywne w trakcie składania | Linki „Zaloguj się”, „Wróć do koszyka”, „Przejdź do koszyka” (`CheckoutPage.tsx` ok. 1147–1362) nie zależą od `submitting` | **Robimy:** w trakcie składania linki kasy są nieaktywne (`aria-disabled`, bez nawigacji) tym samym mechanizmem co pola. Nagłówek bez zmian (inna sesja; zamówienie i tak widać w potwierdzeniu i historii) |
-| K3 | #887: odpowiedź usunięcia przesuwa wiersze pod kursorem, „Usuń” trafia w inną pozycję | Bez zmian od zgłoszenia (`CartPage.tsx` stosuje odpowiedź od razu) | **Robimy wariant najprostszy:** usunięta pozycja zachowuje miejsce w liście (wiersz-zaślepka „Usunięto …”) do końca serii usunięć (brak kolejnego zapisu w kolejce), potem lista się zwija. Bez „Cofnij” (nowa funkcja). Test E2E sondą z #882 sprawdza, że trafia właściwa pozycja |
-| K4 | #898: stan próby zamówienia jako jeden jawny stan | `CheckoutPage.tsx` urósł do 1952 linii, nadal `running` (ref), `submitting`, `readingAccount`, `codeBusy`, `pending`; brak `useReducer` | **Robimy** wydzielenie hooka próby zamówienia z jawnymi stanami (`idle`, `placing`, `reading-changes`, `reading-buyer`, `stale`), bez zmiany zachowania; naprawia okno „klik między odpowiedzią a renderem” (QA F6). Kryterium: istniejące testy kasy przechodzą bez zmiany asercji. Największe ryzyko epiku, dlatego `verifier` |
-| K5 | #899: testy współbieżności wykonują jedną gałąź wyniku | `PlaceOrderConcurrencyTest.php`: O5, O8–O10, O12 nadal bez wymuszenia kolejności (`ROUNDS = 5`) | **Robimy:** kolejność wymuszona blokadą wiersza koszyka z połączenia kontrolnego, każdy scenariusz ma rundy obu gałęzi i test to sprawdza. Tylko testy API |
-| K6 | #902.1: wygasła sesja pokazuje całą kasę z aktywnym przyciskiem | `showExpired` ustawia tylko komunikat | **Robimy:** po 401 kasa pokazuje sam komunikat z linkiem logowania, bez formularza i przycisku |
-| K7 | #902.2: lista zmian po 409 jednej wagi, teksty inne niż w podsumowaniu | Do odtworzenia | **Robimy:** zmiany produktów oddzielone od pozycji podsumowania, te same teksty co podsumowanie („Darmowa”) |
-| K8 | #902.3: podsumowanie po nieudanym odczycie bez oznaczenia nieaktualności; „Spróbuj ponownie” nie wskazuje przycisku | Częściowo: `CODE_NOT_REMOVED` wskazuje przycisk; ogólny odczyt do odtworzenia | **Robimy** oznaczenie nieaktualnego podsumowania i tekst wskazujący przycisk, tam gdzie go brak |
-| K9 | #902.4: „kwota się zmieniła” bez różnicy | Do odtworzenia | **Robimy:** gdy stan wrócił do pokazanego, komunikat mówi, że podsumowanie odświeżono bez zmian |
-| K10 | #902.5: zmiana tekstu niepewnego wyniku w `role="note"` bez ogłoszenia | Do odtworzenia (obecnie `Alert` ma `role="alert"`, regiony `role="status"`) | **Robimy,** jeśli się odtworzy: zmiana trafia do regionu `aria-live` |
-| K11 | #902.6: koszyk po zamówieniu z innej karty kończy się „Pozycja została już usunięta” | `LINE_GONE` bez wariantu zamówienia | **Robimy:** pusty koszyk po zamówieniu z innej karty mówi, że zamówienie złożono, z linkiem do historii lub potwierdzenia, jeśli BFF to wie (znacznik kupującego); inaczej tylko neutralny komunikat o pustym koszyku |
-| K12 | #902.7: ostrzeżenie o niepewnej próbie zostaje po próbie, która nic nie złożyła | Do odtworzenia; 503 z limitu #1398 też jest niepewne, więc ostrzeżenie zostaje słusznie, dopóki ponowienie z tym samym kluczem nie da odpowiedzi | **Robimy tylko część:** ostrzeżenie znika po ponowieniu, które dało rozstrzygającą odpowiedź API. 503 bez odpowiedzi API dalej jest niepewne (nie wiadomo, czy złożyło) |
-| K13 | #910.1: brak trzech przypadków strażnika ostrzeżenia | `aboveTheForm` już nie istnieje, logika w komponencie | **Robimy** te trzy przypadki jako testy Vitest po K4 (na nowym hooku) |
-| K14 | #910.2: „Nie udało się złożyć zamówienia” dla odrzuceń bez `detail` | `SUBMIT_FAILED` nadal (`CheckoutPage.tsx:128`, 785–1074) | **Robimy:** nieznana odpowiedź 4xx bez `detail` traktowana jak wynik niepewny (ponowienie z tym samym kluczem), nie „nie udało się” |
-| — | #910.3: test dymny drukuje 200 znaków koszyka | **Już naprawione:** `infra/k8s/smoke/checks.py` nie odpytuje koszyka | Zamykamy z dowodem |
-| — | #910.4: dodatkowy odczyt Redisa w `GET /auth/session` | Zgłoszenie samo mówi „bez działania do pomiaru” | **Wycinamy:** pomiar obciążenia nie jest w tym epiku (PERF wstrzymany) |
+## Wycięte
 
-## Weryfikacja (etap 2)
-
-Testy sklepu (Vitest) i API (integracyjne Ordering dla K5), `make check`, pełne e2e `STORE_MODE=production` po
-odtworzeniu kontenera `store`, sprawdzenie na stosie (skill `qa`: 375 px, klawiatura, `aria-live`, zawieszone żądanie
-dla K1, sonda przeplotu dla K3), `/code-review medium` w niezależnym subagencie, `verifier` (zamówienia: K1, K4, K14).
+- **K10** (#902.5, zmiana tekstu niepewnej próby bez ogłoszenia): nie odtwarza się. Komunikat niepewnej próby to
+  `role="alert"` z fokusem po każdej odpowiedzi ponowienia, a formularz jest zablokowany, dopóki próba zostaje, więc
+  opisanej edycji nie da się wykonać.
+- **K11** (#902.6, koszyk po zamówieniu z innej karty): koszyk nie zna potwierdzonego zamówienia bez nowego zapytania
+  API albo synchronizacji kart (ciasteczko potwierdzenia czyta tylko serwer stron kasy), czego właściciel nie chce.
+  Komunikat „Pozycja została już usunięta” zostaje.
+- **#910.4** (dodatkowy odczyt Redisa w `GET /auth/session`): poza zakresem do czasu pomiarów wydajności.

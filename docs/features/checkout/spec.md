@@ -622,7 +622,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   inne linie, które należą do odcisku żądania, a nic nie zostało złożone), po 409 `checkout-buyer-changed` (inny
   kupujący), po 409 kodu rabatowego i po „Zacznij od nowa” niepewnej próby. Odrzucony podgląd kodu klucza nie zmienia (żądanie
   zostaje, jakie było). Po 409 `CartEmpty`, `CartNotOrderable`,
-  `InsufficientStockForOrder` i po nieznanym 409 klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
+  `InsufficientStockForOrder` klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
   da powtórzenie 200, nie drugie zamówienie. Strona niczego nie ponawia sama: każdy POST to kliknięcie klienta.
 - `expectedTotalGross` = `totalGross` wybranej opcji dostawy z ostatnio wczytanego podsumowania, `deliveryMethodId` =
   jej `methodId`, `expectedLines` = `variantId` i `quantity` każdej linii tego samego podsumowania, w jego kolejności
@@ -637,10 +637,26 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   formularz jest zablokowany i nic w nim się nie zmienia. Pola formularza i pole kodu są tylko do odczytu
   z `aria-disabled="true"` i wyglądem nieaktywnym; wybór dostawy i płatności ma `aria-disabled="true"` bez `disabled`
   i nie zmienia się po kliknięciu, dotyku, strzałkach ani Spacji; „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
-  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania. Każda z tych kontrolek zachowuje fokus. Enter w polu,
+  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania; linki wyjścia z kasy (ścieżka, etapy zamówienia,
+  „Zaloguj się”, „Edytuj koszyk”) mają `aria-disabled="true"` i nie nawigują, żeby klient zobaczył wynik (nagłówek
+  sklepu bez zmian). Każda z tych kontrolek zachowuje fokus. Enter w polu,
   kliknięcie i Spacja na przycisku dają jedno żądanie; region statusu mówi „Składamy zamówienie…”. Po błędzie kontrolki
   są odblokowane, a wartości pól zostają; dostawa, płatność, kod i podsumowanie zmieniają się tylko tak, jak opisuje
   tabela niżej. Przycisk zamówienia przy braku sposobów dostawy jest `disabled` (stan trwały, nie żądanie w drodze).
+  Stan próby zamówienia trzyma jeden reduktor (`src/checkout/order-attempt.ts`): żądanie zajmuje próbę od razu,
+  a zwalnia ją dopiero zatwierdzony render po odpowiedzi, więc zdarzenie przed tym renderem nic nie wysyła.
+- Każde wywołanie BFF z przeglądarki kończy się po 20 s (`BROWSER_TIMEOUT_MS` w `src/api/client.ts`, powyżej limitu
+  BFF → API) wynikiem `failed`: dla złożenia to niepewna próba (niżej).
+- Nieaktualne podsumowanie: gdy odczyt podsumowania po 409 (kod rabatowy, niedostępna metoda dostawy, `CartEmpty`,
+  `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder`) się nie uda, pod podsumowaniem jest nota
+  „Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.” z przyciskiem
+  „Odśwież podsumowanie”; przycisk zamówienia ma wtedy `aria-disabled="true"`, a kliknięcie niczego nie wysyła i przenosi
+  fokus na odświeżenie. Nieudane odświeżenie: „Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.”
+  (`role="status"` w nocie). Każdy udany odczyt (odświeżenie, zastosowanie albo usunięcie kodu) zdejmuje notę.
+  Odświeżenie, które znajdzie inne podsumowanie, pokazuje komunikat „Podsumowanie zmieniło się od ostatniego odczytu.
+  Nie złożyliśmy zamówienia.” z listą zmian (jak po 409 rozbieżności) i nowy klucz; zamówienie składa dopiero kolejne
+  kliknięcie. To samo podsumowanie: „Podsumowanie jest aktualne.” w regionie podsumowania i fokus na przycisku
+  zamówienia.
 - Sukces: licznik koszyka 0 (zdarzenie `src/cart/events.ts`), przejście na stronę dostawcy (`redirectUrl`) albo,
   bez niego, na `/checkout/confirmation`.
 - `/checkout/confirmation` (`noindex, nofollow`, Server Component czytający podpisane `store_order_confirmation`
@@ -660,12 +676,12 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
 | 409 `CartEmpty`, `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder` | `detail` i link „Wróć do koszyka”, ponowne wczytanie podsumowania, klucz zostaje; gdy przeładowane podsumowanie zastępuje formularz komunikatem z własnym linkiem, bez drugiego linku |
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
-| 409 nieznany (inny `type` albo brak) | `detail` (bez niego „Nie udało się złożyć zamówienia. Spróbuj ponownie.”) i link „Wróć do koszyka”, klucz zostaje, bez automatycznego ponawiania |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, odpowiedź bez numeru zamówienia | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
+| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 404 i 422, które nie są problemem RFC 9457 (bez `detail` i `violations`, np. strona proxy), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
-Niepewna próba (wynik 403, 503, 5xx, błąd sieci, odpowiedź bez numeru: zamówienie mogło powstać). Kasa zapisuje próbę,
+Niepewna próba (wynik z ostatniego wiersza tabeli: zamówienie mogło powstać). Jednoznaczne odrzucenie bez `detail`
+pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje próbę,
 klucz i dokładne żądanie (`PlaceOrderInput`, bez tokenów), w stanie strony i w `sessionStorage` karty pod jednym kluczem
 (`src/checkout/pending-order.ts`; zapis, odczyt i usunięcie w `try/catch`: bez dostępu do magazynu próba żyje tylko
 w stronie). Dopóki próba zostaje:
@@ -682,9 +698,12 @@ w stronie). Dopóki próba zostaje:
   przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
   istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
   Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
-  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby nie
-  rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza (401, 409 zmiany kupującego, 409 pustego
-  koszyka i 404 bez ciasteczka koszyka, 422 dostawcy, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  Rozstrzyga też 409 API, którego API udziela dopiero po sprawdzeniu klucza (każdy znany `type` poza `CartEmpty`
+  i zmianą kupującego, np. `CartContentChanged`, `OrderTotalChanged`, `InsufficientStockForOrder`, kod rabatowy,
+  dostawa): ten klucz niczego nie złożył, próba jest usuwana, a odrzucenie obsłużone jak przy nowym zamówieniu (tabela
+  wyżej). Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby
+  nie rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza, albo API przed nim (401, 409 zmiany
+  kupującego, 409 pustego koszyka, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
   przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
   konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
   `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;
