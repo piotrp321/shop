@@ -60,9 +60,13 @@ Translog: bez eksperymentu; `index.translog.durability` zostaje `request` także
    na hoście współdzielonym z innymi stosami nie czyścimy cache maszyny wirtualnej Dockera, ograniczenie opisane w
    raporcie ES-INDEX; wtedy odczytów z dysku nie porównujemy).
 4. **Warunkowo:** gdy naturalne scalanie nie wraca do wydajności w akceptowalnym czasie (sekcja 4, obserwacja a), jeden
-   eksperyment na izolowanej kopii `_reindex` (nowy indeks, aliasy aplikacji nietknięte): `only_expunge_deletes` i
-   `max_num_segments` w przedziale 4–14, porównane z naturalnym stanem o tej samej liczbie usuniętych dokumentów.
-   Jego wynik jest wiedzą dla właściciela, nie zmianą ustawień ani procedurą.
+   eksperyment na izolowanej kopii. `_reindex` nie przenosi usuniętych dokumentów Lucene, więc kopia po `_reindex` jest
+   czysta i nie nadaje się do porównania. Izolowaną kopię (nowy indeks, aliasy aplikacji nietknięte) przygotowujemy
+   więc tak: `_reindex` do nowego indeksu, potem **odtworzenie równoważnej masowej promocji** na tej kopii (te same
+   produkty i ten sam zapis dokumentów torem indeksowania, aż `docs.deleted` i liczba segmentów dorównają stanowi z
+   etapu 5.2, podane w raporcie). Dopiero na tak przygotowanej kopii: `only_expunge_deletes` i `max_num_segments` w
+   przedziale 4–14, porównane ze stanem naturalnym o tej samej liczbie usuniętych dokumentów. Wynik jest wiedzą dla
+   właściciela, nie zmianą ustawień ani procedurą.
 
 ### Etap 3: pomiary workerów i bulk
 
@@ -99,9 +103,15 @@ i polecenia, bez nowych skryptów, frameworków i bramek CI.
 
 - **Baseline lokalnie na M4 Max** (zasada 3 planu PERF): stos `esidx` po przebudowie do v7 (robi sesja koordynująca po
   merge'u #1363), ES na limitach z chartu (sterta 1 GB, limit 2 GiB, 8 CPU), dla etapu 2 większe limity.
-- **Okno wyłączności hosta:** akceptowane co do zasady; termin uzgadniamy przed pomiarami. Przebiegi akceptacyjne
-  (etapy 2 w całości dla odczytów kontrolnych i 8) wyłącznie w oknie (`docker ps` przed przebiegiem). Pomiary przesiewowe
-  poza oknem są porównawcze, z podanym rozrzutem.
+- **Okno wyłączności hosta:** termin uzgodnimy po przebudowie do v7, przed pomiarami. Potrzebne ok. **11 godzin**
+  łącznie, w dwóch blokach: etap 2 (ok. 3,5 h; wynik zależy od cache plików, który inne stosy zaburzają) i etap 8
+  (ok. 7,5 h, w tym W14 2 h). Pozostałe etapy to przesiewy porównawcze obok innych stosów, z podanym rozrzutem
+  (`docker ps` przed każdym przebiegiem).
+- **Wyniki wcześniejszych pomiarów nie są powtarzane:** tempo przebudowy (ok. 16 min na 24 replikach, 63 min na 8
+  replikach w B6), wybór wariantów mappingu, porównanie 1 segmentu z 14 i baseline v6 (raport ES-INDEX) są punktem
+  odniesienia. Mierzymy tylko to, czego nie ma: v7 (jeden baseline), krzywą limitu pamięci, zapisy pod ruchem,
+  masową promocję i okno wyłączności końcowego benchmarku. Liczby replik przesiewamy tylko w zakresie niepokrytym
+  dotychczas (2, 4, 12), 8 i 24 bierzemy z pomiarów, o ile warunki (dane, ES) się zgadzają.
 - Stos `esidx` nie ma jeszcze zmian #773 (uwierzytelnianie ES): przesiewy bez uwierzytelniania; **etap 8 z
   uwierzytelnianiem**, więc przeniesienie zmian #773 na stos pomiarowy (obraz ES, hasła z `init-env.sh`, zmienne API) jest
   warunkiem etapu 8, nie osobnym eksperymentem.
@@ -148,21 +158,21 @@ oczekiwania na okno hosta. Przesiewy są krótkie; pełne benchmarki tylko dla k
 
 | Etap | Treść | Charakter | Czas |
 |---|---|---|---|
-| 1 | baseline v7, zrzut diagnostyczny (segmenty, usunięte, cache, GC, pule, cgroup), ustalenie wersji ES | mechaniczny, wnioski w sesji | 2–3 h |
-| 2 | sterta × limit: 6 konfiguracji (1 GiB × 2/4/6/8, 2 GiB × 4/8), po jednym przesiewie W8/mieszanka zimna + odczyt GC/cgroup; pełny przebieg tylko dla 1–2 | mechaniczny przebieg, ocena krzywej w sesji | 4–5 h (w oknie) |
-| 3 | workery i bulk: przesiew replik i paczki (abort po ~2 mln), masowa promocja 1 mln, normalna praca z p95/p99 | mechaniczny, wybór w sesji | 4–5 h plus 1–2 pełne przebudowy w tle |
-| 4 | refresh 1/2/5 s (10 s warunkowo): propagacja ceny do klienta, W16/W17 | ocena (współdziałanie czynników) | 3–4 h |
-| 5 | segmenty po masowej promocji: pomiary w czasie (0/5/15/60 min), diagnostyka scalania; eksperyment z kopią tylko warunkowo | pomiar mechaniczny, wniosek w sesji | 3 h, warunkowo +3 h |
-| 6 | request/query cache i fielddata: odczyt statystyk z przebiegów etapów 1–5; osobny pomiar tylko gdy wykazany problem | ocena | 1 h, warunkowo +2 h |
-| 7 | pule wątków: odczyt z przebiegów, bez osobnego pomiaru | ocena | 0,5 h |
-| 8 | końcowy benchmark: W1, W2, W5, W8–W10, W14 (2 h), W15–W19, W19a, z uwierzytelnianiem ES; przeniesienie #773 na stos pomiarowy | ocena, wyniki spisuje `implementer` | 8–10 h (w oknie) |
-| 9 | zmiana chartu/kodu tylko dla wybranych ustawień, dokumentacja, raport, usunięcie tego planu; jeden przegląd na `medium` | `implementer` wg wzorca | 2 h |
+| 1 | jeden baseline v7 (mieszanka z #1227, Z2/Z7), zrzut diagnostyczny; reszta z raportu ES-INDEX | mechaniczny, wnioski w sesji | 1,5 h |
+| 2 | sterta × limit: 6 konfiguracji, każda ok. 35 min (restart i rozgrzanie 15 min, mieszanka zimna, W8, odczyt GC/cgroup); pełny przebieg tylko dla 1–2 | mechaniczny przebieg, ocena krzywej w sesji | 3,5 h (okno) |
+| 3 | workery i bulk: przesiew replik 2/4/12 i paczek (abort po ~2 mln, 3–4 min na przebieg), masowa promocja 1 mln (2–3 przebiegi po ok. 15 min), normalna praca z p95/p99 (30 min) | mechaniczny, wybór w sesji | 3 h |
+| 4 | refresh 1/2/5 s (10 s warunkowo): propagacja ceny do klienta pod zapisami razem z przebiegami „normalna praca” z etapu 3 | ocena | 2 h dodatkowo |
+| 5 | segmenty: zrzuty w czasie po promocji z etapu 3 (0/5/15/60 min) | pomiar na materiale z etapu 3, wniosek w sesji | 1 h dodatkowo |
+| 6–7 | cache, fielddata i pule wątków: odczyt statystyk z przebiegów etapów 1–5, bez osobnych pomiarów | ocena | 0,5 h |
+| 8 | końcowy benchmark: W1, W2, W5, W8–W10 (po ok. 30 min), W14 (2 h), W16–W19, W19a, z uwierzytelnianiem ES; przeniesienie #773 na stos (1 h) | ocena, wyniki spisuje `implementer` | 7,5 h (okno) |
+| 9 | zmiana chartu/kodu tylko dla wybranych ustawień, dokumentacja, raport, usunięcie planu; jeden przegląd na `medium` | `implementer` wg wzorca | 2 h |
 | 10 | kontrola na nowym serwerze | ocena, osobna zgoda na okno | później, ok. 4 h |
+| warunkowo | eksperyment force merge na izolowanej kopii z odtworzoną promocją (`_reindex` ok. 7 min, promocja ok. 15–30 min, scalanie i pomiary) | ocena | +2,5 h |
 
-Razem lokalnie ok. 28–35 godzin zegarowych, z czego aktywna praca modelu ok. 8–10 h. Około połowa kosztu na tańszym
-modelu (etapy 1, 2, 3, 5, 9 w części mechanicznej), druga połowa w sesji głównej. Kroki 5–7 wykorzystują dane z
-poprzednich etapów, więc nie dodają osobnych przebiegów, chyba że diagnostyka wykaże problem. Jedno obciążone ES na
-host naraz; jeden pełny bieg testów i `make check` tylko jeśli zmieniamy kod.
+Razem lokalnie ok. **21 godzin** zegarowych (bez etapu 10 i bez eksperymentu warunkowego; z nim ok. 24), z czego
+wyłączność hosta ok. 11 godzin. Aktywna praca modelu ok. 6–8 h; ok. połowa kosztu na tańszym modelu (etapy 1–3, 8 w części
+mechanicznej, 9), reszta w sesji głównej. Jedno obciążone ES na host naraz; pełny `make check` i testy tylko jeśli
+zmieniamy kod.
 
 ## 6. Ryzyka i pytania do właściciela
 
@@ -180,12 +190,6 @@ Ryzyka:
 - Zwiększanie liczby workerów przenosi wąskie gardło na PostgreSQL (procesy czekały głównie na niego, ok. 0,11 rdzenia na
   proces): pomiar obciążenia PG decyduje o górnej granicy, nie sama przepustowość ES.
 
-Pytania (jedna decyzja na pozycję, rekomendacja):
-
-1. **Wersja ES:** repo przypina 9.6.0, a Wasza wiadomość podaje 9.4.10. Czy weryfikujemy domyślne i zakresy dla wersji
-   faktycznie uruchomionej na `esidx` (9.6.0), a przypięcia nie zmieniamy w tym epiku? Rekomendacja: tak. Jeśli
-   9.4.10 jest wersją docelową na nowym serwerze, to osobna decyzja o przypięciu, poza tym planem.
-2. **Termin okna wyłączności** (ok. 8–10 h przebiegów akceptacyjnych w etapach 2 i 8): kiedy? Rekomendacja:
-   uzgodnić przed startem etapu 2, po przebudowie `esidx` do v7.
-3. **Uwierzytelnianie w etapie 8:** czy przenosimy zmiany #773 na stos `esidx` (obraz ES, hasła, zmienne API) dopiero
-   przed etapem 8, a przesiewy robimy bez niego? Rekomendacja: tak.
+Decyzje właściciela (zatwierdzone): Elasticsearch zostaje przy 9.6.0 bez zmiany wersji; termin okna wyłączności hosta
+(ok. 11 h) uzgadniamy po przebudowie do v7, przed pomiarami; przesiewy bez uwierzytelniania, końcowy benchmark z
+uwierzytelnianiem ES. Pomiary startują dopiero po uzgodnieniu z koordynatorem.
