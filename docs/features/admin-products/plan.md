@@ -97,12 +97,17 @@ endpointów).
 `GET /admin/products/{id}`: zdjęcia dodatkowo w rozmiarze `product` (galeria) i `rating` z portu; bez nowego
 endpointu. Stany i ceny z istniejących `/stock?productId=` i `/prices` (dwa żądania na podgląd, równolegle).
 
-### 3.4 Opinie produktu (uzgodnienie z sesją Opinii)
+### 3.4 Opinie produktu (ostatni krok epiku; epik Opinii go nie bierze)
 
-Link „(N opinii)” prowadzi do `/reviews?product=<id>`. Filtr opinii po produkcie (`GET /admin/reviews?productId=`
-i parametr adresu z czipem nazwy produktu) należy do epiku Opinii (`epic/admin-reviews-paces`); prośba wysłana
-2026-12-13, odpowiedź do potwierdzenia przed startem. Jeśli epik Opinii go nie weźmie, dochodzi tu jako ostatni
-krok w module opinii, bez drugiego mechanizmu list.
+Link „(N opinii)” w podglądzie prowadzi do `/reviews?product=<id>`. Robione po merge'u epiku Opinii
+(`epic/admin-reviews-paces`), w jego kodzie, bez drugiego mechanizmu list:
+- API: `GET /admin/reviews?productId=<uuid>` (łączony ze `status`, ten sam kursor); 4xx z polem naruszenia dla
+  złego UUID.
+- Persystencja: indeks `(product_id, submitted_at DESC, id DESC)` na tabeli opinii, migracja `CONCURRENTLY`
+  (skill `persistence`), test planu zapytania; istniejące indeksy nie obsługują filtra po produkcie dla wszystkich
+  statusów.
+- Panel: `product` w `useReviewList` (`useListUrlState`), czip z nazwą z `GetProductLabels`, `ListToolbar`
+  z `filtered` z composable („Wyczyść filtry”).
 
 ## 4. Panel (`apps/admin`)
 
@@ -120,8 +125,8 @@ z parą w `tests/tokens.test.ts`.
   wyświetlanie), `ProductGallery` (zdjęcie główne, miniatury, strzałki, klawiatura).
 - Wspólne listy: `ListToolbar` dostaje układ wzorca (szukaj po lewej, „Filtruj:” z polami, akcje po prawej) jako
   wariant, bez zmiany innych ekranów; nagłówki `DataTable` sortowalne ze strzałkami. Przyciski akcji 30×30 z ramką
-  (`RowActions`), wygląd nagłówków tabeli i `ListMenuButton` („Eksport ▾”) robi epik Opinii; ten epik bierze je
-  z `develop`.
+  (`RowActions`) i nagłówki tabeli już odpowiadają Paces; `ListMenuButton` i wariant `menu` w `CsvExportButton`
+  („Eksport ▾”) dodaje epik Opinii, ten epik bierze je z `develop`.
 
 ### 4.2 Lista `/products`
 
@@ -180,4 +185,4 @@ z parą w `tests/tokens.test.ts`.
 
 - Wspólne komponenty listy zmieniają inne ekrany: zmiany przez wariant; wspólne klocki z epiku Opinii.
 - Zależność od #1404: przed startem sprawdzić, że klauzule filtrów da się użyć z listy panelu bez kopiowania.
-- Kolejność z epikiem Opinii: `summaries()` i filtr opinii po produkcie wchodzą z jego gałęzi.
+- Kolejność z epikiem Opinii: najpierw jego PR (`GetProductLabels`, `ListMenuButton`), potem rebase tego epiku.
