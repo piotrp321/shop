@@ -91,6 +91,11 @@
   --palette-kpi-teal: #1f86b3;
   --palette-kpi-teal-soft: #e0f3fa;
   --palette-kpi-amber: #b7791f;
+
+  /* The category tree of the template (jsTree skin): folder, leaf document and the dotted guides between levels. */
+  --palette-tree-folder: #f8ac59;
+  --palette-tree-leaf: #587581;
+  --palette-tree-guide: #9ba6b7;
 }
 
 :root {
@@ -146,6 +151,9 @@
   --kpi-teal-soft: var(--palette-kpi-teal-soft);
   --kpi-amber: var(--palette-kpi-amber);
   --kpi-amber-soft: var(--palette-amber-soft);
+  --tree-folder: var(--palette-tree-folder);
+  --tree-leaf: var(--palette-tree-leaf);
+  --tree-guide: var(--palette-tree-guide);
 
   /* Variable names of the shadcn-vue components. */
   --card-foreground: var(--foreground);
@@ -223,6 +231,9 @@
   --color-kpi-teal-soft: var(--kpi-teal-soft);
   --color-kpi-amber: var(--kpi-amber);
   --color-kpi-amber-soft: var(--kpi-amber-soft);
+  --color-tree-folder: var(--tree-folder);
+  --color-tree-leaf: var(--tree-leaf);
+  --color-tree-guide: var(--tree-guide);
 
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);

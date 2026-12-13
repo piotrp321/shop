@@ -27,7 +27,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The buttons of a row (from 640 px; below it they are in „Więcej” too). */
 const actionsOf = (name: string) => rowOf(wrapper!, name).findAll("[data-testid^=action-]").map((button) => button.attributes("data-testid"));
+
+/** The items of „Więcej” of a row, opened from the keyboard. */
+async function openMore(name: string) {
+  const trigger = rowOf(wrapper!, name).get("[data-testid=action-more]").element as HTMLElement;
+  trigger.focus();
+  trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await flushPromises();
+  return document.body.querySelector<HTMLElement>("[data-testid=row-menu]")!;
+}
+const menuItems = (menu: HTMLElement) => [...menu.querySelectorAll<HTMLElement>("[data-testid^=menu-]")].map((item) => item.getAttribute("data-testid"));
+async function menuAction(name: string, key: string) {
+  const menu = await openMore(name);
+  await click(menu.querySelector(`[data-testid=menu-${key}]`));
+}
+
+async function expandAll() {
+  await click(wrapper!.get("[data-testid=expand-all]").element);
+}
 
 describe("CategoriesView: the screen and its states", () => {
   it("has the H1 „Kategorie” and the crumbs „Pulpit › Sklep › Katalog › Kategorie”", async () => {
@@ -45,13 +64,22 @@ describe("CategoriesView: the screen and its states", () => {
 
     const tree = wrapper.get("[role=tree]");
     expect(tree.attributes("aria-label")).toBe("Drzewo kategorii");
+    // The roots are open at first, so the second level shows.
+    expect(names(wrapper)).toEqual(["Turystyka", "Biwak", "Plecaki", "Sport", "Outlet"]);
+    await expandAll();
     expect(names(wrapper)).toEqual(["Turystyka", "Biwak", "Namioty", "Śpiwory", "Plecaki", "Sport", "Outlet"]);
     expect(wrapper.findAll("[role=treeitem]").map((item) => item.attributes("aria-level"))).toEqual(["1", "2", "3", "3", "2", "1", "1"]);
     expect(rowOf(wrapper, "Śpiwory").get("[data-testid=category-slug]").text()).toBe("spiwory");
-    expect(rowOf(wrapper, "Turystyka").get("[data-testid=category-count]").text()).toBe("Produkty: 2");
-    expect(rowOf(wrapper, "Namioty").get("[data-testid=category-count]").text()).toBe("Produkty: ponad 1000");
-    expect(rowOf(wrapper, "Sport").get("[data-testid=category-count]").text()).toBe("Produkty: —");
-    expect(rowOf(wrapper, "Outlet").get("[data-testid=category-count]").text()).toBe("Produkty: 0");
+    const count = rowOf(wrapper, "Turystyka").get("[data-testid=category-count]");
+    expect(count.text()).toBe("2");
+    expect(count.attributes("href")).toBe("/products?category=t");
+    expect(count.attributes("aria-label")).toBe("Produkty w kategorii Turystyka: 2");
+    expect(rowOf(wrapper, "Namioty").get("[data-testid=category-count]").text()).toBe("ponad 1000");
+    expect(rowOf(wrapper, "Sport").get("[data-testid=category-count]").text()).toBe("—");
+    expect(rowOf(wrapper, "Outlet").get("[data-testid=category-count]").text()).toBe("0");
+    await click(wrapper.get("[data-testid=collapse-all]").element);
+    expect(names(wrapper)).toEqual(["Turystyka", "Sport", "Outlet"]);
+    expect(wrapper.get("[data-testid=tree-summary]").text()).toBe("Kategorie: 7");
   });
 
   it("says it is loading until the tree is there", async () => {
@@ -92,27 +120,32 @@ describe("CategoriesView: who may change the tree", () => {
     wrapper = await mountView([role]);
 
     expect(wrapper.find("[data-testid=add-category]").exists()).toBe(true);
-    expect(actionsOf("Sport")).toEqual(["action-add", "action-edit", "action-move", "action-up", "action-down", "action-delete"]);
+    expect(actionsOf("Sport")).toEqual(["action-add", "action-edit", "action-delete", "action-more"]);
     expect(rowOf(wrapper, "Sport").get("[data-testid=action-edit]").attributes("aria-label")).toBe("Edytuj: Sport");
-    expect(rowOf(wrapper, "Sport").get("[data-testid=action-move]").attributes("aria-label")).toBe("Przenieś do…: Sport");
-    expect(rowOf(wrapper, "Sport").attributes("draggable")).toBe("true");
+    expect(rowOf(wrapper, "Sport").get("[data-testid=action-more]").attributes("aria-label")).toBe("Więcej akcji: Sport");
+    expect(menuItems(await openMore("Sport"))).toEqual(["menu-add", "menu-edit", "menu-move", "menu-up", "menu-down", "menu-store", "menu-delete"]);
+    expect(rowOf(wrapper, "Sport").find("[data-testid=drag-handle]").exists()).toBe(true);
   });
 
   it("leaves out „W górę” for the first sibling and „W dół” for the last", async () => {
     wrapper = await mountView();
 
-    expect(actionsOf("Turystyka")).toEqual(["action-add", "action-edit", "action-move", "action-down", "action-delete"]);
-    expect(actionsOf("Outlet")).toEqual(["action-add", "action-edit", "action-move", "action-up", "action-delete"]);
-    expect(actionsOf("Namioty")).toEqual(["action-add", "action-edit", "action-move", "action-down", "action-delete"]);
+    expect(menuItems(await openMore("Turystyka"))).toEqual(["menu-add", "menu-edit", "menu-move", "menu-down", "menu-store", "menu-delete"]);
+    wrapper.unmount();
+    document.body.innerHTML = "";
+    wrapper = await mountView();
+    expect(menuItems(await openMore("Outlet"))).toEqual(["menu-add", "menu-edit", "menu-move", "menu-up", "menu-store", "menu-delete"]);
   });
 
   it.each([["support"], ["warehouse"]] as const)("shows %s the tree and counts, without „Dodaj kategorię”, actions or dragging", async (role) => {
     wrapper = await mountView([role]);
 
-    expect(names(wrapper)).toHaveLength(7);
+    expect(names(wrapper)).toHaveLength(5);
     expect(wrapper.find("[data-testid=add-category]").exists()).toBe(false);
-    expect(wrapper.findAll("[data-testid^=action-]")).toHaveLength(0);
-    expect(rowOf(wrapper, "Biwak").attributes("draggable")).not.toBe("true");
+    expect(actionsOf("Biwak")).toEqual(["action-more"]);
+    expect(menuItems(await openMore("Biwak"))).toEqual(["menu-store"]);
+    expect(document.body.querySelector("[data-testid=menu-store] a, a[data-testid=menu-store]")?.getAttribute("href")).toBe("http://store.test/turystyka/biwak");
+    expect(wrapper.findAll("[data-testid=drag-handle]")).toHaveLength(0);
   });
 });
 
@@ -237,13 +270,14 @@ describe("CategoriesView: a refusal of the API is said where it belongs", () => 
     await click(document.querySelector("[data-testid=save-category]"));
 
     const alert = document.querySelector("[data-testid=dialog-error]")!;
-    expect(alert.textContent).toContain("Kategoria została w międzyczasie zmieniona – odśwież");
+    expect(alert.textContent).toContain("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone");
     expect(document.activeElement).toBe(alert);
     expect(mocks.get).toHaveBeenCalledTimes(2);
   });
 
   it("says a tree that would be too deep in the window", async () => {
     wrapper = await mountView();
+    await expandAll();
     await click(rowOf(wrapper, "Namioty").get("[data-testid=action-add]").element);
     mocks.post.mockResolvedValue(conflict("category-too-deep", "Drzewo kategorii może mieć najwyżej 4 poziomy."));
     await fill("category-name-input", "Duże");
@@ -276,7 +310,7 @@ describe("CategoriesView: move to…", () => {
 
   it("offers the root and every category, and disables the category itself and its subtree", async () => {
     wrapper = await mountView();
-    await click(rowOf(wrapper, "Biwak").get("[data-testid=action-move]").element);
+    await menuAction("Biwak", "move");
     document.querySelector<HTMLInputElement>("[role=combobox]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
 
@@ -300,7 +334,7 @@ describe("CategoriesView: move to…", () => {
 
   it("moves under the chosen category, last, and tells that the old address redirects", async () => {
     wrapper = await mountView();
-    await click(rowOf(wrapper, "Plecaki").get("[data-testid=action-move]").element);
+    await menuAction("Plecaki", "move");
     mocks.post.mockResolvedValue(saved("p", "Plecaki", "sport/plecaki", "sp"));
 
     await choose("Sport");
@@ -313,7 +347,7 @@ describe("CategoriesView: move to…", () => {
 
   it("moves to the top level with the parent null", async () => {
     wrapper = await mountView();
-    await click(rowOf(wrapper, "Plecaki").get("[data-testid=action-move]").element);
+    await menuAction("Plecaki", "move");
     mocks.post.mockResolvedValue(saved("p", "Plecaki", "plecaki"));
 
     await choose("Poziom główny");
@@ -322,16 +356,38 @@ describe("CategoriesView: move to…", () => {
     expect(mocks.post).toHaveBeenCalledWith(MOVE, { params: { path: { id: "p" } }, body: { parentId: null, position: 3, version: 1 } });
   });
 
-  it("needs a chosen place before it moves", async () => {
+  it("opens on the current place and sends nothing until the place changes", async () => {
     wrapper = await mountView();
-    await click(rowOf(wrapper, "Plecaki").get("[data-testid=action-move]").element);
+    await menuAction("Plecaki", "move");
 
-    expect((document.querySelector("[data-testid=move-category]") as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector("[data-testid=move-position]")?.textContent).toContain("Za: Biwak");
+    const move = document.querySelector<HTMLButtonElement>("[data-testid=move-category]")!;
+    expect(move.getAttribute("aria-disabled")).toBe("true");
+    await click(move);
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("moves to the chosen place among the children of the parent", async () => {
+    wrapper = await mountView();
+    await menuAction("Plecaki", "move");
+    mocks.post.mockResolvedValue(saved("p", "Plecaki", "turystyka/plecaki", "t"));
+
+    const trigger = document.querySelector<HTMLElement>("[data-testid=move-position]")!;
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect([...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim())).toEqual(["Na początku", "Za: Biwak"]);
+    const start = [...document.body.querySelectorAll<HTMLElement>("[role=option]")].find((option) => option.textContent?.trim() === "Na początku")!;
+    start.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(document.querySelector("[data-testid=move-position]")?.textContent).toContain("Na początku");
+    await click(document.querySelector("[data-testid=move-category]"));
+
+    expect(mocks.post).toHaveBeenCalledWith(MOVE, { params: { path: { id: "p" } }, body: { parentId: "t", position: 0, version: 1 } });
   });
 
   it("says in the window what the API refuses (a tree too deep) and keeps it open", async () => {
     wrapper = await mountView();
-    await click(rowOf(wrapper, "Plecaki").get("[data-testid=action-move]").element);
+    await menuAction("Plecaki", "move");
     mocks.post.mockResolvedValue(conflict("category-too-deep", "Drzewo kategorii może mieć najwyżej 4 poziomy."));
 
     await choose("Turystyka › Biwak › Namioty");
@@ -342,25 +398,24 @@ describe("CategoriesView: move to…", () => {
 });
 
 describe("CategoriesView: up and down", () => {
-  it("moves one place up with the same commands as the menu, says it in a toast and keeps the focus on the button", async () => {
+  it("moves one place up, says it in a toast and keeps the focus on „Więcej” of the row", async () => {
     wrapper = await mountView();
-    const up = rowOf(wrapper, "Śpiwory").get("[data-testid=action-up]").element as HTMLElement;
-    up.focus();
+    await expandAll();
     mocks.post.mockResolvedValue(saved("s", "Śpiwory", "turystyka/biwak/spiwory", "b"));
 
-    await click(up);
+    await menuAction("Śpiwory", "up");
 
     expect(mocks.post).toHaveBeenCalledWith(MOVE, { params: { path: { id: "s" } }, body: { parentId: "b", position: 0, version: 1 } });
     expect(successToast).toHaveBeenCalledWith("Zmieniono kolejność: Śpiwory");
     expect(mocks.get).toHaveBeenCalledTimes(2);
-    expect(document.activeElement?.getAttribute("data-testid")).toBe("action-up");
+    expect(document.activeElement).toBe(rowOf(wrapper, "Śpiwory").get("[data-testid=action-more]").element);
   });
 
   it("moves one place down", async () => {
     wrapper = await mountView();
     mocks.post.mockResolvedValue(saved("t", "Turystyka", "turystyka"));
 
-    await click(rowOf(wrapper, "Turystyka").get("[data-testid=action-down]").element);
+    await menuAction("Turystyka", "down");
 
     expect(mocks.post).toHaveBeenCalledWith(MOVE, { params: { path: { id: "t" } }, body: { parentId: null, position: 1, version: 3 } });
   });
@@ -369,11 +424,11 @@ describe("CategoriesView: up and down", () => {
     wrapper = await mountView();
     mocks.post.mockResolvedValue(conflict("category-modified"));
 
-    await click(rowOf(wrapper, "Turystyka").get("[data-testid=action-down]").element);
+    await menuAction("Turystyka", "down");
 
     const alert = wrapper.get("[data-testid=change-error]");
     expect(alert.attributes("role")).toBe("alert");
-    expect(alert.text()).toContain("Kategoria została w międzyczasie zmieniona – odśwież");
+    expect(alert.text()).toContain("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone");
     expect(mocks.get).toHaveBeenCalledTimes(2);
   });
 });
