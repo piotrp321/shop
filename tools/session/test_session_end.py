@@ -24,6 +24,7 @@ class Runner:
     def __init__(self, **changed):
         self.calls = []
         self.containers = changed.pop('containers', [])   # project names, one per container of this worktree
+        self.state = changed.pop('state', 'running')       # of every container
         self.docker = None                                 # the answer of `docker ps` when Docker does not work
         defaults = {
             'status --porcelain': (0, '', ''),
@@ -39,11 +40,11 @@ class Runner:
         self.rules = dict(changed)   # a rule of the test is tried before the defaults
         self.rules.update((words, answer) for words, answer in defaults.items() if words not in changed)
 
-    def __call__(self, args, cwd, timeout=session_end.TIMEOUT):
+    def __call__(self, args, cwd, timeout=60):
         line = ' '.join(args)
         self.calls.append(line)
         if line.startswith('docker ps'):
-            return self.docker or (0, '\n'.join(self.containers), '')
+            return self.docker or (0, '\n'.join('%s %s' % (name, self.state) for name in self.containers), '')
         for words, answer in self.rules.items():
             if all(word in line for word in words.split()):
                 if 'compose' in words and answer[0] == 0:
@@ -163,12 +164,31 @@ class HookTest(unittest.TestCase):
         self.assertIn('make session-end', answer['permissionDecisionReason'])
         self.assertEqual(runner.ran('docker compose') + runner.ran('telemetry.py'), [])
 
-    def test_the_look_stays_below_the_time_limit_of_the_hook(self):
-        runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), '')})
-        self.answer(runner)
+    def test_stopped_containers_ask_instead_of_denying(self):
+        answer = json.loads(self.answer(Runner(containers=['wish1'], state='exited')))['hookSpecificOutput']
+        self.assertEqual(answer['permissionDecision'], 'ask')
+        self.assertIn('zostały zatrzymane kontenery stosu wish1', answer['permissionDecisionReason'])
+
+    def test_the_time_budget_of_the_look_is_below_the_time_limit_of_the_hook(self):
         with open(os.path.join(CWD, '..', '..', '.claude', 'settings.json'), encoding='utf-8') as file:
             limit = json.load(file)['hooks']['PreToolUse'][0]['hooks'][0]['timeout']
-        self.assertLess(len(runner.calls) * session_end.TIMEOUT, limit)
+        self.assertLess(session_end.HOOK_BUDGET, limit)
+
+    def test_commands_share_the_time_budget_and_one_without_time_is_a_gap(self):
+        now = [0.0]
+        timeouts = []
+        runner = Runner()
+
+        def slow(args, cwd, timeout=session_end.TIMEOUT):
+            timeouts.append(timeout)
+            now[0] += 100     # every command takes 100 s of the 240
+            return runner(args, cwd, timeout)
+
+        data = {'cwd': CWD, 'session_id': SESSION, 'tool_input': {'session_id': 'self'}}
+        answer = json.loads(session_end.hook(io.StringIO(json.dumps(data)), slow, lambda: now[0]))['hookSpecificOutput']
+        self.assertEqual(timeouts, [60, 60, 40])      # the third gets what is left, the rest does not run
+        self.assertEqual(answer['permissionDecision'], 'ask')
+        self.assertIn('limit czasu hooka', answer['permissionDecisionReason'])
 
     def test_docker_that_does_not_answer_asks(self):
         runner = Runner()

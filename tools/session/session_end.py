@@ -18,21 +18,23 @@ Every finding is one line `session-end: ...`; the last line is `session-end: OK`
 
 --hook: the gate of the archiving of the session itself (`session_id` "self", the only id a session has for itself).
 It only looks, in the directory of the session: it stops no stack and writes no telemetry, so nothing happens before
-the owner decides. A stack of the worktree that still runs is the session's own omission: the answer is `deny` with
-the advice to run `make session-end` first. Anything else that is left is the owner's decision: the answer is `ask`
-with the list, shown on the approval card. It prints nothing when all is done, and nothing for the archiving of
-another session (that session ran its own end). The hook is configured in .claude/settings.json; a desktop session in
-a worktree runs the copy of the main checkout with the worktree as `cwd` of the input. Every command of the look has
-a time limit, and their sum stays below the time limit of the hook: a hook that is killed would let the archiving
-pass unchecked.
+the owner decides. A running container of the worktree is the session's own omission: the answer is `deny` with the
+advice to run `make session-end` first. Anything else that is left (also containers that are stopped but still
+there) is the owner's decision: the answer is `ask` with the list, shown on the approval card. It prints nothing when
+all is done, and nothing for the archiving of another session (that session ran its own end). The hook is configured
+in .claude/settings.json; a desktop session in a worktree runs the copy of the main checkout with the worktree as
+`cwd` of the input. The whole look has a time budget below the time limit of the hook: a hook that is killed would
+let the archiving pass unchecked, a command that got no time is a gap.
 """
 import json
 import os
 import subprocess
 import sys
+import time
 
 TRUNK = ('main', 'develop', 'HEAD')
-TIMEOUT = 30         # of one command; the look of the hook runs at most 8, below the 300 s of the hook in settings.json
+TIMEOUT = 60
+HOOK_BUDGET = 240    # seconds for all commands of the look of the hook; below its `timeout` in .claude/settings.json
 DOWN_TIMEOUT = 300
 LABEL = 'com.docker.compose.project.working_dir'
 
@@ -94,17 +96,19 @@ def work(cwd, run):
 
 
 def stacks(cwd, run):
-    """(Compose projects with containers started from this worktree, error text): the error is '' when Docker answered."""
+    """(Compose projects with containers started from this worktree, those of them with a running container, error
+    text): the error is '' when Docker answered."""
     code, out, err = run(['docker', 'ps', '-a', '--filter', 'label=%s=%s' % (LABEL, cwd), '--format',
-                          '{{.Label "com.docker.compose.project"}}'], cwd)
+                          '{{.Label "com.docker.compose.project"}} {{.State}}'], cwd)
     if code != 0:
-        return [], _last_line(err) or 'kod %d' % code
-    return sorted(set(out.split())), ''
+        return [], [], _last_line(err) or 'kod %d' % code
+    rows = [line.split() for line in out.splitlines() if line.split()]
+    return sorted({row[0] for row in rows}), sorted({row[0] for row in rows if row[-1] == 'running'}), ''
 
 
 def stack(cwd, run):
     """Stops the stacks of this worktree. (notes, gaps)."""
-    projects, error = stacks(cwd, run)
+    projects, _, error = stacks(cwd, run)
     if error:
         return [], ['nie sprawdzono stosu Dockera (%s)' % error]
     if not projects:
@@ -117,7 +121,7 @@ def stack(cwd, run):
         else:
             notes.append('stos %s zatrzymany; wolumeny zostają (dane niepotrzebne: docker compose -p %s down -v)'
                          % (project, project))
-    left, error = stacks(cwd, run)
+    left, _, error = stacks(cwd, run)
     if left and not error and not gaps:
         gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(left))
     return notes, gaps
@@ -149,6 +153,18 @@ def session_end(cwd, session_id, run=sh):
     return lines, gaps
 
 
+def within(budget, run, clock=time.monotonic):
+    """`run` whose calls together take at most `budget` seconds: a call with no time left fails without running."""
+    end = clock() + budget
+
+    def call(args, cwd, timeout=TIMEOUT):
+        left = end - clock()
+        if left <= 0:
+            return 127, '', '%s: limit czasu hooka' % args[0]
+        return run(args, cwd, min(timeout, left))
+    return call
+
+
 def look(cwd, run=sh):
     """(lines, gaps, running stacks) for the hook: the same findings as session_end, with nothing stopped or written."""
     cwd = os.path.realpath(cwd)
@@ -156,9 +172,12 @@ def look(cwd, run=sh):
     if code != 0:
         return [], ['%s nie jest repozytorium git' % cwd], []
     lines, gaps = work(top, run)
-    running, error = stacks(top, run)
+    projects, running, error = stacks(top, run)
     if error:
         gaps.append('nie sprawdzono stosu Dockera (%s)' % error)
+    stopped = [project for project in projects if project not in running]
+    if stopped:
+        gaps.append('zostały zatrzymane kontenery stosu %s (usuwa je make session-end)' % ', '.join(stopped))
     return lines, gaps, running
 
 
@@ -173,17 +192,17 @@ def _decision(decision, reason):
                                               'permissionDecisionReason': reason}}, ensure_ascii=False)
 
 
-def hook(stream, run=sh):
+def hook(stream, run=sh, clock=time.monotonic):
     """The answer of the PreToolUse hook as text ('' = no opinion, the archiving goes on as usual)."""
     try:
         data = json.load(stream)
         if (data.get('tool_input') or {}).get('session_id') != 'self':
             return ''
-        lines, gaps, running = look(data['cwd'], run)
+        lines, gaps, running = look(data['cwd'], within(HOOK_BUDGET, run, clock))
     except Exception as error:   # a broken hook must not decide silently: the owner sees why and decides
         lines, gaps, running = [], ['hook session-end nie zadziałał (%s: %s)' % (type(error).__name__, error)], []
     if running:
-        return _decision('deny', 'session-end: stos tego worktree działa (%s). Najpierw uruchom `make session-end` '
+        return _decision('deny', 'session-end: działają kontenery stosu tego worktree (%s). Najpierw uruchom `make session-end` '
                                  'w katalogu sesji, potem archiwizuj.' % ', '.join(running))
     if not gaps:
         return ''
