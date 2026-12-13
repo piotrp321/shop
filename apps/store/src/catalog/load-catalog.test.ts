@@ -424,25 +424,43 @@ describe("loadSimilar", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it.each([404, 500, 503])("throws CatalogUnavailableError for a %i, so the page is a 5xx", async (status) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  // The shelf is optional: a failed read hides it and leaves the page, with the line of the log for the alert.
+  const degraded = (warn: { mock: { calls: unknown[][] } }) => warn.mock.calls.map(([line]) => JSON.parse(String(line)).event);
+
+  it.each([404, 500, 503])("gives no similar products for a %i, logged as catalog_degraded", async (status) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => problem(status));
-    await expect(loadSimilar(makeProduct(1).id)).rejects.toBeInstanceOf(CatalogUnavailableError);
+    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(degraded(warn)).toEqual(["catalog_degraded"]);
+  });
+
+  it("gives no similar products when the API cannot be reached", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubApi(() => Promise.reject(new TypeError("fetch failed")));
+    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
   it.each([
     ["no items", {}],
     ["an item without a slug", { items: [{ ...makeProduct(2), slug: undefined }] }],
-  ])("throws CatalogUnavailableError for a 200 with %s", async (_name, body) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  ])("gives no similar products for a 200 with %s", async (_name, body) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => json(body));
-    await expect(loadSimilar(makeProduct(1).id)).rejects.toBeInstanceOf(CatalogUnavailableError);
+    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
-  it("throws when the offer of a similar product is missing", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("gives no similar products, not some without prices, when the offer of one is missing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi((url) => (url.pathname === "/api/v1/product-offers" ? json({ items: [makeOffer(2)] }) : json(SIMILAR)));
-    await expect(loadSimilar(makeProduct(1).id)).rejects.toBeInstanceOf(CatalogUnavailableError);
+    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(degraded(warn)).toEqual(["catalog_degraded"]);
+  });
+
+  it("throws an error that is not a failed read (no address of the catalog)", async () => {
+    vi.stubEnv("API_CATALOG_URL", "");
+    await expect(loadSimilar(makeProduct(1).id)).rejects.toThrow("API_CATALOG_URL is not set.");
   });
 });
 

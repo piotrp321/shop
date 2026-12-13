@@ -24,6 +24,7 @@ podpowiedzi popularnych fraz (D5), nowe mechanizmy cache i unieważniania (D2, D
 |---|---|---|
 | D1 | Wariant A: strona produktów i fasety to dwa żądania API, pobierane równolegle (także podczas SSR). Fasety to osobne zapytanie Elasticsearcha (`size: 0`) z niezależnym cache w Varnishu, bez numeru strony i sortowania w kluczu; unieważnia je istniejący mechanizm. Uzasadniony wzrost kosztu zimnych faset z nowej funkcji jest akceptowany, a raport podaje pełny czas listingu na zimno i ciepło, skuteczność cache i wpływ na przepustowość pod obciążeniem, bez ukrywania regresji całkowitego czasu odpowiedzi. | „Akceptuję wariant A. Produkty i fasety pobieraj równolegle, również podczas SSR. Fasety w osobnym zapytaniu Elasticsearch (size: 0), z niezależnym cache w Varnishu, bez numeru strony i sortowania w kluczu. Wykorzystaj istniejące mechanizmy invalidacji. Bez zmian mappingu i architektury cache. Akceptuję uzasadniony wzrost kosztu zimnych faset wynikający z nowej funkcjonalności, ale zmierz również pełny czas listingu przy zimnym i ciepłym cache, skuteczność cache oraz wpływ na przepustowość pod obciążeniem. Nie ukrywaj regresji całkowitego czasu odpowiedzi. Rozwiązanie ma być proste, zgodne ze standardowymi praktykami e-commerce, bez dodatkowej infrastruktury i overengineeringu.” |
 | D2 | Zmierzony wzrost kosztu zimnych faset (sekcja „Ryzyka”) jest przyjęty bez samplera, bez usuwania faset z całego katalogu i bez zmian mappingu, architektury cache i reindeksacji. TTL faset zostaje 60 s; docelowy TTL, brakujące pomiary wydajności i końcowe strojenie należą do #781. | „Akceptuję zmierzony wzrost kosztu zimnych faset. Nie wdrażaj samplera, nie usuwaj faset z całego katalogu, nie zmieniaj mappingu, architektury cache ani mechanizmu reindeksacji. Na razie pozostaw TTL faset 60 s. Dobór docelowego TTL, brakujące pomiary wydajności i końcowe strojenie przenieś do #781.” |
+| D3 | Awaria podobnych produktów nie blokuje strony produktu ani zakupu: strona wychodzi bez półki, awaria trafia do monitoringu, a Varnish trzyma stronę bez półki do końca jej TTL. | „Awaria produktów podobnych nie może blokować karty produktu ani możliwości zakupu. Ukryj sekcję przy awarii, zachowaj monitoring i istniejący mechanizm cache. Akceptuję brak rekomendacji do wygaśnięcia cache strony.” |
 
 Decyzje D2–D6 kontraktu indeksu (`docs/features/es-index/spec.md`) obowiązują bez zmian.
 
@@ -136,7 +137,8 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 - Wyszukiwarka: lista podpowiedzi pod polem po 250–300 ms bez wpisywania, od 2 znaków, przez trasę BFF sklepu
   do API przez Varnish (`app/api/search-suggestions`); combobox z klawiaturą (strzałki, Enter, Escape),
   stanami ładowania, pustym i błędu (z ponowieniem). Parametr, którego nazwa ma dwukropek, nie ma grupy filtra.
-- Strona produktu: półka „Podobne produkty” (Z9) z kafelkami listingu; odczyt ścisły jak inne odczyty katalogu.
+- Strona produktu: półka „Podobne produkty” (Z9) z kafelkami listingu. Półka jest opcjonalna (D3): nieudany odczyt
+  zapisuje `catalog_degraded` (alert `CatalogDegraded`) i daje stronę bez półki, którą Varnish trzyma do końca TTL.
 - Wygląd i odstępstwa: `docs/features/store-design/spec.md`.
 
 ## Ryzyka

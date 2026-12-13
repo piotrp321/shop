@@ -96,7 +96,7 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
 
   if (found.kind === "product") {
     const { details, offer, reviews } = found.product;
-    // The shelf of similar products is a strict read like the others of the page: a failure is a 5xx, never a page without it.
+    // The shelf of similar products is optional: its failed read gives the page without it (see loadSimilar).
     const similar = await loadSimilarForRequest(details.id);
     return (
       <>

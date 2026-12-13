@@ -69,12 +69,6 @@ describe("the product page /p<id>-<slug>", () => {
     expect(JSON.stringify(element)).toContain(makeProduct(5).id);
   });
 
-  it("does not render the page when the similar products cannot be read (a 5xx, not a page without the shelf)", async () => {
-    vi.mocked(loadProduct).mockResolvedValue(ok(makeDetails(123, { slug: "buty-asfalt" })));
-    vi.mocked(loadSimilar).mockRejectedValue(new Error("unavailable"));
-    await expect(CatalogPage(props(["p123-buty-asfalt"]))).rejects.toThrow("unavailable");
-  });
-
   it("redirects permanently (308) to the canonical address for a wrong or missing slug, keeping the query", async () => {
     vi.mocked(loadProduct).mockResolvedValue(ok(makeDetails(123, { slug: "buty-asfalt" })));
     expect(await digestOf(["p123-stare-buty"], { utm: "x" })).toBe("NEXT_REDIRECT;replace;/p123-buty-asfalt?utm=x;308;");

@@ -195,11 +195,25 @@ const loadFacetsByKey = cache((key: string) => loadFacets(JSON.parse(key) as Api
 /** `loadFacets` shared by `generateMetadata` and the page within one request (one request to the API per entry). */
 export const loadFacetsForRequest = (query: ApiListQuery) => loadFacetsByKey(JSON.stringify(toFacetsQuery(query)));
 
+type Similar = { products: ProductPage["items"]; offers: Record<string, ProductOffer> };
+
 /**
  * The similar products of a product (at most 8, with their offers): the list the API gives for `productId` (UUID), then
- * its offers in one request, both strict as the listing reads. An empty list is a valid answer (no offers are read).
+ * its offers in one request. An empty list is a valid answer (no offers are read). The shelf is optional
+ * (docs/features/search-completeness/spec.md, "Sklep"): a failed read of either, already in the log as
+ * `catalog_degraded` for the alert, gives no similar products, so the page of the product and its purchase stay; the
+ * page without the shelf is then kept by Varnish for its TTL. Any other error (a bug, no configuration) is thrown.
  */
-export async function loadSimilar(productId: string): Promise<{ products: ProductPage["items"]; offers: Record<string, ProductOffer> }> {
+export async function loadSimilar(productId: string): Promise<Similar> {
+  try {
+    return await readSimilar(productId);
+  } catch (error) {
+    if (error instanceof CatalogUnavailableError) return { products: [], offers: {} };
+    throw error;
+  }
+}
+
+async function readSimilar(productId: string): Promise<Similar> {
   const client = catalogClient();
   const endpoint = "/api/v1/products/{id}/similar";
   let answer;
