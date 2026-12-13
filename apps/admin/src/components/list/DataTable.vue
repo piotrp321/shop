@@ -21,10 +21,11 @@ export interface ListColumn<Row> {
 
 <script setup lang="ts" generic="Row">
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-vue-next";
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { restoreListScroll } from "@/composables/listMemory";
 import { cn } from "@/lib/utils";
 import { focusAfterAction } from "@/lib/focus";
 import ScrollEdgeShadows from "./ScrollEdgeShadows.vue";
@@ -47,6 +48,8 @@ import { useScrollEdges } from "./useScrollEdges";
  *
  * A table wider than its card scrolls in its own region (`role="region"` named by the list, `tabindex="0"`), with a
  * shadow at the edge that has more behind it (WCAG 1.4.10); the page itself never scrolls sideways.
+ *
+ * Once the rows are shown, a list the staff member returned to scrolls back to where it was left (`restoreListScroll`).
  */
 const props = withDefaults(
   defineProps<{
@@ -85,6 +88,16 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ sort: [key: string] }>();
+
+watch(
+  () => props.loaded,
+  (loaded) => {
+    if (loaded) {
+      restoreListScroll();
+    }
+  },
+  { immediate: true },
+);
 
 interface Section {
   key: string;

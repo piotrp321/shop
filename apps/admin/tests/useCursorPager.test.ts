@@ -48,6 +48,20 @@ describe("useCursorPager", () => {
     return mounted;
   }
 
+  it("without `memory` (a picker in a form) a list mounted again opens on its first page", async () => {
+    const fetchPage = serve({ "": { items: rows("A"), next: "c1" }, c1: { items: rows("B"), next: null } });
+    const first = await start(fetchPage);
+    await first.pager.goNext();
+    first.wrapper.unmount();
+    fetchPage.mockClear();
+
+    const second = await start(fetchPage);
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage.mock.calls[0]![0].after).toBeNull();
+    expect(second.pager.pageNumber.value).toBe(1);
+  });
+
   it("loads the first page of the query on mount", async () => {
     const fetchPage = serve({ "": { items: rows("A", "B"), next: null } });
     const { pager } = await start(fetchPage);

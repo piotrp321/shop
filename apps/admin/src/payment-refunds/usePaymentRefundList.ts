@@ -81,7 +81,7 @@ export function usePaymentRefundList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
   const saving = ref(false);
 
   const state = computed(() => url.query.value.state);

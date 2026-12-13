@@ -88,7 +88,7 @@ export function useReviewList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
   const saving = ref(false);
   const status = computed(() => url.query.value.status);
 

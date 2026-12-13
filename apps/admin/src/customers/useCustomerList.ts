@@ -123,7 +123,7 @@ export function useCustomerList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // What the staff member typed; it reaches the list only through `submitSearch`, or from the address.
   const search = ref(url.address.value.q ?? "");

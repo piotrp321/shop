@@ -76,7 +76,7 @@ export function useImportList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   const polling = computed(() => pager.items.value.some(isWorking) && pager.error.value === null && !pager.loading.value);
   let timer: ReturnType<typeof setTimeout> | null = null;

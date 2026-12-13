@@ -370,7 +370,8 @@ do adresu trafia dopiero zastosowana fraza.
 - **Stan w adresie URL**: wyszukiwanie (`q`), filtry (np. `category`, `status`, `refund`), kolejność (`sort`, klucz
   API) i rozmiar strony (`perPage`) są w query stringu (`router.replace`, bez nowego wpisu historii przy każdym znaku); wartość domyślna (`perPage` 25) nie
   trafia do adresu, a do żądania API tylko wtedy, gdy to nie 25 (domyślne API). Pozycja w stronicowaniu (kursor)
-  nie trafia do adresu: przeładowanie wraca na pierwszą stronę, bo stos kursorów jest tylko w pamięci.
+  nie trafia do adresu: trzyma ją pamięć list w karcie przeglądarki („Powrót do listy”), więc przeładowanie wraca na
+  pierwszą stronę.
   - `useListUrlState` obserwuje `route.query`: zmiana z zewnątrz przy zamontowanym widoku (pozycja menu
     „Zwroty do wykonania” na `/orders`, wyszukiwarka topbaru na `/products`, link „Do obsługi”, Wstecz i Dalej
     przeglądarki) ustawia filtry, porzuca kursory i zaczyna od pierwszej strony; własny zapis listy przez
@@ -382,6 +383,31 @@ do adresu trafia dopiero zastosowana fraza.
     filtruje.
   - E-mail w `q` listy zamówień trafia do adresu, historii przeglądarki i logów dostępu nginx panelu (API i tak dostaje
     `q` w query). Świadomie przyjęte, do uwzględnienia przy RODO (#119).
+- **Powrót do listy** (`src/composables/listMemory.ts`, jedno miejsce dla wszystkich list): powrót do listy pokazuje
+  ją taką, jaką pracownik zostawił: tę samą stronę, wyszukiwanie i filtry, kolejność, rozmiar strony i przewinięcie
+  okna. Pamięć list jest w pamięci karty przeglądarki (bez `localStorage` i `sessionStorage`), po jednym wpisie na
+  listę (nazwa trasy); przeładowanie i nowa karta zaczynają od adresu i pierwszej strony.
+  - Trasa listy ma `meta.list` (wszystkie listy panelu, także bez stronicowania: drzewo kategorii, treści, metody
+    dostawy, magazyny, parametry filtrowalne, oraz karta klienta z listą jego zamówień).
+  - Wstecz i Dalej przeglądarki: adres wpisu historii niesie parametry listy (`useListUrlState`), a strona i
+    przewinięcie wracają z pamięci, gdy zapytanie jest to samo co przy wyjściu. Wpis historii z innymi parametrami
+    otwiera się na pierwszej stronie i bez przewijania.
+  - Nawigacja panelu do listy z innego ekranu (okruszki, linki, pozycja menu) bez żadnego parametru listy dostaje
+    zapamiętane parametry przekierowaniem strażnika routera (adres je pokazuje, jak po Wstecz), a potem stronę
+    i przewinięcie. Link z własnymi parametrami listy (zadanie pulpitu, „Zwroty do wykonania”, wyszukiwarka topbaru)
+    otwiera dokładnie je, od pierwszej strony. Pozycja menu wskazująca otwartą listę dalej zdejmuje jej filtry.
+  - `useCursorPager` z opcją `memory` (dają ją `useListUrlState().pager` i karta klienta) zapisuje każdą pokazaną
+    stronę: stos kursorów z zapytaniem i licznik `total` pierwszej strony. Lista otwierana z tym samym zapytaniem
+    prosi od razu o tę stronę kursorem API (jedno żądanie, bez przechodzenia przez wcześniejsze strony) i pokazuje
+    zapamiętany licznik. Kursor odrzucony przez API (poza 403) daje pierwszą stronę i usuwa wpis. Zapytanie wybrane
+    na ekranie, także po nieudanym, zaczyna od pierwszej strony. Wybór wariantów w formularzach (`PromotionVariantPicker`,
+    `StockTransferVariantPicker`) nie ma `memory`.
+  - Przewinięcie okna jest zapisywane dla listy na ekranie, gdy żadna nawigacja nie trwa (przeglądarka przesuwa okno na
+    starcie Wstecz, a następny ekran przy fokusie nagłówka). Lista wraca do niego po pokazaniu wierszy (`DataTable`,
+    drzewo kategorii), raz na powrót, tylko pod tym samym adresem. Fokus po zmianie strony zostaje według
+    „Dostępność” (H1).
+  - Testy: `tests/listMemory.test.ts` (mechanizm raz: Wstecz, okruszki i menu, link z parametrami, starszy wpis
+    historii, filtr po powrocie, odrzucony kursor, przeładowanie); pager bez `memory` w `tests/useCursorPager.test.ts`.
 - **Pozycje menu a stan listy**: wybór pozycji menu to zwykła nawigacja routera. Listy zapisują filtry do adresu, więc
   adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nic nie zmienia (router
   odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty do wykonania” na otwartej liście zamówień zmienia adres,

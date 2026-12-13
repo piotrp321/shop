@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { restoreListScroll } from "@/composables/listMemory";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { readUrl } from "@/config";
 import { foldText } from "@/lib/fold";
@@ -58,6 +59,8 @@ watch(loaded, (isLoaded) => {
   if (isLoaded && !opened) {
     opened = true;
     expanded.value = rows.value.filter((row) => row.children.length > 0).map((row) => row.id);
+    // A return to the tree scrolls back to where it was left, as a list does (`listMemory`).
+    restoreListScroll();
   }
 }, { immediate: true });
 watch(filtered, (current) => {

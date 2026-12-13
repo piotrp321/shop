@@ -86,7 +86,7 @@ export function useReturnRequestList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   const status = computed(() => url.query.value.status);
   const kind = computed(() => url.query.value.kind);

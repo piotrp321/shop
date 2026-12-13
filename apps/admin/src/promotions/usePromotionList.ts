@@ -77,7 +77,7 @@ export function usePromotionList() {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   const filtered = computed(() => url.query.value.status !== null);
 

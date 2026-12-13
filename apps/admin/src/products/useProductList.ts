@@ -227,7 +227,7 @@ export function useProductList(categories?: CategoryLookup) {
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // The address changed from outside: it is the new truth, also for what is in the field.
   watch(url.address, (address) => name.setFromAddress(address.q));

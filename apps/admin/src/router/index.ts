@@ -2,6 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
+import { installListMemory } from "@/composables/listMemory";
 import { canChangeStock, canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
@@ -54,6 +55,12 @@ import FilterableParametersView from "@/views/FilterableParametersView.vue";
 
 type SessionManager = Pick<UserManager, "getUser" | "signinRedirect">;
 
+/**
+ * A screen of a list (and the card of a customer, with the list of its orders): a return to it shows the page, the
+ * parameters and the position it was left with (`listMemory`, docs/features/admin-design/spec.md, „Powrót do listy”).
+ */
+const LIST = { list: true } as const;
+
 export function createAppRouter(userManager: SessionManager = getUserManager(), history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
@@ -67,7 +74,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           { path: "", name: "dashboard", component: DashboardView },
           { path: "profile", name: "profile", component: ProfileView },
           { path: "notifications", name: "notifications", component: NotificationsView },
-          { path: "products", name: "products", component: ProductsView },
+          { path: "products", name: "products", component: ProductsView, meta: LIST },
           {
             path: "products/new",
             name: "product-new",
@@ -85,7 +92,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           { path: "products/:id", name: "product", component: ProductDetailView },
           { path: "products/:id/edit", name: "product-edit", component: ProductFormView },
           // Every staff member with a role reads the tree; the actions are hidden for the others and the API checks who changes it.
-          { path: "categories", name: "categories", component: CategoriesView },
+          { path: "categories", name: "categories", component: CategoriesView, meta: LIST },
           {
             // One path for the list and the pages, so the menu item of the promotions stays active on a promotion.
             path: "promotions",
@@ -99,7 +106,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManagePromotions(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "promotions", component: PromotionsView },
+              { path: "", name: "promotions", component: PromotionsView, meta: LIST },
               {
                 path: "new",
                 name: "promotion-new",
@@ -129,7 +136,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManageDiscountCodes(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "discount-codes", component: DiscountCodesView },
+              { path: "", name: "discount-codes", component: DiscountCodesView, meta: LIST },
               {
                 path: "new",
                 name: "discount-code-new",
@@ -147,16 +154,16 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             ],
           },
           // Every staff member with a role reads the list; the actions are hidden for the others and the API checks who changes it.
-          { path: "filterable-parameters", name: "filterable-parameters", component: FilterableParametersView },
-          { path: "inventory", name: "inventory", component: InventoryView },
+          { path: "filterable-parameters", name: "filterable-parameters", component: FilterableParametersView, meta: LIST },
+          { path: "inventory", name: "inventory", component: InventoryView, meta: LIST },
           // Every staff member with a role reads the warehouses; the actions are hidden for the others and the API checks who changes them.
-          { path: "warehouses", name: "warehouses", component: WarehousesView },
+          { path: "warehouses", name: "warehouses", component: WarehousesView, meta: LIST },
           {
             // One path for the list, the form and the detail, so the menu item of the transfers stays active on a transfer.
             // Every staff member reads the transfers; creating and changing them is for admin and warehouse (the API checks it).
             path: "stock-transfers",
             children: [
-              { path: "", name: "stock-transfers", component: StockTransfersView },
+              { path: "", name: "stock-transfers", component: StockTransfersView, meta: LIST },
               {
                 path: "new",
                 name: "stock-transfer-new",
@@ -204,6 +211,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "exports",
             name: "exports",
             component: ExportsView,
+            meta: LIST,
             // The staff who may export some grid; the others land on the dashboard with a message. When /me cannot be read
             // the route is let through: the API checks the access and the view shows the 403.
             beforeEnter: async () => {
@@ -218,6 +226,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "imports",
             name: "imports",
             component: ImportsView,
+            meta: LIST,
             // The staff who may import some data; the others land on the dashboard with a message (as „Eksporty”).
             beforeEnter: async () => {
               const auth = useAuthStore();
@@ -240,7 +249,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canViewOrders(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "orders", component: OrdersView },
+              { path: "", name: "orders", component: OrdersView, meta: LIST },
               { path: ":orderId", name: "order-detail", component: OrderDetailView },
             ],
           },
@@ -257,7 +266,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canViewOrders(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "return-requests", component: ReturnRequestsView },
+              { path: "", name: "return-requests", component: ReturnRequestsView, meta: LIST },
               { path: ":requestId", name: "return-request", component: ReturnRequestDetailView },
             ],
           },
@@ -265,6 +274,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "reviews",
             name: "reviews",
             component: ReviewsView,
+            meta: LIST,
             // Only admin and marketing moderate the reviews; the others land on the dashboard with a message. When /me
             // cannot be read the route is let through: the API checks the access and the view shows the 403.
             beforeEnter: async () => {
@@ -279,6 +289,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "payment-refunds",
             name: "payment-refunds",
             component: PaymentRefundsView,
+            meta: LIST,
             // Only admin and support complete the refunds of payments; the others land on the dashboard with a message. When
             // /me cannot be read the route is let through: the API checks the access and the view shows the 403.
             beforeEnter: async () => {
@@ -302,7 +313,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManageInvoices(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "invoices", component: InvoicesView },
+              { path: "", name: "invoices", component: InvoicesView, meta: LIST },
               { path: ":invoiceId", name: "invoice", component: InvoiceDetailView },
             ],
           },
@@ -319,8 +330,8 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canViewCustomers(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "customers", component: CustomersView },
-              { path: ":customerId", name: "customer", component: CustomerDetailView },
+              { path: "", name: "customers", component: CustomersView, meta: LIST },
+              { path: ":customerId", name: "customer", component: CustomerDetailView, meta: LIST },
             ],
           },
           {
@@ -336,7 +347,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManageDelivery(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "delivery", component: DeliveryMethodsView },
+              { path: "", name: "delivery", component: DeliveryMethodsView, meta: LIST },
               { path: "new", name: "delivery-method-new", component: DeliveryMethodFormView },
               { path: ":id", name: "delivery-method", component: DeliveryMethodFormView },
             ],
@@ -353,13 +364,13 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManageContent(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "banners", name: "content-banners", component: ContentBannersView },
+              { path: "banners", name: "content-banners", component: ContentBannersView, meta: LIST },
               { path: "banners/new", name: "content-banner-new", component: ContentBannerFormView },
               { path: "banners/:id", name: "content-banner", component: ContentBannerFormView },
-              { path: "home-sections", name: "content-sections", component: ContentSectionsView },
+              { path: "home-sections", name: "content-sections", component: ContentSectionsView, meta: LIST },
               { path: "home-sections/new", name: "content-section-new", component: ContentSectionFormView },
               { path: "home-sections/:id", name: "content-section", component: ContentSectionFormView },
-              { path: "pages", name: "content-pages", component: ContentPagesView },
+              { path: "pages", name: "content-pages", component: ContentPagesView, meta: LIST },
               { path: "pages/:slug", name: "content-page", component: ContentPageFormView },
             ],
           },
@@ -386,7 +397,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
             children: [
-              { path: "", name: "staff", component: StaffView },
+              { path: "", name: "staff", component: StaffView, meta: LIST },
               { path: ":staffId", name: "staff-member", component: StaffMemberView },
             ],
           },
@@ -407,6 +418,9 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
       },
     ],
   });
+
+  // First: the guard of the memory of the lists marks every navigation, also the ones the next guard stops.
+  installListMemory(router);
 
   router.beforeEach(async (to) => {
     if (to.meta.public === true) {

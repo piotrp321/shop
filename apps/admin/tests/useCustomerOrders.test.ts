@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, ref } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { useCustomerOrders } from "@/customers/useCustomerOrders";
 import { requestSignal, type WithOptionalTotal } from "./listPage";
@@ -28,8 +29,11 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-function mountOrders(customerId = ref("c-1")) {
+// The page size of the orders is in the address of the card of the customer.
+async function mountOrders(customerId = ref("c-1")) {
   let orders!: ReturnType<typeof useCustomerOrders>;
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/customers/:customerId", name: "customer", component: { render: () => null } }] });
+  await router.push("/customers/c-1");
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -37,12 +41,13 @@ function mountOrders(customerId = ref("c-1")) {
         return () => null;
       },
     }),
+    { global: { plugins: [router] } },
   );
-  return { wrapper, orders, customerId };
+  return { wrapper, orders, customerId, router };
 }
 
 describe("useCustomerOrders", () => {
-  let wrapper: ReturnType<typeof mountOrders>["wrapper"] | undefined;
+  let wrapper: Awaited<ReturnType<typeof mountOrders>>["wrapper"] | undefined;
 
   beforeEach(() => {
     mocks.get.mockReset();
@@ -55,7 +60,7 @@ describe("useCustomerOrders", () => {
 
   it("loads the orders of the customer with the customerId and the default page size only", async () => {
     serve({ "": { items: [order("R-2"), order("R-1")], nextCursor: "n1", total: { value: 12, capped: false } }, n1: { items: [order("R-0")], nextCursor: null } });
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
@@ -74,7 +79,7 @@ describe("useCustomerOrders", () => {
 
   it("sends the page size when it is not the default, from the first page", async () => {
     serve({ "": { items: [order("R-1")], nextCursor: null } });
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
@@ -83,11 +88,12 @@ describe("useCustomerOrders", () => {
 
     expect(queries().at(-1)).toEqual({ customerId: "c-1", perPage: 50 });
     expect(mounted.orders.perPage.value).toBe(50);
+    expect(mounted.router.currentRoute.value.query).toEqual({ perPage: "50" });
   });
 
   it("starts again for another customer", async () => {
     serve({ "": { items: [order("R-1")], nextCursor: null } });
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
@@ -102,7 +108,7 @@ describe("useCustomerOrders", () => {
     [500, "Nie udało się pobrać zamówień klienta (HTTP 500).", false],
   ])("reports a %s in Polish", async (status, message, forbidden) => {
     serve({}, status);
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
@@ -112,7 +118,7 @@ describe("useCustomerOrders", () => {
 
   it("reports a failed request in Polish", async () => {
     mocks.get.mockRejectedValue(new Error("network"));
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
@@ -134,7 +140,7 @@ describe("useCustomerOrders request abort", () => {
 
   it("gives the request an abort signal and aborts it when the list is gone", async () => {
     mocks.get.mockImplementation(() => new Promise(() => {}));
-    const mounted = mountOrders();
+    const mounted = await mountOrders();
     wrapper = mounted.wrapper;
     await flushPromises();
 
