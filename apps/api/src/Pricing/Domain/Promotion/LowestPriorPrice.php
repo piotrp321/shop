@@ -15,21 +15,32 @@ use App\Pricing\Domain\Price\GrossPrice;
  * when it joins a category and a change of an amount promotion are read as they were. Computed from the stored
  * history, never materialized.
  *
- * The stretch is looked for at most LOOKBACK_DAYS back (a promotion lasts at most 90 days): a price unchanged for
- * longer is taken as in force since then. All moments are compared in UTC days of 24 hours.
+ * The input is the history since a horizon (and the last entry before it). Overlapping promotions may hold the same
+ * price for longer than one promotion lasts, so the stretch has no limit: when it, or its window, reaches back before
+ * the horizon of the input, the result is `false` and the caller reads again from an earlier horizon (earlier()). All
+ * moments are compared in UTC days of 24 hours.
  */
 final class LowestPriorPrice
 {
     public const int WINDOW_DAYS = 30;
-    public const int LOOKBACK_DAYS = 90;
+    /** The depth of one read of the history: a promotion of 90 days and the window before it. */
+    public const int READ_DAYS = 120;
 
     /**
-     * The earliest moment whose prices the Omnibus price at now may need: the history, promotions and changes of
-     * categories since then are its input.
+     * The horizon of the first read for the Omnibus price at now: the history, promotions and changes of categories
+     * since then are its input.
      */
     public static function horizon(\DateTimeImmutable $now): \DateTimeImmutable
     {
-        return self::daysBefore($now, self::LOOKBACK_DAYS + self::WINDOW_DAYS);
+        return self::daysBefore($now, self::READ_DAYS);
+    }
+
+    /**
+     * The horizon of the next read when the input since $horizon did not reach back far enough.
+     */
+    public static function earlier(\DateTimeImmutable $horizon): \DateTimeImmutable
+    {
+        return self::daysBefore($horizon, self::READ_DAYS);
     }
 
     /**
@@ -41,11 +52,15 @@ final class LowestPriorPrice
      * @param CategoryMembership|null $membership the categories of the product since the horizon; null when no promotion
      *                                            of a category is among the promotions
      *
-     * @return GrossPrice|null null when the variant had no price in the 30 days (there was no price to lower)
+     * @param \DateTimeImmutable|null $horizon    the moment since which the input is complete (default: horizon())
+     *
+     * @return GrossPrice|false|null null when the variant had no price in the 30 days (there was no price to lower);
+     *                               false when the stretch or its window reaches back before the horizon while the
+     *                               variant had a price then: the input since an earlier horizon decides
      */
-    public static function of(\DateTimeImmutable $now, GrossPrice $current, array $history, array $promotions, ?CategoryMembership $membership, string $productId): ?GrossPrice
+    public static function of(\DateTimeImmutable $now, GrossPrice $current, array $history, array $promotions, ?CategoryMembership $membership, string $productId, ?\DateTimeImmutable $horizon = null): GrossPrice|false|null
     {
-        $horizon = self::horizon($now);
+        $horizon ??= self::horizon($now);
         // A stable sort: of entries of the same moment the later one in the list stays the later one.
         usort($history, static fn (PriorPrice $a, PriorPrice $b): int => $a->changedAt <=> $b->changedAt);
 
@@ -73,7 +88,6 @@ final class LowestPriorPrice
             $segments[] = [$start, $boundaries[$index + 1] ?? $now, self::effectiveAt($start, $history, $promotions, $membership, $productId)];
         }
 
-        $since = self::daysBefore($now, self::LOOKBACK_DAYS);
         $from = $now;
         for ($index = \count($segments) - 1; $index >= 0; --$index) {
             [$start, , $price] = $segments[$index];
@@ -82,9 +96,12 @@ final class LowestPriorPrice
             }
             $from = $start;
         }
-        $from = max($from, $since);
 
         $windowStart = self::daysBefore($from, self::WINDOW_DAYS);
+        // Before the horizon only the last entry is known: an earlier price, promotion or category may have counted.
+        if ($windowStart < $horizon && [] !== $history && $history[0]->changedAt < $horizon) {
+            return false;
+        }
         $lowest = null;
         foreach ($segments as [$start, $end, $price]) {
             if (null !== $price && $start < $from && $end > $windowStart && (null === $lowest || $price->amount() < $lowest->amount())) {

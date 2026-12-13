@@ -79,6 +79,8 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
                 array_map(static fn (PromotionSpec $ended): PriorPromotion => new PriorPromotion($ended->period, $ended->catalogPromotion(), $ended->categoryId), $timeline->promotions()),
                 $this->membershipOf($variantId),
                 $this->productOf($variantId),
+                // The whole timeline is the input.
+                new \DateTimeImmutable('@0'),
             )?->amount(),
             $snapshot->promotion->lowestPriorGross,
         );

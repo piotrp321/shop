@@ -87,7 +87,8 @@ final readonly class GetCurrentPricesHandler
     /**
      * The Omnibus prices of the variants in a promotion: one read of the history and one of the promotions since the
      * horizon, and only when a promotion of a category is among them, the categories of the products and their
-     * journal since then (R7).
+     * journal since then (R7). A variant whose stretch of the current price, or its window, reaches back before the
+     * horizon (overlapping promotions) is read again from an earlier one, alone with the others like it.
      *
      * @param array<string, CurrentEffectivePrice> $current by variant id
      *
@@ -95,34 +96,37 @@ final readonly class GetCurrentPricesHandler
      */
     private function lowestPriorPrices(array $current, \DateTimeImmutable $now): array
     {
-        $promoted = array_filter($current, static fn (CurrentEffectivePrice $price): bool => null !== $price->promotion);
-        if ([] === $promoted) {
-            return [];
-        }
-        $variantIds = array_values(array_map(static fn (CurrentEffectivePrice $price): VariantId => $price->catalog->id(), $promoted));
-        $since = LowestPriorPrice::horizon($now);
-        $history = $this->omnibus->prices($variantIds, $since);
-        [$ofVariants, $ofCategories] = $this->omnibus->promotions($variantIds, $since);
-
-        $products = [];
-        $membership = null;
-        if ([] !== $ofCategories) {
-            foreach ($this->categories->ofVariants($variantIds) as $variantId => $variant) {
-                $products[$variantId] = $variant['productId'];
-            }
-            $membership = $this->categories->membershipSince(array_values(array_unique($products)), $since);
-        }
-
+        $pending = array_filter($current, static fn (CurrentEffectivePrice $price): bool => null !== $price->promotion);
         $lowest = [];
-        foreach ($promoted as $variantId => $price) {
-            $lowest[$variantId] = LowestPriorPrice::of(
-                $now,
-                $price->effective->breakdown()->gross(),
-                $history[$variantId] ?? [],
-                [...$ofVariants[$variantId] ?? [], ...$ofCategories],
-                $membership,
-                $products[$variantId] ?? '',
-            )?->amount();
+        for ($since = LowestPriorPrice::horizon($now); [] !== $pending; $since = LowestPriorPrice::earlier($since)) {
+            $variantIds = array_values(array_map(static fn (CurrentEffectivePrice $price): VariantId => $price->catalog->id(), $pending));
+            $history = $this->omnibus->prices($variantIds, $since);
+            [$ofVariants, $ofCategories] = $this->omnibus->promotions($variantIds, $since);
+
+            $products = [];
+            $membership = null;
+            if ([] !== $ofCategories) {
+                foreach ($this->categories->ofVariants($variantIds) as $variantId => $variant) {
+                    $products[$variantId] = $variant['productId'];
+                }
+                $membership = $this->categories->membershipSince(array_values(array_unique($products)), $since);
+            }
+
+            foreach ($pending as $variantId => $price) {
+                $omnibus = LowestPriorPrice::of(
+                    $now,
+                    $price->effective->breakdown()->gross(),
+                    $history[$variantId] ?? [],
+                    [...$ofVariants[$variantId] ?? [], ...$ofCategories],
+                    $membership,
+                    $products[$variantId] ?? '',
+                    $since,
+                );
+                if (false !== $omnibus) {
+                    $lowest[$variantId] = $omnibus?->amount();
+                    unset($pending[$variantId]);
+                }
+            }
         }
 
         return $lowest;

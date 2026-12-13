@@ -235,16 +235,67 @@ final class LowestPriorPriceTest extends TestCase
         self::assertSame(10_000, $this->lowest([$this->price('2026-10-01T10:00:00Z', 10_000)], [new PriorPromotion($period, $amount(10_000))]));
     }
 
-    public function testAPriceUnchangedForLongerThanTheLookbackIsTakenAsInForceSinceTheLookback(): void
+    public function testOverlappingPromotionsHoldingThePriceForMoreThanNinetyDaysLookBeforeTheFirstOne(): void
     {
-        // 8000 since 07-01, before the horizon (08-02): the stretch is cut at 90 days (09-01), the window before it
-        // holds the same price, so there is no lower price to show.
-        $history = [
-            new PriorPrice(new \DateTimeImmutable('2026-06-01T10:00:00Z'), GrossPrice::pln(12_000)),
-            new PriorPrice(new \DateTimeImmutable('2026-07-01T10:00:00Z'), GrossPrice::pln(8_000)),
+        // 20% of 10000 = 8000 without a gap from 07-01 (two promotions of 90 days): one reduction since 07-01, so the
+        // window is [06-01, 07-01), when the price was 10000.
+        $history = [$this->price('2026-05-01T10:00:00Z', 10_000)];
+        $promotions = [
+            $this->promotion('2026-07-01T12:00:00Z', '2026-09-29T12:00:00Z', 20),
+            $this->promotion('2026-09-15T12:00:00Z', '2026-12-14T12:00:00Z', 20),
         ];
 
-        self::assertSame(8_000, $this->lowestFor(GrossPrice::pln(8_000), $history, []));
+        self::assertSame(10_000, $this->lowestFor(GrossPrice::pln(8_000), $history, $promotions, new \DateTimeImmutable('@0')));
+    }
+
+    public function testAStretchOrWindowBeforeTheHorizonOfTheInputAsksForAnEarlierOne(): void
+    {
+        $promotions = [
+            $this->promotion('2026-07-01T12:00:00Z', '2026-09-29T12:00:00Z', 20),
+            $this->promotion('2026-09-15T12:00:00Z', '2026-12-14T12:00:00Z', 20),
+        ];
+
+        // The horizon is 08-02: the stretch reaches it, and the variant had a price before it.
+        self::assertFalse($this->lowestFor(GrossPrice::pln(8_000), [$this->price('2026-05-01T10:00:00Z', 10_000)], $promotions));
+        self::assertEquals(new \DateTimeImmutable('2026-04-04T12:00:00Z'), LowestPriorPrice::earlier(LowestPriorPrice::horizon(new \DateTimeImmutable(self::START))));
+        // Without a price before the horizon nothing earlier can count: the first price starts the stretch.
+        self::assertNull($this->lowestFor(GrossPrice::pln(8_000), [$this->price('2026-08-10T10:00:00Z', 10_000)], $promotions));
+    }
+
+    public function testABreakInTheReductionStartsANewStretchWhoseWindowHoldsTheEarlierReduction(): void
+    {
+        // 8000 until 09-01, 10000 for nine days, 8000 again from 09-10 by a new promotion: the window is [08-11, 09-10).
+        self::assertSame(8_000, $this->lowestFor(
+            GrossPrice::pln(8_000),
+            [$this->price('2026-05-01T10:00:00Z', 10_000)],
+            [
+                $this->promotion('2026-07-01T12:00:00Z', '2026-09-01T12:00:00Z', 20),
+                $this->promotion('2026-09-10T12:00:00Z', '2026-12-08T12:00:00Z', 20),
+            ],
+            new \DateTimeImmutable('@0'),
+        ));
+        // A break of a second is a break too.
+        self::assertSame(8_000, $this->lowestFor(
+            GrossPrice::pln(8_000),
+            [$this->price('2026-05-01T10:00:00Z', 10_000)],
+            [
+                $this->promotion('2026-07-01T12:00:00Z', '2026-09-10T12:00:00Z', 20),
+                $this->promotion('2026-09-10T12:00:01Z', '2026-12-08T12:00:00Z', 20),
+            ],
+            new \DateTimeImmutable('@0'),
+        ));
+    }
+
+    public function testAChangeOfTheEffectivePriceDuringALongReductionStartsTheStretchAtTheChange(): void
+    {
+        // 20% from 07-01 to 12-20; the catalog price rises to 12000 on 10-01, so 9600 is in force since then and the
+        // window [09-01, 10-01) holds 8000.
+        self::assertSame(8_000, $this->lowestFor(
+            GrossPrice::pln(9_600),
+            [$this->price('2026-05-01T10:00:00Z', 10_000), $this->price('2026-10-01T12:00:00Z', 12_000)],
+            [$this->promotion('2026-07-01T12:00:00Z', '2026-09-29T12:00:00Z', 20), $this->promotion('2026-09-20T12:00:00Z', '2026-12-18T12:00:00Z', 20)],
+            new \DateTimeImmutable('@0'),
+        ));
     }
 
     public function testACurrentPriceThatEqualsAnEarlierOneInAnUnbrokenStretchLooksBeforeTheStretch(): void
@@ -281,16 +332,21 @@ final class LowestPriorPriceTest extends TestCase
         }
         $price = null === $catalog ? GrossPrice::pln(1) : EffectivePrice::best($catalog, [$starting->promotion])[0];
 
-        return LowestPriorPrice::of($now, $price, $history, [...$promotions, $starting], $membership, self::PRODUCT)?->amount();
+        $lowest = LowestPriorPrice::of($now, $price, $history, [...$promotions, $starting], $membership, self::PRODUCT);
+        self::assertNotFalse($lowest, 'the history of these cases is within the first read');
+
+        return $lowest?->amount();
     }
 
     /**
      * @param list<PriorPrice>     $history
      * @param list<PriorPromotion> $promotions
      */
-    private function lowestFor(GrossPrice $current, array $history, array $promotions): ?int
+    private function lowestFor(GrossPrice $current, array $history, array $promotions, ?\DateTimeImmutable $horizon = null): int|false|null
     {
-        return LowestPriorPrice::of(new \DateTimeImmutable(self::START), $current, $history, $promotions, null, self::PRODUCT)?->amount();
+        $lowest = LowestPriorPrice::of(new \DateTimeImmutable(self::START), $current, $history, $promotions, null, self::PRODUCT, $horizon);
+
+        return false === $lowest ? false : $lowest?->amount();
     }
 
     private static function id(int $n): string

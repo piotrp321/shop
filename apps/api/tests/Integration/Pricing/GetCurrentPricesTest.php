@@ -107,6 +107,30 @@ final class GetCurrentPricesTest extends KernelTestCase
         self::assertSame([4392, 54000, 12300], array_map(static fn (PriceSnapshot $s): int => $s->gross, $withoutFlag));
     }
 
+    public function testAReductionHeldByOverlappingPromotionsForLongerThanOneReadIsReadAgainFromAnEarlierHorizon(): void
+    {
+        $now = new \DateTimeImmutable()->setTimezone(new \DateTimeZone('UTC'));
+        $book = $this->insertPrice(10000, 'printed_book', 500);
+        $tent = $this->insertPrice(60000, 'standard', 2300);
+        $this->insertHistory($book, $now->modify('-200 days'), 10000);
+        $this->insertHistory($tent, $now->modify('-60 days'), 60000);
+        // 20% without a gap since 170 days ago: the first read (120 days) does not reach the start of the reduction.
+        $this->insertPromotion('Wiosna', 20, $now->modify('-170 days'), $now->modify('-81 days'), [$book]);
+        $this->insertPromotion('Lato', 20, $now->modify('-89 days'), $now->modify('+1 day'), [$book]);
+        $this->insertPromotion('Namioty', 10, $now->modify('-2 hours'), $now->modify('+2 days'), [$tent]);
+
+        $before = $this->counter->count();
+        $snapshots = $this->ask([$book, $tent], withLowestPriorPrice: true);
+        $statements = $this->counter->count() - $before;
+
+        self::assertSame([8000, 54000], array_map(static fn (PriceSnapshot $s): int => $s->gross, $snapshots));
+        // The price before the first of the two promotions; the tent within the first read.
+        self::assertSame([10000, 60000], array_map(static fn (PriceSnapshot $s): ?int => $s->promotion?->lowestPriorGross, $snapshots));
+        self::assertSame([true, true], array_map(static fn (PriceSnapshot $s): ?bool => $s->promotion?->discountShown, $snapshots));
+        // The six statements of one read, and the history and promotions of the book alone once more.
+        self::assertSame(9, $statements);
+    }
+
     public function testReadsTheStoredStateNotACachedOne(): void
     {
         $id = $this->insertPrice(5490, 'printed_book', 500);

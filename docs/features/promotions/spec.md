@@ -161,8 +161,9 @@ skutecznej (promocja tego nie zmienia).
 
 `LowestPriorPrice::of(now, current, history, promotions, membership, productId)` (domena, czysta funkcja, dla jednego
 wariantu):
-- chwila `T0` to początek ostatniego nieprzerwanego odcinka, w którym obowiązuje bieżąca cena skuteczna (szukana
-  najwyżej 90 dni wstecz, bo promocja trwa najwyżej 90 dni); okno to `[T0 − 30 dni, T0)`;
+- chwila `T0` to początek ostatniego nieprzerwanego odcinka, w którym obowiązuje bieżąca cena skuteczna, bez limitu
+  długości: nakładające się promocje mogą trzymać tę samą cenę dłużej niż 90 dni i wtedy to jedna obniżka (przedłużenie
+  kampanii), a przerwa, choćby sekundowa, albo zmiana ceny skutecznej zaczyna nowy odcinek; okno to `[T0 − 30 dni, T0)`;
 - cena skuteczna w chwili `t` okna = brutto wpisu historii cen obowiązującego w `t` (ostatni wpis z `changed_at ≤ t`),
   obniżone najlepszą z promocji katalogowych, które wtedy obejmowały wariant (`EffectivePrice::best`): wymieniające go
   i promocje kategorii, w której produkt wariantu był wtedy (`CategoryMembership`);
@@ -181,7 +182,10 @@ i wierszy późniejszych niż `t` (pierwsza zmiana po `t` niesie stan sprzed nie
 
 Wejście: wpisy historii od horyzontu (`now − 120 dni`) i ostatni wpis sprzed niego (jedno zapytanie dla wariantów,
 `(variant_id, changed_at)` ma indeks), promocje wariantów i kategorii przecinające horyzont oraz historia przynależności
-produktów (jedno zapytanie Catalog).
+produktów (jedno zapytanie Catalog). Gdy odcinek albo jego okno sięga przed horyzont, a wariant miał wtedy cenę,
+`LowestPriorPrice::of` zwraca `false` i `GetCurrentPrices` czyta te warianty jeszcze raz od horyzontu o 120 dni
+wcześniejszego (`LowestPriorPrice::earlier`), aż odcinek i okno zmieszczą się w wejściu; zwykły odczyt to jedna runda,
+a cała historia nie jest czytana.
 
 ### Wycena koszyka (`QuoteBasket`, R4, R5, R10–R13)
 
