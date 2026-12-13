@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
-import { categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { parameterToken } from "./catalog-href";
+import { categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleBrand, toggleOption, toggleParameter } from "./listing-query";
 import { formatProductCount } from "./product-count";
 import { FILTER_FORM_ID } from "./SortSelect";
 
@@ -68,6 +69,50 @@ function Count({ value, kind = "option" }: { value: number; kind?: "category" | 
       </span>
       <span className="sr-only">{`(${value})`}</span>
     </>
+  );
+}
+
+/** A list longer than this scrolls inside its group, as `.filter-scroll` of the template (about five rows are in view). */
+const SCROLL_FROM = 6;
+
+type FacetValue = { value: string; count: number };
+
+/**
+ * One group of values with a count (the values of an axis, the brands, the values of a parameter): the head, and the
+ * check boxes of a fieldset, in the scrolling list of the template when there are many. `field` and `token` are what a
+ * form without JavaScript sends for a value; `onToggle` what a click does.
+ */
+function ValueGroup({
+  title,
+  field,
+  values,
+  token,
+  checked,
+  onToggle,
+}: {
+  title: string;
+  field: string;
+  values: FacetValue[];
+  token: (value: string) => string;
+  checked: (token: string) => boolean;
+  onToggle: (token: string) => void;
+}) {
+  return (
+    <details open className={groupClass}>
+      <GroupSummary>{title}</GroupSummary>
+      <fieldset className="mt-4 min-w-0">
+        <legend className="sr-only">{title}</legend>
+        <div className={cn("flex flex-col", values.length >= SCROLL_FROM && "filter-scroll")}>
+          {values.map((value) => (
+            <label key={value.value} className={optionClass}>
+              <Checkbox type="checkbox" name={field} value={token(value.value)} checked={checked(token(value.value))} onChange={() => onToggle(token(value.value))} />
+              <span className="min-w-0 wrap-anywhere">{value.value}</span>
+              <Count value={value.count} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </details>
   );
 }
 
@@ -213,30 +258,43 @@ export function ListingFilters({ mode, facets, total }: { mode: ListingMode; fac
             </details>
           )}
 
+          {facets.brands.length > 0 && (
+            <ValueGroup
+              title="Marka"
+              field="marka"
+              values={facets.brands}
+              token={(value) => value}
+              checked={(brand) => current.brands.includes(brand)}
+              onToggle={(brand) => go(toggleBrand(current, brand))}
+            />
+          )}
+
           {facets.options.map((facet) => (
-            <details key={facet.axis} open className={groupClass}>
-              <GroupSummary>{facet.axis}</GroupSummary>
-              <fieldset className="mt-4 flex min-w-0 flex-col">
-                <legend className="sr-only">{facet.axis}</legend>
-                {facet.values.map((value) => {
-                  const option = `${facet.axis}:${value.value}`;
-                  return (
-                    <label key={value.value} className={optionClass}>
-                      <Checkbox
-                        type="checkbox"
-                        name="o"
-                        value={option}
-                        checked={current.options.includes(option)}
-                        onChange={() => go(toggleOption(current, option))}
-                      />
-                      <span className="min-w-0 wrap-anywhere">{value.value}</span>
-                      <Count value={value.count} />
-                    </label>
-                  );
-                })}
-              </fieldset>
-            </details>
+            <ValueGroup
+              key={`o:${facet.axis}`}
+              title={facet.axis}
+              field="o"
+              values={facet.values}
+              token={(value) => `${facet.axis}:${value}`}
+              checked={(option) => current.options.includes(option)}
+              onToggle={(option) => go(toggleOption(current, option))}
+            />
           ))}
+
+          {/* A name with a colon cannot be a `parametr` token (the API splits on the first colon), so it is not offered. */}
+          {facets.parameters
+            .filter((parameter) => parameterToken(parameter.name, "") !== null)
+            .map((parameter) => (
+              <ValueGroup
+                key={`p:${parameter.name}`}
+                title={parameter.name}
+                field="parametr"
+                values={parameter.values}
+                token={(value) => `${parameter.name}:${value}`}
+                checked={(token) => current.parameters.includes(token)}
+                onToggle={(token) => go(toggleParameter(current, token))}
+              />
+            ))}
 
           <details open className={groupClass}>
             <GroupSummary>Cena (zł)</GroupSummary>

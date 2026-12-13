@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeDetails, makeOffer, makeRatedReviews, makeReviews, makeVariant, variantId } from "./fixtures";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeDetails, makeOffer, makeProduct, makeRatedReviews, makeReviews, makeVariant, variantId } from "./fixtures";
 import { ProductDetailsView } from "./ProductDetailsView";
 
 // The form of the customer loads their review in the browser; here it stays loading.
@@ -34,6 +34,24 @@ const SHOES_DETAILS = makeDetails(1, {
 });
 
 describe("ProductDetailsView", () => {
+  describe("similar products", () => {
+    beforeEach(() => {
+      vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+    });
+
+    it("shows the shelf after the tabs when there are similar products", () => {
+      const similar = { products: [makeProduct(2)], offers: { [makeProduct(2).id]: makeOffer(2) } };
+      render(<ProductDetailsView details={makeDetails(1)} offer={makeOffer(1)} reviews={makeReviews()} similar={similar} />);
+      expect(screen.getByRole("region", { name: "Podobne produkty" })).toBeTruthy();
+    });
+
+    it("has no shelf without them", () => {
+      render(<ProductDetailsView details={makeDetails(1)} offer={makeOffer(1)} reviews={makeReviews()} />);
+      expect(screen.queryByRole("region", { name: "Podobne produkty" })).toBeNull();
+      expect(screen.queryByText("Podobne produkty")).toBeNull();
+    });
+  });
+
   it("shows the name as the one h1 and the short description", () => {
     render(<ProductDetailsView details={makeDetails(1, { name: "Buty Asfalt", shortDescription: "Lekkie buty." })} offer={makeOffer(1)} reviews={makeReviews()} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Buty Asfalt");

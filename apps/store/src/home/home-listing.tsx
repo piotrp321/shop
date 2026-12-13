@@ -4,7 +4,7 @@ import { isPastLastPage } from "@/catalog/catalog-href";
 import { CatalogListing } from "@/catalog/CatalogListing";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
 import { defaultSort, invalidFilterExit, isRefined, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
-import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
+import { type ListingResult, loadListingForRequest } from "@/catalog/load-listing";
 import { buildCatalogMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
 import { buildHomeJsonLd } from "@/seo/home-json-ld";
@@ -16,7 +16,7 @@ type CategoryNode = components["schemas"]["CategoryNode"];
 
 /** The list of all products on `/` (`page` absent) or `/<page>`: a listing, an invalid filter, or `null` (404). */
 export type Home =
-  | { kind: "ok"; listing: Extract<CatalogResult, { kind: "ok" }>; state: ListingState; page: number | undefined }
+  | { kind: "ok"; listing: Extract<ListingResult, { kind: "ok" }>; state: ListingState; page: number | undefined }
   | { kind: "invalid-filter"; state: ListingState; page: number | undefined };
 
 /**
@@ -28,7 +28,7 @@ export async function readHome(query: SearchParams, page?: number): Promise<Home
   const state = readListingState(query, "list", { page });
   const apiQuery = toApiQuery(state);
   if (apiQuery === null) return { kind: "invalid-filter", state, page };
-  const listing = await loadCatalogForRequest(apiQuery);
+  const listing = await loadListingForRequest(apiQuery);
   if (listing.kind !== "ok") return { kind: "invalid-filter", state, page };
   return isPastLastPage(page, listing.products.pageCount) ? null : { kind: "ok", listing, state, page };
 }

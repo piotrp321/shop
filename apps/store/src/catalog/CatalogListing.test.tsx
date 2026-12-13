@@ -12,11 +12,12 @@ afterEach(cleanup);
 
 const listing = (total: number, items = [makeProduct(1)], page = 1, facets = EMPTY_FACETS) => ({
   kind: "ok" as const,
-  products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets },
+  products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24) },
   offers: { [makeProduct(1).id]: makeOffer(1) },
+  facets,
 });
 
-const NO_FILTERS: ListingState = { options: [] };
+const NO_FILTERS: ListingState = { options: [], brands: [], parameters: [] };
 
 describe("CatalogListing", () => {
   const heading = () => screen.getByRole("heading", { level: 1 });
@@ -89,12 +90,12 @@ describe("CatalogListing", () => {
   });
 
   it("offers „Wyczyść filtry” on an empty result with filters", () => {
-    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"], sort: "nazwa" }} mode="list" listing={listing(0, [])} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"], brands: [], parameters: [], sort: "nazwa" }} mode="list" listing={listing(0, [])} />);
     expect(screen.getAllByRole("link", { name: "Wyczyść filtry" }).map((link) => link.getAttribute("href"))).toEqual(["/bieganie/buty?sort=nazwa", "/bieganie/buty?sort=nazwa"]);
   });
 
   it("offers a link to all the products on an empty search", () => {
-    render(<CatalogListing title="Wyniki dla „xyz”" basePath="/szukaj" state={{ q: "xyz", options: [] }} mode="search" listing={listing(0, [])} />);
+    render(<CatalogListing title="Wyniki dla „xyz”" basePath="/szukaj" state={{ q: "xyz", options: [], brands: [], parameters: [] }} mode="search" listing={listing(0, [])} />);
     expect(screen.getByRole("link", { name: "Zobacz wszystkie produkty" }).getAttribute("href")).toBe("/");
   });
 
@@ -108,7 +109,7 @@ describe("CatalogListing", () => {
   });
 
   it("shows the active filters above the results", () => {
-    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"] }} mode="list" listing={listing(2)} />);
+    render(<CatalogListing title="Buty" basePath="/bieganie/buty" state={{ options: ["Kolor:czarne"], brands: [], parameters: [] }} mode="list" listing={listing(2)} />);
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Kolor: czarne");
   });
 

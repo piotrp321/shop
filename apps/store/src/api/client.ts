@@ -1,4 +1,5 @@
 import createClient, { type Client, type ClientOptions } from "openapi-fetch";
+import { isSearchSuggestions } from "@/catalog/listing-contract";
 import { isMenuTree, type MenuCategory } from "@/catalog/menu";
 import { conflictReason, type OrderConflictReason, type PaymentConflictReason, paymentConflictReason } from "@/checkout/problems";
 import type { components, paths } from "./schema";
@@ -144,6 +145,28 @@ export async function loadMenu(): Promise<MenuCategory[] | null> {
     }
     const body: unknown = await response.json();
     return isMenuTree(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The suggestions of the search box (`components["schemas"]["SearchSuggestions"]`), as the store's route passes them on. */
+export type SearchSuggestionsAnswer = components["schemas"]["SearchSuggestions"];
+
+/**
+ * The suggestions for `phrase` from the store's own `GET /api/search-suggestions` (route handler in
+ * app/api/search-suggestions), or `null` on any failure (status, network, an answer that is not the suggestions, the
+ * request cancelled through `signal`). Never rejects; the box tells an error from a cancelled request by its own state.
+ */
+export async function loadSearchSuggestions(phrase: string, signal?: AbortSignal): Promise<SearchSuggestionsAnswer | null> {
+  try {
+    const response = await fetch(`/api/search-suggestions?q=${encodeURIComponent(phrase)}`, { credentials: "same-origin", signal });
+    if (!response.ok) {
+      await discardBody(response);
+      return null;
+    }
+    const body: unknown = await response.json();
+    return isSearchSuggestions(body) ? body : null;
   } catch {
     return null;
   }

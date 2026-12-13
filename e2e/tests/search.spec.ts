@@ -5,7 +5,7 @@ import { productPath } from "../support/product-path";
 // Demo product with variants (apps/api/fixtures/catalog.yaml); "asfalt" is a word of its name only.
 const PRODUCT_NAME = "Buty szosowe Tarvik Asfalt 200";
 
-const headerSearch = (page: Page) => page.getByRole("banner").getByRole("searchbox", { name: "Szukaj produktów" });
+const headerSearch = (page: Page) => page.getByRole("banner").getByRole("combobox", { name: "Szukaj produktów" });
 
 async function searchFromHeader(page: Page, phrase: string): Promise<void> {
   await headerSearch(page).fill(phrase);

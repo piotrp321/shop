@@ -182,8 +182,9 @@ sub page_recv {
         return;
     }
 
-    # The whitelist per kind of page: an unknown parameter, or a repeated one other than `o` (the options of the
-    # facets), is not cached, so a client cannot make objects with parameters the page ignores (F2, F14). The page and
+    # The whitelist per kind of page: an unknown parameter, or a repeated one other than `o`, `marka` and `parametr`
+    # (the options, the brands and the parameters of the facets), is not cached, so a client cannot make objects with
+    # parameters the page ignores (F2, F14). The page and
     # the phrase are in the path, never in the query.
     set req.http.X-Shop-Query = regsub(req.url, "^[^?]*\?", "&");
     if (req.http.X-Shop-Page == "product") {
@@ -191,10 +192,10 @@ sub page_recv {
     } elsif (req.http.X-Shop-Query ~ "&(sort|cena-od|cena-do|dostepne|kategoria)=[^&]*&\1=") {
         unset req.http.X-Shop-Page;
     } elsif (req.http.X-Shop-Page == "search") {
-        if (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne|kategoria)=[^&]*", "") != "") {
+        if (regsuball(req.http.X-Shop-Query, "&(o|marka|parametr|sort|cena-od|cena-do|dostepne|kategoria)=[^&]*", "") != "") {
             unset req.http.X-Shop-Page;
         }
-    } elsif (regsuball(req.http.X-Shop-Query, "&(o|sort|cena-od|cena-do|dostepne)=[^&]*", "") != "") {
+    } elsif (regsuball(req.http.X-Shop-Query, "&(o|marka|parametr|sort|cena-od|cena-do|dostepne)=[^&]*", "") != "") {
         unset req.http.X-Shop-Page;
     }
     unset req.http.X-Shop-Query;

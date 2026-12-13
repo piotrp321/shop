@@ -63,7 +63,7 @@ async function readSection(section: HomeSection, byId: Map<string, CategoryNode>
   }
   if (section.kind === "new") {
     query = { sort: "newest", perPage: PRODUCTS_PER_SECTION } as const;
-    href = listingHref("/", { options: [], sort: "najnowsze" });
+    href = listingHref("/", { options: [], brands: [], parameters: [], sort: "najnowsze" });
   } else if (section.kind === "category") {
     const category = section.categoryId === null ? undefined : byId.get(section.categoryId);
     if (category === undefined) return null;
