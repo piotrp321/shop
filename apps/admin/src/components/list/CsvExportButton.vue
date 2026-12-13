@@ -11,11 +11,13 @@ import { createExport, type ExportFilters, type ExportType } from "@/csv/csvExpo
  * downloaded from „Eksporty”. While the request runs the button stays focusable and off (`aria-disabled`); the outcome,
  * with the link to „Eksporty” after a success, is in a status region that is always on the page.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   type: ExportType;
   /** The filters of the list as the API takes them, without the paging. */
   filters: () => ExportFilters;
-}>();
+  /** The text of the button, when a list exports more than one kind of file. */
+  label?: string;
+}>(), { label: "Eksportuj CSV" });
 
 const busy = ref(false);
 const status = ref("");
@@ -43,7 +45,10 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col items-end gap-1">
+  <div
+    class="flex flex-col items-end gap-1"
+    :data-export="type"
+  >
     <Button
       type="button"
       variant="outline"
@@ -52,7 +57,7 @@ async function start(): Promise<void> {
       @click="start"
     >
       <Download aria-hidden="true" />
-      Eksportuj CSV
+      {{ label }}
     </Button>
     <p
       role="status"

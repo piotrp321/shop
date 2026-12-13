@@ -176,6 +176,15 @@ export function useProductList(categories?: CategoryLookup) {
     return exportFilters(filterParams(url.query.value));
   }
 
+  /**
+   * The filters of the export of prices from the product list: the search and the category; the export of prices has no
+   * filter of status nor of images, and its file is in the order of the SKU.
+   */
+  function filtersOfPriceExport(): ExportFilters {
+    const { q, category } = url.query.value;
+    return exportFilters({ ...(q === null ? {} : { q }), ...(category === null ? {} : { category }) });
+  }
+
   /** Drops the search, the filters, the order and the page size: the address is `/products` again. */
   function clearFilters(): void {
     name.reset();
@@ -211,5 +220,6 @@ export function useProductList(categories?: CategoryLookup) {
     goPrevious: pager.goPrevious,
     retry: pager.retry,
     exportFilters: filtersOfExport,
+    priceExportFilters: filtersOfPriceExport,
   };
 }

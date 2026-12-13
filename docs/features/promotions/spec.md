@@ -5,7 +5,7 @@ w sklepie. Kody rabatowe to część 2, epik DISCOUNT-CODES (#225, zależny od t
 cen liczy wyłącznie API (Pricing), fronty tylko wyświetlają.
 
 Issues: #96
-Zakres: `apps/api/src/Pricing`, `apps/api/src/Cart`, `apps/api/src/Shared`, `apps/api/tests`, `apps/api/config`, `apps/api/fixtures/prices.yaml`, `apps/api/deptrac.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/app/p`, `apps/admin/src/promotions`, `apps/admin/src/prices`, `apps/admin/src/views/PricesView.vue`, `apps/admin/tests/PricesView.test.ts`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `infra/docker-compose.yml`, `e2e/support`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/features/pricing/spec.md`, `docs/features/cart/spec.md`, `docs/features/checkout/spec.md`, `docs/features/product-page/spec.md`
+Zakres: `apps/api/src/Pricing`, `apps/api/src/Cart`, `apps/api/src/Shared`, `apps/api/tests`, `apps/api/config`, `apps/api/fixtures/prices.yaml`, `apps/api/deptrac.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/app/p`, `apps/admin/src/promotions`, `apps/admin/src/prices`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `infra/docker-compose.yml`, `e2e/support`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/features/pricing/spec.md`, `docs/features/cart/spec.md`, `docs/features/checkout/spec.md`, `docs/features/product-page/spec.md`
 
 **Zależności.** Pricing z historią cen (`docs/features/pricing/spec.md`), oferta produktów listy w Cart
 (`docs/features/cart/spec.md`), unieważnianie cache sklepu (`docs/features/product-page/spec.md`) i CHECKOUT (#90,
@@ -218,7 +218,7 @@ Wejście: wpisy historii z `W` i ostatni wpis sprzed `W` (jedno zapytanie dla ws
 ## API
 
 Błędy w RFC 9457. Nowy schemat `PricingConflictProblem` w panelu (`price-locked-by-promotion`, `promotion-overlap`
-z `conflictingVariantIds`, `promotion-not-editable`), który `PricesView` i widok promocji rozróżniają po `type`
+z `conflictingVariantIds`, `promotion-not-editable`), który okna ceny (karta „Ceny i stany” formularza produktu) i widok promocji rozróżniają po `type`
 (`apps/api/CLAUDE.md`, „API”).
 
 Sklep (`apps/api/openapi.json`):
@@ -263,7 +263,7 @@ i `marketing`, pozostali 403):
   i `marketing`.
 - Formularz w standardzie formularza: karta „Dane promocji” (nazwa, procent, początek z opcją „od teraz”, koniec; czasy
   wpisywane i pokazywane w `Europe/Warsaw`), karta „Warianty” i boczna „Status”. Wybór wariantów: wyszukiwanie produktów
-  z listy cen (`GET /api/v1/admin/prices`) i zaznaczanie wariantów albo całego produktu (przyciski mają nazwy z nazwą
+  (`GET /api/v1/admin/prices`, `fetchPricePage`) i zaznaczanie wariantów albo całego produktu (przyciski mają nazwy z nazwą
   wariantu: „Dodaj: Hantle regulowane Lumora Para 10 / 10 kg”), lista wybranych z możliwością usunięcia, widok
   z cenami katalogowymi i promocyjnymi z API (wariant usunięty z katalogu oznaczony „Wariant usunięty”). Zmiana pól
   pokazuje pasek zapisu, a opuszczenie formularza z niezapisanymi zmianami pyta w oknie; po zapisie toast „Promocja
@@ -281,7 +281,7 @@ i `marketing`, pozostali 403):
   „Sprawdź stan” (dla nowej promocji „Odblokuj formularz” i link do listy); szczegóły i reguły:
   `docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”. Promocja, która nie istnieje: komunikat „Ta
   promocja nie istnieje.” z linkiem do listy.
-- Ceny (`PricesView`): 409 `price-locked-by-promotion` pokazuje `detail` przy polu ceny bez komunikatu o zmianie
+- Okno „Zmień cenę” (`PriceDialogs.vue`, karta „Ceny i stany” formularza produktu): 409 `price-locked-by-promotion` pokazuje `detail` przy polu ceny bez komunikatu o zmianie
   w międzyczasie i bez odświeżania wiersza (pozostałe 409 jak dziś); rozróżnienie po `type`.
 
 ## Dane demo (`make seed`)
@@ -353,7 +353,7 @@ i `marketing`, pozostali 403):
 - Vitest: sklep – kafelek i strona produktu z promocją i bez, `lowestPriorGross = null`, wybór wariantu w promocji
   w kafelku, JSON-LD z `priceValidUntil` (także koniec o 00:00); panel – lista, formularz (blokada pól aktywnej
   promocji, czasy w strefie `Europe/Warsaw`, „Zakończ teraz” z ponownym odczytem), wybór wariantów, widoczność przycisków według ról, 409
-  (także `conflictingVariantIds` i `price-locked-by-promotion` w `PricesView`).
+  (także `conflictingVariantIds` i `price-locked-by-promotion` w oknie „Zmień cenę”).
 - E2E (Playwright): `promotions.spec.ts` na własnym produkcie demo, spoza innych testów i spoza promocji demo; da się
   go powtarzać na tym samym stosie: na początku kończy aktywną promocję tego produktu z poprzedniego uruchomienia
   (helper w `e2e/support` przez API panelu), a w `finally` kończy swoją. `marketing` tworzy w panelu promocję „od

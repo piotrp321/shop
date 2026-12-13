@@ -116,7 +116,7 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Grid (`type`) | Źródło i klucz partii | Kolumny |
 |---|---|---|
 | Produkty (`products`) | ES, PIT, `id`; pola produktów i wariantów z bazy partią | `kod_produktu;nazwa;marka;krotki_opis;opis;status;klasa_podatkowa;kategoria_glowna;kategorie_dodatkowe;parametr_1_nazwa;parametr_1_wartosc;…;parametr_30_nazwa;parametr_30_wartosc;os_1;wartosc_1;os_2;wartosc_2;sku;ean;id_produktu;id_wariantu` (I5), wiersz na wariant; produkt bez wariantów to jeden wiersz z pustymi kolumnami wariantu |
-| Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu | `sku;produkt;wariant;cena_brutto;id_wariantu` |
+| Ceny (`prices`) | ES, PIT, `id` produktu, warianty w kolejności produktu; filtry: wyszukiwanie `q` i `category` (bez statusu i zdjęć) | `sku;produkt;wariant;cena_brutto;id_wariantu` |
 | Stany (`stock`) | ES, PIT; z filtrem `level` PostgreSQL po `id` produktu, bez granicy czasu (rekordy stanów nie mają chwili utworzenia) | `sku;produkt;wariant;magazyn;stan_fizyczny;id_wariantu`: wiersz na SKU i magazyn (każdy magazyn, `0` bez stanu w nim), format importu stanów (I8), więc plik wraca do importu; wariant bez SKU nie ma wiersza. Strona eksportu czyta limit partii podzielony przez liczbę magazynów, więc liczba wierszy partii nie rośnie z magazynami. Lista w panelu pokazuje sumy (`warehouses/spec.md`, D5). |
 | Zamówienia (`orders`) | PG, `placed_at, id` (kierunek sortu grida, jeśli to `placedAt`; inaczej `-placedAt`); z filtrem zwrotów też `placed_at, id` malejąco (indeks częściowy oczekujących płatności; najbliższy termin zmienia się po wykonaniu jednej z płatności zamówienia); granica czasu `placed_at` ≤ start zadania, „po terminie” względem startu | `numer;zlozone;status;email;klient;wartosc_brutto;waluta;sztuk;zwrot_kwota;zwrot_termin;id_zamowienia` (`zwrot_*`: suma oczekujących płatności do zwrotu i najbliższy termin) |
 | Klienci (`customers`) | PG, `id` klienta (każdy sort listy zmienia nowe zamówienie), granica czasu `first_order_at` (tabela nie ma `created_at`); filtr: wyszukiwanie listy | `email;klient;zamowienia;wartosc_oplaconych;waluta;ostatnie_zamowienie;id_klienta` |
@@ -127,6 +127,9 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
 | Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |
 | Magazyny (`warehouses`) | PG, `id`; bez granicy czasu (magazyn nie ma `created_at` i nigdy nie jest usuwany); bez filtrów | `kod;nazwa;priorytet;id_magazynu` |
+
+Eksport cen nie ma osobnego ekranu: w panelu to drugi przycisk „Eksportuj ceny” na liście produktów (`/products`), który
+przekazuje tylko jej wyszukiwanie `q` i kategorię `category`.
 
 Sort grida produktów, cen i stanów jest przyjmowany i nie zmienia kolejności (klucz `id`). Brak ceny albo stanu wariantu
 to puste komórki.

@@ -500,22 +500,12 @@ z tokenem realmu `shop`: 401):
 
 ## Panel (`apps/admin`)
 
-- Pozycja menu „Ceny” i trasa `/prices`. Promocje mają własną pozycję „Promocje” (`docs/features/promotions/spec.md`).
-- Lista (H1 „Ceny”, okruszki „Pulpit › Katalog › Ceny”, standard listy panelu: `docs/features/admin-design/spec.md`):
-  wyszukiwanie po nazwie produktu (od 2 do 100 znaków, z opóźnieniem), filtr kategorii `CategoryCombobox` (z
-  podkategoriami), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio zmienione”, „Najdawniej
-  zmienione”; nazwa jest w wierszu grupy, więc nagłówki kolumn nie mają `aria-sort`), rozmiar strony 10, 25 albo 50
-  produktów (domyślnie 10; do API idzie zawsze) i „Wyczyść filtry”.
-  Wyszukiwanie, kategoria, kolejność i rozmiar strony są w adresie (`q`, `category`, `sort`, `perPage`; domyślne `name`
-  i 10 nie są zapisywane, a `sort` do API idzie tylko, gdy to nie `name`). Stronicowanie
-  „następna/poprzednia” po kursorach, strona to produkty, a „Pokazano produkty X–Y” liczy produkty niezależnie od liczby
-  wariantów. Lista jest pogrupowana po produkcie: wiersz produktu (nazwa pogrubiona i polska nazwa klasy podatkowej z
-  `GET /api/v1/admin/tax-classes`, a dla kodu spoza listy albo przy błędzie tego żądania sam kod) bez akcji, a pod nim wiersz
-  na wariant z etykietą wariantu („Wariant domyślny” dla pustej). Kolumny: wariant, brutto (pogrubione), netto, VAT, stawka
-  z oznaczeniem nieaktualnej stawki, akcje. Poniżej 1024 px netto i VAT są liniami komórki wariantu. Błąd przy zmianie
-  zapytania ukrywa tabelę i pager do udanego ponowienia; 403 nie ma ponowienia. Cena zapisana z odpowiedzi API jest
-  nakładką nad stroną z listy, więc odświeżenie, także spóźnione, nie przywraca starej ceny.
-- „Zmień cenę” i „Historia” to przyciski ikon wiersza wariantu z nazwą dostępną „Zmień cenę: <produkt> / <wariant>”.
+- Osobnej listy cen, pozycji menu „Ceny” ani trasy `/prices` nie ma. Cenę zmienia się i jej historię czyta w karcie
+  „Ceny i stany” formularza produktu (`docs/features/admin-features/spec.md`); wybór wariantów promocji czyta cenę przez
+  `GET /api/v1/admin/prices` (`docs/features/promotions/spec.md`). Promocje mają własną pozycję „Promocje”.
+- Eksport CSV cen: przycisk „Eksportuj ceny” na liście produktów (`/products`), z jej wyszukiwaniem `q` i kategorią
+  `category` (bez filtra statusu i zdjęć); import cen w „Importy” (`docs/features/csv-transfer/spec.md`).
+- „Zmień cenę” i „Historia” to przyciski wiersza wariantu w karcie „Ceny i stany” (`change-price`) z nazwą dostępną „Zmień cenę: <produkt> / <wariant>”.
 - „Zmień cenę” (okno `Dialog`; tylko dla roli `admin`, role z `/api/v1/admin/me`; API sprawdza niezależnie):
   - fokus w polu ceny po otwarciu, także klawiaturą; przycisk „Zapisz cenę” i „Anuluj”; okno mieści się w 375 px;
   - pole brutto w PLN, zamiana tekstu na grosze bez `float` w osobnym helperze;
