@@ -110,8 +110,8 @@ ES rozgrzany przez M2 tuż przed (te same frazy częściowo się powtarzają), w
 | frazy | 201–322 / 337–935 | 174–285 / 285–312 |
 | strony produktu | 233 / 340 | 196 / 263 |
 
-Varnish (odczyty katalogu przez serwer sklepu): +920 trafień, +486 chybień (65% trafień), 0 wyrzuceń LRU, 0 PURGE
-w czasie przebiegu (propagacja zakończyła się wcześniej; opóźnione PURGE kolejki `scheduled` doszły przed M4).
+Varnish (odczyty katalogu przez serwer sklepu): +920 trafień, +486 chybień (65% trafień), 0 wyrzuceń LRU (`MAIN.n_purges` 0, ale xkey nie liczy się
+w tym liczniku; propagacja zakończyła się przed M4).
 8 z 320 próbek to 404: głębokie strony fraz poza liczbą wyników, ta sama odpowiedź na zimno i ciepło. Czas strony
 w trybie `dev` to głównie render Next.js w trybie deweloperskim, więc M4 potwierdza tylko poprawne odpowiedzi
 i działanie cache, nie budżet W1.
