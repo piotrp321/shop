@@ -91,17 +91,20 @@ describe("NotificationBell", () => {
     expect(router.currentRoute.value.name).toBe("reviews");
   });
 
-  it("marks all as read and takes the count again from the API", async () => {
+  it("marks all as read and takes the count and the list again from the API", async () => {
     await mountBell();
     await wrapper!.get("[data-testid=notifications]").trigger("keydown", { key: "Enter" });
     await flushPromises();
-    api.GET.mockImplementation(() => Promise.resolve({ data: { unread: 0 } }));
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve({ data: path.endsWith("/unread") ? { unread: 0 } : { items: [{ ...REVIEW, read: true }], unread: 0, next: null } }),
+    );
 
     document.querySelector<HTMLElement>("[data-testid=notifications-mark-all]")!.click();
     await flushPromises();
 
     expect(api.POST).toHaveBeenCalledWith("/api/v1/admin/notifications/read-all");
     expect(document.querySelector("[data-testid=notifications-count]")).toBeNull();
+    expect(document.querySelector("[data-testid=notification]")!.hasAttribute("data-read")).toBe(true);
   });
 });
 
