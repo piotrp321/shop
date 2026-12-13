@@ -5016,8 +5016,8 @@ export interface components {
              */
             subjectId: string;
             /**
-             * @description A short name of the subject (the order number of a return request, the type of an export or import), null when none.
-             * @example ZAM/2026/000123
+             * @description A short name of the subject (the number of a return request, the type of an export or import), null when none.
+             * @example R-105039/1
              */
             label?: string | null;
             /** Format: date-time */

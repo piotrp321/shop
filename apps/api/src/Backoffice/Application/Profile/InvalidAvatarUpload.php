@@ -14,9 +14,9 @@ final class InvalidAvatarUpload extends \DomainException implements InvalidInput
         return new self('Wybierz plik ze zdjęciem.');
     }
 
-    public static function tooLarge(): self
+    public static function tooLarge(int $maxBytes): self
     {
-        return new self('Plik jest za duży (najwyżej 10 MB).');
+        return new self(\sprintf('Plik jest za duży (najwyżej %d MB).', intdiv($maxBytes, 1024 * 1024)));
     }
 
     public static function notReceived(): self

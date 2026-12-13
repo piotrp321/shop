@@ -39,6 +39,16 @@ final class StaffMeEndpointTest extends WebTestCase
         self::assertNull($me['avatar']);
     }
 
+    public function testANameOfOnlyInvisibleCharactersOrWithControlCharactersIsNoName(): void
+    {
+        $client = $this->requestStaffMe(TestTokenFactory::staff(['support'], ['name' => "\u{00A0}\u{200B}", 'email' => "anna\u{0000}@example.com"]));
+
+        self::assertResponseStatusCodeSame(200);
+        $me = $this->json($client->getResponse());
+        self::assertNull($me['name']);
+        self::assertNull($me['email']);
+    }
+
     /**
      * @return iterable<string, array{list<string>, list<string>}>
      */

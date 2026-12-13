@@ -120,7 +120,9 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
     {
         return (int) $this->connection->executeStatement(
             'DELETE FROM backoffice_notification WHERE occurred_at <= :since',
-            ['since' => self::since($now)],
+            // A day later than the reads stop showing it: a notification a request still sees is never deleted under
+            // it, so marking it read never meets a missing row (the key of the read).
+            ['since' => self::since($now)->modify('-1 day')],
             ['since' => Types::DATETIMETZ_IMMUTABLE],
         );
     }

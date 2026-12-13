@@ -16,6 +16,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'backoffice_notification')]
 #[ORM\UniqueConstraint(name: 'backoffice_notification_occurrence_uniq', columns: ['type', 'subject_id', 'occurred_at'])]
 #[ORM\Index(name: 'backoffice_notification_occurred_idx', columns: ['occurred_at', 'id'])]
+#[ORM\Index(name: 'backoffice_notification_recipient_idx', columns: ['recipient_staff_id', 'occurred_at'], options: ['where' => '(recipient_staff_id IS NOT NULL)'])]
+#[ORM\Index(name: 'backoffice_notification_group_idx', columns: ['type', 'occurred_at'], options: ['where' => '(recipient_staff_id IS NULL)'])]
 class StaffNotificationRecord
 {
     public function __construct(

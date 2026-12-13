@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Infrastructure\Security;
 
+use App\Shared\Domain\Text;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\AttributesBasedUserProviderInterface;
@@ -49,7 +50,12 @@ final class StaffUserProvider implements AttributesBasedUserProviderInterface
     {
         $value = $attributes[$name] ?? null;
 
-        return \is_string($value) && '' !== trim($value) ? mb_substr(trim($value), 0, 255) : null;
+        if (!\is_string($value) || Text::hasForbiddenCharacters($value)) {
+            return null;
+        }
+        $value = Text::normalize($value);
+
+        return '' === $value ? null : mb_substr($value, 0, 255);
     }
 
     /**

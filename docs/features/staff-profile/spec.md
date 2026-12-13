@@ -44,8 +44,8 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Przeczytanie: wiersz `backoffice_notification_read` na pracownika. „Oznacz wszystkie” to jedno `INSERT … SELECT`
   po widocznych: obejmuje tylko zatwierdzone powiadomienia, więc zapisane przez transakcję trwającą w tej chwili
   zostają nieprzeczytane.
-- Retencja 30 dni: odczyty pokazują ostatnie 30 dni, starsze usuwa nocny CronJob `transfers-purge`
-  (`backoffice:transfers:purge`).
+- Retencja 30 dni: odczyty pokazują ostatnie 30 dni, nocny CronJob `transfers-purge` (`backoffice:transfers:purge`)
+  usuwa starsze niż 31 dni, żeby oznaczenie widocznego powiadomienia nigdy nie trafiło na usunięty wiersz.
 - Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
   `/notifications` (20 na stronę, „Pokaż starsze” z kursorem). Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
   WebSocketów. Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).

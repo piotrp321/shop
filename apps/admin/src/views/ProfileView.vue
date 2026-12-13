@@ -59,7 +59,10 @@ async function upload(event: Event): Promise<void> {
       auth.staff.avatar = data;
       toast.success("Zdjęcie profilowe zostało zmienione.");
     } else {
-      avatarError.value = (response.status === 422 ? problemDetail(error) : null) ?? "Nie udało się zapisać zdjęcia. Spróbuj ponownie.";
+      avatarError.value =
+        response.status === 413
+          ? "Plik jest za duży."
+          : ((response.status === 422 ? problemDetail(error) : null) ?? "Nie udało się zapisać zdjęcia. Spróbuj ponownie.");
     }
   } catch {
     avatarError.value = "Nie udało się zapisać zdjęcia. Spróbuj ponownie.";

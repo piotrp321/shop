@@ -175,6 +175,7 @@ final class ImportsEndpointTest extends WebTestCase
         $job = $this->job($id);
         self::assertSame('failed', $job['status']);
         self::assertSame($violations[0]['title'], $job['error']);
+        self::assertSame(1, $this->rowCount("SELECT count(*) FROM backoffice_notification WHERE type = 'import_finished' AND subject_id = ? AND recipient_staff_id IS NOT NULL", [$id]), 'the owner is told the import ended');
         self::assertSame([], $this->jobsTransport()->getSent());
         self::assertSame([], iterator_to_array($this->s3()->listObjectsV2(['Bucket' => 'imports-test', 'Prefix' => $id])->getContents()));
     }

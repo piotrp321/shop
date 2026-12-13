@@ -17,7 +17,7 @@ final readonly class NotificationResponse
         public string $type,
         #[OA\Property(description: 'The review, return request, payment, export or import the notification is about.', format: 'uuid')]
         public string $subjectId,
-        #[OA\Property(description: 'A short name of the subject (the number of a return request, the type of an export or import), null when none.', example: 'ZAM/2026/000123')]
+        #[OA\Property(description: 'A short name of the subject (the number of a return request, the type of an export or import), null when none.', example: 'R-105039/1')]
         public ?string $label,
         #[OA\Property(format: 'date-time')]
         public string $occurredAt,

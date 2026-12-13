@@ -57,8 +57,9 @@
 		}
 	}
 
-	# The product photo upload is the only route with a large body: POST on this exact path, 71 MiB, which is above
-	# post_max_size (70M of app.ini), so a photo that is too large still gets the 422 of the controller. Every other
+	# The uploads of a product photo and of the own avatar are the only routes with a large body: POST on these exact
+	# paths, 71 MiB, which is above post_max_size (70M of app.ini), so a file that is too large still gets the 422 of
+	# the controller. Every other
 	# request, any method, is limited to 1 MiB (JSON is read by PHP whole). The path is compared as sent, with the
 	# case: unlike the path matcher, which cleans the path (//, /./, /../) and ignores the case, so that it would
 	# also give the large limit to requests that the application does not route to the upload.
@@ -76,7 +77,7 @@
 		respond 404
 	}
 
-	@upload expression `{http.request.method} == 'POST' && {http.request.orig_uri.path} == '/api/v1/admin/product-images'`
+	@upload expression `{http.request.method} == 'POST' && {http.request.orig_uri.path} in ['/api/v1/admin/product-images', '/api/v1/admin/profile/avatar']`
 
 	handle @upload {
 		request_body {

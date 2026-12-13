@@ -67,6 +67,21 @@ final class DbalStaffNotificationsTest extends KernelTestCase
         self::assertSame(2, $this->rows($subject));
     }
 
+    public function testThePurgeKeepsADayPastTheRetentionSoAReadNeverMeetsADeletedRow(): void
+    {
+        $notifications = $this->notifications($this->writer);
+        $now = new \DateTimeImmutable();
+        $hidden = $this->subject();
+        $expired = $this->subject();
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $hidden, $now->modify('-30 days -1 hour')));
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $expired, $now->modify('-31 days -1 minute')));
+
+        $notifications->purgeExpired($now);
+
+        self::assertSame(1, $this->rows($hidden), 'not shown any more, but kept for a day');
+        self::assertSame(0, $this->rows($expired));
+    }
+
     public function testMarkAllLeavesUnreadANotificationCommittedAfterIt(): void
     {
         $types = [NotificationType::ReviewPending];

@@ -13,6 +13,7 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,10 +27,12 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  */
 final readonly class ProfileAvatarController
 {
-    private const int MAX_BYTES = 10 * 1024 * 1024;
-
-    public function __construct(private StaffProfiles $profiles, private AvatarImages $avatars, private ClockInterface $clock)
-    {
+    public function __construct(
+        private StaffProfiles $profiles,
+        private AvatarImages $avatars,
+        private ClockInterface $clock,
+        #[Autowire('%app.avatar_upload.max_bytes%')] private int $maxBytes,
+    ) {
     }
 
     #[Route('/api/v1/admin/profile/avatar', name: 'backoffice_upload_avatar', methods: ['POST'])]
@@ -58,17 +61,17 @@ final readonly class ProfileAvatarController
         $length = $request->headers->get('Content-Length');
         $limit = ini_parse_quantity((string) \ini_get('post_max_size'));
         if ($limit > 0 && null !== $length && ctype_digit($length) && (int) $length > $limit) {
-            throw InvalidAvatarUpload::tooLarge();
+            throw InvalidAvatarUpload::tooLarge($this->maxBytes);
         }
         $file = $request->files->get('file');
         if (!$file instanceof UploadedFile) {
             throw InvalidAvatarUpload::missingFile();
         }
         if (!$file->isValid()) {
-            throw \UPLOAD_ERR_INI_SIZE === $file->getError() || \UPLOAD_ERR_FORM_SIZE === $file->getError() ? InvalidAvatarUpload::tooLarge() : InvalidAvatarUpload::notReceived();
+            throw \UPLOAD_ERR_INI_SIZE === $file->getError() || \UPLOAD_ERR_FORM_SIZE === $file->getError() ? InvalidAvatarUpload::tooLarge($this->maxBytes) : InvalidAvatarUpload::notReceived();
         }
-        if ($file->getSize() > self::MAX_BYTES) {
-            throw InvalidAvatarUpload::tooLarge();
+        if ($file->getSize() > $this->maxBytes) {
+            throw InvalidAvatarUpload::tooLarge($this->maxBytes);
         }
         $contents = file_get_contents($file->getPathname());
         if (false === $contents) {

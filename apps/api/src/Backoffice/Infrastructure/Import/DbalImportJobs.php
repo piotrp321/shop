@@ -102,10 +102,15 @@ final readonly class DbalImportJobs implements ImportJobs
 
     public function refuse(string $id, string $reason): void
     {
-        $this->connection->executeStatement(
-            "UPDATE backoffice_import SET status = 'failed', error = ?, finished_at = now(), upload_id = NULL WHERE id = ? AND status = 'pending'",
-            [$reason, $id],
-        );
+        $this->connection->transactional(function () use ($id, $reason): void {
+            $refused = 1 === $this->connection->executeStatement(
+                "UPDATE backoffice_import SET status = 'failed', error = ?, finished_at = now(), upload_id = NULL WHERE id = ? AND status = 'pending'",
+                [$reason, $id],
+            );
+            if ($refused) {
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+            }
+        });
     }
 
     public function approve(string $id, string $staffId, string $staffName, \DateTimeImmutable $at): bool

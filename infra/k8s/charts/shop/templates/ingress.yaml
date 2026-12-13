@@ -7,7 +7,7 @@ body before it reaches the backend, so a slow body holds a connection of Traefik
 refuses a body over the limit with 413. It buffers the response too (E4), so it is only on the routes that answer JSON:
 the host `api` (1 MiB) and `/api/` of the store (the routes of the BFF, 1 MiB), never on the pages and the RSC
 responses of the store, which are streamed. The cart, the checkout, the login and the JS chunks go to `store-checkout`
-(docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The photo upload has its own ingress with the larger limit: the path is
+(docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The uploads (a product photo, the own avatar) have their own ingress with the larger limit: the path is
 `Exact`, so a longer path, another case and a different prefix get the limit of the host. The pages of the store go through
 Varnish (docs/features/frontend-cache/spec.md): it caches the pages of the catalog, passes the rest to `store` and serves the sitemap
 (`/sitemap.xml`, `/sitemaps/`) from Garage. Every ingress has the middlewares
@@ -30,7 +30,7 @@ other paths of `auth` (the authorization request, the pages, JWKS, resources) ha
   (dict "name" "store-checkout-api" "sub" "" "service" "store-checkout" "port" 3000 "paths" (list "/api/cart" "/api/checkout" "/api/site") "buffering" "buffering")
   (dict "name" "admin" "sub" "admin" "service" "admin" "port" 8080 "paths" (list "/"))
   (dict "name" "api" "sub" "api" "service" "api" "port" 80 "paths" (list "/") "buffering" "buffering")
-  (dict "name" "api-upload" "sub" "api" "service" "api" "port" 80 "paths" (list "/api/v1/admin/product-images") "pathType" "Exact" "buffering" "buffering-upload")
+  (dict "name" "api-upload" "sub" "api" "service" "api" "port" 80 "paths" (list "/api/v1/admin/product-images" "/api/v1/admin/profile/avatar") "pathType" "Exact" "buffering" "buffering-upload")
   (dict "name" "auth" "sub" "auth" "service" "keycloak" "port" 8080 "paths" (list "/realms/shop/" "/realms/backoffice/" "/resources/"))
   (dict "name" "auth-login" "sub" "auth" "service" "keycloak" "port" 8080 "paths" (list "/realms/shop/login-actions/" "/realms/backoffice/login-actions/" "/realms/shop/protocol/openid-connect/token" "/realms/backoffice/protocol/openid-connect/token") "limit" "auth-ratelimit")
   (dict "name" "img" "sub" "img" "service" "imgproxy" "port" 8080 "paths" (list "/"))

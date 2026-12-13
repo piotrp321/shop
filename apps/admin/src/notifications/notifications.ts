@@ -17,7 +17,7 @@ const TEXTS: Record<NotificationType, (label: string | null) => string> = {
   review_pending: () => "Nowa opinia czeka na moderację",
   return_request_submitted: (label) => (label ? `Nowe zgłoszenie zwrotu lub reklamacji ${label}` : "Nowe zgłoszenie zwrotu lub reklamacji"),
   refund_required: () => "Płatność czeka na ręczny zwrot",
-  export_finished: () => "Twój eksport jest gotowy",
+  export_finished: () => "Twój eksport się zakończył",
   import_awaiting_approval: () => "Twój import czeka na zatwierdzenie",
   import_finished: () => "Twój import się zakończył",
 };
@@ -117,6 +117,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
       const { response } = await getApiClient().POST("/api/v1/admin/notifications/{id}/read", { params: { path: { id } } });
       if (response.ok) {
         markedRead(id);
+        // The read may be of an older one than the dropdown holds (the page of all): the count comes from the API.
+        void refreshCount();
         return true;
       }
     } catch {

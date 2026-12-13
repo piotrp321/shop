@@ -24,6 +24,9 @@ final class Version20261213150000AddStaffProfileAndNotifications extends Abstrac
         $this->addSql('CREATE TABLE backoffice_notification (id UUID NOT NULL, type VARCHAR(40) NOT NULL, subject_id UUID NOT NULL, occurred_at TIMESTAMP(6) WITH TIME ZONE NOT NULL, recipient_staff_id VARCHAR(255) DEFAULT NULL, label VARCHAR(100) DEFAULT NULL, PRIMARY KEY (id))');
         $this->addSql('CREATE UNIQUE INDEX backoffice_notification_occurrence_uniq ON backoffice_notification (type, subject_id, occurred_at)');
         $this->addSql('CREATE INDEX backoffice_notification_occurred_idx ON backoffice_notification (occurred_at, id)');
+        // The two branches of what a member sees (own, or of a type of their role), polled by every open panel.
+        $this->addSql('CREATE INDEX backoffice_notification_recipient_idx ON backoffice_notification (recipient_staff_id, occurred_at) WHERE (recipient_staff_id IS NOT NULL)');
+        $this->addSql('CREATE INDEX backoffice_notification_group_idx ON backoffice_notification (type, occurred_at) WHERE (recipient_staff_id IS NULL)');
         $this->addSql('CREATE TABLE backoffice_notification_read (notification_id UUID NOT NULL, staff_id VARCHAR(255) NOT NULL, PRIMARY KEY (notification_id, staff_id))');
         $this->addSql('ALTER TABLE backoffice_notification_read ADD CONSTRAINT backoffice_notification_read_notification_fk FOREIGN KEY (notification_id) REFERENCES backoffice_notification (id) ON DELETE CASCADE');
     }
