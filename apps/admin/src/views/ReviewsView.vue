@@ -1,34 +1,38 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, Star } from "lucide-vue-next";
-import { computed, nextTick, ref } from "vue";
+import { CircleCheck, CircleX, ImageIcon, Star } from "lucide-vue-next";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
+import ListMenuButton from "@/components/list/ListMenuButton.vue";
 import ListPager from "@/components/list/ListPager.vue";
-import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { SelectItem } from "@/components/ui/select";
 import { canExport } from "@/csv/csvExport";
 import { focusAfterAction } from "@/lib/focus";
-import { formatDateTime } from "@/prices/format";
-import { ratingText, reviewStatusLabel, type ReviewStatusFilter, STATUS_OPTIONS } from "@/reviews/format";
+import { thumbnailSources } from "@/products/thumbnail";
+import { dateAndTime, ratingText, reviewStatusLabel, type ReviewStatusFilter, signatureInitials, STATUS_OPTIONS } from "@/reviews/format";
+import ReviewSummary from "@/reviews/ReviewSummary.vue";
 import { type Decision, EMPTY_MESSAGE, EMPTY_PENDING_MESSAGE, type ReviewItem, useReviewList } from "@/reviews/useReviewList";
+import { useReviewSummary } from "@/reviews/useReviewSummary";
 import { useAuthStore } from "@/stores/auth";
 
 /**
- * The reviews of the products (docs/features/reviews/spec.md, „Panel”): moderation straight on the list, without a
- * screen of details. „Opublikuj” and „Odrzuć” act at once with the version of the row; the moderator never changes the
- * text or the rating of the customer.
+ * The reviews of the products (docs/features/reviews/spec.md, „Panel”), as the reviews screen of Paces: one card with
+ * the summary of the ratings of the shop, the toolbar („Na stronie”, „Eksportuj ▾”, the status menu) and the table.
+ * Moderation is straight on the list, without a screen of details. „Opublikuj” and „Odrzuć” act at once with the
+ * version of the row; the moderator never changes the text or the rating of the customer.
  */
 const auth = useAuthStore();
 const list = useReviewList();
+const ratings = useReviewSummary();
+onMounted(() => void ratings.refresh());
 const { query, status, filtered, saving, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 const statusText = computed(() => STATUS_OPTIONS.find((option) => option.value === status.value)?.label ?? "");
@@ -49,15 +53,19 @@ function clearFilters(): void {
   list.clearFilters();
 }
 
-const productOf = (review: ReviewItem) => review.productName ?? DELETED_PRODUCT;
+const statusOptions = STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label, testid: `status-option-${option.value}` }));
 
+const productOf = (review: ReviewItem) => review.productName ?? DELETED_PRODUCT;
+const thumbnailOf = (review: ReviewItem) => (review.productImage ? thumbnailSources(review.productImage.variants) : null);
+
+// All the columns at every width, as the pattern: a narrow screen scrolls the table in its region.
 const columns = computed<ListColumn<ReviewItem>[]>(() => [
   { key: "product", header: "Produkt", main: true },
-  { key: "author", header: "Autor", hideBelow: "md", text: (review) => review.authorName },
+  { key: "author", header: "Autor" },
   { key: "review", header: "Opinia" },
-  { key: "submittedAt", header: "Data", hideBelow: "lg", text: (review) => formatDateTime(review.submittedAt) },
+  { key: "submittedAt", header: "Data" },
   { key: "status", header: "Status" },
-  { key: "actions", header: "Akcje", align: "right" },
+  { key: "actions", header: "Akcje" },
 ]);
 
 /** The decisions that change the review: a published one can only be rejected, a rejected one only published. */
@@ -89,6 +97,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
   switch (result.status) {
     case "saved": {
       conflict.value = null;
+      void ratings.refresh();
       const message = decision === "approval" ? "Opinia opublikowana." : "Opinia odrzucona.";
       announcement.value = message;
       toast.success(message);
@@ -135,35 +144,33 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
     </Alert>
 
     <Card class="gap-0 py-0">
+      <ReviewSummary
+        v-if="!ratings.forbidden.value && !forbidden"
+        :summary="ratings.summary.value"
+        :loading="ratings.loading.value"
+        :error="ratings.error.value"
+        @retry="ratings.refresh"
+      />
+
       <ListToolbar
-        :filtered="filtered"
+        :filtered="false"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"
-        @clear="clearFilters"
       >
-        <template #filters>
-          <ListSelect
-            label="Status"
-            :model-value="status"
-            :value-text="statusText"
-            testid="status-filter"
-            class="md:w-52"
-            @update:model-value="selectStatus"
-          >
-            <SelectItem
-              v-for="option in STATUS_OPTIONS"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
-            </SelectItem>
-          </ListSelect>
-        </template>
         <template #actions>
           <CsvExportButton
             v-if="canExport(auth.staff, 'reviews') && !forbidden"
             type="reviews"
+            menu
             :filters="list.exportFilters"
+          />
+          <ListMenuButton
+            :text="statusText"
+            :label="`Status: ${statusText}`"
+            :options="statusOptions"
+            align="end"
+            testid="status-filter"
+            @select="selectStatus"
           />
         </template>
       </ListToolbar>
@@ -181,11 +188,34 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
         :forbidden="forbidden"
         :retry="list.retry"
       >
+        <template #lead="{ row }">
+          <img
+            v-if="thumbnailOf(row)"
+            data-testid="review-product-image"
+            class="size-11 shrink-0 rounded-sm object-cover"
+            :src="thumbnailOf(row)!.src"
+            :srcset="thumbnailOf(row)!.srcset"
+            sizes="44px"
+            width="44"
+            height="44"
+            :alt="row.productImage!.alt"
+          >
+          <span
+            v-else
+            data-testid="review-product-placeholder"
+            class="flex size-11 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground"
+          >
+            <ImageIcon
+              class="size-5"
+              aria-hidden="true"
+            />
+          </span>
+        </template>
         <template #cell-product="{ row }">
           <RouterLink
             v-if="row.productName !== null"
             data-testid="review-product"
-            class="rounded-sm font-bold break-words text-heading hover:underline"
+            class="block min-w-32 rounded-sm font-medium break-words text-foreground transition-colors hover:text-interface"
             :to="{ name: 'product', params: { id: row.productId } }"
           >
             {{ row.productName }}
@@ -193,19 +223,25 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
           <span
             v-else
             data-testid="review-product"
-            class="text-muted-foreground italic"
+            class="block min-w-32 text-muted-foreground italic"
           >{{ DELETED_PRODUCT }}</span>
         </template>
         <template #cell-author="{ row }">
-          <span
-            data-testid="review-author"
-            class="whitespace-nowrap"
-          >{{ row.authorName }}</span>
+          <span class="flex items-center gap-2.5">
+            <span
+              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-interface-soft text-xs font-bold text-interface-hover"
+              aria-hidden="true"
+            >{{ signatureInitials(row.authorName) }}</span>
+            <span
+              data-testid="review-author"
+              class="text-sm leading-tight font-medium whitespace-nowrap"
+            >{{ row.authorName }}</span>
+          </span>
         </template>
         <template #cell-review="{ row }">
-          <div class="flex max-w-xs min-w-48 flex-col gap-2">
+          <div class="flex w-80 flex-col">
             <span
-              class="flex items-center gap-1 text-status-warning"
+              class="flex items-center gap-1 text-rating"
               data-testid="review-rating"
             >
               <Star
@@ -220,7 +256,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
             <p
               v-if="row.body !== null"
               data-testid="review-body"
-              class="text-sm break-words whitespace-pre-line text-muted-foreground italic"
+              class="mt-2.5 text-sm break-words whitespace-pre-line text-muted-foreground italic"
             >
               „{{ row.body }}”
             </p>
@@ -229,8 +265,11 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
         <template #cell-submittedAt="{ row }">
           <span
             data-testid="review-submitted-at"
-            class="whitespace-nowrap"
-          >{{ formatDateTime(row.submittedAt) }}</span>
+            class="flex items-center gap-1 whitespace-nowrap"
+          >
+            {{ dateAndTime(row.submittedAt).date }}
+            <span class="block text-xs text-muted-foreground">{{ dateAndTime(row.submittedAt).time }}</span>
+          </span>
         </template>
         <template #cell-status="{ row }">
           <Badge
@@ -259,7 +298,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
 
       <div
         v-if="loaded && (items.length > 0 || hasPrevious)"
-        class="border-t border-separator px-4 py-3"
+        class="border-t border-separator px-5 py-3.75"
       >
         <ListPager
           :has-previous="hasPrevious"

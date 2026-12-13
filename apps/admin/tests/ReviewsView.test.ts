@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { Select } from "@/components/ui/select";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ReviewsView from "@/views/ReviewsView.vue";
 import type { WithOptionalTotal } from "./listPage";
@@ -17,6 +16,20 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const LIST = "/api/v1/admin/reviews";
+const SUMMARY = "/api/v1/admin/reviews/summary";
+type Summary = components["schemas"]["RatingSummary"];
+
+const SUMMARY_DATA: Summary = {
+  average: 4.2,
+  count: 6,
+  stars: [
+    { rating: 5, count: 4, percent: 67 },
+    { rating: 4, count: 1, percent: 17 },
+    { rating: 3, count: 0, percent: 0 },
+    { rating: 2, count: 0, percent: 0 },
+    { rating: 1, count: 1, percent: 17 },
+  ],
+};
 
 function review(id: string, overrides: Partial<Review> = {}): Review {
   return {
@@ -24,6 +37,7 @@ function review(id: string, overrides: Partial<Review> = {}): Review {
     version: 1,
     productId: "p-1",
     productName: "Kurtka puchowa",
+    productImage: null,
     authorName: "Jan K.",
     rating: 4,
     body: "Ciepła i lekka.",
@@ -33,12 +47,35 @@ function review(id: string, overrides: Partial<Review> = {}): Review {
   };
 }
 
+let summaryAnswer: Summary | number = SUMMARY_DATA;
+
 function serve(answer: ReviewList | number) {
-  mocks.get.mockImplementation(async () => (typeof answer === "number" ? { data: undefined, response: { status: answer } } : { data: answer, response: { status: 200 } }));
+  mocks.get.mockImplementation(async (path: string) => {
+    const body = path === SUMMARY ? summaryAnswer : answer;
+    return typeof body === "number" ? { data: undefined, response: { status: body } } : { data: body, response: { status: 200 } };
+  });
 }
 
+/** The queries of the list, without the requests of the summary. */
 function queries(): Record<string, unknown>[] {
-  return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
+  return mocks.get.mock.calls.filter(([path]) => path === LIST).map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
+}
+
+async function openExportMenuAndPickCsv(wrapper: { get: (selector: string) => { trigger: (event: string, options?: object) => Promise<void> } }) {
+  await wrapper.get("[data-testid=csv-export-menu]").trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  (document.querySelector("[data-testid=csv-export]") as HTMLElement).click();
+  await flushPromises();
+}
+
+const summaryRequests = () => mocks.get.mock.calls.filter(([path]) => path === SUMMARY).length;
+
+/** Opens the status menu and picks an option. */
+async function pickStatus(wrapper: { get: (selector: string) => { trigger: (event: string, options?: object) => Promise<void> } }, value: string) {
+  await wrapper.get("[data-testid=status-filter]").trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  (document.querySelector(`[data-testid=status-option-${value}]`) as HTMLElement).click();
+  await flushPromises();
 }
 
 async function mountView(path = "/reviews", roles: StaffMe["roles"] = ["admin"]) {
@@ -67,6 +104,7 @@ describe("ReviewsView", () => {
   let errorToast: MockInstance<typeof toast.error>;
 
   beforeEach(() => {
+    summaryAnswer = SUMMARY_DATA;
     mocks.get.mockReset();
     mocks.post.mockReset();
     successToast = vi.spyOn(toast, "success").mockImplementation(() => 1);
@@ -92,15 +130,65 @@ describe("ReviewsView", () => {
 
   const row = (index = 0) => wrapper!.findAll("[data-testid=review-row]")[index]!;
 
-  it("opens on the reviews to moderate under the H1 „Opinie” with the filter „Status: Do moderacji”", async () => {
+  it("opens on the reviews to moderate under the H1 „Opinie” with the status menu „Do moderacji”", async () => {
     serve({ items: [review("r-1")], nextCursor: null });
     wrapper = await mountView();
 
-    expect(mocks.get.mock.calls[0]![0]).toBe(LIST);
     expect(queries()).toEqual([{ status: "pending" }]);
     expect(wrapper.get("h1").text()).toBe("Opinie");
     expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Katalog.*Opinie$/);
-    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Do moderacji");
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Do moderacji");
+    expect(wrapper.get("[data-testid=status-filter]").attributes("aria-label")).toBe("Status: Do moderacji");
+    expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(false);
+  });
+
+  describe("the summary of the ratings", () => {
+    it("shows the average with a decimal comma, the count and the distribution 5 to 1 with the counts", async () => {
+      serve({ items: [review("r-1")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(summaryRequests()).toBe(1);
+      expect(wrapper.get("[data-testid=review-summary-average]").text()).toBe("Średnia ocena: 4,2");
+      expect(wrapper.get("[data-testid=review-summary-count]").text()).toBe("Na podstawie 6 opublikowanych opinii");
+      const rows = wrapper.findAll("[data-testid=review-summary-row]").map((row) => row.text().replace(/\s+/g, " ").replace(/(gwiazd\S*:)(\d)/, "$1 $2"));
+      expect(rows).toEqual(["5 gwiazdek: 4 (67%)", "4 gwiazdki: 1 (17%)", "3 gwiazdki: 0 (0%)", "2 gwiazdki: 0 (0%)", "1 gwiazdka: 1 (17%)"]);
+    });
+
+    it("says there are no ratings yet", async () => {
+      summaryAnswer = { average: null, count: 0, stars: SUMMARY_DATA.stars.map((row) => ({ ...row, count: 0, percent: 0 })) };
+      serve({ items: [], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=review-summary-average]").text()).toBe("Brak ocen");
+      expect(wrapper.get("[data-testid=review-summary-count]").text()).toBe("Na podstawie 0 opublikowanych opinii");
+    });
+
+    it("shows its own error with a retry and leaves the moderation working", async () => {
+      summaryAnswer = 500;
+      serve({ items: [review("r-1")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=review-summary-error]").text()).toContain("Nie udało się pobrać podsumowania ocen (HTTP 500).");
+      expect(wrapper.findAll("[data-testid=review-row]")).toHaveLength(1);
+      expect(wrapper.find("[data-testid=approve-review]").exists()).toBe(true);
+
+      summaryAnswer = SUMMARY_DATA;
+      await wrapper.get("[data-testid=review-summary-retry]").trigger("click");
+      await flushPromises();
+      expect(wrapper.find("[data-testid=review-summary-error]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=review-summary-average]").text()).toBe("Średnia ocena: 4,2");
+    });
+
+    it("is asked again after a decision, which changes the ratings", async () => {
+      serve({ items: [review("r-1")], nextCursor: null });
+      wrapper = await mountView();
+      mocks.post.mockResolvedValue({ data: {}, response: { ok: true, status: 200 } });
+
+      await row().get("[data-testid=approve-review]").trigger("click");
+      await flushPromises();
+
+      expect(summaryRequests()).toBe(2);
+    });
   });
 
   it("shows the product as a link, the author, the rating as text for the screen readers, the quoted text, the date and the status", async () => {
@@ -109,16 +197,34 @@ describe("ReviewsView", () => {
 
     expect(row(0).get("[data-testid=review-product]").text()).toBe("Kurtka puchowa");
     expect(row(0).get("[data-testid=review-product]").attributes("href")).toBe("/products/p-1");
+    expect(row(0).find("[data-testid=review-product-placeholder]").exists()).toBe(true);
     expect(row(0).get("[data-testid=review-author]").text()).toBe("Jan K.");
+    expect(row(0).text()).toContain("JK");
     expect(row(0).get("[data-testid=review-rating]").text()).toBe("Ocena: 4 z 5");
     expect(row(0).findAll("[data-testid=review-rating] svg.fill-current")).toHaveLength(4);
     expect(row(0).get("[data-testid=review-body]").text()).toBe("„Ciepła i lekka.”");
-    expect(row(0).get("[data-testid=review-submitted-at]").text()).toBe("12.11.2026, 11:00:00");
+    expect(row(0).get("[data-testid=review-submitted-at]").text().replace(/\s+/g, " ")).toBe("12.11.2026 11:00");
     expect(row(0).get("[data-testid=review-status]").text()).toBe("Do moderacji");
     expect(row(1).get("[data-testid=review-product]").text()).toBe("Produkt usunięty");
     expect(row(1).get("[data-testid=review-product]").attributes("href")).toBeUndefined();
     expect(row(1).find("[data-testid=review-body]").exists()).toBe(false);
     expect(row(1).get("[data-testid=review-status]").text()).toBe("Odrzucona");
+  });
+
+  it("shows the thumbnail of the product from its signed variants", async () => {
+    const productImage = {
+      alt: "Kurtka na wieszaku",
+      size: "thumbnail",
+      aspectRatio: "1:1",
+      variants: { avif: [{ width: 96, url: "https://img/a96" }], webp: [{ width: 96, url: "https://img/w96" }, { width: 192, url: "https://img/w192" }] },
+    };
+    serve({ items: [review("r-1", { productImage })], nextCursor: null });
+    wrapper = await mountView();
+
+    const image = row().get("[data-testid=review-product-image]");
+    expect(image.attributes("src")).toBe("https://img/w96");
+    expect(image.attributes("srcset")).toBe("https://img/w96 96w, https://img/w192 192w");
+    expect(image.attributes("alt")).toBe("Kurtka na wieszaku");
   });
 
   it("offers only the decisions that change the review", async () => {
@@ -136,21 +242,20 @@ describe("ReviewsView", () => {
     wrapper = await mountView("/reviews?status=all&perPage=10");
 
     expect(queries()).toEqual([{ perPage: 10 }]);
-    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Wszystkie");
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Wszystkie");
   });
 
-  it("puts a chosen status in the address and asks again, and „Wyczyść filtry” goes back to the queue", async () => {
+  it("puts a status chosen in the menu in the address and asks again, and „Do moderacji” goes back to the queue", async () => {
     serve({ items: [review("r-1")], nextCursor: null });
     wrapper = await mountView();
     mocks.get.mockClear();
 
-    wrapper.findComponent(Select).vm.$emit("update:modelValue", "approved");
-    await flushPromises();
+    await pickStatus(wrapper, "approved");
     expect(wrapper.router.currentRoute.value.query).toEqual({ status: "approved" });
     expect(queries()).toEqual([{ status: "approved" }]);
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Opublikowane");
 
-    await wrapper.get("[data-testid=clear-filters]").trigger("click");
-    await flushPromises();
+    await pickStatus(wrapper, "pending");
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/reviews");
     expect(queries()[1]).toEqual({ status: "pending" });
   });
@@ -175,7 +280,8 @@ describe("ReviewsView", () => {
     wrapper = await mountView();
     expect(wrapper.get("[data-testid=reviews-error]").text()).toBe("Nie masz dostępu do opinii.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=csv-export-menu]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=review-summary]").exists()).toBe(false);
   });
 
   describe("moderation on the list", () => {
@@ -258,14 +364,13 @@ describe("ReviewsView", () => {
     });
   });
 
-  describe("„Eksportuj CSV”", () => {
+  describe("„Eksportuj ▾” › „Eksportuj jako CSV”", () => {
     it.each([["admin"], ["marketing"]] as const)("starts for the %s an export with the status of the list, without the paging", async (role) => {
       serve({ items: [review("r-1")], nextCursor: null });
       mocks.post.mockResolvedValue({ data: { id: "e1", type: "reviews", status: "pending" }, response: { status: 202 } });
       wrapper = await mountView("/reviews?status=approved&perPage=50", [role]);
 
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
-      await flushPromises();
+      await openExportMenuAndPickCsv(wrapper);
 
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "reviews", filters: { status: "approved" } } });
     });
@@ -275,8 +380,7 @@ describe("ReviewsView", () => {
       mocks.post.mockResolvedValue({ data: { id: "e1", type: "reviews", status: "pending" }, response: { status: 202 } });
       wrapper = await mountView("/reviews?status=all");
 
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
-      await flushPromises();
+      await openExportMenuAndPickCsv(wrapper);
 
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "reviews", filters: {} } });
     });
