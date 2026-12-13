@@ -18,6 +18,7 @@ import {
   actionsFinished,
   dropWaitingQuantity,
   give,
+  hasRemovalGiven,
   hasWaitingQuantity,
   isIdle,
   isQuantitySent,
@@ -27,7 +28,7 @@ import {
 } from "./cart-actions";
 import { announceCartChange } from "./events";
 import { CART_RATE_LIMITED, SAVE_FAILED, SessionExpired } from "./messages";
-import { pointerReleased, watchPointer } from "./pointer-release";
+import { aimedAtShownRows, pointerReleased, rowsMoved, watchPointer } from "./pointer-release";
 
 type CartLine = CartView["lines"][number];
 
@@ -196,6 +197,8 @@ export function CartPage() {
   }
 
   function show(cart: CartView) {
+    // A line that went moves the rows below it under a resting mouse (#887).
+    if (view.current !== null && view.current.lines.length !== cart.lines.length) rowsMoved();
     applyLoaded({ status: "ready", cart });
     announceCartChange(cart.totals.itemCount);
   }
@@ -350,8 +353,10 @@ export function CartPage() {
       return "saved";
     }
     if (result.status === "unauthorized") return "unauthorized";
-    if (result.status === "not_found") {
-      // A 404 does not prove the line is gone (an unavailable product answers 404 to a change), so the reloaded cart decides.
+    if (result.status === "not_found" || result.status === "failed") {
+      // The cart read again decides. A 404 does not prove the line is gone (an unavailable product answers 404 to a
+      // change). No answer (a lost connection, the limit of the browser, a 5xx) does not prove the write was not done:
+      // it is not sent again (docs/features/kasa-fixes/spec.md, K1), and a cart that already has it counts as saved.
       const reloaded = await loadCart();
       await pointerReleased();
       if (reloaded.status === "unauthorized") return "unauthorized";
@@ -359,14 +364,17 @@ export function CartPage() {
         const before = view.current;
         show(reloaded.data);
         moveFocusFromGoneLink(before, reloaded.data);
-        if (!reloaded.data.lines.some((line) => line.variantId === variantId)) {
+        const line = reloaded.data.lines.find((candidate) => candidate.variantId === variantId);
+        const done = result.status === "failed" && (action.kind === "remove" ? line === undefined : line?.quantity === action.quantity);
+        if (done || line === undefined) {
           showLineError(variantId, null);
-          setStatus(LINE_GONE);
+          resetQuantityField(variantId);
+          setStatus(done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : LINE_GONE);
           moveFocusFromGoneLine(operation, before, reloaded.data);
-          return "gone";
+          return done ? "saved" : "gone";
         }
       }
-      showLineError(variantId, (reloaded.status === "ok" && result.detail) || SAVE_FAILED);
+      showLineError(variantId, (result.status === "not_found" && reloaded.status === "ok" && result.detail) || SAVE_FAILED);
     } else if (result.status === "rate_limited") {
       showLineError(variantId, CART_RATE_LIMITED);
     } else {
@@ -438,6 +446,7 @@ export function CartPage() {
                       line={line}
                       quantitySaving={isQuantitySent(shownActions, line.variantId)}
                       removalGiven={isRemovalGiven(shownActions, line.variantId)}
+                      removalRunning={hasRemovalGiven(shownActions)}
                       quantityWaiting={hasWaitingQuantity(shownActions, line.variantId)}
                       locked={linesLocked}
                       error={lineErrors[line.variantId]}
@@ -658,6 +667,7 @@ function CartLineRow({
   line,
   quantitySaving,
   removalGiven,
+  removalRunning,
   quantityWaiting,
   locked,
   error,
@@ -669,6 +679,8 @@ function CartLineRow({
   line: CartLine;
   quantitySaving: boolean;
   removalGiven: boolean;
+  /** A removal of some line is not answered yet: this "Usuń" waits for it too. */
+  removalRunning: boolean;
   quantityWaiting: boolean;
   locked: boolean;
   error?: string;
@@ -679,7 +691,7 @@ function CartLineRow({
 }) {
   const name = line.product?.name;
   const variantLabel = line.product?.variantLabel;
-  const removeInactive = removalGiven || locked;
+  const removeInactive = removalGiven || removalRunning || locked;
   return (
     <li className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] [grid-template-areas:'thumb_name_name_name'_'thumb_price_price_price'_'qty_qty_total_remove'] items-center gap-x-4 gap-y-1.5 border-b border-border py-5 text-ui md:grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_7rem_6rem_2.25rem] md:[grid-template-areas:'thumb_name_price_qty_total_remove'] xl:gap-x-6 md:py-[1.375rem]">
       <div className="w-[5.5rem] self-start overflow-hidden rounded-md bg-product [grid-area:thumb] md:self-center">
@@ -728,8 +740,9 @@ function CartLineRow({
           type="button"
           aria-disabled={removeInactive || undefined}
           className="inline-grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive-tint hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:text-muted-foreground"
-          onClick={() => {
-            if (!removeInactive) onRemove();
+          onClick={(event) => {
+            // A press of a mouse that rested while the rows moved was aimed at another line (#887): nothing happens.
+            if (!removeInactive && aimedAtShownRows(event)) onRemove();
           }}
           aria-label={name ? `Usuń: ${name}` : "Usuń"}
         >

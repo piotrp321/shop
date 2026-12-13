@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   addCartItem,
+  BROWSER_TIMEOUT_MS,
   changeCartItemQuantity,
   createApiClient,
   getPaymentStatus,
@@ -36,7 +37,7 @@ describe("loadAccountSession", () => {
     const fetch = stubFetch(async () => Response.json({ name: "Jan", email: "jan.kowalski@example.com" }));
 
     expect(await loadAccountSession()).toEqual({ status: "ok", session: { name: "Jan", email: "jan.kowalski@example.com" } });
-    expect(fetch).toHaveBeenCalledWith("/auth/session", { credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/auth/session", { signal: expect.any(AbortSignal), credentials: "same-origin", cache: "no-store" });
   });
 
   it("passes null through as signed out", async () => {
@@ -65,7 +66,7 @@ describe("loadSiteSwitches", () => {
     const fetch = stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: false, sentry: null }));
 
     expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: false, sentry: null });
-    expect(fetch).toHaveBeenCalledWith("/api/site", { credentials: "same-origin" });
+    expect(fetch).toHaveBeenCalledWith("/api/site", { signal: expect.any(AbortSignal), credentials: "same-origin" });
   });
 
   it("gives the defaults for an error status", async () => {
@@ -116,14 +117,14 @@ describe("the cart calls", () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     expect(await loadCart()).toEqual({ status: "ok", data: cart });
-    expect(fetch).toHaveBeenCalledWith("/api/cart", { method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/cart", { signal: expect.any(AbortSignal), method: "GET", credentials: "same-origin", cache: "no-store" });
   });
 
   it("loads the cart with the discount code of the checkout, encoded", async () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     expect(await loadCart("WITAJ 10&x=1")).toEqual({ status: "ok", data: cart });
-    expect(fetch).toHaveBeenCalledWith("/api/cart?discountCode=WITAJ%2010%26x%3D1", {
+    expect(fetch).toHaveBeenCalledWith("/api/cart?discountCode=WITAJ%2010%26x%3D1", { signal: expect.any(AbortSignal),
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
@@ -134,7 +135,7 @@ describe("the cart calls", () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     expect(await loadCart("AB\uD800")).toEqual({ status: "ok", data: cart });
-    expect(fetch).toHaveBeenCalledWith("/api/cart?discountCode=AB%EF%BF%BD", {
+    expect(fetch).toHaveBeenCalledWith("/api/cart?discountCode=AB%EF%BF%BD", { signal: expect.any(AbortSignal),
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
@@ -162,14 +163,14 @@ describe("the cart calls", () => {
     const fetch = stubFetch(async () => Response.json({ itemCount: 3, notice: null }));
 
     expect(await loadCartSummary()).toEqual({ status: "ok", data: { itemCount: 3, notice: null } });
-    expect(fetch).toHaveBeenCalledWith("/api/cart/summary", { method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/cart/summary", { signal: expect.any(AbortSignal), method: "GET", credentials: "same-origin", cache: "no-store" });
   });
 
   it("adds a product with a JSON body", async () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     expect(await addCartItem(PRODUCT, 1)).toEqual({ status: "ok", data: cart });
-    expect(fetch).toHaveBeenCalledWith("/api/cart/items", {
+    expect(fetch).toHaveBeenCalledWith("/api/cart/items", { signal: expect.any(AbortSignal),
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -182,7 +183,7 @@ describe("the cart calls", () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     await changeCartItemQuantity(PRODUCT, 3);
-    expect(fetch).toHaveBeenCalledWith(`/api/cart/items/${PRODUCT}`, {
+    expect(fetch).toHaveBeenCalledWith(`/api/cart/items/${PRODUCT}`, { signal: expect.any(AbortSignal),
       method: "PATCH",
       credentials: "same-origin",
       cache: "no-store",
@@ -195,7 +196,7 @@ describe("the cart calls", () => {
     const fetch = stubFetch(async () => Response.json(cart));
 
     await removeCartItem(PRODUCT);
-    expect(fetch).toHaveBeenCalledWith(`/api/cart/items/${PRODUCT}`, { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith(`/api/cart/items/${PRODUCT}`, { signal: expect.any(AbortSignal), method: "DELETE", credentials: "same-origin", cache: "no-store" });
   });
 
   it.each([
@@ -443,7 +444,7 @@ describe("placeOrder", () => {
     const fetch = stubFetch(async () => Response.json({ number: "R-100001", redirectUrl: REDIRECT_URL }, { status: 201 }));
 
     expect(await placeOrder(input, KEY)).toEqual({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
-    expect(fetch).toHaveBeenCalledWith("/api/checkout", {
+    expect(fetch).toHaveBeenCalledWith("/api/checkout", { signal: expect.any(AbortSignal),
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -483,12 +484,16 @@ describe("placeOrder", () => {
     [409, { type: `${PROBLEMS}discount-code-used-up`, detail: "x" }, { status: "conflict", reason: "discount_code_rejected", detail: "x" }],
     [409, { type: `${PROBLEMS}discount-code-below-minimum`, detail: "x", minimumOrderGross: 30000 }, { status: "conflict", reason: "discount_code_rejected", detail: "x" }],
     [409, { type: `${PROBLEMS}delivery-method-unavailable`, detail: "x" }, { status: "conflict", reason: "delivery_method_unavailable", detail: "x" }],
-    [409, { type: "about:blank", detail: "Koszyk jest pusty." }, { status: "conflict", reason: "unknown", detail: "Koszyk jest pusty." }],
-    [409, { type: `${PROBLEMS}something-new`, detail: "x" }, { status: "conflict", reason: "unknown", detail: "x" }],
-    [409, { type: 42, detail: "x" }, { status: "conflict", reason: "unknown", detail: "x" }],
-    [409, { type: "constructor", detail: "x" }, { status: "conflict", reason: "unknown", detail: "x" }],
-    [409, { detail: "Koszyk jest pusty." }, { status: "conflict", reason: "unknown", detail: "Koszyk jest pusty." }],
-    [409, {}, { status: "conflict", reason: "unknown", detail: undefined }],
+    // K14: a 409 without a `type` the store knows, and a 404 or 422 without a problem, did not come from the API or the
+    // BFF: an uncertain result, retried with the same key.
+    [409, { type: "about:blank", detail: "Koszyk jest pusty." }, { status: "failed" }],
+    [409, { type: `${PROBLEMS}something-new`, detail: "x" }, { status: "failed" }],
+    [409, { type: 42, detail: "x" }, { status: "failed" }],
+    [409, { type: "constructor", detail: "x" }, { status: "failed" }],
+    [409, { detail: "Koszyk jest pusty." }, { status: "failed" }],
+    [409, {}, { status: "failed" }],
+    [404, {}, { status: "failed" }],
+    [422, {}, { status: "failed" }],
     [404, { detail: "Koszyk nie jest już dostępny." }, { status: "not_found", detail: "Koszyk nie jest już dostępny." }],
     [401, {}, { status: "unauthorized" }],
     [403, {}, { status: "failed" }],
@@ -507,6 +512,30 @@ describe("placeOrder", () => {
 
     expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
   });
+
+  it("reports a refusal that is not a problem (a page of a proxy) as failed", async () => {
+    stubFetch(async () => new Response("<html>", { status: 409 }));
+
+    expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
+  });
+
+  it("ends a call to the store that does not answer within 20 s as failed, so the page is not left locked (K1)", async () => {
+    // The limit of the browser: a signal that aborts after `BROWSER_TIMEOUT_MS`, here aborted by the test.
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    onTestFinished(() => timeout.mockRestore());
+    // The store never answers; the call ends only when its signal aborts.
+    stubFetch(vi.fn((_input: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)))) as unknown as () => Promise<Response>);
+    let result: unknown = null;
+    void placeOrder(input, KEY).then((value) => (result = value));
+    await Promise.resolve();
+    expect(timeout).toHaveBeenCalledWith(BROWSER_TIMEOUT_MS);
+    expect(result).toBeNull();
+
+    limit.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    await vi.waitFor(() => expect(result).not.toBeNull());
+    expect(result).toEqual({ status: "failed" });
+  });
 });
 
 describe("startPayment", () => {
@@ -518,7 +547,7 @@ describe("startPayment", () => {
     const fetch = stubFetch(async () => Response.json({ redirectUrl: REDIRECT_URL }));
 
     expect(await startPayment("demo-card", KEY)).toEqual({ status: "ok", redirectUrl: REDIRECT_URL });
-    expect(fetch).toHaveBeenCalledWith("/api/checkout/payment", {
+    expect(fetch).toHaveBeenCalledWith("/api/checkout/payment", { signal: expect.any(AbortSignal),
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -578,7 +607,7 @@ describe("getPaymentStatus", () => {
     const fetch = stubFetch(async () => Response.json(view));
 
     expect(await getPaymentStatus()).toEqual({ status: "ok", data: view });
-    expect(fetch).toHaveBeenCalledWith("/api/checkout/payment", { method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/checkout/payment", { signal: expect.any(AbortSignal), method: "GET", credentials: "same-origin", cache: "no-store" });
   });
 
   it.each([
@@ -622,7 +651,7 @@ describe("the order history calls", () => {
     const fetch = stubFetch(async () => Response.json(page));
 
     expect(await loadCustomerOrders()).toEqual({ status: "ok", data: page });
-    expect(fetch).toHaveBeenCalledWith("/api/account/orders", { method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/account/orders", { signal: expect.any(AbortSignal), method: "GET", credentials: "same-origin", cache: "no-store" });
   });
 
   it("sends the cursor of the next page, encoded", async () => {
@@ -637,7 +666,7 @@ describe("the order history calls", () => {
     const fetch = stubFetch(async () => Response.json({ orderId: ORDER }));
 
     expect(await loadCustomerOrder(ORDER)).toEqual({ status: "ok", data: { orderId: ORDER } });
-    expect(fetch).toHaveBeenCalledWith(`/api/account/orders/${ORDER}`, { method: "GET", credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith(`/api/account/orders/${ORDER}`, { signal: expect.any(AbortSignal), method: "GET", credentials: "same-origin", cache: "no-store" });
     await loadCustomerOrder("../me");
     expect(fetch).toHaveBeenLastCalledWith("/api/account/orders/..%2Fme", expect.anything());
   });
@@ -646,7 +675,7 @@ describe("the order history calls", () => {
     const fetch = stubFetch(async () => Response.json({ orderId: ORDER }));
 
     expect(await loadGuestOrder(ORDER, "token-1")).toEqual({ status: "ok", data: { orderId: ORDER } });
-    expect(fetch).toHaveBeenCalledWith(`/api/orders/${ORDER}`, {
+    expect(fetch).toHaveBeenCalledWith(`/api/orders/${ORDER}`, { signal: expect.any(AbortSignal),
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
