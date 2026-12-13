@@ -143,6 +143,9 @@ final class FilterableParametersEndpointTest extends WebTestCase
         self::assertSame(AddFilterableParameter::MAX_NAMES, $this->rows('catalog_filterable_parameter'));
         self::assertSame(0, $this->rows('catalog_category_reindex'));
 
+        // A name already on the full list is still a duplicate, not a full list.
+        self::assertSame(FilterableParameterExists::TYPE, $this->add(' p7 ')['type']);
+
         // One name less and the same request goes through.
         $this->connection->executeStatement("DELETE FROM catalog_filterable_parameter WHERE name_key = 'p1'");
         $this->add('Kraj');
@@ -215,6 +218,13 @@ final class FilterableParametersEndpointTest extends WebTestCase
         self::assertSame('Tego parametru nie ma na liście filtrowalnych.', $problem['detail']);
         self::assertSame(1, $this->rows('catalog_filterable_parameter'));
         self::assertSame(1, $this->rows('catalog_category_reindex'));
+
+        // A name no list can hold (NUL, a line separator) is not found either, before any query with it.
+        foreach (["Kr\0aj", "Kr\u{2028}aj"] as $name) {
+            $this->send('DELETE', self::PATH.'/'.rawurlencode($name), null);
+            self::assertResponseStatusCodeSame(404);
+        }
+        self::assertSame(1, $this->rows('catalog_filterable_parameter'));
     }
 
     /**

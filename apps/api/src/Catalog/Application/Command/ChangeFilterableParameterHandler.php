@@ -35,7 +35,11 @@ final readonly class ChangeFilterableParameterHandler
     {
         $name = Text::normalize($command->name);
         $this->parameters->lock();
-        if (\count($this->parameters->all()) >= AddFilterableParameter::MAX_NAMES) {
+        $names = $this->parameters->all();
+        if (null !== self::listed($names, $name)) {
+            throw new FilterableParameterExists();
+        }
+        if (\count($names) >= AddFilterableParameter::MAX_NAMES) {
             throw new FilterableParametersFull();
         }
         if (!$this->parameters->insert($name)) {
@@ -51,10 +55,29 @@ final readonly class ChangeFilterableParameterHandler
     public function remove(RemoveFilterableParameter $command): void
     {
         $this->parameters->lock();
-        if (!$this->parameters->remove($command->name)) {
+        // Only a listed name reaches the database: a name from the path may hold any character (NUL included).
+        $listed = self::listed($this->parameters->all(), $command->name);
+        if (null === $listed || !$this->parameters->remove($listed)) {
             throw new FilterableParameterNotFound();
         }
-        $this->reindex($command->name);
+        $this->reindex($listed);
+    }
+
+    /**
+     * The name of the list with the comparison key of $name, if any.
+     *
+     * @param list<string> $names
+     */
+    private static function listed(array $names, string $name): ?string
+    {
+        $key = ProductParameter::keyOfName($name);
+        foreach ($names as $listed) {
+            if (ProductParameter::keyOfName($listed) === $key) {
+                return $listed;
+            }
+        }
+
+        return null;
     }
 
     private function reindex(string $name): void
