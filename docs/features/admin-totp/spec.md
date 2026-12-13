@@ -61,7 +61,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 - Wygląd stron logowania: motyw `worf-panel` (`infra/keycloak/themes/`): domyślny motyw Keycloaka z własnym CSS na
   tokenach panelu i czcionką Hanken Grotesk, bez nadpisanych szablonów, więc identyfikatory i nazwy pól (`username`,
   `password`, `kc-login`, `otp`) zostają tymi, od których zależą E2E, `kc_login.py` i k6. Motywy (wszystkie z katalogu, także
-  `worf-store` realmu `shop`) są w obrazie Keycloaka z `infra/keycloak/Dockerfile`, który buduje compose i wdrożenie;
+  `worf-store` realmu `shop`) są w obrazie Keycloaka z `infra/keycloak/Dockerfile`, który buduje compose i wdrożenie (po zmianie motywu lokalnie: `docker compose up -d --build keycloak`);
   `loginTheme` ustawia plik realmu i Job.
 - `create-admin`: e-mail z akcją „ustaw hasło” (`UPDATE_PASSWORD`); akcji `CONFIGURE_TOTP` nie zapisuje na koncie, TOTP konfiguruje przepływ logowania zgodnie z globalnym ustawieniem.
 
