@@ -16,7 +16,7 @@ import { type FilterableParameter, type FilterableParameterProblem, useFilterabl
 import { focusAfterAction } from "@/lib/focus";
 import { useAuthStore } from "@/stores/auth";
 
-// The list is at most 50 names in one answer, in the order of the API (by name without regard to case).
+// The list is at most 500 names in one answer, in the order of the API (by name without regard to case).
 const screen = useFilterableParameters();
 const { items, loading, loaded, error, busy } = screen;
 
@@ -115,7 +115,7 @@ async function confirmRemove() {
     <Card class="gap-0 py-0">
       <div class="flex flex-col gap-3 border-b border-separator px-4 py-3">
         <p class="text-sm text-muted-foreground">
-          Sklep oferuje filtr po każdym parametrze z tej listy (do 50 nazw). Zmiana listy uruchamia w tle przeindeksowanie produktów z tym parametrem:
+          Sklep oferuje filtr po każdym parametrze z tej listy (do 500 nazw). Zmiana listy uruchamia w tle przeindeksowanie produktów z tym parametrem:
           sklep pokaże ją po jego zakończeniu, przy pełnym katalogu po kilku minutach.
         </p>
         <div

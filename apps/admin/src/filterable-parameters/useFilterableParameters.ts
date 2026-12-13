@@ -43,7 +43,7 @@ function refusal(status: number, body: unknown): FilterableParameterProblem {
 
 /**
  * The global list of filterable parameters (docs/features/search-completeness/spec.md, „Lista parametrów filtrowalnych
- * w panelu”): the list and its two writes. The API decides every rule (the name, the duplicate, the limit of 50); a write
+ * w panelu”): the list and its two writes. The API decides every rule (the name, the duplicate, the limit of 500); a write
  * answers with its outcome and never throws. A confirmed write replaces the list with the one in the answer; a refusal
  * that says the list is stale (409, 404) and a write of unknown result (no answer, a 5xx) reload it. One write runs at a
  * time (`busy`).
