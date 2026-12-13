@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
  *
  * What the golden file pins is what Elasticsearch stores as the _source (ProductDocumentGoldenTest reads it back and
  * compares it with the same file): the document of source() without the fields of the mapping's `_source.excludes`
- * (name_order, id_hi, id_lo, kept in the doc values only). The value of an excluded field is pinned by the test of its own
+ * (the sort keys and the tokens and prices to filter by, kept in the index only). The value of an excluded field is pinned by the test of its own
  * (ProductIndexSourceTest, ProductIndexDefinitionTest: the sort by the doc values), and the list of excluded fields by
  * the hash of the definition, so it is not repeated in the golden file.
  */
@@ -38,6 +38,7 @@ final class ProductDocumentVersionTest extends TestCase
         3 => '735837db71d52f84fec342ca081dd25612224db42a8f328be2f86fb624ad7a41',
         4 => 'ee9e850f7cd158cbacd24abf83a3d7eae8f528ca07d8d996be6d3f12355ebac5',
         5 => 'b6057473abac58ee55907c4a3b1afb285f96820c3c46e95f58cc0aebc97a8147',
+        6 => '2b87d7b6649ae0e25fb47318ebe4e6a5d088b6ba42ff6d7a260bbcccd45df3ca',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -71,7 +72,7 @@ final class ProductDocumentVersionTest extends TestCase
 
     /**
      * @return array<string, mixed> the stored _source of the reference product: two axes, a variant without a price, one that
-     *                              cannot be bought, additional categories, an image
+     *                              cannot be bought, additional categories, an image, a brand and two filterable parameters
      */
     private static function source(): array
     {
@@ -101,6 +102,9 @@ final class ProductDocumentVersionTest extends TestCase
             1,
             // catalog_product.first_published_at (2025-11-05 00:00:00 UTC), as ProductDocumentGoldenTest stores it.
             1_762_300_800_000_000,
+            'Lumi',
+            // As DbalProductSearchSource reads them for ProductDocumentGoldenTest: the name of the list, in presentation order.
+            [['name' => 'Skład', 'value' => 'aloes z wodą'], ['name' => 'Zapach', 'value' => 'Cytryna']],
         );
         $facts = new ProductFacts(19_900, [
             '10000000-0000-4000-8000-000000000001' => new VariantFacts(19_900, true),

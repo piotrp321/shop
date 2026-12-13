@@ -99,7 +99,10 @@ make seed: catalog → pricing → ordering → inventory → catalog:reindex �
 
 ### Dokument
 
-Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `dynamic: strict`):
+Pola dokumentu istotne dla obecnych zapytań (`ProductIndexDefinition`, `dynamic: strict`). Wszystkie pola dokumentu
+w wersji 6, także `brand`, `attrs`, `suggest` i `typo` dla #1213, opisuje `docs/features/es-index/spec.md`, „Dokument”.
+Z `_source` są wykluczone pola, których odczyt dokumentu nie używa: klucze sortu, tokeny i ceny do filtra (indeks
+przebudowuje się zawsze z bazy):
 
 | Pole | Typ | Treść |
 |---|---|---|
@@ -107,18 +110,18 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `category_names` | `text` z `polish_text`, podpole `folded` | nazwy kategorii produktu i ich przodków |
 | `short_description` | `text` z `polish_text`, podpole `folded` | krótki opis |
 | `variants` | `nested` (jeden poziom) | jeden obiekt na wariant: `gross` (`long`, brak przy braku ceny), `purchasable` (`boolean`), `options` (`keyword`, pary `<oś>␟<wartość>`, separator U+001F), `axes` (`keyword`, `index: false`, osie wariantu). Czytane tylko przez warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja, i przez fasetę osi z kilkoma wartościami jednej osi |
-| `facets` | `keyword` | tokeny produktu do warunków i faset jednym przejściem: `#<id>` każdej kategorii z `category_ancestor_ids`, `@<oś>` każdej osi wariantów, `<oś>␟<wartość>` każdej opcji wariantów, `$`, gdy produkt ma wariant możliwy do kupienia |
-| `buy_facets` | `keyword` | to samo z samych wariantów możliwych do kupienia (bez `$`); pusta lista bez takiego wariantu |
-| `pair_any`, `pair_buy` | `keyword` | dla wariantu z opcjami x i y (dwie osie) tokeny `x␞y`, `y␞x`, `x␞@<oś y>`, `y␞@<oś x>` (separator U+001E); `pair_buy` tylko z wariantów możliwych do kupienia |
+| `facets` | `keyword`, poza `_source` | tokeny produktu do warunków i faset jednym przejściem: `#<id>` każdej kategorii z `category_ancestor_ids`, `@<oś>` każdej osi wariantów, `<oś>␟<wartość>` każdej opcji wariantów, `$`, gdy produkt ma wariant możliwy do kupienia |
+| `buy_facets` | `keyword`, poza `_source` | to samo z samych wariantów możliwych do kupienia (bez `$`); pusta lista bez takiego wariantu |
+| `pair_any`, `pair_buy` | `keyword`, poza `_source` | dla wariantu z opcjami x i y (dwie osie) tokeny `x␞y`, `y␞x`, `x␞@<oś y>`, `y␞@<oś x>` (separator U+001E); `pair_buy` tylko z wariantów możliwych do kupienia |
 | `purchasable` | `boolean` | produkt ma wariant możliwy do kupienia |
-| `buy_prices` | `long`, bez `doc_values` | różne ceny wariantów możliwych do kupienia; tylko filtr zakresu ceny |
+| `buy_prices` | `long`, bez `doc_values`, poza `_source` | różne ceny wariantów możliwych do kupienia; tylko filtr zakresu ceny |
 | `from_gross` | `long` | cena „od” (najniższa cena wariantów możliwych do kupienia); brak, gdy produkt nie ma takiego wariantu |
 | `max_gross` | `long` | najwyższa cena wariantów możliwych do kupienia; brak jak wyżej |
 | `sort_path` | `keyword`, nieindeksowane (`index: false`) | identyfikatory ścieżki głównej kategorii od korzenia połączone `/`; klucz sortowania indeksu (M3) |
 | `status` | `keyword` | `published` albo `draft`; każde zapytanie sklepu dopasowuje tylko `published` |
 | `published_at` | `long` (mikrosekundy) | chwila pierwszej publikacji (`catalog_product.first_published_at`); sortowanie „Najnowsze”; brak, gdy produkt nigdy nie był opublikowany |
 | `id_hi`, `id_lo` | `long` (`index: false`, doc values, wykluczone z `_source`) | 16 bajtów `id` jako dwie liczby ze znakiem z odwróconym bitem znaku, więc kolejność par jest kolejnością `id`: klucz remisu sortowania listingu (porównanie dwóch liczb zamiast tekstu UUID) |
-| `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, tylko doc values: wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
+| `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (indeksowane, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
 Pozostałe pola (`id`, `version`, `public_id`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
 kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
@@ -130,8 +133,8 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   U+001E i U+001F), więc separatory są jednoznaczne; `#`, `@`, `$` i znaki wyrażeń regularnych w nazwach osi
   i wartościach są dozwolone, a zapytania z prefiksem (`include` w `terms`) ucieczkują każdy znak poza literą i cyfrą.
 - Budowa dokumentu kończy się `SearchIndexError` z identyfikatorem produktu (przebudowa kończy się błędem, alias
-  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś lub wartość
-  zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
+  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś, wartość albo
+  parametr z listy parametrów filtrowalnych zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
 
 - Analizator `polish_text`: tokenizer standardowy, `lowercase`, `polish_stem` (wtyczka `analysis-stempel`, A2),
   `asciifolding`. Podpola `folded`: tokenizer standardowy, `lowercase`, `asciifolding` (bez stemmera):

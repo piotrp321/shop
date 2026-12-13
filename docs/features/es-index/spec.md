@@ -4,9 +4,9 @@ Jeden docelowy indeks produktów w Elasticsearchu dla wszystkich znanych epików
 wydajności w każdym epiku osobno. Mapping jest `dynamic: strict`, więc każda zmiana pola to nowa wersja dokumentu, pełna
 przebudowa i ponowny pomiar.
 
-Ten plik opisuje stan docelowy, który wdraża epik ES-INDEX. Stan obecny indeksu i zapytań opisuje
-`docs/features/search/spec.md` (dokument w wersji 5); po wdrożeniu ES-INDEX tabela pól z tego pliku jest opisem
-dokumentu, a specyfikacja wyszukiwarki do niej odsyła.
+Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
+tylko według zasad planu, ostateczne zamrożenie w #781. Tabela pól jest opisem dokumentu; działanie dzisiejszych
+zapytań opisuje `docs/features/search/spec.md`, a zapytania Z6–Z10 powstają w #1213.
 
 Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,
 #773 CLUSTER-ISOLATION.
@@ -61,7 +61,7 @@ które zostaje bez zmian.
 | `name.folded` | `text`, `folded_text` / `folded_search` | nazwa bez odmiany; fraza dokładna i z literówkami | jest |
 | `name.sort` | `keyword`, normalizer `sort_normalizer` | sortowanie „Nazwa A–Z” sklepu i drugi klucz pozostałych sortowań | jest |
 | `name.ng` | `text`, `name_ngram` (2–3 znaki), `norms: false` | podciąg nazwy na liście produktów panelu (`match_phrase`) | jest |
-| `name_order` | `keyword`, `index: false`, poza `_source` | klucz sortu nazwy listy panelu (ICU); wariant `index: true` w „Warianty do zmierzenia” (B18) | jest |
+| `name_order` | `keyword`, poza `_source` | klucz sortu nazwy listy panelu (ICU); indeksowany, bo sort pomija wtedy dokumenty, które nie wejdą na stronę (wariant N2, B18) | jest, ES-INDEX |
 | `updated_at` | `long` | chwila zmiany produktu; sort listy panelu | jest |
 | `has_images` | `boolean` | filtr „bez zdjęć” listy panelu | jest |
 | `product_version` | `long`, `index: false` | wersja produktu z bazy, czytana z doc values przez listę panelu | jest |
@@ -74,10 +74,10 @@ które zostaje bez zmian.
 | `main_image` | `object`, `enabled: false` | `{key, alt}` do kafelka i podpowiedzi | jest, #1213 |
 | `category_names`, `.folded` | `text`, jak `name` | nazwy kategorii produktu i przodków; fraza | jest |
 | `variants` | `nested`: `gross` (`long`), `purchasable` (`boolean`), `options` (`keyword`), `axes` (`keyword`, `index: false`) | jeden obiekt na wariant; warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja | jest |
-| `facets`, `buy_facets` | `keyword` | tokeny produktu: kategorie `#<id>`, osie `@<oś>`, opcje `<oś>␟<wartość>`, dostępność `$`; `buy_facets` tylko z wariantów możliwych do kupienia | jest |
-| `pair_any`, `pair_buy` | `keyword` | pary opcji jednego wariantu (dwie osie) | jest |
+| `facets`, `buy_facets` | `keyword`, poza `_source` | tokeny produktu: kategorie `#<id>`, osie `@<oś>`, opcje `<oś>␟<wartość>`, dostępność `$`; `buy_facets` tylko z wariantów możliwych do kupienia | jest |
+| `pair_any`, `pair_buy` | `keyword`, poza `_source` | pary opcji jednego wariantu (dwie osie) | jest |
 | `purchasable` | `boolean` | produkt ma wariant możliwy do kupienia; filtr „Tylko dostępne”, od #1213 filtr produktów podobnych | jest, #1213 |
-| `buy_prices` | `long`, bez `doc_values` | różne ceny wariantów możliwych do kupienia; filtr zakresu ceny | jest, #1363 |
+| `buy_prices` | `long`, bez `doc_values`, poza `_source` | różne ceny wariantów możliwych do kupienia; filtr zakresu ceny | jest, #1363 |
 | `from_gross`, `max_gross` | `long` | najniższa i najwyższa cena wariantów możliwych do kupienia; sort po cenie, zakres cen, od #1213 pasmo ceny produktów podobnych | jest, #1213, #1363 |
 | `status` | `keyword` | `published` albo `draft` (tombstone); każde zapytanie sklepu filtruje `published` | jest |
 | `published_at` | `long` | pierwsza publikacja; sort „Najnowsze” | jest |
@@ -93,10 +93,11 @@ i dokłada do zapytania filtr `ids` (STOCK-TRANSFERS, #1383).
 
 | Pole | Typ i analiza | Treść i kto czyta | Epik |
 |---|---|---|---|
-| `brand` | `keyword`; `copy_to: suggest` | marka dokładnie jak w Catalog (wielkość liter zachowana); bez pola przy pustej marce. Filtr i faseta marki, ranking produktów podobnych | #1213 |
+| `brand` | `keyword`; `copy_to`: `suggest`, `typo` | marka dokładnie jak w Catalog (wielkość liter zachowana); bez pola przy pustej marce. Filtr i faseta marki, ranking produktów podobnych | #1213 |
 | `brand.folded` | `text`, `folded_text` / `folded_search` | marka we frazie (dokładnie i z literówkami): marka nie musi być częścią nazwy | #1213 |
-| `attrs` | `keyword` | tokeny `<nazwa>␟<wartość>` (U+001F, jak opcje) parametrów produktu, których nazwa jest na globalnej liście parametrów filtrowalnych Catalog (D3); parametr spoza listy nie ma tokenu. Wartość do 200 znaków (limit parametru), bez osobnego limitu tokenu. Filtr i fasety parametrów, ranking produktów podobnych | #1213 |
-| `suggest` | `text`, analiza `folded_text` z dopasowaniem przedrostka słowa (mechanizm: „Warianty do zmierzenia”, P1–P3); cel `copy_to` z `name` i `brand`, poza `_source` | podpowiedzi produktów przy wpisywaniu | #1213 |
+| `attrs` | `keyword`, poza `_source` | tokeny `<nazwa>␟<wartość>` (U+001F, jak opcje) parametrów produktu, których nazwa jest na globalnej liście parametrów filtrowalnych Catalog (D3); parametr spoza listy nie ma tokenu. Wartość do 200 znaków (limit parametru), bez osobnego limitu tokenu. Filtr i fasety parametrów, ranking produktów podobnych | #1213 |
+| `suggest` | `text`, analiza `folded_text`, `index_prefixes` 2–5 znaków (wariant P1); cel `copy_to` z `name` i `brand`, poza `_source` | podpowiedzi produktów przy wpisywaniu (Z8) | #1213 |
+| `typo` | `text`, `folded_text` / `folded_search` (wariant L2); cel `copy_to` z `name`, `category_names`, `short_description` i `brand`, poza `_source` | fraza z literówkami, której słowa leżą w różnych polach (Z5) | #1213 |
 
 Tokeny `attrs` buduje `ProductFacetTokens` (jedno miejsce składni tokenów, te same reguły ucieczki przedrostków co dla
 osi). Nazwa i wartość parametru nie zawierają znaków sterujących (reguła tekstów), więc separator jest jednoznaczny.
@@ -106,8 +107,11 @@ wariantu nakładają się na nie zwykłym `filter`.
 ### Analiza
 
 Bez zmian: `polish_text`, `folded_text`, `polish_search`, `folded_search`, `name_ngram`, `sort_normalizer`
-(`docs/features/search/spec.md`, „Dokument”). Nowy analizator powstaje tylko wtedy, gdy pomiar wybierze wariant P2
-(`edge_ngram` dla `suggest`).
+(`docs/features/search/spec.md`, „Dokument”). Wybrane warianty P1 i L2 nie dodają analizatora.
+
+`_source` nie zawiera pól, których odczyt dokumentu (`ProductIndexDefinition::document`) nie używa: klucze sortu
+(`name_order`, `id_hi`, `id_lo`), tokeny (`facets`, `buy_facets`, `pair_*`, `attrs`) i `buy_prices` (wariant S2), a także
+cele `copy_to`. Indeks przebudowuje się zawsze z bazy, więc dokumentu nie odtwarza się z `_source` (`_reindex`, `_update`).
 
 ## Zapytania
 
@@ -120,7 +124,7 @@ Z1–Z5 i Z11–Z13 działają dziś i nie zmieniają się; Z6–Z10 powstają w
 | Z2 | fasety listingu | grupy `size: 0` według zestawu warunków: `terms` po `facets`/`buy_facets`/`pair_*` (rozmiar 10 000), `filters` po `category_ancestor_ids`, `nested` z `reverse_nested` po `variants.axes` i `variants.options`; z frazą jedno wyszukiwanie z agregacjami `filter`; `request_cache: true`. Od #1213 osobne żądanie API (SEARCH-FACETS), niezależne od strony i sortu; wynik trzyma natywny request cache Elasticsearcha, bez nowego mechanizmu cache (D2) | jest, #1213 |
 | Z3 | przepełnienie faset | dalsze `_msearch` z `terms` o rozmiarze 10 i 30, `include` przedrostkiem albo listą tokenów | jest |
 | Z4 | zakres cen | bez osi dwa wyszukiwania „top 1” po `from_gross` i `max_gross` wśród `purchasable`; z osią `nested` `min`/`max` `variants.gross` | jest |
-| Z5 | fraza | dokładnie: `multi_match` `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`, `category_names.folded^2`, `short_description`, `short_description.folded`, od #1213 także `brand.folded`. Z literówkami tylko przy 0 dokładnych trafień: `most_fields` na podpolach `folded`, `fuzziness: AUTO`, `prefix_length: 1`, `max_expansions: 20` | jest, #1213 |
+| Z5 | fraza | dokładnie: `multi_match` `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`, `category_names.folded^2`, `short_description`, `short_description.folded`, od #1213 także `brand.folded`. Z literówkami tylko przy 0 dokładnych trafień: dziś `most_fields` na podpolach `folded`, od #1213 jedno `match` na `typo` (wariant L2) z `operator: and`; oba z `fuzziness: AUTO`, `prefix_length: 1`, `max_expansions: 20` | jest, #1213 |
 | Z6 | filtr marki i parametrów | `terms` na `brand` (kilka marek to „lub”); na każdy wybrany parametr osobne `terms` na `attrs` z tokenami wybranych wartości („lub” w parametrze, „i” między parametrami); w `filter`, obok warunku wariantu | #1213 |
 | Z7 | fasety marki i parametrów | `terms` po `brand` i `terms` po `attrs` w grupie bez własnego warunku (marka bez warunku marki, parametr bez warunku tego parametru), w żądaniu faset Z2; liczby to liczby produktów; przepełnienie jak Z3 | #1213 |
 | Z8 | podpowiedzi produktów | jedno `_search`: `filter` `status`, dopasowanie na `suggest` (wszystkie słowa, ostatnie jako przedrostek), `size` do 8, `_source` tylko `name`, `public_id`, `main_image`, `brand`; `track_total_hits: false`, fraza od 2 znaków, bez `fuzziness`. Podpowiedzi kategorii nie czytają indeksu: API dopasowuje je w drzewie kategorii. Budżet odpowiedzi API p50 30 ms, p95 100 ms, p99 200 ms, także bez trafienia w Varnish; sklep wysyła żądanie po 250–300 ms bez wpisywania (D5) | #1213 |
@@ -186,22 +190,24 @@ Model ceny (D1):
 - Wariantu z dwiema cenami i oknem czasu rozstrzyganym w zapytaniu nie projektuje się ani nie mierzy, dopóki pomiar
   nie pokaże, że model z samą ceną skuteczną nie mieści się w celu.
 
-## Warianty do zmierzenia w ES-INDEX
+## Warianty i wybór (ES-INDEX)
 
-Struktura, której nie rozstrzyga się bez pomiaru. Metoda: szczebel 2 skilla `perf` (sama usługa, dane generatora),
-wstępnie na małej próbie (`medium`, 1 mln), zwycięzca na 10 mln na limitach ES z chartu; ta sama mieszanka listingów
-co w pomiarze #1227 (cały katalog, kategorie 2,0 mln, 685 tys. i 101 tys., fraza), zimny i ciepły request cache, CPU ES
-na listing z `_nodes/stats` i p50; linia bazowa to kopia indeksu w wersji 5 zbudowana tym samym sposobem. Różnica
-mniejsza niż rozrzut powtórzeń nie jest wynikiem.
+Pomiar: `docs/reports/es-index-2026-12-12.md`. Szczebel 2 skilla `perf` (sam Elasticsearch, dane generatora profilu
+`server`, 10 mln produktów) na limitach ES z chartu (sterta 1 GB, limit 2 GiB, 8 CPU). Warianty to kopie `_reindex`
+jednego indeksu, każda scalona do 1 segmentu, mierzone na zmianę. Linia bazowa to kopia w wersji 5. Listingi to
+mieszanka z #1227 (cały katalog, kategorie 2,0 mln, 685 tys. i 101 tys., fraza) z zimnym i ciepłym request cache, CPU
+ES z cgroup kontenera, mediana z powtórzeń. Różnica mniejsza niż rozrzut powtórzeń nie jest wynikiem.
+Wstępny baseline wersji 6 z wybranymi wariantami (indeks w stanie po `catalog:reindex`, bez ręcznego scalania) jest
+w tym samym raporcie.
 
-| # | Pytanie | Warianty | Kryterium |
+| # | Pytanie | Wybór | Wynik |
 |---|---|---|---|
-| F | koszt marki i parametrów (struktura rozstrzygnięta, D2) | bez wariantów: `brand` i `attrs` osobno, agregacje tylko w żądaniu faset | listing bez nowych filtrów bez mierzalnej regresji wobec wersji 5 (warunek #1227); CPU ES żądania faset z marką i parametrami przy zimnym i ciepłym request cache |
-| P | dopasowanie przedrostka w `suggest` (D5) | P1: `index_prefixes` na polu `text`; P2: analizator indeksu z `edge_ngram`; P3: typ `search_as_you_type` | czas Z8 przy 10 mln dla przedrostków 2-znakowych i dłuższych wobec budżetu D5 (bez cache HTTP), przyrost rozmiaru indeksu, tempo zapisu dokumentów i czas przebudowy |
-| L | literówki między polami (D4) | L1: jak dziś, `most_fields` na podpolach `folded` (słowa frazy w jednym polu); L2: pole łączone `copy_to` z analizą `folded_text` i jedno `match` z `fuzziness` (słowa w różnych polach) | L2 wchodzi tylko przy realnej poprawie wyszukiwania (frazy z literówką, których L1 nie znajduje, na liście fraz) i akceptowalnym koszcie: czas zapasu z literówkami na częstych słowach, czas przebudowy, przyrost rozmiaru indeksu |
-| N | sort listy panelu po nazwie (B18) | N1: `name_order` z `index: false` (dziś, ok. 160 ms); N2: `index: true` | czas pierwszej strony listy produktów panelu bez filtra, przyrost rozmiaru indeksu |
-| S | pola pochodne w `_source` | S1: jak dziś; S2: tokeny (`facets`, `buy_facets`, `pair_*`, `attrs`) i `buy_prices` wykluczone z `_source` (odczyt dokumentu ich nie używa) | rozmiar indeksu i odczyty z dysku przy limicie 2 GiB; bez zmiany czasu zapytań |
-| C | zapis ceny przy masowej zmianie (D1) | reindeks poddrzewa ok. 1 mln produktów istniejącym łańcuchem kategorii przy równoległych listingach (`load/`), z unieważnianiem Varnisha istniejącym mechanizmem | dokumenty/s na proces na indeksie pod ruchem wobec celu 1 mln w 15 minut, p95 listingów, request cache i trafienia Varnisha w oknie propagacji |
+| F | koszt marki i parametrów (struktura z D2) | bez wariantów | listingi bez nowych filtrów bez regresji wobec wersji 5 (różnice w rozrzucie powtórzeń). Fasety z marką i parametrami (Z7) zwiększają koszt żądania faset na zimno o ok. 70–80% (cały katalog 0,54 → 0,96 s, kategoria 2,0 mln 0,11 → 0,20 s); na ciepło 1–2 ms z request cache |
+| P | przedrostek w `suggest` (D5) | P1 `index_prefixes` | Z8 w ES 1–2 ms (mediana) dla przedrostków od 2 znaków, najwyżej 19 ms na zimno, w P2 tyle samo, w P3 wolniej przy kilku słowach (do 13 ms). P1 nie dodaje analizatora; P3 ma indeks o 1,4 GB większy i budował się dwa razy dłużej |
+| L | literówki między polami (D4) | L2 pole `typo` | L2 znajduje frazy z literówką rozłożone między marką, kategorią i nazwą, dla których L1 daje 0 trafień, a przy literówce w jednym polu zwraca te same trafienia w 7–14 ms zamiast 13–24 ms. Koszt: indeks +4,7% (0,56 GB) |
+| N | sort listy panelu po nazwie (B18) | N2 `index: true` | pierwsza strona bez filtra 108 → 68 ms (mediana), indeks +1,6% |
+| S | pola pochodne w `_source` | S2 | indeks −18,8% (11,7 → 9,5 GB), czasy listingów w rozrzucie powtórzeń |
+| C | zapis ceny przy masowej zmianie (D1) | nie mierzone w ES-INDEX | nie ma tu wariantu mappingu do wyboru, a wynik zależy od liczby workerów i rozmiaru paczki (#781) oraz od masowej zmiany cen, którą wnosi #1363; mierzy go krok 3 planu („pomiar świeżości indeksu przy masowej zmianie cen”) |
 
 Warianty rozstrzygnięte wcześniejszym pomiarem (nie wracają): marka i parametry jako dodatkowe tokeny pola `facets`
 (każdy listing 2,2–3,5 raza droższy, `docs/features/search/spec.md`, „Marka i parametry: odłożone”) oraz parametry
@@ -225,6 +231,15 @@ ES-INDEX wypełnia nowe pola danymi generatora i seeda, bez funkcji sklepu: mark
 PRODUCT-DATA (`docs/features/product-data/spec.md`), a globalną listę parametrów filtrowalnych Catalog (D3) ES-INDEX
 dodaje jako dane (migracja schematu) i wypełnia generatorem i seedem. Interfejs, API filtrów i zarządzanie listą
 w panelu powstają w #1213. Promocje na kategorię tworzy generator w #1363.
+
+Lista parametrów filtrowalnych to tabela `catalog_filterable_parameter`: klucz nazwy (`ProductParameter::keyOfName`,
+małe litery po normalizacji tekstu) i nazwa w formie listy. Parametr produktu jest na liście, gdy jego klucz jest
+kluczem wpisu, więc „zapach” produktu pasuje do wpisu „Zapach”, a token `attrs` niesie nazwę z listy: jedna wartość
+fasety na parametr bez względu na wielkość liter w produktach. Wartość tokenu jest wartością parametru produktu.
+Do czasu panelu (#1213) listę piszą tylko seed i generator (port `FilterableParameters`, DBAL `INSERT … ON CONFLICT
+DO NOTHING`); w danych demo każdy parametr jest filtrowalny (`docs/features/demo-data/spec.md`, „Parametry
+filtrowalne”). Indeks czyta listę raz na paczkę dokumentów, więc zmiana listy działa od następnego zapisu produktu;
+tokeny istniejących dokumentów zmienia reindeks („Ryzyka”).
 
 ## Poza kontraktem
 
@@ -252,3 +267,8 @@ kontraktem:
 - Zmiana zbioru parametrów filtrowalnych zmienia tokeny `attrs` wielu produktów: wymaga reindeksu produktów, które
   parametr mają.
 - Nowe pola podnoszą rozmiar indeksu i czas przebudowy; W19 (60 min) po zmianie mierzy ES-INDEX.
+- Wersja 6 zmienia definicję indeksu, więc wdrożenie na klaster to okno serwisowe M7 (`docs/features/search/spec.md`).
+  Stary indeks (`dynamic: strict`) odrzuca dokumenty z `brand` i `attrs`, a wiadomości reindeksacji z tego czasu trafiają
+  do `failed`. Kolejność: wdrożenie (migracja zakłada pustą listę parametrów filtrowalnych), potem `generate` albo seed,
+  które wypełniają listę i kończą się przebudową indeksu, na końcu ponowienie `failed`. Sam `reindex` bez wypełnionej
+  listy buduje dokumenty bez `attrs`.

@@ -7,6 +7,7 @@ namespace App\Catalog\Infrastructure\Persistence\Doctrine;
 use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Search\ProductSearchSnapshot;
 use App\Catalog\Domain\Product\ProductId;
+use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductStatus;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -21,7 +22,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
     // "IS NULL OR" form would not, and paging a large catalog would scan from the start on every page.
     private const string PAGE_SQL = <<<'SQL'
         WITH page AS (
-            SELECT id, name, public_id, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at
+            SELECT id, name, public_id, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at, brand, parameters
             FROM catalog_product
             {cursor}
             ORDER BY id
@@ -32,7 +33,8 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
                p.variant_axes, COALESCE(variants.list, '[]') AS variants, COALESCE(names.list, '[]') AS category_names, p.status,
                -- Microseconds since the epoch, exact (extract returns a numeric): the sort key of the admin list.
                CAST(extract(epoch FROM p.updated_at) * 1000000 AS bigint) AS updated_at_micros, p.version AS product_version,
-               CAST(extract(epoch FROM p.first_published_at) * 1000000 AS bigint) AS first_published_at_micros
+               CAST(extract(epoch FROM p.first_published_at) * 1000000 AS bigint) AS first_published_at_micros,
+               p.brand, p.parameters
         FROM page p
         JOIN catalog_category main ON main.id = p.primary_category_id
         LEFT JOIN LATERAL (
@@ -60,6 +62,9 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         ) names ON true
         ORDER BY p.id
         SQL;
+
+    // The global list of filterable parameters is small (a list managed by hand) and read once per call, not per row.
+    private const string FILTERABLE_SQL = 'SELECT name_key, name FROM catalog_filterable_parameter';
 
     private const string FIRST_PAGE_CURSOR = '';
     private const string NEXT_PAGE_CURSOR = 'WHERE id > CAST(:after AS uuid)';
@@ -93,7 +98,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             ['id' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
         )->fetchAssociative();
 
-        return false === $row ? null : $this->toSnapshot($row);
+        return false === $row ? null : $this->toSnapshot($row, $this->filterableNames());
     }
 
     public function findMany(array $ids): array
@@ -109,8 +114,9 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             ['ids' => '{'.implode(',', $unique).'}', 'limit' => \count($unique)],
             ['ids' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
         )->fetchAllAssociative();
+        $filterable = [] === $rows ? [] : $this->filterableNames();
 
-        return array_map($this->toSnapshot(...), $rows);
+        return array_map(fn (array $row): ProductSearchSnapshot => $this->toSnapshot($row, $filterable), $rows);
     }
 
     public function idsAfter(?string $afterId, int $limit): array
@@ -157,18 +163,34 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
                 ['after' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
             )->fetchAllAssociative();
 
+        $filterable = [] === $rows ? [] : $this->filterableNames();
         $snapshots = [];
         foreach ($rows as $row) {
-            $snapshots[] = $this->toSnapshot($row);
+            $snapshots[] = $this->toSnapshot($row, $filterable);
         }
 
         return $snapshots;
     }
 
     /**
-     * @param array<string, mixed> $row
+     * @return array<string, string> the name of every filterable parameter by its comparison key
      */
-    private function toSnapshot(array $row): ProductSearchSnapshot
+    private function filterableNames(): array
+    {
+        $names = [];
+        foreach ($this->connection->fetchAllNumeric(self::FILTERABLE_SQL) as [$key, $name]) {
+            \assert(\is_string($key) && \is_string($name));
+            $names[$key] = $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param array<string, mixed>  $row
+     * @param array<string, string> $filterable the name of every filterable parameter by its comparison key
+     */
+    private function toSnapshot(array $row, array $filterable): ProductSearchSnapshot
     {
         \assert(\is_string($row['id']) && \is_string($row['name']) && \is_int($row['public_id']) && \is_string($row['short_description']));
         \assert(\is_string($row['primary_category_id']) && \is_string($row['main_path']));
@@ -176,6 +198,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         \assert(\is_string($row['variant_axes']) && \is_string($row['variants']) && \is_string($row['category_names']));
         \assert(\is_string($row['status']) && \is_int($row['updated_at_micros']) && \is_int($row['product_version']));
         \assert(null === $row['first_published_at_micros'] || \is_int($row['first_published_at_micros']));
+        \assert(\is_string($row['brand']) && \is_string($row['parameters']));
 
         /** @var list<string> $additionalIds */
         $additionalIds = json_decode($row['additional_ids'], true, flags: \JSON_THROW_ON_ERROR);
@@ -187,6 +210,15 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         $variants = json_decode($row['variants'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<string> $categoryNames */
         $categoryNames = json_decode($row['category_names'], true, flags: \JSON_THROW_ON_ERROR);
+        $filterableParameters = [];
+        foreach (ProductJsonColumns::parameters($row['parameters']) as $parameter) {
+            // The comparison of the names of parameters of a product (ProductParameters), so a product that writes the
+            // name in another case is on the list too; the token carries the name of the list.
+            $name = $filterable[ProductParameter::keyOfName($parameter['name'])] ?? null;
+            if (null !== $name) {
+                $filterableParameters[] = ['name' => $name, 'value' => $parameter['value']];
+            }
+        }
         $mainImage = null;
         if (\is_string($row['main_image'])) {
             /** @var array{key: string, alt: string} $mainImage */
@@ -209,6 +241,8 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             $row['updated_at_micros'],
             $row['product_version'],
             $row['first_published_at_micros'],
+            $row['brand'],
+            $filterableParameters,
         );
     }
 

@@ -9,6 +9,7 @@ use App\Catalog\Application\Port\ProductIndexer;
 use App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource;
 use App\Catalog\UI\Console\SeedDemoCatalogCommand;
 use App\Tests\Support\InMemory\FixedProductTableStatistics;
+use App\Tests\Support\InMemory\InMemoryFilterableParameters;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Support\InMemory\SpyCatalogReset;
@@ -31,7 +32,7 @@ abstract class SeedCommandTestCase extends TestCase
             $definition,
             __DIR__.'/../../../Fixtures/images',
         );
-        $loader = new DemoCatalogLoader($this->bus, new InMemoryProductImageStorage());
+        $loader = new DemoCatalogLoader($this->bus, new InMemoryProductImageStorage(), new InMemoryFilterableParameters());
         $application = new Application();
         $application->addCommand(new SeedDemoCatalogCommand($source, $loader, $this->reset, $indexer, $this->statistics, $environment, 0.01));
 

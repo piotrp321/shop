@@ -134,7 +134,7 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
 | Pole | Mapowanie | Wartość | Użycie |
 |---|---|---|---|
 | `name.ng` | multi-field `text`, tokenizer `ngram` 2–3 znaki z `token_chars: []` (każdy znak), filtr `lowercase`, `norms: false` | nazwa | fraza: `match_phrase`, czyli `name ILIKE '%fraza%'` |
-| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), `00` (terminator, który PHP ucina; bez niego klucz jednej nazwy bywa prefiksem klucza drugiej), potem szesnastkowo bajty UTF-8 nazwy; pole jest wykluczone z `_source` (`_source.excludes`) | sort `name` i `-name`, kursor |
+| `name_order` | `keyword` (indeksowane, doc values) | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), `00` (terminator, który PHP ucina; bez niego klucz jednej nazwy bywa prefiksem klucza drugiej), potem szesnastkowo bajty UTF-8 nazwy; pole jest wykluczone z `_source` (`_source.excludes`); indeksowane, bo sort pomija wtedy dokumenty, które nie wejdą na stronę (wariant N2 w `docs/features/es-index/spec.md`) | sort `name` i `-name`, kursor |
 | `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
 | `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
 | `product_version` | `long`, `index: false`, doc values | `catalog_product.version` (wersja agregatu, rośnie przy każdym zapisie produktu; nie jest `version` dokumentu z `external_gte`) | D12: odczyt przez `docvalue_fields`, bez wyszukiwania i sortu |

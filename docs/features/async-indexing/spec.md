@@ -281,8 +281,8 @@ i skróty plików wydanych wersji (pliku wydanej wersji się nie edytuje). Indek
 kodu w wersji 2 nie jest bieżący: `setup` zgłasza go jako nieaktualny, a przebieg na nim kończy się jak na indeksie innej
 wersji. Indeks jest bieżący, gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Wersja 2 to pola listy
 produktów panelu (`name_order`, `updated_at`, `has_images`, `product_version`). Wzorzec przypina to, co Elasticsearch
-przechowuje w `_source`, czyli dokument z `source()` bez pól z `_source.excludes` mapowania (`name_order` jest tylko
-w doc values i ma własne testy). Sprawdzają to:
+przechowuje w `_source`, czyli dokument z `source()` bez pól z `_source.excludes` mapowania (klucze sortu, tokeny
+i ceny do filtra są tylko w indeksie i doc values i mają własne testy). Sprawdzają to:
 - `setup` przy aktywnym przebiegu (wyżej): wdrożenie, które nie potwierdza indeksu przebiegu, odmawia, więc kod innej
   wersji nie pracuje obok przebiegu;
 - paczka, przed zapisem: indeks docelowy przebiegu innej wersji kończy przebieg `failed` (warunkowo, tylko z `producing`

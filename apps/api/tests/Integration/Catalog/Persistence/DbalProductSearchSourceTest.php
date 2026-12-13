@@ -338,7 +338,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         }
     }
 
-    public function testIssuesExactlyOneStatementPerPageRegardlessOfCategoryCount(): void
+    public function testIssuesTheSameStatementsPerPageRegardlessOfCategoryCount(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -357,8 +357,8 @@ final class DbalProductSearchSourceTest extends KernelTestCase
             $after = [] === $page ? null : $page[array_key_last($page)]->id;
         } while (null !== $after);
 
-        // Pages of 2, 2, 1 products and the final empty page.
-        self::assertSame([1, 1, 1, 1], $perPage);
+        // Pages of 2, 2, 1 products (the products and the list of filterable parameters) and the final empty page.
+        self::assertSame([2, 2, 2, 1], $perPage);
     }
 
     public function testFindReadsTheSameSnapshotAsThePageWithoutItsNeighbours(): void
@@ -405,7 +405,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->find('abc');
     }
 
-    public function testFindIssuesOneStatement(): void
+    public function testFindIssuesTheStatementOfTheProductAndTheOneOfTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -414,7 +414,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->find($id);
 
-        self::assertSame(1, $counter->count() - $before);
+        self::assertSame(2, $counter->count() - $before);
     }
 
     public function testFindManyReadsTheSameSnapshotsAsThePageInIdOrder(): void
@@ -461,7 +461,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->findMany([$id, "abc') OR (1=1"]);
     }
 
-    public function testFindManyIssuesOneStatement(): void
+    public function testFindManyIssuesTheStatementOfTheProductsAndTheOneOfTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -470,7 +470,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->findMany($ids);
 
-        self::assertSame(1, $counter->count() - $before);
+        self::assertSame(2, $counter->count() - $before);
     }
 
     public function testIdsAfterPagesThroughTheSameIdsAsThePage(): void

@@ -27,6 +27,7 @@ use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Image\FlysystemProductImageStorage;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DbalFilterableParameters;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\DemoData\Catalog\CategoryTree;
 use App\DemoData\Catalog\Dictionaries;
@@ -77,6 +78,29 @@ final class CatalogStepsTest extends KernelTestCase
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) - count(DISTINCT code) FROM catalog_product')), 'the codes are unique');
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_variant WHERE values_key IS NULL')));
         self::assertGreaterThan(200, $this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_category')));
+        // Every parameter of a generated product is filterable, so its search document has a token of it (spec es-index, "Dane demo").
+        $listed = array_flip(array_map($this->text(...), $connection->fetchFirstColumn('SELECT name_key FROM catalog_filterable_parameter')));
+        $names = array_map($this->text(...), $connection->fetchFirstColumn("SELECT DISTINCT p->>'name' FROM catalog_product, jsonb_array_elements(parameters) p"));
+        self::assertNotSame([], $names);
+        self::assertSame([], array_values(array_filter($names, static fn (string $name): bool => !isset($listed[ProductParameter::keyOfName($name)]))));
+    }
+
+    public function testTheFilterableNameOfTheSeedKeepsItsFormAndTheStepWritesEveryOtherNameOnce(): void
+    {
+        new DbalFilterableParameters($this->connection())->add(['MATERIAŁ']);
+
+        $this->succeeds('demo-data:categories');
+        $this->succeeds('demo-data:categories');
+
+        $keys = [];
+        foreach (new Dictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data')->types() as $type) {
+            foreach ($type->parameters as $parameter) {
+                $keys[ProductParameter::keyOfName($parameter->name)] = true;
+            }
+        }
+        self::assertArrayHasKey('materiał', $keys);
+        self::assertSame(\count($keys), $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_filterable_parameter')));
+        self::assertSame('MATERIAŁ', $this->connection()->fetchOne("SELECT name FROM catalog_filterable_parameter WHERE name_key = 'materiał'"));
     }
 
     public function testThePhotosOfTheProductsAreTheOnesOfTheirOwnStreams(): void

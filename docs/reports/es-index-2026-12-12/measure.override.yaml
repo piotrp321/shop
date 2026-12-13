@@ -1,0 +1,12 @@
+# ES-INDEX measurement (docs/reports/es-index-2026-12-12.md): Elasticsearch with the resources of the chart (heap 1 GB,
+# memory limit 2 GiB: infra/k8s/charts/shop/values.yaml) and at most 8 CPUs (the 8 vCPU node of the former demo server;
+# the chart sets no CPU limit). A local setting of this measurement, not of the
+# project. Used through COMPOSE_FILE in the gitignored .env of the worktree, next to compose.yaml:
+#   COMPOSE_FILE=compose.yaml:docs/reports/es-index-2026-12-12/measure.override.yaml
+services:
+  elasticsearch:
+    environment:
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 8

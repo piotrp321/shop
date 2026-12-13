@@ -55,6 +55,8 @@ final readonly class ProductDocumentBuilder
             $snapshot->productVersion,
             $snapshot->firstPublishedAt,
             $rating,
+            '' === $snapshot->brand ? null : $snapshot->brand,
+            $snapshot->filterableParameters,
         );
     }
 }
