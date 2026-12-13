@@ -48,6 +48,8 @@ function product(overrides: Partial<ProductEditView> = {}): ProductEditView {
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
     rating: null,
+    price: null,
+    purchasable: false,
     ...overrides,
   };
 }

@@ -19224,7 +19224,9 @@
                     "variantAxes",
                     "variants",
                     "updatedAt",
-                    "rating"
+                    "rating",
+                    "price",
+                    "purchasable"
                 ],
                 "properties": {
                     "id": {
@@ -19347,6 +19349,25 @@
                             }
                         ],
                         "description": "The published ratings; null without any."
+                    },
+                    "price": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficePriceRangeResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The prices of the variants that can be bought now; null when none can (the rule of the product list)."
+                    },
+                    "purchasable": {
+                        "description": "A variant can be bought now: it has a price and a unit in stock (the rule of the product list).",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

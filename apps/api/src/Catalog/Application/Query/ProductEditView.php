@@ -40,6 +40,10 @@ final readonly class ProductEditView
         public \DateTimeImmutable $updatedAt,
         /** The published ratings; null without any. */
         public ?ProductRatingView $rating = null,
+        /** The prices of the variants that can be bought now, by the rule of the list; null without one. */
+        public ?BackofficePriceRange $price = null,
+        /** A variant can be bought now (the rule of the list). */
+        public bool $purchasable = false,
     ) {
     }
 }

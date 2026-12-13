@@ -5163,6 +5163,10 @@ export interface components {
             updatedAt: string;
             /** @description The published ratings; null without any. */
             rating: components["schemas"]["BackofficeRatingResponse"] | (never | null);
+            /** @description The prices of the variants that can be bought now; null when none can (the rule of the product list). */
+            price: components["schemas"]["BackofficePriceRangeResponse"] | (never | null);
+            /** @description A variant can be bought now: it has a price and a unit in stock (the rule of the product list). */
+            purchasable: boolean;
         };
         /** @description A tax class a product can have. */
         TaxClassResponse: {

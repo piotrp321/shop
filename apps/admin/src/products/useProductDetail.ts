@@ -1,7 +1,8 @@
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { onMounted, ref, shallowRef, watch } from "vue";
 import { getApiClient } from "@/api/client";
 import { problemDetail } from "@/api/problem";
 import type { components } from "@/api/schema";
+import { settleWrite, UNKNOWN_DISCARDED_MESSAGE } from "@/composables/formRequests";
 import { ownWrites } from "./ownWrites";
 import { useProductPriceStock } from "./useProductPriceStock";
 
@@ -75,31 +76,29 @@ export function useProductDetail(productId: () => string) {
     busy.value = true;
     try {
       const path = action === "publish" ? "/api/v1/admin/products/{id}/publish" : "/api/v1/admin/products/{id}/unpublish";
-      const result = await getApiClient().POST(path, { params: { path: { id: current.id } }, body: { version: current.version } });
-      if (result.data) {
-        product.value = result.data;
-        ownWrites.record(result.data.id, result.data.version);
+      const verdict = await settleWrite(getApiClient().POST(path, { params: { path: { id: current.id } }, body: { version: current.version } }));
+      if (verdict.kind === "success") {
+        ownWrites.record(verdict.data.id, verdict.data.version);
+        // The staff member may have gone to another product meanwhile: the answer is not that product.
+        if (productId() === current.id) {
+          product.value = verdict.data;
+        }
         return { status: "done", message: action === "publish" ? "Produkt opublikowany." : "Produkt wycofany z publikacji." };
       }
-      const code = result.response.status;
-      if (code === 409) {
+      if (verdict.kind === "unknown") {
+        await loadProduct();
+        return { status: "failed", message: UNKNOWN_DISCARDED_MESSAGE };
+      }
+      if (verdict.status === 409) {
         await loadProduct();
         return { status: "failed", message: CONFLICT_MESSAGE };
       }
-      const detail = code === 403 ? "Nie masz uprawnień do zmiany produktów." : problemDetail(result.error);
-      return { status: "failed", message: detail ?? `Nie udało się zapisać zmiany (HTTP ${code}).` };
-    } catch {
-      return { status: "failed", message: "Nie udało się zapisać zmiany. Sprawdź połączenie z API." };
+      const detail = verdict.status === 403 ? "Nie masz uprawnień do zmiany produktów." : problemDetail(verdict.body);
+      return { status: "failed", message: detail ?? `Nie udało się zapisać zmiany (HTTP ${verdict.status}).` };
     } finally {
       busy.value = false;
     }
   }
 
-  /** The units on the shelves to sell: the sum of `available` of the variants that have a stock; null while nothing is known. */
-  const available = computed(() => {
-    const stocks = priceStock.rows.value.flatMap((row) => (row.stock ? [row.stock.available] : []));
-    return stocks.length === 0 ? null : stocks.reduce((sum, value) => sum + value, 0);
-  });
-
-  return { product, loading, error, notFound, busy, priceStock, available, load, publish: () => act("publish"), unpublish: () => act("unpublish") };
+  return { product, loading, error, notFound, busy, priceStock, load, publish: () => act("publish"), unpublish: () => act("unpublish") };
 }

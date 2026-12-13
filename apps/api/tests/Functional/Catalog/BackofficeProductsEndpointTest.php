@@ -395,6 +395,8 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame([$extra->id()->toString()], $view['additionalCategoryIds']);
         self::assertSame('standard', $view['taxClass']);
         self::assertSame(['Rozmiar'], $view['variantAxes']);
+        // Without prices nothing can be bought: the preview says what the list says.
+        self::assertSame([null, false, null], [$view['price'], $view['purchasable'], $view['rating']]);
         $images = self::list($view['images']);
         self::assertCount(1, $images);
         self::assertSame('Buty z boku', $images[0]['alt']);

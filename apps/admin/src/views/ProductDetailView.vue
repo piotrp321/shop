@@ -16,9 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { canManageProducts } from "@/auth/permissions";
 import { type CategoryTreeNode, useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
-import { levelLabel } from "@/inventory/format";
 import { focusAfterAction } from "@/lib/focus";
-import { formatDateTime, formatMoney } from "@/prices/format";
+import { formatDateTime, formatMoney, formatMoneyRange } from "@/prices/format";
 import { productStoreUrl } from "@/products/storeUrl";
 import { useProductDetail } from "@/products/useProductDetail";
 import { useAuthStore } from "@/stores/auth";
@@ -33,7 +32,7 @@ const route = useRoute();
 const auth = useAuthStore();
 const storeUrl = readUrl("VITE_STORE_URL");
 const productId = () => String(route.params.id);
-const { product, loading, error, notFound, busy, priceStock, available, load, publish, unpublish } = useProductDetail(productId);
+const { product, loading, error, notFound, busy, priceStock, load, publish, unpublish } = useProductDetail(productId);
 const { nodes: categories } = useCategoryTree();
 
 const canManage = computed(() => canManageProducts(auth.staff));
@@ -64,27 +63,12 @@ const category = computed(() => (product.value ? categoryName(categories.value, 
 const images = computed(() => (product.value?.images ?? []).map((image) => ({ alt: image.alt, preview: image.preview, large: image.large })));
 const published = computed(() => product.value?.status === "published");
 
-/** The level of the product in the badge: the best of its variants (the API gives a level per variant). */
-const availability = computed(() => {
-  const levels = priceStock.rows.value.flatMap((row) => (row.stock ? [row.stock.level] : []));
-  if (levels.length === 0) {
-    return null;
-  }
-  const best = levels.includes("in_stock") ? "in_stock" : levels.includes("low_stock") ? "low_stock" : "out_of_stock";
-  return levelLabel(best);
-});
+/** The badge and the price are the API's, by the rule of the list: the preview says what the list says. */
+const availability = computed(() =>
+  product.value ? (product.value.purchasable ? { label: "Dostępny", variant: "success" as const } : { label: "Niedostępny", variant: "danger" as const }) : null,
+);
 
-const priceText = computed(() => {
-  const prices = priceStock.rows.value.flatMap((row) => (row.price ? [row.price] : []));
-  if (prices.length === 0) {
-    return null;
-  }
-  const grosses = prices.map((price) => price.gross);
-  const low = Math.min(...grosses);
-  const high = Math.max(...grosses);
-  const currency = prices[0]!.currency;
-  return low === high ? formatMoney(low, currency) : `${formatMoney(low, currency)} – ${formatMoney(high, currency)}`;
-});
+const priceText = computed(() => (product.value?.price ? formatMoneyRange(product.value.price.from, product.value.price.to, "PLN") : null));
 
 function opinions(count: number): string {
   const mod10 = count % 10;
@@ -119,7 +103,6 @@ const facts = computed<Fact[]>(() => {
     { key: "code", label: "Kod", value: current.code, wrap: "break-all" },
     { key: "category", label: "Kategoria", value: category.value ?? "—" },
     { key: "brand", label: "Marka", value: current.brand || "—" },
-    { key: "stock", label: "Dostępne sztuki", value: available.value === null ? "—" : String(available.value) },
     { key: "published", label: "Opublikowano", value: current.firstPublishedAt ? publishedParts(current.firstPublishedAt) : "—" },
     { key: "variants", label: "Warianty", value: String(current.variants.length) },
   ];

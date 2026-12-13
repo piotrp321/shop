@@ -41,6 +41,8 @@ function product(overrides: Partial<Product> = {}): Product {
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
     rating: { average: 4.7, count: 128 },
+    price: { from: 12300, to: 15900 },
+    purchasable: true,
     ...overrides,
   };
 }
@@ -113,20 +115,27 @@ describe("ProductDetailView", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows the facts, the price range, the stock sum, the parameters and the variants of the product", async () => {
+  it("shows the facts, the price range and availability of the API, the parameters and the variants of the product", async () => {
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Buty biegowe");
     expect(wrapper.get("[data-testid=fact-code]").text()).toContain("BUTY-1");
     expect(wrapper.get("[data-testid=fact-category]").text()).toContain("Obuwie");
     expect(wrapper.get("[data-testid=fact-brand]").text()).toContain("Hallen");
-    expect(wrapper.get("[data-testid=fact-stock]").text()).toContain("10");
     expect(wrapper.get("[data-testid=fact-variants]").text()).toContain("2");
-    expect(wrapper.get("[data-testid=price]").text().replace(/\s/g, " ")).toMatch(/123,00 zł – 159,00 zł/);
+    expect(wrapper.get("[data-testid=price]").text().replace(/\s/g, " ")).toMatch(/123,00–159,00 zł/);
     expect(wrapper.get("[data-testid=availability]").text()).toBe("Dostępny");
     expect(wrapper.get("[data-testid=parameters]").text()).toContain("Waga: 300 g");
     expect(wrapper.findAll("[data-testid=variant-row]")).toHaveLength(2);
     expect(wrapper.get("[data-testid=gallery-main]").attributes("src")).toBe("https://img.test/l.webp");
+  });
+
+  it("shows a product without a buyable variant as unavailable and without a price, as the list does", async () => {
+    shown = product({ price: null, purchasable: false });
+    wrapper = await mountView();
+
+    expect(wrapper.get("[data-testid=availability]").text()).toBe("Niedostępny");
+    expect(wrapper.get("[data-testid=price]").text()).toBe("Bez ceny");
   });
 
   it("links the opinions of the product to the reviews filtered by it", async () => {
@@ -204,6 +213,35 @@ describe("ProductDetailView", () => {
 
     expect(reads()).toBe(2);
     expect(wrapper.get("[data-testid=action-error]").text()).toContain("zmienił się");
+  });
+
+  it("says the result is unknown after a 5xx or a network error and reads the product again", async () => {
+    mocks.post.mockResolvedValueOnce({ data: undefined, error: undefined, response: { status: 502 } }).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    wrapper = await mountView();
+    const reads = () => mocks.get.mock.calls.filter(([path]) => path === "/api/v1/admin/products/{id}").length;
+
+    for (const expected of [2, 3]) {
+      await wrapper.get("[data-testid=publish]").trigger("click");
+      await flushPromises();
+      expect(reads()).toBe(expected);
+      expect(wrapper.get("[data-testid=action-error]").text()).toBe("Nie wiemy, czy zapis się powiódł.");
+    }
+  });
+
+  it("does not show the answer of an action on another product the staff member went to meanwhile", async () => {
+    let answer: (value: unknown) => void = () => {};
+    mocks.post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    wrapper = await mountView();
+    await wrapper.get("[data-testid=publish]").trigger("click");
+
+    shown = product({ id: "p-2", name: "Kurtka" });
+    await wrapper.router.push("/products/p-2");
+    await flushPromises();
+    answer({ data: product({ status: "published", version: 4 }), response: { status: 200 } });
+    await flushPromises();
+
+    expect(wrapper.get("h1").text()).toBe("Kurtka");
+    expect(ownWrites.list.value.map(({ id }) => id)).toEqual(["p-1"]);
   });
 
   it("says that a product that does not exist does not exist, and shows an error with a retry for another failure", async () => {

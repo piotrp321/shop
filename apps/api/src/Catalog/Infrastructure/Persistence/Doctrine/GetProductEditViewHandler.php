@@ -8,7 +8,9 @@ use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Port\ProductOfferFacts;
 use App\Catalog\Application\Port\ProductRatingSource;
+use App\Catalog\Application\Query\BackofficePriceRange;
 use App\Catalog\Application\Query\GetProductEditView;
 use App\Catalog\Application\Query\ProductEditImage;
 use App\Catalog\Application\Query\ProductEditVariant;
@@ -33,6 +35,7 @@ final readonly class GetProductEditViewHandler
         private Connection $connection,
         private ImageUrlGenerator $imageUrls,
         private ProductRatingSource $ratings,
+        private ProductOfferFacts $offers,
     ) {
     }
 
@@ -71,6 +74,9 @@ final readonly class GetProductEditViewHandler
         );
         $firstPublishedAt = null === $product['first_published_at'] ? null : new \DateTimeImmutable($product['first_published_at']);
 
+        // The price and availability of the list (Cart's offer), so the preview says what the list says.
+        $offer = $this->offers->of([$product['id']])[$product['id']] ?? null;
+
         return new ProductEditView(
             $product['id'],
             // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
@@ -105,6 +111,8 @@ final readonly class GetProductEditViewHandler
             }, $variants),
             new \DateTimeImmutable($product['updated_at']),
             ProductRatingView::of($this->ratings->of([$product['id']])[$product['id']] ?? null),
+            BackofficePriceRange::of($offer),
+            null !== $offer && null !== $offer->fromGross,
         );
     }
 
