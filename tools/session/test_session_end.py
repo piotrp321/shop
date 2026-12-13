@@ -3,6 +3,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,6 +25,8 @@ class Runner:
     def __init__(self, **changed):
         self.calls = []
         self.containers = changed.pop('containers', [])   # project names, one per container of this worktree
+        self.elsewhere = changed.pop('elsewhere', [])      # project names, one per container of another directory
+        self.cwd = changed.pop('cwd', CWD)
         self.state = changed.pop('state', 'running')       # of every container
         self.docker = None                                 # the answer of `docker ps` when Docker does not work
         defaults = {
@@ -44,7 +47,9 @@ class Runner:
         line = ' '.join(args)
         self.calls.append(line)
         if line.startswith('docker ps'):
-            return self.docker or (0, '\n'.join('%s %s' % (name, self.state) for name in self.containers), '')
+            rows = ['%s\t%s\t%s' % (name, self.cwd, self.state) for name in self.containers]
+            rows += ['%s\t/another/worktree\trunning' % name for name in self.elsewhere]
+            return self.docker or (0, '\n'.join(rows), '')
         for words, answer in self.rules.items():
             if all(word in line for word in words.split()):
                 if 'compose' in words and answer[0] == 0:
@@ -119,8 +124,28 @@ class SessionEndTest(unittest.TestCase):
         text, gaps = self.end(runner)
         self.assertEqual(gaps, [])
         self.assertEqual(runner.ran('docker compose'), ['docker compose -p wish1 down', 'docker compose -p wish2 down'])
-        self.assertIn('label=com.docker.compose.project.working_dir=' + CWD, runner.ran('docker ps')[0])
         self.assertIn('stos wish1 zatrzymany', text)
+
+    def test_stack_of_another_worktree_is_never_stopped(self):
+        runner = Runner(containers=['wish1'], elsewhere=['other', 'other'])
+        self.assertEqual(self.end(runner)[1], [])
+        self.assertEqual(runner.ran('docker compose'), ['docker compose -p wish1 down'])
+
+    def test_project_shared_with_another_directory_is_a_gap_and_is_not_stopped(self):
+        runner = Runner(containers=['wish1', 'shop'], elsewhere=['shop'])
+        gaps = self.end(runner)[1]
+        self.assertEqual(gaps, ['stos shop ma też kontenery z /another/worktree: nie zatrzymuję, zatrzymaj go ręcznie'])
+        self.assertEqual(runner.ran('docker compose'), ['docker compose -p wish1 down'])
+
+    def test_stack_of_the_main_checkout_is_not_stopped(self):
+        with tempfile.TemporaryDirectory() as main:
+            main = os.path.realpath(main)
+            os.mkdir(os.path.join(main, '.git'))
+            runner = Runner(containers=['shop'], cwd=main, **{'rev-parse --show-toplevel': (0, main, '')})
+            lines, gaps = session_end.session_end(main, SESSION, runner)
+            self.assertEqual(gaps, [])
+            self.assertEqual(runner.ran('docker'), [])
+            self.assertEqual(session_end.look(main, runner)[2], [])
 
     def test_stack_that_does_not_stop_is_a_gap_and_the_rest_still_runs(self):
         runner = Runner(containers=['wish1'], compose=(1, '', 'cannot stop'))
@@ -167,7 +192,12 @@ class HookTest(unittest.TestCase):
     def test_stopped_containers_ask_instead_of_denying(self):
         answer = json.loads(self.answer(Runner(containers=['wish1'], state='exited')))['hookSpecificOutput']
         self.assertEqual(answer['permissionDecision'], 'ask')
-        self.assertIn('zostały zatrzymane kontenery stosu wish1', answer['permissionDecisionReason'])
+        self.assertIn('zostały kontenery stosu wish1', answer['permissionDecisionReason'])
+
+    def test_running_project_shared_with_another_directory_asks_instead_of_denying(self):
+        answer = json.loads(self.answer(Runner(containers=['shop'], elsewhere=['shop'])))['hookSpecificOutput']
+        self.assertEqual(answer['permissionDecision'], 'ask')
+        self.assertIn('zostały kontenery stosu shop', answer['permissionDecisionReason'])
 
     def test_the_time_budget_of_the_look_is_below_the_time_limit_of_the_hook(self):
         with open(os.path.join(CWD, '..', '..', '.claude', 'settings.json'), encoding='utf-8') as file:

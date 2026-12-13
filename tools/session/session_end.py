@@ -6,9 +6,10 @@
 
 Does what a session owes before it is archived and says what is left:
 
-- stops the Docker Compose stacks started from this worktree (`docker compose -p <project> down`; the containers are
-  found by the label of their working directory, so a stack of another worktree with the same project name is never
-  touched); the volumes stay, the line says how to remove them;
+- stops the Docker Compose stacks of this worktree (`docker compose -p <project> down`): only a project whose every
+  container was started from this worktree. A project that also has containers of another directory (two worktrees
+  with the same project name) is left alone and reported, and so is the main checkout, which the owner and other
+  sessions share. Sessions that share one worktree share its stack. The volumes stay, the line says how to remove them;
 - writes the session file of the telemetry (`tools/telemetry/telemetry.py session`);
 - reports what would be lost or is not finished: uncommitted files, commits that are on no remote or not in the pull
   request, a pull request of the branch that is still open.
@@ -20,7 +21,8 @@ Every finding is one line `session-end: ...`; the last line is `session-end: OK`
 It only looks, in the directory of the session: it stops no stack and writes no telemetry, so nothing happens before
 the owner decides. A running container of the worktree is the session's own omission: the answer is `deny` with the
 advice to run `make session-end` first. Anything else that is left (also containers that are stopped but still
-there) is the owner's decision: the answer is `ask` with the list, shown on the approval card. It prints nothing when
+there) is the owner's decision: the answer is `ask` with the list, and the archiving waits for the owner's answer
+on the approval card, also in auto mode. It prints nothing when
 all is done, and nothing for the archiving of another session (that session ran its own end). The hook is configured
 in .claude/settings.json; a desktop session in a worktree runs the copy of the main checkout with the worktree as
 `cwd` of the input. The whole look has a time budget below the time limit of the hook: a hook that is killed would
@@ -96,25 +98,37 @@ def work(cwd, run):
 
 
 def stacks(cwd, run):
-    """(Compose projects with containers started from this worktree, those of them with a running container, error
-    text): the error is '' when Docker answered."""
-    code, out, err = run(['docker', 'ps', '-a', '--filter', 'label=%s=%s' % (LABEL, cwd), '--format',
-                          '{{.Label "com.docker.compose.project"}} {{.State}}'], cwd)
+    """({project: states of its containers} of the Compose projects with a container started from this worktree,
+    {project: another directory} for those of them that also have containers started elsewhere, error text: '' when
+    Docker answered). Nothing in the main checkout: its stack is not of one session."""
+    if os.path.isdir(os.path.join(cwd, '.git')):   # a linked worktree has a file there
+        return {}, {}, ''
+    code, out, err = run(['docker', 'ps', '-a', '--filter', 'label=com.docker.compose.project', '--format',
+                          '{{.Label "com.docker.compose.project"}}\t{{.Label "%s"}}\t{{.State}}' % LABEL], cwd)
     if code != 0:
-        return [], [], _last_line(err) or 'kod %d' % code
-    rows = [line.split() for line in out.splitlines() if line.split()]
-    return sorted({row[0] for row in rows}), sorted({row[0] for row in rows if row[-1] == 'running'}), ''
+        return {}, {}, _last_line(err) or 'kod %d' % code
+    mine, elsewhere = {}, {}
+    for line in out.splitlines():
+        project, directory, state = (line.split('\t') + ['', ''])[:3]
+        if directory == cwd:
+            mine.setdefault(project, []).append(state)
+        else:
+            elsewhere[project] = directory
+    return mine, {project: elsewhere[project] for project in mine if project in elsewhere}, ''
 
 
 def stack(cwd, run):
     """Stops the stacks of this worktree. (notes, gaps)."""
-    projects, _, error = stacks(cwd, run)
+    mine, shared, error = stacks(cwd, run)
     if error:
         return [], ['nie sprawdzono stosu Dockera (%s)' % error]
-    if not projects:
-        return ['stos: brak kontenerów tego worktree'], []
+    if not mine:
+        return ['stos: brak kontenerów tego worktree do zatrzymania (stosu głównego checkoutu sesja nie rusza)'], []
     notes, gaps = [], []
-    for project in projects:
+    for project in sorted(mine):
+        if project in shared:
+            gaps.append('stos %s ma też kontenery z %s: nie zatrzymuję, zatrzymaj go ręcznie' % (project, shared[project]))
+            continue
         code, _, err = run(['docker', 'compose', '-p', project, 'down'], cwd, DOWN_TIMEOUT)
         if code != 0:
             gaps.append('stos %s nie został zatrzymany (%s)' % (project, _last_line(err)))
@@ -123,7 +137,7 @@ def stack(cwd, run):
                          % (project, project))
     left, _, error = stacks(cwd, run)
     if left and not error and not gaps:
-        gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(left))
+        gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(sorted(left)))
     return notes, gaps
 
 
@@ -172,12 +186,13 @@ def look(cwd, run=sh):
     if code != 0:
         return [], ['%s nie jest repozytorium git' % cwd], []
     lines, gaps = work(top, run)
-    projects, running, error = stacks(top, run)
+    mine, shared, error = stacks(top, run)
     if error:
         gaps.append('nie sprawdzono stosu Dockera (%s)' % error)
-    stopped = [project for project in projects if project not in running]
-    if stopped:
-        gaps.append('zostały zatrzymane kontenery stosu %s (usuwa je make session-end)' % ', '.join(stopped))
+    running = sorted(project for project in mine if 'running' in mine[project] and project not in shared)
+    rest = sorted(project for project in mine if project not in running)
+    if rest:   # stopped containers, or a project shared with another directory: make session-end cannot be the advice
+        gaps.append('zostały kontenery stosu %s (zatrzymane albo wspólne z innym katalogiem)' % ', '.join(rest))
     return lines, gaps, running
 
 
