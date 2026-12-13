@@ -126,6 +126,48 @@ final class ImgproxyUrlGeneratorTest extends TestCase
         $this->generator()->url('../x.jpg', ImageSize::Listing, 384, ImageFormat::Webp);
     }
 
+    public function testTheAvatarSizeAcceptsOnlyAnAvatarKeyAndCropsASquare(): void
+    {
+        $key = 'avatars/'.str_repeat('b', 64).'.png';
+
+        $url = $this->generator()->url($key, ImageSize::Avatar, 96, ImageFormat::Webp);
+
+        self::assertStringContainsString('/rs:fill:96:96/', $url);
+        $encoded = substr($url, strrpos($url, '/') + 1, -\strlen('.webp'));
+        self::assertSame('s3://product-images/'.$key, base64_decode(strtr($encoded, '-_', '+/'), true));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function keysOfAnAvatarSizeRejected(): iterable
+    {
+        yield 'a product original' => [self::KEY];
+        yield 'a short hash' => ['avatars/abc.jpg'];
+        yield 'a path in the directory' => ['avatars/../originals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg'];
+        yield 'an unknown extension' => ['avatars/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.svg'];
+    }
+
+    #[DataProvider('keysOfAnAvatarSizeRejected')]
+    public function testTheAvatarSizeRejectsAnyOtherKey(string $key): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->generator()->url($key, ImageSize::Avatar, 96, ImageFormat::Webp);
+    }
+
+    public function testEveryOtherSizeRejectsAnAvatarKey(): void
+    {
+        foreach ([ImageSize::Listing, ImageSize::Product, ImageSize::Thumbnail, ImageSize::Zoom] as $size) {
+            try {
+                $this->generator()->url('avatars/'.str_repeat('b', 64).'.jpg', $size, $size->widths()[0], ImageFormat::Webp);
+                self::fail('The size '.$size->value.' accepted an avatar key.');
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     private function generator(): ImgproxyUrlGenerator
     {
         return new ImgproxyUrlGenerator('http://localhost:8081', '736563726574', '68656C6C6F', 'product-images');

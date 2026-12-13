@@ -117,6 +117,29 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertSame([0, 1, 0, 0, 0], $this->stars($productId));
     }
 
+    public function testModeratorsAreToldOncePerEntryIntoTheModerationQueue(): void
+    {
+        $productId = $this->deliveredProduct();
+        $this->putJson($this->own($productId), ['rating' => 5, 'body' => 'Super.'], TestTokenFactory::customer());
+        $id = $this->pendingReviewIdOf($productId);
+        $this->putJson($this->own($productId), ['rating' => 4, 'body' => 'Dobre.'], TestTokenFactory::customer());
+        self::assertSame(1, $this->notificationsOf($id), 'a change of a waiting review is the same entry of the queue');
+
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 2], self::staff(['admin']));
+        self::assertResponseStatusCodeSame(204);
+        $this->putJson($this->own($productId), ['rating' => 2, 'body' => null], TestTokenFactory::customer());
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(2, $this->notificationsOf($id), 'back in the queue after a moderation');
+    }
+
+    private function notificationsOf(string $reviewId): int
+    {
+        $count = $this->connection->fetchOne("SELECT count(*) FROM backoffice_notification WHERE type = 'review_pending' AND subject_id = ?", [$reviewId]);
+        \assert(\is_int($count) || \is_string($count));
+
+        return (int) $count;
+    }
+
     public function testAModeratorDecidesOnTheVersionTheySawAndNeverTwice(): void
     {
         $productId = $this->deliveredProduct();

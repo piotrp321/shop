@@ -9,6 +9,9 @@ use App\Backoffice\Application\Import\ImportJob;
 use App\Backoffice\Application\Import\ImportJobs;
 use App\Backoffice\Application\Import\ImportPhase;
 use App\Backoffice\Application\Import\ImportStatus;
+use App\Backoffice\Application\Notification\NotificationType;
+use App\Backoffice\Application\Notification\StaffNotification;
+use App\Backoffice\Application\Notification\StaffNotifications;
 use App\Backoffice\Infrastructure\Export\LeaseState;
 use App\Shared\Infrastructure\Import\ImportKey;
 use App\Shared\Infrastructure\Import\ImportOutcome;
@@ -34,7 +37,7 @@ final readonly class DbalImportJobs implements ImportJobs
     private const string ADD_REASON = "ON CONFLICT (import_id, row, column_name) DO UPDATE SET reason = backoffice_import_error.reason || ' ' || EXCLUDED.reason
              WHERE strpos(backoffice_import_error.reason, EXCLUDED.reason) = 0";
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private StaffNotifications $notifications)
     {
     }
 
@@ -99,10 +102,15 @@ final readonly class DbalImportJobs implements ImportJobs
 
     public function refuse(string $id, string $reason): void
     {
-        $this->connection->executeStatement(
-            "UPDATE backoffice_import SET status = 'failed', error = ?, finished_at = now(), upload_id = NULL WHERE id = ? AND status = 'pending'",
-            [$reason, $id],
-        );
+        $this->connection->transactional(function () use ($id, $reason): void {
+            $refused = 1 === $this->connection->executeStatement(
+                "UPDATE backoffice_import SET status = 'failed', error = ?, finished_at = now(), upload_id = NULL WHERE id = ? AND status = 'pending'",
+                [$reason, $id],
+            );
+            if ($refused) {
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+            }
+        });
     }
 
     public function approve(string $id, string $staffId, string $staffName, \DateTimeImmutable $at): bool
@@ -136,6 +144,8 @@ final readonly class DbalImportJobs implements ImportJobs
                 [$at, $id],
                 [Types::DATETIMETZ_IMMUTABLE],
             );
+            // The owner is told, whoever cancelled it.
+            $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
 
             return $previous;
         });
@@ -208,8 +218,10 @@ final readonly class DbalImportJobs implements ImportJobs
 
     public function abandon(\DateTimeImmutable $pendingBefore, \DateTimeImmutable $awaitingBefore, int $limit): array
     {
-        $rows = $this->connection->fetchAllAssociative(
-            "WITH picked AS (
+        // A job given up on is cancelled too: its owner is told, in the same transaction.
+        $rows = $this->connection->transactional(function () use ($pendingBefore, $awaitingBefore, $limit): array {
+            $rows = $this->connection->fetchAllAssociative(
+                "WITH picked AS (
                  SELECT id, upload_id FROM backoffice_import
                  WHERE (status = 'pending' AND created_at < :pending) OR (status = 'awaiting_approval' AND validated_at < :awaiting)
                  ORDER BY created_at, id LIMIT :limit FOR UPDATE SKIP LOCKED
@@ -217,9 +229,15 @@ final readonly class DbalImportJobs implements ImportJobs
              UPDATE backoffice_import job SET status = 'cancelled', finished_at = now(), upload_id = NULL, claimed_until = NULL
              FROM picked WHERE job.id = picked.id
              RETURNING job.id, picked.upload_id",
-            ['pending' => $pendingBefore, 'awaiting' => $awaitingBefore, 'limit' => $limit],
-            ['pending' => Types::DATETIMETZ_IMMUTABLE, 'awaiting' => Types::DATETIMETZ_IMMUTABLE],
-        );
+                ['pending' => $pendingBefore, 'awaiting' => $awaitingBefore, 'limit' => $limit],
+                ['pending' => Types::DATETIMETZ_IMMUTABLE, 'awaiting' => Types::DATETIMETZ_IMMUTABLE],
+            );
+            foreach ($rows as $row) {
+                $this->notifyOwner(self::text($row['id']), NotificationType::ImportFinished, 'finished_at');
+            }
+
+            return $rows;
+        });
 
         return array_map(static fn (array $row): array => [
             'id' => self::text($row['id']),
@@ -559,6 +577,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->connection->executeStatement('DELETE FROM backoffice_import_error WHERE import_id = ?', [$id]);
+                $this->notifyOwner($id, NotificationType::ImportAwaitingApproval, 'validated_at');
             }
 
             return $state;
@@ -582,6 +601,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->clearWork($id);
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
             }
 
             return $state;
@@ -607,6 +627,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if ($failed) {
                 $this->clearWork($id);
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
             }
 
             return $failed;
@@ -712,5 +733,18 @@ final readonly class DbalImportJobs implements ImportJobs
         \assert(null === $converted || $converted instanceof \DateTimeImmutable);
 
         return $converted;
+    }
+
+    /**
+     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec).
+     */
+    private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
+    {
+        /** @var array{type: string, staff_id: string, at: string|null}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_import WHERE id = ?', [$id]);
+        if (false === $row || null === $row['at']) {
+            return;
+        }
+        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['type']));
     }
 }

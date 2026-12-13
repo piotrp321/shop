@@ -2,13 +2,13 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { initialsOf, roleLabel } from "@/layout/account";
+import { roleLabel } from "@/layout/account";
 import AppTopbar from "@/layout/AppTopbar.vue";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: vi.fn() }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: vi.fn().mockResolvedValue({ data: { unread: 0, items: [] } }) }) }));
 vi.mock("@/auth/userManager", () => ({ getUserManager: () => ({ signoutRedirect: mocks.signoutRedirect }) }));
 
 const HINT = "Wpisz od 2 do 100 znaków.";
@@ -22,6 +22,8 @@ async function mountTopbar(staff: StaffMe | null = { id: "u1", username: "jan.ad
     routes: [
       { path: "/", name: "dashboard", component: empty },
       { path: "/products", name: "products", component: empty },
+      { path: "/profile", name: "profile", component: empty },
+      { path: "/notifications", name: "notifications", component: empty },
     ],
   });
   await router.push(path);
@@ -178,11 +180,11 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(topbar.emitted("open-menu")).toHaveLength(1);
   });
 
-  it("shows the login, the initials and the Polish names of the roles", async () => {
+  it("shows the login, the default graphic avatar and the Polish names of the roles", async () => {
     const { wrapper: topbar } = await mountTopbar();
 
     expect(topbar.get("[data-testid=username]").text()).toBe("jan.admin");
-    expect(topbar.get("[data-testid=initials]").text()).toBe("JA");
+    expect(topbar.find("[data-testid=avatar-default]").exists()).toBe(true);
     expect(topbar.get("[data-testid=roles]").text()).toBe("Administrator, Obsługa klienta");
   });
 
@@ -190,7 +192,7 @@ describe("AppTopbar: store link, menu button and account", () => {
     const { wrapper: topbar } = await mountTopbar();
 
     const button = topbar.get("[data-testid=account]");
-    // The visible text is the initials, the login and the roles; a label of its own would have to repeat all of it.
+    // The visible text is the login and the roles; a label of its own would have to repeat all of it.
     expect(button.attributes("aria-label")).toBeUndefined();
     const words = button.get("[data-testid=username]").element.closest(".sr-only") as HTMLElement;
     // Narrow screens hide the words from the eye but keep them in the name (`sr-only`), they do not remove them (`hidden`).
@@ -221,6 +223,18 @@ describe("AppTopbar: store link, menu button and account", () => {
     await flushPromises();
 
     expect(mocks.signoutRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the full name and leads to the profile from the account menu", async () => {
+    const { wrapper: topbar, router } = await mountTopbar({ id: "u1", username: "jan.admin", name: "Jan Kowalski", roles: ["warehouse"] });
+    expect(topbar.get("[data-testid=username]").text()).toBe("Jan Kowalski");
+
+    await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    document.body.querySelector<HTMLElement>("[data-testid=profile-link]")!.click();
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe("profile");
   });
 
   it("renders the account and „Wyloguj” without a staff member while it loads or when it cannot be read", async () => {
@@ -292,18 +306,6 @@ describe("AppTopbar: theme", () => {
 });
 
 describe("account helpers", () => {
-  it.each([
-    ["jan.admin", "JA"],
-    ["anna", "AN"],
-    ["anna-maria_nowak", "AM"],
-    ["żaneta kowalska", "ŻK"],
-    ["a", "A"],
-    ["😀x", "😀X"],
-    ["", "?"],
-  ])("takes the initials of %s: %s", (username, initials) => {
-    expect(initialsOf(username)).toBe(initials);
-  });
-
   it.each([
     ["admin", "Administrator"],
     ["support", "Obsługa klienta"],

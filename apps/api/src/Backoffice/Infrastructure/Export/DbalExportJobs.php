@@ -9,6 +9,9 @@ use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Export\ExportListCursor;
 use App\Backoffice\Application\Export\ExportStatus;
 use App\Backoffice\Application\Export\TransferAuditEntry;
+use App\Backoffice\Application\Notification\NotificationType;
+use App\Backoffice\Application\Notification\StaffNotification;
+use App\Backoffice\Application\Notification\StaffNotifications;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Type;
@@ -25,7 +28,7 @@ final readonly class DbalExportJobs implements ExportJobs
 {
     private const string COLUMNS = 'id, type, staff_id, staff_name, filters, filter_labels, status, created_at, started_at, finished_at, rows, size, error, expires_at, file_name';
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private StaffNotifications $notifications)
     {
     }
 
@@ -109,11 +112,19 @@ final readonly class DbalExportJobs implements ExportJobs
             return false;
         }
 
-        return 1 === $this->connection->executeStatement(
-            "UPDATE backoffice_export SET status = 'cancelled', finished_at = ?, claimed_until = NULL WHERE id = ? AND status IN ('pending', 'running')",
-            [$at, $id],
-            [Types::DATETIMETZ_IMMUTABLE],
-        );
+        // The owner is told, whoever cancelled it.
+        return $this->connection->transactional(function () use ($id, $at): bool {
+            $cancelled = 1 === $this->connection->executeStatement(
+                "UPDATE backoffice_export SET status = 'cancelled', finished_at = ?, claimed_until = NULL WHERE id = ? AND status IN ('pending', 'running')",
+                [$at, $id],
+                [Types::DATETIMETZ_IMMUTABLE],
+            );
+            if ($cancelled) {
+                $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+            }
+
+            return $cancelled;
+        });
     }
 
     public function uploadOf(string $id): ?string
@@ -282,14 +293,21 @@ final readonly class DbalExportJobs implements ExportJobs
      */
     public function complete(string $id, string $token, array $parts, int $rows, int $size): LeaseState
     {
-        return $this->conditional(
-            "UPDATE backoffice_export SET status = 'completed', finished_at = now(), parts = ?, rows = ?, size = ?, cursor = NULL, upload_id = NULL,
-                    claim_token = NULL, claimed_until = NULL
-             WHERE id = ? AND claim_token = ? AND status = 'running'",
-            [json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $id, $token],
-            $id,
-            $token,
-        );
+        return $this->connection->transactional(function () use ($id, $token, $parts, $rows, $size): LeaseState {
+            $state = $this->conditional(
+                "UPDATE backoffice_export SET status = 'completed', finished_at = now(), parts = ?, rows = ?, size = ?, cursor = NULL, upload_id = NULL,
+                        claim_token = NULL, claimed_until = NULL
+                 WHERE id = ? AND claim_token = ? AND status = 'running'",
+                [json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $id, $token],
+                $id,
+                $token,
+            );
+            if (LeaseState::Held === $state) {
+                $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+            }
+
+            return $state;
+        });
     }
 
     /**
@@ -316,6 +334,7 @@ final readonly class DbalExportJobs implements ExportJobs
                  WHERE id = ?",
                 [$message, $id],
             );
+            $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
             /** @var array<string, mixed> $cursor */
             $cursor = self::json($row['cursor']);
 
@@ -415,5 +434,18 @@ final readonly class DbalExportJobs implements ExportJobs
         \assert(null === $converted || $converted instanceof \DateTimeImmutable);
 
         return $converted;
+    }
+
+    /**
+     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec).
+     */
+    private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
+    {
+        /** @var array{type: string, staff_id: string, at: string|null}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_export WHERE id = ?', [$id]);
+        if (false === $row || null === $row['at']) {
+            return;
+        }
+        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['type']));
     }
 }

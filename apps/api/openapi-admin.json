@@ -1464,6 +1464,341 @@
                 ]
             }
         },
+        "/api/v1/admin/notifications": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Notifications of the staff member",
+                "description": "The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.",
+                "operationId": "listStaffNotifications",
+                "parameters": [
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "description": "The id of the last notification of the previous page; the next page follows it.",
+                        "required": false,
+                        "schema": {
+                            "description": "The id of the last notification of the previous page; the next page follows it.",
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10,
+                            "maximum": 50,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of notifications.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotificationListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/notifications/unread": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Unread counter of the bell",
+                "description": "The unread notifications the staff member sees, up to 100; the panel asks every 60 s while its tab is visible.",
+                "operationId": "countUnreadStaffNotifications",
+                "responses": {
+                    "200": {
+                        "description": "The counter.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnreadNotificationsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/notifications/read-all": {
+            "post": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Mark all notifications as read",
+                "description": "Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.",
+                "operationId": "markAllStaffNotificationsRead",
+                "responses": {
+                    "204": {
+                        "description": "Marked."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/profile/avatar": {
+            "post": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Set the own avatar",
+                "description": "Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff role. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.",
+                "operationId": "uploadStaffAvatar",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "file"
+                                ],
+                                "properties": {
+                                    "file": {
+                                        "description": "The image file.",
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The avatar is set.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AvatarResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No file, a file too large, of an unsupported type, of unreadable dimensions or of too high a resolution (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Bring back the default avatar",
+                "description": "Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff role.",
+                "operationId": "removeStaffAvatar",
+                "responses": {
+                    "204": {
+                        "description": "The default avatar is back."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/settings/login": {
             "get": {
                 "tags": [
@@ -2036,7 +2371,7 @@
                     "Staff"
                 ],
                 "summary": "Current staff member",
-                "description": "The staff member identified by the access token of the `backoffice` realm, with any staff role.",
+                "description": "The staff member identified by the access token of the `backoffice` realm, with any staff role, with the name and e-mail of the account and the own avatar.",
                 "operationId": "getStaffMe",
                 "responses": {
                     "200": {
@@ -15178,6 +15513,24 @@
                 },
                 "type": "object"
             },
+            "NotificationListQuery": {
+                "properties": {
+                    "before": {
+                        "description": "The id of the last notification of the previous page; the next page follows it.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "default": 10,
+                        "maximum": 50,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "LoginSettingsRequest": {
                 "description": "The login of the staff to the panel.",
                 "required": [
@@ -18756,6 +19109,115 @@
                 },
                 "type": "object"
             },
+            "NotificationResponse": {
+                "description": "A panel notification; the panel words it and links it by its type and subject.",
+                "required": [
+                    "id",
+                    "type",
+                    "subjectId",
+                    "occurredAt",
+                    "read"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "review_pending",
+                            "return_request_submitted",
+                            "refund_required",
+                            "export_finished",
+                            "import_awaiting_approval",
+                            "import_finished"
+                        ]
+                    },
+                    "subjectId": {
+                        "description": "The review, return request, payment, export or import the notification is about.",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "description": "A short name of the subject (the number of a return request, the type of an export or import), null when none.",
+                        "type": "string",
+                        "example": "R-105039/1",
+                        "nullable": true
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "read": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "NotificationListResponse": {
+                "description": "The newest notifications the staff member sees, with the unread counter.",
+                "required": [
+                    "items",
+                    "unread"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NotificationResponse"
+                        }
+                    },
+                    "unread": {
+                        "description": "Unread notifications, up to 100 (the panel shows \"99+\" above 99).",
+                        "type": "integer",
+                        "maximum": 100,
+                        "minimum": 0
+                    },
+                    "next": {
+                        "description": "The `before` of the next page, null on the last one.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "UnreadNotificationsResponse": {
+                "description": "The unread counter of the bell.",
+                "required": [
+                    "unread"
+                ],
+                "properties": {
+                    "unread": {
+                        "description": "Unread notifications, up to 100 (the panel shows \"99+\" above 99).",
+                        "type": "integer",
+                        "maximum": 100,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "AvatarResponse": {
+                "description": "The signed imgproxy addresses of an own avatar, square WebP.",
+                "required": [
+                    "url",
+                    "url2x"
+                ],
+                "properties": {
+                    "url": {
+                        "description": "96 px square.",
+                        "type": "string",
+                        "example": "https://images.example.com/sig/rs:fill:96:96/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp"
+                    },
+                    "url2x": {
+                        "description": "192 px square, for dense screens.",
+                        "type": "string",
+                        "example": "https://images.example.com/sig/rs:fill:192:192/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp"
+                    }
+                },
+                "type": "object"
+            },
             "LoginSettingsResponse": {
                 "description": "The login of the staff to the panel.",
                 "required": [
@@ -18903,6 +19365,33 @@
                         },
                         "example": [
                             "admin"
+                        ]
+                    },
+                    "name": {
+                        "description": "Full name of the account in Keycloak, null when it has none.",
+                        "type": "string",
+                        "example": "Adam Administrator",
+                        "nullable": true
+                    },
+                    "email": {
+                        "description": "E-mail of the account in Keycloak, null when it has none.",
+                        "type": "string",
+                        "example": "admin@example.com",
+                        "nullable": true
+                    },
+                    "avatar": {
+                        "description": "The own avatar; null: the panel shows the default avatar.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AvatarResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
                         ]
                     }
                 },

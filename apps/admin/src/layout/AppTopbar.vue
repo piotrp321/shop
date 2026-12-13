@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useFullscreen, useWindowScroll } from "@vueuse/core";
-import { ChevronDown, LogOut, Maximize, Menu, Minimize, Moon, Search, Store, Sun, SunMoon } from "lucide-vue-next";
+import { ChevronDown, CircleUser, LogOut, Maximize, Menu, Minimize, Moon, Search, Store, Sun, SunMoon } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { useTheme } from "@/composables/useTheme";
 import { readUrl } from "@/config";
 import { useAuthStore } from "@/stores/auth";
-import { initialsOf, roleLabel } from "./account";
+import NotificationBell from "@/notifications/NotificationBell.vue";
+import StaffAvatar from "@/profile/StaffAvatar.vue";
+import { roleLabel } from "./account";
 
 /** `menu`: whether there is a menu to open below 1024 px (an account without a staff role has none). */
 const { menu = true } = defineProps<{ menu?: boolean }>();
@@ -119,6 +121,10 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
     </form>
 
     <div class="ml-auto flex items-center gap-2.5">
+      <NotificationBell
+        v-if="auth.staff && auth.staff.roles.length > 0"
+        :button-class="ICON_BUTTON"
+      />
       <TooltipProvider>
         <DropdownMenu :modal="false">
           <DropdownMenuTrigger
@@ -207,13 +213,9 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
           data-testid="account"
           class="group flex items-center gap-3 rounded-md px-3 text-left text-topbar-item"
         >
-          <span
-            data-testid="initials"
-            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-interface-soft text-xs font-bold text-interface-hover"
-            aria-hidden="true"
-          >
-            {{ auth.staff ? initialsOf(auth.staff.username) : "?" }}
-          </span>
+          <StaffAvatar
+            :avatar="auth.staff?.avatar ?? null"
+          />
           <span class="sr-only lg:not-sr-only lg:flex lg:items-center lg:gap-1.5">
             <span class="flex flex-col items-start">
               <template v-if="auth.staff">
@@ -221,7 +223,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
                 <span
                   data-testid="username"
                   class="block text-xs font-medium"
-                >{{ auth.staff.username }}</span>
+                >{{ auth.staff.name ?? auth.staff.username }}</span>
                 <span
                   data-testid="roles"
                   class="mb-0.5 block text-xs leading-none"
@@ -243,6 +245,19 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
           class="min-w-48"
         >
           <DropdownMenuLabel>Witaj ponownie!</DropdownMenuLabel>
+          <DropdownMenuItem
+            v-if="auth.staff && auth.staff.roles.length > 0"
+            as-child
+            class="font-medium"
+          >
+            <RouterLink
+              data-testid="profile-link"
+              :to="{ name: 'profile' }"
+            >
+              <CircleUser aria-hidden="true" />
+              Profil
+            </RouterLink>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             class="font-medium"

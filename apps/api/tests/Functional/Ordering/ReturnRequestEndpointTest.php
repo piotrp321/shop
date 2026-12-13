@@ -59,6 +59,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
 
         self::assertSame($request, $this->guestSubmit($orderId, $token, $body, 'request-1'));
         self::assertResponseStatusCodeSame(200);
+        self::assertSame([$request['number']], $this->connection->fetchFirstColumn("SELECT label FROM backoffice_notification WHERE type = 'return_request_submitted' AND subject_id = ?", [$request['id']]), 'the staff are told once, with the order number');
 
         $problem = $this->guestSubmit($orderId, $token, ['description' => 'Inny opis.'] + $body, 'request-1');
         $this->assertShopConflict(self::KEY_REUSED, 'Ten klucz żądania był już użyty dla innego zgłoszenia.', $problem);

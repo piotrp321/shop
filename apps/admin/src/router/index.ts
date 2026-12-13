@@ -43,6 +43,8 @@ import StockTransferDetailView from "@/views/StockTransferDetailView.vue";
 import StockTransferFormView from "@/views/StockTransferFormView.vue";
 import StockTransfersView from "@/views/StockTransfersView.vue";
 import LoginSettingsView from "@/views/LoginSettingsView.vue";
+import NotificationsView from "@/views/NotificationsView.vue";
+import ProfileView from "@/views/ProfileView.vue";
 import StaffMemberView from "@/views/StaffMemberView.vue";
 import StaffView from "@/views/StaffView.vue";
 import ReportsSalesView from "@/views/ReportsSalesView.vue";
@@ -63,6 +65,8 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
         component: AppLayout,
         children: [
           { path: "", name: "dashboard", component: DashboardView },
+          { path: "profile", name: "profile", component: ProfileView },
+          { path: "notifications", name: "notifications", component: NotificationsView },
           { path: "products", name: "products", component: ProductsView },
           {
             path: "products/new",
