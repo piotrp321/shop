@@ -35,13 +35,13 @@ function choose(event: MouseEvent, navigate: (event?: MouseEvent) => Promise<unk
 // in line with the label of its group.
 /* The values of Paces Minimal (dark sidebar): items 14 px with a 1.25 line height, 5 px radius; sub-items indented by 30 px. */
 const ITEM =
-  "flex w-full items-center gap-2.5 rounded-[5px] text-left text-sm leading-[1.25] whitespace-nowrap text-sidebar-foreground transition-all hover:text-sidebar-hover focus-visible:text-sidebar-active";
+  "flex w-full items-center gap-2.5 rounded-[5px] text-left text-sm leading-[1.25] whitespace-nowrap text-sidebar-foreground transition-all hover:text-sidebar-hover focus-visible:bg-sidebar-accent focus-visible:text-sidebar-active focus-visible:outline-none";
 const COMPACT = "justify-center px-0";
 const itemClass = (depth: number, state: string[]) =>
   menu.compact.value ? cn(ITEM, level(depth), byLevel(state, depth), COMPACT) : cn(ITEM, level(depth), byLevel(state, depth));
 const iconClass = () => (menu.compact.value ? "size-5 shrink-0" : "size-4.5 shrink-0");
 const labelClass = (grow: boolean) => (menu.compact.value ? "sr-only" : grow ? "flex-1" : "");
-const LEVEL = ["px-3 py-2 font-medium focus-visible:bg-sidebar-accent", "px-2.5 py-1.75 font-normal"];
+const LEVEL = ["px-3 py-2 font-medium", "px-2.5 py-1.75 font-normal"];
 const level = (depth: number) => LEVEL[Math.min(depth, LEVEL.length - 1)];
 const CURRENT = [
   "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-active",

@@ -70,7 +70,7 @@
   --palette-logo-navy: #142038;
   --palette-logo-sky: #9db4f0;
 
-  /* Worf orange: the focus ring on the dark sidebar. */
+  /* Worf orange: the mark of Worf. */
   --palette-orange: #f68c36;
   --palette-red: #e5513e;
   --palette-red-hover: #ac3d2f;
@@ -92,6 +92,7 @@
   --palette-blue-tint: rgb(69 87 163 / 15%);
   --palette-gray-soft: #eef2f7;
   --palette-focus: rgb(69 87 163 / 40%);
+  --palette-focus-dark: rgb(188 206 228 / 60%);
 
   /* KPI tiles: icon colour and its pastel circle. */
   --palette-kpi-violet: #6d4fd8;
@@ -150,7 +151,6 @@
   --status-neutral: var(--palette-gray);
   --status-neutral-soft: var(--palette-gray-soft);
   --focus-ring: var(--palette-focus);
-  --focus-ring-dark: var(--brand);
   --kpi-blue: var(--palette-blue);
   --kpi-blue-soft: var(--palette-blue-soft);
   --kpi-violet: var(--palette-kpi-violet);
@@ -178,7 +178,7 @@
   --sidebar-primary-foreground: var(--sidebar);
   --sidebar-accent-foreground: var(--sidebar-active);
   --sidebar-border: var(--sidebar-accent);
-  --sidebar-ring: var(--focus-ring-dark);
+  --sidebar-ring: var(--sidebar-active);
 
   /* The backdrop of dialogs and drawers (instead of bg-black/50, which does not exist without the default palette). */
   --overlay: rgb(0 0 0 / 50%);
@@ -188,6 +188,7 @@
 
 /* The dark theme of Paces Minimal (class `dark` on <html>, composables/useTheme.ts): only the tokens change. */
 .dark {
+  --focus-ring: var(--palette-focus-dark);
   color-scheme: dark;
   --background: #17181e;
   --card: #1b1c22;
@@ -262,7 +263,6 @@
   --color-status-neutral: var(--status-neutral);
   --color-status-neutral-soft: var(--status-neutral-soft);
   --color-focus-ring: var(--focus-ring);
-  --color-focus-ring-dark: var(--focus-ring-dark);
   --color-kpi-blue: var(--kpi-blue);
   --color-kpi-blue-soft: var(--kpi-blue-soft);
   --color-kpi-violet: var(--kpi-violet);
@@ -362,8 +362,9 @@
   main h1[tabindex="-1"]:focus-visible {
     outline: none;
   }
-  /* On the dark sidebar the focus looks like the open item of Paces (AppMenuItem.vue): no ring. */
+  /* On the dark sidebar a menu item shows its focus like the open item of Paces (AppMenuItem.vue, no ring); the other
+     controls (the collapse button, the mark) keep a ring in the light text colour of the sidebar. */
   [data-surface="sidebar"] :focus-visible {
-    outline: none;
+    outline-color: var(--sidebar-ring);
   }
 }
