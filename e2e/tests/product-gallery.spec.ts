@@ -157,6 +157,18 @@ test.describe("on a phone", () => {
     }
   });
 
+  // #1415: the sr-only live region of a tile in the „Podobne produkty” rail widened the page, so the shelf must be on it.
+  for (const width of [320, 375]) {
+    test(`the page with the similar products shelf does not scroll sideways at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: PHONE.height });
+      await openProduct(page);
+      const shelf = page.getByTestId("similar-products");
+      await expect(shelf.getByRole("listitem").first()).toBeAttached();
+      await shelf.scrollIntoViewIfNeeded();
+      expect(await scrollWidth(page)).toBeLessThanOrEqual(width);
+    });
+  }
+
   test("the enlargement: a swipe changes the photo, it never downloads the 2560 px file, and it fits the screen", async ({ page }) => {
     const requested: string[] = [];
     page.on("request", (request) => requested.push(request.url()));
