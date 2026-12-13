@@ -190,9 +190,9 @@ też niższą cenę wcześniejszą (`ChangePriceEndpointTest`, przypadek tej sam
 Wejście: wpisy historii od horyzontu (`now − 120 dni`) i ostatni wpis sprzed niego (jedno zapytanie dla wariantów,
 `(variant_id, changed_at)` ma indeks), promocje wariantów i kategorii przecinające horyzont oraz historia przynależności
 produktów (jedno zapytanie Catalog). Gdy odcinek albo jego okno sięga przed horyzont, a wariant miał wtedy cenę,
-`LowestPriorPrice::of` zwraca `false` i `GetCurrentPrices` czyta te warianty jeszcze raz od horyzontu o 120 dni
-wcześniejszego (`LowestPriorPrice::earlier`), aż odcinek i okno zmieszczą się w wejściu; zwykły odczyt to jedna runda,
-a cała historia nie jest czytana.
+`LowestPriorPrice::of` zwraca `false` i `GetCurrentPrices` czyta te warianty jeszcze raz od horyzontu dwa razy
+dalszego od teraz (`LowestPriorPrice::earlier`: 240, 480 dni…), aż odcinek i okno zmieszczą się w wejściu; zwykły odczyt
+to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytana.
 
 ### Wycena koszyka (`QuoteBasket`, R4, R5, R10–R13)
 

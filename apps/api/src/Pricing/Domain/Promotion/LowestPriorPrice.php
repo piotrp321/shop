@@ -36,11 +36,12 @@ final class LowestPriorPrice
     }
 
     /**
-     * The horizon of the next read when the input since $horizon did not reach back far enough.
+     * The horizon of the next read when the input since $horizon did not reach back far enough: twice as far before now,
+     * so a reduction held for years takes a few reads (120, 240, 480 days...), not one for every 120 days.
      */
-    public static function earlier(\DateTimeImmutable $horizon): \DateTimeImmutable
+    public static function earlier(\DateTimeImmutable $horizon, \DateTimeImmutable $now): \DateTimeImmutable
     {
-        return self::daysBefore($horizon, self::READ_DAYS);
+        return new \DateTimeImmutable('@'.(2 * $horizon->getTimestamp() - $now->getTimestamp()));
     }
 
     /**

@@ -98,7 +98,7 @@ final readonly class GetCurrentPricesHandler
     {
         $pending = array_filter($current, static fn (CurrentEffectivePrice $price): bool => null !== $price->promotion);
         $lowest = [];
-        for ($since = LowestPriorPrice::horizon($now); [] !== $pending; $since = LowestPriorPrice::earlier($since)) {
+        for ($since = LowestPriorPrice::horizon($now); [] !== $pending; $since = LowestPriorPrice::earlier($since, $now)) {
             $variantIds = array_values(array_map(static fn (CurrentEffectivePrice $price): VariantId => $price->catalog->id(), $pending));
             $history = $this->omnibus->prices($variantIds, $since);
             [$ofVariants, $ofCategories] = $this->omnibus->promotions($variantIds, $since);

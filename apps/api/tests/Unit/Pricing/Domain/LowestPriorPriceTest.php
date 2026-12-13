@@ -257,7 +257,10 @@ final class LowestPriorPriceTest extends TestCase
 
         // The horizon is 08-02: the stretch reaches it, and the variant had a price before it.
         self::assertFalse($this->lowestFor(GrossPrice::pln(8_000), [$this->price('2026-05-01T10:00:00Z', 10_000)], $promotions));
-        self::assertEquals(new \DateTimeImmutable('2026-04-04T12:00:00Z'), LowestPriorPrice::earlier(LowestPriorPrice::horizon(new \DateTimeImmutable(self::START))));
+        $now = new \DateTimeImmutable(self::START);
+        self::assertEquals(new \DateTimeImmutable('2026-04-04T12:00:00Z'), LowestPriorPrice::earlier(LowestPriorPrice::horizon($now), $now));
+        // Each next read reaches twice as far before now: 480 days.
+        self::assertEquals(new \DateTimeImmutable('2025-08-07T12:00:00Z'), LowestPriorPrice::earlier(new \DateTimeImmutable('2026-04-04T12:00:00Z'), $now));
         // Without a price before the horizon nothing earlier can count: the first price starts the stretch.
         self::assertNull($this->lowestFor(GrossPrice::pln(8_000), [$this->price('2026-08-10T10:00:00Z', 10_000)], $promotions));
     }
