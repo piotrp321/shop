@@ -8,11 +8,14 @@ use App\Catalog\Application\Port\ProductSearch;
 use App\Catalog\Application\Search\OptionFacet;
 use App\Catalog\Application\Search\OptionValue;
 use App\Catalog\Application\Search\PriceRange;
+use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductSearchCriteria;
+use App\Catalog\Application\Search\ProductSuggestion;
 use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Application\Search\SearchUnavailable;
+use App\Catalog\Domain\Product\ProductStatus;
 use Elastic\Elasticsearch\Client;
 
 /**
@@ -39,21 +42,172 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     }
 
     /**
-     * A phrase is matched exactly first; only when it matches no product exactly (in the category, whatever the variant
-     * conditions) is the listing searched again, whole (the page, the total and the facets), with typos (spec search,
-     * "Zapytanie"). The variant conditions do not switch to typos, so the count at a value of a facet stays the total
-     * after choosing it. The typo search of a frequent word matches nearly the products of the exact one and costs a
-     * large part of the search, so it is paid only when needed.
+     * A phrase is matched exactly first; only when it matches no product exactly (in the category, whatever the other
+     * conditions) is the page searched again, whole (the page and the total), with typos (spec search, "Zapytanie").
+     * The conditions do not switch to typos, so the count at a value of a facet stays the total after choosing it. The
+     * typo search of a frequent word matches nearly the products of the exact one and costs a large part of the
+     * search, so it is paid only when needed.
      */
     public function search(ProductSearchCriteria $criteria): SearchResult
     {
-        return $this->listing($criteria, typos: false) ?? $this->listing($criteria, typos: true) ?? throw new \LogicException('A search with typos always gives a listing.');
+        return $this->page($criteria, typos: false) ?? $this->page($criteria, typos: true) ?? throw new \LogicException('A search with typos always gives a page.');
+    }
+
+    /**
+     * The facets of the same listing as {@see search()}, by the same rule for typos, so both describe one set of
+     * products (docs/features/search-completeness/spec.md, D1).
+     */
+    public function facets(ProductSearchCriteria $criteria): SearchFacets
+    {
+        return $this->facetsOf($criteria, typos: false) ?? $this->facetsOf($criteria, typos: true) ?? throw new \LogicException('A search with typos always gives facets.');
+    }
+
+    public function suggest(string $phrase, int $limit): array
+    {
+        return array_map(self::suggestion(...), $this->hitsOf($this->searchOne([
+            'query' => ['bool' => [
+                'filter' => [self::published()],
+                // Every word, the last one as the beginning of a word: the prefixes of `suggest` (ES-INDEX, variant P1).
+                'must' => [['match_bool_prefix' => [ProductIndexDefinition::SUGGEST_FIELD => ['query' => $phrase, 'operator' => 'and']]]],
+            ]],
+            'size' => $limit,
+            'track_total_hits' => false,
+            '_source' => ['id', 'public_id', 'name', 'brand', 'main_image'],
+            'sort' => self::byScore(),
+        ])));
+    }
+
+    /**
+     * @param array<string, mixed> $hit
+     *
+     * @throws SearchIndexError when the _source does not have the fields of a suggestion
+     */
+    private static function suggestion(array $hit): ProductSuggestion
+    {
+        $source = self::map($hit['_source'] ?? null);
+        if (!\is_string($source['id'] ?? null) || !\is_int($source['public_id'] ?? null) || !\is_string($source['name'] ?? null)) {
+            throw new SearchIndexError('A suggested document does not match the index definition.');
+        }
+        $brand = $source['brand'] ?? null;
+        $image = $source['main_image'] ?? null;
+
+        return new ProductSuggestion(
+            $source['id'],
+            $source['public_id'],
+            $source['name'],
+            \is_string($brand) ? $brand : null,
+            \is_array($image) && \is_string($image['key'] ?? null) && \is_string($image['alt'] ?? null) ? ['key' => $image['key'], 'alt' => $image['alt']] : null,
+        );
+    }
+
+    public function similar(string $productId, int $limit): array
+    {
+        // The product itself, through the published alias like every read of the store: its brand, its category, its
+        // price and its tokens of `attrs` (kept out of the _source, read from the doc values).
+        $hits = $this->hitsOf($this->searchOne([
+            'query' => ['bool' => ['filter' => [self::published(), ['ids' => ['values' => [$productId]]]]]],
+            'size' => 1,
+            'track_total_hits' => false,
+            '_source' => ['brand', 'main_category_id', 'from_gross'],
+            'docvalue_fields' => ['attrs'],
+        ]));
+        if ([] === $hits) {
+            return [];
+        }
+        $source = self::map($hits[0]['_source'] ?? null);
+        $price = $source['from_gross'] ?? null;
+        $category = $source['main_category_id'] ?? null;
+        if (!\is_int($price) || !\is_string($category)) {
+            return [];
+        }
+        $attributes = self::map($hits[0]['fields'] ?? [])['attrs'] ?? [];
+
+        // Every shared feature adds the same score, the brand more than all parameters together (D6).
+        $should = [];
+        if (\is_string($source['brand'] ?? null)) {
+            $should[] = ['constant_score' => ['filter' => ['term' => ['brand' => $source['brand']]], 'boost' => 100]];
+        }
+        foreach (\is_array($attributes) ? $attributes : [] as $token) {
+            $should[] = ['constant_score' => ['filter' => ['term' => ['attrs' => self::string($token)]], 'boost' => 1]];
+        }
+
+        return $this->documents($this->searchOne([
+            'query' => ['bool' => [
+                'filter' => [
+                    self::published(),
+                    ['term' => ['purchasable' => true]],
+                    ['term' => ['main_category_id' => $category]],
+                    ['range' => ['from_gross' => ['gte' => intdiv($price, 2), 'lte' => $price * 2]]],
+                ],
+                'must_not' => [['ids' => ['values' => [$productId]]]],
+                'should' => $should,
+            ]],
+            'size' => $limit,
+            'track_total_hits' => false,
+            'sort' => self::byScore(),
+        ]));
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     *
+     * @throws SearchUnavailable
+     * @throws SearchIndexError
+     */
+    private function searchOne(array $body): array
+    {
+        return self::map(ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray());
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function hitsOf(array $response): array
+    {
+        $hits = self::map($response['hits'] ?? null)['hits'] ?? null;
+        if (!\is_array($hits) || !array_is_list($hits)) {
+            throw new SearchIndexError('Elasticsearch returned a search response without hits.');
+        }
+
+        return array_map(self::map(...), $hits);
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     *
+     * @return list<ProductDocument>
+     */
+    private function documents(array $response): array
+    {
+        return array_map(static fn (array $hit): ProductDocument => ProductIndexDefinition::document($hit['_source'] ?? null), $this->hitsOf($response));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function published(): array
+    {
+        return ['term' => ['status' => ProductStatus::Published->value]];
+    }
+
+    /**
+     * Best first, ties by the id (as the listing sort).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function byScore(): array
+    {
+        return [['_score' => 'desc'], ['id_hi' => ['order' => 'asc', 'unmapped_type' => 'long']], ['id_lo' => ['order' => 'asc', 'unmapped_type' => 'long']]];
     }
 
     /**
      * @return SearchResult|null null when the phrase matches no product exactly
      */
-    private function listing(ProductSearchCriteria $criteria, bool $typos): ?SearchResult
+    private function page(ProductSearchCriteria $criteria, bool $typos): ?SearchResult
     {
         // Elasticsearch rejects from + size beyond the result window. A page starting at or after its end only
         // counts the matches; a page crossing it is cut at its end.
@@ -61,30 +215,47 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch($query->multiSearch($from, $size));
+        $responses = $this->multiSearch($query->pageSearches($from, $size));
 
         $hits = self::map($responses[0]['hits'] ?? null);
         if (!\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
         }
-        // The page does not count its matches: the total is counted by a search of size 0, the search of the facets
-        // of a phrase or the group with the conditions of the page.
-        if ($query->facetsInOneSearch()) {
-            $facets = $responses[1];
-            // The products the phrase matches in the category, before the variant conditions of the page.
-            $matched = self::total($facets);
-            $aggregations = self::aggregationsOf($facets);
-            $total = isset($aggregations[ProductSearchQuery::TOTAL]) ? self::int(self::map($aggregations[ProductSearchQuery::TOTAL])['doc_count'] ?? null) : $matched;
-            if (!$typos && 0 === $matched) {
+        $total = self::total($responses[1]);
+        if (null !== $criteria->phrase) {
+            // The hits count the products the phrase matches in the category, before the other conditions.
+            if (!$typos && 0 === $total) {
                 return null;
             }
-        } else {
-            $facets = null;
-            $total = self::totalOfGroups($query, $responses) ?? throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
+            $total = self::totalOfPhrase($responses[1], $total);
         }
         $items = [];
         foreach ($hits['hits'] as $hit) {
             $items[] = ProductIndexDefinition::document(\is_array($hit) ? ($hit['_source'] ?? null) : null);
+        }
+
+        return new SearchResult($items, $total, min($total, $this->maxResultWindow));
+    }
+
+    /**
+     * @return SearchFacets|null null when the phrase matches no product exactly
+     */
+    private function facetsOf(ProductSearchCriteria $criteria, bool $typos): ?SearchFacets
+    {
+        $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
+        $responses = $this->multiSearch($query->facetSearches());
+
+        if ($query->facetsInOneSearch()) {
+            $facets = $responses[0];
+            // The products the phrase matches in the category, before the other conditions.
+            $matched = self::total($facets);
+            if (!$typos && 0 === $matched) {
+                return null;
+            }
+            $total = self::totalOfPhrase($facets, $matched);
+        } else {
+            $facets = null;
+            $total = self::totalOfGroups($query, $responses) ?? throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
         }
 
         $facts = [];
@@ -92,26 +263,94 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             [$aggregations, $count] = null !== $facets
                 ? self::groupOfOneSearch($facets, $index)
                 // A group that only counts its products has no aggregations.
-                : [isset($responses[1 + $index]['aggregations']) ? self::aggregationsOf($responses[1 + $index]) : [], $group->count ? self::total($responses[1 + $index]) : null];
+                : [isset($responses[$index]['aggregations']) ? self::aggregationsOf($responses[$index]) : [], $group->count ? self::total($responses[$index]) : null];
             $facts[$index] = self::firstFacts($group, $criteria, $aggregations, $count);
         }
         $this->countOverflows($query, $criteria, $facts);
+        $this->countParameterOverflows($query, $criteria, $facts);
 
         $prices = null;
         if ($query->priceOfProducts) {
             $prices = null !== $facets
                 ? self::priceOfAggregation(self::map(self::aggregationsOf($facets)['prices'] ?? null))
-                : self::priceOfTopHits($responses[1 + \count($query->groups)], $responses[2 + \count($query->groups)]);
+                : self::priceOfTopHits($responses[\count($query->groups)], $responses[1 + \count($query->groups)]);
         }
 
-        return new SearchResult($items, $total, min($total, $this->maxResultWindow), self::facets($query, $criteria, $total, $facts, $prices));
+        return self::assemble($query, $criteria, $total, $facts, $prices);
+    }
+
+    /**
+     * The total of a listing with a phrase: the aggregation {@see ProductSearchQuery::TOTAL} of the counting search when
+     * there are conditions beside the category and the phrase, else the products the phrase matches.
+     *
+     * @param array<string, mixed> $response
+     */
+    private static function totalOfPhrase(array $response, int $matched): int
+    {
+        $aggregations = isset($response['aggregations']) ? self::aggregationsOf($response) : [];
+
+        return isset($aggregations[ProductSearchQuery::TOTAL]) ? self::int(self::map($aggregations[ProductSearchQuery::TOTAL])['doc_count'] ?? null) : $matched;
+    }
+
+    /**
+     * The values of the ten parameters without selection with most products, counted again in a group whose terms
+     * aggregation over `attrs` left tokens out. The parameters are ranked by the tokens that aggregation returned, so
+     * their order is then only near the true one (docs/features/search-completeness/spec.md, "Ryzyka").
+     *
+     * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}> $facts
+     */
+    private function countParameterOverflows(ProductSearchQuery $query, ProductSearchCriteria $criteria, array &$facts): void
+    {
+        foreach ($query->groups as $index => $group) {
+            if (!$group->parameters || !$facts[$index]['attributesCut']) {
+                continue;
+            }
+            $names = \array_slice(array_keys(self::parameterCounts($facts[$index]['attributes'], $criteria)), 0, ProductSearchQuery::MAX_AXES);
+            if ([] === $names) {
+                continue;
+            }
+            $names = array_map(strval(...), $names);
+            $responses = $this->multiSearch(self::withoutHeaders($query->parameterSearches($index, $names)));
+            $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[0]);
+            foreach ($names as $position => $name) {
+                $values = [];
+                foreach (self::buckets($aggregations['values_'.$position] ?? null) as $bucket) {
+                    $values[ProductFacetTokens::readAttribute(self::string($bucket['key'] ?? null))[1]] = self::int($bucket['doc_count'] ?? null);
+                }
+                $facts[$index]['attributes'][$name] = $values;
+            }
+        }
+    }
+
+    /**
+     * The products per parameter without selection, most first, then by name: the sum of its values, as a product has
+     * one value of a parameter.
+     *
+     * @param array<string, array<string, int>> $attributes
+     *
+     * @return array<string, int>
+     */
+    private static function parameterCounts(array $attributes, ProductSearchCriteria $criteria): array
+    {
+        $counts = [];
+        foreach ($attributes as $name => $values) {
+            $name = (string) $name;
+            // A name with a colon could not be sent back as a filter (`<name>:<value>`, split on the first colon);
+            // the panel refuses one, the seed never has one.
+            if (!isset($criteria->parameters[$name]) && !str_contains($name, ':')) {
+                $counts[$name] = array_sum($values);
+            }
+        }
+        uksort($counts, static fn (string $a, string $b): int => $counts[$b] <=> $counts[$a] ?: strcmp($a, $b));
+
+        return $counts;
     }
 
     /**
      * The groups with more tokens than the size of terms, counted again: first the axes (with the categories, the
      * availability and the selected values), then the values of the axes found.
      *
-     * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}> $facts
+     * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}> $facts
      */
     private function countOverflows(ProductSearchQuery $query, ProductSearchCriteria $criteria, array &$facts): void
     {
@@ -205,13 +444,38 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      *
      * @param array<string, mixed> $aggregations
      *
-     * @return array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}
+     * @return array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}
      */
     private static function firstFacts(FacetGroup $group, ProductSearchCriteria $criteria, array $aggregations, ?int $count): array
     {
-        $facts = ['axes' => [], 'values' => [], 'categories' => [], 'available' => 0, 'count' => $count, 'price' => null, 'overflow' => false];
+        $facts = ['axes' => [], 'values' => [], 'categories' => [], 'available' => 0, 'count' => $count, 'price' => null, 'overflow' => false, 'brands' => [], 'attributes' => [], 'attributesCut' => false, 'parameter' => []];
+        foreach (['brands', 'chosen_brands'] as $name) {
+            if (isset($aggregations[$name])) {
+                foreach (self::buckets($aggregations[$name]) as $bucket) {
+                    $facts['brands'][self::string($bucket['key'] ?? null)] = self::int($bucket['doc_count'] ?? null);
+                }
+            }
+        }
+        if (isset($aggregations['attrs'])) {
+            $attributes = self::map($aggregations['attrs']);
+            $facts['attributesCut'] = self::isCut($attributes);
+            foreach (self::buckets($attributes) as $bucket) {
+                [$name, $value] = ProductFacetTokens::readAttribute(self::string($bucket['key'] ?? null));
+                $facts['attributes'][$name][$value] = self::int($bucket['doc_count'] ?? null);
+            }
+        }
+        foreach (['parameter', 'chosen_parameter'] as $name) {
+            if (isset($aggregations[$name])) {
+                foreach (self::buckets($aggregations[$name]) as $bucket) {
+                    $facts['parameter'][ProductFacetTokens::readAttribute(self::string($bucket['key'] ?? null))[1]] = self::int($bucket['doc_count'] ?? null);
+                }
+            }
+        }
 
         if (FacetGroup::TOKENS === $group->kind) {
+            if (!$group->countsTokens()) {
+                return $facts;
+            }
             $tokens = self::map($aggregations['tokens'] ?? null);
             $facts['overflow'] = self::isCut($tokens);
             foreach (self::buckets($tokens) as $bucket) {
@@ -259,10 +523,10 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * What an overflowing group counted in the second multi search: the ten axes, the categories and the availability
      * of the tokens, and the values of the selected axes; the values of the axes come with the third one.
      *
-     * @param array<string, mixed>                                                                                                                                                                     $aggregations
-     * @param array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool} $facts
+     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                    $aggregations
+     * @param array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>} $facts
      *
-     * @return array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}
+     * @return array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}
      */
     private static function axesFacts(FacetGroup $group, ProductSearchCriteria $criteria, array $aggregations, array $facts): array
     {
@@ -303,8 +567,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     /**
      * Counts one token read from a bucket: an option, a category of the facet, an axis or the availability.
      *
-     * @param array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool} $facts
-     * @param array{string, string, string}                                                                                                                                                            $token the token as {@see ProductFacetTokens::read()} gives it
+     * @param array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>} $facts
+     * @param array{string, string, string}                                                                                                                                                                                                                                                                                           $token the token as {@see ProductFacetTokens::read()} gives it
      */
     private static function addToken(array &$facts, array $token, int $count, ProductSearchCriteria $criteria): void
     {
@@ -396,10 +660,10 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     }
 
     /**
-     * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}> $facts
-     * @param array{int, int}|null                                                                                                                                                                                 $prices the price range of the buyable products, without options
+     * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}> $facts
+     * @param array{int, int}|null                                                                                                                                                                                                                                                                                                                $prices the price range of the buyable products, without options
      */
-    private static function facets(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices): SearchFacets
+    private static function assemble(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices): SearchFacets
     {
         $buyable = $criteria->availableOnly || null !== $criteria->priceMin || null !== $criteria->priceMax;
         $categories = [];
@@ -408,8 +672,20 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $freeAxes = [];
         $freeValues = [];
         $selectedValues = [];
+        $brands = [];
+        $attributes = [];
+        $selectedParameters = [];
         foreach ($query->groups as $index => $group) {
             $one = $facts[$index];
+            if ($group->brands) {
+                $brands = $one['brands'];
+            }
+            if ($group->parameters) {
+                $attributes = $one['attributes'];
+            }
+            if (null !== $group->withoutParameter) {
+                $selectedParameters[$group->withoutParameter] = $one['parameter'];
+            }
             if ($group->categories) {
                 $categories = array_filter($one['categories'], static fn (int $count): bool => $count > 0);
             }
@@ -432,32 +708,73 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         // The order of the buckets of a terms aggregation: most products first, then by key.
         uksort($categories, static fn (string $a, string $b): int => $categories[$b] <=> $categories[$a] ?: strcmp($a, $b));
 
+        $selectedAxes = [];
+        foreach ($criteria->options as $axis => $values) {
+            $selectedAxes[(string) $axis] = $values;
+        }
+        $parameters = [];
+        foreach (ProductSearchQuery::parameters($criteria) as [$name, $values]) {
+            $parameters[$name] = $values;
+        }
+
         return new SearchFacets(
             $categories,
-            self::options($criteria, $total, $freeAxes, $freeValues, $selectedValues),
+            self::options($selectedAxes, $total, $freeAxes, $freeValues, $selectedValues),
             null === $price ? null : new PriceRange($price[0], $price[1]),
             $available,
+            self::brands($criteria->brands, $brands),
+            self::options($parameters, $total, self::parameterCounts($attributes, $criteria), $attributes, $selectedParameters),
         );
+    }
+
+    /**
+     * The twenty brands with most products, then by name, and every selected brand, also with 0 and beyond the
+     * twentieth (after the kept ones).
+     *
+     * @param list<string>       $selected
+     * @param array<string, int> $counts   brand => products
+     *
+     * @return list<OptionValue>
+     */
+    private static function brands(array $selected, array $counts): array
+    {
+        $list = [];
+        foreach ($counts as $brand => $count) {
+            $list[(string) $brand] = $count;
+        }
+        foreach ($selected as $brand) {
+            $list[$brand] ??= 0;
+        }
+        $values = [];
+        foreach ($list as $brand => $count) {
+            $values[] = new OptionValue((string) $brand, $count);
+        }
+        usort($values, static fn (OptionValue $a, OptionValue $b): int => $b->count <=> $a->count ?: strcmp($a->value, $b->value));
+        $kept = \array_slice($values, 0, ProductSearchQuery::MAX_BRANDS);
+        foreach (\array_slice($values, ProductSearchQuery::MAX_BRANDS) as $value) {
+            if (\in_array($value->value, $selected, true)) {
+                $kept[] = $value;
+            }
+        }
+
+        return $kept;
     }
 
     /**
      * The ten axes without selection with most products, each with its thirty values with most products, and every
      * selected axis (with all `total` products) with its values without its own condition, the selected values always
      * listed, also with 0 and beyond the thirtieth. Axes by products, then by name; values by products, then by value.
+     * The filterable parameters are ranked the same way, a parameter in place of an axis.
      *
+     * @param array<string, list<string>>       $selected       selected axis => its selected values
      * @param array<string, int>                $freeAxes       axis => products
      * @param array<string, array<string, int>> $freeValues     axis => value => products
      * @param array<string, array<string, int>> $selectedValues selected axis => value => products, without its own condition
      *
      * @return list<OptionFacet>
      */
-    private static function options(ProductSearchCriteria $criteria, int $total, array $freeAxes, array $freeValues, array $selectedValues): array
+    private static function options(array $selected, int $total, array $freeAxes, array $freeValues, array $selectedValues): array
     {
-        $selected = [];
-        foreach ($criteria->options as $axis => $values) {
-            $selected[(string) $axis] = $values;
-        }
-
         /** @var array<string, array{int, array<string, int>}> $axes */
         $axes = [];
         foreach ($freeAxes as $axis => $count) {
@@ -556,13 +873,13 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     /**
      * The total of a listing of several searches: the count of the group with the conditions of the page.
      *
-     * @param list<array<string, mixed>> $responses the responses of the multi search, the page first
+     * @param list<array<string, mixed>> $responses the responses of the multi search of the facets
      */
     private static function totalOfGroups(ProductSearchQuery $query, array $responses): ?int
     {
         foreach ($query->groups as $index => $group) {
-            if ($group->total && isset($responses[1 + $index])) {
-                return self::total($responses[1 + $index]);
+            if ($group->total && isset($responses[$index])) {
+                return self::total($responses[$index]);
             }
         }
 

@@ -51,7 +51,7 @@ final readonly class ProductIndexDefinition
     // The substring of a name (docs/features/admin-queries/spec.md, D15): every character is a gram of its own.
     private const string NAME_NGRAM = 'name_ngram';
     // The words of the name and the brand, for the suggestions while typing (docs/features/es-index/spec.md, Z8).
-    private const string SUGGEST_FIELD = 'suggest';
+    public const string SUGGEST_FIELD = 'suggest';
     // The words of the fields of the phrase in one field, for the phrase with typos (docs/features/es-index/spec.md, Z5).
     private const string TYPO_FIELD = 'typo';
     // Documents of one category lie next to each other in the segments (spec M3).

@@ -281,7 +281,7 @@ export interface paths {
         };
         /**
          * Product list
-         * @description A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
+         * @description A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". The brand and the parameters are conditions on the product: several brands mean "any of them", several values of one parameter "any of them", different parameters "all". Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
          */
         get: operations["listProducts"];
         put?: never;
@@ -312,6 +312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product list facets
+         * @description The counts for the filters of the product list (`GET /api/v1/products`) with the same filters: each one computed with every condition of the search except its own. The page, the page size and the sort play no part. Send `option`, `parameter` and `brand` as repeated keys. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
+         */
+        get: operations["getProductFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-tiles": {
         parameters: {
             query?: never;
@@ -324,6 +344,46 @@ export interface paths {
          * @description The tiles of the published products with the given ids, in the order sent; a product that does not exist or is a draft is left out. Send the ids as a repeated `productId` key (`?productId=<uuid>&productId=<uuid>`), 1 to 48. Prices and availability come from `GET /api/v1/product-offers`.
          */
         get: operations["getProductTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search suggestions
+         * @description Suggestions while typing in the search box: at most 8 published products whose name or brand has every word of the phrase, the last one as the beginning of a word (missing Polish characters are tolerated, typos are not), and at most 5 categories whose name has every word of the phrase as the beginning of a word, in the order of the category tree. The response is public, kept for 60 s and tagged for purging.
+         */
+        get: operations["getSearchSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Similar products
+         * @description At most 8 published products that can be bought now, of the main category of the product, with a lowest price of 50 to 200% of its own, those of the same brand first, then those sharing more filterable parameters. Fewer matches give a shorter list; a product that is not published or has no price, also an unknown one, an empty list. The response is public, kept for 60 s and tagged for purging.
+         */
+        get: operations["listSimilarProducts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -914,7 +974,6 @@ export interface components {
              * @example 18
              */
             pageCount: number;
-            facets: components["schemas"]["ProductFacets"];
         };
         /** @description Counts for the filters of the list. Each one is computed with every condition of the search except its own. The count of an axis value is the number of products that have a variant with that value meeting the other variant conditions (other axes, price, availability). For an axis without a selection it is the `total` the search would return after adding that value; for an axis with a selection it is the result of selecting only that value of the axis. */
         ProductFacets: {
@@ -922,6 +981,10 @@ export interface components {
             categories: components["schemas"]["CategoryFacet"][];
             /** @description The variant axes of the products found, most products first (at most 10; the selected axes are always listed, beyond that limit). A selected value stays in its list with a count of 0 when nothing matches. */
             options: components["schemas"]["OptionFacet"][];
+            /** @description The brands of the products found without the `brand` condition, most products first, then by name (at most 20; the selected brands are always listed, beyond that limit, with a count of 0 when nothing matches). The count is the number of products of the brand. */
+            brands: components["schemas"]["OptionValue"][];
+            /** @description The filterable parameters of the products found, most products first (at most 10; the selected parameters are always listed, beyond that limit). */
+            parameters: components["schemas"]["ParameterFacet"][];
             /** @description The lowest and the highest gross price of the variants that can be bought now and have the selected `option` values, ignoring `priceMin` and `priceMax`; null without such a variant. */
             price: components["schemas"]["PriceRange"] | null;
             /**
@@ -952,6 +1015,12 @@ export interface components {
             /** @example Kolor */
             axis: string;
             /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit). */
+            values: components["schemas"]["OptionValue"][];
+        };
+        ParameterFacet: {
+            /** @example Materiał */
+            name: string;
+            /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit, with a count of 0 when nothing matches). The count of a value is the number of products with it, with every condition but the one of this parameter. */
             values: components["schemas"]["OptionValue"][];
         };
         OptionValue: {
@@ -991,6 +1060,46 @@ export interface components {
             image: components["schemas"]["ProductImage"] | null;
             /** @description The published ratings of the product, null without one. */
             rating: components["schemas"]["ProductRatingBrief"] | null;
+        };
+        SimilarProducts: {
+            items: components["schemas"]["ProductListItem"][];
+        };
+        SearchSuggestions: {
+            /** @description Best match first. */
+            products: components["schemas"]["SuggestedProduct"][];
+            /** @description In the order of the category tree. */
+            categories: components["schemas"]["SuggestedCategory"][];
+        };
+        SuggestedProduct: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description The address of the store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
+            /** @example Buty do biegania Puls 2 granatowe */
+            name: string;
+            /** @example buty-do-biegania-puls-2-granatowe */
+            slug: string;
+            /** @example Puls */
+            brand: string | null;
+            /** @description The main image, null when the product has no images. */
+            image: components["schemas"]["ProductImage"] | null;
+        };
+        SuggestedCategory: {
+            /** Format: uuid */
+            id: string;
+            /** @example Buty */
+            name: string;
+            /** @example buty */
+            slug: string;
+            /**
+             * @description The slugs from the top-level category joined with `/`.
+             * @example bieganie/buty
+             */
+            path: string;
         };
         ProductRatingBrief: {
             /**
@@ -1981,6 +2090,25 @@ export interface components {
             page: number;
             /** @default 24 */
             perPage: number;
+        };
+        ProductFacetsQuery: {
+            /** @default null */
+            category: string | null;
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            priceMin: string | null;
+            /** @default null */
+            priceMax: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            available: "true" | null;
+        };
+        SearchSuggestionsQuery: {
+            /** @default null */
+            q: string | null;
         };
         /** @description A saved address of the customer. */
         AddressRequest: {
@@ -3637,6 +3765,10 @@ export interface operations {
                 q?: string;
                 /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes. */
                 option?: string[];
+                /** @description Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names. */
+                parameter?: string[];
+                /** @description Wanted brand, 1 to 60 characters, compared exactly with the values of `brands` in the facets; repeated for more, at most 20. */
+                brand?: string[];
                 /** @description Lowest gross price of a buyable variant, in grosze. */
                 priceMin?: number;
                 /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. */
@@ -3755,6 +3887,81 @@ export interface operations {
             };
         };
     };
+    getProductFacets: {
+        parameters: {
+            query?: {
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description Search phrase, as in `GET /api/v1/products`; small typos only when it matches no product exactly, the same rule as the list. */
+                q?: string;
+                /** @description Wanted variant option as `<axis>:<value>`, as in `GET /api/v1/products`. */
+                option?: string[];
+                /** @description Wanted filterable parameter as `<name>:<value>`, as in `GET /api/v1/products`. */
+                parameter?: string[];
+                /** @description Wanted brand, as in `GET /api/v1/products`. */
+                brand?: string[];
+                /** @description Lowest gross price of a buyable variant, in grosze. */
+                priceMin?: number;
+                /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. */
+                priceMax?: number;
+                /** @description Only products with a variant that can be bought now. The only accepted value is `true`. */
+                available?: true;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The facets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFacets"];
+                };
+            };
+            /** @description Invalid query parameters (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getProductTiles: {
         parameters: {
             query: {
@@ -3799,6 +4006,110 @@ export interface operations {
             /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSearchSuggestions: {
+        parameters: {
+            query: {
+                /** @description The phrase typed, 2 to 100 characters once trimmed, by the rules of `q` of `GET /api/v1/products`. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSuggestions"];
+                };
+            };
+            /** @description The phrase is missing or invalid (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSimilarProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The similar products. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarProducts"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

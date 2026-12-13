@@ -6,7 +6,7 @@ przebudowa i ponowny pomiar.
 
 Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
 tylko według zasad planu, ostateczne zamrożenie w #781. Tabela pól jest opisem dokumentu; działanie dzisiejszych
-zapytań opisuje `docs/features/search/spec.md`, a zapytania Z6–Z10 powstają w #1213.
+zapytań opisuje `docs/features/search/spec.md`, a zapytania Z5–Z9 epiku #1213 `docs/features/search-completeness/spec.md`.
 
 Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,
 #773 CLUSTER-ISOLATION.
@@ -210,7 +210,8 @@ w tym samym raporcie.
 | C | zapis ceny przy masowej zmianie (D1) | nie mierzone w ES-INDEX | nie ma tu wariantu mappingu do wyboru, a wynik zależy od liczby workerów i rozmiaru paczki (#781) oraz od masowej zmiany cen, którą wnosi #1363; mierzy go krok 3 planu („pomiar świeżości indeksu przy masowej zmianie cen”) |
 
 Warianty rozstrzygnięte wcześniejszym pomiarem (nie wracają): marka i parametry jako dodatkowe tokeny pola `facets`
-(każdy listing 2,2–3,5 raza droższy, `docs/features/search/spec.md`, „Marka i parametry: odłożone”) oraz parametry
+(pomiar na 10 mln produktów, stos `perf-server`, request cache wyczyszczony: każdy listing 2,2–3,5 raza droższy, bo
+`terms` liczy wszystkie tokeny pola, wobec +50–120% dla osobnych pól) oraz parametry
 jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `nested` wariantów i par,
 `docs/reports/perf-2-search-model-2026-11-25.md`; D2).
 

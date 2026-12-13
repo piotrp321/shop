@@ -185,12 +185,13 @@ final readonly class InputContractFixtures
      * to the index of the tests by the indexing of the application. Its id is always the same, so every build replaces
      * the one document instead of leaving another one in the index after the rollback of the database.
      *
-     * @return array{productId: string, productName: string}
+     * @return array{productId: string, productName: string, categoryId: string}
      */
     private function indexedProduct(): array
     {
         $name = 'Namiot Zefir';
-        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $this->category()]);
+        $category = $this->category();
+        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $category]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         $container = $this->container();
@@ -205,7 +206,7 @@ final readonly class InputContractFixtures
         \assert(\is_string($alias));
         $clients->create(5.0)->indices()->refresh(['index' => $alias]);
 
-        return ['productId' => self::INDEXED_PRODUCT, 'productName' => $name];
+        return ['productId' => self::INDEXED_PRODUCT, 'productName' => $name, 'categoryId' => $category->id()->toString()];
     }
 
     private function container(): ContainerInterface

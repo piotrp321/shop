@@ -53,7 +53,7 @@ final class PublishedAliasTest extends TestCase
         $drafts = 0;
         foreach ($criteria as $label => $one) {
             // The exact searches and those with typos, which a listing without an exact match sends.
-            $searches = [...new ProductSearchQuery($one)->searches(0, 24), ...new ProductSearchQuery($one, typos: true)->searches(0, 24)];
+            $searches = array_column([...self::searchesOf(new ProductSearchQuery($one)), ...self::searchesOf(new ProductSearchQuery($one, typos: true))], 1);
             $withoutStatus = array_map(self::withoutStatusCondition(...), $searches);
             self::assertStringNotContainsString('"status"', json_encode($withoutStatus, \JSON_THROW_ON_ERROR), $label);
 
@@ -122,6 +122,19 @@ final class PublishedAliasTest extends TestCase
         $total = self::esValue($response, 'hits', 'total', 'value');
 
         return \is_int($total) ? $total : 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    /**
+     * The page, the count and the facets of a listing, as the pairs of header and body.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}>
+     */
+    private static function searchesOf(ProductSearchQuery $query): array
+    {
+        return [...$query->pageSearches(0, 24), ...$query->facetSearches()];
     }
 
     /**

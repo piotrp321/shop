@@ -8,6 +8,7 @@ use App\Catalog\Application\Search\OptionFacet;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ProductSort;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -141,10 +142,10 @@ final class ProductSearchQueryTest extends TestCase
         $typo = new ProductSearchCriteria(1, 2, phrase: 'butx', options: ['Kolor' => ['czarne']], sort: ProductSort::Name, facetCategoryIds: [self::ROOT]);
 
         $expected = $this->search($exact);
-        $result = $this->search($typo);
 
         self::assertSame(4, $expected->total);
-        self::assertEquals($expected, $result);
+        self::assertEquals($expected, $this->search($typo));
+        self::assertEquals($this->facets($exact), $this->facets($typo));
     }
 
     /**
@@ -160,13 +161,13 @@ final class ProductSearchQueryTest extends TestCase
 
         $black = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]));
         $blue = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['niebieskie']]));
-        $exact = $this->phrase('plecak');
+        $exactFacets = $this->facets(new ProductSearchCriteria(1, 24, phrase: 'plecak'));
         $available = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', availableOnly: true));
 
         self::assertSame([[], 0], [$this->names($black), $black->total]);
-        self::assertSame(['niebieskie' => 1, 'czarne' => 0], $this->options($black->facets->options)['Kolor']);
+        self::assertSame(['niebieskie' => 1, 'czarne' => 0], $this->options($this->facets(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]))->options)['Kolor']);
         self::assertSame([['Plecak miejski'], 1], [$this->names($blue), $blue->total]);
-        self::assertSame(0, $exact->facets->availableCount);
+        self::assertSame(0, $exactFacets->availableCount);
         self::assertSame([[], 0], [$this->names($available), $available->total]);
     }
 
@@ -280,12 +281,13 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->index(self::product('Rama', variants: [self::variant(['2024' => '42'], 100, true)]), self::product('Inna', variants: [self::variant(['2024' => '43'], 100, true)]));
 
-        $result = $this->search(new ProductSearchCriteria(1, 24, options: ['2024' => ['42']]));
+        $criteria = new ProductSearchCriteria(1, 24, options: ['2024' => ['42']]);
+        $options = $this->facets($criteria)->options;
 
-        self::assertSame(['Rama'], $this->names($result));
-        self::assertSame(1, $result->facets->options[0]->values[0]->count);
-        self::assertSame('2024', $result->facets->options[0]->axis);
-        self::assertSame(['42', '43'], array_map(static fn ($v): string => $v->value, $result->facets->options[0]->values));
+        self::assertSame(['Rama'], $this->names($this->search($criteria)));
+        self::assertSame(1, $options[0]->values[0]->count);
+        self::assertSame('2024', $options[0]->axis);
+        self::assertSame(['42', '43'], array_map(static fn ($v): string => $v->value, $options[0]->values));
     }
 
     // ---- sorting ----
@@ -349,7 +351,7 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24));
 
         self::assertSame(['Kolor' => ['czarne' => 4, 'białe' => 2], 'Rozmiar' => ['42' => 4, '43' => 2], 'Wymiar' => ['x' => 1, 'y' => 1]], $this->options($facets->options));
         foreach (['Kolor' => ['czarne', 'białe'], 'Rozmiar' => ['42', '43']] as $axis => $values) {
@@ -364,7 +366,7 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']]))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']]));
 
         $options = $this->options($facets->options);
         self::assertSame(['42' => 3, '43' => 1], $options['Rozmiar']);
@@ -379,7 +381,7 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['zielone'], 'Rozmiar' => ['42']]))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['zielone'], 'Rozmiar' => ['42']]));
 
         $options = $this->options($facets->options);
         self::assertSame(0, $options['Kolor']['zielone']);
@@ -392,7 +394,7 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24, options: ['Materiał' => ['skóra']]))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24, options: ['Materiał' => ['skóra']]));
 
         self::assertSame(0, $this->options($facets->options)['Materiał']['skóra']);
     }
@@ -401,13 +403,13 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24, availableOnly: true))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24, availableOnly: true));
 
         // Buyable variants: A black 42 and white 43, B black 43, D (below). Buty C and E have none.
         $options = $this->options($facets->options);
         self::assertSame($this->search(new ProductSearchCriteria(1, 24, availableOnly: true, options: ['Kolor' => ['czarne']]))->total, $options['Kolor']['czarne']);
         self::assertSame($this->search(new ProductSearchCriteria(1, 24, availableOnly: true, options: ['Rozmiar' => ['42']]))->total, $options['Rozmiar']['42']);
-        self::assertSame($this->search(new ProductSearchCriteria(1, 24, priceMin: 14000, options: ['Rozmiar' => ['43']]))->total, $this->options($this->search(new ProductSearchCriteria(1, 24, priceMin: 14000))->facets->options)['Rozmiar']['43']);
+        self::assertSame($this->search(new ProductSearchCriteria(1, 24, priceMin: 14000, options: ['Rozmiar' => ['43']]))->total, $this->options($this->facets(new ProductSearchCriteria(1, 24, priceMin: 14000))->options)['Rozmiar']['43']);
     }
 
     public function testOptionFacetsSeeThePhraseAndTheCategoryButNotTheVariantConditionOnTheAxisList(): void
@@ -418,7 +420,7 @@ final class ProductSearchQueryTest extends TestCase
             self::product('Kask', categoryAncestors: [self::ROOT, self::CHILD_A], variants: [self::variant(['Kolor' => 'biały'], 100, true)]),
         );
 
-        $facets = $this->search(new ProductSearchCriteria(1, 24, categoryId: self::CHILD_A, phrase: 'buty'))->facets;
+        $facets = $this->facets(new ProductSearchCriteria(1, 24, categoryId: self::CHILD_A, phrase: 'buty'));
 
         self::assertSame(['Kolor' => ['czarne' => 1]], $this->options($facets->options));
     }
@@ -433,7 +435,7 @@ final class ProductSearchQueryTest extends TestCase
             self::product('E', variants: [self::variant(['Materiał' => 'bawełna'], 100, true)]),
         );
 
-        $options = $this->search(new ProductSearchCriteria(1, 24))->facets->options;
+        $options = $this->facets(new ProductSearchCriteria(1, 24))->options;
 
         // Kolor: 4 products, Rozmiar: 3, Materiał: 1.
         self::assertSame(['Kolor', 'Rozmiar', 'Materiał'], array_map(static fn (OptionFacet $facet): string => $facet->axis, $options));
@@ -453,7 +455,7 @@ final class ProductSearchQueryTest extends TestCase
         }
         $this->index(self::product('Osie', variants: $variants), self::product('Wartości', variants: $many), self::product('Wartości 2', variants: $many));
 
-        $options = $this->search(new ProductSearchCriteria(1, 24))->facets->options;
+        $options = $this->facets(new ProductSearchCriteria(1, 24))->options;
 
         self::assertCount(10, $options);
         self::assertSame('Wiele', $options[0]->axis);
@@ -470,7 +472,7 @@ final class ProductSearchQueryTest extends TestCase
         }
         $this->index(self::product('Osie', variants: $variants));
 
-        $options = $this->search(new ProductSearchCriteria(1, 24, options: ['Os 12' => ['x']]))->facets->options;
+        $options = $this->facets(new ProductSearchCriteria(1, 24, options: ['Os 12' => ['x']]))->options;
 
         self::assertContains('Os 12', array_map(static fn (OptionFacet $facet): string => $facet->axis, $options));
         self::assertSame(1, $this->options($options)['Os 12']['x']);
@@ -484,7 +486,7 @@ final class ProductSearchQueryTest extends TestCase
         }
         $this->index(self::product('Wartości', variants: $many));
 
-        $options = $this->search(new ProductSearchCriteria(1, 24, options: ['Wiele' => ['w35']]))->facets->options;
+        $options = $this->facets(new ProductSearchCriteria(1, 24, options: ['Wiele' => ['w35']]))->options;
 
         self::assertSame(1, $this->options($options)['Wiele']['w35']);
     }
@@ -493,12 +495,12 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->indexShoes();
 
-        $all = $this->search(new ProductSearchCriteria(1, 24))->facets->price;
+        $all = $this->facets(new ProductSearchCriteria(1, 24))->price;
         self::assertNotNull($all);
         // Buyable: A 100 and 120, B 150, D 120 and 130, Plecak 50.
         self::assertSame([5000, 15000], [$all->min, $all->max]);
 
-        $black = $this->search(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']], priceMin: 99999))->facets->price;
+        $black = $this->facets(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']], priceMin: 99999))->price;
         self::assertNotNull($black);
         self::assertSame([10000, 15000], [$black->min, $black->max]);
     }
@@ -507,8 +509,8 @@ final class ProductSearchQueryTest extends TestCase
     {
         $this->index(self::product('Buty C', variants: [self::variant(['Kolor' => 'czarne'], 20000, false)]), self::product('Bez ceny'));
 
-        self::assertNull($this->search(new ProductSearchCriteria(1, 24))->facets->price);
-        self::assertNull($this->search(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']]))->facets->price);
+        self::assertNull($this->facets(new ProductSearchCriteria(1, 24))->price);
+        self::assertNull($this->facets(new ProductSearchCriteria(1, 24, options: ['Kolor' => ['czarne']]))->price);
     }
 
     public function testAvailableCountIsTheTotalAfterAddingAvailability(): void
@@ -524,17 +526,17 @@ final class ProductSearchQueryTest extends TestCase
             new ProductSearchCriteria(1, 24, availableOnly: true),
         ] as $criteria) {
             $withAvailability = new ProductSearchCriteria(1, 24, $criteria->categoryId, $criteria->phrase, $criteria->options, $criteria->priceMin, $criteria->priceMax, true);
-            self::assertSame($this->search($withAvailability)->total, $this->search($criteria)->facets->availableCount);
+            self::assertSame($this->search($withAvailability)->total, $this->facets($criteria)->availableCount);
         }
-        self::assertSame(4, $this->search(new ProductSearchCriteria(1, 24))->facets->availableCount);
+        self::assertSame(4, $this->facets(new ProductSearchCriteria(1, 24))->availableCount);
     }
 
     public function testFacetsDoNotDependOnThePage(): void
     {
         $this->indexShoes();
 
-        $first = $this->search(new ProductSearchCriteria(1, 2))->facets;
-        $beyond = $this->search(new ProductSearchCriteria(99, 2))->facets;
+        $first = $this->facets(new ProductSearchCriteria(1, 2));
+        $beyond = $this->facets(new ProductSearchCriteria(99, 2));
 
         self::assertEquals($first, $beyond);
     }
@@ -548,13 +550,13 @@ final class ProductSearchQueryTest extends TestCase
             self::product('Zielone', categoryAncestors: [self::ROOT, self::CHILD_B], variants: [self::variant(['Kolor' => 'zielone'], 100, true)]),
         );
 
-        $all = $this->search(new ProductSearchCriteria(1, 24, categoryId: self::ROOT, facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->facets->categoryCounts;
+        $all = $this->facets(new ProductSearchCriteria(1, 24, categoryId: self::ROOT, facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->categoryCounts;
         self::assertSame([self::CHILD_A => 2, self::CHILD_B => 2], $all);
 
-        $black = $this->search(new ProductSearchCriteria(1, 24, categoryId: self::ROOT, options: ['Kolor' => ['czarne']], facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->facets->categoryCounts;
+        $black = $this->facets(new ProductSearchCriteria(1, 24, categoryId: self::ROOT, options: ['Kolor' => ['czarne']], facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->categoryCounts;
         self::assertSame([self::CHILD_A => 2], $black);
 
-        $deeper = $this->search(new ProductSearchCriteria(1, 24, categoryId: self::CHILD_A, facetCategoryIds: [self::LEAF]))->facets->categoryCounts;
+        $deeper = $this->facets(new ProductSearchCriteria(1, 24, categoryId: self::CHILD_A, facetCategoryIds: [self::LEAF]))->categoryCounts;
         self::assertSame([self::LEAF => 1], $deeper);
     }
 
@@ -565,8 +567,8 @@ final class ProductSearchQueryTest extends TestCase
             self::product('Buty', categoryAncestors: [self::ROOT, self::CHILD_B]),
         );
 
-        self::assertSame([self::CHILD_B => 1], $this->search(new ProductSearchCriteria(1, 24, phrase: 'buty', facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->facets->categoryCounts);
-        self::assertSame([], $this->search(new ProductSearchCriteria(1, 24, facetCategoryIds: []))->facets->categoryCounts);
+        self::assertSame([self::CHILD_B => 1], $this->facets(new ProductSearchCriteria(1, 24, phrase: 'buty', facetCategoryIds: [self::CHILD_A, self::CHILD_B]))->categoryCounts);
+        self::assertSame([], $this->facets(new ProductSearchCriteria(1, 24, facetCategoryIds: []))->categoryCounts);
     }
 
     public function testTotalIncludesTheVariantFilterAndPagesAreCutAfterIt(): void
@@ -596,7 +598,7 @@ final class ProductSearchQueryTest extends TestCase
             new ProductSearchCriteria(1, 24, priceMax: 2000),
             new ProductSearchCriteria(1, 24, availableOnly: true, sort: ProductSort::PriceAsc),
         ];
-        $before = array_map(fn (ProductSearchCriteria $c): SearchResult => $this->search($c), $criteria);
+        $before = array_map(fn (ProductSearchCriteria $c): array => [$this->search($c), $this->facets($c)], $criteria);
 
         $this->index(
             self::product('Buty Szkic', categoryAncestors: [self::ROOT, self::CHILD_A, self::LEAF], variants: [
@@ -606,19 +608,20 @@ final class ProductSearchQueryTest extends TestCase
         );
 
         foreach ($criteria as $i => $c) {
-            self::assertEquals($before[$i], $this->search($c), 'criteria #'.$i);
+            self::assertEquals($before[$i], [$this->search($c), $this->facets($c)], 'criteria #'.$i);
         }
         self::assertSame(0, $this->search(new ProductSearchCriteria(1, 24, phrase: 'szkic'))->total);
     }
 
     public function testEmptyIndexGivesEmptyFacets(): void
     {
-        $result = $this->search(new ProductSearchCriteria(1, 24, phrase: 'kask', options: ['Kolor' => ['czarne']]));
+        $criteria = new ProductSearchCriteria(1, 24, phrase: 'kask', options: ['Kolor' => ['czarne']]);
+        $facets = $this->facets($criteria);
 
-        self::assertSame(0, $result->total);
-        self::assertSame(0, $result->facets->availableCount);
-        self::assertNull($result->facets->price);
-        self::assertSame(0, $this->options($result->facets->options)['Kolor']['czarne']);
+        self::assertSame(0, $this->search($criteria)->total);
+        self::assertSame(0, $facets->availableCount);
+        self::assertNull($facets->price);
+        self::assertSame(0, $this->options($facets->options)['Kolor']['czarne']);
     }
 
     // ---- fixtures and helpers ----
@@ -648,6 +651,11 @@ final class ProductSearchQueryTest extends TestCase
     private function search(ProductSearchCriteria $criteria): SearchResult
     {
         return (new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias()))->search($criteria);
+    }
+
+    private function facets(ProductSearchCriteria $criteria): SearchFacets
+    {
+        return (new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias()))->facets($criteria);
     }
 
     /**

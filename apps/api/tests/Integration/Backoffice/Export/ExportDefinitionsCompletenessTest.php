@@ -42,6 +42,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/content/pages' => 'the six information pages of the store (a fixed set)',
         '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
+        '/api/v1/admin/filterable-parameters' => 'the names of the parameters offered as filters of the store listing: a list of names, not records',
         '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',
         '/api/v1/admin/imports' => 'the jobs of the imports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
