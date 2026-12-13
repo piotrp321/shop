@@ -41,8 +41,8 @@ final class CartDeliveryEndpointTest extends WebTestCase
         }
         self::assertSame(
             [
-                ['name' => 'Kurier', 'description' => '', 'costGross' => 1_999, 'freeFromGross' => 29_900, 'missingToFreeGross' => 19_900, 'totalGross' => 11_999, 'kind' => 'courier'],
-                ['name' => 'Odbiór w sklepie', 'description' => 'Wtorek–piątek', 'costGross' => 999, 'freeFromGross' => null, 'missingToFreeGross' => null, 'totalGross' => 10_999, 'kind' => 'courier'],
+                ['name' => 'Kurier', 'description' => '', 'costGross' => 1_999, 'freeFromGross' => 29_900, 'missingToFreeGross' => 19_900, 'totalGross' => 11_999, 'kind' => 'courier', 'cartPromotion' => null, 'codeDiscountGross' => null, 'freeDelivery' => null],
+                ['name' => 'Odbiór w sklepie', 'description' => 'Wtorek–piątek', 'costGross' => 999, 'freeFromGross' => null, 'missingToFreeGross' => null, 'totalGross' => 10_999, 'kind' => 'courier', 'cartPromotion' => null, 'codeDiscountGross' => null, 'freeDelivery' => null],
             ],
             array_map(static fn (array $o): array => array_diff_key($o, ['methodId' => true]), $delivery['options']),
             'by position; the total is the goods of the cart plus the cost',
