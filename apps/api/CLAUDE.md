@@ -10,7 +10,8 @@ Z katalogu głównego: `make -C apps/api <cel>`.
 - `audit` – `composer audit --locked --no-dev --abandoned=report`: każde ogłoszenie bezpieczeństwa dla pakietu
   produkcyjnego kończy cel błędem (ogłoszenia nie mają wagi), pakiety porzucone są tylko wypisywane; błąd narzędzia
   i brak sieci to też błąd. Wyjątek to wyłącznie wpis `config.audit.ignore` w `composer.json` z identyfikatorem
-  ogłoszenia i powodem; zwykle zależność się aktualizuje (`composer update <pakiet>`).
+  ogłoszenia i powodem (test `ComposerAuditConfigTest` w `check` zakazuje kluczy `config.policy` i innych kluczy
+  `config.audit` niż `ignore`, bo wyłączają audyt albo robią z braku sieci wynik „czysto”); zwykle zależność się aktualizuje (`composer update <pakiet>`).
 - `test` – wszystkie, `test-unit` – jednostkowe (bez Postgresa, Elasticsearch, RabbitMQ); argumenty w `PHPUNIT_ARGS`.
   CI uruchamia suity `unit`, `integration`, `functional` w macierzy `checks-part` w `ci.yml`: nowa suita wymaga
   nowej części. Suity `demo-data*` biegną tylko na żądanie (`demo-data.yml`); standardowe CI uruchamia grupę
