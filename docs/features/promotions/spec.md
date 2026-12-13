@@ -159,7 +159,7 @@ skutecznej (promocja tego nie zmienia).
 
 ### Cena Omnibus (R7)
 
-`LowestPriorPrice::of(now, current, history, promotions, membership, productId)` (domena, czysta funkcja, dla jednego
+`LowestPriorPrice::of(now, current, history, promotions, membership, productId, horizon)` (domena, czysta funkcja, dla jednego
 wariantu):
 - chwila `T0` to początek ostatniego nieprzerwanego odcinka, w którym obowiązuje bieżąca cena skuteczna, bez limitu
   długości: nakładające się promocje mogą trzymać tę samą cenę dłużej niż 90 dni i wtedy to jedna obniżka (przedłużenie
