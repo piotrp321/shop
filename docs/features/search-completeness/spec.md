@@ -133,7 +133,9 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 - Parametry adresu: `marka=<marka>` i `parametr=<nazwa>:<wartość>` (powtarzane), na liście parametrów VCL i w teście
   VTC; adresy składa `catalog-href.ts`.
 - Filtry: grupa „Marka” i grupa na każdy parametr w kolumnie filtrów, z liczbami, w aktywnych filtrach (chipy)
-  i w szufladzie poniżej `lg`. Długie listy przewija `.filter-scroll` wzorca.
+  i w szufladzie poniżej `lg`. Długie listy przewija `.filter-scroll` wzorca. Panel nie pozwala przekroczyć limitów
+  API (20 marek; po 50 wartości z 5 różnych nazw dla parametrów i opcji): po dojściu do limitu niezaznaczone wartości,
+  które by go przekroczyły, są wyłączone, a pod grupą stoi powód.
 - Wyszukiwarka: lista podpowiedzi pod polem po 250–300 ms bez wpisywania, od 2 znaków, przez trasę BFF sklepu
   do API przez Varnish (`app/api/search-suggestions`); combobox z klawiaturą (strzałki, Enter, Escape),
   stanami ładowania, pustym i błędu (z ponowieniem). Zmiana frazy, Escape, kliknięcie poza polem i zamknięcie panelu

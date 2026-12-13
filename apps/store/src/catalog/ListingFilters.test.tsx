@@ -273,4 +273,32 @@ describe("ListingFilters: brands and parameters", () => {
     setup({ brands: ["Nieznana"] }, { ...FACETS, brands: [{ value: "Nieznana", count: 0 }] });
     expect(box("Nieznana (0)").checked).toBe(true);
   });
+
+  // The limits of the API (20 brands; 50 values of 5 different names for parameters and options): past them the listing
+  // would be a 400 „Nieprawidłowy filtr”, so the panel offers no more and says why.
+  it("offers no 21st brand: the unchecked brands are disabled, the checked ones may still be unchecked", () => {
+    const brands = Array.from({ length: 21 }, (_, index) => ({ value: `M${index}`, count: 1 }));
+    setup({ brands: brands.slice(0, 20).map((brand) => brand.value) }, { ...FACETS, brands });
+    expect(box("M20 (1)").disabled).toBe(true);
+    expect(box("M0 (1)").disabled).toBe(false);
+    expect(screen.getByText("Można wybrać najwyżej 20 marek.")).toBeTruthy();
+  });
+
+  it("offers no parameter of a 6th name but more values of the 5 chosen ones", () => {
+    const parameters = Array.from({ length: 6 }, (_, index) => ({ name: `P${index}`, values: [{ value: "a", count: 1 }, { value: "b", count: 1 }] }));
+    setup({ parameters: parameters.slice(0, 5).map((parameter) => `${parameter.name}:a`) }, { ...FACETS, parameters });
+    const group = (name: string) => within(screen.getByRole("group", { name }));
+    expect((group("P5").getByRole("checkbox", { name: "a (1)" }) as HTMLInputElement).disabled).toBe(true);
+    expect((group("P0").getByRole("checkbox", { name: "b (1)" }) as HTMLInputElement).disabled).toBe(false);
+    expect(group("P5").getByText("Można wybrać najwyżej 50 wartości z 5 różnych parametrów.")).toBeTruthy();
+    expect(group("P0").queryByText(/Można wybrać/)).toBeNull();
+  });
+
+  it("offers no 51st option value, even of a chosen axis", () => {
+    const values = Array.from({ length: 51 }, (_, index) => ({ value: `v${index}`, count: 1 }));
+    setup({ options: values.slice(0, 50).map((value) => `Kolor:${value.value}`) }, { ...FACETS, options: [{ axis: "Kolor", values }] });
+    expect(box("v50 (1)").disabled).toBe(true);
+    expect(box("v0 (1)").disabled).toBe(false);
+    expect(screen.getByText("Można wybrać najwyżej 50 opcji z 5 różnych cech.")).toBeTruthy();
+  });
 });

@@ -203,6 +203,24 @@ export function toggleBrand(state: ListingState, brand: string): ListingState {
   return { ...state, brands: toggled(state.brands, brand), page: undefined };
 }
 
+// The limits of the filters in the API (`BrandFilter::MAX_BRANDS`, `PairFilter::MAX_ENTRIES` and `MAX_NAMES`): a
+// listing past them is a 400, so the filters offer no more.
+const MAX_BRANDS = 20;
+const MAX_PAIRS = 50;
+const MAX_PAIR_NAMES = 5;
+
+/** Whether one more brand may be chosen. */
+export function canAddBrand(state: ListingState): boolean {
+  return state.brands.length < MAX_BRANDS;
+}
+
+/** Whether the token `<name>:<value>` of an option or a parameter may join `chosen` (the tokens of its key). */
+export function canAddPair(chosen: string[], token: string): boolean {
+  const nameOf = (pair: string) => pair.slice(0, pair.indexOf(":"));
+  const names = new Set(chosen.map(nameOf));
+  return chosen.length < MAX_PAIRS && (names.has(nameOf(token)) || names.size < MAX_PAIR_NAMES);
+}
+
 /** `parameter` is the token `<name>:<value>`. */
 export function toggleParameter(state: ListingState, parameter: string): ListingState {
   return { ...state, parameters: toggled(state.parameters, parameter), page: undefined };
