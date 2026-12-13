@@ -66,7 +66,7 @@ Układ ekranu przy szerokości od 1024 px:
   ponownie!” (13 px 500), „Profil” (500) z ikoną, linia, „Wyloguj” (500) z ikoną. Menu wyskakujące mają promień 10 px, ramkę `input-border`, cień `shadow-md` (0 1px 4px), odstęp 4 px;
   pozycje 14 px z odstępem 6/15 px, promień 5 px, ikona 16 px, tło `accent` pod kursorem i przy fokusie. Bez
   elementów demonstracyjnych wzorca (mega menu, aplikacje, wiadomości, język, ustawienia wyglądu).
-- **Nagłówek strony** w treści: szary pasek z promieniem 10 px i odstępem 8/12 px, w nim tytuł H1 (16 px, 700,
+- **Nagłówek strony** w treści: szary pasek (w ciemnym motywie bez tła, jak we wzorcu) z promieniem 10 px i odstępem 8/12 px, w nim tytuł H1 (16 px, 700,
   kolor tekstu `foreground`) po lewej i okruszki po prawej (`Pulpit › Katalog › Produkty`): 14 px 400 w kolorze
   `foreground`, linki granatowe pod kursorem, separator: strzałka w prawo 14 px, odstęp 5 px, bieżąca pozycja bez
   linku w kolorze `muted-foreground`.
@@ -76,7 +76,7 @@ Układ ekranu przy szerokości od 1024 px:
   przerywana jasna linia pod nagłówkiem; treść karty z odstępem 20 px. Karta listy: pasek narzędzi u góry (oddzielony
   przerywaną linią), tabela, stopka z zakresem i pagerem.
 - **Pasek narzędzi listy** w jednym rzędzie od 1024 px; na węższym ekranie zawija się, a poniżej 768 px każda
-  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu): wyszukiwarka z ikoną lupy, filtry jako
+  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu); lista produktów (wariant `paces`): w pierwszym rzędzie wyszukiwarka i akcje, pod nimi na całą szerokość „Filtruj:” z filtrami, „Sortuj” i rozmiarem strony, a poniżej 768 px filtry w dwóch kolumnach: wyszukiwarka z ikoną lupy, filtry jako
   listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
   „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
   wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
@@ -177,7 +177,7 @@ Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z
 | `topbar` | = `background` | `#252630` | tło topbaru |
 | `topbar-item` | `#6c757d` | `#adb5bf` | ikony, wyszukiwarka i konto w topbarze |
 | `search`, `search-border` | `#f7f8fd`, `#e8e9ef` | `#2d2e3c`, `#2d2e3c` | pole wyszukiwania w topbarze |
-| `page-title` | `#e9e9ef` | `#252630` | pasek tytułu strony (H1 i okruszki) |
+| `page-title` | `#e9e9ef` | przezroczysty | pasek tytułu strony (H1 i okruszki); w ciemnym motywie Paces nie ma tła paska |
 | `table-head` (`muted`) | `#f9fafc` | `#272832` | tło nagłówka tabeli, pole tylko do odczytu |
 | `accent` | `#f6f7fb` | `#272832` | pozycja menu wyskakującego pod kursorem i wybrana, podświetlenie kafla |
 | `separator` | `#eceef2` | `#293036` | linie wierszy i kart |
@@ -264,7 +264,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   sidebarem rozwiniętym na stałe a zwiniętym do ikon; stan w `localStorage` (`admin.sidebar`), domyślnie rozwinięty.
   W zwiniętym ikona pozycji ma nazwę dostępną z etykiety (etykieta jest ukryta tylko wizualnie), a kursor albo fokus
   w sidebarze rozwija go nad treścią. Bez automatycznego zwijania przy szerokości okna: wybór należy do pracownika.
-- **Topbar** (wygląd: „Wzorzec wyglądu”): na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…”
+- **Topbar** (wygląd: „Wzorzec wyglądu”): na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj…” (nazwa dostępna „Szukaj produktu”; poniżej 640 px bez ikony „Sklep”, który jest też w stopce)
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
   liczy API i lista produktów), przechodzi do `/products?q=` z tą frazą. Fraza pusta nic nie robi. Fraza krótsza niż
   2 znaki albo dłuższa niż 100 nie nawiguje: pod polem pojawia się „Wpisz od 2 do 100 znaków.” (połączona z polem
@@ -855,7 +855,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 17. `/system` dla `admin` pokazuje usługi z „Działa”/„Nie działa” i „Zdarzenia czekające na wysłanie”; kryteria
     świeżości z `dashboard-data-freshness` przechodzą na tym ekranie; `marketing` wchodzący na `/system` albo
     `/orders` ląduje na pulpicie z komunikatem „Nie masz dostępu do tej strony.”, który nie wraca po przeładowaniu.
-18. Topbar: Enter w „Szukaj produktu…” z „buty” przechodzi do `/products?q=buty` (także gdy lista produktów jest
+18. Topbar: Enter w polu „Szukaj produktu” z „buty” przechodzi do `/products?q=buty` (także gdy lista produktów jest
     już otwarta: lista pokazuje wyniki dla „buty” od pierwszej strony); Enter z „b”, z samymi spacjami albo ze 101
     znakami nie zmienia trasy, a fraza „b” i 101 znaków pokazują „Wpisz od 2 do 100 znaków.”; link „Sklep” ma adres
     z `VITE_STORE_URL` i otwiera nową kartę; role są po polsku. `docker/40-admin-config.sh` bez `VITE_STORE_URL`

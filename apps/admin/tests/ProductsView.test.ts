@@ -430,7 +430,7 @@ describe("ProductsView", () => {
       expect(main.get("[data-testid=line-category]").text()).toBe("Kategoria: Sport");
       expect(main.get("[data-testid=line-category]").classes()).toContain("xl:hidden");
       expect(main.get("[data-testid=line-updated]").text()).toBe("Ostatnia zmiana: 01.11.2026, 13:30:00");
-      expect(main.get("[data-testid=line-updated]").classes()).toContain("2xl:hidden");
+      expect(main.get("[data-testid=line-updated]").classes()).toContain("xl:hidden");
       expect(main.get("[data-testid=line-code]").text()).toBe("Kod: P-1");
       expect(main.get("[data-testid=line-code]").classes()).toContain("min-[900px]:hidden");
       const heads = wrapper.findAll("th");
@@ -449,7 +449,7 @@ describe("ProductsView", () => {
       ]);
       expect(heads[1]!.classes()).toContain("min-[900px]:table-cell");
       expect(heads[2]!.classes()).toContain("xl:table-cell");
-      expect(heads[9]!.classes()).toContain("2xl:table-cell");
+      expect(heads[9]!.classes()).toContain("xl:table-cell");
     });
 
     it("scrolls in a region named by the list", async () => {

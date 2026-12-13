@@ -312,7 +312,7 @@ const { edges, measure } = useScrollEdges(region, table);
                           v-for="hidden in hiddenColumns"
                           :key="hidden.key"
                           :data-testid="`line-${hidden.key}`"
-                          :class="hiddenLine(hidden.hideBelow!)"
+                          :class="['md:whitespace-nowrap', hiddenLine(hidden.hideBelow!)]"
                         >{{ hidden.header }}: {{ hidden.text?.(row) }}</span>
                       </div>
                     </div>
