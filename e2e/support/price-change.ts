@@ -41,6 +41,9 @@ export async function changePriceInPanel(page: Page, productName: string): Promi
     await expect(link, "the search finds the product").toHaveCount(1, { timeout: 3_000 });
   }).toPass({ timeout: INDEX_WAIT_MS });
   await link.click();
+  // The link opens the read-only page of the product; the prices are in the card of its edit form.
+  await page.getByTestId("edit").click();
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}\/edit$/);
 
   const row = page.getByTestId("price-stock-row");
   await expect(row, "the product has its one default variant").toHaveCount(1);
