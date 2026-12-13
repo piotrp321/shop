@@ -39,7 +39,7 @@ Część hosta (#412, rotacja sekretów, potwierdzenie po wdrożeniu przez Argo 
   porty 443 i 587 i tylko pody, które ich używają), `kube-api` (Kubernetes API, tylko pody z `kubectl`: `initialize`,
   `purge-caches`, `reindex`; tylko one montują token). Standardowa NetworkPolicy nie filtruje domen: egress do internetu
   ogranicza się do portów i zakresów adresów.
-- Wejście publiczne (API, Varnish, sklep i kasa za Traefikiem) jest w polityce `public-entry`. `make close` ustawia jej
+- Wejście publiczne (API, Varnish, sklep i kasa za Traefikiem) jest w polityce `public-entry`: Traefik do portu nazwanego `http` każdego z tych podów (port z wiersza tabeli). `make close` ustawia jej
   `podSelector` na selektor, który nie wybiera żadnego poda (Traefik odpowiada 502), `make open` przywraca selektor
   z adnotacji `shop/open-selector`. Logowanie, panel, imgproxy i pliki Garage działają przy zamkniętym sklepie. Argo CD
   ignoruje `podSelector` tej polityki (`ignoreDifferences` z `RespectIgnoreDifferences`), więc synchronizacja go nie
@@ -90,7 +90,5 @@ Część hosta (#412, rotacja sekretów, potwierdzenie po wdrożeniu przez Argo 
   adres publiczny na porcie 443 albo 587.
 - Pody jednego obrazu API dzielą sekrety API (wspólny zestaw `shop.secretEnv`).
 - Compose: wspólny `.env.local` (D3).
-- `public-entry` ma jeden selektor dla czterech serwerów, więc wpuszcza Traefika na porty 80 i 3000 każdego z nich (na
-  porcie spoza tabeli nic dziś nie słucha).
 - Profiler: PVC `api-profiler-profiles`, który przetrwał od wdrożenia z profilerem sprzed zmiany, ma katalogi roota;
   profiler działa jako `www-data` i nie zapisze w nich profili. Wdrożenie bez profilera usuwa PVC.

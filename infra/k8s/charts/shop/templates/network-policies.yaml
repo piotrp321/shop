@@ -144,8 +144,7 @@ spec:
   egress: {{ get $egress $client | toJson }}
 {{- end }}
 {{- $entry := list -}}
-{{- $entryPorts := list -}}
-{{- range $public }}{{ $entry = append $entry .to }}{{ $entryPorts = concat $entryPorts .ports }}{{ end -}}
+{{- range $public }}{{ $entry = append $entry .to }}{{ end -}}
 {{- $openSelector := dict "matchExpressions" (list (dict "key" "app.kubernetes.io/name" "operator" "In" "values" (uniq $entry))) }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -162,4 +161,5 @@ spec:
   policyTypes: ["Ingress"]
   ingress:
     - from: [{{ get $peers "traefik" | toJson }}]
-      ports: {{ uniq $entryPorts | toJson }}
+      # The container port named http of each pod: Traefik reaches only the port of its row on each server.
+      ports: [{"port": "http", "protocol": "TCP"}]
