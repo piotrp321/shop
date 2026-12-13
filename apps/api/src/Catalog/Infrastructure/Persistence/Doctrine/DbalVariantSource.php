@@ -40,19 +40,13 @@ final readonly class DbalVariantSource implements VariantSource
 
         return array_map(static function (array $row): array {
             \assert(\is_string($row['id']) && \is_string($row['product_id']) && \is_string($row['name']) && \is_bool($row['published']));
-            $mainImage = null;
-            if (\is_string($row['main_image'])) {
-                $image = json_decode($row['main_image'], true, flags: \JSON_THROW_ON_ERROR);
-                \assert(\is_array($image) && \is_string($image['key']) && \is_string($image['alt']));
-                $mainImage = ['key' => $image['key'], 'alt' => $image['alt']];
-            }
 
             return [
                 'id' => $row['id'],
                 'productId' => $row['product_id'],
                 'name' => $row['name'],
                 'values' => self::values($row['option_values']),
-                'mainImage' => $mainImage,
+                'mainImage' => self::mainImage($row['main_image']),
                 'published' => $row['published'],
             ];
         }, $rows);
@@ -118,7 +112,7 @@ final readonly class DbalVariantSource implements VariantSource
         }
 
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published, v.id AS variant_id, v.option_values, v.sku
+            'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published, p.images->0 AS main_image, v.id AS variant_id, v.option_values, v.sku
              FROM catalog_product p
              JOIN catalog_product_variant v ON v.product_id = p.id
              WHERE p.id = ANY(CAST(:ids AS uuid[]))
@@ -139,6 +133,7 @@ final readonly class DbalVariantSource implements VariantSource
                 'axes' => self::values($row['variant_axes']),
                 'taxClass' => $row['tax_class'],
                 'published' => $row['published'],
+                'mainImage' => self::mainImage($row['main_image']),
                 'variants' => [],
             ];
             // A variant without an SKU has NULL in the column.
@@ -183,6 +178,22 @@ final readonly class DbalVariantSource implements VariantSource
      *
      * @param list<string> $ids
      */
+    /**
+     * The first image of the JSON list of the product (`images->0`), null for a product without images.
+     *
+     * @return array{key: string, alt: string}|null
+     */
+    private static function mainImage(mixed $json): ?array
+    {
+        if (!\is_string($json)) {
+            return null;
+        }
+        $image = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+        \assert(\is_array($image) && \is_string($image['key']) && \is_string($image['alt']));
+
+        return ['key' => $image['key'], 'alt' => $image['alt']];
+    }
+
     private static function uuidArray(array $ids): string
     {
         return '{'.implode(',', $ids).'}';

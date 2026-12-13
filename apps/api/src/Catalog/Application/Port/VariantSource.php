@@ -39,11 +39,11 @@ interface VariantSource
 
     /**
      * A product that does not exist is left out, the order of products is unspecified; the variants of a product
-     * are in position order.
+     * are in position order. The main image is the first of the images of the product.
      *
      * @param list<ProductId> $ids
      *
-     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none
+     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, mainImage: array{key: string, alt: string}|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none
      */
     public function ofProducts(array $ids): array;
 

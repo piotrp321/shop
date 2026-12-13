@@ -1836,6 +1836,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ratings of the shop
+         * @description The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share of each rating, 5 to 1. Administrators and marketing.
+         */
+        get: operations["getReviewSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reviews/{reviewId}/approval": {
         parameters: {
             query?: never;
@@ -2940,6 +2960,8 @@ export interface components {
             productId: string;
             /** @description The current name of the product; null when the catalog no longer has it. */
             productName: string | null;
+            /** @description The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has. */
+            productImage: components["schemas"]["ImageViewResponse"] | null;
             /** @example Jan K. */
             authorName: string;
             rating: number;
@@ -2950,6 +2972,22 @@ export interface components {
              * @description The last write of the customer.
              */
             submittedAt: string;
+        };
+        RatingSummary: {
+            /**
+             * Format: float
+             * @description The average of the published ratings with one decimal, rounded half up; null without ratings.
+             * @example 4.7
+             */
+            average: number | null;
+            /** @example 128 */
+            count: number;
+            /** @description The ratings 5 to 1, each with its number and its share in whole per cent. */
+            stars: {
+                rating: number;
+                count: number;
+                percent: number;
+            }[];
         };
         /** @enum {string} */
         BackofficeReviewStatus: "pending" | "approved" | "rejected";
@@ -14519,6 +14557,53 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getReviewSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary, also an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingSummary"];
                 };
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */

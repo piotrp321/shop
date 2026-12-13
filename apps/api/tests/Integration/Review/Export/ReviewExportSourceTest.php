@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Review\Export;
 
-use App\Catalog\Application\Query\GetProductNames;
+use App\Catalog\Application\Query\GetProductLabels;
 use App\Review\UI\Http\Export\ReviewExportQuery;
 use App\Review\UI\Http\Export\ReviewExportSource;
 use Doctrine\DBAL\Connection;
@@ -85,7 +85,7 @@ final class ReviewExportSourceTest extends KernelTestCase
 
     public function testAPageOfMoreProductsThanOneQueryOfCatalogTakes(): void
     {
-        $count = GetProductNames::MAX_PRODUCTS + 1;
+        $count = GetProductLabels::MAX_PRODUCTS + 1;
         for ($i = 0; $i < $count; ++$i) {
             $this->review(\sprintf('2026-11-10 10:%02d:%02d+00:00', intdiv($i, 60), $i % 60), 'approved', null, Uuid::v4()->toRfc4122());
         }

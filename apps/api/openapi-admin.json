@@ -11445,6 +11445,63 @@
                 ]
             }
         },
+        "/api/v1/admin/reviews/summary": {
+            "get": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Ratings of the shop",
+                "description": "The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share of each rating, 5 to 1. Administrators and marketing.",
+                "operationId": "getReviewSummary",
+                "responses": {
+                    "200": {
+                        "description": "The summary, also an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RatingSummary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/reviews/{reviewId}/approval": {
             "post": {
                 "tags": [
@@ -14436,6 +14493,7 @@
                     "version",
                     "productId",
                     "productName",
+                    "productImage",
                     "authorName",
                     "rating",
                     "body",
@@ -14461,6 +14519,15 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "productImage": {
+                        "description": "The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ImageViewResponse"
+                            }
+                        ]
+                    },
                     "authorName": {
                         "type": "string",
                         "example": "Jan K."
@@ -14481,6 +14548,58 @@
                         "description": "The last write of the customer.",
                         "type": "string",
                         "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "RatingSummary": {
+                "required": [
+                    "average",
+                    "count",
+                    "stars"
+                ],
+                "properties": {
+                    "average": {
+                        "description": "The average of the published ratings with one decimal, rounded half up; null without ratings.",
+                        "type": "number",
+                        "format": "float",
+                        "example": 4.7,
+                        "nullable": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "example": 128,
+                        "minimum": 0
+                    },
+                    "stars": {
+                        "description": "The ratings 5 to 1, each with its number and its share in whole per cent.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "rating",
+                                "count",
+                                "percent"
+                            ],
+                            "properties": {
+                                "rating": {
+                                    "type": "integer",
+                                    "maximum": 5,
+                                    "minimum": 1
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "percent": {
+                                    "type": "integer",
+                                    "maximum": 100,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 5,
+                        "minItems": 5
                     }
                 },
                 "type": "object"

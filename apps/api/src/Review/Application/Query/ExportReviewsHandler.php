@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Review\Application\Query;
 
-use App\Review\Application\Port\ProductNames;
+use App\Review\Application\Port\ProductLabels;
 use App\Review\Application\Port\ReviewReader;
 use App\Review\Application\View\BackofficeReviewView;
 use App\Shared\Domain\CursorText;
@@ -19,7 +19,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class ExportReviewsHandler
 {
-    public function __construct(private ReviewReader $reader, private ProductNames $names)
+    public function __construct(private ReviewReader $reader, private ProductLabels $labels)
     {
     }
 
@@ -36,11 +36,11 @@ final readonly class ExportReviewsHandler
         $rows = $this->reader->exportPage($query->status, \is_string($after) ? $after : null, $query->startedAt, $query->limit + 1);
         $ended = \count($rows) <= $query->limit;
         $rows = \array_slice($rows, 0, $query->limit);
-        $names = [] === $rows ? [] : $this->names->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))));
+        $labels = [] === $rows ? [] : $this->labels->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))));
         $last = array_last($rows);
 
         return new ReviewExportPage(
-            array_map(static fn ($row): BackofficeReviewView => new BackofficeReviewView($row, $names[$row->productId] ?? null), $rows),
+            array_map(static fn ($row): BackofficeReviewView => new BackofficeReviewView($row, $labels[$row->productId] ?? null), $rows),
             null === $last ? ($query->cursor ?? []) : ['after' => $last->id],
             $ended,
         );
