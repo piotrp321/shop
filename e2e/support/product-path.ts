@@ -24,8 +24,8 @@ export async function productPath(request: APIRequestContext, name: string): Pro
   return productHref(await findProduct(request, name));
 }
 
-/** An element of the product itself: the tiles of "Podobne produkty" carry the same test ids (price, availability). */
+/** An element of the product itself: the tiles of "Podobne produkty", outside "product-details", carry the same test ids (price, availability). */
 export const mainTestId = (page: Page, id: "price" | "availability"): Locator =>
-  page.locator(`[data-testid="${id}"]:not([data-testid="similar-products"] *)`);
+  page.getByTestId("product-details").getByTestId(id);
 
 export const mainPrice = (page: Page): Locator => mainTestId(page, "price");
