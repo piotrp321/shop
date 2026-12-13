@@ -43,7 +43,7 @@ interface VariantSource
      *
      * @param list<ProductId> $ids
      *
-     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none
+     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, imageKey: string|null, imageAlt: string|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none; the key and the alternative text of the first image of the product, null without images
      */
     public function ofProducts(array $ids): array;
 

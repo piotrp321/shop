@@ -1,6 +1,6 @@
 # Plan: obszar magazynu w panelu według Paces (magazyny, stany, przesunięcia)
 
-Analiza i plan do decyzji właściciela, bez implementacji. Wzorzec: Paces Tailwind, skórka Minimal, sekcja
+Analiza i plan z decyzjami właściciela z 2026-12-13 (§5a); implementacja na gałęzi epiku. Wzorzec: Paces Tailwind, skórka Minimal, sekcja
 Ecommerce › Inventory: `apps-ecommerce-warehouse`, `apps-ecommerce-product-stocks`, `apps-ecommerce-purchased-orders`
 (kopia lokalna i podgląd: `docs/adr/ui-reference-templates.md`). Działanie obszaru opisują
 `docs/features/inventory/spec.md`, `docs/features/warehouses/spec.md` i `docs/features/stock-transfers/spec.md`;
@@ -139,6 +139,34 @@ Zmiana samego wyglądu, na każdym z ekranów (bez nowych danych z API):
 
 Zmiany kontraktu (D3, D4, D6, D7) i każda nowa funkcja (D5, D8, D9) wymagają zgody według `CLAUDE.md`. Nowa zależność
 nie jest potrzebna.
+
+## 5a. Decyzje właściciela (2026-12-13)
+
+- **D1** grupa „Magazyn”: Magazyny, Stany magazynowe, Przesunięcia; zmianę menu i okruszków przekazano sesji powłoki.
+- **D2** zostaje model listy produktów z wierszami wariantów.
+- **D3** zdjęcie produktu i SKU wariantu oraz wyszukiwanie po SKU. SKU w odpowiedzi i wyszukiwanie po dokładnym SKU
+  już były (`stock-transfers` A6); dochodzi miniatura produktu (`image`), czytana tym samym zapytaniem Catalog co
+  warianty (`ListProductVariants`, `withImages`).
+- **D4** kolumna „W drodze”: sztuki wariantu w przesunięciach `in_transit`; w zakresie magazynu tylko te, które jadą do
+  niego. Nie są dostępne do sprzedaży.
+- **D5** zostaje wspólny próg niskiego stanu.
+- **D6** opcjonalne dane adresowe i kontaktowe magazynu (ulica, kod, miasto, osoba, e-mail, telefon).
+- **D7** filtr „Magazyn”, wariant B: rezerwacje zostają na poziomie wariantu (jak w obecnym modelu i Adobe Commerce).
+  Po wybraniu magazynu lista pokazuje stan fizyczny w nim i towar w drodze do niego. Kolumny Zarezerwowane i Dostępne
+  są ukryte, a poziom nazywa się „Stan fizyczny”. Bez wirtualnego przydziału rezerwacji, nowych tabel i logiki
+  biznesowej. Filtr poziomu jest niedostępny po wybraniu magazynu.
+- **D8** zamówienia zakupowe poza zakresem (ewentualny osobny epik). **D9** wyłączanie i usuwanie magazynów poza
+  zakresem.
+
+Pomiar D4 i D7 na danych docelowych (stos `esidx`: 10 mln produktów, 30 mln stanów, 41,3 mln wierszy
+`inventory_warehouse_stock`, 103 magazyny, 1000 przesunięć), strona 100 wariantów, zimny cache:
+
+- wiersze magazynów wariantów strony (`variant_id = ANY(...)`): indeks PK, 127 wierszy, 41 ms. Magazyn wybiera się
+  w PHP, bo warunek `warehouse_id = :w` skłaniał planer do indeksu po samym magazynie, czyli skanu całego magazynu;
+- „W drodze” (`JOIN` przesunięć `in_transit`, opcjonalnie magazyn docelowy, `GROUP BY variant_id`): ok. 2 ms przez
+  `inventory_stock_transfer_line_variant_idx`.
+
+Oba odczyty są po kluczu wariantów strony: bez N+1, agregacji całych tabel, cache i nowych tabel.
 
 ## 6. Organizacja pracy po zatwierdzeniu
 

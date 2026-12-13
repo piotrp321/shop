@@ -8,15 +8,34 @@ import { Input } from "@/components/ui/input";
 import { focusAfterAction } from "@/lib/focus";
 import type { WarehouseField, WarehouseOutcome, WarehouseProblem } from "./useWarehouseScreen";
 
-export interface WarehouseDraft {
+export interface WarehouseContactDraft {
+  street: string;
+  postalCode: string;
+  city: string;
+  contactPerson: string;
+  email: string;
+  phone: string;
+}
+
+export interface WarehouseDraft extends WarehouseContactDraft {
   code: string;
   name: string;
   priority: string;
 }
 
+/** The optional address and contact fields in the order of the window; the API checks every rule of them. */
+const CONTACT_FIELDS: readonly { key: keyof WarehouseContactDraft; label: string; autocomplete: string; inputmode?: "email" | "tel"; type?: string }[] = [
+  { key: "street", label: "Ulica i numer", autocomplete: "off" },
+  { key: "postalCode", label: "Kod pocztowy", autocomplete: "off" },
+  { key: "city", label: "Miejscowość", autocomplete: "off" },
+  { key: "contactPerson", label: "Osoba kontaktowa", autocomplete: "off" },
+  { key: "email", label: "E-mail", autocomplete: "off", inputmode: "email" },
+  { key: "phone", label: "Telefon", autocomplete: "off", inputmode: "tel" },
+];
+
 /**
  * The window of „Dodaj magazyn” and „Edytuj” (docs/features/warehouses/spec.md, P1): the code (only when adding; when
- * editing it is shown read-only, it never changes), the name and the priority. The panel checks only that the fields are
+ * editing it is shown read-only, it never changes), the name, the priority and the optional address and contact data. The panel checks only that the fields are
  * filled and the priority is a whole number (it must send a number); every other rule is the API's. A refusal is said
  * where it belongs: the violations of a 422 at their fields, everything else (a taken code, a changed version, the limit,
  * an unknown result) in an alert of the window, and the focus goes to the first message. The draft stays until the
@@ -28,7 +47,7 @@ const props = defineProps<{
   /** The label of the warehouse being edited, for the description. */
   subject: string;
   initial: WarehouseDraft;
-  submit: (draft: { code: string; name: string; priority: number }) => Promise<WarehouseOutcome>;
+  submit: (draft: { code: string; name: string; priority: number } & WarehouseContactDraft) => Promise<WarehouseOutcome>;
   returnFocusTo: HTMLElement | null;
   fallbackFocus: HTMLElement | null;
 }>();
@@ -39,17 +58,20 @@ const open = defineModel<boolean>("open", { required: true });
 const code = ref("");
 const name = ref("");
 const priority = ref("");
-const errors = ref<Record<WarehouseField, string[]>>({ code: [], name: [], priority: [] });
+const contact = ref<WarehouseContactDraft>({ street: "", postalCode: "", city: "", contactPerson: "", email: "", phone: "" });
+const errors = ref<Record<WarehouseField, string[]>>(noErrors());
 const message = ref<string | null>(null);
 const saving = ref(false);
 const codeInput = ref<InstanceType<typeof Input> | null>(null);
 const nameInput = ref<InstanceType<typeof Input> | null>(null);
 const priorityInput = ref<InstanceType<typeof Input> | null>(null);
 const alert = ref<InstanceType<typeof Alert> | null>(null);
+function noErrors(): Record<WarehouseField, string[]> {
+  return { code: [], name: [], priority: [], street: [], postalCode: [], city: [], contactPerson: [], email: [], phone: [] };
+}
+
 // Counts the openings: an answer that comes after the window was closed or opened again is not for this opening.
 let session = 0;
-
-const noErrors = (): Record<WarehouseField, string[]> => ({ code: [], name: [], priority: [] });
 
 watch(
   open,
@@ -59,6 +81,7 @@ watch(
       code.value = props.initial.code;
       name.value = props.initial.name;
       priority.value = props.initial.priority;
+      contact.value = Object.fromEntries(CONTACT_FIELDS.map(({ key }) => [key, props.initial[key]])) as unknown as WarehouseContactDraft;
       errors.value = noErrors();
       message.value = null;
       saving.value = false;
@@ -88,6 +111,9 @@ async function focusFirstMessage() {
     focusOf(nameInput.value);
   } else if (errors.value.priority.length > 0) {
     focusOf(priorityInput.value);
+  } else if (CONTACT_FIELDS.some(({ key }) => errors.value[key].length > 0)) {
+    const first = CONTACT_FIELDS.find(({ key }) => errors.value[key].length > 0);
+    (document.getElementById(`warehouse-${first?.key}-input`) as HTMLElement | null)?.focus();
   } else {
     focusOf(alert.value);
   }
@@ -95,7 +121,7 @@ async function focusFirstMessage() {
 
 function showProblem(problem: WarehouseProblem) {
   if (problem.kind === "invalid") {
-    errors.value = { code: problem.fields.code ?? [], name: problem.fields.name ?? [], priority: problem.fields.priority ?? [] };
+    errors.value = Object.fromEntries(Object.entries(noErrors()).map(([field]) => [field, problem.fields[field as WarehouseField] ?? []])) as Record<WarehouseField, string[]>;
     // A violation of the code while editing has no field to stand at: it goes to the window.
     const codeInWindow = props.mode === "edit" ? (problem.fields.code ?? []) : [];
     const rest = [...codeInWindow, ...(problem.message === null ? [] : [problem.message])];
@@ -111,6 +137,7 @@ async function save() {
   }
   const draft = { code: code.value.trim(), name: name.value.trim(), priority: priority.value.trim() };
   errors.value = {
+    ...noErrors(),
     code: props.mode === "create" && draft.code === "" ? ["Podaj kod magazynu."] : [],
     name: draft.name === "" ? ["Podaj nazwę magazynu."] : [],
     priority: draft.priority === "" ? ["Podaj priorytet."] : /^\d+$/.test(draft.priority) ? [] : ["Priorytet musi być liczbą całkowitą."],
@@ -122,7 +149,7 @@ async function save() {
   }
   saving.value = true;
   const current = session;
-  const outcome = await props.submit({ code: draft.code, name: draft.name, priority: Number(draft.priority) });
+  const outcome = await props.submit({ code: draft.code, name: draft.name, priority: Number(draft.priority), ...contact.value });
   if (current !== session) {
     return;
   }
@@ -231,6 +258,25 @@ async function save() {
           </template>
           <template #hint>
             Wysyłka pobiera sztuki najpierw z magazynu o najniższym priorytecie.
+          </template>
+        </FormField>
+        <FormField
+          v-for="field in CONTACT_FIELDS"
+          :key="field.key"
+          :control-id="`warehouse-${field.key}-input`"
+          :label="field.label"
+          :errors="errors[field.key]"
+          :error-testid="`${field.key}-error`"
+        >
+          <template #default="{ describedBy, invalid }">
+            <Input
+              :id="`warehouse-${field.key}-input`"
+              v-model="contact[field.key]"
+              :autocomplete="field.autocomplete"
+              :inputmode="field.inputmode"
+              :aria-invalid="invalid"
+              :aria-describedby="describedBy"
+            />
           </template>
         </FormField>
         <DialogFooter>

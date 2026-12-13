@@ -43,8 +43,9 @@ interface ProductDirectory
      * Inventory knows already.
      *
      * @param list<ProductId> $productIds 1 to 100
+     * @param bool            $withImages each product carries its thumbnail (the stock list)
      *
      * @return array<string, DescribedProduct> by product id; a product that does not exist in Catalog is absent
      */
-    public function describe(array $productIds): array;
+    public function describe(array $productIds, bool $withImages = false): array;
 }

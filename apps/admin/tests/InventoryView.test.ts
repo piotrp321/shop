@@ -22,6 +22,8 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mo
 
 const STOCK = "/api/v1/admin/stock";
 const CATEGORIES = "/api/v1/admin/categories";
+const WAREHOUSES = "/api/v1/admin/warehouses";
+const WAREHOUSE = { warehouseId: "w-1", code: "WAW", name: "Warszawa", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
 
 function stock(overrides: Partial<ListedStock> = {}): ListedStock {
   return { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00", ...overrides };
@@ -32,7 +34,8 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false }],
+    image: null,
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false, inTransit: 0, warehouse: null }],
   };
 }
 
@@ -49,6 +52,9 @@ interface Backend {
 
 function serve(backend: Backend) {
   mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) => {
+    if (path === WAREHOUSES) {
+      return { data: { items: [WAREHOUSE] }, response: { status: 200 } };
+    }
     if (path === CATEGORIES) {
       return backend.categories === "error"
         ? { data: undefined, response: { status: 500 } }
@@ -171,8 +177,8 @@ describe("InventoryView", () => {
           items: [
             item("Kajak", {
               variants: [
-                { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock" }), matchesLevel: false },
-                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false },
+                { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock" }), matchesLevel: false, inTransit: 0, warehouse: null },
+                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false, inTransit: 0, warehouse: null },
               ],
             }),
             item("Bidon"),
@@ -194,8 +200,57 @@ describe("InventoryView", () => {
     expect(page().get("thead").text()).toContain("Wariant");
   });
 
+  describe("„W drodze”, the SKU, the thumbnail and the warehouse scope", () => {
+    const variant = (overrides: Partial<StockListItem["variants"][number]> = {}): StockListItem["variants"][number] => ({
+      variantId: "v-1",
+      sku: "BUT-42",
+      label: "42",
+      stock: stock({ physical: 10, reserved: 4, available: 6 }),
+      matchesLevel: false,
+      inTransit: 3,
+      warehouse: null,
+      ...overrides,
+    });
+    const headers = () => wrapper!.findAll("th").map((th) => th.text());
+
+    it("shows the units in transit, the SKU of the variant and the thumbnail of the product over all warehouses", async () => {
+      const image = { alt: "Buty", variants: { webp: [{ width: 96, url: "https://img.test/a-96.webp" }] } };
+      serve({ pages: { "": { items: [{ productId: "p-1", name: "Buty", image, variants: [variant()] }], next: null } } });
+      wrapper = await mountView();
+
+      expect(headers()).toEqual(expect.arrayContaining(["Zarezerwowane", "Dostępne", "W drodze", "Poziom"]));
+      expect(wrapper.get("[data-testid=in-transit]").text()).toBe("3");
+      expect(wrapper.get("[data-testid=variant-sku]").text()).toBe("SKU: BUT-42");
+      expect(wrapper.get("[data-testid=product-image]").attributes("src")).toBe("https://img.test/a-96.webp");
+      expect(stockQueries()[0]).not.toHaveProperty("warehouseId");
+    });
+
+    it("scoped to a warehouse asks for it, shows its physical units and their level and hides the reserved and the available ones", async () => {
+      serve({
+        pages: { "": { items: [{ productId: "p-1", name: "Buty", image: null, variants: [variant({ inTransit: 2, warehouse: { physical: 4, level: "low_stock" } })] }], next: null } },
+      });
+      wrapper = await mountView(["support"], "/inventory?warehouse=w-1");
+
+      expect(stockQueries()[0]).toMatchObject({ warehouseId: "w-1" });
+      expect(headers()).not.toContain("Zarezerwowane");
+      expect(headers()).not.toContain("Dostępne");
+      expect(headers()).toContain("Stan fizyczny");
+      expect(wrapper.get("[data-testid=physical]").text()).toBe("4");
+      expect(wrapper.get("[data-testid=in-transit]").text()).toBe("2");
+      expect(wrapper.get("[data-testid=level]").text()).toBe("Niski stan");
+      expect(wrapper.get("[data-testid=level-hint]").text()).toBe("Filtr poziomu jest niedostępny po wybraniu magazynu.");
+    });
+
+    it("drops the warehouse when a level is in the address, the level being of all warehouses", async () => {
+      serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+      wrapper = await mountView(["support"], "/inventory?warehouse=w-1&level=low_stock");
+
+      expect(stockQueries()[0]).toEqual({ level: "low_stock", perPage: 10 });
+    });
+  });
+
   it("has no actions in the row of a product: the buttons are in the rows of the variants", async () => {
-    serve({ pages: { "": { items: [item("Buty", { variants: [{ variantId: "v-40", sku: "", label: "40", stock: stock(), matchesLevel: false }, { variantId: "v-41", sku: "", label: "41", stock: stock(), matchesLevel: false }] })], next: null } } });
+    serve({ pages: { "": { items: [item("Buty", { variants: [{ variantId: "v-40", sku: "", label: "40", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: "v-41", sku: "", label: "41", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] })], next: null } } });
     wrapper = await mountView(["admin"]);
 
     expect(page().get("[data-testid=product-row]").findAll("button, a")).toHaveLength(0);
@@ -220,7 +275,7 @@ describe("InventoryView", () => {
     expect(row.get("[data-testid=line-reserved]").text()).toBe("Zarezerwowane: 4");
     expect(row.get("[data-testid=line-reserved]").classes()).toContain("lg:hidden");
     const heads = page().findAll("thead th");
-    expect(heads.map((head) => head.text())).toEqual(["Wariant", "Fizycznie", "Zarezerwowane", "Dostępne", "Poziom", "Akcje"]);
+    expect(heads.map((head) => head.text())).toEqual(["Wariant", "Fizycznie", "Zarezerwowane", "Dostępne", "W drodze", "Poziom", "Akcje"]);
     expect(heads[2]!.classes()).toEqual(expect.arrayContaining(["hidden", "lg:table-cell"]));
   });
 
@@ -240,7 +295,7 @@ describe("InventoryView", () => {
   describe("„Pokazano produkty X–Y”", () => {
     const productsPage = (prefix: string, next: string | null): StockList => ({
       items: Array.from({ length: 10 }, (_, index) =>
-        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false }] }),
+        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }] }),
       ),
       next,
     });
@@ -366,7 +421,7 @@ describe("InventoryView", () => {
       expect(page().get<HTMLInputElement>("[data-testid=search]").element.value).toBe("buty");
       expect(page().get("[data-testid=level-hint]").text()).toBe("");
 
-      wrapper.findAllComponents(Select)[0]!.vm.$emit("update:modelValue", "out_of_stock");
+      wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "out_of_stock");
       await settle();
 
       expect(stockQueries().at(-1)).toEqual({ perPage: 10, level: "out_of_stock" });
@@ -392,7 +447,7 @@ describe("InventoryView", () => {
       expect(page().get<HTMLInputElement>("[data-testid=search]").element.disabled).toBe(true);
       expect(page().get("[data-testid=level-filter]").text()).toBe("Poziom: Niski stan");
 
-      wrapper.findAllComponents(Select)[0]!.vm.$emit("update:modelValue", "all");
+      wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "all");
       await settle();
 
       expect(stockQueries().at(-1)).toEqual({ perPage: 10 });
@@ -428,8 +483,8 @@ describe("InventoryView", () => {
             items: [
               item("Kajak", {
                 variants: [
-                  { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 2, reserved: 2, available: 0, level: "out_of_stock" }), matchesLevel: true },
-                  { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: stock(), matchesLevel: false },
+                  { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 2, reserved: 2, available: 0, level: "out_of_stock" }), matchesLevel: true, inTransit: 0, warehouse: null },
+                  { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null },
                 ],
               }),
             ],
@@ -454,7 +509,7 @@ describe("InventoryView", () => {
       await page().get("[data-testid=next-page]").trigger("click");
       await settle();
 
-      wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "-updatedAt");
+      wrapper.findAllComponents(Select)[2]!.vm.$emit("update:modelValue", "-updatedAt");
       await settle();
 
       expect(stockQueries().at(-1)).toEqual({ perPage: 10, sort: "-updatedAt" });
@@ -469,7 +524,7 @@ describe("InventoryView", () => {
 
   describe("the actions of a row", () => {
     it("names the buttons with the product and the variant, and the default variant with the product only", async () => {
-      serve({ pages: { "": { items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false }] }), item("Bidon")], next: null } } });
+      serve({ pages: { "": { items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] }), item("Bidon")], next: null } } });
       wrapper = await mountView(["warehouse"]);
 
       const names = (testid: string) => page().findAll(`[data-testid=${testid}]`).map((button) => button.attributes("aria-label"));

@@ -41,6 +41,12 @@ final class InventoryCases
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, InputContractFixtures::NONE, 'sort', 'sort=-updatedAt', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, InputContractFixtures::NONE, 'level', 'level=low_stock', 'Poziom stanu musi być jednym z: out_of_stock, low_stock.');
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, 'product', 'productId', 'productId={productId}', 'Identyfikator produktu musi być poprawnym UUID.');
+        foreach (InputValues::uuidsOutsideTheVersions() as $label => [$uuid]) {
+            yield InputCase::query(self::STOCK, $staff, InputContractFixtures::NONE, 'warehouseId', $label,
+                'warehouseId='.Warehouse::MAIN_ID, 'warehouseId='.$uuid,
+                [['warehouseId', 'Identyfikator magazynu musi być poprawnym UUID.']]);
+        }
+        yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, InputContractFixtures::NONE, 'warehouseId', 'warehouseId='.Warehouse::MAIN_ID, 'Identyfikator magazynu musi być poprawnym UUID.');
 
         $cursor = StockHistoryCursor::after(new StockHistoryItem(Uuid::v7()->toRfc4122(), new \DateTimeImmutable(), 'receipt', 1, 0, 1, 0, null, null, null, 'panel', null))->encode();
         yield from ValidatorRows::perPage(self::HISTORY, $staff, 'variant', 100);

@@ -311,11 +311,20 @@ z tokenem realmu `shop`: 401):
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
-| `GET /api/v1/admin/stock?q&category&sort&level&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, variants: [{variantId, label, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
+| `GET /api/v1/admin/stock?q&category&sort&level&productId&warehouseId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, image: {alt, variants} \| null, variants: [{variantId, label, sku, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel, inTransit, warehouse: {physical, level} \| null}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty; `image`: miniatura pierwszego zdjęcia produktu); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `warehouseId` (zakres magazynu, opis niżej; z `level` to 400, nieznany magazyn 404); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
 | `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{warehouseId, quantity: int, note: string \| null}` | `admin`, `warehouse` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt, warehouse}`, S2 w `docs/features/warehouses/spec.md`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
 | `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji (`stock-modified`) albo poniżej zarezerwowanego (`correction-below-reserved`), schemat `StockCorrectionConflictProblem`; 422 zakres, powód, brak notatki przy `other` |
 | `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName, warehouse}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
 
+- „W drodze” (`inTransit`): sztuki wariantu na pozycjach przesunięć w statusie `in_transit`
+  (`docs/features/stock-transfers/spec.md`), w zakresie magazynu tylko przesunięć do niego; nie są dostępne do
+  sprzedaży. Jedno zapytanie na stronę (`StockTransferReader::inTransitOf`: `SUM ... GROUP BY variant_id` po indeksie
+  `inventory_stock_transfer_line_variant_idx`).
+- Zakres magazynu `warehouseId`: rezerwacje są na poziomie wariantu, więc w zakresie magazynu `warehouse` podaje
+  tylko stan fizyczny w tym magazynie i jego poziom (`AvailabilityLevel` z liczby fizycznej; wariant bez wiersza
+  w magazynie ma 0), a `stock` zostaje stanem wariantu. Wiersze magazynów wariantów strony czyta jedno zapytanie po
+  kluczu głównym (`WarehouseDirectory::unitsOf`), a magazyn wybiera PHP: warunek po magazynie skłaniał planer do
+  skanu całego magazynu. Bez zakresu `warehouse` to `null`.
 - Filtr poziomu `level=out_of_stock|low_stock` (kolejki pulpitu, `docs/features/admin-features/spec.md`): odpowiada
   produktami z co najmniej jednym wariantem na tym poziomie, każdy z wszystkimi swoimi wariantami; pasujące warianty
   (stan zapisany i `level` równy filtrowi) mają `matchesLevel: true`, pozostałe i wszystkie wiersze listy bez `level`
@@ -364,15 +373,19 @@ z tokenem realmu `shop`: 401):
 
 - Pozycja menu „Stany magazynowe” i trasa `/inventory`.
 - Lista (H1 „Stany magazynowe”, okruszki „Pulpit › Katalog › Stany magazynowe”, standard listy panelu:
-  `docs/features/admin-design/spec.md`): wyszukiwanie po nazwie produktu (od 2 do 100 znaków po przycięciu regułą tekstu, bez znaków sterujących, z opóźnieniem), filtr
-  kategorii `CategoryCombobox` (z podkategoriami), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio
+  `docs/features/admin-design/spec.md`, układ Product Stocks z Paces): wyszukiwanie po nazwie produktu albo dokładnym SKU (od 2 do 100 znaków po przycięciu regułą tekstu, bez znaków sterujących, z opóźnieniem), filtr
+  kategorii `CategoryCombobox` (z podkategoriami), filtr „Magazyn” (wszystkie albo jeden; wybór magazynu zeruje poziom
+  i blokuje jego filtr z podpowiedzią, wybór poziomu zeruje magazyn), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio
   zmienione”, „Najdawniej zmienione”; nazwa jest w wierszu grupy, więc nagłówki kolumn nie mają `aria-sort`), rozmiar
   strony 10, 25 albo 50 produktów (domyślnie 10; do API idzie zawsze) i „Wyczyść filtry”. Wyszukiwanie, kategoria,
-  kolejność i rozmiar strony są w adresie (`q`, `category`, `sort`, `perPage`; domyślne `name` i 10 nie są zapisywane,
+  magazyn, kolejność i rozmiar strony są w adresie (`q`, `category`, `warehouse`, `sort`, `perPage`; domyślne `name` i 10 nie są zapisywane,
   a `sort` do API idzie tylko, gdy to nie `name`). Stronicowanie „następna/poprzednia” po kursorach, strona to produkty, a „Pokazano produkty X–Y” liczy
-  produkty niezależnie od liczby wariantów. Lista jest pogrupowana po produkcie: wiersz produktu (nazwa pogrubiona) bez
-  akcji, a pod nim wiersz na wariant z etykietą wariantu („Wariant domyślny” dla pustej). Kolumny: wariant, fizycznie,
-  zarezerwowane, dostępne, poziom (etykieta `Badge`: Dostępny, Ostatnie sztuki, Niedostępny), akcje. Wariant bez rekordu
+  produkty niezależnie od liczby wariantów. Lista jest pogrupowana po produkcie: wiersz produktu (miniatura 42 px i nazwa pogrubiona) bez
+  akcji, a pod nim wiersz na wariant z etykietą wariantu („Wariant domyślny” dla pustej) i linią „SKU: …”. Kolumny: wariant, fizycznie,
+  zarezerwowane, dostępne, w drodze (od 1024 px), poziom (etykieta `Badge`: Dostępny, Ostatnie sztuki, Niedostępny), akcje.
+  W zakresie magazynu: wariant, fizycznie (w magazynie), w drodze (do magazynu), „Stan fizyczny” (Na stanie, Niski stan,
+  Brak), akcje; zarezerwowane i dostępne są ukryte, bo rezerwacje nie należą do magazynu. Zapis stanu w zakresie
+  magazynu odświeża stronę. Wariant bez rekordu
   stanu: „—” w liczbach i w komórce poziomu, bez etykiety poziomu. Poniżej 1024 px zarezerwowane jest linią komórki wariantu.
   Błąd przy zmianie zapytania ukrywa tabelę i pager do udanego ponowienia; 403 nie ma ponowienia. Stan zapisany z odpowiedzi
   API jest nakładką nad stroną z listy, więc odświeżenie, także spóźnione, nie przywraca starego stanu.

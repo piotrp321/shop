@@ -108,6 +108,8 @@ final class FakeVariantSource implements VariantSource
                     'axes' => $product['axes'],
                     'taxClass' => $product['taxClass'],
                     'published' => self::published($product),
+                    'imageKey' => $product['mainImage']['key'] ?? null,
+                    'imageAlt' => $product['mainImage']['alt'] ?? null,
                     'variants' => array_map(static fn (array $variant): array => [...$variant, 'sku' => ''], $product['variants']),
                 ];
             }

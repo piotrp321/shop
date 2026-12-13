@@ -28,6 +28,8 @@ export const LEVEL_FILTERS: readonly { value: StockLevelFilter; label: string }[
 /** Why the search and the category are off while a level is on: the API pages a level by its stock records alone. */
 export const LEVEL_EXCLUDES_MESSAGE = "Filtr poziomu nie łączy się z wyszukiwaniem ani kategorią.";
 export const LEVEL_SORT_MESSAGE = "Filtr poziomu ma własną kolejność.";
+/** Why the level is off while a warehouse is chosen: a level is of the stock of all warehouses. */
+export const WAREHOUSE_EXCLUDES_LEVEL_MESSAGE = "Filtr poziomu jest niedostępny po wybraniu magazynu.";
 
 /**
  * The stock list: a search by name, a category filter, a level filter (`level`: the products with a variant out of stock
@@ -68,6 +70,7 @@ export function useStockList(categories?: CategoryLookup) {
       parse: (raw) => LEVEL_FILTERS.find((filter) => filter.value === raw)?.value ?? null,
       fallback: null,
     } satisfies ListParam<StockLevelFilter, null>,
+    warehouse: { parse: (raw) => raw, fallback: null } satisfies ListParam<string, null>,
     sort: sortParam(PRODUCT_SORT_OPTIONS, DEFAULT_PRODUCT_SORT),
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
@@ -76,13 +79,15 @@ export function useStockList(categories?: CategoryLookup) {
   });
 
   const level = computed(() => url.query.value.level);
+  /** The warehouse the numbers are scoped to (null: all warehouses); it excludes the level. */
+  const warehouse = computed(() => (url.query.value.level === null ? url.query.value.warehouse : null));
 
   /**
    * The query of the list: the one of the address, but a level excludes the search, the category and the order (the API
    * refuses them with it, and the address may still hold them), so they are empty while it is on.
    */
   const query = computed(() =>
-    url.query.value.level === null ? url.query.value : { ...url.query.value, q: null, category: null, sort: DEFAULT_PRODUCT_SORT },
+    url.query.value.level === null ? url.query.value : { ...url.query.value, q: null, category: null, sort: DEFAULT_PRODUCT_SORT, warehouse: null },
   );
 
   const name = useNameSearch({ initial: level.value === null ? url.address.value.q : null, apply: (term) => url.set({ q: term }) });
@@ -109,7 +114,14 @@ export function useStockList(categories?: CategoryLookup) {
   );
   const rows = computed(() => stockRows(items.value));
 
-  const filtered = computed(() => url.query.value.q !== null || url.query.value.category !== null || url.query.value.level !== null);
+  const filtered = computed(
+    () => url.query.value.q !== null || url.query.value.category !== null || url.query.value.level !== null || url.query.value.warehouse !== null,
+  );
+
+  /** The warehouse scope: choosing one drops the level (the API pages a level by the stock of all warehouses). */
+  function selectWarehouse(id: string | null): void {
+    url.set(id === null ? { warehouse: null } : { warehouse: id, level: null });
+  }
 
   function selectCategory(id: string | null): void {
     url.set({ category: id });
@@ -122,7 +134,7 @@ export function useStockList(categories?: CategoryLookup) {
       return;
     }
     name.reset();
-    url.set({ level: selected, q: null, category: null, sort: DEFAULT_PRODUCT_SORT });
+    url.set({ level: selected, q: null, category: null, sort: DEFAULT_PRODUCT_SORT, warehouse: null });
   }
 
   /** The order of the list: none while a level is on (the products come in the order of their ids). */
@@ -145,8 +157,13 @@ export function useStockList(categories?: CategoryLookup) {
     url.clear();
   }
 
+  // A change answers with the stock of all warehouses; the list scoped to a warehouse shows its units there, which only
+  // the API knows, so it reads the page again (the panel computes nothing).
   function saveStock(variantId: string, stock: ListedStock): void {
     savedStocks.value = new Map(savedStocks.value).set(variantId, stock);
+    if (warehouse.value !== null) {
+      void pager.refresh();
+    }
   }
 
   /** A receipt of one variant; see `requestReceipt`. A reused key (409) reloads the page shown. */
@@ -166,6 +183,8 @@ export function useStockList(categories?: CategoryLookup) {
     query,
     level,
     selectLevel,
+    warehouse,
+    selectWarehouse,
     sort,
     filtered,
     items,

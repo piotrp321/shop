@@ -111,7 +111,7 @@ final class VariantQueriesTest extends TestCase
 
     public function testListProductVariantsFollowsTheRequestAndKeepsThePositionOrder(): void
     {
-        $handler = new ListProductVariantsHandler($this->source);
+        $handler = new ListProductVariantsHandler($this->source, self::urls());
 
         $products = $handler(new ListProductVariants([self::CAP, self::ABSENT, self::BOOTS, strtoupper(self::CAP)]));
 
@@ -127,9 +127,23 @@ final class VariantQueriesTest extends TestCase
         self::assertSame(['ofProducts'], $this->source->calls);
     }
 
+    public function testListProductVariantsGivesTheThumbnailOfTheFirstImageOnlyWhenAsked(): void
+    {
+        $handler = new ListProductVariantsHandler($this->source, self::urls());
+
+        $with = $handler(new ListProductVariants([self::BOOTS, self::CAP], withImages: true));
+        $without = $handler(new ListProductVariants([self::BOOTS]));
+
+        self::assertNotNull($with[0]->image);
+        self::assertSame(['Biegaczka', 'thumbnail'], [$with[0]->image->alt, $with[0]->image->size]);
+        self::assertStringStartsWith('https://img.test/originals/', $with[0]->image->variants['webp'][0]['url']);
+        self::assertNull($with[1]->image, 'a product without images has no thumbnail');
+        self::assertNull($without[0]->image);
+    }
+
     public function testListProductVariantsRefusesNoIdMoreThanAHundredAndANonUuid(): void
     {
-        $handler = new ListProductVariantsHandler($this->source);
+        $handler = new ListProductVariantsHandler($this->source, self::urls());
 
         foreach ([[], array_map(static fn (int $i): string => \sprintf('b0000000-0000-4000-8000-%012d', $i), range(1, 101)), ['not-a-uuid']] as $ids) {
             try {
@@ -199,7 +213,7 @@ final class VariantQueriesTest extends TestCase
     {
         $this->source = $this->withDraft();
 
-        $products = new ListProductVariantsHandler($this->source)(new ListProductVariants([self::DRAFT, self::CAP]));
+        $products = new ListProductVariantsHandler($this->source, self::urls())(new ListProductVariants([self::DRAFT, self::CAP]));
 
         self::assertSame([self::CAP], array_map(static fn ($p): string => $p->productId, $products));
     }
@@ -208,7 +222,7 @@ final class VariantQueriesTest extends TestCase
     {
         $this->source = $this->withDraft();
 
-        $products = new ListProductVariantsHandler($this->source)(new ListProductVariants([self::DRAFT, self::CAP], includeDrafts: true));
+        $products = new ListProductVariantsHandler($this->source, self::urls())(new ListProductVariants([self::DRAFT, self::CAP], includeDrafts: true));
 
         self::assertSame([self::DRAFT, self::CAP], array_map(static fn ($p): string => $p->productId, $products));
         self::assertSame(['Rozmiar'], $products[0]->variantAxes);
@@ -219,7 +233,7 @@ final class VariantQueriesTest extends TestCase
     {
         $this->source = $this->withDraft();
 
-        $products = new ListProductVariantsHandler($this->source)(new ListProductVariants([self::DRAFT, self::BOOTS], includeDrafts: true));
+        $products = new ListProductVariantsHandler($this->source, self::urls())(new ListProductVariants([self::DRAFT, self::BOOTS], includeDrafts: true));
 
         self::assertSame(['reduced', 'standard'], array_map(static fn ($p): string => $p->taxClass, $products));
     }
@@ -263,11 +277,16 @@ final class VariantQueriesTest extends TestCase
 
     private function summaries(): GetVariantSummariesHandler
     {
-        return new GetVariantSummariesHandler($this->source, new class implements ImageUrlGenerator {
+        return new GetVariantSummariesHandler($this->source, self::urls());
+    }
+
+    private static function urls(): ImageUrlGenerator
+    {
+        return new class implements ImageUrlGenerator {
             public function url(string $imageKey, ImageSize $size, int $width, ImageFormat $format): string
             {
                 return \sprintf('https://img.test/%s/%d.%s', $imageKey, $width, $format->value);
             }
-        });
+        };
     }
 }

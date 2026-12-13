@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Query;
 
+use App\Catalog\Application\Image\ImageSize;
+use App\Catalog\Application\Image\SizedImage;
+use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Port\VariantSource;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductVariant;
@@ -14,7 +17,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class ListProductVariantsHandler
 {
-    public function __construct(private VariantSource $source)
+    public function __construct(private VariantSource $source, private ImageUrlGenerator $imageUrls)
     {
     }
 
@@ -63,6 +66,7 @@ final readonly class ListProductVariantsHandler
                 ),
                 $row['taxClass'],
                 $row['name'],
+                $query->withImages && null !== $row['imageKey'] ? SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $row['imageKey'], $row['imageAlt'] ?? '') : null,
             );
         }
 
