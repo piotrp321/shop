@@ -144,10 +144,7 @@ final class ChangePriceEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
-        $bus = self::getContainer()->get('query.bus');
-        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
-        $snapshot = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId]))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult()[0] ?? null;
-        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshot);
+        $snapshot = $this->currentPrice($variantId);
         self::assertSame([5000, 4000, 'Książki -20%'], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->name], 'the new variant is in the promotion of its category');
 
         $this->put($variantId, ['gross' => 6000, 'version' => 1]);
@@ -191,8 +188,8 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertSame(
             [$s->format('Y-m-d H:i:sP'), $s->modify('+1 second')->format('Y-m-d H:i:sP')],
             [
-                new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT max(changed_at) FROM pricing_price_history WHERE variant_id = ?', [$variantId]))->setTimezone($s->getTimezone())->format('Y-m-d H:i:sP'),
-                new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT starts_at FROM pricing_promotion WHERE name = ?', ['Od teraz']))->setTimezone($s->getTimezone())->format('Y-m-d H:i:sP'),
+                $this->storedMoment('SELECT max(changed_at) FROM pricing_price_history WHERE variant_id = ?', [$variantId], $s),
+                $this->storedMoment('SELECT starts_at FROM pricing_promotion WHERE name = ?', ['Od teraz'], $s),
             ],
         );
 
@@ -200,10 +197,7 @@ final class ChangePriceEndpointTest extends WebTestCase
         $this->put($variantId, ['gross' => 13000, 'version' => 2]);
 
         self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
-        $bus = self::getContainer()->get('query.bus');
-        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
-        $snapshot = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId], true))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult()[0] ?? null;
-        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshot);
+        $snapshot = $this->currentPrice($variantId, true);
         // 20% of the raised 12000; the 30 days before S+1 held 10000 and, for their last second, 12000.
         self::assertSame([12000, 9600, 10000, true], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->lowestPriorGross, $snapshot->promotion?->discountShown]);
     }
@@ -604,5 +598,27 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertIsArray($schema['properties']);
 
         self::assertEqualsCanonicalizing(array_keys($schema['properties']), array_keys($object), $schemaName.' keys must match the schema.');
+    }
+
+    private function currentPrice(string $variantId, bool $withLowestPriorPrice = false): \App\Pricing\Application\Query\PriceSnapshot
+    {
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $snapshots = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId], $withLowestPriorPrice))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult();
+        self::assertIsArray($snapshots);
+        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshots[0] ?? null);
+
+        return $snapshots[0];
+    }
+
+    /**
+     * @param list<string> $parameters
+     */
+    private function storedMoment(string $sql, array $parameters, \DateTimeImmutable $in): string
+    {
+        $stored = $this->connection->fetchOne($sql, $parameters);
+        self::assertIsString($stored);
+
+        return new \DateTimeImmutable($stored)->setTimezone($in->getTimezone())->format('Y-m-d H:i:sP');
     }
 }

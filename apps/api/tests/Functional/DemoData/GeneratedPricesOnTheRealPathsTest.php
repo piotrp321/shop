@@ -71,19 +71,18 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         self::assertLessThan($timeline->entries()[0]->gross, $expected);
         self::assertSame($expected, $snapshot->promotion->lowestPriorGross);
         // The same value by the rule of Pricing, from the entries and promotions of the generator.
-        self::assertSame(
-            LowestPriorPrice::of(
-                $start,
-                GrossPrice::pln($snapshot->gross),
-                array_map(static fn ($entry): PriorPrice => new PriorPrice($entry->changedAt, GrossPrice::pln($entry->gross)), $timeline->entries()),
-                array_map(static fn (PromotionSpec $ended): PriorPromotion => new PriorPromotion($ended->period, $ended->catalogPromotion(), $ended->categoryId), $timeline->promotions()),
-                $this->membershipOf($variantId),
-                $this->productOf($variantId),
-                // The whole timeline is the input.
-                new \DateTimeImmutable('@0'),
-            )?->amount(),
-            $snapshot->promotion->lowestPriorGross,
+        $byTheRule = LowestPriorPrice::of(
+            $start,
+            GrossPrice::pln($snapshot->gross),
+            array_map(static fn ($entry): PriorPrice => new PriorPrice($entry->changedAt, GrossPrice::pln($entry->gross)), $timeline->entries()),
+            array_map(static fn (PromotionSpec $ended): PriorPromotion => new PriorPromotion($ended->period, $ended->catalogPromotion(), $ended->categoryId), $timeline->promotions()),
+            $this->membershipOf($variantId),
+            $this->productOf($variantId),
+            // The whole timeline is the input.
+            new \DateTimeImmutable('@0'),
         );
+        self::assertNotFalse($byTheRule, 'the whole timeline reaches back far enough');
+        self::assertSame($byTheRule?->amount(), $snapshot->promotion->lowestPriorGross);
     }
 
     /**

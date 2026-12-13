@@ -52,7 +52,6 @@ final class LowestPriorPrice
      *                                            intersects the horizon
      * @param CategoryMembership|null $membership the categories of the product since the horizon; null when no promotion
      *                                            of a category is among the promotions
-     *
      * @param \DateTimeImmutable|null $horizon    the moment since which the input is complete (default: horizon())
      *
      * @return GrossPrice|false|null null when the variant had no price in the 30 days (there was no price to lower);
