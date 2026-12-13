@@ -53,6 +53,28 @@ Decyzje architektoniczne:
 | A2 | Cena skuteczna jest liczona przy odczycie z ceny katalogowej i promocji aktywnej w chwili odczytu (`GetCurrentPrices`), bez zapisywania jej w tabeli. Granice okresów promocji (opóźnione wiadomości na nowym transporcie `promotions`) publikują jedno zdarzenie `PromotionPricesChanged` na produkt promocji, a dwa konsumenty reindeksują produkt i unieważniają jego cache sklepu. |
 | A3 | Cena Omnibus liczona przy odczycie z historii cen i historii promocji (promocje po rozpoczęciu są niezmienne poza nazwą i końcem w przyszłości; ceny wariantów w aktywnej promocji też, Q13), bez osobnej tabeli. |
 
+### Decyzje PROMOTIONS-2 (#1363)
+
+Decyzje właściciela z 2026-12-13. Zastępują Q2–Q4, Q11 i A3 tam, gdzie się różnią; opis modelu niżej zostanie
+dostosowany w tym epiku.
+
+| # | Decyzja |
+|---|---|
+| R1 | Promocja katalogowa: rabat procentowy albo kwotowy; zasięg to wybrane warianty albo kategoria ze wszystkimi podkategoriami. Zasięg kategorii jest dynamiczny (produkt dodany do kategorii dostaje promocję, przeniesiony poza zasięg ją traci) i nie jest materializowany jako powiązania promocji z wariantami. |
+| R2 | Promocje katalogowe mogą się nakładać; dla wariantu obowiązuje najniższa cena, bez sumowania. Rabat kwotowy pomija warianty z ceną katalogową równą albo niższą od kwoty rabatu (panel wyjaśnia tę zasadę). |
+| R3 | Blokada Q13 zostaje dla wariantów objętych aktywną promocją, także przez kategorię; nadanie pierwszej ceny nowemu wariantowi jest dozwolone. |
+| R4 | Promocja koszykowa: automatyczny rabat procentowy, kwotowy albo darmowa dostawa od minimalnej wartości zamówienia. Progi liczone od wartości produktów brutto po promocjach katalogowych, przed rabatami koszykowymi i kodami, bez dostawy. Najwyżej jeden automatyczny rabat koszykowy i najwyżej jeden kod. |
+| R5 | Łączenie konfigurowane w promocji i kodzie (rodzaje: katalogowa, koszykowa, kod, darmowa dostawa), zgoda obustronna. Domyślnie: katalogowa+koszykowa tak, katalogowa+kod tak, koszykowa+kod nie, darmowa dostawa z każdym rodzajem tak. Z dozwolonych kombinacji wygrywa najniższa kwota do zapłaty, remisy deterministycznie. Koszykowa+kod: najpierw rabat koszykowy, potem kod od pozostałej wartości. |
+| R6 | Cena katalogowa w sklepie i indeksie nie zależy od kodu; niezgodność z promocją katalogową ogranicza dodatkowy rabat, nie cofa obniżki. Niewykorzystany kod nie zużywa limitu. |
+| R7 | Omnibus (wariant A): cena odniesienia odtwarzana przy odczycie z historii cen, historii promocji i minimalnej historii przynależności (zmiany kategorii produktu i zmiany rodzica kategorii, wiersz append-only w transakcji zmiany, ze stanem początkowym). Bez materializacji historii cen skutecznych wariantów i bez generycznej historii katalogu. Cena odniesienia to najniższa cena skuteczna z 30 dni przed chwilą, od której obowiązuje bieżąca obniżona cena; czasy z zatwierdzenia w bazie, więc opóźnienie indeksowania nie zniekształca historii. Wydajność odczytu potwierdza pomiar. |
+| R8 | Zmiana Q11: gdy cena skuteczna nie jest niższa od ceny Omnibus (albo ceny Omnibus nie ma), sklep nie prezentuje produktu jako przecenionego w żadnym miejscu (kafelek, strona produktu, JSON-LD, koszyk, kasa): bez oznaczenia „Promocja” i bez linii Omnibus. Procentu ani kwoty obniżki od ceny katalogowej sklep nie pokazuje (UOKiK, komunikat z 12.01.2026; TSUE C-330/23). |
+| R10 | Koszyk mieszany: linie wycenione promocją katalogową niezgodną z rabatem koszykowym albo kodem wypadają z jego podstawy; procent liczony od pozostałych linii, kwota = min(kwota rabatu, podstawa), rozkład tylko na zgodne pozycje istniejącą metodą największych reszt (zaokrąglenia, VAT i zwroty z kwot pozycji). Podstawa 0: rabat nie działa, kasa podaje powód, kod nie zużywa limitu. Próg zawsze od pełnej wartości produktów. |
+| R11 | Promocja darmowej dostawy obejmuje metody z progiem darmowej dostawy (`FreeDeliveryThreshold`), metody bez progu zostają płatne. Darmowa dostawa niezgodna z promocją katalogową nie przysługuje, gdy choć jedna linia koszyka jest wyceniona tą promocją. |
+| R12 | Zmiana P6 (`docs/features/delivery/spec.md`): próg metody dostawy porównywany z wartością produktów po promocjach katalogowych, przed rabatem koszykowym i kodem. Kod nie odbiera już darmowej dostawy. |
+| R13 | Wybór kombinacji z najniższą kwotą do zapłaty uwzględnia rzeczywisty koszt dostawy, także przy promocji darmowej dostawy niezgodnej z innym rabatem. Pricing nie pyta Delivery: Cart i Ordering przekazują do wyceny koszyka koszt metody i to, czy kwalifikuje się do darmowej dostawy; przed wyborem metody najtańsza metoda dostępna dla koszyka, po wyborze koszt wybranej. Remis: kombinacja bez kodu, potem kolejność identyfikatorów. |
+| R14 | Zamówienie: pozycja ma sumę rabatów jak dziś; obok kopii kodu zamówienie zapisuje kopię promocji koszykowej (nazwa, rodzaj, wartość, kwota) i promocji darmowej dostawy. Faktury, zwroty, VAT dostawy (P4) i statystyki liczą z kwot pozycji; e-mail i szczegóły zamówienia pokazują rabaty osobno; historyczne zamówienia bez zmian. |
+| R9 | Start i koniec promocji kategorii przepisują dokumenty indeksu asynchronicznie, partiami i równolegle istniejącym torem przebudowy (`indexing`), potem `invalidateProducts()`; bez zmiany mappingu v6. Koszyk i zamówienie zawsze z cen źródłowych. |
+
 ## Bounded contexty i zależności
 
 | Context | Odpowiada za |
