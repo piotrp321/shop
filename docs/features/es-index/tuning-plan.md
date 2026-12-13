@@ -1,141 +1,191 @@
 # ES-TUNING: plan strojenia indeksu produktów i konfiguracji Elasticsearcha (#781)
 
 Plan do akceptacji właściciela; usuwa się po ukończeniu strojenia (wynik trafia do `docs/features/es-index/spec.md`,
-„Podział strojenia”, i do raportu w `docs/reports/`). Zakres: ustawienia indeksu bez wpływu na zapytania i konfiguracja
-ES z „Podziału strojenia”. Poza zakresem: mapping i dokument v7 (zamrożone; `eager_global_ordinals`, `index.codec` w
-mappingu itp. to zmiana definicji, wraca do właściciela z liczbą), kod zapytań, nowy serwer (wybiera właściciel).
+„Podział strojenia”, i do raportu w `docs/reports/`). Zasada: strojenie jak w dużym e-commerce, bez overengineeringu.
+Parametr domyślny, który spełnia wymagania i nie ma wykazanego problemu, zostaje bez zmian i trafia do raportu jako
+„sprawdzone, bez zmiany”. Krótkie pomiary przesiewowe, pełne benchmarki tylko dla obiecujących konfiguracji, bez pełnej
+macierzy kombinacji.
 
-Punkt wyjścia (dane z `docs/reports/es-index-2026-12-12.md` i `docs/features/es-index/spec.md`):
+Poza zakresem: mapping, dokument v7 i liczba shardów (zamrożone); nowe narzędzia, zależności, procedury operacyjne,
+bramki CI i mechanizmy skalowania; nowy serwer (wybiera właściciel); rutynowy force merge aktywnego indeksu; `translog`
+(zostaje `request`, także przy przebudowie).
 
-- Indeks 10 mln produktów, 1 shard, ok. 40 mln dokumentów Lucene (`nested`), 11,3 GB po przebudowie (v6 z wariantami).
-- Dziś: `refresh_interval` 1 s (chart i compose), `number_of_replicas` z definicji, translog i scalanie domyślne,
-  sterta 1 GB / limit 2 GiB (chart `elasticsearch.javaOpts`, `resources`), prod worf: sterta 2 GiB / limit 8 GiB
-  (komentarz w `environments/prod/values.yaml`: większa sterta niczego nie zmieniła, liczył się cache plików; limit 4 GiB
-  zabity przez pamięć w PERF-7), `SEARCH_INDEX_BATCH_SIZE` 500, `rebuildReplicas` 2, `maxReplicas` 4.
-- Obserwacja z raportu: indeks po samoistnym scaleniu (14 segmentów) odpowiada na zimno listingi, fasety i sort panelu
-  w ok. połowie czasu kopii z 1 segmentem, przy podobnym CPU.
+**Wersja ES.** Repo przypina Elasticsearch 9.6.0 (`infra/elasticsearch/Dockerfile`, tak samo raport ES-INDEX), nie 9.4.10.
+Wartości domyślne i zakresy ustawień weryfikujemy dla **wersji faktycznie uruchomionej na stosie pomiarowym** (odczyt
+`GET /` i `GET _cluster/settings?include_defaults=true&flat_settings=true`, `GET <indeks>/_settings?include_defaults=true`),
+nie z pamięci i nie z dokumentacji innej wersji. Pytanie 1 w sekcji 6.
 
-## 1. Parametry i hipotezy
+## Punkt wyjścia
 
-| # | Parametr | Hipoteza | Wartości do zmierzenia |
+Dane z `docs/reports/es-index-2026-12-12.md` i `docs/features/es-index/spec.md`:
+
+- Indeks 10 mln produktów, 1 shard, ok. 40 mln dokumentów Lucene (`nested`), 11,3 GB po przebudowie.
+- Dziś: `refresh_interval` 1 s (chart `elasticsearch.refreshInterval`, `SEARCH_REFRESH_INTERVAL`), translog `request`,
+  scalanie i cache domyślne, sterta 1 GB / limit 2 GiB (chart), prod worf: sterta 2 GiB / limit 8 GiB (komentarz w
+  `environments/prod/values.yaml`: większa sterta niczego nie zmieniła, liczył się cache plików; limit 4 GiB zabity przez
+  pamięć w PERF-7), `SEARCH_INDEX_BATCH_SIZE` 500 produktów, `rebuildReplicas` 2, `maxReplicas` 4.
+- Obserwacje do rozstrzygnięcia: indeks po samoistnym scaleniu (14 segmentów) odpowiada na zimno w ok. połowie czasu
+  kopii z 1 segmentem przy podobnym CPU; po masowej promocji ok. 5,7 mln usuniętych dokumentów i fasety na zimno
+  wolniejsze o 4–21% (PR #1431); v7 ok. +0,9 GB na 10 mln.
+
+## 1. Kolejność i parametry
+
+Każdy etap kończy się decyzją „zmiana” albo „domyślne bez zmiany”; etap bez wykazanego problemu kończy się odczytem i
+przejściem dalej. Zmieniamy jeden czynnik naraz.
+
+| Etap | Zakres | Hipoteza | Wartości do zmierzenia |
 |---|---|---|---|
-| P1 | `refresh_interval` | Przy zapisach pod ruchem (W16, W17, propagacja promocji) każdy refresh tworzy małe segmenty i unieważnia ordynały globalne `terms`, więc zimne fasety są droższe. 5–10 s mieści się w W16 (p95 10 s), 1 s nie jest potrzebne. Wariant: ustawienie nieustawione (domyślne), które pomija refresh shardów bez wyszukiwań przez `index.search.idle.after` (30 s); do sprawdzenia, czy zachowanie zgadza się z kodem `setup`, który ustawia wartość jawnie | 1 s (dziś), 5 s, 10 s, domyślne |
-| P2 | Scalanie: polityka i `deletes_pct_allowed` | Po masowych promocjach powstają usunięte dokumenty (wg PR #1431 ok. 5,7 mln przy 10 mln produktów, fasety na zimno wolniejsze o 4–21%). Naturalne scalanie nie musi ich odzyskać, bo próg `index.merge.policy.deletes_pct_allowed` to domyślnie 33%. Niższy próg może odzyskiwać je w tle kosztem I/O | 33% (dziś), 20%, 10% |
-| P3 | Force merge i liczba segmentów | **Nie do 1 segmentu**: raport pokazuje, że 1 segment kosztuje zimne zapytania ok. 2× (brak równoległości po segmentach). Hipoteza: `only_expunge_deletes` albo `max_num_segments` w przedziale 4–14 daje czas bez usuniętych dokumentów przy zachowanej równoległości. Force merge jest operacją jednorazową po masowej zmianie, nie ustawieniem; ma sens tylko, jeśli zysk fasety/listingi przewyższa koszt (10 GB I/O, blokada indeksu zapisów nie, ale CPU i cache plików tak) | natural, `only_expunge_deletes`, `max_num_segments` 8 i 4, 1 (kontrola) |
-| P4 | `request_cache` (`indices.requests.cache.size`) | Domyślnie 1% sterty, czyli ok. 10 MB przy stercie 1 GB; wynik faset ma do 10 000 kubełków na grupę, więc przy mieszance adresów wpisy się wypierają (rosną `evictions`). Podniesienie do 3–5% sterty podnosi trafienia ciepłej ścieżki bez nowego mechanizmu (D2). Unieważnienie przy każdym refreshu zmniejsza korzyść, więc P1 wpływa na P4 | 1% (dziś), 3%, 5% |
-| P5 | Query cache (`indices.queries.cache.size`, `index.queries.cache.enabled`) | Filtry `status`, kategoria i `purchasable` na 10 mln dokumentów to wspólne bitsety; domyślne 10% sterty (ok. 100 MB) może wystarczać albo wypierać. Hipoteza: bez efektu, bo segmenty ≥10 tys. dokumentów i filtry używane >2 razy już się cache'ują; zmierzyć trafienia i `evictions` przed zmianą | domyślne, wyłączone, 15% |
-| P6 | fielddata | Brak `text` w sortach i agregacjach (doc values), więc fielddata powinno być 0. Tylko weryfikacja `_nodes/stats/indices/fielddata`, bez wariantów | odczyt |
-| P7 | Sterta i limit kontenera | Wcześniejszy pomiar (komentarz prod): sterta większa niż 1–2 GiB niczego nie zmienia, liczy się cache plików (indeks 11,3 GB, gorące dane ok. 4,5 GB). Hipoteza: przy stałej stercie 1 GiB czas zimnych zapytań i błędy W8 zależą od limitu (2, 4, 8 GiB), nie od sterty. Wynik to krzywa limit → czas, z której właściciel dobiera limit do serwera | sterta 1 GiB × limit 2/4/8 GiB; kontrola: sterta 2 GiB × limit 4 GiB |
-| P8 | Pule wątków (`search`, `write`) | `search` ma domyślnie 1,5×CPU+1 = 13 wątków na 8 CPU, a API dopuszcza 16 jednoczesnych wyszukiwań na kontener (`SEARCH_SLOTS`), więc kolejka `search` jest realna przy dwóch kontenerach API. Hipoteza: domyślne wystarczają; sprawdzić `queue`/`rejected` w `_nodes/stats/thread_pool` przy W8/W9 i przy 24 workerach indeksowania (pula `write`, kolejka 10 000, odrzucenia = 429). Zmiana puli tylko przy zmierzonych odrzuceniach albo kolejce | odczyt przy W8, W9, przebudowie |
-| P9 | Repliki `worker-indexing` | Przebudowa 10 mln trwa ok. 16 min na 24 replikach (10,2 tys. dok./s, ES 8 GB sterty); chart ma `rebuildReplicas` 2, `maxReplicas` 4, więc W19 (60 min) dla chartu wymaga pomiaru przy tych liczbach, bo limitem jest PostgreSQL (procesy czekały na bazę, ok. 0,11 rdzenia), nie ES. Hipoteza: tempo rośnie liniowo do ok. 8 replik, potem rozstrzyga Postgres | 2, 4, 8, 12, 24 |
-| P10 | Rozmiar paczki `_bulk` (`SEARCH_INDEX_BATCH_SIZE`) | 500 produktów to ok. 2000 dokumentów Lucene na `_bulk`; hipoteza: 250–1000 daje podobne tempo, 2000+ zwiększa ciśnienie na stertę 1 GB i opóźnia rozliczenie paczek | 250, 500, 1000, 2000 |
-| P11 | Translog (`index.translog.durability`, `flush_threshold_size`) | Przy przebudowie `request` fsync na każdy `_bulk` może ograniczać tempo; `async` dla indeksu budowanego jest bezpieczne (indeks odtwarza się z bazy), dla indeksu żywego zostaje `request`. Zmiana dla przebudowy to kod `ElasticsearchSearchIndexMaintenance` (osobny epik, jeśli zysk >10%); tu tylko pomiar przez `_settings` na indeksie testowym | `request` (dziś), `async` |
+| 1 | Baseline v7 i diagnostyka | Punkt odniesienia dla wszystkich dalszych etapów; zrzut stanu pokazuje, co faktycznie wymaga strojenia (segmenty, usunięte dokumenty, wypierania cache, kolejki pul, GC) | odczyt, bez zmian ustawień |
+| 2 | Pamięć ES: sterta i limit | Przy stałej stercie 1 GiB czas zimnych zapytań i błędy W8 zależą od limitu kontenera (cache plików: indeks 11,3 GB, gorące dane ok. 4,5 GB), nie od sterty; kontrola sterty 2 GiB potwierdza albo obala to z komentarza prod. Wynik to krzywa limit → czas, z której limit dobiera się po wyborze serwera | sterta 1 GiB × limit 2, 4, 6, 8 GiB; kontrola sterta 2 GiB × limit 4, 8 GiB |
+| 3 | Workery i bulk | Trzy tryby mają różne cele: normalna praca (opóźnienie zmiany, brak wpływu na p95/p99 wyszukiwania), masowa promocja (cel D1: 1 mln produktów w 15 min), pełny reindeks (W19, 60 min). Liczbę workerów wolno zwiększać (istniejące `replicas`/`rebuildReplicas`/`maxReplicas`); limit wyznacza PostgreSQL albo ES, co pokazuje pomiar | repliki 2, 4, 8, 12, 24; paczka 250/500/1000/2000 produktów, mierzona także w bajtach |
+| 4 | `refresh_interval` | Dłuższy refresh zmniejsza liczbę małych segmentów, unieważnień request cache i przebudów ordynałów globalnych pod zapisami. Liczy się pełna propagacja ceny do klienta (zapis dokumentu → refresh → widoczność w odpowiedzi API listingu/Z10 → unieważnienie Varnisha → HTML sklepu), nie sam refresh ES. Przy 1 s refresh jest tylko jednym ze składników opóźnienia; 10 s wchodzi tylko warunkowo | 1 s (dziś), 2 s, 5 s; 10 s tylko gdy 5 s mieści się w W16 z zapasem i wciąż jest zysk |
+| 5 | Segmenty, scalanie, usunięte dokumenty | Naturalne scalanie (`TieredMergePolicy`) może wystarczyć do powrotu wydajności po masowej promocji; wiedza o tym wymaga pomiaru w czasie, nie założenia. Rutynowego force mergu aktywnego indeksu nie wprowadzamy | etap diagnostyczny (niżej); eksperyment force merge tylko warunkowo na izolowanej kopii |
+| 6 | Request cache, query cache, fielddata | Request cache zwiększamy tylko przy wykazanej niewystarczającej pojemności (rosną `evictions` przy ciepłej mieszance adresów, a nie przez unieważnienia refreshem). Query cache kwalifikuje zapytania wg własnych zasad (segmenty powyżej progu rozmiaru, filtry używane wielokrotnie): diagnostyka trafień, bez zmian bez dowodu. Fielddata: global ordinals `terms` na `keyword` liczą się w pamięci fielddata i przy zmianie segmentów, co wiąże ten etap z etapami 4 i 5 | odczyt; zmiana `indices.requests.cache.size` (domyślnie 1% sterty) tylko po wykazanym problemie |
+| 7 | Pule wątków | Domyślne zostają. Diagnostyka `search`, `search_coordination`, `write`, `write_coordination` i indexing pressure (`_nodes/stats/indexing_pressure`): kolejki i odrzucenia (429) przy W8, W9 i masowym zapisie. Przeciążenia nie maskujemy większymi kolejkami; odrzucenia rozstrzyga ograniczenie źródła obciążenia (liczba workerów, `SEARCH_SLOTS`), nie wielkość kolejki | odczyt przy etapach 1, 3, 8 |
+| 8 | Końcowy benchmark | Konfiguracja wybrana w etapach 2–6 spełnia wymagania przy jednoczesnych odczytach i zapisach, z uwierzytelnianiem ES (#773) i wszystkimi kryteriami PERF, które mają zastosowanie (sekcja 4) | jeden pełny przebieg wybranej konfiguracji |
 
-Propagacja promocji (cel 15 min na 1 mln produktów, D1/C) łączy P1, P2, P4, P9 i P10: mierzona jest po każdej
-zmianie, która przeszła próg z sekcji 4.
+Translog: bez eksperymentu; `index.translog.durability` zostaje `request` także dla indeksu budowanego przy przebudowie.
+
+### Etap 5: diagnostyka segmentów i usuniętych dokumentów
+
+1. Odczyt ustawień scalania dla uruchomionej wersji: `index.merge.policy.*` (w tym `deletes_pct_allowed`,
+   `segments_per_tier`, `max_merged_segment`), `index.merge.scheduler.*`, i ich zakresy w tej wersji; do planu trafiają
+   tylko ustawienia, które istnieją w niej i mają potwierdzony zakres.
+2. Przebieg masowej promocji z #1363 (1 mln produktów) na żywym indeksie, bez force mergu: zrzuty `_cat/segments`,
+   `_stats` (`docs.deleted`, `merges`, `refresh`) i zimne fasety/listingi po zakończeniu, po 5, 15 i 60 min i po ustaniu
+   scalania. Pytanie: czy naturalne scalanie samo wraca do wydajności sprzed promocji i po jakim czasie.
+3. Porównania tylko między **równoważnymi stanami**: ta sama liczba segmentów (albo jawnie podana), `docs.deleted`,
+   dane i temperatura cache. Rozdzielamy dwa zimne stany: zimny request cache (`_cache/clear?request=true`, cache plików
+   rozgrzany) oraz zimny cache systemu plików (restart ES i, tam gdzie możliwe, wyczyszczenie cache poza cgroup:
+   na hoście współdzielonym z innymi stosami nie czyścimy cache maszyny wirtualnej Dockera, ograniczenie opisane w
+   raporcie ES-INDEX; wtedy odczytów z dysku nie porównujemy).
+4. **Warunkowo:** gdy naturalne scalanie nie wraca do wydajności w akceptowalnym czasie (sekcja 4, obserwacja a), jeden
+   eksperyment na izolowanej kopii `_reindex` (nowy indeks, aliasy aplikacji nietknięte): `only_expunge_deletes` i
+   `max_num_segments` w przedziale 4–14, porównane z naturalnym stanem o tej samej liczbie usuniętych dokumentów.
+   Jego wynik jest wiedzą dla właściciela, nie zmianą ustawień ani procedurą.
+
+### Etap 3: pomiary workerów i bulk
+
+- Normalna praca: zapisy cen i stanów (`load/writes.js`, 50 zmian/s, W11/W16) przy ruchu odczytowym; mierzymy p95/p99
+  wyszukiwania (listing, W1/W2) z zapisami i bez, opóźnienie zmiany do klienta, CPU i połączenia PostgreSQL, CPU ES.
+- Masowa promocja: 1 mln produktów (generator #1363), czas do zgodności indeksu z cenami (Z10), liczba replik
+  `worker-indexing`, p95/p99 listingów w oknie unieważnień Varnisha, obciążenie PostgreSQL i ES.
+- Pełny reindeks: `catalog:reindex --async --wait --no-debug [--batch-size N]`; przesiew tempa na pierwszych ~2 mln
+  produktów i `catalog:reindex:abort` (nowy indeks usunięty, alias bez zmian), pełna przebudowa tylko dla zwycięzcy.
+- Rozmiar paczki podajemy w produktach i w bajtach (rozmiar ciała `_bulk`, statystyki `indexing_pressure`); odczyt
+  rozmiaru z istniejących statystyk ES, bez nowego kodu. Skalowanie liczbą replik istniejącym mechanizmem, bez nowych.
 
 ## 2. Co mierzymy i czym (tylko istniejące narzędzia)
 
-| Pytanie | Narzędzie | Wynik |
-|---|---|---|
-| zimne i ciepłe listingi, fasety, fraza, CPU ES | `load/baseline.py run … --mode single` z mieszanką z #1227 (przepięty alias, `_cache/clear?request=true` przed zimnym), CPU z `cpu.stat` cgroup kontenera, jak w raporcie ES-INDEX | mediana z ≥5 przebiegów, zakres |
-| zapytania Z2/Z7/Z8/Z5/Z11 w samym ES | natywne `_search` z `request_cache=false` (jak w raporcie ES-INDEX), `SearchFacetsPerformanceTest` z `SEARCH_PERF=1` dla zgodności faset | `took`, CPU |
-| W1, W2, W8, W9, W10, W15 | `load/` (k6: `shop.js`, `steady.js`, `saturate.js`; `load/README.md`) przez `load/k6.sh`, metryki serwera z tego samego okna (skill `perf`, „Diagnostyka”) | zgodnie z metodologią planu PERF (3 przebiegi, środkowy) |
-| propagacja promocji, W16, W17 | `load/writes.js` (zapisy cen) równolegle z odczytami; masowa promocja na kategorię generatorem z #1363, zgodność indeksu zapytaniem Z10 | czas do zgodności, p95 listingów w oknie, trafienia Varnisha |
-| przebudowa W19, P9, P10 | `catalog:reindex --async --wait --no-debug [--batch-size N]`; dla wariantów tempo z pierwszych ~2 mln produktów, potem `catalog:reindex:abort` (indeks docelowy usuwany, alias bez zmian) zamiast pełnych 16 min; pełna przebudowa tylko dla zwycięzcy | dok./s, czas |
-| segmenty, usunięte dokumenty, cache | `GET _cat/segments`, `_stats` (`docs.deleted`, `request_cache`, `query_cache`, `merges`, `refresh`), `_nodes/stats` (`thread_pool`, `jvm.mem`, `fs`) | zrzuty przed i po każdym wariancie |
-| wolne zapytania | slowlog (`index.search.slowlog.threshold.query.trace: 0ms`) i Profile API na wskazanych zapytaniach | tylko diagnoza, nigdy w przebiegu akceptacyjnym |
+| Pytanie | Narzędzie |
+|---|---|
+| zimne i ciepłe listingi, fasety, fraza, CPU ES | `load/baseline.py run … --mode single`, mieszanka z #1227, alias przepięty na indeks, `_cache/clear?request=true` przed zimnym, CPU z `cpu.stat` cgroup kontenera (jak w raporcie ES-INDEX) |
+| zapytania Z2/Z5/Z7/Z8/Z11 w samym ES | natywne `_search` z `request_cache=false`; zgodność faset: `SearchFacetsPerformanceTest` z `SEARCH_PERF=1` |
+| W1, W2, W5, W8–W10, W14, W15 | `load/` (k6: `shop.js`, `steady.js`, `saturate.js`, `writes.js`; `load/README.md`) przez `load/k6.sh`, metryki serwera z tego samego okna (skill `perf`, „Diagnostyka”) |
+| propagacja ceny do klienta, W16, W17, promocja 1 mln | `load/writes.js` + odczyty, Z10 do zgodności indeksu, pomiar od zapisu do widoczności w HTML sklepu |
+| W18, W19, W19a | zmiana nazwy/przeniesienie działu (generator danych, istniejące polecenia), `catalog:reindex` z zapisem w trakcie i sprawdzeniem obecności zmiany po zamianie aliasu |
+| segmenty, usunięte dokumenty, cache, GC, pamięć | `_cat/segments`, `_stats` (`request_cache`, `query_cache`, `fielddata`, `merges`, `refresh`), `_nodes/stats` (`jvm.gc`, `jvm.mem`, `thread_pool`, `indexing_pressure`, `fs`), cgroup `memory.stat`/`memory.events` kontenera |
+| wolne zapytania | slowlog i Profile API tylko jako diagnoza, nigdy w przebiegu akceptacyjnym |
 
-Zmiany ustawień idą dynamicznie (`PUT /<indeks>/_settings`, `PUT /_cluster/settings`) albo przez zmienne ES w
-`ES_JAVA_OPTS` i limit kontenera przez override compose (`measure.override.yaml`, wzór z raportu ES-INDEX). Skrypty
-pomocnicze leżą poza repo; w katalogu raportu zostają wyniki i polecenia, bez nowych skryptów, frameworków i bramek CI.
+Etap 2 dodatkowo odczytuje: pauzy i częstotliwość GC, rozmiar pamięci fielddata (global ordinals), pamięć natywną
+(off-heap JVM, bufory) i cache plików względem **faktycznego limitu cgroup kontenera** (`memory.max`, `memory.current`,
+`memory.events` z licznikiem `oom_kill`), a nie względem pamięci hosta.
+
+Ustawienia zmieniamy dynamicznie (`PUT /<indeks>/_settings`, `PUT /_cluster/settings`) albo override compose
+(`measure.override.yaml`, wzór z raportu ES-INDEX). Skrypty pomocnicze leżą poza repo; w katalogu raportu zostają wyniki
+i polecenia, bez nowych skryptów, frameworków i bramek CI.
 
 ## 3. Zasoby pomiaru
 
 - **Baseline lokalnie na M4 Max** (zasada 3 planu PERF): stos `esidx` po przebudowie do v7 (robi sesja koordynująca po
-  merge'u #1363), ES na limitach z chartu (sterta 1 GB, limit 2 GiB, 8 CPU), dla P7 dodatkowo większe limity. Warunek
-  wiążący: host bez innych stosów w czasie przebiegów akceptacyjnych (`docker ps`, uzgodnione okno z właścicielem);
-  przebiegi między wariantami na obciążonym hoście to tylko porównania naprzemienne z podanym rozrzutem.
-- Stos `esidx` nie ma jeszcze zmian #773 (uwierzytelnianie ES): pomiar jest bez uwierzytelniania. Różnica kosztu
-  zapytań z uwierzytelnianiem jest pomijalna do sprawdzenia jednym przebiegiem kontrolnym na końcu (nie osobnym
-  eksperymentem).
-- Przebudowa 10 mln: ok. 16 min na 24 replikach `worker-indexing` (ES 8 GB sterty); na limitach chartu dłużej, więc
-  przebudowy wariantów P9/P10 skracamy abortem (sekcja 2), a pełne przebiegi (3–4 w całym planie) idą w tle.
-- **Kontrola na nowym serwerze** dopiero po wyborze serwera przez właściciela: ten sam zestaw dla wybranych wariantów
-  (nie pełna macierz), z oknem pomiarowym uzgodnionym przed operacją (`infra/k8s/CLAUDE.md`, „Serwer”); tam dobór
-  limitu pamięci ES z krzywej P7. Pomiar na serwerze nie weryfikuje W1–W20 (skill `perf`).
-- Dane: 10 mln produktów profilu `server` istnieją w wolumenach `esidx`; wolumenów ani indeksów `esidx-*` nie usuwamy
-  (kopie wariantów tworzymy jako nowe indeksy i usuwamy tylko własne).
+  merge'u #1363), ES na limitach z chartu (sterta 1 GB, limit 2 GiB, 8 CPU), dla etapu 2 większe limity.
+- **Okno wyłączności hosta:** akceptowane co do zasady; termin uzgadniamy przed pomiarami. Przebiegi akceptacyjne
+  (etapy 2 w całości dla odczytów kontrolnych i 8) wyłącznie w oknie (`docker ps` przed przebiegiem). Pomiary przesiewowe
+  poza oknem są porównawcze, z podanym rozrzutem.
+- Stos `esidx` nie ma jeszcze zmian #773 (uwierzytelnianie ES): przesiewy bez uwierzytelniania; **etap 8 z
+  uwierzytelnianiem**, więc przeniesienie zmian #773 na stos pomiarowy (obraz ES, hasła z `init-env.sh`, zmienne API) jest
+  warunkiem etapu 8, nie osobnym eksperymentem.
+- Przebudowa 10 mln: ok. 16 min na 24 replikach (ES 8 GB sterty); na limitach chartu dłużej. Przesiewy przez abort po
+  ~2 mln produktów, pełne przebudowy (2–3 w całym planie) w tle.
+- **Kontrola na nowym serwerze** później, po wyborze serwera przez właściciela: ten sam zestaw dla wybranej
+  konfiguracji (nie pełna macierz), z oknem pomiarowym uzgodnionym przed operacją (`infra/k8s/CLAUDE.md`, „Serwer”);
+  tam dobór limitu pamięci z krzywej etapu 2. Pomiar na serwerze nie weryfikuje W1–W20 (skill `perf`).
+- Wolumenów `esidx` i indeksów `esidx-*` nie usuwamy; kopie do eksperymentów to nowe indeksy, usuwamy tylko własne.
 
 ## 4. Kryteria przyjęcia
 
-Zmiana ustawienia wchodzi do chartu/kodu tylko, jeśli przechodzi **wszystkie** progi i daje zysk większy niż rozrzut
-powtórzeń (skill `perf`, „Wynik a szum”):
+Zmiana ustawienia wchodzi do chartu lub kodu tylko, gdy przechodzi wszystkie poniższe progi **i** daje zysk większy niż
+rozrzut powtórzeń (skill `perf`, „Wynik a szum”; trzy przebiegi, środkowy, rozrzut w raporcie):
 
-- W1 zimne listingi i fasety: p50 200 ms, p95 500 ms, p99 1000 ms; W2 ciepłe: 30/100/200 ms; W8 skok 100 zimnych
-  listingów: najwolniejsza do 2 s; W9 ≥30 zimnych listingów/s; W10 ≥150 stron/s przez 30 min; W15 żaden kontener powyżej
-  85% limitu pamięci, W14 bez trendu pamięci.
-- W16 (p95 zmiany ceny widocznej w sklepie do 10 s, p99 do 60 s przy 50 zmianach/s), W17 (100 tys. zmian cen w 15 min),
-  W18, W19 (pełny reindeks do 60 min, dla wariantów chartu: pomiar przy `rebuildReplicas`/`maxReplicas` z chartu).
-- Cel D1: indeks zgodny z cenami 1 mln produktów w 15 minut, z p95 listingów w oknie unieważnień Varnisha podanym razem
-  z wynikiem. Wynik poniżej celu wraca do właściciela z liczbą (D1: cel, nie limit).
-- Do rozstrzygnięcia obserwacje: (a) fasety na zimno wolniejsze o 4–21% po masowej promocji (wg PR #1431, do
-  potwierdzenia po jego merge'u): akceptowalne, jeśli P2/P3 sprowadzają je do rozrzutu bez kosztu W1 i bez force mergu
-  do 1 segmentu, w przeciwnym razie wraca do właściciela z liczbą; (b) rozmiar v7 ok. +0,9 GB na 10 mln: tu tylko
-  sprawdzenie, czy ustawienia (P2, P3) go nie zwiększają i czy mieści się w limicie P7 (nie ma wpływu na mapping).
-- Brak 429 i odrzuceń w pulach (P8), 0 wiadomości w `failed` po przebudowie i propagacji (W13), `docs.deleted` po
-  procedurze P3 podane w raporcie.
-- Wynik końcowy: tabela „ustawienie → wartość → dowód”, ustawienia bez efektu zostają domyślne i są wymienione
-  jako sprawdzone.
+- **Odczyt:** W1 (zimne listingi i fasety: p50 200 ms, p95 500 ms, p99 1000 ms), W2 (ciepłe: 30/100/200 ms), W8 (skok 100
+  zimnych listingów, najwolniejsza do 2 s, w tym czasie W5 i W6 w normie), W9 (≥30 zimnych listingów/s przez 30 min),
+  W10 (≥150 stron/s przez 30 min).
+- **Koszyk (W5):** koszyk (odczyt i zmiana) p50 50 ms, p95 150 ms, p99 300 ms także przy zapisach do indeksu i
+  obciążeniu ES (strojenie ES nie może go pogorszyć); uzupełnia W6 w tych przebiegach.
+- **Zapisy i propagacja:** W16 (p95 zmiany widocznej w sklepie do 10 s, p99 do 60 s przy 50 zmianach/s; pomiar od
+  zapisu do HTML u klienta), W17 (100 tys. zmian cen w 15 min), cel D1 (1 mln produktów w 15 min; poniżej celu wraca do
+  właściciela z liczbą, nie jest limitem).
+- **Operacje masowe:** W18 (zmiana nazwy/przeniesienie działu, 20% katalogu, w 30 min, W1 spełnione w trakcie), W19
+  (pełny reindeks do 60 min, dla chartu przy jego liczbie replik), **W19a** (zmiana zapisana w trakcie przebudowy jest
+  w nowym indeksie po zamianie aliasu; weryfikacja poprawności, nie wydajności).
+- **Trwałość i zasoby:** W14 (bieg 2 h przy 70% przepustowości z zapisami: brak trendu p95, pamięci, zaległości, 0
+  restartów i OOM; w tym GC i fielddata ES), W15 (CPU węzła do 70%, iowait do 5%, żaden kontener powyżej 85% limitu
+  pamięci), W13 (zgodność indeksu z bazą, 0 wiadomości w `failed`).
+- **Pule wątków:** 0 odrzuceń (429) i brak trwałej kolejki w `search`, `search_coordination`, `write`,
+  `write_coordination`; odrzucenia rozstrzyga ograniczenie źródła, nie większa kolejka.
+- **Obserwacje do rozstrzygnięcia:** (a) fasety na zimno wolniejsze o 4–21% po masowej promocji (PR #1431): akceptowalne,
+  jeśli naturalne scalanie wraca do rozrzutu w akceptowalnym czasie (podanym z pomiaru) bez straty W1; w przeciwnym
+  razie wraca do właściciela z liczbą i wynikiem eksperymentu z etapu 5.4; (b) v7 ok. +0,9 GB: sprawdzamy, czy
+  ustawienia go nie zwiększają i czy mieści się w limicie z etapu 2 (mapping bez zmian).
+- **Wynik końcowy:** tabela „ustawienie → wartość → dowód” z oddzielną listą ustawień sprawdzonych i zostawionych
+  jako domyślne.
 
-## 5. Kolejność, czas i koszt
+## 5. Kolejność, czas i koszt (ASH 2.4)
 
-Model i effort wg ASH v2.4: sesja epiku na `medium`; kroki mechaniczne (uruchomienie istniejących poleceń, zrzuty
-statystyk, tabele) deleguje agentowi `implementer`; ocena i decyzje zostają w sesji głównej. Czasy to ściana zegara,
-bez oczekiwania na okna hosta.
+Plan kosztów: sesja główna na `medium`, kroki mechaniczne (uruchomienie istniejących poleceń, zrzuty, tabele wyników,
+zmiany chartu wg wzorca) na agencie `implementer`; ocena, decyzje i wnioski w sesji głównej. Czas to ściana zegara bez
+oczekiwania na okno hosta. Przesiewy są krótkie; pełne benchmarki tylko dla konfiguracji, które przeszły przesiew.
 
-| Krok | Treść | Charakter | Szac. czas |
+| Etap | Treść | Charakter | Czas |
 |---|---|---|---|
-| 0 | Stan wyjściowy: `esidx` w v7, zrzut ustawień, segmentów, `docs.deleted`, cache i pul wątków | mechaniczny (`implementer`) | 0,5 h |
-| 1 | Baseline na limitach chartu: mieszanka listingów, Z2/Z7, W1/W2 (3 przebiegi), W8/W9 | mechaniczny przebieg, ocena w sesji | 3 h (okno hosta) |
-| 2 | P3, P2: wariant segmentów po masowej promocji (kopie `_reindex` albo przebieg promocji z #1363 na żywym indeksie), pomiar zimnych faset przy natural / expunge / 8 / 4 / 1 segmentów | pomiar mechaniczny, wniosek i próg wymagają oceny | 4 h |
-| 3 | P1, P4, P5, P6, P8: refresh, cache i pule przy odczycie i zapisie jednocześnie (W16, W17, propagacja 1 mln) | ocena (współdziałanie czynników; zmiana jednego czynnika naraz) | 5 h |
-| 4 | P9, P10, P11: przebudowa (abort po ~2 mln, potem jedna pełna dla zwycięzcy) | mechaniczny (`implementer`), wybór zwycięzcy w sesji | 3 h plus jedna przebudowa ok. 20–30 min |
-| 5 | P7: krzywa limit pamięci 2/4/8 GiB (restart ES, rozgrzanie cache plików, W8) | mechaniczny przebieg, ocena krzywej w sesji | 3 h |
-| 6 | Łączny przebieg wybranej konfiguracji: W1, W2, W8–W10, W15, W16, W17, W19; zgodność indeksu z bazą (W13) | ocena (decyzja, zgodność z progami) | 4 h |
-| 7 | Zmiana chartu/kodu (tylko wybrane ustawienia: `values.yaml`, `SEARCH_REFRESH_INTERVAL`, `ElasticsearchSearchIndexMaintenance` jeśli P11/P2 tego wymagają), dokumentacja `spec.md`, raport w `docs/reports/`, usunięcie tego planu | `implementer` wg wzorca, przegląd jeden na `medium` | 2 h |
-| 8 | Kontrola na nowym serwerze dla wybranych ustawień (po wyborze serwera przez właściciela) | ocena, za zgodą na okno pomiarowe | osobna zgoda, ok. 4 h |
+| 1 | baseline v7, zrzut diagnostyczny (segmenty, usunięte, cache, GC, pule, cgroup), ustalenie wersji ES | mechaniczny, wnioski w sesji | 2–3 h |
+| 2 | sterta × limit: 6 konfiguracji (1 GiB × 2/4/6/8, 2 GiB × 4/8), po jednym przesiewie W8/mieszanka zimna + odczyt GC/cgroup; pełny przebieg tylko dla 1–2 | mechaniczny przebieg, ocena krzywej w sesji | 4–5 h (w oknie) |
+| 3 | workery i bulk: przesiew replik i paczki (abort po ~2 mln), masowa promocja 1 mln, normalna praca z p95/p99 | mechaniczny, wybór w sesji | 4–5 h plus 1–2 pełne przebudowy w tle |
+| 4 | refresh 1/2/5 s (10 s warunkowo): propagacja ceny do klienta, W16/W17 | ocena (współdziałanie czynników) | 3–4 h |
+| 5 | segmenty po masowej promocji: pomiary w czasie (0/5/15/60 min), diagnostyka scalania; eksperyment z kopią tylko warunkowo | pomiar mechaniczny, wniosek w sesji | 3 h, warunkowo +3 h |
+| 6 | request/query cache i fielddata: odczyt statystyk z przebiegów etapów 1–5; osobny pomiar tylko gdy wykazany problem | ocena | 1 h, warunkowo +2 h |
+| 7 | pule wątków: odczyt z przebiegów, bez osobnego pomiaru | ocena | 0,5 h |
+| 8 | końcowy benchmark: W1, W2, W5, W8–W10, W14 (2 h), W15–W19, W19a, z uwierzytelnianiem ES; przeniesienie #773 na stos pomiarowy | ocena, wyniki spisuje `implementer` | 8–10 h (w oknie) |
+| 9 | zmiana chartu/kodu tylko dla wybranych ustawień, dokumentacja, raport, usunięcie tego planu; jeden przegląd na `medium` | `implementer` wg wzorca | 2 h |
+| 10 | kontrola na nowym serwerze | ocena, osobna zgoda na okno | później, ok. 4 h |
 
-Razem lokalnie ok. 25 godzin zegarowych, z czego aktywna praca modelu ok. 8–10 h; kroki 1, 4 i 5 można prowadzić
-równolegle z przeglądem i analizą wyników kroków 2–3, ale nie równolegle z innymi pomiarami (jedno obciążone ES na
-host). Koszt tokenów: około połowa na tańszym modelu (kroki 0, 1, 4, 5, 7), druga połowa na sesji głównej (kroki 2, 3, 6,
-decyzje). Pełnych biegów `make check`/testów: jeden, na końcu kroku 7, tylko jeśli zmieniamy kod.
+Razem lokalnie ok. 28–35 godzin zegarowych, z czego aktywna praca modelu ok. 8–10 h. Około połowa kosztu na tańszym
+modelu (etapy 1, 2, 3, 5, 9 w części mechanicznej), druga połowa w sesji głównej. Kroki 5–7 wykorzystują dane z
+poprzednich etapów, więc nie dodają osobnych przebiegów, chyba że diagnostyka wykaże problem. Jedno obciążone ES na
+host naraz; jeden pełny bieg testów i `make check` tylko jeśli zmieniamy kod.
 
 ## 6. Ryzyka i pytania do właściciela
 
 Ryzyka:
 
-- Pomiar na hoście współdzielonym z innymi stosami daje tylko porównania; wynik akceptacyjny wymaga okna bez innych
-  stosów.
-- Cache plików poza cgroup kontenera (Docker Desktop) zaburzał odczyty z dysku w raporcie ES-INDEX; krok 5 restartuje
-  ES i podaje stan cache plików przy każdym wariancie, `io.stat` tylko jako dodatek.
-- Hipotezy P3 i P2 dotyczą segmentów i usuniętych dokumentów, których liczba zależy od przebiegu masowej promocji z
-  #1363: bez jego merge'u i bez przebudowy v7 kroki 2–3 nie mają materiału.
-- Zmiana `refresh_interval` na 5–10 s wpływa na świeżość wyszukiwania po zapisie bez unieważnienia Varnisha
-  (wyszukiwarka i `/` mają TTL 30–60 s); W16 i W17 muszą to pokryć, inaczej wariant odpada.
-- Limit kontenera większy niż w chartcie (P7) musi zmieścić się w budżecie węzła (test `test_prod_fits_the_server`);
-  PERF-7 pokazał zabicie ES przy limicie 4 GiB pod ruchem sklepu na tym samym węźle.
+- Pomiar na współdzielonym hoście daje tylko porównania; wynik akceptacyjny wymaga okna wyłączności.
+- Cache plików poza cgroup kontenera (Docker Desktop) zaburza odczyty z dysku (raport ES-INDEX): etap 2 podaje
+  `memory.stat` i `memory.events` kontenera przy każdej konfiguracji, a stany zimny request cache i zimny cache plików
+  rozdziela (sekcja 1, etap 5).
+- Etapy 5 i 4 wymagają materiału z #1363 (masowa promocja) i przebudowy v7; bez nich nie mają danych.
+- Wydłużenie `refresh_interval` odracza widoczność wyszukiwania bez unieważnienia Varnisha (TTL 30–60 s); W16/W17 i
+  pełna propagacja ceny muszą to pokryć, inaczej wariant odpada.
+- Limit kontenera większy niż w chartcie musi zmieścić się w budżecie węzła (`test_prod_fits_the_server`); PERF-7 pokazał
+  zabicie ES przy limicie 4 GiB pod ruchem sklepu na jednym węźle.
+- Zwiększanie liczby workerów przenosi wąskie gardło na PostgreSQL (procesy czekały głównie na niego, ok. 0,11 rdzenia na
+  proces): pomiar obciążenia PG decyduje o górnej granicy, nie sama przepustowość ES.
 
 Pytania (jedna decyzja na pozycję, rekomendacja):
 
-1. **Okno pomiarowe:** czy uzgadniamy jedno okno (ok. 10 h na hoście bez innych stosów) na kroki 1, 3, 6, a reszta idzie
-   obok innych stosów jako porównania? Rekomendacja: tak, w nocy lub weekend, z listą stosów do wyłączenia.
-2. **Force merge:** czy ustalamy, że ostatecznym wynikiem może być procedura operacyjna po masowej promocji (np.
-   `only_expunge_deletes` z runbooka `infra/k8s`) zamiast ustawienia, jeśli P2 nie wystarczy? Rekomendacja: tak,
-   bez automatycznego force mergu do 1 segmentu.
-3. **Limit pamięci ES:** czy dobór limitu (P7) ma zostać krzywą do wyboru przy nowym serwerze, bez zmiany chartu przed
-   jego wyborem? Rekomendacja: tak.
-4. **`translog.durability: async` przy przebudowie (P11):** czy wolno proponować zmianę kodu `setup` przebudowy, jeśli
-   zysk >10% tempa? Rekomendacja: tak, tylko dla indeksu budowanego, nie dla żywego.
-5. **Zakres kontroli uwierzytelniania:** czy wystarcza jeden przebieg kontrolny z włączonym uwierzytelnianiem ES (#773)
-   po przeniesieniu zmian do stosu pomiarowego? Rekomendacja: tak.
+1. **Wersja ES:** repo przypina 9.6.0, a Wasza wiadomość podaje 9.4.10. Czy weryfikujemy domyślne i zakresy dla wersji
+   faktycznie uruchomionej na `esidx` (9.6.0), a przypięcia nie zmieniamy w tym epiku? Rekomendacja: tak. Jeśli
+   9.4.10 jest wersją docelową na nowym serwerze, to osobna decyzja o przypięciu, poza tym planem.
+2. **Termin okna wyłączności** (ok. 8–10 h przebiegów akceptacyjnych w etapach 2 i 8): kiedy? Rekomendacja:
+   uzgodnić przed startem etapu 2, po przebudowie `esidx` do v7.
+3. **Uwierzytelnianie w etapie 8:** czy przenosimy zmiany #773 na stos `esidx` (obraz ES, hasła, zmienne API) dopiero
+   przed etapem 8, a przesiewy robimy bez niego? Rekomendacja: tak.
