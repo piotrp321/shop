@@ -5,8 +5,8 @@
 # Only after the consent of the user in the conversation that names the operation and the host.
 #
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
-# through the Service varnish (the pages and the API, as the ingress does), so the shop can stay closed: the rule shop-closed lets the pods of the namespace
-# in, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
+# through the Service varnish (the pages and the API, as the ingress does), so the shop can stay closed: the Jobs have their own rows in
+# charts/shop/templates/network-policies.yaml, open or closed, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
 # times are those of the server. The stages but shop and w13 write nothing to the shop (GET only; the data of the demo is not touched); w13 writes only the record of the verification (demo_data_verification); no
 # stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
 #
@@ -400,8 +400,8 @@ wait_job() {
 failed_job=0
 
 # network_ready <host:port>...: the initContainers of a Job of the measurement (YAML, the indentation of a pod spec in the
-# here-documents below). The Jobs run while the shop is closed, when the rule shop-closed selects every pod, store, varnish, api and
-# keycloak among them: the first connections of a new pod are refused for ~200 ms (issue #1081). So each Job starts with the
+# here-documents below). The Jobs run with the shop open or closed (their rows of network-policies.yaml let them reach store, varnish, api and
+# keycloak, which default-deny shuts to a pod without a row until its address is known): the first connections of a new pod are refused for ~200 ms (issue #1081). So each Job starts with the
 # initContainer network-ready of the chart (shop.networkReady): the same file in the same alpine image, for the Services it uses.
 network_ready() {
   printf '      initContainers:\n        - name: network-ready\n          image: %s\n' "$alpine_image"
@@ -410,6 +410,7 @@ network_ready() {
   printf '            - network-ready\n'
   printf '            - %s\n' "$@"
   printf '          resources:\n            requests: {cpu: 10m, memory: 32Mi}\n            limits: {memory: 128Mi}\n'
+  printf '          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}\n'
 }
 
 if has single || has open || has burst; then
@@ -436,11 +437,14 @@ spec:
       labels: {app.kubernetes.io/name: perf-measure}
     spec:
       restartPolicy: Never
+      # Root without capabilities: run.sh installs curl with apk.
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
 $(network_ready store:3000 varnish:80)
       containers:
         - name: measure
           image: $PYTHON_IMAGE
           command: [sh, /m/run.sh]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {memory: 1Gi}
@@ -502,6 +506,7 @@ spec:
     spec:
       restartPolicy: Never
 $(network_ready store:3000 varnish:80)
+      securityContext: {runAsNonRoot: true, runAsUser: 12345, runAsGroup: 12345, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: k6
           image: $k6_image
@@ -510,6 +515,7 @@ $(network_ready store:3000 varnish:80)
             # The pool of a million products (load/pool.js, then a SharedArray) takes several hundred MiB next to the VUs.
             requests: {cpu: 500m, memory: 1Gi}
             limits: {cpu: "2", memory: 2Gi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: out, mountPath: /out}
@@ -563,6 +569,7 @@ if has shop; then
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: token, mountPath: /token}"
@@ -599,6 +606,7 @@ spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
 $(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)$login
+      securityContext: {runAsNonRoot: true, runAsUser: 12345, runAsGroup: 12345, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: k6
           image: $k6_image
@@ -618,6 +626,7 @@ $(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)$login
           resources:
             requests: {cpu: "1", memory: 1Gi}
             limits: {cpu: "2", memory: 3Gi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: out, mountPath: /out}
@@ -672,6 +681,7 @@ spec:
       restartPolicy: Never
       enableServiceLinks: false
       automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 33, runAsGroup: 33, seccompProfile: {type: RuntimeDefault}}
       initContainers: ${w13_init:-[]}
       containers:
         - name: w13
@@ -682,6 +692,7 @@ spec:
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
     then
       w13_problem="the Job $job-w13 could not be created"

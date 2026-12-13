@@ -410,11 +410,13 @@ Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i od
 Aplikacje Argo CD `prometheus-crds` (fala −3) i `monitoring` (fala 1, po `shop`) stawiają CRD Prometheusa oraz Grafana Alloy
 (chart `k8s-monitoring`), który wysyła do Grafana Cloud logi podów wszystkich przestrzeni, zdarzenia klastra i metryki z listy
 dozwolonych (`docs/features/deploy-ops/spec.md`, O5 i O7). Logi są maskowane w Alloy przed wysłaniem, a Mailpit nie jest zbierany.
-Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa) z przestrzeni `shop`;
-Alloy Operator działa w przestrzeni `monitoring` z jedną Role w tej przestrzeni (`docs/adr/observability.md`). Jedyna stała NetworkPolicy, `api-profiler-no-ingress`,
-nie wpuszcza żadnego poda do `api-profiler` (tymczasowa `shop-closed` wpuszcza pody przestrzeni `shop`), a Redis (sesje
-klientów) i Elasticsearch działają bez uwierzytelnienia: każdy pod klastra sięga do nich po sieci (ryzyko opisane
-w `docs/adr/observability.md`).
+Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa, hasła eksporterów
+Redisa i Elasticsearcha) z przestrzeni `shop`; Alloy Operator działa w przestrzeni `monitoring` z jedną Role w tej
+przestrzeni (`docs/adr/observability.md`). Każdy pod przestrzeni `shop` ma domyślną odmowę ruchu przychodzącego
+i wychodzącego; dozwolone przepływy to wiersze jednej tabeli w `network-policies.yaml`
+(`docs/features/cluster-isolation/spec.md`, „Sieć klastra”), w tym Alloy do portów eksporterów. Redis ma hasło, a
+Elasticsearch przyjmuje tylko żądania kont `shop` (API i workery, ręczne `curl` w podzie
+z `$ELASTICSEARCH_PASSWORD`) i `exporter` (Alloy, sonda), bez TLS.
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
 `OrderExpiryFailed` (nieudany Job `order-expiry`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
@@ -513,7 +515,7 @@ obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`,
    zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
    w jego ustawieniach, poza repozytorium.
 
-Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego, trzeba dopuścić ruch do `*.ingest.de.sentry.io`.
+Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).
 
 ## 11. Pomiar obciążenia na k3d i dane demo w skali
 
@@ -558,9 +560,10 @@ na czas przebiegu.
 ### Generowanie danych na serwerze (`generate`, `open` i `close`)
 
 `make -C infra/k8s generate` zastępuje dane sklepu na serwerze danymi profilu `medium` albo `server` (generator
-`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`.
-Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba zmieniają tylko regułę, sprawdzają ją sondą
-i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest raportem. Odzyskiwanie po awarii jest
+`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza polityki `public-entry`.
+Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba przełączają tylko selektor polityki
+`public-entry`, sprawdzają go sondą i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest
+raportem. Odzyskiwanie po awarii jest
 ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne i kody wyjścia: nagłówki
 `scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
 
@@ -622,14 +625,16 @@ make -C infra/k8s generate PROFILE=medium
   make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
   ```
 
-  `close` zakłada regułę `shop-closed` i usuwa pody Traefika w `kube-system` (reguła nie przerywa połączeń, które już
-  trzyma): sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open` usuwa regułę.
+  `close` ustawia w polityce `public-entry` selektor niepasujący do żadnego poda (`shop/closed: "true"`) i restartuje
+  pody Traefika w `kube-system` (polityka nie przerywa połączeń, które już trzyma): sklep i API odpowiadają 502, a `admin.`,
+  `auth.` i `img.` działają. `open` przywraca selektor z adnotacji `shop/open-selector` polityki. Oba usuwają też starą
+  politykę `shop-closed`, jeśli została.
   `GENERATE_CLOSE_WAIT` 120 s i `GENERATE_OPEN_WAIT` 300 s to czasy, w których sonda ma podać „zamknięty” i „otwarty”.
 
 **Kody wyjścia.** `generate`: `0` Job zakończony; `1` odmowa bez zmian albo błąd (komunikat mówi, który krok się nie
 udał i czy dane są nietknięte); `2` złe argumenty albo środowisko (`PROFILE`, zmienna czasu, brak pliku puli zdjęć albo
-zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo
-założyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
+zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` polityki nie dało się
+przełączyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
 Job generatora kończy się kodem `64` (odmowa bez zmian), `74` (brak katalogu roboczego przed startem) albo `75` (TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
 
 **Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (zbieranie

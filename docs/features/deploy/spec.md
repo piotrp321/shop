@@ -225,7 +225,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
   (przy instalacji usługa może jeszcze startować). Joby pomiaru
-  (`make measure`), które działają przy zamkniętym sklepie (reguła `shop-closed` obejmuje wszystkie pody), mają ten sam
+  (`make measure`), które działają przy zamkniętym sklepie (domyślna odmowa chartu obejmuje wszystkie pody), mają ten sam
   initContainer z tego samego pliku `files/scripts/network-ready.sh`; Job W13 ma ten sam initContainer.
 - Middleware Traefika: `ipAllowList` (D6) na wszystkich ingressach; `X-Robots-Tag: noindex` na wszystkich hostach,
   gdy `noindex: true`; `hsts` (`Strict-Transport-Security: max-age=31536000`, bez `includeSubDomains` i `preload`)
@@ -243,7 +243,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
   `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);
   nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
-  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Miejsce profilu
+  `make -C infra/k8s close` i `open` (przełączają selektor polityki `public-entry` chartu). Miejsce profilu
   sprawdza `generate` przed kasowaniem danych. Opis: `docs/features/demo-scale/spec.md`,
   `docs/features/demo-data/spec.md`.
 - CronJob `load` (każdy profil): zawieszony, obraz k6 z digestem w `images.k6`, Job uruchamia `load/smoke.js` na usługach

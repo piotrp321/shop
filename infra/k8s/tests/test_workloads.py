@@ -133,6 +133,16 @@ class WorkloadsTest(unittest.TestCase):
             self.assertEqual(image, container["image"], case)
             self.assertEqual(policy, container["imagePullPolicy"], case)
 
+    def test_elasticsearch_has_security_on_and_its_probe_authenticates_without_a_password_in_the_arguments(self):
+        for case in ("prod", "ci", "load"):
+            container = containers(by_logical(case, "StatefulSet")["elasticsearch"])[0]
+            env = {e["name"]: e.get("value") for e in container["env"]}
+            self.assertEqual("true", env["xpack.security.enabled"], case)
+            self.assertEqual("false", env["xpack.security.http.ssl.enabled"], case)
+            command = container["readinessProbe"]["exec"]["command"]
+            self.assertIn('-u "exporter:$ELASTICSEARCH_EXPORTER_PASSWORD"', command[-1], case)
+            self.assertIn("ELASTICSEARCH_EXPORTER_PASSWORD", env, case)
+
     def test_nothing_installs_plugins_when_a_pod_starts(self):
         for case in ("prod", "ci"):
             for workload in of_kind(case, "Deployment", "StatefulSet", "Job", "CronJob"):

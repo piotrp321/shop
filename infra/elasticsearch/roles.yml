@@ -1,0 +1,15 @@
+# Static roles of the file realm (X-Pack security, licence basic). The users are created by entrypoint.sh.
+#
+# shop_app: the API and its workers. Only the indices and aliases of the shop: `products` and its aliases and indices
+# (products-published, products-rebuild, products_<timestamp>) and the `test_*` ones of the test suites. Cluster:
+# monitoring only (cluster health, node stats).
+shop_app:
+  cluster: [monitor]
+  indices:
+    - names: ["products*", "test_*"]
+      privileges: [all]
+
+# shop_exporter: the metrics exporter of Alloy (prometheus.exporter.elasticsearch, all=true reads the cluster health
+# and the node stats) and the healthcheck of the container: cluster monitoring, no index at all.
+shop_exporter:
+  cluster: [monitor]

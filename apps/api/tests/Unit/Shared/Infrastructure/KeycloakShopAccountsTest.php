@@ -11,7 +11,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * Only 200 and 404 of Keycloak are an answer; anything else, a refused connection and a missing password mean the
+ * Only 200 and 404 of Keycloak are an answer; anything else, a refused connection and a missing secret mean the
  * account is not known, so its details are kept.
  */
 final class KeycloakShopAccountsTest extends TestCase
@@ -21,8 +21,11 @@ final class KeycloakShopAccountsTest extends TestCase
     public function testAnExistingAccountIsFoundAndADeletedOneIsNot(): void
     {
         $requested = [];
-        $client = new MockHttpClient(static function (string $method, string $url) use (&$requested): MockResponse {
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requested): MockResponse {
             $requested[] = $method.' '.$url;
+            if (str_contains($url, '/token')) {
+                $requested[] = 'token '.(\is_string($options['body'] ?? null) ? $options['body'] : '');
+            }
 
             return match (true) {
                 str_contains($url, '/token') => new MockResponse('{"access_token":"t","expires_in":300}', ['response_headers' => ['content-type: application/json']]),
@@ -35,6 +38,8 @@ final class KeycloakShopAccountsTest extends TestCase
         self::assertTrue($accounts->exists(self::ID));
         self::assertFalse($accounts->exists('0b1c2d3e-0000-4000-8000-000000000002'));
         self::assertContains('GET http://keycloak.test/admin/realms/shop/users/'.self::ID, $requested);
+        self::assertContains('POST http://keycloak.test/realms/shop/protocol/openid-connect/token', $requested);
+        self::assertContains('token grant_type=client_credentials&client_id=shop-accounts&client_secret=secret', $requested);
     }
 
     /**
@@ -65,12 +70,12 @@ final class KeycloakShopAccountsTest extends TestCase
         $accounts->exists(self::ID);
     }
 
-    public function testWithoutAPasswordNothingIsAsked(): void
+    public function testWithoutTheSecretNothingIsAsked(): void
     {
         $accounts = new KeycloakShopAccounts(new MockHttpClient([]), 'http://keycloak.test', null);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('KC_BOOTSTRAP_ADMIN_PASSWORD');
+        $this->expectExceptionMessage('KEYCLOAK_ACCOUNTS_CLIENT_SECRET');
 
         $accounts->exists(self::ID);
     }

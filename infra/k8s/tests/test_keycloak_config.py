@@ -244,6 +244,7 @@ PIN = "update realms/backoffice --merge -s browserFlow=browser-totp"
 ADMIN_PASSWORD = 'admin-"pass\\word'
 STORE_SECRET = 'store-"secret\\$x'
 API_SECRET = 'api-"secret\\x'
+ACCOUNTS_SECRET = 'accounts-"secret\\y'
 PANEL_PASSWORD = 'panel-"test\\password'
 SMTP_USER = "8a1b2c001@smtp-brevo.com"
 SMTP_PASSWORD = 'xsmtpsib-"key\\0'
@@ -286,6 +287,7 @@ class KeycloakConfigTest(unittest.TestCase):
                 "KC_BOOTSTRAP_ADMIN_PASSWORD": ADMIN_PASSWORD,
                 "STORE_CLIENT_SECRET": STORE_SECRET,
                 "BACKOFFICE_API_CLIENT_SECRET": API_SECRET,
+                "KEYCLOAK_ACCOUNTS_CLIENT_SECRET": ACCOUNTS_SECRET,
                 "PANEL_TEST_PASSWORD": PANEL_PASSWORD,
                 **env,
             }
@@ -312,7 +314,7 @@ class KeycloakConfigTest(unittest.TestCase):
 
     def expected_realm(self, realm, case="ci"):
         document = json.loads(realm_files(case)[f"{realm}.json"])
-        secrets = {"${STORE_CLIENT_SECRET}": STORE_SECRET, "${BACKOFFICE_API_CLIENT_SECRET}": API_SECRET}
+        secrets = {"${STORE_CLIENT_SECRET}": STORE_SECRET, "${BACKOFFICE_API_CLIENT_SECRET}": API_SECRET, "${KEYCLOAK_ACCOUNTS_CLIENT_SECRET}": ACCOUNTS_SECRET}
         for client in document.get("clients", []):
             client["secret"] = secrets.get(client.get("secret"), client.get("secret"))
             if client["secret"] is None:
@@ -413,7 +415,7 @@ class KeycloakConfigTest(unittest.TestCase):
             )
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(ADMIN_PASSWORD, login, "the password of the administrator is given in KC_CLI_PASSWORD")
-            for secret in (ADMIN_PASSWORD, STORE_SECRET, API_SECRET, SMTP_PASSWORD, PANEL_PASSWORD):
+            for secret in (ADMIN_PASSWORD, STORE_SECRET, API_SECRET, ACCOUNTS_SECRET, SMTP_PASSWORD, PANEL_PASSWORD):
                 for call in calls:
                     self.assertNotIn(secret, call)
                 self.assertNotIn(secret, result.stdout + result.stderr)

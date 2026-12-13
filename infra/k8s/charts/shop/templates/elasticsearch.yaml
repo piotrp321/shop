@@ -7,10 +7,17 @@ imagePullPolicy: {{ .Values.image.pullPolicy }}
 env:
   - name: discovery.type
     value: single-node
+  # Security of Elasticsearch (file realm, static roles of the image) without TLS, as in compose (docs/features/cluster-isolation/spec.md, D2):
+  # the entrypoint of the image creates the users shop and exporter from the passwords below.
   - name: xpack.security.enabled
+    value: "true"
+  - name: xpack.security.http.ssl.enabled
+    value: "false"
+  - name: xpack.security.transport.ssl.enabled
     value: "false"
   - name: ES_JAVA_OPTS
     value: {{ .Values.elasticsearch.javaOpts | quote }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "elasticsearch") | nindent 2 }}
 ports:
   - name: http
     containerPort: 9200
@@ -22,13 +29,14 @@ readinessProbe:
     command:
       - sh
       - -c
-      - "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"
+      # The password of the user exporter comes from the environment of the container, never from the arguments.
+      - "curl -fs -u \"exporter:$ELASTICSEARCH_EXPORTER_PASSWORD\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 60
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "elasticsearch" "ports" (list (dict "name" "http" "port" 9200))) }}
 ---
-{{ include "shop.statefulset" (dict "root" . "name" "elasticsearch" "wave" "-1" "image" (include "shop.appImage" (dict "root" . "app" "elasticsearch"))
+{{ include "shop.statefulset" (dict "root" . "name" "elasticsearch" "user" "elasticsearch" "wave" "-1" "image" (include "shop.appImage" (dict "root" . "app" "elasticsearch"))
   "claims" (list (dict "name" "data" "size" .Values.storage.elasticsearch))
   "container" (include "shop.elasticsearch.container" .)) }}

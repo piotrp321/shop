@@ -69,7 +69,7 @@ print($1)"
 # documents of the variants too, so they are more than the products of the log of the Job); fails when Elasticsearch cannot be asked or the
 # alias is not on exactly one index.
 alias_index() {
-  kubectl -n "$namespace" exec statefulset/elasticsearch -- curl -fsS \
+  kubectl -n "$namespace" exec statefulset/elasticsearch -- sh -c "curl -fsS -u \"shop:\$ELASTICSEARCH_PASSWORD\" \"\$1\"" sh \
     "http://localhost:9200/_cat/indices/$alias_name?format=json&h=index,pri,docs.count" |
     py_json '"%s %d %d" % (d[0]["index"], int(d[0]["pri"]), int(d[0]["docs.count"])) if len(d) == 1 else sys.exit(1)'
 }

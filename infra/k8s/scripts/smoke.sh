@@ -1,7 +1,8 @@
 #!/bin/sh
 # The smoke test: the chart with the profile `ci` on an empty k3d cluster, with the production images built here and imported
 # into the cluster (never pushed). Install the revision r1, wait until every version Job completed and every Deployment and
-# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress; then upgrade to the revision r2 (the
+# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress and the network checks of smoke/network.py
+# (blocked flows, make close and make open); then upgrade to the revision r2 (the
 # same images under a new tag: the version Jobs run again) and the same wait and checks. The cluster and the images are deleted
 # on every exit.
 #
@@ -65,9 +66,13 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-kc() { kubectl -n "$namespace" "$@"; }
 # The basic HTTP checks of smoke/checks.py inside the cluster (python in the pod smoke-tools).
 checks() { kc exec -i smoke-tools -- python -I - < "$here/../smoke/checks.py"; }
+# network <blocked|closed|open>: the network checks of smoke/network.py (the policies enforced, make close and make open).
+network() { kc exec -i smoke-tools -- python -I - "$1" < "$here/../smoke/network.py"; }
+# kc (kubectl in $namespace), close_shop and open_shop.
+# shellcheck source=shop-closed.sh
+. "$here/shop-closed.sh"
 
 build_images() {
   for app in api store admin; do
@@ -158,7 +163,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: smoke-tools
-  # The label lets it through the NetworkPolicies elasticsearch-clients and mailpit-clients of the chart.
+  # The label gives it its rows of network-policies.yaml: Elasticsearch, Mailpit and Traefik, nothing else.
   labels:
     app.kubernetes.io/name: smoke-tools
 spec:
@@ -196,6 +201,15 @@ create_tools_pod
 wait_ready "install r1"
 kc wait --for=condition=Ready pod/smoke-tools --timeout=180s >/dev/null
 checks
+
+log "network: the policies refuse what the table does not allow; make close and make open"
+network blocked
+# As make close does (scripts/close.sh): Traefik restarted, so that no open connection to a backend outlives the switch.
+close_shop
+kubectl -n kube-system delete pods -l app.kubernetes.io/name=traefik --wait=true >/dev/null
+network closed
+open_shop
+network open
 
 log "upgrade r2: the same code, a new revision"
 for app in $apps; do docker tag "$registry/$app:r1" "$registry/$app:r2"; done

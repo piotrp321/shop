@@ -56,6 +56,6 @@ readinessProbe:
 Recreate: Keycloak migrates the schema of its database at the start and does not support two versions on one database,
 so the old pod stops before the new one starts. Login does not work until the new pod is ready.
 */}}
-{{ include "shop.deployment" (dict "root" . "name" "keycloak" "wave" "-1" "image" (include "shop.appImage" (dict "root" . "app" "keycloak")) "recreate" true
+{{ include "shop.deployment" (dict "root" . "name" "keycloak" "user" "keycloak" "wave" "-1" "image" (include "shop.appImage" (dict "root" . "app" "keycloak")) "recreate" true
   "initContainers" (include "shop.wait" (dict "root" . "name" "postgres" "check" "nc -z -w 2 postgres 5432"))
   "container" (include "shop.keycloak.container" .)) }}
