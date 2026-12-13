@@ -723,19 +723,19 @@ describe("usePromotionForm", () => {
       expect(form.form.value.percentOff).toBe("35");
     });
 
-    it("does not lock the fields while „Zakończ teraz” or „Usuń” runs", async () => {
+    it("locks the fields while „Zakończ teraz” or „Usuń” runs, as the answer replaces the form", async () => {
       const ended = await open(promotion({ status: "active" }));
       mocks.put.mockReturnValue(new Promise(() => {}));
       void ended.form.endNow();
       expect(ended.form.busy.value).toBe(true);
-      expect(ended.form.locked.value).toBe(false);
+      expect(ended.form.locked.value).toBe(true);
       wrapper?.unmount();
 
       const deleted = await open(promotion({ status: "planned" }));
       mocks.delete.mockReturnValue(new Promise(() => {}));
       void deleted.form.remove();
       expect(deleted.form.busy.value).toBe(true);
-      expect(deleted.form.locked.value).toBe(false);
+      expect(deleted.form.locked.value).toBe(true);
     });
 
     it("ignores the answer of a save that comes after another promotion was opened: no change, no message, no move and no wait", async () => {

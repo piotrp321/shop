@@ -137,7 +137,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
   const baseline = ref(signature(emptyForm()));
   const loaded = ref(false);
   const loadError = ref<string | null>(null);
-  // „Zakończ teraz” or „Usuń” runs (they do not lock the fields); a save is `safety.writing`.
+  // „Zakończ teraz” or „Usuń” runs (they lock the fields, `locked`); a save is `safety.writing`.
   const actionBusy = ref(false);
   const message = ref<string | null>(null);
   const error = ref<string | null>(null);
@@ -189,10 +189,11 @@ export function usePromotionForm(options: PromotionFormOptions) {
   const idle = computed(() => !busy.value && loaded.value && !safety.reading.value);
   /**
    * Whether the fields and the controls of the variants are off: while a save runs (also past the limit, until the
-   * answer or „Sprawdź stan”), while a read replaces the form („Odśwież”, „Sprawdź stan”, „Odrzuć moje zmiany…”) and
-   * while the form waits for the start.
+   * answer or „Sprawdź stan”), while a read replaces the form („Odśwież”, „Sprawdź stan”, „Odrzuć moje zmiany…”),
+   * while „Zakończ teraz” or „Usuń” runs (its answer, or the read after a 409, replaces the form) and while the form
+   * waits for the start.
    */
-  const locked = computed(() => safety.locked.value || starting.value);
+  const locked = computed(() => safety.locked.value || starting.value || actionBusy.value);
   const canSave = computed(() => idle.value && !ending.value && !starting.value && !readOnly.value && (view.value === null || dirty.value));
   const canEndNow = computed(() => idle.value && !ending.value && options.canManage() && status.value === "active" && !dirty.value);
   const canDelete = computed(() => idle.value && !starting.value && options.canManage() && status.value === "planned" && !dirty.value);
@@ -469,7 +470,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
   type Outcome = { data?: PromotionView; error?: unknown; response: { status: number } };
 
   /**
-   * Sends a change that is not a save („Zakończ teraz”) and shows its answer. The fields are not locked. The answer is
+   * Sends a change that is not a save („Zakończ teraz”) and shows its answer. The fields stay locked until the answer, and after a 409 until the read that follows it. The answer is
    * ignored when the form was left or shows another promotion by then; the request also makes older reads stale (`latest`).
    */
   async function perform(

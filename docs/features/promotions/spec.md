@@ -276,7 +276,7 @@ i `marketing`, pozostali 403):
   `promotion-overlap` oznacza kolidujące warianty, inne 409 zapisu: komunikat z `detail` (wersji: „Promocja została
   w międzyczasie zmieniona. Twoje zmiany zostają w formularzu.”), szkic, stan bazowy i wersja zostają, bez automatycznego
   odczytu, z przyciskiem „Odrzuć moje zmiany i pokaż stan z serwera” (stan z serwera zastępuje szkic dopiero po
-  odpowiedzi 200); po 409 „Zakończ teraz” i „Usuń” panel pokazuje promocję z API. Zapis bez odpowiedzi w 10 s, błąd sieci
+  odpowiedzi 200); od wysłania „Zakończ teraz” albo „Usuń” do odpowiedzi (po 409 do końca odczytu) pola są zablokowane; po 409 „Zakończ teraz” i „Usuń” panel pokazuje promocję z API. Zapis bez odpowiedzi w 10 s, błąd sieci
   i odpowiedź 5xx to nieznany wynik: „Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.” z przyciskiem
   „Sprawdź stan” (dla nowej promocji „Odblokuj formularz” i link do listy); szczegóły i reguły:
   `docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”. Promocja, która nie istnieje: komunikat „Ta

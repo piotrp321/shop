@@ -280,7 +280,7 @@ describe("PromotionFormView", () => {
       expect(heading("h1")?.getAttribute("tabindex")).toBe("-1");
     });
 
-    it("#250 F16: leaves the focus in a field the staff member moved to while „Zakończ teraz” ran, as that action does not lock the fields", async () => {
+    it("locks the fields while „Zakończ teraz” runs, so nothing typed is overwritten by the answer, and unlocks them with the state from the server", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, promotion({ status: "active" }));
       let release!: (value: unknown) => void;
       mocks.put.mockReturnValue(new Promise((resolve) => (release = resolve)));
@@ -289,12 +289,35 @@ describe("PromotionFormView", () => {
       await settle();
 
       const name = wrapper.get("[data-testid=name-input]").element as HTMLInputElement;
-      expect(name.matches(":disabled")).toBe(false);
-      name.focus();
-      release({ data: promotion({ status: "active", endsAt: "2026-11-15T10:20:31+00:00" }), response: { status: 200 } });
+      expect(wrapper.get<HTMLFieldSetElement>("[data-testid=promotion-fields]").element.disabled).toBe(true);
+      expect(name.matches(":disabled")).toBe(true);
+      release({ data: promotion({ name: "Z serwera", status: "active", endsAt: "2026-11-15T10:20:31+00:00" }), response: { status: 200 } });
       await settle();
 
-      expect(document.activeElement).toBe(name);
+      expect(name.value).toBe("Z serwera");
+    });
+
+    it("keeps the fields locked after a 409 of „Zakończ teraz” until the promotion is read again", async () => {
+      const wrapper = await open("/promotions/promo-1", undefined, promotion({ status: "active" }));
+      let release!: (value: unknown) => void;
+      mocks.put.mockResolvedValue(conflict("about:blank", "Promocja została w międzyczasie zmieniona."));
+      mocks.get.mockImplementation(async (path: string) => {
+        if (path === PRICES) {
+          return { data: { items: catalog, next: null }, response: { status: 200 } };
+        }
+        await new Promise((resolve) => (release = resolve));
+        return { data: promotion({ status: "active", version: 5 }), response: { status: 200 } };
+      });
+      await click(wrapper, "end-now");
+      dialogButton("Zakończ promocję teraz")!.click();
+      await settle();
+
+      expect(mocks.get.mock.calls.some(([path]) => path === PROMOTION)).toBe(true);
+      expect(wrapper.get("[data-testid=name-input]").element.matches(":disabled")).toBe(true);
+      release(undefined);
+      await settle();
+
+      expect(wrapper.get("[data-testid=name-input]").element.matches(":disabled")).toBe(false);
     });
 
     it("sends the end typed in Polish time as UTC", async () => {
