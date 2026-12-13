@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Shared\Domain\Text;
 use App\Shared\UI\Http\RepeatedQueryKey;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * The repeated `brand` key of GET /api/v1/products: the wanted brands, any of them. The violation messages never contain
- * the submitted value.
+ * The repeated `brand` key of GET /api/v1/products: the wanted brands, any of them. A brand with a control character or
+ * with nothing but white space is refused, as no product has one. The violation messages never contain the submitted value.
  */
 final readonly class BrandFilter
 {
@@ -49,13 +50,12 @@ final readonly class BrandFilter
             return;
         }
         foreach ($this->brands->values as $brand) {
-            if (!mb_check_encoding($brand, 'UTF-8')) {
+            if (!mb_check_encoding($brand, 'UTF-8') || Text::hasForbiddenCharacters($brand)) {
                 $context->buildViolation('Marka zawiera niedozwolone znaki.')->atPath(self::KEY)->addViolation();
 
                 return;
             }
-            $length = mb_strlen($brand);
-            if ($length < 1 || $length > self::MAX_LENGTH) {
+            if (Text::length($brand) < 1 || mb_strlen($brand) > self::MAX_LENGTH) {
                 $context->buildViolation('Marka ma od 1 do 60 znaków.')->atPath(self::KEY)->addViolation();
 
                 return;

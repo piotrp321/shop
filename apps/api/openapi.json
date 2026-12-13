@@ -1357,7 +1357,7 @@
                     {
                         "name": "option",
                         "in": "query",
-                        "description": "Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes.",
+                        "description": "Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40, neither only white space nor with a control character or line separator), repeated for more; at most 50 entries of at most 5 different axes.",
                         "required": false,
                         "style": "form",
                         "explode": true,
@@ -1373,7 +1373,7 @@
                     {
                         "name": "parameter",
                         "in": "query",
-                        "description": "Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names.",
+                        "description": "Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200, neither only white space nor with a control character or line separator), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names.",
                         "required": false,
                         "style": "form",
                         "explode": true,
@@ -1389,7 +1389,7 @@
                     {
                         "name": "brand",
                         "in": "query",
-                        "description": "Wanted brand, 1 to 60 characters, compared exactly with the values of `brands` in the facets; repeated for more, at most 20.",
+                        "description": "Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly with the values of `brands` in the facets; repeated for more, at most 20.",
                         "required": false,
                         "style": "form",
                         "explode": true,

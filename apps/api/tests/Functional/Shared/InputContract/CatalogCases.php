@@ -144,6 +144,8 @@ final class CatalogCases
             'option[]=x' => ['option=Kolor%3Aczarne', 'option%5B%5D=Kolor%3Aczarne', 'Podaj opcje jako powtórzony klucz option, nie option[].'],
             'without a colon' => ['option=Kolor%3Aczarne', 'option=Kolor', 'Opcja musi mieć postać oś:wartość.'],
             'invalid UTF-8' => ['option=Kolor%3Aczarne', 'option=Kolor%3A%FF', 'Opcja zawiera niedozwolone znaki.'],
+            'control character' => ['option=Kolor%3Aczarne', 'option=Kolor%3Acza%00rne', 'Opcja zawiera niedozwolone znaki.'],
+            'value of white space only' => ['option=Kolor%3Ax', 'option=Kolor%3A%C2%A0', self::BAD_OPTION_LENGTH],
             'axis over 30 characters' => ['option='.str_repeat('a', 30).'%3Ax', 'option='.str_repeat('a', 31).'%3Ax', self::BAD_OPTION_LENGTH],
             'value over 40 characters' => ['option=Kolor%3A'.str_repeat('a', 40), 'option=Kolor%3A'.str_repeat('a', 41), self::BAD_OPTION_LENGTH],
             '51 options' => [
@@ -173,6 +175,8 @@ final class CatalogCases
             'parameter[]=x' => ['parameter=Kraj%3APolska', 'parameter%5B%5D=Kraj%3APolska', 'Podaj parametry jako powtórzony klucz parameter, nie parameter[].'],
             'without a colon' => ['parameter=Kraj%3APolska', 'parameter=Kraj', 'Parametr musi mieć postać nazwa:wartość.'],
             'invalid UTF-8' => ['parameter=Kraj%3APolska', 'parameter=Kraj%3A%FF', 'Parametr zawiera niedozwolone znaki.'],
+            'line separator' => ['parameter=Kraj%3APolska', 'parameter=Kraj%3APol%E2%80%A8ska', 'Parametr zawiera niedozwolone znaki.'],
+            'name of white space only' => ['parameter=x%3APolska', 'parameter=%C2%A0%3APolska', self::BAD_PARAMETER_LENGTH],
             'name over 60 characters' => ['parameter='.str_repeat('a', 60).'%3Ax', 'parameter='.str_repeat('a', 61).'%3Ax', self::BAD_PARAMETER_LENGTH],
             'value over 200 characters' => ['parameter=Kraj%3A'.str_repeat('a', 200), 'parameter=Kraj%3A'.str_repeat('a', 201), self::BAD_PARAMETER_LENGTH],
             'empty value' => ['parameter=Kraj%3Ax', 'parameter=Kraj%3A', self::BAD_PARAMETER_LENGTH],
@@ -202,6 +206,8 @@ final class CatalogCases
         $cases = [
             'brand[]=x' => ['brand=Nike', 'brand%5B%5D=Nike', 'Podaj marki jako powtórzony klucz brand, nie brand[].'],
             'invalid UTF-8' => ['brand=Nike', 'brand=Nik%FF', 'Marka zawiera niedozwolone znaki.'],
+            'control character' => ['brand=Nike', 'brand=Ni%00ke', 'Marka zawiera niedozwolone znaki.'],
+            'white space only' => ['brand=Nike', 'brand=%C2%A0', self::BAD_BRAND_LENGTH],
             'empty' => ['brand=Nike', 'brand=', self::BAD_BRAND_LENGTH],
             'over 60 characters' => ['brand='.str_repeat('a', 60), 'brand='.str_repeat('a', 61), self::BAD_BRAND_LENGTH],
             '21 brands' => [

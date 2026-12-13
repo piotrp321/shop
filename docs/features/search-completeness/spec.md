@@ -53,8 +53,8 @@ czyszczenie katalogu (`StorefrontCatalogCache`). Klucz Varnisha to adres żądan
 - `parameter`: powtarzany klucz `<nazwa>:<wartość>` dzielony na pierwszym dwukropku, najwyżej 50 wpisów
   i 5 różnych nazw; nazwa 1–60, wartość 1–200 znaków (limity parametru produktu). Wartości jednej nazwy to „lub”,
   różne nazwy to „i”. Nazwa porównuje się z nazwą z listy filtrowalnych w tokenie `attrs`, wartość dokładnie.
-- Błędy (forma z nawiasami, za dużo wpisów, brak dwukropka, długość, niepoprawne UTF-8) to 400 z polem naruszenia
-  i polskim komunikatem bez przesłanej wartości; nieznana marka albo parametr to pusty wynik, nie błąd.
+- Błędy (forma z nawiasami, za dużo wpisów, brak dwukropka, długość, niepoprawne UTF-8, znak sterujący, U+2028,
+  U+2029, sam biały znak, także w `option`) to 400 z polem naruszenia i polskim komunikatem bez przesłanej wartości; nieznana marka albo parametr to pusty wynik, nie błąd.
 
 ### Fasety marki i parametrów (Z7)
 

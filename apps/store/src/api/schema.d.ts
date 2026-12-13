@@ -3763,11 +3763,11 @@ export interface operations {
                 category?: string;
                 /** @description Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection and missing Polish characters are tolerated; small typos only when the phrase matches no product exactly (in the category, whatever the other filters). */
                 q?: string;
-                /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes. */
+                /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40, neither only white space nor with a control character or line separator), repeated for more; at most 50 entries of at most 5 different axes. */
                 option?: string[];
-                /** @description Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names. */
+                /** @description Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200, neither only white space nor with a control character or line separator), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names. */
                 parameter?: string[];
-                /** @description Wanted brand, 1 to 60 characters, compared exactly with the values of `brands` in the facets; repeated for more, at most 20. */
+                /** @description Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly with the values of `brands` in the facets; repeated for more, at most 20. */
                 brand?: string[];
                 /** @description Lowest gross price of a buyable variant, in grosze. */
                 priceMin?: number;

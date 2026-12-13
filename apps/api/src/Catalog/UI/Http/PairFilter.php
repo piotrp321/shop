@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Shared\Domain\Text;
 use App\Shared\UI\Http\RepeatedQueryKey;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -103,7 +104,7 @@ final readonly class PairFilter
             return;
         }
         foreach ($this->entries->values as $entry) {
-            if (!mb_check_encoding($entry, 'UTF-8')) {
+            if (!mb_check_encoding($entry, 'UTF-8') || Text::hasForbiddenCharacters($entry)) {
                 $context->buildViolation($rules['encoding'])->atPath($this->key)->addViolation();
 
                 return;
@@ -125,10 +126,11 @@ final readonly class PairFilter
         }
     }
 
+    /**
+     * Nothing but white space counts as empty (no product has such a name or value).
+     */
     private static function lengthOutside(string $text, int $max): bool
     {
-        $length = mb_strlen($text);
-
-        return $length < 1 || $length > $max;
+        return Text::length($text) < 1 || mb_strlen($text) > $max;
     }
 }
