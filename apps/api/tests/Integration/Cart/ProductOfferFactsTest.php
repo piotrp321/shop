@@ -8,6 +8,7 @@ use App\Cart\Application\Query\GetProductOffers;
 use App\Cart\Infrastructure\Catalog\QueryBusProductOfferFacts;
 use App\Catalog\Application\Search\ProductFacts;
 use App\Catalog\Application\Search\VariantFacts;
+use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Tests\Factory\CategoryFactory;
@@ -74,6 +75,31 @@ final class ProductOfferFactsTest extends KernelTestCase
         self::assertEquals([new VariantFacts(null, false)], array_values($result[$ids[0]]->variants));
         // A product Catalog does not know has no variants.
         self::assertEquals(new ProductFacts(null, []), $result[$unknown]);
+    }
+
+    /**
+     * The facts of the search index and the panel's product list cover the drafts (document version 7): a priced draft in
+     * stock is purchasable there, though the store does not sell it.
+     */
+    public function testADraftHasTheFactsOfItsOffer(): void
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $category = CategoryFactory::createOne();
+        new DoctrineCategoryRepository($entityManager)->save($category);
+        $variant = (string) Uuid::v4();
+        $draft = ProductFactory::createOne(['mainCategory' => $category, 'status' => ProductStatus::Draft, 'variantAxes' => [], 'variants' => [['id' => $variant, 'values' => []]]]);
+        new DoctrineProductRepository($entityManager)->save($draft, null, null, new \DateTimeImmutable());
+        VariantPriceRecordFactory::store($entityManager, ['variantId' => $variant, 'gross' => 2_500]);
+        StockFixture::stock($entityManager->getConnection(), 3, variantId: $variant);
+        $entityManager->clear();
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+
+        self::assertEquals(
+            new ProductFacts(2_500, [$variant => new VariantFacts(2_500, true)]),
+            new QueryBusProductOfferFacts($bus)->of([$draft->id()->toString()])[$draft->id()->toString()],
+        );
     }
 
     /**

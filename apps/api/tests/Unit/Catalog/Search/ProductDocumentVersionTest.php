@@ -39,6 +39,7 @@ final class ProductDocumentVersionTest extends TestCase
         4 => 'ee9e850f7cd158cbacd24abf83a3d7eae8f528ca07d8d996be6d3f12355ebac5',
         5 => 'b6057473abac58ee55907c4a3b1afb285f96820c3c46e95f58cc0aebc97a8147',
         6 => '2b87d7b6649ae0e25fb47318ebe4e6a5d088b6ba42ff6d7a260bbcccd45df3ca',
+        7 => '2b87d7b6649ae0e25fb47318ebe4e6a5d088b6ba42ff6d7a260bbcccd45df3ca',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void

@@ -39,8 +39,9 @@ final readonly class ProductIndexDefinition
      * Version 4: the public number of the product (public_id) instead of the stored slug.
      * Version 5: the published ratings of the product (rating).
      * Version 6: the brand and the filterable parameters of the product (brand, attrs; docs/features/es-index/spec.md).
+     * Version 7: the prices and the availability of drafts too (the panel's product list, docs/features/admin-products/spec.md).
      */
-    public const int DOCUMENT_VERSION = 6;
+    public const int DOCUMENT_VERSION = 7;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
