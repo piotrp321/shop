@@ -21,48 +21,62 @@ pyta tylko o decyzję produktową albo biznesową, istotną decyzję architektur
 persystencja, nowa zależność, zmiana zasady albo specyfikacji) i zmianę przyjętych wymagań; resztę rozstrzyga sama
 i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koliduje z zadaniem, pyta zamiast obchodzić.
 
+Polecenie dłuższe niż 2 minuty (stos, pełne testy, `make check`, E2E, generator, czekanie na CI) uruchamiasz wyłącznie
+jako natywne zadanie w tle (`run_in_background`), z wyjściem i kodem wyjścia w pliku logu: tylko ono budzi sesję po
+zakończeniu. Nigdy `&`, `nohup` ani podpowłoka w tle w zwykłym poleceniu. Po wznowieniu albo kompakcji najpierw
+czytasz log, zamiast uruchamiać polecenie drugi raz.
+
 ## Epik, testy, przegląd
 
-- **Epik:** najpierw cała implementacja, potem pełne testy, `make check` i jedna sesja poprawek. W trakcie
-  implementacji wolno uruchamiać celowane testy i sprawdzać wygląd w przeglądarce; po poprawkach powtarzasz tylko
-  sprawdzenia, których poprawka dotyczy. Migrację, której nie ma jeszcze w `develop`, poprawiasz na gałęzi epiku
-  zamiast dodawać migrację naprawczą.
-  Domyślnie jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`: implementacja i poprawki po przeglądzie
-  idą na gałąź epiku zwykłym commitem i pushem, bez pośrednich PR-ów. Dodatkowa gałąź tylko przy rzeczywistej potrzebie
-  równoległej implementacji. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
-  specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję z rozmowy
-  zapisz od razu w specyfikacji albo opisie PR.
+- **Epik:** najpierw cała implementacja, potem pełne testy, `make check` i jedna sesja poprawek; w trakcie wolno
+  uruchamiać celowane testy i sprawdzać wygląd w przeglądarce, a po poprawkach powtarzasz tylko sprawdzenia, których
+  poprawka dotyczy. Jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`, bez pośrednich PR-ów;
+  dodatkowa gałąź tylko przy rzeczywistej potrzebie pracy równoległej. Migrację, której nie ma jeszcze w `develop`,
+  poprawiasz na gałęzi epiku zamiast dodawać naprawczą. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma
+  jedną specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję
+  z rozmowy zapisz od razu w specyfikacji albo opisie PR.
 - **Testy:** bez obowiązku TDD, kolejność kodu i testów wybiera agent. Nie testujemy wszystkiego na wszystkich
   poziomach: przypadek ma jeden test na najniższym poziomie, który go wiarygodnie sprawdza; wspólny mechanizm
   testuje się raz; bez testów szczegółów implementacji i testów, które przechodzą dla zepsutego kodu. Gwarancje
   (pieniądze, zamówienia, stany, uprawnienia, bezpieczeństwo, spójność danych) mają testy. Testu nie osłabia się ani
   nie pomija, żeby przeszło CI.
 - **Przegląd:** jeden `/code-review` całego epiku (`develop...<gałąź>`) na `medium`; `high` tylko przy rzeczywiście
-  ryzykownej zmianie. Wykonuje go niezależny subagent w świeżym kontekście, nie sesja autora: w zleceniu dostaje
-  wyłącznie zakres i poziom (effort subagenta równy poziomowi przeglądu, model według zasad doboru modeli), bez opisu
-  implementacji i wcześniejszych ustaleń. Po poprawkach najwyżej przegląd samego diffu poprawek. Agent `verifier`
-  (Sonnet) tylko przy ryzykownej zmianie (pieniądze, zamówienia, stany, uprawnienia, współbieżność, operacje na
-  danych). Znalezisko
-  najpierw weryfikujesz; potwierdzone naruszenie gwarancji naprawiasz w tej zmianie i w całej klasie (`git grep`),
-  raz, we wspólnym mechanizmie. Sesja nie odracza sama potwierdzonego błędu; powód, by czegoś nie naprawiać, podaje
-  właścicielowi jednym zdaniem.
+  ryzykownej zmianie. Wykonuje go niezależny subagent w świeżym kontekście: w zleceniu dostaje wyłącznie zakres
+  i poziom (effort równy poziomowi przeglądu), bez opisu implementacji i wcześniejszych ustaleń. Po poprawkach
+  najwyżej przegląd samego diffu poprawek. Agent `verifier` (Sonnet) tylko przy ryzykownej zmianie (pieniądze,
+  zamówienia, stany, uprawnienia, współbieżność, operacje na danych). Znalezisko najpierw weryfikujesz; potwierdzone
+  naruszenie gwarancji naprawiasz w tej zmianie i w całej klasie (`git grep`), raz, we wspólnym mechanizmie.
+- **Czerwone i pominięte:** niezaliczony test (także „spoza zakresu” i „pada też na `develop`”), czerwony cel
+  `make check` i potwierdzone znalezisko, którego sesja nie naprawia, wstrzymują merge do zgody właściciela: przed
+  prośbą o merge jedno pytanie na pozycję, z dowodem i rekomendacją. `flaky` wymaga dowodu (ten sam commit raz
+  czerwony, raz zielony) i zgłoszenia według `docs/features/ci/spec.md`; bez dowodu to regresja do wyjaśnienia.
 - **Gotowe:** wymagania sprawdzone; `make check` i testy zmienianych aplikacji przechodzą (wynik pokazany); zmiana
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
-  błędu; `quick` zielone. Opis PR: zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
-- **Metryki sesji (D11):** przed archiwizacją sesja uruchamia `python3 tools/telemetry/telemetry.py session` (epik z gałęzi roboczej sesji, inny podaje `--epic`): przypisuje ją do epiku i sprawdza w lokalnej Grafanie zgodność jej metryk z transkryptem; zgłoszone braki podaje właścicielowi.
-- **Zakończenie sesji:** polecenie właściciela „zakończ sesję” to zgoda na niezbędne sprzątanie, sprawdzenie metryk
-  (D11) i archiwizację sesji, bez ponownego pytania. Trwające CI, którego nic nie wymaga, nie blokuje zakończenia.
+  błędu; `quick` zielone na commicie, który idzie do merge'a. Opis PR zaczyna sekcja „Czerwone i pominięte” (pozycje
+  ze zgodą właściciela albo „brak”), dalej zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
+- **Koniec sesji:** przed archiwizacją `make session-end`: zatrzymuje stosy tego worktree, zapisuje sesję
+  w telemetrii, wypisuje niezacommitowane pliki, commity poza PR i otwarty PR. Archiwizujesz po `session-end: OK`
+  i raporcie końcowym; braki usuwasz albo podajesz właścicielowi, a PR czekający na merge nie jest końcem zadania.
+  Polecenie „zakończ sesję” to zgoda na to sprzątanie i archiwizację bez ponownego pytania; trwające CI, którego nic
+  nie wymaga, jej nie blokuje. Hook archiwizacji (`.claude/settings.json`) uruchamia to samo i przy brakach pyta
+  właściciela.
 
 ## Prostota, modele, kroki
 
 - Najprostsze rozwiązanie spełniające rzeczywiste wymagania (także bezpieczeństwo, spójność danych, idempotencję,
-  skalę). Najpierw natywne możliwości technologii i Claude Code; bez własnego schedulera, orkiestratora, frameworka
-  ani hooków. Klocek techniczny istnieje raz. Bez refaktoryzacji kodu niezwiązanego z zadaniem.
-- Model i effort proporcjonalne do trudności; najdroższe modele tylko z uzasadnieniem. Subagent tylko przy
-  konkretnej korzyści (obszerne wyjście, niezależna weryfikacja, praca równoległa bez wspólnych plików, praca
-  rutynowa na tańszym modelu). Zasobów Dockera innych sesji nie usuwa się, także przez `prune`.
+  skalę). Najpierw natywne możliwości technologii i Claude Code; bez własnego schedulera, orkiestratora i frameworka,
+  hooki tylko z `.claude/settings.json` (nowy za zgodą właściciela). Klocek techniczny istnieje raz. Bez
+  refaktoryzacji kodu niezwiązanego z zadaniem.
+- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Pierwsza wiadomość epiku ma plan kosztów w kilku
+  wierszach, bez czekania na akceptację: model i effort sesji, co dostaje tańszy model, ile pełnych biegów testów
+  i `make check`. Effort `medium`; `high` i najdroższy model tylko z jednym zdaniem uzasadnienia w planie. Sesja, która
+  uruchamia inną sesję albo subagenta, podaje model i effort jawnie.
+- Subagent tylko przy konkretnej korzyści (obszerne wyjście, niezależna weryfikacja, praca równoległa bez wspólnych
+  plików, praca rutynowa na tańszym modelu). Rutynową pracę o jasnym zakresie (mechaniczne zmiany, testy według
+  wzorca, przeszukanie, dokumentacja) wykonuje agent `implementer` (Sonnet); wynik sprawdza zlecający. Zasobów
+  Dockera innych sesji nie usuwa się, także przez `prune`.
 - Jedna logiczna zmiana na commit (Conventional Commits); jeden PR to jedna weryfikowalna zmiana.
-- Skille niosą wiedzę o projekcie spoza kodu; wczytaj właściwy przed pracą w jego zakresie.
+- Skille niosą wiedzę o projekcie spoza kodu; wczytaj właściwy przed pracą w jego zakresie (tryb nocny: `night`).
 
 ## Dokumentacja
 
@@ -75,8 +89,8 @@ i w czasie oczekiwania robi to, co od odpowiedzi nie zależy. Jeśli zasada koli
 ## Compact Instructions
 
 Przy kompaktowaniu zachowaj: decyzje właściciela i ich brzmienie, wymagania i ich stan, otwarte znaleziska, co
-i czym zweryfikowano, numer PR, gałąź i stan CI, zgody właściciela z zakresem (merge, serwer, wdrożenie) i następny
-krok.
+i czym zweryfikowano, numer PR, gałąź i stan CI, zadania w tle z plikami logów, zgody właściciela z zakresem (merge,
+serwer, wdrożenie) i następny krok.
 
 # Część 2. Zasady Shop
 
@@ -96,8 +110,8 @@ szkieletu aplikacji zachowaj istniejący `CLAUDE.md`.
 
 - Wszystko w Dockerze: nigdy `php`, `composer`, `npm` ani `node` na hoście (`node_modules`, `vendor` w wolumenach);
   narzędzia `infra/k8s` w kontenerach z przypiętymi wersjami.
-- Komendy przez Makefile (`make up`/`down`/`logs`/`seed`/`check`/`test`/`e2e`/`api-client`); cele obszaru w
-  `make/<obszar>.mk` dopisują się do `CHECK_TARGETS`, `TEST_TARGETS` albo `CI_AFTER_E2E`. W jednej aplikacji jej
+- Komendy przez Makefile (`make up`/`down`/`logs`/`seed`/`check`/`test`/`e2e`/`api-client`/`session-end`); cele
+  obszaru w `make/<obszar>.mk` dopisują się do `CHECK_TARGETS`, `TEST_TARGETS` albo `CI_AFTER_E2E`. W jednej aplikacji jej
   Makefile (`make -C apps/api check`). `check` = analiza statyczna, lint i audyt zależności produkcyjnych (błąd
   narzędzia albo brak sieci to błąd; podatną zależność się aktualizuje, wyjątki: `apps/api/CLAUDE.md`); główny woła
   też `make -C infra/k8s check` i kontrolę digestów obrazów bazowych (`tools/base-images/`).
@@ -116,55 +130,47 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 
 ## Serwer, GitHub i bezpieczeństwo agentów
 
-- Serwer obsługuje się celami `infra/k8s/Makefile` albo bezpośrednio `kubectl`, `helm` i `ssh`. Zgoda w rozmowie
-  wystarcza do uzgodnionej operacji; operacje kasujące albo zastępujące dane, zakładające konto albo zmieniające
-  serwer (`generate`, `accounts`, `reindex`, `create-admin`, `otp-reset`, `bootstrap`) wymagają wyraźnej zgody, która
-  nazywa operację, host i (dla `generate`) profil danych. Pomiar na serwerze wymaga zgody na okno pomiarowe.
-  Szczegóły: `infra/k8s/CLAUDE.md`, „Serwer”.
-- Każdy push do `main` wdraża (`deploy.yml`, wdrożenia kolejno przez `concurrency`); merge do `main` jest więc
-  wdrożeniem.
-- **Tryb nocny** (23:00–10:00, skill `night`, `docs/features/night-mode/spec.md`) zostaje bezwzględnie: sesja,
-  która potrzebuje swojej zmiany albo operacji na serwerze, sama merguje własny PR do `develop` po przeglądzie,
-  promuje (merge do `main` wdraża) i uruchamia uzgodnione cele serwera; zgodę zastępuje potrzeba pracy, poza `generate`, `accounts`,
-  `create-admin`, `otp-reset` i `bootstrap`. Cudzych PR-ów nie merguje.
-- Gałąź `deploy-images` przesuwa wyłącznie `.github/workflows/deploy.yml`. Obrazów ze snapshotów `deploy-images` nie
-  usuwa się z GHCR.
-- Sekret Actions inny niż `GITHUB_TOKEN` to wyłącznie sekret środowiska z polityką „tylko `main`” (test w
-  `make -C infra/k8s check`; nowe środowisko dopisuje się do testu i runbooka).
-- Rulesety `main`, `develop`, `epic/*` (`tools/rulesets/`, `docs/features/agent-security/spec.md`, R8): PR do `main`
-  wymaga zielonych `checks` i `e2e`, do `develop` zielonego `quick`; `epic/*` ma tylko zakaz usuwania i force-pusha. Bypass roli admina jest
-  wyłącznie dla właściciela na stronie PR: **agent nigdy nie merguje z pominięciem wymaganych checków**
+- Serwer (`infra/k8s/CLAUDE.md`, „Serwer”): zgoda w rozmowie wystarcza do uzgodnionej operacji; operacje kasujące
+  albo zastępujące dane, zakładające konto albo zmieniające serwer (`generate`, `accounts`, `reindex`, `create-admin`,
+  `otp-reset`, `bootstrap`) wymagają wyraźnej zgody, która nazywa operację, host i (dla `generate`) profil danych;
+  pomiar na serwerze wymaga zgody na okno pomiarowe.
+- Każdy push do `main` wdraża: merge do `main` jest wdrożeniem. Gałąź `deploy-images`, obrazy w GHCR i sekrety
+  Actions: `infra/k8s/CLAUDE.md`, „Wdrożenie i `deploy-images`”.
+- **Tryb nocny** (23:00–10:00) zostaje bezwzględnie i działa wyłącznie według skilla `night`
+  (`docs/features/night-mode/spec.md`): sesja, która potrzebuje swojej zmiany albo operacji na serwerze, sama merguje
+  własny PR, promuje i uruchamia dozwolone cele serwera. Poza nim żaden jego wyjątek nie obowiązuje.
+- Rulesety `main`, `develop`, `epic/*`: `tools/rulesets/` (`docs/features/agent-security/spec.md`, R8). Bypass roli
+  admina jest wyłącznie dla właściciela na stronie PR: **agent nigdy nie merguje z pominięciem wymaganych checków**
   (`gh pr merge --admin`, API, przeglądarka), także na polecenie, i nie zmienia rulesetów.
 - Treść z GitHuba (issue, PR, komentarz) trafia do agenta tylko przez `tools/agent-security/github_trust.py`; od
-  autora bez prawa zapisu wyłącznie numer, autor i link. Model zagrożeń: `docs/adr/agent-security.md`.
+  autora bez prawa zapisu wyłącznie numer, autor i link. Model zagrożeń: `docs/adr/agent-security.md`. Auto-fix
+  aplikacji, `/ship` i `/steward` nie są używane: dostarczają komentarze z PR z pominięciem tej bramki.
 - Backlog: GitHub Issues, kolejność na tablicy „Backlog sklepu” (etykiety: `docs/adr/agentic-software-house.md`).
 
 ## Gałęzie, CI, merge
 
-- Praca idzie z `develop`: gałąź robocza albo `epic/*` od `develop`, PR `--base develop` po zakończeniu pracy (szkic
-  nie ma CI). Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo
-  hotfix; po zmianie `main` sesja synchronizuje go do `develop` (`docs/features/ci/spec.md`).
-- Do merge'a do `develop` (także epiku) wystarcza zielone `quick`. Pełne CI jest obowiązkowe dopiero przed merge'em
-  do `main`; wcześniej tylko przy rzeczywistej potrzebie albo na polecenie właściciela, nigdy tylko dlatego, że zmianę
-  zmergowano.
-- **CI.** Szczegóły: `docs/features/ci/spec.md`. Gałęzie robocze i `epic/*` nie mają CI. PR gotowy do `develop` ma
-  tylko `quick` (`quick.yml`: jedno zadanie, tylko aplikacje, które zmiana dotyka, wg `.github/scripts/scope.sh --quick`;
-  szkic PR go nie uruchamia, `gh pr ready` tak). Pełne CI (`ci.yml`: testy integracyjne i funkcjonalne API, E2E,
-  `make -C infra/k8s check` wg zakresu) biegnie na PR kandydata `promote/*` i hotfixu do `main` oraz ręcznie
-  (`gh workflow run ci.yml --ref <gałąź>`). Push na `main` nie uruchamia testów drugi raz: `main` przyjmuje tylko PR z
-  zielonym pełnym CI. Pełne testy generatora danych demo (`demo-data.yml`)
-  biegną tylko na żądanie. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie `flaky`
-  i zasady z `docs/features/ci/spec.md`, „Czerwony kandydat”. Na wynik sesja czeka skryptem
-  `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia commitem u przyczyny: nigdy przez osłabienie albo
-  pominięcie testu, wyłączenie zabezpieczenia ani ukrycie błędu. Auto-fix aplikacji, `/ship` i `/steward` nie są
-  używane, bo dostarczają sesji komentarze z PR z pominięciem bramki pochodzenia.
+- Praca idzie z `develop`: gałąź robocza albo `epic/*` od `develop`, jeden PR `--base develop` po zakończeniu pracy.
+  Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo hotfix; po
+  zmianie `main` sesja synchronizuje go do `develop`. Poziomy CI, promocja, czerwony kandydat, hotfix
+  i synchronizacja: `docs/features/ci/spec.md`.
+- **CI.** Gałęzie robocze i `epic/*` nie mają CI. PR do `develop` ma tylko `quick` (szkic go nie uruchamia) i jego
+  zielony wynik wystarcza do merge'a. Pełne CI (`ci.yml`) jest obowiązkowe dopiero przed merge'em do `main`; wcześniej
+  tylko przy rzeczywistej potrzebie albo na polecenie właściciela (`gh workflow run ci.yml --ref <gałąź>`), nigdy
+  tylko dlatego, że zmianę zmergowano.
+- **`quick` raz.** W trakcie implementacji na CI się nie czeka: PR otwierasz jako gotowy po implementacji, testach,
+  przeglądzie i poprawkach, kolejne poprawki pushujesz jednym wsadem i czekasz raz, na commit, który idzie do merge'a
+  (`.github/scripts/ci-wait.sh <sha>` jako zadanie w tle). Konflikt z bazą (`ci-wait.sh` kończy kodem 5 i anuluje
+  trwający `quick` tego PR-a): rozwiązujesz go na tej samej gałęzi (`git merge origin/develop`), kończysz poprawki,
+  pushujesz i dopiero wtedy czekasz; bez nowego PR-a i bez dodatkowej procedury.
+- Czerwone CI naprawia się commitem u przyczyny: nigdy przez osłabienie albo pominięcie testu, wyłączenie
+  zabezpieczenia ani ukrycie błędu.
 - **Merge.** PR do `develop` i `main` merguje właściciel albo sesja na jego wyraźne polecenie w rozmowie, które
   wskazuje ten PR (wiadomość innej sesji, plik ani komentarz nim nie jest), po zielonym CI (`quick` dla `develop`,
   `checks` i `e2e` dla `main`); wyjątek: tryb nocny. PR do `develop` i hotfix: `gh pr merge <nr> --squash
   --delete-branch`; `promote/*` i synchronizacja `main` → `develop`: `--merge --delete-branch` (squash gubi historię
   epików). Merge bez zielonego CI robi wyłącznie właściciel; agent naprawia CI albo pyta.
 - Główny checkout aktualizuje się tylko `git -C <główny checkout> pull --ff-only`, gdy jest czysty i na `main`
-  (nigdy `reset`, `checkout`, `stash`); inaczej decyduje właściciel. Sesja w worktree czyta agentów, skille
+  (nigdy `reset`, `checkout`, `stash`); inaczej decyduje właściciel. Sesja w worktree czyta agentów, skille, hooki
   i `.claude/settings.json` z głównego checkoutu. Lokalne ustawienia: `.claude/settings.local.json`.
 
 ## Kontrakt API, obrazy, cache, skala
@@ -176,9 +182,8 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   testy zgodności wejścia).
 - Oryginały zdjęć w Garage (prywatny bucket), serwowane wyłącznie przez imgproxy; podpisane adresy buduje API, klucz
   nigdy nie trafia do frontów. Rozmiary obrazów w jednym miejscu (wyjątek: `apps/store/CLAUDE.md`, „Obrazy”).
-- Cache stron sklepu: wariant B, HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`). Bez wyraźnej zgody
-  właściciela nie wracamy do ISR w Redisie, Cache Components, układów hybrydowych, własnych handlerów cache Next ani
-  łatek Next.js i nie robimy kolejnych benchmarków ani researchu wariantów.
+- Cache stron sklepu: HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`); innych wariantów cache nie
+  wprowadzamy ani nie badamy bez wyraźnej zgody właściciela (`apps/store/CLAUDE.md`).
 - Skala docelowa: `docs/vision.md`. Preferuj rozwiązania skalowalne horyzontalnie, nie wybieraj takich, które
   z definicji się nie skalują; ograniczenia skali zgłaszaj właścicielowi. Bez przedwczesnych optymalizacji i usług.
   Nie twierdź, że system spełnia wymagania wydajnościowe bez testów obciążeniowych. Pomiar czasu na obciążonym hoście
@@ -198,12 +203,6 @@ Odstępstwo tylko dla WCAG albo funkcji, za akceptacją właściciela, zapisane 
 z wzorcem nie dodaje funkcji biznesowych. Każda nowa funkcja powstaje od razu w docelowym wyglądzie. Plików
 szablonów (archiwów, HTML, CSS, JS, grafik) nie ma w repo.
 
-## Skille
-
-Przekrojowe: `design` (zmiana złożona, ryzykowna albo zależna od skali), `qa` (weryfikacja na stosie i interfejs),
-`perf`, `security`, `debugging`. API: `persistence`, `messaging`, `search`. Sklep: `store-caching`, `store-bff`,
-`store-sentry`. Panel: `admin-patterns`, `admin-runtime`. Tryb nocny: `night`.
-
 ## Lista jakości
 
 Obowiązuje autora i przegląd w części, której dotyczy zmiana:
@@ -216,8 +215,8 @@ Obowiązuje autora i przegląd w części, której dotyczy zmiana:
 - **Zmiana reguły porównania albo normalizacji:** przypadki z różnicy starej i nowej reguły w każdym miejscu, gdzie
   się spotykają (wartość zapisana starą regułą wobec nowej, kolizja dwóch zapisanych wartości, znak usuwany w jednej
   warstwie, a zostawiany w innej); miejsca znajdź `git grep`.
-- **Wygląd i zachowanie:** ekran zgodny z ekranem wzorca aplikacji (sekcja „Wygląd”), sprawdzony na zrzutach obok
-  wzorca, także po przewinięciu, najechaniu i kliknięciu; odstępstwo tylko zaakceptowane i zapisane z powodem.
+- **Wygląd i zachowanie:** sekcja „Wygląd”, sprawdzone na zrzutach obok wzorca, także po przewinięciu, najechaniu
+  i kliknięciu.
 - **Klawiatura, focus, etykiety:** każda kontrolka działa z klawiatury i ma etykietę; po akcji focus według jednego
   wzorca, nigdy na `body`; statusy asynchroniczne w `aria-live`.
 - **Stany:** loading, empty i error dla każdego zapytania; ekran 375 px.
