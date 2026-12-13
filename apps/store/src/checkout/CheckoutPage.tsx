@@ -28,7 +28,7 @@ import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } fr
 import { useSiteSwitches } from "@/components/SiteSwitches";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, RADIO, RADIO_CARD, TextField } from "@/components/LockableFields";
+import { BLOCKED_CHOICE, BLOCKED_FIELD, blockedLink, blockedRadio, RADIO, RADIO_CARD, TextField } from "@/components/LockableFields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -38,7 +38,8 @@ import { GUEST_BUYER } from "./buyer";
 import { type CartChange, cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
-import { clearPendingOrder, type PendingOrder, readPendingOrder, savePendingOrder } from "./pending-order";
+import { type PendingNote, type Stale, useOrderAttempt } from "./order-attempt";
+import { type PendingOrder, readPendingOrder } from "./pending-order";
 
 type Loaded =
   | { status: "loading" }
@@ -56,7 +57,7 @@ type FieldName = keyof Form;
 type Billing = BillingForm & { wanted: boolean };
 
 /** The refusals after which the checkout reads the cart and tells what changed (#852). */
-type ChangeReason = "cart_changed" | "total_changed";
+type ChangeReason = "cart_changed" | "total_changed" | "refreshed";
 
 /** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
@@ -139,7 +140,14 @@ const BUYER_CHANGED_PENDING = "Od wczytania kasy zmieniło się konto. Wróć na
 const CHANGED: Record<ChangeReason, string> = {
   cart_changed: "Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
   total_changed: "Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
+  refreshed: "Podsumowanie zmieniło się od ostatniego odczytu. Nie złożyliśmy zamówienia.",
 };
+/** The summary may not be the one of the API (K8): a read after a refusal failed, so the order waits for a new one. */
+const STALE = "Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.";
+const STALE_AGAIN = "Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.";
+const SUMMARY_CURRENT = "Podsumowanie jest aktualne.";
+const REFRESH_ID = "checkout-refresh-summary";
+const SUBMIT_ID = "checkout-submit";
 const CHANGED_LAST = "Sprawdź podsumowanie i zamów ponownie.";
 /** A refusal after which the summary read is the one shown: the change went back before the read. */
 const NO_DIFFERENCE = "Teraz koszyk i kwoty są takie same jak w podsumowaniu, które widziałeś.";
@@ -194,9 +202,6 @@ type CheckoutRead = { status: "ok"; preview: PreviewRead; session: AccountSessio
 const emptyForm: Form = { email: "", fullName: "", phone: "", street: "", postalCode: "", city: "" };
 const emptyBilling: Billing = { wanted: false, ...emptyBillingForm };
 
-/** The key of one order attempt; sent again on a retry, so that a repeated request never places a second order. */
-const newIdempotencyKey = () => crypto.randomUUID();
-
 /**
  * The checkout: the summary of the cart from `/api/cart`, the contact and the address, the choice of the payment
  * provider, the choice of the delivery method among the options of the cart, and the order of the whole cart through
@@ -221,8 +226,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // (unchecked by default, D3 of docs/features/checkout-delivery/spec.md).
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [saveToAccount, setSaveToAccount] = useState(false);
-  // The saved addresses and the billing details of the account are being read after the first read of the page.
-  const [readingAccount, setReadingAccount] = useState(false);
   // The chosen pickup point of a method of the kind `pickup_point`; kept when the method changes, sent only with one.
   const [pickupPoint, setPickupPoint] = useState<PickupPoint | null>(null);
   const [pointError, setPointError] = useState<string | null>(null);
@@ -240,7 +243,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
   // What the live region of the summary says about the delivery after the summary was read again (a code, a 409).
   const [summaryStatus, setSummaryStatus] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   // "Spróbuj ponownie" of the page reads the checkout again while the error stays (the button keeps the focus);
   // `loaded` says "loading" only for the first read.
   const [retrying, setRetrying] = useState(false);
@@ -251,39 +253,20 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [codeStatus, setCodeStatus] = useState("");
-  const [codeBusy, setCodeBusy] = useState(false);
-  // The request on its way, read by the handlers: the order or a check of the code. One at a time; while the order runs
-  // nothing of the form changes. The states above render the same, but a second event may come before they do.
-  const running = useRef<"order" | "code" | null>(null);
   /** The details for the invoice a pickup point filled (D12), cleared when the customer goes back to a courier untouched. */
   const pointBilling = useRef<Billing | null>(null);
   // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
-  // The key of one logical attempt. Made on entry and kept after a 429 of the rate limit and after a 409 that leaves the
-  // request as it was. A new one for a new attempt: after every change of the form or of the delivery method, after
-  // `IdempotencyKeyReused`, a changed cart, total or buyer and an unavailable delivery method, when a code is applied or
-  // removed or refused (the request carries another code and total), and when the customer starts again after an
-  // uncertain result.
-  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
-  // The attempt whose result is uncertain (a network error, 403, 5xx, an answer without the order): it may have placed
-  // the order. Kept in the session storage of the tab too, so a reload shows it again. While it is left the form is
-  // locked and only its retry, with the same request and key, or a start again is offered.
-  const [pending, setPending] = useState<PendingOrder | null>(null);
-  // Why the last retry of the uncertain attempt did not settle it: an answer the BFF or the limit gave without the key
-  // being checked by the API, so the order may still have been placed.
-  const [pendingNote, setPendingNote] = useState<PendingNote | null>(null);
-
-  /** Starts a new attempt with a new key. */
-  function renewKey() {
-    setIdempotencyKey(newIdempotencyKey());
-  }
+  // The order attempt: what is on its way, its key, the uncertain attempt and the stale summary (`order-attempt.ts`).
+  const attempt = useOrderAttempt();
+  const { pending, renewKey, restore, begin, finish } = attempt;
 
   // The first read, an effect event so that it shows the read as `retry` does.
   const showFirstRead = useEffectEvent(showPageRead);
 
   // The remembered billing details fill the other details for the invoice, checked, only while the customer has not
   // touched them (those a pickup point filled are not touched): a new attempt, with a new key. They come while the
-  // form is locked for the customer only (`readingAccount`): no order is on its way then. They stay when the customer
+  // form is locked for the customer only (`reading-buyer`): no order is on its way then. They stay when the customer
   // goes back to a courier.
   const offerBilling = useEffectEvent((remembered: BillingForm) => {
     if (billing !== emptyBilling && billing !== pointBilling.current) return;
@@ -314,8 +297,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         if (!active) return;
         showFirstRead(read, saved);
         if (saved !== null) {
-          setPending(saved);
-          setIdempotencyKey(saved.key);
+          restore(saved);
           moveFocusTo(FAILURE_ID);
         } else if (read.status === "ok" && read.session !== null) {
           // The remembered billing details of the account (docs/features/invoicing/spec.md, F3); without them, or when
@@ -328,16 +310,16 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             if (active && result.status === "ok") offerAddresses(result.data.items);
           });
           // The form is locked until both have come, or failed: what the customer types is not mixed with what they fill.
-          setReadingAccount(true);
+          begin("reading-buyer");
           void Promise.allSettled([billingRead, addressesRead]).then(() => {
-            if (active) setReadingAccount(false);
+            if (active) finish();
           });
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [restore, begin, finish]);
 
   useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
@@ -403,6 +385,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
    * have.
    */
   function showCart(next: CartView, session: AccountSession) {
+    attempt.markStale(null);
     const chosen = chosenMethod.current;
     if (loaded.status === "ready") setSummaryStatus(deliveryAnnouncement(loaded.cart, next, chosen));
     setLoaded({ status: "ready", cart: next, session });
@@ -415,18 +398,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setDeliveryMethodId(methodId);
   }
 
-  /**
-   * Whether the customer may change nothing of the form: the order is on its way, an attempt whose result is uncertain
-   * is left, or the saved data of the account is being read (it fills the form itself).
-   */
-  function formLocked() {
-    return running.current === "order" || pending !== null || readingAccount;
-  }
-
   /** Puts a saved address in the form: the name, the phone and the address. A new attempt. */
   /** "Inny adres": the address of a saved one is cleared for typing; the name and the phone stay. */
   function clearAddress() {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setForm((current) => ({ ...current, street: "", postalCode: "", city: "" }));
     renewKey();
     moveFocusTo(`${FIELD_ID_PREFIX}street`);
@@ -441,20 +416,20 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   function changeSaveToAccount(checked: boolean) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setSaveToAccount(checked);
     renewKey();
   }
 
   function choosePoint(point: PickupPoint) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setPickupPoint(point);
     setPointError(null);
     renewKey();
   }
 
   function change(name: FieldName, value: string) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setForm((current) => ({ ...current, [name]: value }));
     setFieldErrors((current) => ({ ...current, [name]: undefined }));
     followPointBilling({ [name]: value });
@@ -463,7 +438,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /** Changes the other details for the invoice: whether they are wanted, the type or a text. A new attempt. */
   function changeBilling(patch: Partial<Billing>) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setBilling((current) => ({ ...current, ...patch }));
     setBillingErrors((current) => errorsAfterChange(current, Object.keys(patch)));
     renewKey();
@@ -501,27 +476,19 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     announceSession(null);
   }
 
-  /** Ends the lock of the form taken for an order. */
-  function unlockOrder() {
-    running.current = null;
-    setSubmitting(false);
-  }
-
   async function applyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null) return;
+    if (loaded.status !== "ready" || !attempt.free || pending !== null) return;
     const code = codeInput.trim();
     if (code === "") {
       setCodeError(CODE_BLANK);
       moveFocusTo(CODE_INPUT_ID);
       return;
     }
-    running.current = "code";
-    setCodeBusy(true);
+    if (!attempt.begin("checking-code")) return;
     setCodeError(null);
     const preview = await loadPreview(code);
-    running.current = null;
-    setCodeBusy(false);
+    attempt.finish();
     let target = CODE_INPUT_ID;
     if (preview.status === "ok") {
       showCart(preview.cart, loaded.session);
@@ -543,13 +510,11 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   async function removeCode() {
-    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null) return;
-    running.current = "code";
-    setCodeBusy(true);
+    if (loaded.status !== "ready" || !attempt.free || pending !== null) return;
+    if (!attempt.begin("checking-code")) return;
     setCodeError(null);
     const preview = await loadPreview(null);
-    running.current = null;
-    setCodeBusy(false);
+    attempt.finish();
     let target = CODE_REMOVE_ID;
     if (preview.status === "ok") {
       showCart(preview.cart, loaded.session);
@@ -568,7 +533,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   function chooseDelivery(methodId: string) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     chooseMethod(methodId);
     setDeliveryError(null);
     renewKey();
@@ -600,21 +565,26 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   function chooseProvider(code: string) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setProvider(code);
     setProviderError(null);
   }
 
   function typeCode(value: string) {
-    if (formLocked()) return;
+    if (attempt.formLocked) return;
     setCodeInput(value);
     setCodeError(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || readingAccount || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
+    if (loaded.status !== "ready" || !attempt.free || pending !== null || providers === null || providers.length === 0) return;
     if (offersNoMethods(loaded.cart)) return;
+    if (attempt.stale !== null) {
+      // The order waits for the summary to be read (K8): the customer orders only what an answer of the API showed.
+      moveFocusTo(REFRESH_ID);
+      return;
+    }
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
     const toPoint = delivery?.kind === "pickup_point";
     if (toPoint && pickupPoint === null && provider !== null) {
@@ -641,8 +611,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       else moveFocusTo(first === undefined ? DELIVERY_ERROR_ID : `${DELIVERY_ID_PREFIX}${first.methodId}`);
       return;
     }
-    running.current = "order";
-    setSubmitting(true);
+    if (!attempt.begin("placing")) return;
     setProviderError(null);
     setFailure(null);
     setFieldErrors({});
@@ -668,66 +637,99 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       buyer: loaded.session === null ? GUEST_BUYER : loaded.session.buyer,
     };
     // The key of this request: the one of the render the click came from, which nothing changes while the form is locked.
-    const attempt: PendingOrder = point === null ? { key: idempotencyKey, input } : { key: idempotencyKey, input, pickupPoint: point };
-    const result = await placeOrder(attempt.input, attempt.key);
+    const request: PendingOrder = point === null ? { key: attempt.key, input } : { key: attempt.key, input, pickupPoint: point };
+    const result = await placeOrder(request.input, request.key);
     if (result.status === "ok") {
       leave(result);
       return;
     }
     if (result.status === "failed") {
       // The order may have been placed (the answer was lost): the attempt is kept for its retry with the same key.
-      savePendingOrder(attempt);
-      setPending(attempt);
-      unlockOrder();
+      attempt.keepUncertain(request);
       moveFocusTo(FAILURE_ID);
       return;
     }
     const target = await showFailure(result, loaded.session, loaded.cart, delivery.methodId);
-    unlockOrder();
+    attempt.finish();
     moveFocusTo(target);
   }
 
   /**
-   * Sends the attempt whose result is uncertain again, the same request with the same key: the API answers the order
-   * it placed, or places it now. Only an answer that proves the order exists settles the attempt: the order itself, or
-   * 409 `IdempotencyKeyReused` (an order with this key was sent with another request). Any other answer may come from
-   * the BFF or the limit, which never checked the key, so the attempt stays with that answer next to it.
+   * Reads the summary marked stale again (K8). A summary that differs from the one shown is told as a change, and the
+   * next order is a new attempt the customer gives knowingly after seeing it; the same one is told as current.
    */
-  async function retryPending() {
-    if (pending === null || running.current !== null) return;
-    running.current = "order";
-    setSubmitting(true);
-    setPendingNote(null);
-    const result = await placeOrder(pending.input, pending.key);
-    const placed = result.status === "ok" || (result.status === "conflict" && result.reason === "key_reused");
-    if (!placed) {
-      if (result.status === "unauthorized") announceSession(null);
-      setPendingNote(noteOf(result));
-      unlockOrder();
+  async function refreshSummary() {
+    const stale = attempt.stale;
+    if (loaded.status !== "ready" || stale === null || !attempt.free) return;
+    if (!attempt.begin("refreshing")) return;
+    const preview = await loadPreview(stale.code);
+    attempt.finish();
+    if (preview.status === "unauthorized") {
+      showExpired();
       moveFocusTo(FAILURE_ID);
       return;
     }
-    clearPendingOrder();
-    setPending(null);
+    if (preview.status === "failed") {
+      attempt.markStale({ ...stale, refreshFailed: true });
+      return;
+    }
+    const changes = cartChanges(loaded.cart, preview.cart, chosenMethod.current);
+    showPreview(preview, loaded.session);
+    if (changes.length > 0) {
+      renewKey();
+      setFailure({ kind: "changed", reason: "refreshed", changes });
+      moveFocusTo(FAILURE_ID);
+      return;
+    }
+    setSummaryStatus(SUMMARY_CURRENT);
+    moveFocusTo(SUBMIT_ID);
+  }
+
+  /**
+   * Sends the attempt whose result is uncertain again, the same request with the same key: the API answers the order
+   * it placed, or places it now. An answer that proves the order exists settles the attempt: the order itself, or 409
+   * `IdempotencyKeyReused` (an order with this key was sent with another request). So does a 409 of the API that comes
+   * after its check of the key (`settledByRefusal`, K12): this key placed nothing, and the refusal is shown as one
+   * of a new order. Any other answer may come from the BFF or the limit, which never checked the key, so the attempt
+   * stays with that answer next to it.
+   */
+  async function retryPending() {
+    if (pending === null || !attempt.free) return;
+    if (!attempt.begin("placing")) return;
+    const result = await placeOrder(pending.input, pending.key);
+    const placed = result.status === "ok" || (result.status === "conflict" && result.reason === "key_reused");
+    const refusal = settledByRefusal(result) ? result : null;
+    if (!placed && refusal === null) {
+      if (result.status === "unauthorized") announceSession(null);
+      attempt.unsettled(noteOf(result));
+      moveFocusTo(FAILURE_ID);
+      return;
+    }
+    attempt.settle();
     // The form keeps the request even when the page could not be read (it then had none).
     showAttempt(pending);
     if (result.status === "ok") {
       leave(result);
       return;
     }
-    renewKey();
-    setFailure({ kind: "message", text: ATTEMPT_PLACED });
-    unlockOrder();
-    moveFocusTo(FAILURE_ID);
+    let target = FAILURE_ID;
+    if (refusal === null) {
+      renewKey();
+      setFailure({ kind: "message", text: ATTEMPT_PLACED });
+    } else if (loaded.status === "ready") {
+      attempt.enter("reading-changes");
+      target = await showFailure(refusal, loaded.session, loaded.cart, pending.input.deliveryMethodId);
+    } else {
+      setFailure({ kind: "message", text: refusal.detail || SUBMIT_FAILED });
+    }
+    attempt.finish();
+    moveFocusTo(target);
   }
 
   /** Starts again knowingly: forgets the attempt whose result is uncertain and unlocks the form with a new key. */
   function startOver() {
-    if (pending === null || running.current !== null) return;
-    clearPendingOrder();
-    setPending(null);
-    setPendingNote(null);
-    renewKey();
+    if (pending === null || !attempt.free) return;
+    attempt.startOver();
     moveFocusTo(TITLE_ID);
   }
 
@@ -746,7 +748,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
    * order was sent with and `chosenId` its delivery method.
    */
   async function showFailure(
-    result: Exclude<PlaceOrderResult, { status: "ok" | "failed" }>,
+    result: Refusal,
     session: AccountSession,
     shown: CartView,
     chosenId: string,
@@ -799,12 +801,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           // the customer sees the new total and clicks again. When the summary cannot be read, the screen stays as it
           // was (the code applied, with its line and total) and the customer can take the code off by hand.
           renewKey();
+          attempt.enter("reading-changes");
           const read = await reloadPreview(null, session);
           if (read === "unauthorized") return FAILURE_ID;
           if (read === "ok") {
             setCodeError(detail);
             return CODE_INPUT_ID;
           }
+          attempt.markStale({ code: null, refreshFailed: false });
           setCodeError(`${detail} ${CODE_NOT_REMOVED}`);
           return CODE_REMOVE_ID;
         }
@@ -824,6 +828,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           // stays locked while the summary and the session are read; then the message tells what changed, with what was
           // read (#852, Z4). A read that fails leaves the error of the page with its „Spróbuj ponownie”.
           renewKey();
+          attempt.enter("reading-changes");
           const read = await readCheckout(appliedCode);
           if (read.status === "unauthorized") {
             showExpired();
@@ -850,8 +855,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           renewKey();
         }
         setFailure({ kind: "conflict", detail, offersCart: !fixedInTheCheckout });
-        // The cart as the API sees it now, with the same code; an empty or unorderable one replaces the form.
-        await reloadPreview(appliedCode, session);
+        // The cart as the API sees it now, with the same code; an empty or unorderable one replaces the form. A read that
+        // fails leaves the summary marked stale, and the order waits for it to be read (K8).
+        attempt.enter("reading-changes");
+        if ((await reloadPreview(appliedCode, session)) === "failed") attempt.markStale({ code: appliedCode, refreshFailed: false });
         return FAILURE_ID;
       }
       case "not_found":
@@ -872,12 +879,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const showsForm = loaded.status === "ready" && loaded.cart.lines.length > 0 && !loaded.cart.hasExcludedLines;
   // The one status region of the screen says what the screen is doing; it is there in every state and only its text
   // changes, so that a screen reader announces the text each time it is set.
-  const operation = loaded.status === "loading" || retrying || readingAccount ? LOADING : submitting ? PLACING : "";
-  const locked = submitting || pending !== null || readingAccount;
+  const operation = loaded.status === "loading" || retrying || attempt.phase === "reading-buyer" || attempt.phase === "refreshing" ? LOADING : attempt.placing ? PLACING : "";
+  const locked = attempt.formLocked;
 
   return (
     <ScreenMain>
-      <ScreenHead crumbs={[{ name: "Koszyk", href: "/cart" }, { name: "Kasa" }]} step={2}>
+      <ScreenHead crumbs={[{ name: "Koszyk", href: "/cart" }, { name: "Kasa" }]} step={2} locked={attempt.placing}>
         <ScreenTitle id={TITLE_ID} tabIndex={-1}>
           Kasa
         </ScreenTitle>
@@ -914,7 +921,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           </div>
         ) : null}
         {pending !== null ? (
-          <PendingOrderMessage busy={submitting} note={pendingNote} onRetry={() => void retryPending()} onStartOver={startOver} />
+          <PendingOrderMessage busy={attempt.placing} note={attempt.note} onRetry={() => void retryPending()} onStartOver={startOver} />
         ) : failure !== null ? (
           <FailureMessage failure={failure} cartLinkShown={showsForm} />
         ) : null}
@@ -930,7 +937,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             onBillingChange={changeBilling}
             addresses={addresses}
             onUseAddress={(address) => {
-              if (!formLocked()) fillAddress(address);
+              if (!attempt.formLocked) fillAddress(address);
             }}
             onOtherAddress={clearAddress}
             saveToAccount={saveToAccount}
@@ -949,7 +956,11 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             onDeliveryChange={chooseDelivery}
             pendingOrderNumber={pendingOrderNumber}
             locked={locked}
-            code={{ input: codeInput, applied: appliedCode !== null, error: codeError, status: codeStatus, busy: codeBusy }}
+            exitLocked={attempt.placing}
+            stale={attempt.stale}
+            refreshing={attempt.phase === "refreshing"}
+            onRefresh={() => void refreshSummary()}
+            code={{ input: codeInput, applied: appliedCode !== null, error: codeError, status: codeStatus, busy: attempt.phase === "checking-code" }}
             onCodeInput={typeCode}
             onApplyCode={(event) => void applyCode(event)}
             onRemoveCode={() => void removeCode()}
@@ -1054,8 +1065,18 @@ function prefilled(session: AccountSession): Form {
   return session === null || session.name === session.email ? emptyForm : { ...emptyForm, fullName: session.name };
 }
 
-/** A text, or the expired session with its link to sign in again. */
-type PendingNote = string | "unauthorized";
+/** A refusal of the order: an answer of the API or the BFF that placed nothing. */
+type Refusal = Exclude<PlaceOrderResult, { status: "ok" | "failed" }>;
+
+/**
+ * Whether the answer to the retry of an uncertain attempt is a refusal that proves the attempt placed nothing (K12): a
+ * 409 the API gives only after its check of the key, which answers first with an order placed with this key. Not an own
+ * 409 of the BFF, given before the API sees the key (no cart cookie, another buyer), nor a 404 (the API finds the cart
+ * before the key), 401, 422 or 429, which may come before the check too.
+ */
+function settledByRefusal(result: PlaceOrderResult): result is Extract<Refusal, { status: "conflict" }> {
+  return result.status === "conflict" && result.reason !== "cart_empty" && result.reason !== "buyer_changed" && result.reason !== "key_reused";
+}
 
 /** Why a retry that did not settle the uncertain attempt failed; nothing for one more uncertain result. */
 function noteOf(result: Exclude<PlaceOrderResult, { status: "ok" }>): PendingNote | null {
@@ -1194,6 +1215,10 @@ function CheckoutContent({
   onDeliveryChange,
   pendingOrderNumber,
   locked,
+  exitLocked,
+  stale,
+  refreshing,
+  onRefresh,
   code,
   onCodeInput,
   onApplyCode,
@@ -1230,6 +1255,12 @@ function CheckoutContent({
   pendingOrderNumber: string | null;
   /** Nothing of the form changes: the order is on its way, or an attempt whose result is uncertain is left. */
   locked: boolean;
+  /** The order is on its way: the links out of the checkout are blocked, so the customer sees its result (K2). */
+  exitLocked: boolean;
+  /** The summary may not be the one of the API: the order waits for it to be read again (K8). */
+  stale: Stale | null;
+  refreshing: boolean;
+  onRefresh: () => void;
   code: CodeState;
   onCodeInput: (value: string) => void;
   onApplyCode: (event: FormEvent<HTMLFormElement>) => void;
@@ -1272,7 +1303,7 @@ function CheckoutContent({
                 <CircleUser aria-hidden className="size-5 text-primary" strokeWidth={1.75} />
                 <span>Masz konto?</span>
                 {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
-                <a href={LOGIN_HREF} className="font-semibold text-link underline underline-offset-4">
+                <a href={LOGIN_HREF} {...blockedLink(exitLocked)} className={cn("font-semibold text-link underline underline-offset-4", exitLocked && "cursor-not-allowed")}>
                   Zaloguj się
                 </a>
               </p>
@@ -1359,10 +1390,29 @@ function CheckoutContent({
         <Panel>
           <div className="flex items-baseline justify-between gap-4">
             <PanelTitle id="checkout-review-title">Twoje zamówienie</PanelTitle>
-            <Link href="/cart" className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            <Link
+              href="/cart"
+              {...blockedLink(exitLocked)}
+              className={cn("text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground", exitLocked && "cursor-not-allowed")}
+            >
               Edytuj koszyk
             </Link>
           </div>
+          {stale === null ? null : (
+            <Alert role="note" className="mt-5">
+              <AlertDescription className="flex flex-col items-start gap-3">
+                <p>{STALE}</p>
+                {/* The answer of a second read is told where the customer pressed. */}
+                <p role="status" className="empty:hidden">
+                  {stale.refreshFailed ? STALE_AGAIN : ""}
+                </p>
+                {/* A running read blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus. */}
+                <Button id={REFRESH_ID} type="button" variant="outline" aria-disabled={refreshing ? true : undefined} onClick={onRefresh}>
+                  Odśwież podsumowanie
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus}>
             <DiscountCode state={code} locked={locked} onInput={onCodeInput} onApply={onApplyCode} onRemove={onRemoveCode} />
           </OrderSummary>
@@ -1382,12 +1432,13 @@ function CheckoutContent({
                   No delivery method to choose is a lasting state, not a request, and keeps `disabled`. The button submits
                   the form of the contact through `form`, after the summary and the payment like in the template. */}
               <Button
+                id={SUBMIT_ID}
                 type="submit"
                 form={FORM_ID}
                 size="lg"
                 className="mt-6 w-full"
                 disabled={offersNoMethods(cart)}
-                aria-disabled={locked || code.busy ? true : undefined}
+                aria-disabled={locked || code.busy || stale !== null ? true : undefined}
               >
                 <Lock aria-hidden strokeWidth={1.75} />
                 Zamawiam z obowiązkiem zapłaty
